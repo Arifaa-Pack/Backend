@@ -12,12 +12,14 @@ are in `archive/` (kept for history, not for review). Updated 20 Nov 2026.
 | Owner | Arifa (the client) with Kairox; Arifa signs it off | Kairox (the engineering team) |
 | Changes when | The business changes its mind (and Arifa approves) | The code changes |
 | Example | "A price below the minimum needs the manager's approval" (§11) | "`require_human_mfa` + a `special_price` approval in `kx.crm.approvals`; the price guard fails closed" |
-| In this repo | **Read-only**: never edited without Arifa's approval | Updated with every work package |
+| In this repo | **Read-only**: changed only with the owner's explicit permission, each change dated and flagged "⚠ Arifa must approve" (16 Nov, 20 Nov) | Updated with every work package |
 | Use it to | Check that a feature does what was agreed; write test scenarios | Understand, review or change the code; onboard a developer |
 
 When the two disagree, the SRS wins on *what* and the architecture document says *how*. A change of *what* (for
-example D54, the CMS package instead of Payload) is built, flagged in `OPEN_QUESTIONS.md` and waits for Arifa's
-approval before the SRS text changes.
+example D54, the CMS package instead of Payload) is built and flagged in `OPEN_QUESTIONS.md`. Where the owner has
+allowed it, the SRS line is updated as well, marked *(updated …)* and **⚠ Arifa must approve**; the list "Changes
+since 5 Nov" at the top of the SRS names every such line (20 Nov: §2 ERP stock list, §4 CMS, §5 / §9 website
+enquiries, §6 the AI's first messages, the contact card and the enquiry form, §7 product variants).
 
 ## Reading order for a review (before the code review)
 

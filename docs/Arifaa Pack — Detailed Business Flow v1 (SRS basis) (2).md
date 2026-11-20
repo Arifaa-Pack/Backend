@@ -20,6 +20,17 @@ Where older documents disagree, this one wins.
 
 **Change rule:** once the client signs this flow, any new feature goes on a change list. We size it, and the client decides whether it goes in before go-live (which moves the date) or after.
 
+**Changes since 5 Nov.** Each one is marked *(updated …)* where it appears, and each marked **⚠ Arifa must approve** waits for Arifa's written approval:
+
+- **16 Nov:** where the data is hosted (sections 4 and 22).
+- **20 Nov:**
+  - the stock list from the ERP (section 2);
+  - the CMS module that replaces Payload (section 4);
+  - the immediate assignment of website enquiries (sections 5 and 9);
+  - when the AI may start a message on the website (section 6, step 2);
+  - the contact card, the enquiry form and their consent ticks (section 6, step 8);
+  - website products with CRM variants (section 7).
+
 ## 1. Who we are building for
 
 **Arifa Packing & Packaging LLC (ARIFA PACK)** is a packaging manufacturer in **Al Jurf Industrial Area 2, Ajman, UAE**. It is part of Arifa Group, and its directors are Hamdhan, Harun and Hanif Sulthanul Arifeen.
@@ -70,7 +81,7 @@ Buyers typically order in thousands to hundreds of thousands of pieces. They com
 - calculate production cost from raw materials;
 - scrape raw-material prices;
 - calculate or predict delivery dates;
-- read stock or production status from an ERP;
+- connect to an ERP or read production status from it. *(Updated 20 Nov, D61.)* The ERP's stock list is **imported as a file** into the CRM (by a manager, or `kx catalogue import-erp`). The AI tells buyers only "in stock", "limited stock" or "made to order", never a quantity. A live ERP connection stays in v2 (section 25.3). **⚠ Arifa must approve this addition** (OPEN_QUESTIONS #80, #91, #92);
 - run re-order campaigns;
 - negotiate payment terms;
 - make cold AI calls.
@@ -108,7 +119,7 @@ The buyer reaches us through the channels. The AI drafts in the CRM, staff appro
 | Part | Built with | Job |
 | --- | --- | --- |
 | **Website** | Next.js + 3D, on Vercel (or our own server) | "Enter the factory" experience, product pages, AI voice and chat, Requirement Summary |
-| **CMS** | Payload CMS, on our dedicated server | The website's admin panel: text, photos, videos, products, 3D labels, SEO, AEO and GEO. It also feeds the AI's knowledge |
+| **CMS** | *(Updated 20 Nov, D54.)* Kairox's own CMS module inside the platform (its own database), on our dedicated server; it replaces Payload CMS. **⚠ Arifa must approve** (OPEN_QUESTIONS #79) | The website's admin panel: text, photos, videos, products, 3D labels, SEO, AEO and GEO. It also feeds the AI's knowledge and the AI's map of the website |
 | **CRM** | FastAPI + PostgreSQL on our dedicated server; screens in Next.js | Deals, contacts, catalogue, price list, quotes, approvals, change requests, orders, dashboards |
 | **AI agents** | LangGraph + Claude | Conversation, qualification, quote drafting, price negotiation, follow-up, alerts |
 | **Automation** | WhatsApp Cloud API, Stalwart email (sent through Amazon SES), Telnyx alert calls, job scheduler | Sends and receives messages, alerts staff, runs follow-ups and reminders |
@@ -128,7 +139,7 @@ A change request leads to a revised quote, which goes back through Approval 1 be
 | 1 | Enquiry arrives | Buyer | Website (voice or chat), WhatsApp or email. The AI greets, says it is an AI assistant, and plays the recording notice on voice | NEW |
 | 2 | Qualify | AI | Collects the required fields (section 8) and checks for duplicates | NEW |
 | 3 | Confirm contact | AI → buyer | Sends the Requirement Summary PDF (no prices) to WhatsApp, which also confirms the number. Email is used when the buyer has no WhatsApp | QUALIFIED |
-| 4 | Assign | System / manager | Round-robin, with optional language or country matching (section 9). The salesperson is alerted | QUALIFIED |
+| 4 | Assign | System / manager | Round-robin, with optional language or country matching (section 9). The salesperson is alerted. *(Updated 20 Nov.)* An enquiry sent from the website's Contact page is assigned at once, even before every step-2 field is collected (section 9, point 7) | QUALIFIED |
 | 5 | Draft quote | AI | Builds the quote from the catalogue and price list for the quantity tier (section 10). Custom or unpriced items go to the salesperson | QUOTATION |
 | 6 | **Approval 1** | Salesperson | Reviews and edits every field, then approves. Reminders follow if there is no action (section 16) | QUOTATION |
 | 7 | Send | Automation | PDF plus a natural message inviting discussion, from the regional WhatsApp number and/or email, signed by the salesperson | QUOTATION |
@@ -151,6 +162,12 @@ A change request leads to a revised quote, which goes back through Approval 1 be
 
 1. **Landing.** The visitor sees the factory scene with one button: **Enter the factory**. Pressing it is the visitor's consent to start voice. A recording notice plays first: "This conversation is with our AI assistant and may be recorded to help us serve you." Visitors who prefer to type use the chat icon; chat is always available.
 2. **Guided tour.** The AI speaks first, asks what the visitor is looking for, and moves the 3D view and the pages to match (aluminium, plastic, cutlery, custom printing, factory and quality). It answers only from approved CMS content and the catalogue. When it doesn't know, it says so and offers a salesperson.
+   *(Updated 20 Nov, D55, D57.)* Typed and spoken requests move the site the same way ("show me foil", "open 8325", "contact"). The AI greets first only when the visitor presses **Enter the factory** (the voice start). A visitor who only browses gets no message until they have written or spoken to the AI once. After that, the AI may start a message itself (a short approved text, in English or Arabic) at most 3 times a visit, never twice within 30 seconds, and only:
+   - after 20 seconds on one product;
+   - when the visitor adds an item to the enquiry list;
+   - after 45 seconds without action on the Contact page.
+
+   **⚠ Arifa must approve these rules and their texts** (OPEN_QUESTIONS #86).
 3. **Language.** The site is in English; the AI speaks and writes in the visitor's language (English, Arabic, Hindi, Tamil, Chinese, Sinhala). It detects the language and the visitor can switch.
 4. **Qualification** happens naturally inside the conversation (section 8). The AI never asks for everything at once.
 5. **Requirement Summary.** At the end of qualification the AI sends a one-page PDF to WhatsApp (or email) listing:
@@ -160,6 +177,11 @@ A change request leads to a revised quote, which goes back through Approval 1 be
    - next steps. **It never includes prices.** Sending it confirms the phone number.
 6. **Handover message.** The AI tells the visitor: "Our sales team is preparing your quotation; you'll receive it on WhatsApp shortly." The conversation continues on WhatsApp.
 7. **Returning visitors** are recognised by phone or email after they identify themselves. They are never recognised silently.
+8. **Contact card and enquiry form** *(updated 20 Nov, D59)*. Two other ways to leave details:
+   - **Contact card.** The AI can show it in the chat for name, company, phone and email.
+   - **Enquiry form.** The Contact page form takes the products from the visitor's enquiry list, the quantity, delivery region and city, and the contact details. It creates the contact and a website-form deal, saves the requirement with English labels in any language, and alerts sales.
+
+   Both carry two separate consent ticks: one for WhatsApp and one for email. Each is unticked until the visitor ticks it. Each tick is logged with its wording and time (sections 8 and 22), and an opt-out always wins (section 8.1). **⚠ Arifa must approve this addition and the consent wording.**
 
 **Website pages** (all content from the CMS):
 
@@ -190,6 +212,7 @@ The CMS is where the client team changes the website, without a developer.
 - **Draft → preview → publish.** Nothing goes live until published. Each publish keeps the previous version, so it can be restored.
 - **Publishing** updates the website within about a minute. The AI's knowledge is re-indexed automatically, so the AI only ever talks about published content.
 - **Product records** in the CMS and the CRM share the same product code. The CMS holds marketing content; **the CRM holds prices, ranges, MOQ for quoting and lead times.** Prices never appear in the CMS.
+  *(Updated 20 Nov, D61.)* One website product (for example `ac-8325`, reference 8325) can have several sellable **variants** in the CRM: the ERP items (packings, roll weights, retail packs), linked to the website product by its id instead of a shared code. Each variant has its own price, MOQ and stock and is quoted on its own line; a container and its lid are two lines. The ERP items have no codes, so the CRM generates a stable code from the description and the unit. **⚠ Arifa must approve** (OPEN_QUESTIONS #80, #92).
 - **Roles:** content editors (edit and publish) and admin (users, settings).
 - **Videos:** upload an MP4 or paste a YouTube/Vimeo link. Large factory films should be links.
 - **Limit:** new 3D scenes or camera moves need a developer. Text, images, products and hotspot labels do not.
@@ -426,6 +449,7 @@ Read receipts can be switched off, so no "Read" tick is not a failure.
 4. **Reassign:** the manager or MD can reassign any deal at any time. Both salespersons are notified, and the timeline records it.
 5. **MD takeover:** see section 3.
 6. **Returning customer:** goes to the salesperson who handled their last deal, if that person is active.
+7. **Website enquiry form** *(updated 20 Nov)*: a deal from the Contact page form is assigned at once by the rules above, even before it is QUALIFIED, because the visitor asked to be contacted. The salesperson completes the missing fields. **⚠ Arifa must approve** (OPEN_QUESTIONS #85).
 
 ## 10. Product catalogue and price list (v1 pricing model)
 
