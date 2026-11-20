@@ -39,6 +39,10 @@ migrate: ## apply Alembic migrations to every DB (the job queue is a table in th
 handoff: ## regenerate docs/handoff/ (API docs, OpenAPI, Postman collections, endpoints.json) from the code
 	uv run python scripts/gen_handoff.py
 
+.PHONY: word-docs
+word-docs: ## Word reading copies of every .md document (with diagrams) in docs/word-documents/ (not in git)
+	NODE_PATH="$${KX_WORD_TOOLS:-$$TEMP/kxword}/node_modules" node scripts/word_docs/build.js
+
 .PHONY: api
 api: ## run the API locally on :8000
 	uv run kx api

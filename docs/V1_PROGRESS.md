@@ -1233,3 +1233,22 @@ Branch `feat/website-ai` (from `docs/tester-pack`), one commit per WP, plan `doc
   - `build/md2docx.js`.
 * **Docs (WP-C8):** CLAUDE.md (kx-cms, site slice, commands, rules), CONTRACTS.md, ARCHITECTURE.md §5a,
   DATABASE.md, REUSE_CATALOGUE.md; OPEN_QUESTIONS #85–96.
+
+## 20 Nov (evening): the SRS brought in line with the build, with diagrams; Word copies of every document
+
+* **SRS, first one-time permission:** six lines state where the build goes beyond the SRS or differs from it
+  (§2 ERP stock list, §4 CMS, §5 / §9 website enquiries, §6 the AI's first messages, §6 step 8 contact card and
+  enquiry form, §7 variants). Each is dated and flagged "⚠ Arifa must approve"; a "Changes since 5 Nov" list at
+  the top names them.
+* **SRS, second one-time permission (reading aids, no rule changes):**
+  - 21 Mermaid diagrams, three of them replacing the empty "embedded content" placeholders of §4, §5 and §12;
+  - the role map, a diagram per role, and §7A.7 (the content editor's flow);
+  - §18.1–18.3: which agent answers a message, each agent step by step, what an agent receives and never
+    receives;
+  - §5, §7A.3 and §15 follow D61 where stock is mentioned.
+
+  The diagrams draw the text's rules; where they differ, the text wins.
+* **Word copies (`make word-docs`, `scripts/word_docs/build.js`):** 66 documents plus `00 Read me first.docx`
+  in `docs/word-documents/`, in numbered folders in reading order. Each copy has a cover, clickable contents,
+  real Word headings, tables sized to their text and the diagrams as pictures. The folder is git-ignored; the
+  `.md` files stay the originals.

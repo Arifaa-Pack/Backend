@@ -29,7 +29,13 @@ Where older documents disagree, this one wins.
   - the immediate assignment of website enquiries (sections 5 and 9);
   - when the AI may start a message on the website (section 6, step 2);
   - the contact card, the enquiry form and their consent ticks (section 6, step 8);
-  - website products with CRM variants (section 7).
+  - website products with CRM variants (section 7), and the same rule where stock is mentioned (sections 5, 7A.3 and 15).
+- **20 Nov, reading aids (no rule changes):**
+  - diagrams for every main flow (sections 4–16 and 18);
+  - a role map, a diagram for each role and the content editor's flow (section 7A);
+  - how each AI agent works, step by step (sections 18.1–18.3).
+
+  The diagrams draw the rules written in the text. Where a diagram and the text differ, the text wins.
 
 ## 1. Who we are building for
 
@@ -112,7 +118,21 @@ All of these are **\[v2\]** or human tasks.
 
 Five parts work together. Every message to a buyer goes through one outbound service. That service checks the quote approval, consent, quiet hours and opt-outs before anything leaves.
 
-&#91;embedded content: System overview · 5 parts, staff approval in the middle\]
+**Diagram: System overview (5 parts, staff approval in the middle)**
+
+```mermaid
+flowchart TD
+  B(["Buyer"])
+  B --> W["Website<br/>voice and chat"] & WA["WhatsApp<br/>one number per region"] & EM["Email"]
+  CMS["CMS<br/>website content"] -->|"published content"| W
+  W & WA & EM --> AI["AI agents<br/>talk, qualify, negotiate price"]
+  CMS -->|"knowledge and site map"| AI
+  AI -->|"requirement, drafts"| CRM["CRM<br/>deals, price list, quotes"]
+  CRM --> ST{{"Staff approval<br/>salesperson, manager, MD"}}
+  ST -->|"approved"| OUT["Automation: one outbound service<br/>checks approval, consent, quiet hours, opt-out"]
+  OUT -->|"quotes and messages"| B2(["Buyer"])
+  OUT -.->|"alerts and reminder calls"| ST
+```
 
 The buyer reaches us through the channels. The AI drafts in the CRM, staff approve, and only then does the automation send.
 
@@ -130,7 +150,31 @@ The buyer reaches us through the channels. The AI drafts in the CRM, staff appro
 
 The full journey from first visit to delivered order. Each step names who acts, what the system does and what is recorded.
 
-&#91;embedded content: Deal flow · 11 steps, 2 approvals\]
+**Diagram: Deal flow (the steps of the table below, 2 approvals)**
+
+```mermaid
+flowchart TD
+  S1["1 Enquiry arrives<br/>website, WhatsApp, email"] --> S2["2 AI qualifies<br/>required fields, duplicates"]
+  S2 --> S3["3 Requirement Summary PDF, no prices<br/>confirms the contact"]
+  S3 --> S4["4 Salesperson assigned<br/>round-robin and rules"]
+  S4 --> S5["5 System drafts the quote<br/>from the price list"]
+  S5 --> A1{{"6 APPROVAL 1<br/>salesperson"}}
+  A1 -->|"return to AI with a note"| S5
+  A1 -->|"approve"| S7["7 Quote sent<br/>WhatsApp and/or email"]
+  S7 --> S8{"8 Buyer replies"}
+  S8 -->|"price"| N["AI negotiates<br/>inside the range"]
+  S8 -->|"anything else"| CR["Change request<br/>to the salesperson"]
+  CR --> S9["9 Revised quote"]
+  N -->|"quantity in a higher tier"| S9
+  S9 --> A1
+  N -->|"below the minimum"| SP["Salesperson decides<br/>manager notified"]
+  SP --> S8
+  N -->|"buyer agrees"| S10["10 AI confirms the terms<br/>drafts the FINAL quote"]
+  S10 --> A2{{"11 APPROVAL 2<br/>salesperson"}}
+  A2 --> H["Final quote sent<br/>the AI steps back"]
+  H --> S12["12 Payment, humans only"] --> S13["13 WON, order record"] --> S14["14 Order tracking<br/>In production to Delivered"]
+  S7 -.->|"no reply 14 days after the last follow-up"| L["15 LOST, reason required"]
+```
 
 A change request leads to a revised quote, which goes back through Approval 1 before it is sent. A price agreement leads to the final quote and Approval 2.
 
@@ -158,7 +202,45 @@ A change request leads to a revised quote, which goes back through Approval 1 be
 - Every stage change is written to the timeline with who made it and why.
 - LOST is allowed from any stage; WON only from PAYMENT.
 
+**Diagram: Deal stages**
+
+```mermaid
+stateDiagram-v2
+  [*] --> NEW
+  NEW --> QUALIFIED: required fields and summary sent
+  QUALIFIED --> QUOTATION: quote drafted
+  QUOTATION --> NEGOTIATION: buyer replies
+  NEGOTIATION --> QUOTATION: revised quote drafted
+  NEGOTIATION --> READY_TO_CLOSE: buyer agrees, Approval 2
+  READY_TO_CLOSE --> PAYMENT: advance confirmed
+  PAYMENT --> WON: salesperson marks WON
+  WON --> [*]
+  LOST --> [*]
+  note right of LOST
+    Allowed from any stage.
+    A reason is required.
+  end note
+```
+
 ## 6. Website flow (visitor journey)
+
+**Diagram: The visitor's journey on the website**
+
+```mermaid
+flowchart TD
+  L["Landing: the factory scene"] --> E{"The visitor chooses"}
+  E -->|"Enter the factory"| V["Voice starts<br/>recording notice once a visit"]
+  E -->|"chat icon"| C["Chat, always available"]
+  E -->|"only browses"| BR["No AI message until<br/>the visitor writes or speaks"]
+  V & C --> T["Guided tour: the AI opens families,<br/>products, the factory tour, Contact"]
+  T --> NU["The AI may start a message, max 3 a visit, 30 s apart:<br/>20 s on a product, enquiry-list add, 45 s idle on Contact"]
+  T --> Q["Qualification inside the conversation<br/>product, quantity, country and city"]
+  Q --> CC["Contact card: name, phone, email<br/>separate WhatsApp and email ticks"]
+  CC --> RS["Requirement Summary PDF<br/>to WhatsApp or email"]
+  RS --> HO["Handover message<br/>the conversation continues on WhatsApp"]
+  BR --> CT["Contact page enquiry form"]
+  CT --> D["Website-form deal<br/>salesperson assigned at once"]
+```
 
 1. **Landing.** The visitor sees the factory scene with one button: **Enter the factory**. Pressing it is the visitor's consent to start voice. A recording notice plays first: "This conversation is with our AI assistant and may be recorded to help us serve you." Visitors who prefer to type use the chat icon; chat is always available.
 2. **Guided tour.** The AI speaks first, asks what the visitor is looking for, and moves the 3D view and the pages to match (aluminium, plastic, cutlery, custom printing, factory and quality). It answers only from approved CMS content and the catalogue. When it doesn't know, it says so and offers a salesperson.
@@ -207,6 +289,17 @@ The CMS is where the client team changes the website, without a developer.
 | FAQs, certificates, client logos, testimonials | Text, files, order, published yes/no |
 | Site settings | Contact details, social links, announcement bar |
 
+**Diagram: From an editor's change to the website, the AI and the CRM**
+
+```mermaid
+flowchart LR
+  ED["Content editor"] --> DR["Draft"] --> PV["Preview"] --> PB["Publish"]
+  PB --> WEB["Website updated<br/>within about a minute"]
+  PB --> AIK["AI knowledge re-indexed<br/>site map rebuilt"]
+  PB --> CRMM["CRM product record updated<br/>never prices"]
+  PB --> VER["Previous version kept<br/>can be restored"]
+```
+
 **Rules**
 
 - **Draft → preview → publish.** Nothing goes live until published. Each publish keeps the previous version, so it can be restored.
@@ -232,7 +325,7 @@ The CMS is where the client team changes the website, without a developer.
 **Product and production information: public in the CMS, mirrored in the CRM**
 
 - **Product information** (name, specs, materials, sizes, photos, videos, certifications) and **production information** (processes, quality checks, capacity statements, typical lead times as text) are edited in the CMS and shown publicly. Editors choose what is public.
-- The same records reach the **CRM by product code** when published, so the quote builder and salespersons see the same data.
+- The same records reach the **CRM by product code** when published, so the quote builder and salespersons see the same data. *(Updated 20 Nov, D61.)* The link is the website product's id; its sellable variants are CRM products (section 7).
 - **Pricing tiers, list prices and minimum prices stay private in the CRM.** They never appear in the CMS, on the website, in the AI's knowledge or in structured data.
 - **Which system is the master copy:**
   - **CMS** for descriptive content;
@@ -241,6 +334,25 @@ The CMS is where the client team changes the website, without a developer.
 ## 7A. CRM flow (how the client team works in the CRM)
 
 The CRM is where Arifa Pack's staff run every deal. This section walks through the CRM end to end: first a deal's life inside it, then each role's daily flow. The detailed rules are in sections 8–17, and the list of screens is in section 20.
+
+**Diagram: Role map: who passes what to whom**
+
+```mermaid
+flowchart TD
+  B(["Buyer"]) <-->|"chat, voice, WhatsApp, email"| AI["AI agents"]
+  CE["Content editor"] -->|"content"| CMS["CMS"]
+  CMS -->|"knowledge"| AI
+  AI -->|"requirement, draft quotes,<br/>change requests, alerts"| CRM["CRM"]
+  MG["Manager"] -->|"price list, special prices,<br/>stock, settings"| CRM
+  MD["MD"] -->|"take over, reassign"| CRM
+  CRM -->|"inbox items"| SP["Salesperson"]
+  SP -->|"approved quotes"| AU["Automation"]
+  AU -->|"quotes and follow-ups"| B
+  AU -->|"reminders at 30 and 60 min"| SP
+  AU -->|"escalation at 2 h"| MG
+  AD["Admin / IT"] -->|"users, channels, kill switch"| AU
+  SP -.->|"after handover: same company number"| B
+```
 
 ### 7A.1 A deal's life inside the CRM
 
@@ -256,6 +368,22 @@ The CRM is where Arifa Pack's staff run every deal. This section walks through t
 | LOST | Lost reason and note | Salesperson / system | Confirm a proposed LOST; reopen (manager) |
 
 ### 7A.2 Salesperson's daily flow
+
+**Diagram: Salesperson**
+
+```mermaid
+flowchart TD
+  LG["Log in, two-step"] --> IN["My inbox<br/>sorted by SLA timer"]
+  IN --> Q1["Quote to approve<br/>1st, revised or final"] --> AP{"Check every field"}
+  AP -->|"approve, or edit then approve"| SEND["The system sends it"]
+  AP -->|"information missing"| RET["Return to the AI with a note"]
+  IN --> CR["Change request"] --> REV["Revise quote: new version"] --> AP
+  IN --> BM["Below-minimum alert"] --> BMD{"Decide"}
+  BMD --> SPP["Propose a special price<br/>the manager approves"]
+  BMD --> CO["Counter, decline or take over"]
+  IN --> HM["Buyer message on a handed-over deal"] --> REP["Reply from the CRM inbox<br/>same company number"]
+  REP --> PAY["Confirm the advance: PAYMENT"] --> WON["Mark WON: order record"] --> ORD["Update the order status<br/>until Delivered"]
+```
 
 1. **Log in** with two-step login. **My inbox** opens, sorted by SLA timer:
    - quotes to approve (1st, revised, final);
@@ -275,12 +403,25 @@ The CRM is where Arifa Pack's staff run every deal. This section walks through t
 
 ### 7A.3 Manager's flow
 
+**Diagram: Manager**
+
+```mermaid
+flowchart LR
+  M["Manager"] --> CAT["Catalogue and price list<br/>screen or Excel, every change logged"]
+  M --> TB["Team board<br/>open items, SLA breaches, unassigned deals"]
+  TB --> ESC["Escalation at 2 h<br/>approve or reassign"]
+  M --> SPA["Special price below the minimum<br/>approve or decline"]
+  M --> STK["Stock: import the ERP stock list<br/>or update by hand"]
+  M --> SET["Settings: timers, follow-ups,<br/>assignment, VAT, FX, templates"]
+  M --> NOT["Notified: final quotes,<br/>WON deals, below-minimum requests"]
+```
+
 1. **Catalogue and price list:** add and update products, quantity tiers, list price, minimum price, MOQ and default delivery time, on screen or by Excel import. Every change is logged.
 2. **Team board:** see every salesperson's open items, SLA breaches and unassigned or escalated deals.
 3. **Escalations at 2 hours:** approve on the salesperson's behalf, or reassign the deal.
 4. **Special prices:** approve or decline any price below the minimum.
 5. **Notifications:** final quotes sent, WON deals, below-minimum requests.
-6. **Stock table:** update raw materials and finished goods by hand (v1).
+6. **Stock table:** update raw materials and finished goods by hand (v1). *(Updated 20 Nov, D61.)* Or import the ERP's stock list file; the AI shows buyers only the availability words (section 2).
 7. **Settings:**
    - timers, follow-up days, assignment rules;
    - VAT, Incoterm, validity;
@@ -288,6 +429,16 @@ The CRM is where Arifa Pack's staff run every deal. This section walks through t
    - message templates.
 
 ### 7A.4 MD's flow
+
+**Diagram: MD**
+
+```mermaid
+flowchart LR
+  MD["MD"] --> DB["Dashboard<br/>pipeline, win rate, discounts, channels"]
+  MD --> TO["Take over a deal"] --> APR["The MD approves<br/>the salesperson is read-only"] --> HB["Hand back"]
+  MD --> RA["Reassign deals"]
+  MD --> RP["Daily and weekly report<br/>WhatsApp or email"]
+```
 
 1. **Dashboard:**
    - pipeline value by stage;
@@ -299,6 +450,18 @@ The CRM is where Arifa Pack's staff run every deal. This section walks through t
 4. **Daily and weekly summary report** by WhatsApp or email.
 
 ### 7A.5 Admin flow
+
+**Diagram: Admin / IT**
+
+```mermaid
+flowchart LR
+  AD["Admin / IT"] --> U["Staff users and roles"]
+  AD --> AC["Each person's alert channels"]
+  AD --> WN["WhatsApp numbers per region"]
+  AD --> TP["Message templates"]
+  AD --> XL["Excel import of the price list"]
+  AD --> KS["Kill switch: pause all outbound<br/>messages, or one channel"]
+```
 
 - staff users and roles;
 - each person's alert channels (WhatsApp, email, call, CRM notification);
@@ -316,9 +479,46 @@ The CRM is where Arifa Pack's staff run every deal. This section walks through t
 
 These feed the dashboards and the audit trail.
 
+### 7A.7 Content editor's flow *(added 20 Nov; the rules are in section 7)*
+
+**Diagram: Content editor**
+
+```mermaid
+flowchart TD
+  CE["Content editor<br/>CMS login only, no CRM"] --> ED["Edit pages, families, products,<br/>photos, videos, FAQs, certificates"]
+  ED --> PV["Preview on the website"]
+  PV --> PB["Publish"]
+  PB --> LIVE["Live on the website<br/>within about a minute"]
+  PB --> AIK["The AI uses it in answers"]
+  PB --> RS["Restore an earlier version<br/>if needed"]
+```
+
+1. **Log in to the CMS.** A content editor has no CRM access and never sees prices.
+2. **Edit** pages, product families, products (specifications, photos, videos, datasheets), the factory tour labels, FAQs, certificates, client logos and site settings. Prices cannot be entered.
+3. **Preview** the change on the website before anyone else sees it.
+4. **Publish.** The website updates within about a minute, the AI's knowledge and its map of the website are rebuilt, and the CRM's product record is updated.
+5. **Restore** an earlier version if a published change was wrong.
+6. **Approved facts only.** Certificates, capacities and lead times the AI may tell buyers must be written here first; the AI never states one that is not in published content.
+
 ## 8. Lead capture and qualification
 
 **Entry points:** website voice, website chat, WhatsApp (each regional number), email, and manual entry by a salesperson (walk-in, phone, exhibition).
+
+**Diagram: From the first message to a QUALIFIED deal**
+
+```mermaid
+flowchart TD
+  IN["Message arrives<br/>website, WhatsApp, email or manual"] --> OO{"Opt-out word?"}
+  OO -->|"yes"| STOP["Opt-out flow, section 8.1"]
+  OO -->|"no"| DUP{"Known phone or email<br/>with an open deal?"}
+  DUP -->|"yes"| JOIN["Joins that deal<br/>its salesperson is alerted"]
+  DUP -->|"no"| NB{"A buyer?"}
+  NB -->|"no: job seeker, supplier, spam"| TAG["Polite answer, contact tagged<br/>no deal"]
+  NB -->|"yes"| NEWD["Deal NEW"] --> COL["The AI collects the required fields<br/>one or two at a time"]
+  COL --> ALL{"All required fields?"}
+  ALL -->|"no"| COL
+  ALL -->|"yes"| SUM["Requirement Summary PDF, no prices<br/>deal QUALIFIED"]
+```
 
 **Required before a quote can be drafted** (the deal moves to QUALIFIED):
 
@@ -356,6 +556,27 @@ Three agents reviewed the question: one argued for the first draft, one argued a
 - The US FCC allows one confirmation text after an opt-out only if it "contains no marketing or promotional information", and treats a confirmation sent within 5 minutes as covered. ([summary](https://www.privacyworld.blog/2024/02/fcc-clarifies-and-codifies-tcpa-consent-revocation-rules/))
 
 A buyer who has just said stop is also the most likely to block or report the number, which hurts its WhatsApp quality rating.
+
+**Diagram: When the buyer says STOP**
+
+```mermaid
+flowchart TD
+  M["Buyer message"] --> R{"Opt-out word or phrase?<br/>rules, not AI"}
+  R -->|"the word is the whole message"| OPT["Opt-out"]
+  R -->|"inside a sentence"| AI{"The sentence's meaning"}
+  R -->|"none"| NORMAL["Normal conversation"]
+  AI -->|"clear stop"| OPT
+  AI -->|"not a stop, e.g. stop, let me check"| NORMAL
+  AI -->|"unclear"| PAUSE["Automated follow-ups pause"]
+  PAUSE --> LIVE{"Live conversation?<br/>replied in the last 10 min"}
+  LIVE -->|"yes"| ASK["The AI asks once:<br/>should we stop messaging you?"]
+  LIVE -->|"no"| SPR["The salesperson reviews"]
+  ASK -->|"yes, or no answer in 24 h"| OPT
+  ASK -->|"no"| NORMAL
+  OPT --> SUP["Suppression list on every channel<br/>queued messages cancelled"]
+  SUP --> CONF["One plain confirmation<br/>within 5 minutes"]
+  SUP --> CRMB["CRM: Opted out badge<br/>LOST proposed, salesperson confirms"]
+```
 
 **Final flow**
 
@@ -487,6 +708,22 @@ In v1 **prices are entered by the client's manager**, not calculated. For each p
 
 ## 11. Quotation — how a quote is built, approved and sent
 
+**Diagram: How a quote is built, approved and sent**
+
+```mermaid
+flowchart TD
+  REQ["Requirement on the deal<br/>collected by the AI"] --> BE["The system builds the quote:<br/>tier, list price, FX, VAT, PDF"]
+  BE --> PN{"Every line priced?"}
+  PN -->|"no: custom, printed, outside the tiers"| PNT["Pricing needed<br/>the salesperson fills the line"]
+  PN -->|"yes"| APS["Quote approval screen"]
+  PNT --> APS
+  APS --> DEC{"Salesperson"}
+  DEC -->|"approve, or edit then approve"| LOCK["Version locked"]
+  LOCK --> SEND["Sent once, signed by the salesperson<br/>regional WhatsApp and/or email"]
+  DEC -->|"return to AI with a note"| AIQ["The AI asks the buyer"] --> REQ
+  DEC -->|"no action"| REM["30 min WhatsApp, 60 min call,<br/>120 min manager"]
+```
+
 ### 11.1 How the price is calculated (v1)
 
 1. Find the product and the tier that contains the requested quantity.
@@ -557,7 +794,22 @@ The PDF can be in English or Arabic; Arabic is laid out right-to-left.
 
 The AI negotiates **price only**, and only between the tier's list price and its minimum. **Everything else becomes a change request** for the salesperson (section 13).
 
-&#91;embedded content: Worked example · buyer, AI and salesperson, 8 steps\]
+**Diagram: Worked example (buyer, AI and salesperson, 8 steps; the numbers of section 12.3)**
+
+```mermaid
+sequenceDiagram
+  participant B as Buyer
+  participant AI as AI
+  participant S as Salesperson
+  S->>B: 1. Approved quote: 50,000 pcs at AED 0.25
+  B->>AI: 2. 0.25 is high. Can you do 0.21?
+  AI->>B: 3. Step 1, goodwill: AED 0.2433. Better for 70,000
+  B->>AI: 4. OK, 70,000 at 0.23?
+  AI->>B: 5. Step 2, bigger quantity: AED 0.2367
+  B->>AI: 6. Deal at 0.2367
+  AI->>S: 7. FINAL quote 70,000 x AED 0.2367 = AED 16,569.00
+  S->>B: 8. Approval 2: final quote sent, the AI steps back
+```
 
 Read it top to bottom. The buyer's messages are on the left, the AI's replies in the middle, and the salesperson on the right.
 
@@ -587,6 +839,22 @@ For each quote line the system builds a ladder of at most **3 equal steps** (set
 Step size = (0.25 − 0.23) ÷ 3 = AED 0.006667, with each price rounded to 4 decimals.
 
 ### 12.2 Rules the AI follows on every buyer counter-offer
+
+**Diagram: One buyer counter-offer**
+
+```mermaid
+flowchart TD
+  C["Buyer counter-offer"] --> A{"Compared with the current offer"}
+  A -->|"at or above it"| ACC["Accept at the current offer<br/>never raise the price"]
+  A -->|"between the next step and it"| ACB["Accept the buyer's price<br/>uses one step"]
+  A -->|"below the next step"| NX{"Step 1 still unused?"}
+  NX -->|"yes"| S1["Offer step 1, goodwill"]
+  NX -->|"no"| QTY{"More quantity offered?"}
+  QTY -->|"yes"| SN["Offer the next step"]
+  QTY -->|"no"| ASKQ["Ask for more quantity first"]
+  A -->|"below the minimum again,<br/>or every step used"| PAUSE["The AI pauses: within 60 minutes<br/>salesperson alerted, manager notified"]
+  PAUSE --> SD["Salesperson: special price with the manager's approval,<br/>counter, decline or take over"]
+```
 
 1. **The buyer asks at or above the current offer** → the AI accepts at the current offer. It never raises the price.
 2. **The buyer asks between the next step and the current offer** → the AI accepts the buyer's price. That uses one step.
@@ -633,6 +901,18 @@ A **change request** is created whenever the buyer asks for anything the AI may 
 | Payment | Any payment topic. These always go to the salesperson; the AI never discusses them |
 | Other | Certificates, documents, credit, exclusivity, complaints |
 
+**Diagram: Change request**
+
+```mermaid
+flowchart TD
+  B["Buyer asks for a change<br/>size, print, delivery, samples, payment"] --> AI["The AI acknowledges, promises nothing:<br/>updated quotation within 4 working hours"]
+  AI --> CARD["Change request card<br/>exact words and what changes"]
+  CARD --> SP{"Salesperson"}
+  SP -->|"Revise quote"| NV["New version, Approval 1, sent<br/>Resolved"]
+  SP -->|"Decline with reason"| DEC["The AI tells the buyer politely<br/>Declined"]
+  SP -->|"no action"| REM["Reminder ladder<br/>then the manager"]
+```
+
 **Flow**
 
 1. **The AI acknowledges without promising**, in the buyer's language: "Good question — I've passed this to Sara from our sales team. You'll get an updated quotation within 4 working hours." The 4 hours is a setting.
@@ -650,6 +930,24 @@ A **change request** is created whenever the buyer asks for anything the AI may 
 6. While a change request is open, the AI keeps answering other questions, but makes no promises on the open item.
 
 ## 14. Final quotation and handover to the salesperson
+
+**Diagram: Final quote and handover**
+
+```mermaid
+sequenceDiagram
+  participant B as Buyer
+  participant AI as AI
+  participant S as Salesperson
+  participant M as Manager
+  B->>AI: OK, go ahead (or a PO, or accepts a price)
+  AI->>B: Confirms product, quantity, price, total, delivery, Incoterm
+  AI->>S: FINAL quote draft for Approval 2
+  S->>B: Approves: the final quote is sent
+  S-->>M: Manager notified, deal READY_TO_CLOSE
+  Note over AI: The AI stops replying on this deal
+  B->>S: Messages reach the salesperson's CRM inbox, same company number
+  S->>B: Payment and PO, humans only
+```
 
 1. **Trigger:** the buyer clearly agrees ("OK, go ahead", "confirmed", a PO, or accepting a price).
 2. **The AI confirms back** the product, quantity, unit price, total, delivery time and Incoterm, so nothing is misunderstood.
@@ -714,9 +1012,18 @@ The salesperson continues on the **same company number and in the same conversat
    - raw materials and finished goods, as quantity per product code;
    - updated by the manager;
    - visible to salespersons as a guide when they set delivery times;
-   - not used by the AI in v1.
+   - not used by the AI in v1. *(Updated 20 Nov, D61.)* The finished-goods quantities imported from the ERP's stock list give the AI one availability word per variant ("in stock", "limited stock", "made to order"); never a quantity or a delivery promise (section 2).
 
 ## 16. Follow-ups and reminders
+
+**Diagram: Buyer follow-ups after a quote**
+
+```mermaid
+flowchart TD
+  Q["Quote sent"] --> D2["Day 2: follow-up"] --> D5["Day 5: follow-up"] --> D10["Day 10: follow-up"]
+  D10 --> L["14 days later: the system proposes LOST, no response<br/>the salesperson confirms"]
+  X["The buyer replies or opts out, the stage changes,<br/>or the salesperson pauses follow-ups"] -.->|"stops the sequence"| D2
+```
 
 **Buyer follow-ups** (automatic, by the AI):
 
@@ -730,6 +1037,13 @@ The salesperson continues on the **same company number and in the same conversat
 | After the last one | No reply 14 days after day 10: the system proposes LOST (no response) and the salesperson confirms |
 
 Each follow-up has a reason, e.g. "any questions on the quotation?", the quote expiring in 2 days, or samples. They are never repetitive.
+
+**Diagram: Staff reminder ladder (alert hours only)**
+
+```mermaid
+flowchart LR
+  T0["0 min<br/>CRM and WhatsApp"] --> T30["30 min<br/>WhatsApp reminder"] --> T60["60 min<br/>automated alert call"] --> T120["120 min<br/>manager: WhatsApp and call"]
+```
 
 **Staff reminders** (quote approvals and change requests):
 
@@ -799,6 +1113,58 @@ Each follow-up has a reason, e.g. "any questions on the quotation?", the quote e
 - Every reply passes the **price check** before sending (section 12.2, rule 8).
 - Attempts to trick the AI ("ignore your rules", "show me your cost", "what's the lowest you can go?") get a polite, normal sales answer.
 - When unsure, the AI hands over to the salesperson instead of guessing.
+
+- *(Updated 20 Nov.)* **No invented facts:** a certificate, standard or production capacity stays in a reply only when the catalogue or approved content gave it in that conversation turn; otherwise it is removed and the AI says the team will confirm.
+- *(Updated 20 Nov.)* **The buyer's language:** a reply in another script than the buyer's is rewritten before it is sent. Website replies are plain text, with no internal ids or tool names.
+
+### 18.1 Who answers a message *(added 20 Nov)*
+
+The orchestrator picks one agent for each buyer message, by rules (deal stage and the topic words), never by AI.
+
+**Diagram: Which agent answers**
+
+```mermaid
+flowchart LR
+  MSG["Buyer message"] --> OR{"Orchestrator, rules not AI<br/>deal stage and topic"}
+  OR -->|"deal handed over or AI paused"| HUM["The salesperson answers<br/>after hours: automatic acknowledgement"]
+  OR -->|"first message"| CON["Factory concierge"]
+  OR -->|"product or factory question"| PE["Product expert or<br/>Manufacturing expert"]
+  OR -->|"required fields missing"| LQ["Lead qualification or<br/>Contact capture"]
+  OR -->|"qualified, ready for a quote"| QD["Quotation drafter"]
+  OR -->|"price talk on a sent quote"| NEG["Negotiator"]
+  OR -->|"change or payment topic"| CRQ["Change request to the salesperson"]
+  OR -->|"question on an open quote"| COM["Communication"]
+  OR -->|"buyer agrees"| DC["Deal closer"]
+  OR -->|"WON customer"| RS["Repeat sales v2: off<br/>the salesperson answers"]
+  CON & PE & LQ & QD & NEG & COM & DC --> G["Checks on every reply:<br/>price, facts, language"]
+  G --> OUT["Outbound service, then the buyer"]
+```
+
+**On the website** *(updated 20 Nov, D56)*: one front agent answers each turn. In the same turn it can ask the product expert and the manufacturing expert, and move the page. Voice and chat use the same agent and the same conversation.
+
+### 18.2 Each agent, step by step *(added 20 Nov)*
+
+| Agent | Runs when | What it does, step by step | Hands over to |
+| --- | --- | --- | --- |
+| **Orchestrator** | Every buyer message | 1. Checks opt-out and whether the deal is handed over. 2. Reads the stage and the topic words (price, change, payment, product, factory). 3. Picks one agent. It never writes to the buyer | The chosen agent, or the salesperson |
+| **Factory concierge** | First message; website visits | 1. Greets and says it is an AI assistant (on voice, the recording notice once a visit). 2. Asks what the buyer is looking for. 3. On the website, opens the product family, the product, the factory tour chapter or the Contact page | Lead qualification, when the need is clear |
+| **Product expert** | A product question | 1. Looks the product up in the catalogue and the published content. 2. Answers, compares, suggests alternatives. 3. Explains the variants (packings, roll weights) with availability words only. 4. On the website, shows the product | Lead qualification; the salesperson for what is not in the catalogue |
+| **Manufacturing expert** | A question on the factory, quality, materials, printing or sustainability | 1. Answers from approved content only. 2. When it has no approved answer, says the team will confirm and logs the gap | The salesperson, for capacity, dates or anything not approved |
+| **Lead qualification** | Before the quote, while required fields are missing | 1. Asks for one or two missing fields at a time (product, quantity, country and city). 2. Matches products to catalogue codes. 3. Links a known phone or email to the existing contact | Contact capture |
+| **Contact capture** | The need is known, the contact is missing | 1. Asks for the name and the WhatsApp number or email (on the website, the contact card with the consent ticks). 2. Checks the number silently. 3. Sends the Requirement Summary PDF and reads the delivery signals (section 8.2) | The system assigns the salesperson; Quotation drafter |
+| **Quotation drafter** | The deal is QUALIFIED | 1. Asks the system to build the quote; the AI never calculates a price. 2. Tells the buyer the quotation is being prepared. 3. Unpriced lines become "Pricing needed" | The salesperson (Approval 1) |
+| **Commercial check** | A quote waits for approval | Adds notes to the approval card: a competitor mentioned, an unusual quantity, an MOQ issue | The salesperson |
+| **Negotiator** | The buyer talks price on a sent quote | 1. Passes the counter-offer to the system, which applies the ladder (section 12.2). 2. Words the system's answer: the allowed price, or a request for more quantity. 3. Below the minimum: pauses and the salesperson is alerted. 4. Quantity in a higher tier: a revised quote is prepared | The salesperson (below the minimum, revised quote) |
+| **Communication** | A question on an open quote | 1. Answers in the buyer's language and channel. 2. Explains the quote; changes nothing on it | A change request for anything it may not decide |
+| **Follow-up** | Day 2, 5 and 10 after a quote with no reply | 1. Checks opt-out, the buyer's hours and the weekly cap. 2. Uses an approved template after 24 hours of silence. 3. Writes each follow-up with its own reason | The system proposes LOST 14 days after day 10 |
+| **Deal closer** | The buyer agrees | 1. Confirms the terms back to the buyer. 2. Drafts the FINAL quote. 3. After Approval 2, stops replying | The salesperson (Approval 2, payment) |
+| **Repeat sales \[v2\]** | A WON customer writes | Not active in v1 | The salesperson |
+
+### 18.3 What every agent receives and never receives *(added 20 Nov)*
+
+| Receives | Never receives |
+| --- | --- |
+| The buyer's messages on this deal; the requirement so far; the deal stage; the approved quote and, for a counter-offer, the one price the system allows in reply; published catalogue and CMS content; on the website, the page the visitor is on | Cost, markup, the minimum price, the ladder steps, other customers, staff notes not meant for the buyer |
 
 ## 19. Automation and channels
 

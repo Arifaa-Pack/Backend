@@ -91,7 +91,17 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 | `handoff/vectors/site-nav.json` | the website developer | The 65 navigation cases (phrase → page action) |
 | `handoff/endpoints.json`, `handoff/build/` | generators | Data and builders for the Word guides |
 
-## 7. History: `archive/`
+## 7. Word copies: `word-documents/` (not in git)
+
+`make word-docs` writes a Word copy of every document above (and the other `.md` files of the repo) into
+`docs/word-documents/`. The copies are grouped in numbered folders in reading order, the SRS diagrams are drawn
+as pictures, and `00 Read me first.docx` lists them all. The folder is in `.gitignore`. The `.md` files stay the
+originals: edit those, then run the command again.
+
+The tools it needs live outside the repo: `npm install --prefix "$TEMP/kxword" docx@9.5.0 mermaid@11.4.1
+playwright-core@1.52.0`, plus the Chromium that Playwright installs. The script is `scripts/word_docs/build.js`.
+
+## 8. History: `archive/`
 
 Superseded documents kept for reference only (`archive/README.md`): the 5–16 Nov delivery note and session
 context, the competing-builds results, the restructure's recon and step log. Do not review them; the documents

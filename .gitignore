@@ -20,3 +20,5 @@ build/
 ~$*
 # local pytest runs of the round-2 fixes (evidence of record is in the reports)
 live-test/results/verify-*/
+# Word reading copies of the .md documents (make word-docs); the .md files are the originals
+docs/word-documents/
