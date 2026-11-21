@@ -1252,3 +1252,28 @@ Branch `feat/website-ai` (from `docs/tester-pack`), one commit per WP, plan `doc
   in `docs/word-documents/`, in numbered folders in reading order. Each copy has a cover, clickable contents,
   real Word headings, tables sized to their text and the diagrams as pictures. The folder is git-ignored; the
   `.md` files stay the originals.
+
+## 21 Nov: the architecture guide brought up to date throughout
+
+`docs/Architecture-and-System-Design.docx`. The 20 Nov edition had only added an update chapter at the front, and
+the body still described the system before the CMS package and the 19 Nov restructuring. Now:
+
+* **Body:** the CMS package appears wherever the system is described (sections 1 to 10). Rewritten:
+  - the overview (1.1, 1.3, 1.4);
+  - the components and processes (2.1, 2.3);
+  - the communication paths and trust boundaries (2.4, 2.5);
+  - the packages and interfaces (3.1, 3.2), the code map (3.3, 3.4), the databases (3.5);
+  - the website session (4.2) and knowledge indexing (4.8);
+  - the agent system (5.1, 5.2, 5.6 to 5.9, 5.13, 5.14) and LangGraph use (6.2, 6.4, 6.5);
+  - data, authorisation, approvals and controls (7.1, 7.2, 7.5, 7.7);
+  - the reference appendix (10.1 to 10.5).
+* **New sections:** 4.9 (a CMS publish reaches the website, the AI and the CRM), 4.10 (a website turn: page moves,
+  the specialists, the stream, voice) and 4.11 (the ERP stock list and variants).
+* **Figures:**
+  - redrawn: 1 (deployment, kx.cms inside kx api instead of Payload), 2 (relay.cms), 3 (five packages, 13
+    import contracts) and 9 (the four guards, 22 tools, limits 10 / 14);
+  - labels corrected: 7 and 8 (the router moved);
+  - new: 7a and 7b.
+* **References:** every file reference follows the feature folders (old flat paths such as
+  `kx/agents/orchestrator.py` and `kx/crm/services/*` mapped to their new homes). Line numbers were removed because
+  they moved with the files. Every path the guide names was checked to exist.

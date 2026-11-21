@@ -1,7 +1,7 @@
 # The `docs/` folder: what each document is for
 
 Every document in this folder, grouped by the question it answers, with who reads it and when. Superseded documents
-are in `archive/` (kept for history, not for review). Updated 20 Nov 2026.
+are in `archive/` (kept for history, not for review). Updated 21 Nov 2026.
 
 ## The two documents people confuse: the SRS and the architecture guide
 
@@ -42,7 +42,7 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 
 | Document | Purpose | Read it when |
 |---|---|---|
-| `Architecture-and-System-Design.docx` | **The full architecture and system design guide** (71 pages): components, code organisation, the end-to-end flows, the AI agent system, LangGraph, data and safety, technologies, assessment, glossary. Dated update chapters at the front (20 Nov, 16 Nov) | Reviewing the system as a whole; explaining it to the client |
+| `Architecture-and-System-Design.docx` | **The full architecture and system design guide** (brought up to date throughout on 21 Nov: the CMS package, the website AI, the ERP variants and the feature folders in every section and figure): components, code organisation, the end-to-end flows, the AI agent system, LangGraph, data and safety, technologies, assessment, glossary. Dated update chapters at the front (20 Nov, 16 Nov) | Reviewing the system as a whole; explaining it to the client |
 | `Architecture guide - pages changed since 18 Nov.pdf` | The 20 Nov update chapter of the guide, as a 2-page PDF | A quick read of what changed |
 | `ARCHITECTURE.md` | The design in short (one picture, layout, processes, a buyer turn, voice, the website assistant §5a, safety, observability, deployment, limits) | Day-to-day engineering; the first file a developer reads |
 | `DATABASE.md` | The four logical databases, tiers, retention, partitions, and the tables added 19–20 Nov | Schema or data questions |
