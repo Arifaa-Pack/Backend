@@ -4,21 +4,25 @@ Four plans live in this file:
 
 0. **19 Nov website AI + CMS plan (current):** the AI drives the website, a CMS package, voice = chat, one hand-off
    pack. Work packages WP-C0 … WP-C9, decisions D54–D61. Below, first.
-1. **16 Nov v2 platform plan:** move the platform to the *Accounts & Server Plan v2* (one dedicated server, a free/paid switch per field, database tiers). Work packages WP-V2-01 … WP-V2-14, decisions D41–D53.
-2. **11 Nov plan (done 12 Nov except WP26):** bring the code in line with the updated SRS and the 11 Nov platform decisions. WP13–WP29.
+1. **16 Nov v2 platform plan (done 16 Nov):** move the platform to the *Accounts & Server Plan v2* (one dedicated server, a free/paid switch per field, database tiers). Work packages WP-V2-01 … WP-V2-14, decisions D41–D53.
+2. **11 Nov plan (done 12 Nov except WP26; WP26's daily FX rates followed on 18 Nov from an open rates source, not CBUAE, and its voice part was replaced by D52):** bring the code in line with the updated SRS and the 11 Nov platform decisions. WP13–WP29.
 3. **5 Nov plan (done 6 Nov):** WP1–WP12, kept below for history. Log: `docs/V1_PROGRESS.md`.
 
 **Sources of truth:**
 
 | Short name | File | What it decides |
 |---|---|---|
-| **SRS** | `docs/Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | Business rules. "§" numbers below refer to it. Read-only, except the §4 / §22 hosting lines updated on 16 Nov (flagged for Arifa's approval) |
+| **SRS** | `docs/Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | Business rules. "§" numbers below refer to it. Read-only, except the lines changed with the owner's permission, each flagged for Arifa's approval and listed under "Changes since 5 Nov" at its top (16 Nov: the §4 / §22 hosting lines; 20 Nov: §2, §4, §5, §6, §7, §9, plus reading aids that change no rule) |
 | **Server plan v2** | `docs/Arifaa Platform — Platforms, Pricing & Fallbacks/Arifaa Platform — Accounts & Server Plan (for Arifa IT) v2.docx` | **The platform per field (§2), paid version cost (§3), free version cost (§4), the server (§5).** Wins over every other platform file |
 | **Platform docs** | same folder: `Recommendation.md`, `Fallback plan.md`, `Options by field.md` (+ `Options by field — alternatives and usage.docx`), `Platform contest.md`, `Official sources.md` | Vendors, fallbacks, costs and measurements. Updated to v2 on 16 Nov; edit them only to follow the server plan |
 
 When this plan and those files disagree, those files win. Where they are silent, the build takes the option that blocks, alerts or hands over to a person (never the one that sends, discounts or promises) and records the choice in `docs/OPEN_QUESTIONS.md`.
 
-Keep the rules in `CONTRACTS.md`: packages never import each other; shared helpers come from `kx.core`; money is Decimal; every state change writes audit + timeline + outbox in one transaction (`kx.crm.services.journal.record`).
+Keep the rules in `CONTRACTS.md`: packages never import each other; shared helpers come from `kx.core`; money is Decimal; every state change writes audit + timeline + outbox in one transaction (`kx.crm._shared.journal.record`).
+
+The 11 Nov and 5 Nov sections keep the file paths of their day (`kx/crm/services/*`, `services/…`, `docs/frontend/…`).
+Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.md`,
+`docs/arch/AUTOMATION_AGENTS_SLICES.md`.
 
 ---
 
@@ -52,13 +56,13 @@ and the planned Payload CMS did not exist.
 | WP-C0 | Merge `docs/frontend` + `docs/testing` into `docs/handoff`, one generator, per-package Postman collections | done (19 Nov) |
 | WP-C1 | `kx.cms` package: content model, drafts / publish / versions / restore, media (R2 presigned), preview, manifest, public + admin APIs, outbox, content editor role | done (19 Nov) |
 | WP-C2 | `kx content import-site`: the website's catalogue, clients, page layouts (section ids), chapters, stations, synonyms, Arabic | done (19 Nov) |
-| WP-C3 | Website API v2: `SiteContext` in, actions out, SSE streaming, `/events`, `/contact`, `/v1/public/enquiries` | done (20 Nov) |
+| WP-C3 | Website API v2: `SiteContext` in, actions out, SSE streaming, `/events`, `/contact`, `/v1/public/enquiries` | done (20 Nov); the whole reply passes the price guard, then streams as sentence `delta`s (token-by-token streaming with a guard per sentence, D57, is still to do) |
 | WP-C4 | Agents drive the site: manifest resolver, `show_on_site`, `find_products`, product variants, specialists, router keywords from config, prompts | done (20 Nov) |
 | WP-C5 | Voice = chat: actions and captions on the LiveKit data channel, rejoin after a page load | done (20 Nov) |
 | WP-C6 | Opt-in consent (D59) | done: CRM part with WP-C9, the API paths (`/contact`, `/enquiries`) with WP-C3 |
 | WP-C7 | Hand-off content: WEBSITE_API head, FRONTEND_GUIDE (.md + .docx), TESTER_HELPER scenarios | done (20 Nov) |
 | WP-C8 | Docs and map | done (20 Nov) |
-| WP-C9 | ERP import into the CRM (all categories kept, non-sellable flagged, unit / measure, closing stock) and product variants (D61) | done (19 Nov) |
+| WP-C9 | ERP import into the CRM (all categories kept, non-sellable flagged, unit / measure, closing stock) and product variants (D61) | done (20 Nov) |
 
 ---
 
@@ -99,8 +103,8 @@ D1–D40 still hold unless a row here replaces them. D29, D30 (order source), D3
 |---|---|---|
 | D41 | **Free / paid switch per field = environment variables.** `KX_PLATFORM_PLAN=paid\|free` sets every field; `KX_PLATFORM__<FIELD>=paid\|free` overrides one field (a change = redeploy). **Paid** runs the paid platform first and the free alternative as the automatic fallback, then the last resort; **free** runs only the free platform. Fields with no free platform (`llm`, `calls`, `whatsapp`) refuse `free` at start-up. The resolved matrix is logged at start and shown by `kx platform show`; every switch is logged, counted (`VendorSwitch`) and alerted. Table: `docs/PLATFORM_MODES.md`. Replaces the Parameter Store part of D30 (breaker, triggers and safety gates of D30 stay) | Server plan v2 §2–§4; Hamthan 16 Nov |
 | D42 | **Only the v2 §2 platforms stay in the code.** Removed: Twilio, Postmark, Gmail API, Soniox, Google Chirp, Gemini 3.5 Flash-Lite, Better Stack, Sentry SDK, Parameter Store, SNS, LocalStack, S3 KMS, CloudWatch metrics, all Terraform | Server plan v2 §2; Hamthan 16 Nov |
-| D43 | **Staff alert calls and buyer call-backs: Telnyx TeXML** (TwiML-compatible). Each attempt stores its script; Telnyx fetches the TeXML from a signed per-attempt URL; status callbacks are form posts checked by the signed token and, when configured, the Ed25519 signature. Last resort: WhatsApp alert + next person on the ladder. An Asterisk + UAE operator SIP adapter can join later behind the same `Caller` protocol (`KX_PLATFORM__CALLS=free`) | Server plan v2 §2; replaces D31 |
-| D44 | **Email: Stalwart (JMAP) → SES v2 API.** The app sends through Stalwart's JMAP API; Stalwart relays outbound mail through SES SMTP (inbox reputation). Buyer replies and SES bounce/complaint reports land in Stalwart mailboxes and are read by a Beat job (`Email/changes`) every 30 s. If Stalwart is down the app sends through the SES API directly. Last resort: WhatsApp → salesperson told | Server plan v2 §2; replaces D33 |
+| D43 | **Staff alert calls and buyer call-backs: Telnyx TeXML** (TwiML-compatible). Each attempt stores its script; Telnyx fetches the TeXML from a signed per-attempt URL; status callbacks are form posts checked by the signed token and, when configured, the Ed25519 signature. Last resort: WhatsApp alert + next person on the ladder. An Asterisk + UAE operator SIP adapter can join later behind the same `Caller` protocol (`KX_PLATFORM__CALLS=free`). *(As built 16 Nov: the TeXML goes inline in the call request, so no stored script and no fetch route; the signed per-attempt URLs are the gather and status callbacks.)* | Server plan v2 §2; replaces D31 |
+| D44 | **Email: Stalwart (JMAP) → SES v2 API.** The app sends through Stalwart's JMAP API; Stalwart relays outbound mail through SES SMTP (inbox reputation). Buyer replies and SES bounce/complaint reports land in Stalwart mailboxes and are read by a Beat job every 30 s (as built: `Email/query` for messages without the `$kxdone` keyword, which marks each one done). If Stalwart is down the app sends through the SES API directly. Last resort: WhatsApp → salesperson told | Server plan v2 §2; replaces D33 |
 | D45 | **Files on Cloudflare R2** (S3 API, `endpoint_url`): quote PDFs, inbound media, raw inbound mail, archives, database backups. No KMS parameters (R2 encrypts at rest) | Server plan v2 §2 |
 | D46 | **Monitoring: OpenTelemetry → SigNoz** (metrics, traces, logs) on the server + **UptimeRobot** from outside (`/healthz`, `/healthz/beat`). The Beat heartbeat is a Redis timestamp. AI traces go to Phoenix (or Langfuse) over OTLP. PII stays masked in logs | Server plan v2 §2; replaces D29 |
 | D47 | **Knowledge search: BGE-M3** on TEI `cpu-1.8` (1,024 dimensions, no query instruction); Qwen3-Embedding-0.6B is the alternative (`KX_PLATFORM__EMBEDDINGS`). A model change means `kx reindex`; search only reads chunks of the configured model. Query timeout 2 s → full-text; indexing timeout 120 s | Server plan v2 §2; Options by field §13; updates D28 |
@@ -113,18 +117,19 @@ D1–D40 still hold unless a row here replaces them. D29, D30 (order source), D3
 
 ### Work packages (16 Nov)
 
-Docs first, then code. One commit series per WP, with the § / D reference.
+Docs first, then code. One commit series per WP, with the § / D reference. All done 16 Nov (`docs/V1_PROGRESS.md`);
+the main files are given at their current place (feature folders since 19 Nov).
 
 | WP | What | Main files |
 |---|---|---|
 | WP-V2-01 | Decision documents (this section, OPEN_QUESTIONS, platform masters, SRS §4/§22 hosting lines, CLAUDE.md, CONTRACTS.md) | `docs/`, `CLAUDE.md`, `CONTRACTS.md` |
 | WP-V2-02 | Reference documents: `ARCHITECTURE.md`, `DATABASE.md`, `PLATFORM_MODES.md`, `MULTI_PROJECT.md`, `LOCAL_DEV.md`, `infra/server/README.md`; README, DEPLOYMENT, REUSE_CATALOGUE, HANDOFF_CONTEXT, DELIVERY | `docs/` |
-| WP-V2-03 | Go-live fixes from the bench: Claude parameters (D51), WhatsApp 500 on a bad number, BGE-M3 + model filter + timeouts (D47), pool sizes | `kx/agents/models.py`, `kx/automation/channels/whatsapp.py`, `arifaa_pack/adapters.py`, `kx/agents/knowledge.py` |
+| WP-V2-03 | Go-live fixes from the bench: Claude parameters (D51), WhatsApp 500 on a bad number, BGE-M3 + model filter + timeouts (D47), pool sizes | `kx/agents/llm/service.py`, `kx/automation/whatsapp/channel.py`, `arifaa_pack/adapters.py`, `kx/agents/knowledge/service.py` |
 | WP-V2-04 | Platform modes core (D41), ops alerts on switches, `kx platform show`; Parameter Store removed | `kx/core/platform.py`, `kx/core/settings.py`, `arifaa_pack/container.py` |
-| WP-V2-05 | R2 storage (D45) | `kx/automation/media.py`, `kx/crm/pdf.py` |
-| WP-V2-06 | Email: Stalwart JMAP + SES backup + bounce reports (D44); Postmark, SNS removed | `kx/automation/channels/stalwart.py`, `feedback.py`, `jobs.py` |
-| WP-V2-07 | Calls: Telnyx TeXML (D43); Twilio removed | `kx/automation/channels/calls.py`, `alerts.py`, `webhooks.py` |
-| WP-V2-08 | Voice: platform-mode plugins, free speech server, voice-worker fixes (D52) | `services/speech/`, `arifaa_pack/voice_worker.py`, `kx/agents/voice.py` |
+| WP-V2-05 | R2 storage (D45) | `kx/automation/_shared/media.py`, `kx/crm/quotes/pdf.py` |
+| WP-V2-06 | Email: Stalwart JMAP + SES backup + bounce reports (D44); Postmark, SNS removed | `kx/automation/email/stalwart.py`, `email/feedback.py`, `kx/automation/jobs.py` |
+| WP-V2-07 | Calls: Telnyx TeXML (D43); Twilio removed | `kx/automation/calls/channel.py`, `alerts/service.py`, `webhooks/router.py` |
+| WP-V2-08 | Voice: platform-mode plugins, free speech server, voice-worker fixes (D52) | `services/speech/`, `arifaa_pack/voice_worker.py`, `kx/agents/voice/service.py` |
 | WP-V2-09 | Monitoring: OpenTelemetry metrics, SigNoz, heartbeat (D46); Sentry / Better Stack / CloudWatch removed | `kx/core/metrics.py`, `arifaa_pack/telemetry.py`, `arifaa_pack/api.py` |
 | WP-V2-10 | Database tiers (D48): PgBouncer mode, prefixes, partitions, pruning, archive | `kx/core/db.py`, `kx/core/retention.py`, migrations |
 | WP-V2-11 | Server stacks and runbooks (D49, D53) | `infra/server/` |

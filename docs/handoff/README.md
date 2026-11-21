@@ -28,7 +28,7 @@ Do not edit generated files by hand: change the code or the hand-written heads i
 | `postman/Kairox-CRM-quickstart.postman_collection.json` | Hand-made short CRM collection for developers (sign in once, a few example calls) | hand-made |
 | `postman/Kairox-local` / `Kairox-staging` `.postman_environment.json` | Settings for the developer's live-test stack (`http://localhost:38000`) and for staging (secrets blank) | generated |
 | `vectors/site-nav.json` | Test vectors for the assistant's instant navigation resolver (the website's layer 0 uses the same); 65 cases checked against the real site | copied by `make handoff` from `kx/agents/evals/site_nav/cases.json` |
-| `endpoints.json` | Every route as data (method, path, package, who, MFA, purpose, expected status); read by both Word guides | generated |
+| `endpoints.json` | Every route as data (method, path, package, who, MFA, purpose, expected status); read by `build/build_tester_guide.js` (TESTER_HELPER appendices) | generated |
 
 ## Regenerate (after any API change)
 
@@ -39,7 +39,6 @@ make handoff                                   # = uv run python scripts/gen_han
 #    npm install --prefix "$TEMP/kxdocx" docx@9   and   export NODE_PATH="$TEMP/kxdocx/node_modules")
 node docs/handoff/build/build_tester_guide.js
 node docs/handoff/build/md2docx.js docs/handoff/FRONTEND_GUIDE.md docs/handoff/FRONTEND_GUIDE.docx "Frontend guide: the website and the Kairox backend"
-node docs/handoff/build/build_frontend_guide.js
 ```
 
 The generator stops with an error when the number of OpenAPI operations and Postman requests differ, or when the

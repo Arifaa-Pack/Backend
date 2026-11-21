@@ -14,7 +14,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Priced-content hash | `kx.core.identity.priced_content_sha256(body, pdf_sha)` | CRM issues, automation verifies — one function |
 | Business hours / paused timers | `kx.core.timewindow.Window`: `contains`, `next_open`, `add_open_minutes` | 2 h approval timer pauses overnight |
 | Events | `kx.core.events`: `Event`, `Outbox.add`, `relay_once`, `inbox_once`, `InMemoryBus`, event names, `NO_SUBSCRIBER` (events nothing subscribes to, and why) | outbox in same transaction |
-| Typed event payloads | `kx.core.event_payloads`: `make_event`, `parse_payload`, 33 payload models (incl. `ChangeRequested`, `ChangeRequestClosed`, `DealAssigned`, `DealWon`) | |
+| Typed event payloads | `kx.core.event_payloads`: `make_event`, `parse_payload`, 34 payload models (incl. `ChangeRequested`, `ChangeRequestClosed`, `DealAssigned`, `DealWon`) | |
 | HTTP errors | `kx.core.errors`: `NotFound`, `Conflict`, `Forbidden`, `Unauthorized`, `RuleViolation`, `install_problem_handlers` | RFC 9457 |
 | Auth | `kx.core.auth`: `current_principal`, `require_role`, `require_human_mfa`, `Role` | approvals need MFA |
 | Logging | `kx.core.logging`: `get_logger`, `configure_logging`, `mask_pii` | PII masked automatically |
@@ -57,7 +57,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | What one CRM slice offers the others (rule 5) | `kx/crm/<slice>/api.py`; lazy lookup `kx.crm._shared.surface.resolve` |
 | Change requests (raise, start, revise link, resolve, decline, 120-min sweep) | `kx.crm.change_requests.service`; HTTP `kx.crm.change_requests.router`; contract `CrmGateway.raise_change_request`, `ChangeField`, `ChangeType` |
 | Who is alerted | `kx.crm._shared.staff`: `approver_for` (owner, MD on takeover, backup when away, else manager), `covering_user`, `backup_of`, `manager_user`, `owner_of`, `staff_contact` |
-| Deal assignment (round-robin, rules, away/backup, returning customer), reassign, takeover, hand-back, availability | `kx.crm.assignment.service` (pure: `choose`, `rule_pool`, `available`, `next_in_turn`); HTTP `kx.crm.assignment.router`, `PUT /users/{id}/availability` |
+| Deal assignment (round-robin, rules, away/backup, returning customer), reassign, takeover, hand-back, availability | `kx.crm.assignment.service` (pure: `choose`, `rule_pool`, `available`, `next_in_turn`); HTTP `kx.crm.assignment.router`; `PUT /users/{id}/availability` in `kx.crm.admin.router` |
 | Staff login, users | `kx.crm.auth.service`; HTTP `kx.crm.auth.router`, `kx.crm.auth.users_router` |
 | §14 hand-over: staff reply, click-to-call | `kx.crm.handover.service` (`reply`, `call_buyer`) |
 | §8.2 phone status, Requirement Summary | `kx.crm.contacts.phone`, `kx.crm.deals.summary` |
@@ -75,7 +75,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | My inbox (§20.2) | `kx.crm.inbox.service.inbox_for` |
 | Stock table (§15.5) | `kx.crm.orders.service.set_stock`, `move_stock` |
 | Pricing needed (D8) | `kx.crm.quotes.service.pricing_needed` (the gateway calls it when the AI may not price) |
-| Jobs + handlers | `kx.crm.jobs`: `CrmRuntime`, `build_blueprint`, `HANDLERS`, `dispatch` |
+| Jobs + handlers | `kx.crm.jobs`: `CrmRuntime`, `HANDLERS`, `dispatch`, `periodic_jobs` |
 | Quote PDF (EN/AR, RTL; delivery time, Incoterm + place, payment terms, FX line, salesperson) and the §11.4 message (signed by the salesperson, "open to discuss" line in the message only) | `kx.crm.quotes.pdf`: `QuoteRenderer`, `QuoteDocument`, `SalesContact`, `quote_message`, `open_to_discuss`, `Letterhead`, `S3PdfUploader` |
 | AI cover line for the quote message (D9) | `CrmGateway.set_cover_note` → `kx.crm.quotes.service.set_cover_note`; written in `kx.agents.graphs.quotation` (`COVER_NOTE`) |
 
@@ -96,7 +96,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Kill switch / rate limits | `kx.automation.outbound.killswitch.KillSwitch` (= `kx.core.killswitch.KillSwitchLadder`), `kx.automation.outbound.ratelimit.TokenBucketLimiter` |
 | Email chain Stalwart -> SES (D44) | `kx.automation.email.chain.EmailChain` (order from `kx.core.platform`) |
 | Click-to-call (§14) | `kx.automation.alerts.service.CallBridge` |
-| CMS publish webhook (§7) | `kx.automation.cms.service.build_router` |
+| CMS publish webhook (§7; the old Payload contract, deprecated by D54: `kx.cms` raises the same events itself) | `kx.automation.cms.service.build_router` |
 | STOP flow, unsubscribe link | `kx.automation.optout`, `kx.automation.optout.router` |
 | Admin: regional numbers, templates | `kx.automation.admin.router.build_router` |
 | Price scraping → proposals | `kx.automation.scraping.service.PriceScraper` |
@@ -127,7 +127,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Entry point | `kx.agents.runtime.service.AgentService`, `kx.agents.handlers.AgentHandlers` |
 | Test kit | `kx.agents.testing` (fake model, `FakeCrmGateway`, fake embedder), `kx.agents.evals` (§23 scenarios s01-s10 + trick prompts t01-t07) |
 | Change requests from the AI | tool `kx.agents.tools.service.raise_change_request`; deal graph `intent=change` + `PAYMENT_TOPIC`; phrase `Phrase.CHANGE_REQUEST`, `team_member` |
-| Feature slices (ADR-0001) | one folder per feature under `kx/agents/`: `runtime/` (AgentService, runs, context, middleware), `router/`, `graphs/`, `tools/`, `guard/`, `llm/`, `roles/` (registry, languages), `knowledge/`, `memory/`, `voice/`, `website/`, `tracing/`, `evals/`; map `docs/arch/AUTOMATION_AGENTS_SLICES.md` |
+| Feature slices (ADR-0001) | one folder per feature under `kx/agents/`: `runtime/` (AgentService, runs, context, middleware), `router/`, `graphs/`, `tools/`, `guard/`, `llm/`, `roles/` (registry, languages), `knowledge/`, `memory/`, `voice/`, `website/`, `site/`, `tracing/`, `evals/`; map `docs/arch/AUTOMATION_AGENTS_SLICES.md` |
 | What an app imports | `from kx.agents import ...`: the 27 names of `kx/agents/__init__.py` (`__all__`); import-linter enforces it |
 
 ## kx.cms — website content (D54, `packages/kx-cms`)
@@ -140,13 +140,16 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | The site map for the AI and the website | `kx.cms.manifest.service`: `build_manifest`, `ManifestCache` |
 | Preview tokens, website revalidation (HMAC) | `kx.cms.preview.service`, `kx.cms.publish.revalidate.WebsiteRevalidator` |
 | Import the current website | `kx.cms.site_import.service.import_site`; CLI `kx content import-site` |
-| What an app imports | `from kx.cms import ...` (`kx/cms/__init__.py`) |
+| What an app imports | `from kx.cms import ...`: the 17 names of `kx/cms/__init__.py` (`__all__`); import-linter enforces it |
 
 ## Client app (copy per client) — `apps/arifaa-pack`
 `company.yaml` (identity), `config.py` (`KX_APP_*`), `adapters.py` (address book, `HttpEmbedder` = BGE-M3 / Qwen3 on TEI (D47), CMS content
-source (`CmsContentSource`, `R2MediaStorage`), `PlatformVoicePlugins`, `R2BlobStore`, `OpsNotifier`), `container.py` (composition root + `EventBus`), `telemetry.py` (OpenTelemetry → SigNoz),
-`voice_worker.py` (LiveKit entry + prewarm), `api.py`, `cli.py`
-(`kx api | worker | beat | voice | migrate | reindex | platform show | create-user`), `migrations/` (Alembic, one script dir per DB).
+source (`CmsContentSource`, `R2MediaStorage`), `PlatformVoicePlugins`, `OpsNotifier`), `container.py` (composition root + `EventBus`; the R2
+archive store for retention is `kx.automation.S3MediaStore`), `celery_app.py`, `telemetry.py` (OpenTelemetry → SigNoz),
+`voice_worker.py` (LiveKit entry + prewarm), `topics.py` (router words, `ARIFA_TOPICS`), `seed/` (website content for
+`kx content import-site`), `api.py`, `cli.py`
+(`kx api | worker | beat | voice | migrate | reindex | platform show | first-run | evals | create-user |
+catalogue import-erp | content import-site | map`), `migrations/` (Alembic, one script dir per DB).
 Free speech server: `services/speech/` (own image).
 
 **New client (e.g. Arifaa Auto):** copy `apps/arifaa-pack` → `apps/arifaa-auto`, edit `company.yaml`, prompts

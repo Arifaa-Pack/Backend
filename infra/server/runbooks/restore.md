@@ -26,12 +26,12 @@ PG18 layout (M9): the volume is mounted at `/var/lib/postgresql` and the cluster
 
 1. On the server: `docker run --rm -it --env-file <walg env, incl. WALG_LIBSODIUM_KEY + _TRANSFORM> -v /tmp/restore:/var/lib/postgresql kairox/postgres:18 bash` (default bridge network: it needs R2, nothing on `kx-*`)
 2. Inside: `wal-g backup-fetch "$PGDATA" LATEST && touch "$PGDATA/recovery.signal" && chown -R postgres:postgres /var/lib/postgresql`.
-3. Start it **without archiving** (a test copy must never push WAL into the production prefix): `gosu postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c archive_mode=off -c "restore_command=wal-g wal-fetch %f %p" &`. When recovery ends, check: `select count(*) from pack_crm.crm.deals;`, latest `audit_events.at`, `kx migrate --revision head` would be a no-op. Note the minutes it took: that is the restore part of the RTO (`infra/server/README.md` §5).
+3. Start it **without archiving** (a test copy must never push WAL into the production prefix): `gosu postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c archive_mode=off -c "restore_command=wal-g wal-fetch %f %p" &`. When recovery ends, check: the four databases are there (`gosu postgres psql -l`: `pack_crm`, `pack_automation`, `pack_agents`, `pack_cms`), `gosu postgres psql -d pack_crm -c 'select count(*) from crm.deals'` (Postgres reads one database per connection), latest `crm.audit_events.at`, `kx migrate --revision head` would be a no-op. Note the minutes it took: that is the restore part of the RTO (`infra/server/README.md` §5).
 4. Write the result (date, backup name, minutes, row counts) in `docs/V1_PROGRESS.md` under "restore tests".
 
 ## Real restore (server lost or data corrupted)
 
-1. Stop writers: Coolify → stop `api`, `worker`, `beat`, `voice` (the website shows its "contact us on WhatsApp" page).
+1. Stop writers: Coolify → stop `api`, `worker`, `worker-ai`, `beat`, `voice`, and the Payload `cms` while it remains (it writes `pack_cms` directly) (the website shows its "contact us on WhatsApp" page).
 2. New or wiped server: deploy `compose.data.yml` with an **empty** volume, but do not start the app.
 3. `wal-g backup-fetch "$PGDATA" LATEST` (or a named backup; `PGDATA` = `/var/lib/postgresql/18/docker`), `recovery.signal`, `restore_command = 'wal-g wal-fetch %f %p'`, and for point-in-time `recovery_target_time = '2026-11-20 10:42:00+00'`.
 4. Start postgres, wait for recovery to finish, run `db_bootstrap.sh` (per-role settings, missing roles / databases). The roles keep the passwords they had in the backup; if `pack.env` now holds different ones, run it with `KX_BOOTSTRAP_ROTATE=1`.

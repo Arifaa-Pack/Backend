@@ -15,10 +15,11 @@ the CRM code moved from `kx/crm/services/*` and `kx/crm/api/*` into one folder p
 ## 2. What to do in the Auto backend
 
 1. **Import each package's public surface**, not its modules: `from kx.crm import build_router, CrmDeps, ...`
-   (the 21 names in `kx/crm/__init__.py`), `from kx.automation import OutboundService, EmailChain, ...` (33 names
-   in `kx/automation/__init__.py`), `from kx.agents import AgentService, ModelRouter, ...` (25 names in
-   `kx/agents/__init__.py`); each list is the module's `__all__`, and `apps/arifaa-pack` shows the wiring. An app
-   never imports an automation or agents slice module, nor an ORM or query module (`kx.crm.models`,
+   (the 23 names in `kx/crm/__init__.py`), `from kx.automation import OutboundService, EmailChain, ...` (33 names
+   in `kx/automation/__init__.py`), `from kx.agents import AgentService, ModelRouter, ...` (27 names in
+   `kx/agents/__init__.py`), and for the CMS package of 19 Nov (D54) `from kx.cms import ContentService, ...` (17
+   names in `kx/cms/__init__.py`); each list is the module's `__all__`, and `apps/arifaa-pack` shows the wiring. An
+   app never imports an automation, agents or CMS slice module, nor an ORM or query module (`kx.crm.models`,
    `kx.automation.models`, `kx.automation.repo`, `kx.agents.orm`); import-linter enforces both (`pyproject.toml`).
 2. **Replace every old path** (table below): none of them works any more. The shims were removed on 19 Nov
    (ADR-0001 Phase 2c), after the tests moved to the new paths.
@@ -149,7 +150,8 @@ the `kx.crm` public surface and is not affected.
 - **Staff sign-in:** a token ends with its sign-in session (logout, password change, MFA reset, deactivation,
   role change); the one-time password must be changed before any non-auth route; an IP where the account signed
   in during the last 30 days is not held back by attacks on the account from elsewhere.
-- **Requests:** bodies over 1 MB (10 MB for the two spreadsheet imports) → 413; NUL characters → 400; security
+- **Requests:** bodies over 1 MB (10 MB for the spreadsheet imports: product workbook, price list, ERP stock
+  list) → 413; NUL characters → 400; security
   headers on every answer; `/docs` and `/openapi.json` off in production.
 - **Email:** mail whose sender fails SPF / DKIM / DMARC is kept, flagged and not acted on (M8); quotes and AI
   replies answer in the buyer's email thread.

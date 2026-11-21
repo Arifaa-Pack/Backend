@@ -37,11 +37,11 @@ cp .env.example .env            # defaults work for local; KX_PLATFORM_PLAN=free
 
 | Command | Starts | RAM (approx.) | Use |
 | --- | --- | --- | --- |
-| `make up` | postgres, pgbouncer, redis | 0.5 GB | unit + DB tests, run the app with `uv run kx api` |
+| `make up` | postgres, redis | 0.5 GB | unit + DB tests, run the app with `uv run kx api` |
 | `make up-all` | + migrate, api, worker (concurrency 2), beat | 2 GB | end-to-end chat / WhatsApp flows with fakes |
 | `make up-voice` | livekit (dev mode), speech (faster-whisper Small + Piper), voice worker | 2.5 GB | website voice, free version |
 | `make up-mail` | stalwart | 0.3 GB | email send + reply poll |
-| `make up-obs` | phoenix + its postgres | 0.7 GB | AI audit trail |
+| `make up-obs` | phoenix | 0.7 GB | AI audit trail |
 | `make up-embed` | TEI with Qwen3 (≈ 3.1 GB) — BGE-M3 needs ≈ 4.8 GB, run alone | 3–5 GB | knowledge search with vectors (otherwise full-text fallback) |
 
 SigNoz and SafeLine are not run on the laptop (4–8 GB / 1.6 GB); test them on the staging server.
@@ -57,7 +57,7 @@ uv run pytest packages/kx-core-db -q      # narrowest first
 make lint && make test
 ```
 
-DB tests talk to Postgres directly (port 5432). To run the suite through PgBouncer: `KX_DB_PGBOUNCER=true KX_TEST_PG_DSN=postgresql://postgres:postgres@localhost:6432/postgres make test`.
+DB tests talk to Postgres directly (port 5432). To run the suite through PgBouncer, start it (`docker compose --profile pgbouncer up -d pgbouncer`, port 6432), then `KX_DB_PGBOUNCER=true KX_TEST_PG_DSN=postgresql://postgres:postgres@localhost:6432/postgres make test`.
 
 ## 5. Free version locally
 

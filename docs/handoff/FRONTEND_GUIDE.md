@@ -27,21 +27,23 @@ The backend must list the site's origin in `KX_APP_CORS_PUBLIC_ORIGINS`. Call `/
 Mock without a backend: `npx @stoplight/prism-cli mock docs/handoff/openapi/openapi-website.json --port 4011`
 (and `openapi-cms.json` on another port).
 
-**Check:** Postman `Kairox-Website` → *Start a session* returns `201` from your machine.
+**Check:** Postman `Kairox-Website` → *1. Start a website chat session* returns `201` from your machine.
 
 ---
 
 ## 1. Send the visitor's place, and do the assistant's actions
 
 This is the change with the most effect: the assistant then knows the page and moves it.
-`website-adapter/arifa-site-actions.patch` is the exact change the live test ran (5 files, about 50 lines):
+`website-adapter/arifa-site-actions.patch` is the exact change the live test ran (4 files, about 55 lines):
 
 1. `src/lib/arifaApi.ts`: the `SiteAction` type, `actions?` on `MessageOut`, and `siteContext()` (path, page,
    locale, family filter, product page, quick view). Send `context: siteContext()` with every message.
 2. `src/assistant/brain.ts`: `toAction(r.actions)` maps the backend's actions onto the site's own:
    `show_family` → `family`, `show_product` → `product` (by its ref, from `catalogue.json`), `fill_enquiry` →
-   `quote`, `factory_tour` → `factory`, `navigate` / `scroll_to` → a new `navigate` action.
-3. `src/assistant/assistant.ts` `act()`: `navigate` goes to the path of the page's locale.
+   `quote`, `factory_tour` → `factory`, `navigate` / `scroll_to` → a new `navigate` action (to the path of the
+   page's locale).
+3. `src/assistant/types.ts`: the new `navigate` action type.
+4. `src/assistant/assistant.ts` `act()`: `navigate` goes to that path.
 
 ```bash
 git apply path/to/arifa-site-actions.patch
@@ -117,8 +119,8 @@ enquiry (W-3F9A2C)".
 The two consent ticks are separate, never pre-ticked, and `consent_wording` is the exact sentence next to them
 (the CRM keeps it as the proof of consent, SRS §8 / §22).
 
-**Check:** Postman `Kairox-Website` → *Enquiry desk*; in the CRM the deal shows the note "Website enquiry
-(Contact page)" with English labels and a salesperson.
+**Check:** Postman `Kairox-Website` → *7. Enquiry desk on the Contact page*; in the CRM the deal shows the note
+"Website enquiry (Contact page)" with English labels and a salesperson.
 
 ---
 
@@ -129,9 +131,11 @@ The two consent ticks are separate, never pre-ticked, and `consent_wording` is t
   The answer is always `{ok: true}` (it never reveals whether the person was known).
 * Send `POST /v1/public/sessions/{id}/events` when the visitor moves: `page_view` and `product_open` (just to
   keep the place), `product_dwell` with `seconds` after 20 s on a product, `enquiry_add` when they add to the
-  enquiry list, `idle` with `seconds` after 45 s without a move on Contact. When the answer has a `reply`, show
-  it as an assistant message and do its `actions`. The backend decides (at most 3 per visit, never before the
-  visitor has written or spoken).
+  enquiry list, `idle` with `seconds` after 45 s without a move on Contact. Always send the current `context`:
+  the backend nudges only when it shows the product (`product_id` or `quick_view_id`), the updated
+  `enquiry_list`, or `page: "contact"`. When the answer has a `reply`, show it as an assistant message and do
+  its `actions`. The backend decides (at most 3 per visit, 30 s apart, never before the visitor has written or
+  spoken; English and Arabic visits only).
 
 **Check:** chat once, then stay 25 s on a product: the assistant offers the product's sizes and packing.
 
@@ -217,7 +221,7 @@ assistant uses the new name.
 | 1 | context sent, actions done | the four phrases in step 1 move the page |
 | 2 | SSE | the first `action` event comes before the first `delta` |
 | 3 | text box | typing works without a microphone |
-| 4 | enquiry desk | Postman *Enquiry desk*; the CRM deal has the English note |
+| 4 | enquiry desk | Postman *7. Enquiry desk on the Contact page*; the CRM deal has the English note |
 | 5 | contact card, nudges | the card's consent appears in the CRM; a nudge after 25 s on a product |
 | 6 | voice data channel | page moves and captions during a call |
 | 7 | CMS content, revalidate, preview, images | a published change shows within a minute |

@@ -34,7 +34,7 @@ Kairox platform: a reusable B2B sales system (CRM + automation + AI agents). The
   prices in content (`kx.core.no_prices`).
 - `apps/arifaa-pack` → `arifaa_pack`: wiring (`container.py`), vendor adapters (`adapters.py`), Celery app (`celery_app.py`), API, CLI `kx`, voice worker, telemetry, Alembic `migrations/`.
 - `services/speech/`: the free speech server (faster-whisper + Piper), its own image (Python 3.12), outside the uv workspace.
-- `db/ddl/0*.sql`: the v1 baseline. **Never edit it.** Schema changes are new Alembic revisions (`migrations/<db>/versions/000N_*.py`).
+- `db/ddl/0*.sql`: the v1 baseline. **Never edit it.** Schema changes are new Alembic revisions (`migrations/<db>/versions/00NN_*.py`).
 - `infra/server/`: the dedicated-server stacks (Coolify compose files, Postgres / PgBouncer, backups, runbooks). No Terraform, no AWS except SES.
 - `tests/`: root unit, spec, DB and integration tests. Each package also has its own `tests/`.
 

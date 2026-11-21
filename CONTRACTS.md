@@ -28,14 +28,18 @@ folder (`kx/crm/quotes/`, `kx/automation/outbound/`, `kx/agents/guard/` …; map
 `kx/automation/_shared/`; the ORM (`kx/crm/models/`, `kx/automation/models.py`, `kx/agents/orm.py`) is the shared
 data layer under every slice. Also enforced by import-linter:
 - the app imports a package's public surface (`from kx.crm import …`, `from kx.automation import …`,
-  `from kx.agents import …`), never a slice module or an ORM / query module (`kx.crm.models`,
-  `kx.automation.models`, `kx.automation.repo`, `kx.agents.orm`); two old CRM imports are the baseline;
+  `from kx.agents import …`, `from kx.cms import …`), never a slice module (checked for automation, agents and
+  the CMS) or an ORM / query module (`kx.crm.models`, `kx.automation.models`, `kx.automation.repo`,
+  `kx.agents.orm`); one old CRM import (`arifaa_pack.cli -> kx.crm.models`) is the baseline;
 - `kx.automation` is layered: `jobs` > `handlers` > entry points (`webhooks`, `admin`, `cms`, `scraping`) > features
   (`inbound`, `outbound`, `alerts`, `followups`) > `optout` > channels (`whatsapp`, `email`, `calls`) > `_shared` >
   `repo` > `models` (no baseline: `_shared` imports no slice);
 - `kx.agents` is layered: `handlers`, `evals` > `website` > `voice` > `runtime.service` > `graphs` > `tools`, `guard`,
   `router` > `runtime.runs`, `runtime.middleware`, `memory` > `runtime.context` > `knowledge`, `llm`, `tracing` >
-  `roles`; slices on the same level never import each other;
+  `roles`, `site`; slices on the same level never import each other;
+- `kx.cms` is layered (ADR-0003): routers (`content.public_router`, `content.admin_router`, `media.router`) >
+  `deps` > `site_import`, `content.drafts` > `manifest` > `content.reader` > `content.service`, `media.service`,
+  `preview`, `publish` > `content.schemas` > `_shared` > `models`;
 - inside a slice, routers sit above the service code; only `kx.crm.api.build_router` imports a router;
 - the ORM imports nothing above it; `_shared` imports no slice (no baseline);
 - CRM slices are independent: a slice (or `kx.crm.deps`) reaches another slice only through that slice's `api.py`,
@@ -54,11 +58,11 @@ is implemented.
 | Engine, session, transaction | `kx.core.db.Databases` → `.transaction(LogicalDb.X)`, `.dependency(LogicalDb.X)`; ORM bases via `make_base("crm")` |
 | Money | `kx.core.money`: `d`, `q`, `pct`, `display`, `to_currency`, `MONEY_PLACES` (4 dp), `UNIT_PRICE_PLACES` (6 dp). **Never float.** |
 | Ids, hashes | `kx.core.identity`: `new_id` (UUIDv7), `sha256_hex`, `hmac_sha256_hex`, `constant_time_equals` |
-| Phone / email / recipient | `normalise_phone` (E.164, default AE), `phone_kind` (mobile / landline / invalid), `normalise_email`, `normalise_address`, `recipient_hash(channel, address)` |
+| Phone / email / recipient | `normalise_phone` (E.164, default AE), `phone_kind` (mobile / landline / invalid / unknown), `normalise_email`, `normalise_address`, `recipient_hash(channel, address)` |
 | Business hours, approval timer | `kx.core.timewindow.Window` (`contains`, `next_open`, `add_open_minutes`) |
 | Events | `Event`, `Outbox.add`, `relay_once`, `inbox_once`, `InMemoryBus`, event-name constants |
 | Background work, timers | `kx.core.jobs`: `JobStore` (`enqueue`, `replace`, `pull_forward`, `cancel`, `claim`, `finish`, `fail`, `due`, `recover`), `JobSpec`, `Kicker` protocol (the app's Celery sender) |
-| Vendor order, paid / free | `kx.core.platform`: `Field`, `Plan`, `order(field, language=..., configured=...)`, `summary()`; settings `CoreSettings.platform` (`KX_PLATFORM_PLAN`, `KX_PLATFORM__<FIELD>`) |
+| Vendor order, paid / free | `kx.core.platform`: `Field`, `Plan`, `resolve_modes`, `order(field, modes, configured, language=...)`, `resolved`, `summary`; settings `CoreSettings.platform` (`KX_PLATFORM_PLAN`, `KX_PLATFORM__<FIELD>`) |
 | Vendor fallback | `kx.core.fallback`: `CircuitBreaker`, `FallbackChain` (its `alert` hook is the app's `OpsNotifier`), the `VendorSwitch` metric |
 | Retention, partitions, archive | `kx.core.retention`: `prune_batches`, `ensure_month_partitions`, `drop_old_partitions`, `archive_query`; `BlobStore` protocol in `kx.core.contracts` (R2) |
 | Daily spend caps | `kx.core.spend.SpendMeter` (Redis counters; 80 % alert, 100 % degrade) |
@@ -77,7 +81,7 @@ is implemented.
 
 ## 3. Hard rules (business safety)
 
-**Status (16 Nov):** the 5 Nov rules (WP1–WP12) and the 11 Nov rules (marked **[11 Nov]**, WP13–WP29) are built. The 16 Nov rules (marked **[16 Nov]**) are the WP-V2 work list in `docs/V1_CHANGE_PLAN.md`. The 4 Nov cost-based pricing remains as v2 behind `pricing.mode='cost'`.
+**Status (20 Nov):** the 5 Nov rules (WP1–WP12), the 11 Nov rules (marked **[11 Nov]**, WP13–WP29), the 16 Nov rules (marked **[16 Nov]**, WP-V2-01 … 14) and the 20 Nov rules (marked **[20 Nov]**, WP-C0 … C9) are built (`docs/V1_CHANGE_PLAN.md`). The 4 Nov cost-based pricing remains as v2 behind `pricing.mode='cost'`.
 
 - **Nothing reaching the AI may contain cost, markup, the minimum price, the ladder steps or other customers' data.** `kx.core.contracts` DTOs are the only shapes agents see.
 - **[11 Nov] The backend builds every quote** (§11.1, D17): tier, list price, FX, VAT, specs, delivery time, terms, version number and PDF come from fixed rules over the catalogue and price list. The AI collects the inputs and writes only the covering message. A line the system cannot price stays empty and becomes a Pricing-needed task.
@@ -133,7 +137,7 @@ is implemented.
 
 **Notifications (WP12):** event `deal.won.v1` (`DealWon`); `NegotiationPaused.notify` (the manager; `alert` is the salesperson); `OrderStatusChanged.notify_buyer` + buyer address (setting `notifications.order_status_to_buyer`); `MessageReceived.opted_out` (automation sends the single confirmation the suppression lets through).
 
-**11 Nov contracts (WP14–WP25)** are listed in `docs/REUSE_CATALOGUE.md` as they land: `consent.opted_out.v1` (`OptedOut`), `deal.requirement_summary.v1`, `MessageStatus.contact_ref/deal_ref/channel/kind`, `catalogue.product_published.v1`, `conversation.summary_updated.v1`, `auth.break_glass_used.v1`, `CrmGateway.record_opt_out`, `StaffMailer`.
+**11 Nov contracts (WP14–WP25)** are listed in `docs/REUSE_CATALOGUE.md` as they land: `consent.opted_out.v1` (`OptedOut`), `deal.requirement_summary.v1`, `MessageStatus.contact_ref/deal_ref/channel/kind`, `catalogue.product_published.v1`, `conversation.summary_updated.v1`, a break-glass login as `staff.notice_requested.v1` (`StaffNotice`), `CrmGateway.record_opt_out`, `StaffMailer`.
 
 ## 4. Code standards
 

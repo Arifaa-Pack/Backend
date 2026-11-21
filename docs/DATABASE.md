@@ -69,10 +69,10 @@ Restore: create the table shape, `COPY … FROM STDIN` the file. This keeps the 
 | Setting | Value | Why |
 | --- | --- | --- |
 | PgBouncer mode | `transaction` | many short transactions from api / workers / voice |
-| `default_pool_size` / `max_db_connections` | 20 / 40 per database | 3 app DBs × 40 + CMS + admin < 200 |
+| `default_pool_size` / `max_db_connections` | 20 / 40 per database | 4 app DBs (crm, automation, agents, cms) × 40 + admin < 200 |
 | Postgres `max_connections` | 200 | the bench measured 106 at the old defaults |
 | App pools (`KX_DB_POOL_SIZE` / `KX_DB_MAX_OVERFLOW`) | 5 / 5 | per process, per database |
-| Celery worker concurrency (`KX_APP_WORKER_CONCURRENCY`) | 3 | same reply times as 10, 1.7 GB less RAM (bench) |
+| Celery worker concurrency (`KX_APP_WORKER_CONCURRENCY`) | 3 (`worker`, queue `kx`); 10 threads (`worker-ai`, queue `kx.ai`, `KX_AI_WORKER_THREADS`) | same reply times as 10, 1.7 GB less RAM (bench); model turns wait on the API, so threads |
 | LangGraph checkpointer pool | max 3 | it opens its own psycopg pool |
 
 With `KX_DB_PGBOUNCER=true` the app turns off server-side prepared statement caches (asyncpg `statement_cache_size=0`, psycopg `prepare_threshold=None`) and does not send `search_path` / `statement_timeout` at connect time; those are set per role (`ALTER ROLE … SET`) by `db_bootstrap.sh`. Migrations (`kx migrate`) connect **directly** to Postgres (port 5432) through `KX_MIGRATE_<DB>_DSN`. Advisory locks in the code are transaction-level, so they work through PgBouncer.
@@ -132,7 +132,8 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 | --- | --- | --- | --- |
 | `cms.documents`, `cms.versions` | cms | one document per page, product, family …; every saved draft and publish is a version (`data` per locale) | slow; versions are kept so an editor can restore any (a clean-up rule for very old archived versions is an open question) |
 | `cms.media_assets` | cms | R2 keys (content-addressed), alt text EN / AR | slow |
-| `cms.outbox`, `cms.audit` | cms | publish events (relayed by `relay.cms`), who changed what | outbox pruned like the other outboxes; audit kept |
+| `cms.outbox_events`, `cms.inbox_events`, `cms.audit_log` | cms | publish events (relayed by `relay.cms`), who changed what | audit kept; the nightly job does not prune the cms outbox / inbox yet (only crm, automation, agents) |
+| `cms.state` | cms | one row; its `revision` grows on every publish (the site map's cache key) | one row |
 | `crm.website_products` (crm_0018) | crm | the website products the CMS published (id, ref, family, range, `match_words`): what ERP items are linked to | 78 rows today |
 | `crm.products` ERP columns (crm_0018) | crm | `sellable`, `erp_category`, `erp_description`, `erp_packing`, `brand`; `cms_product_id` links a variant to its website product | one row per ERP item (every category kept) |
 | `agents.visitors` (agents_0006) | agents | `site_context`, `engaged_at`, `proactive_count`, `last_proactive_at`, `recording_notice_at` | one row per website visit; `expires_at` 90 days (existing rule) |

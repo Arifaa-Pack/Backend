@@ -50,14 +50,15 @@ The website and CRM screens (Next.js, not in this repo) run on Vercel Pro in the
 
 import-linter enforces: `kx.core` imports no other `kx.*`; the four packages (`kx.crm`, `kx.automation`, `kx.agents`, `kx.cms`) are independent; nothing imports the app. Celery is imported only by the app.
 
-Inside each package the code is organised by feature (slice folders; a public surface in `kx/crm/__init__.py`, `kx/automation/__init__.py` and `kx/agents/__init__.py`, the only names the app imports; import rules in `pyproject.toml`; see `CONTRACTS.md` §1). The decision is [ADR-0001](adr/0001-modular-monolith-with-feature-slices.md); where each Protocol, event handler, route and job is implemented today is generated in [`FEATURE_MAP.md`](FEATURE_MAP.md) (`kx map`).
+Inside each package the code is organised by feature (slice folders; a public surface in `kx/crm/__init__.py`, `kx/automation/__init__.py`, `kx/agents/__init__.py` and `kx/cms/__init__.py`, the only names the app imports; import rules in `pyproject.toml`; see `CONTRACTS.md` §1). The decision is [ADR-0001](adr/0001-modular-monolith-with-feature-slices.md); where each Protocol, event handler, route and job is implemented today is generated in [`FEATURE_MAP.md`](FEATURE_MAP.md) (`kx map`).
 
 ## 3. Processes
 
 | Process | Command | Replicas | Does |
 | --- | --- | --- | --- |
 | api | `kx api` | 1–2 | HTTP: CRM API, website API (`/v1/public`, SSE), CMS (`/v1/content` public, `/v1/cms` editors), webhooks (Meta, Telnyx; the old Payload CMS webhook until D54 is approved), health |
-| worker | `kx worker` | 1 (concurrency 3) | Celery tasks: outbox relays, sends, AI runs, PDFs, ingest, mail poll, retention |
+| worker | `kx worker --queues kx` | 1 (concurrency 3) | Celery tasks: outbox relays, sends, PDFs, ingest, mail poll, retention |
+| worker-ai | `kx worker --queues kx.ai --pool threads` | 1 (10 threads, `KX_AI_WORKER_THREADS`) | buyer turns that call the model, so a send never waits behind them |
 | beat | `kx beat` | **exactly 1** | sweeps the PostgreSQL schedule table every 30 s, periodic jobs, heartbeat |
 | voice | `kx voice` | 1 (idle processes 2) | LiveKit agent: website voice calls |
 | migrate | `kx migrate` | one-off before each release | Alembic for every DB + LangGraph checkpointer tables |
@@ -147,7 +148,7 @@ id). The live test of 20 Nov ran the current website against this flow with the 
 
 - **Image:** one `linux/amd64` image (`Dockerfile`) for api / worker / beat / voice / migrate; the speech server has its own image (`services/speech/Dockerfile`).
 - **Coolify** builds or pulls images and runs the compose stacks in `infra/server/stacks/`; secrets are Coolify's encrypted environment variables.
-- **Release:** CI (lint, tests, image build) → push image to GHCR → Coolify deploy webhook → `migrate` job → rolling restart of api / worker / voice; Beat restarts last.
+- **Release:** CI (lint, tests, image build) → push image to GHCR → Coolify deploy webhook → `migrate` job → rolling restart of api / worker / worker-ai / voice; Beat restarts last.
 - **Traffic:** Cloudflare (proxied) → SafeLine (80/443) → Coolify proxy. Direct ports: 25 (Stalwart MX), LiveKit media (7881/tcp, 3478/udp, 50000–50100/udp), 22 from admin IPs only. Everything else is on internal Docker networks.
 
 ## 10. Security

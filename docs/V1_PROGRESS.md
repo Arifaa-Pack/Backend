@@ -1277,3 +1277,40 @@ the body still described the system before the CMS package and the 19 Nov restru
 * **References:** every file reference follows the feature folders (old flat paths such as
   `kx/agents/orchestrator.py` and `kx/crm/services/*` mapped to their new homes). Line numbers were removed because
   they moved with the files. Every path the guide names was checked to exist.
+
+## 21 Nov (evening): every document checked against the code
+
+Each hand-written document was compared with the code line by line, and every incorrect, stale or missing
+statement was fixed in place.
+
+* **Generated documents** (`docs/handoff/*_API.md`, OpenAPI, Postman, `endpoints.json`, `docs/FEATURE_MAP.md`):
+  regenerated from the code; they matched. The hand-written heads were corrected, then the pack was regenerated.
+  `FRONTEND_GUIDE.docx` was rebuilt.
+* **Design:** `ARCHITECTURE.md`, `DATABASE.md`, `PLATFORM_MODES.md`, `MULTI_PROJECT.md`, `REUSE_CATALOGUE.md`,
+  `CONTRACTS.md`, `README.md`, `CLAUDE.md` (facts only). Fixes include the `kx.cms` import rules, the cms table names,
+  the `worker-ai` service, a non-existent event and class, and counts.
+* **Maps and records:** `docs/arch/*`, the ADR index (ADR-0003 added), `db/README.md` (the `cms` database is no
+  longer Payload's), `ARIFAA_AUTO_NOTES.md`.
+* **Running:**
+  - `LOCAL_DEV.md`;
+  - `DEPLOYMENT.md` (settings that do not exist removed, about 15 missing ones added);
+  - the server README;
+  - the restore runbook (its check query could not run, and `pack_cms` was missing);
+  - the rotate-secrets and switch-mode runbooks.
+* **Plans:**
+  - `V1_CHANGE_PLAN.md` (states, moved paths);
+  - `OPEN_QUESTIONS.md`: about 20 moved paths; #35, #56, #65 and #74 marked resolved; new rows #97–#108 for SRS rules
+    the code does not follow yet. #97 is a defect: only the day-10 follow-up is sent.
+* **Architecture guide:** 50 corrections, including:
+  - the Gemini standby and the automatic FX rates (built 18 Nov);
+  - the D9 fix in the body;
+  - the two worker services;
+  - about 20 missing settings;
+  - two paths my 21 Nov rename had broken.
+
+  Contents refreshed in Word; 63 pages.
+* **Cross-check:**
+  - 445 file paths across 41 current documents exist; the only ones that do not are history the documents present
+    as history;
+  - the generated pack regenerates with no change;
+  - `kx map --check` passes.

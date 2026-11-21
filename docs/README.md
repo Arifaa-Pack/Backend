@@ -86,7 +86,7 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 | `handoff/CMS_API.md` | the website developer, CMS editors' screens | The content model, how a publish reaches the site, preview, media; every endpoint |
 | `handoff/CRM_API.md` | the CRM screens developer | The staff API: sign-in, conventions, every endpoint |
 | `handoff/TESTER_HELPER.docx` | the QA tester | Setup, roles, 28 end-to-end scenarios, negative tests, the bug template |
-| `handoff/postman/`, `handoff/openapi/` | tester, developers | Postman collections (one end-to-end, one per package) and environments; OpenAPI files for mocks |
+| `handoff/postman/`, `handoff/openapi/` | tester, developers | Postman collections (one end-to-end, one per package, a short hand-made CRM quick start) and environments; OpenAPI files for mocks |
 | `handoff/website-adapter/arifa-site-actions.patch` | the website developer | The change the live test ran on the website (`git apply`) |
 | `handoff/vectors/site-nav.json` | the website developer | The 65 navigation cases (phrase → page action) |
 | `handoff/endpoints.json`, `handoff/build/` | generators | Data and builders for the Word guides |

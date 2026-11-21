@@ -13,13 +13,13 @@ open one folder and read one feature end to end. Phase 2 first moved only the fe
 modules (`outbound/`, `inbound/`, `optout/`). Phase 2b (19 Nov, on request) gave every feature a folder:
 
 - a slice's main code is `service.py`. A slice that is mainly HTTP routes has `router.py` instead (`admin/`,
-  `webhooks/`, `website/`). A channel adapter is `channel.py` (`whatsapp/`, `email/`, `calls/`);
+  `webhooks/`; `website/` has both). A channel adapter is `channel.py` (`whatsapp/`, `email/`, `calls/`);
 - when the folder took the name of the old module (`alerts.py` → `alerts/`), the folder's `__init__.py` only
   describes the feature (its re-exports were removed in Phase 2c): import from `service.py` / `router.py`;
 - code that several slices use lives in `_shared/`. The ORM (`models.py`, `orm.py`) and the query module
   (`repo.py`) are the data layer under every slice;
 - the app imports each package only through its public surface (`kx/automation/__init__.py`, 33 names;
-  `kx/agents/__init__.py`, 25 names), resolved lazily (PEP 562).
+  `kx/agents/__init__.py`, 27 names), resolved lazily (PEP 562).
 
 The code was moved, not edited: no behaviour change. In a moved file only import lines changed
 (`OutboundService`'s file is byte-identical), and `FollowUps` was cut out of `handlers.py` unchanged (checked by
@@ -61,7 +61,7 @@ schedule table), `models.py` (ORM), `repo.py` (queries), `retention.py`, `__init
 | `memory/` | Conversation memory: recent turns, rolling summary, the LangGraph checkpointer | `service.py` | `memory.py` |
 | `voice/` | Speech vendor routing by language, the LiveKit worker entrypoint (D52); the bridge that makes a call the visit's own turn (WP-C5) | `service.py`, `bridge.py` | `voice.py` |
 | `website/` | §6 website conversation API (D39 public-endpoint protection): context in, site actions out, SSE, events, contact card, enquiry desk (WP-C3) | `router.py`, `service.py` (the turn, nudges), `enquiry.py` (the desk's fields → CRM) | `website.py` |
-| `site/` | The site map resolver and the site actions (D55, D57): the website's place, the instant layer, every action checked against the CMS site map | `models.py`, `resolver.py`, `actions.py` | (new, 19 Nov) |
+| `site/` | The site map resolver and the site actions (D55, D57): the website's place, the instant layer, every action checked against the CMS site map | `models.py`, `resolver.py`, `actions.py` | (new, 20 Nov, WP-C3) |
 | `tracing/` | AI audit trail over OpenTelemetry (D46) | `service.py` | `tracing.py` |
 | `evals/` | §23 eval scenarios and trick prompts; the site navigation cases (`site_nav/cases.json`, checked by `tests/integration/test_site_nav_eval.py`) | `harness.py`, `scenarios/`, `site_nav/` | (unchanged) |
 
@@ -83,7 +83,7 @@ kx.automation                                  kx.agents
   _shared                                        runtime.runs | runtime.middleware | memory
   repo                                           runtime.context
   models                                         knowledge | llm | tracing
-                                                 roles
+                                                 roles | site
 ```
 
 - Automation: no baseline since Phase 2d (19 Nov). `TRANSIENT_REASONS` lives in `_shared/sending.py`, `Attachment`
@@ -94,7 +94,7 @@ kx.automation                                  kx.agents
 - `arifaa_pack` imports no automation or agents slice module, only `kx.automation`, `kx.agents` and the `jobs` /
   `retention` modules they export.
 
-Each rule was proved to fail on a planted import (PROGRESS §2b.28).
+Each rule was proved to fail on a planted import (`docs/archive/ARCH_RESTRUCTURE_LOG.md` §2b.28).
 
 ## Old import paths
 
@@ -120,8 +120,10 @@ None of them works any more. The table of every old path and its new path is in 
 ## `kx.cms` (19 Nov, D54, ADR-0003)
 
 The CMS is its own package with the same rules (feature folders, a public surface, layers in `pyproject.toml`):
-`content/` (`service.py` drafts / publish / versions, `schemas.py` the content model, `reader.py`, `public_router.py`
-`/v1/content/*`, `admin_router.py` `/v1/cms/*`, `drafts.py` product drafts from the CRM workbook), `media/` (R2
-presigned uploads), `manifest/` (the site map), `preview/`, `publish/` (website revalidation), `site_import/`,
-`_shared/` (access, journal, localisation, paths), `models.py` (ORM), `deps.py`. Layers: routers > import / drafts >
-manifest > reads > writes > `_shared` > ORM.
+`content/` (`service.py` drafts / publish / versions, `schemas.py` the content model, `schemas_api.py` the API
+request / response shapes, `reader.py`, `public_router.py` `/v1/content/*`, `admin_router.py` `/v1/cms/*`,
+`drafts.py` product drafts from the CRM workbook), `media/` (`router.py`, `service.py`: R2 presigned uploads),
+`manifest/` (the site map), `preview/`, `publish/` (`revalidate.py`: website revalidation), `site_import/`,
+`_shared/` (access, journal, localisation, paths), `models.py` (ORM), `deps.py`. Public surface:
+`kx/cms/__init__.py`, 17 names; `arifaa_pack` imports only that (rule 3). Layers: routers > `deps` > import / drafts > manifest > reads > writes > content
+schemas > `_shared` > ORM.

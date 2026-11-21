@@ -68,11 +68,11 @@ for each type without a code change):
 | `site` | `site` (one document) | Company name, phones, emails, addresses, hours, social links, announcement bar, **theme colours and fonts**, the assistant's fixed texts (greeting, recording notice, hand-over, busy, offline), `product_pages` (PG-03 live?) |
 | `pages` | `home`, `products`, `about`, `quality`, `clients`, `contact`, `privacy`, … | Title, path, SEO / AEO / GEO, FAQs, and an ordered list of **blocks**: one per section, keyed by `section_id` |
 | `families` | `containers`, `foil`, `platters`, `cups-trays`, `pots`, `microwave`, `cutlery`, `cling-film` | Name, short name, blurb, clip, hero media, accent colour, **synonyms per language** (what visitors call it; the AI uses them), SEO |
-| `products` | the site's id (`ac-8325`, `sr-con-8342`, `foil-45-blue` …) | `family`, `ref` (8325), `code` (AC-1), `name`, `qty` (packing), `range` (trade / self), descriptions, specs, oven / microwave / freezer, applications, photos, video, datasheet, 3D model, FAQs, `legacy_paths` (old-site addresses), SEO |
+| `products` | the site's id (`ac-8325`, `sr-con-8342`, `foil-45-blue` …) | `family`, `ref` (8325), `code` (AC-1), `name`, `qty` (packing), `range` (trade / self), descriptions, specs, oven / microwave / freezer, applications, photos, video, datasheet, 3D model, FAQs, `legacy_paths` (old-site addresses), `erp_match` (ERP description words that link its variants, D61), SEO |
 | `tour_chapters` | `arrival`, `forming`, `lids`, `foil`, `packing`, `moulding`, `warehouse` | HM-05 chapter title, the film time in `seconds`, linked family |
 | `stations` | `material-in` … `dispatch` | QA-02 the seven checked stations |
 | `faqs`, `certificates` | free keys | Questions and answers; certificate title, issuer, file, validity |
-| `clients`, `industries`, `stories` | free keys | CL-02 logos, CL-01 the six delivery stops (trade, use, product kit), CL-03 stories. All have `sample: true` until Arifa approves |
+| `clients`, `industries`, `stories` | free keys | CL-02 logos, CL-01 the six delivery stops (trade, use, product kit), CL-03 stories. Client logos and stories have `sample: true` until Arifa approves |
 | `leadership` | free keys | AB-05 / AB-06 the CEO and the directors (role, quote, message, photo) |
 
 **`section_id` is a contract with the website and the AI (D55):** it is the DOM `id` the page renders and the id
@@ -147,7 +147,7 @@ X-Kx-Signature: sha256=<hex HMAC-SHA256(KX_APP_WEBSITE_REVALIDATE_SECRET, "<time
   404 or drops the item).
 
 Tag your fetches with the same names: `site`, `pages:<slug>`, `families`, `products`, `products:<id>`,
-`family:<id>`, `manifest`, `sitemap`, `<collection>`. A Next.js route handler sketch is in FRONTEND_GUIDE.md.
+`family:<id>`, `manifest`, `sitemap`, and for any other collection `<collection>` / `<collection>:<key>`. A Next.js route handler sketch is in FRONTEND_GUIDE.md.
 
 ---
 
@@ -177,7 +177,7 @@ grows on every publish anywhere.
 |---|---|
 | 404 | The document is unknown or not published |
 | 409 | A colleague saved the draft meanwhile: reload, then save again with the new `revision` |
-| 422 `rule_violation` | `reason` is `cms_price` (a price in content), `cms_invalid` (a field breaks its schema; the message names it, e.g. `ar.blocks.2.heading`), `cms_family` (publish the family first), `cms_no_draft`, `cms_media_type` / `cms_media_size` |
+| 422 `rule_violation` | `reason` is `cms_price` (a price in content), `cms_invalid` (a field breaks its schema; the message names it, e.g. `ar.blocks.2.heading`), `cms_locale` (`en` missing, or a language other than `en` / `ar`), `cms_key` (the site document is `site/site`), `cms_family` (publish the family first), `cms_no_draft`, `cms_not_published` (unpublish of a document that is not live), `cms_media_type` / `cms_media_size` / `cms_media_hash`, `cms_media_missing` (confirm before the file reached storage) |
 | 401 / 403 | Admin routes without a staff token, or with a role that may not edit content |
 | 503 | Media storage is not configured |
 

@@ -16,8 +16,9 @@ infra/server/
     compose.mail.yml       stalwart v1.1.1 (MX + JMAP; relays out through SES)
     compose.obs.yml        phoenix + phoenix-postgres; SigNoz is installed from its own pinned compose (see §5)
     compose.edge.yml       crowdsec + Cloudflare bouncer (+ crowdsec-acquis.yaml); SafeLine from its own compose (§6)
-    compose.app.yml        migrate, api, worker, beat, voice, redis, cms; web / crm-web (profile selfhost-web)
+    compose.app.yml        migrate, api, worker, worker-ai, beat, voice, redis, cms (Payload, until D54 is approved); web / crm-web (profile selfhost-web)
     env/pack.env.example   the app environment for company `pack`
+    env/pack-cms.env.example  the Payload `cms` service's environment (deprecated with it, D54)
     livekit.yaml           LiveKit server config (ports; keys come from LIVEKIT_KEYS)
   postgres/
     Dockerfile             pgvector/pgvector:pg18 + WAL-G binary
@@ -30,6 +31,9 @@ infra/server/
     volumes-to-r2.sh       nightly encrypted tarball of Stalwart volumes (Stalwart stopped for the copy) and Coolify config → R2
     volumes-restore-test.sh  monthly: newest Stalwart copy restored into scratch volumes and started offline (M14)
     pg-health-check.sh     every 10 min: WAL archiving, WAL backlog, base-backup age, disk → Healthchecks.io (M10)
+  signoz/
+    compose.signoz-overrides.yml  our override for SigNoz v0.129.0's own compose (§5)
+    otel-collector-config.yaml    what the SigNoz collector receives and reads (§5)
   runbooks/
     restore.md             database point-in-time restore + monthly restore test
     switch-mode.md         paid / free switch per field

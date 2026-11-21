@@ -20,7 +20,7 @@ Each project needs the same heavy pieces: speech models (≈ 1–2 GB RAM), the 
 │    …                                                                                               │
 │                                                                                                    │
 │ 3. Platform code (versioned packages, built once)                                                  │
-│    kx-core-db · kx-core-crm · kx-core-automation · kx-agent-framework   (wheels, e.g. 2.3.0)       │
+│    kx-core-db · kx-core-crm · kx-core-automation · kx-agent-framework · kx-cms (wheels, 2.3.0) │
 │    each project = a thin app like apps/arifaa-pack: company.yaml, prompts, graphs, its own rules   │
 └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -46,7 +46,7 @@ A new project = copy `infra/server/stacks/compose.app.yml` with a new company co
 
 ### 3. Platform code as versioned packages
 
-- The four `kx-*` packages get semantic versions and are published as wheels to a private index (GitHub Packages or a Coolify-hosted index); this repo becomes the platform repo.
+- The five `kx-*` packages (`kx-core-db`, `kx-core-crm`, `kx-core-automation`, `kx-agent-framework`, `kx-cms`) get semantic versions and are published as wheels to a private index (GitHub Packages or a Coolify-hosted index); this repo becomes the platform repo.
 - Each project repo holds only its app package (`apps/<project>`): `company.yaml`, prompts, its LangGraph graphs and business rules, migrations for its own settings rows, and the pinned `kx-*` versions in its `uv.lock`.
 - Since 20 Nov a project also brings its router words (`topics.py`, the products it sells, `TopicWords`) and the
   seed of its website content (`seed/`: catalogue, page layouts with section ids, synonyms, `erp_match`), loaded with

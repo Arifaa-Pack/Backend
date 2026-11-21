@@ -40,6 +40,7 @@ out. The screens never compute prices: they show what the API returns and send d
 | `manager` | Price list and catalogue, assigns / reassigns, below-minimum decisions, sees everything. |
 | `md` | Sees everything, dashboards, can take over any deal. **The MD passes every check that allows `manager`.** |
 | `admin` | Users, roles, settings, channels (WhatsApp numbers, templates), kill switch. |
+| `content_editor` | Edits and publishes the website content in the CMS (`/v1/cms/*`, see `CMS_API.md`); **no CRM access**. |
 
 Screens (SRS §20) and the endpoints behind them:
 
@@ -47,12 +48,12 @@ Screens (SRS §20) and the endpoints behind them:
 |---|---|
 | 1 Login (two-step) | `POST /v1/auth/login`, `/v1/auth/mfa/totp`, `/v1/auth/mfa/email/send`, `/v1/auth/mfa/email/verify`, `/v1/auth/refresh`, `/v1/auth/logout`, `GET /v1/auth/me`, TOTP enrolment `/v1/auth/totp/*`, password `/v1/auth/password*` |
 | 2 My inbox (SLA timers) | `GET /v1/inbox` (everyone's own items); managers also `GET /v1/approvals` |
-| 3 Deals board | `GET /v1/deals` (filters: stage, owner, country, product, sku, value range, opted_out; cursor pages) |
-| 4 Deal page | `GET /v1/deals/{id}` (with `ai_summary` at the top, §7A.2), `/timeline`, `/quotes`, `POST /stage`, `/reopen`, `/ai`, `/reassign`, `/takeover`, `/handback`, `/messages` (reply to the buyer), `/call` (click-to-call), `/payments`, `/won`, `/personal-contact-shared`, `PATCH /v1/deals/orders/{id}` |
+| 3 Deals board | `GET /v1/deals` (filters: `stage`, `owner_user_id`, `country`, `product_id`, `sku`, `min_value_aed` / `max_value_aed`, `opted_out`, `unassigned`, `escalated`; cursor pages) |
+| 4 Deal page | `GET /v1/deals/{id}` (with `ai_summary` at the top, §7A.2), `/timeline`, `/quotes`, `POST /stage`, `/reopen`, `/ai`, `/offer` (manager's special price, §12), `/reassign`, `/takeover`, `/handback`, `/messages` (reply to the buyer), `/call` (click-to-call), `/opt-out` (record a stop, §8.1), `/payments`, `/won`, `/personal-contact-shared`, `PATCH /v1/deals/orders/{id}` |
 | 5 Quote approval (§11.3) | `GET /v1/quote-versions/{id}`, `POST /v1/approvals/{id}/decision`, `POST /v1/deals/{id}/quotes`, `/quotes/revise`, `/quotes/manual` |
 | Change requests (§13) | `GET /v1/change-requests`, `/{id}`, `POST /{id}/start`, `/revise`, `/resolve`, `/decline` |
 | 6 Contacts and companies | `GET/PATCH /v1/contacts…`, `GET/POST/PATCH /v1/companies…` |
-| 7 Catalogue and price list | **Product workbook** (main way, §5.1): `GET /v1/catalogue/workbook`, `POST /v1/catalogue/workbook/preview`, `POST /v1/catalogue/workbook/apply`. Single edits: `GET /v1/products`, `PATCH /v1/products/{id}`, price tiers `/v1/products/{id}/price-tiers`, `/v1/price-tiers/{id}`, history `/v1/products/{id}/history`, `/v1/price-list/history`. Older price-only Excel: `POST /v1/price-list/import`, `GET /v1/price-list/export` |
+| 7 Catalogue and price list | **Product workbook** (main way, §5.1): `GET /v1/catalogue/workbook`, `POST /v1/catalogue/workbook/preview`, `POST /v1/catalogue/workbook/apply`. Single edits: `GET /v1/products`, `PATCH /v1/products/{id}`, price tiers `/v1/products/{id}/price-tiers`, `/v1/price-tiers/{id}`, history `/v1/products/{id}/history`, `/v1/price-list/history`. Older price-only Excel: `POST /v1/price-list/import`, `GET /v1/price-list/export`. ERP items as variants (D61): `POST /v1/catalogue/erp-import` (`?dry_run=true` to check), `PUT /v1/catalogue/products/{sku}/website-link`, `GET /v1/catalogue/website-products/{cms_product_id}/variants` |
 | 8 Stock | `GET/PUT /v1/stock` |
 | 9 Orders | `GET /v1/orders`, `PATCH /v1/deals/orders/{id}` |
 | 10 Dashboards (§21) | `GET /v1/dashboards/salesperson`, `/manager`, `/md`, `GET /v1/dashboard/summary` |
@@ -81,8 +82,9 @@ Rules the screens must respect:
   "Send the re-open message" which resends with `reopen_template: true`. A `422` with
   `reason: "unapproved_price"` means the text names a price that is not in an approved quote (`amounts` lists
   them): tell the salesperson to revise the quote instead.
-* **Click-to-call** rings the salesperson's own phone first, then the buyer, from the company number. Needs
-  the salesperson's phone in their profile (`422 no_staff_phone`); refused if the buyer said "don't call me"
+* **Click-to-call** (`POST /v1/deals/{id}/call` with a `client_key` too) rings the salesperson's own phone
+  first, then the buyer, from the company number. Needs the salesperson's phone in their profile
+  (`422 no_staff_phone`) and a buyer phone (`422 no_address`); refused if the buyer said "don't call me"
   (`422 opt_out`).
 
 ---

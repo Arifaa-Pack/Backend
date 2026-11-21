@@ -54,15 +54,15 @@ text-only**: `voice_available` is `false` for `si`, so hide the voice button and
 ## 2a. The assistant moves the page (D55, D57)
 
 The assistant never reads the site's HTML. It knows the site from the **site map** the CMS builds
-(`GET /v1/content/manifest`: pages and their section ids, the 8 families with their words in English and
-Arabic, the 78 products, the 7 tour chapters). The site tells it **where the visitor is** (`context`, below)
+(`GET /v1/content/manifest`: pages and their section ids, the 8 families with their names in English and
+Arabic and the words visitors use for them (per language), the 78 products, the 7 tour chapters). The site tells it **where the visitor is** (`context`, below)
 and it answers with **site actions**: what to show, never how. The site animates each action with the
 functions it already has.
 
 | Action (`type`) | Fields | What the site does (existing code in `assistant.ts`) |
 |---|---|---|
 | `show_family` | `family` (containers, foil, platters, cups-trays, pots, microwave, cutlery, cling-film) | `showFamily(fam(id))` |
-| `show_product` | `product_id` (e.g. `ac-8325`), `view` (`quick` or `page`) | `showProduct(ref)` (quick view), or the product page `/products/<id>` |
+| `show_product` | `product_id` (e.g. `ac-8325`), `view` (`quick` or `page`; `page` only once product pages are live, `product_pages` in `GET /v1/content/site`) | `showProduct(ref)` (quick view), or the product page `/products/<id>` |
 | `navigate` | `page` (home, products, about, quality, clients, contact), `section?` (a DOM id) | go to `resolved.path_en` / `path_ar` (the page's locale) |
 | `scroll_to` | `section` (a DOM id on this page) | `lenis.scrollTo('#' + section)` |
 | `factory_tour` | `chapter?` (arrival, forming, lids, foil, packing, moulding, warehouse), `seconds?` | `goFactory()`, then seek the film to `seconds` |
@@ -72,7 +72,7 @@ functions it already has.
 
 Every action has `id` (a hash of the intent: **do an id once**, even if it arrives twice), `layer`
 (`instant` or `agent`) and `resolved` (`path_en`, `path_ar`, `anchor`: use the one of the page's locale, not
-the chat language). The backend checks every action against the site map before sending it: an unknown
+the chat language; `null` for `add_to_enquiry` and `ask_contact`). The backend checks every action against the site map before sending it: an unknown
 product, family, page or section is never sent. No action carries a CSS selector, a free URL or a price.
 
 **Three speed layers.**
@@ -107,8 +107,9 @@ call survives a page change.
 
 **Nudges.** The assistant speaks first only after the visitor has written or spoken, at most 3 times a
 visit, 30 s apart: 20 s on a product (`product_dwell`), an enquiry-list add (`enquiry_add`; with the contact
-card when no phone or email is known), 45 s idle on Contact (`idle`). Send the `events`; show a `reply` as an
-assistant message and do its `actions`.
+card when no phone or email is known), 45 s idle on Contact (`idle`). Nudges are fixed texts in English and
+Arabic, so a visit in another language gets none. Send the `events`; show a `reply` as an assistant message
+and do its `actions`.
 
 **Reference implementation.** `website-adapter/arifa-site-actions.patch` is the change the live test of
 20 Nov ran on the current site (commit `0e160eb`): `siteContext()` in `src/lib/arifaApi.ts`, `context` on every
@@ -120,7 +121,8 @@ it as a guide.
 
 ## 3. Session and calls
 
-1. `POST /v1/public/sessions` `{turnstile_token, language?, voice_consent, cookie_consent, country_code?}` ->
+1. `POST /v1/public/sessions` `{turnstile_token, language?, voice_consent, cookie_consent, country_code?,
+   context?}` (`context`: the page the visit starts on) ->
    `201 {session_id, session_token, expires_at, language, voice_available}`.
    * `turnstile_token`: from the Cloudflare Turnstile widget on the page (D39).
    * Keep `session_token` in memory (or sessionStorage) and send it as `Authorization: Bearer <session_token>`
@@ -134,7 +136,8 @@ it as a guide.
    * `actions` (at most 3, in order): what the assistant asks the page to do: `show_family`, `show_product`,
      `navigate`, `scroll_to`, `factory_tour`, `add_to_enquiry`, `fill_enquiry`, `ask_contact`. Each has an
      `id` (the same intent always has the same id: do it once, even if it arrives twice), `layer` (`instant`
-     or `agent`) and `resolved` (`path_en`, `path_ar`, `anchor`; use the one of the **page** locale). Map them
+     or `agent`) and `resolved` (`path_en`, `path_ar`, `anchor`; use the one of the **page** locale; `null` for
+     `add_to_enquiry` and `ask_contact`). Map them
      to the site's own functions (`showFamily`, `showProduct`, `goQuote` / `arifa:quote-fill`, `goFactory`,
      `lenis.scrollTo`). Every action was checked against the site map; none carries a selector or a price.
    * `Accept: text/event-stream` streams the turn: `event: action` (the page can move at once, before the
@@ -149,21 +152,25 @@ it as a guide.
    * `reason: "no_voice_consent"`: the session started without *Enter the factory*: start a new session with
      `voice_consent: true` after the visitor presses it.
 4. Identify: `POST /v1/public/sessions/{id}/identify` `{phone?, email?, name?}` -> `{ok: true}` always (it does
-   not reveal whether the buyer was known). `422 reason: "invalid"` = the phone or email does not look right.
+   not reveal whether the buyer was known). `422 reason: "empty"` = neither a phone nor an email;
+   `422 reason: "invalid"` = the phone or email does not look right.
 5. Contact card (the `ask_contact` action): `POST /v1/public/sessions/{id}/contact`
-   `{name?, company?, phone?, email?, whatsapp_opt_in, email_opt_in, consent_wording?}` -> `{ok: true}`.
-   The two ticks are separate and never pre-ticked; send the words shown next to them as `consent_wording`.
+   `{name?, company?, phone?, email?, whatsapp_opt_in, email_opt_in, consent_wording?}` -> `{ok: true}`
+   (the same `422` reasons as identify). The two ticks are separate and never pre-ticked; send the words shown
+   next to them as `consent_wording`.
 6. Moves: `POST /v1/public/sessions/{id}/events` `{type, context, seconds?}` with `type` one of `page_view`,
    `product_open`, `product_dwell` (with `seconds` on the product), `enquiry_add`, `idle` (with `seconds`).
    -> `{reply, actions}`: usually empty; sometimes a short message from the assistant (show it as an
-   assistant message). The assistant speaks first only after the visitor has written or spoken, at most 3
-   times a visit: after 20 s on a product, on an enquiry-list add, after 45 s idle on Contact.
+   assistant message). `page_view` and `product_open` only save the place. The assistant speaks first only
+   after the visitor has written or spoken, at most 3 times a visit, 30 s apart: after 20 s on a product
+   (`context` with `product_id` or `quick_view_id`), on an enquiry-list add (`context.enquiry_list` updated),
+   after 45 s idle on Contact (`context.page` = `contact`).
 7. Enquiry desk (CT-01, instead of `mailto:`): `POST /v1/public/enquiries` with the desk's own fields
    (`family[]`, `products[]` = the enquiry list, `detail`, `size`, `quantity`, `often`, `region`, `city`,
    `name`, `company`, `trade`, `channel`, `email`, `phone`, `extra`, `message`, `locale`, the two opt-ins and
    `consent_wording`), plus `session_id` with the session token when a chat is open, else `turnstile_token`.
    -> `201 {ok, reference}` (show "We have your enquiry (W-3F9A2C)"). A phone or an email is required
-   (`422 reason: "empty"`).
+   (`422 reason: "empty"`; `reason: "invalid"` when it does not look right).
 
 When the visitor says "stop" in voice, the agent stops talking and listens (§8.1: on voice "stop" means
 "wait"); nothing for the site to do.

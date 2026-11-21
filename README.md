@@ -2,9 +2,10 @@
 
 A reusable B2B sales platform (CRM + channel automation + AI agents) by Kairox AI Tech. First client: **Arifa Packing & Packaging LLC (Arifaa Pack)**, Ajman, UAE (food packaging: aluminium and plastic containers, cutlery, custom-branded packaging).
 
-**Status (16 Nov 2026):**
+**Status (20 Nov 2026):**
 - The 5 Nov business flow (WP1–WP12) and the 11 Nov SRS / platform changes (WP13–WP29) are built and tested.
 - **16 Nov v2 platform plan** (*Accounts & Server Plan v2*): one Namecheap dedicated server with Coolify instead of AWS; every field runs in a **paid** or **free** version chosen by env vars (`KX_PLATFORM_PLAN`, `docs/PLATFORM_MODES.md`); Telnyx calls, Stalwart email (via SES), Deepgram → faster-whisper, ElevenLabs → Piper, BGE-M3, SigNoz, R2; database tiers (`docs/DATABASE.md`). Work list WP-V2-01 … 14 in `docs/V1_CHANGE_PLAN.md`; progress in `docs/V1_PROGRESS.md`.
+- **19–20 Nov website AI + CMS** (WP-C0 … C9, D54–D61), built: the CMS as a platform package (`kx.cms`, own database `cms`); the website assistant moves the page with site actions checked against the CMS site map, streams its replies (SSE) and keeps one thread for chat and voice; consent ticks; the ERP stock list and product variants in the CRM. Live test: `live-test/TEST_REPORT.md` §16.
 
 | Read | For |
 |---|---|

@@ -22,13 +22,13 @@ Every field has a **main platform** (usually paid) and, where one exists, a **fr
 **paid** = the paid platform first, then the **free alternative automatically** if it fails, then the last resort.
 **free** = the free alternative only, then the last resort.
 
-A vendor whose key or URL is missing is left out of the order (for example, paid STT without `DEEPGRAM_API_KEY` runs faster-whisper only). The app logs a warning and raises one ops alert when a paid field has lost its paid vendor this way.
+A vendor whose key or URL is missing is left out of the order (for example, paid STT without `DEEPGRAM_API_KEY` runs faster-whisper only). At start-up the app logs the warning `platform.paid_vendor_missing` when a paid field has lost its paid vendor this way (no email is sent for it).
 
 ## Order per field (what `kx.core.platform.order()` returns)
 
 | Field | paid | free | Last resort (in code) | Needs |
 | --- | --- | --- | --- | --- |
-| `llm` | `claude` (+ `gemini` if standby) | refused | safe reply + hand-over | `KX_APP_ANTHROPIC_API_KEY` |
+| `llm` | `claude` (+ `gemini` if standby) | refused | safe reply + hand-over | `KX_APP_ANTHROPIC_API_KEY` (standby: `KX_APP_GEMINI_API_KEY`) |
 | `stt` | `deepgram` → `whisper` | `whisper` | website text chat | `DEEPGRAM_API_KEY`; `KX_APP_SPEECH_URL` |
 | `tts` (en, ar, hi, zh) | `elevenlabs` → `piper` | `piper` | reply shown as text | `ELEVEN_API_KEY`; `KX_APP_SPEECH_URL` |
 | `tts` (ta) | `elevenlabs` | `elevenlabs` if its key is set | text chat | `ELEVEN_API_KEY` |
@@ -38,6 +38,8 @@ A vendor whose key or URL is missing is left out of the order (for example, paid
 | `email` | `stalwart` → `ses` | `stalwart` → `ses` | WhatsApp → salesperson told | `KX_AUTO_STALWART__*`; `KX_AUTO_SES__*` + AWS keys |
 | `embeddings` | `bge-m3` or `qwen3` | same | PostgreSQL full-text | `KX_APP_EMBEDDING_URL` |
 | `ai_trace` | `phoenix` or `langfuse` | same | none (spans dropped) | `KX_APP_AI_TRACE_ENDPOINT` (+ `_HEADERS` for Langfuse) |
+
+`order()` covers the six fields of `kx.core.platform.Field` (llm, stt, tts, calls, whatsapp, email). `embeddings` and `ai_trace` are single choices (`KX_PLATFORM__EMBEDDINGS`, `KX_PLATFORM__AI_TRACE`), not a vendor order.
 
 Fields that are not in the code, only in the server stacks (`infra/server/`):
 
@@ -78,6 +80,6 @@ KX_PLATFORM__STT=paid
 ## Runbook: switch a field
 
 1. In Coolify, edit the app's environment (`KX_PLATFORM_PLAN` or `KX_PLATFORM__<FIELD>`).
-2. Redeploy the `api`, `worker`, `beat` and `voice` services.
+2. Redeploy the `api`, `worker`, `worker-ai`, `beat` and `voice` services.
 3. Check `kx platform show` (Coolify → service → terminal) and the `platform.resolved` log line.
 4. For `KX_PLATFORM__EMBEDDINGS`: start the new TEI model first, then run `kx reindex`; until it finishes, search falls back to full-text for chunks of the new model.
