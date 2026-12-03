@@ -35,7 +35,7 @@ WhatsApp, Telnyx calls, SES and Telegram, so nothing reaches a real buyer.
 |---|---|
 | `docker build -t kxlive/app:local .` | Builds the backend image from the code: Python 3.14, every package, Chromium for quote PDFs. 5-15 minutes the first time. |
 | `$dc = @('compose','-p','kxuser','-f','live-test/compose/live.yml','-f','live-test/compose/frontends.yml','--env-file','.env')` | Saves the long Docker Compose options in `$dc`, so the next commands stay short (`docker @dc ...`). Type it again in every new PowerShell window. |
-| `docker @dc up -d` | Creates and starts the stack in the background: postgres, redis, minio, stalwart, fakes, llmproxy, phoenix, then `migrate` (creates every table once and stops), then api, worker, worker-ai, beat. |
+| `docker @dc up -d` | Creates and starts the stack in the background: postgres, redis, minio, stalwart, fakes, llmproxy, phoenix, pgadmin, then `migrate` (creates every table once and stops), then api, worker, worker-ai, beat. |
 | `docker @dc ps -a` | Shows each service. Expected: `migrate` "Exited (0)", the others "Up" / "healthy" (give it about a minute). |
 | `curl.exe http://localhost:38000/healthz` | The API answers `{"status":"ok"}` when it is up. (Use `curl.exe`: plain `curl` in PowerShell is a different command.) |
 
@@ -124,7 +124,9 @@ delivering them.
 | `git pull` then `docker build -t kxlive/app:local .` then `docker @dc up -d` | Takes the newest code: pull, rebuild the image, recreate the app containers (the database migrates itself). |
 | `docker @dc down -v` | Deletes your stack **and its data** (database, mail, files), to start again from step 2. |
 
-Other addresses while it runs: Phoenix (AI traces) http://localhost:36006, MinIO console http://localhost:39501
+Other addresses while it runs: **pgAdmin (the database viewer) http://localhost:35050**: sign in `admin@example.com` /
+`admin`, open Servers → "Kairox local Postgres", password `postgres` (tick "Save password"); the four databases are
+`pack_crm`, `pack_automation`, `pack_agents`, `pack_cms`. Phoenix (AI traces) http://localhost:36006, MinIO console http://localhost:39501
 (user `kxlive`), how many messages each stand-in (WhatsApp, Telnyx, SES) received http://localhost:39000/_stats,
 the Telegram stand-in's messages http://localhost:39000/_telegram.
 
@@ -182,7 +184,7 @@ works on Windows (before, `kx migrate` failed with "Psycopg cannot use the 'Proa
 | In `.env`: `KX_DEV_PG_PORT=54321` | Only if your PC already runs its own PostgreSQL on 5432: the Docker Postgres then answers on 54321. Inside the container Postgres stays on 5432, so never write `54321:54321` in `docker-compose.yml` (that maps to a port nothing listens on). `KX_DEV_REDIS_PORT` does the same for Redis. |
 | In `.env`: `KX_CRM_DSN=postgresql+asyncpg://pack_crm_app:dev@localhost:54321/pack_crm`, and the same for `KX_AUTOMATION_DSN` (`pack_automation_app` / `pack_automation`), `KX_AGENTS_DSN` (`pack_agents_app` / `pack_agents`), `KX_CMS_DSN` (`pack_cms_app` / `pack_cms`) | Where the programs find the four databases (use 5432 if you did not change the port). `.env.example` has the four lines. |
 | In `.env`: `KX_REDIS_URL=redis://localhost:6379/0` and `KX_APP_CELERY_BROKER_URL=redis://localhost:6379/8` | Redis for the API and the worker's queue. |
-| `docker compose up -d postgres redis` | Starts only the database and Redis from the root `docker-compose.yml`; the first start creates the `pack_*` databases and their logins. |
+| `docker compose up -d postgres redis pgadmin` | Starts the database, Redis and pgAdmin from the root `docker-compose.yml`; the first start creates the `pack_*` databases and their logins. pgAdmin: http://localhost:5050, sign in `admin@example.com` / `admin`, open "Kairox local Postgres" (password `postgres`). `KX_DEV_PGADMIN_PORT`, `KX_DEV_PGADMIN_EMAIL`, `KX_DEV_PGADMIN_PASSWORD` in `.env` change them. |
 | `uv run kx migrate` | Creates or updates every table. Prints nothing when everything is up to date; `echo $LASTEXITCODE` shows 0. |
 | `uv run kx api` | The API on http://localhost:8000 (`KX_APP_API_PORT` changes the port). Check: `curl.exe http://localhost:8000/healthz` → `{"status":"ok"}`. Ctrl+C stops it. |
 | Second window: `uv run kx worker --pool solo` | The background worker. On Windows `--pool solo` is needed (Celery's default pool does not run on Windows). |

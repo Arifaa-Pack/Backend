@@ -44,7 +44,7 @@ side stays 5432) and uses `localhost:54321` in the four DSNs.
 
 | Command | Starts | RAM (approx.) | Use |
 | --- | --- | --- | --- |
-| `make up` | postgres, redis | 0.5 GB | unit + DB tests, run the app with `uv run kx api` |
+| `make up` | postgres, redis, pgAdmin (http://localhost:5050, `admin@example.com` / `admin`; server "Kairox local Postgres", password `postgres`) | 0.8 GB | unit + DB tests, run the app with `uv run kx api`, look at the data |
 | `make up-all` | + migrate, api, worker (concurrency 2), beat | 2 GB | end-to-end chat / WhatsApp flows with fakes |
 | `make up-voice` | livekit (dev mode), speech (faster-whisper Small + Piper), voice worker | 2.5 GB | website voice, free version |
 | `make up-mail` | stalwart | 0.3 GB | email send + reply poll |

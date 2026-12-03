@@ -156,6 +156,22 @@ services:
     image: arizephoenix/phoenix:version-12.9.0
     ports: ["36006:6006"]
 
+  # pgAdmin, the database viewer (3 Dec): http://localhost:35050 (this PC only), sign in admin@example.com /
+  # admin (KX_DEV_PGADMIN_EMAIL / KX_DEV_PGADMIN_PASSWORD), open "Kairox local Postgres" (password postgres)
+  pgadmin:
+    image: dpage/pgadmin4:9.19.0
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${KX_DEV_PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${KX_DEV_PGADMIN_PASSWORD:-admin}
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports: ["127.0.0.1:35050:80"]
+    volumes:
+      - ../../docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - pgadmin:/var/lib/pgadmin
+    depends_on:
+      postgres: { condition: service_healthy }
+
   migrate:
     <<: *app
     command: ["migrate"]
@@ -197,6 +213,7 @@ services:
 
 volumes:
   pgdata:
+  pgadmin:
   fakedata:
   stalwart-etc:
   stalwart-data:

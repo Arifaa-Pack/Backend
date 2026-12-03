@@ -117,6 +117,29 @@ services:
       resources:
         limits: { memory: 256m }
 
+  # pgAdmin, the database viewer (3 Dec, Hamthan): http://localhost:5050, sign in with KX_DEV_PGADMIN_EMAIL /
+  # KX_DEV_PGADMIN_PASSWORD (defaults below), then open "Kairox local Postgres" (password postgres). Local only:
+  # bound to this PC, never part of the server stack.
+  pgadmin:
+    image: dpage/pgadmin4:9.19.0
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${KX_DEV_PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${KX_DEV_PGADMIN_PASSWORD:-admin}
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports:
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_PGADMIN_PORT:-5050}:80"
+    volumes:
+      - ./docker/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - pgadmin:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: { memory: 512m }
+    logging: *logs
+
   embeddings:
     profiles: ["embed"]
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8
@@ -273,5 +296,6 @@ services:
 
 volumes:
   pgdata:
+  pgadmin:
   stalwart-v1:
   stalwart-v1-etc:

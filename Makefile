@@ -56,8 +56,8 @@ beat: ## run the one Celery Beat locally (D25)
 	uv run kx beat
 
 .PHONY: up
-up: ## Start postgres + redis (local DBs are prefixed pack_, like the server)
-	docker compose up -d postgres redis
+up: ## Start postgres + redis + pgAdmin on :5050 (local DBs are prefixed pack_, like the server)
+	docker compose up -d postgres redis pgadmin
 
 .PHONY: up-all
 up-all: ## Build and start migrate + api + worker + beat as well
