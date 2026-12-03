@@ -24,6 +24,7 @@ from kx.crm._shared.schemas import (
     AiToggleIn,
     DealDetail,
     DealSummary,
+    FinalQuoteIn,
     ManagerOfferIn,
     ManualDealIn,
     QuoteEditsIn,
@@ -315,6 +316,23 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a
         task to tell the buyer with this reason; the AI keeps the buyer engaged and never says "declined"."""
         await negotiation.decline_special_price(s, deps, deal_id, body.note, actor=Actor.user(p))
+
+    @r.post("/{deal_id}/final-quote", response_model=QuoteVersionOut)
+    async def staff_final_quote(
+        deal_id: uuid.UUID, s: Session, p: Staff, body: FinalQuoteIn | None = None
+    ) -> QuoteVersionOut:
+        """#138 (CRM-09, decided 3 Dec): the worst case only. The buyer agreed where the AI could not make the
+        final quote (on the phone, a taken-over channel, an unverified e-mail, the AI holding or handed over):
+        the deal's salesperson, the manager or the MD makes it with the AI's own step, at the sent quote's
+        current offer, so the final version and Approval 2 (MFA) are the same. Only after the latest version
+        was sent, in QUOTATION or NEGOTIATION (else 422 `stage` / `quote_not_sent`). Idempotent: a final
+        version waiting for Approval 2 is returned, never a second one. Admin / IT: 403."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        version = await negotiation.staff_final_quote(
+            s, deps, deal_id, actor=Actor.user(p), note=body.note if body else None
+        )
+        return QuoteVersionOut.model_validate(version)
 
     @r.post("/{deal_id}/offer", status_code=204)
     async def manager_offer(deal_id: uuid.UUID, body: ManagerOfferIn, s: Session, p: HumanManager) -> None:

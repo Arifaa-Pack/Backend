@@ -10,6 +10,8 @@ pointing at a PDF that does not exist.
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Final, Literal, cast
 from zoneinfo import ZoneInfo
@@ -45,7 +47,14 @@ from kx.crm.models import (
     User,
 )
 from kx.crm.quotes.grants import GrantPolicy, SendChannel, issue_grant, recipient
-from kx.crm.quotes.pdf import DocLine, QuoteDocument, SalesContact, pdf_key, quote_message
+from kx.crm.quotes.pdf import (
+    DocLine,
+    QuoteDocument,
+    SalesContact,
+    pdf_key,
+    placeholder_fields,
+    quote_message,
+)
 
 _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (quotes imports this module)
 
@@ -57,6 +66,20 @@ def local_today(now: datetime, s: BusinessSettings) -> date:
 async def lines_of(session: AsyncSession, version_id: object) -> list[QuoteLine]:
     stmt = select(QuoteLine).where(QuoteLine.quote_version_id == version_id).order_by(QuoteLine.line_no)
     return list((await session.execute(stmt)).scalars())
+
+
+async def line_packs(
+    session: AsyncSession, lines: Sequence[QuoteLine]
+) -> dict[uuid.UUID, tuple[int | None, str | None]]:
+    """#114 / #109: each product's pieces per carton and the brand its quote line names, read once for the
+    PDF and for the staff approval screen (CRM-03), so both show the same cartons and brand."""
+    ids = [ln.product_id for ln in lines if ln.product_id]
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Product.id, Product.carton_qty, Product.brand).where(Product.id.in_(ids))
+    )
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
 
 
 async def build_document(
@@ -78,20 +101,9 @@ async def build_document(
     )
     assert version.valid_until is not None
     signer = await session.get(User, version.signed_by_user_id) if version.signed_by_user_id else None
-    ids = [ln.product_id for ln in lines if ln.product_id]
-    rows = (
-        (
-            await session.execute(
-                select(Product.id, Product.carton_qty, Product.brand).where(Product.id.in_(ids))
-            )
-        ).all()
-        if ids
-        else ()
-    )
-    cartons: dict[object, int | None] = {
-        pid: per for pid, per, _ in rows
-    }  # Result has keys(): no dict(result)
-    brands = {pid: catalogue.brand_label(brand) for pid, _, brand in rows}
+    packs = await line_packs(session, lines)
+    cartons = {pid: per for pid, (per, _) in packs.items()}
+    brands = {pid: brand for pid, (_, brand) in packs.items()}
     return QuoteDocument(
         number=quote.number,
         version_no=version.version_no,
@@ -125,7 +137,7 @@ async def build_document(
         kind=version.kind,
         delivery_time_text=version.delivery_time_text,
         delivery_place=version.delivery_place,
-        payment_terms_text=version.payment_terms_text,
+        payment_terms_text=None,  # #7 (1 Dec): no payment terms on a v1 quote, not even an older version's
         fx_rate=version.fx_rate,
         fx_rate_date=version.fx_rate_date,
         aed_reference=q(version.total * version.fx_rate, MONEY_PLACES) if version.fx_rate else None,
@@ -168,7 +180,7 @@ async def _unconfirmed_number_route(
             reason="unclear_contact",
         )
     await phone.tell_salesperson(
-        session, deal, "the WhatsApp number is not confirmed; the quote was sent there"
+        session, deal, "the WhatsApp number is not confirmed; the quote was sent there", severity="warning"
     )
     return None
 
@@ -202,6 +214,15 @@ async def issue_to_buyer(
     today = local_today(now, s)
     version.valid_until = today + timedelta(days=version.validity_days)
     doc = await build_document(session, deps, quote=quote, version=version, contact=contact, issued_on=today)
+    if deps.production and (gaps := placeholder_fields(doc.letterhead)):
+        # CRM-18: the startup check only runs at boot; a TRN cleared in Settings > Company later brings
+        # company.yaml's "REPLACE" back, and a buyer must never get a quote with a placeholder TRN on it
+        raise RuleViolation(
+            "the company details printed on quotes are not complete "
+            f"({', '.join(gaps)}): set them in Settings > Company before sending a quote",
+            reason="letterhead_incomplete",
+            fields=gaps,
+        )
     pdf = await deps.renderer.pdf(doc)
     pdf_sha = sha256_hex(pdf)
     key = pdf_key(deps.company_code, quote.number, version.version_no, pdf_sha)

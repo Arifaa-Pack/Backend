@@ -936,8 +936,14 @@ async def _close_open_work(session: AsyncSession, deal: Deal, now: datetime) -> 
 
 
 async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: datetime, reason: str) -> Deal:
-    """§7A.1 "LOST: ... reopen (manager)" (D24): back to the stage the deal was lost from. The AI stays
-    paused until a person resumes it (OPEN_QUESTIONS #47): a reopened deal needs a human first."""
+    """§7A.1 "LOST: ... reopen (manager)" (D24): back to the stage the deal was lost from.
+
+    A reopened deal needs a person first (OPEN_QUESTIONS #47, #113, never silent): the follow-ups are
+    paused (the same pause as "Pause follow-ups"), so no automatic chaser goes out until a salesperson
+    resumes them, while the AI keeps answering the buyer on every channel. No channel is taken over.
+    "Resume follow-ups" works only from QUOTATION / NEGOTIATION with a sent quote (it starts a new
+    sequence); a deal reopened to an earlier stage keeps the pause until a quote is sent and a person
+    presses Resume."""
     if DealStage(deal.stage) is not DealStage.LOST:
         raise RuleViolation("only a LOST deal can be reopened", stage=deal.stage)
     if not reason.strip():
@@ -966,9 +972,9 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
             reason=f"reopened: {reason}"[:500],
         )
     )
-    from kx.crm.deals import takeover  # noqa: PLC0415 - import cycle; a reopened deal needs a person (#47)
+    from kx.crm.deals import followups  # noqa: PLC0415 - import cycle; a reopened deal needs a person (#47)
 
-    await takeover.take_over(session, deal, None, actor, "reopened", now=now)
+    await followups.pause(session, deal, actor, now)
     await record(
         session,
         actor,

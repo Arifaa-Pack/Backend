@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from kx.core.contracts import DealStage
+from kx.core.errors import RuleViolation
 from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
 from kx.crm.rules import LostReason
 
@@ -46,6 +47,14 @@ class RequirementOut(_Out):
     needed_by: date | None
 
 
+class CompanyRef(_Out):
+    """CRM-15: the buyer's company named on the deal page and the contact (SRS §20 item 4 "buyer and
+    company"); the full record is on Contacts > Companies."""
+
+    id: uuid.UUID
+    name: str
+
+
 class ContactOut(_Out):
     id: uuid.UUID
     full_name: str | None
@@ -60,6 +69,7 @@ class ContactOut(_Out):
     phone_status_at: datetime | None = None
     whatsapp_profile_name: str | None = None
     company_id: uuid.UUID | None = None
+    company: CompanyRef | None = None  # CRM-15: id + name, so the deal page needs no second call
     telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot (staff only)
 
 
@@ -195,6 +205,13 @@ class SpecialPriceDeclineIn(BaseModel):
     note: str = Field(min_length=1, max_length=1000)
 
 
+class FinalQuoteIn(BaseModel):
+    """#138 (WP-E13): the staff make the final quote (worst case only); an optional note for the audit and
+    the timeline (why the AI could not, e.g. "agreed on the phone"). The price is never typed here."""
+
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class ManagerOfferIn(BaseModel):
     unit_price: Decimal = Field(gt=0, max_digits=14, decimal_places=6)
     resume_ai: bool = True
@@ -260,6 +277,13 @@ class QuoteLineOut(_Out):
     unit: str
     unit_price: Decimal
     line_total: Decimal
+    # CRM-03 (#114, #109): what the PDF prints next to the line. Pieces per carton, the quantity in cartons
+    # ("50,000 pcs = 100 cartons of 500"), the carton price ("AED 125.00 per carton of 500") and the brand;
+    # null when the item has no pieces per carton / no brand. Staff only: no cost, minimum or tier data.
+    brand: str | None = None
+    carton_qty: int | None = None
+    cartons: Decimal | None = None
+    carton_price: Decimal | None = None
 
 
 class QuoteVersionOut(_Out):
@@ -281,7 +305,9 @@ class QuoteVersionOut(_Out):
     approver_summary: str | None
     delivery_time_text: str | None = None
     delivery_place: str | None = None
-    payment_terms_text: str | None = None
+    payment_terms_text: str | None = Field(
+        default=None, description="Always null on new v1 quotes (#7); kept for older versions and v2"
+    )
     fx_rate: Decimal | None = None
     fx_rate_date: date | None = None
     cover_note: str | None = None
@@ -335,20 +361,31 @@ class QuoteEditsIn(BaseModel):
     delivery_time_text: str | None = Field(default=None, max_length=300)
     delivery_place: str | None = Field(default=None, max_length=300)
     incoterm: Literal["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DDP"] | None = None
-    payment_terms_text: str | None = Field(default=None, max_length=1000)
+    payment_terms_text: str | None = Field(
+        default=None,
+        max_length=1000,
+        description="Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty",
+    )
     note: str | None = Field(default=None, max_length=2000)
     buyer_note: str | None = Field(default=None, max_length=500)  # e.g. "Updated: delivery in 5 working days"
     cover_note: str | None = Field(default=None, max_length=500)
     currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")  # the buyer asked for e.g. USD
 
     def to_edits(self, note: str | None) -> QuoteEdits:
-        """The service's QuoteEdits (review D8: the revise and change-request routes built it twice)."""
+        """The service's QuoteEdits (review D8: the revise and change-request routes built it twice).
+        #7 (CRM-17): payment terms are refused, not silently dropped, so an old screen learns why."""
+        if self.payment_terms_text and self.payment_terms_text.strip():
+            raise RuleViolation(
+                "no payment terms on quotes in v1 (#7): the salesperson agrees payment with the buyer after "
+                "the deal is ready to close",
+                reason="no_payment_terms_v1",
+            )
         return QuoteEdits(
             lines=tuple(LineEdit(e.line_no, e.unit_price, e.quantity) for e in self.lines),
             delivery_time_text=self.delivery_time_text,
             delivery_place=self.delivery_place,
             incoterm=self.incoterm,
-            payment_terms_text=self.payment_terms_text,
+            payment_terms_text=None,
             buyer_note=self.buyer_note,
             cover_note=self.cover_note,
             note=note,

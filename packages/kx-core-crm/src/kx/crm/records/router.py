@@ -29,6 +29,7 @@ from kx.core.timewindow import language_tag, valid_timezone
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor, record
 from kx.crm._shared.pagination import Page, keyset, page_of
+from kx.crm._shared.schemas import CompanyRef
 from kx.crm.deals.api import visible_to
 from kx.crm.models import Company, Contact, Deal, FxRate, Order, Product
 
@@ -54,6 +55,22 @@ class ContactRow(_Row):
     source: str
     created_at: datetime
     telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot
+    company: CompanyRef | None = None  # CRM-15: the company's id and name (null: no company linked)
+
+
+async def _contact_rows(s: AsyncSession, contacts: list[Contact]) -> list[ContactRow]:
+    """CRM-15: each contact with its company's name, read in one query for the whole page (no N+1)."""
+    ids = {c.company_id for c in contacts if c.company_id}
+    names: dict[uuid.UUID, CompanyRef] = {}
+    if ids:
+        found = await s.execute(select(Company.id, Company.name).where(Company.id.in_(ids)))
+        names = {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
+    return [
+        ContactRow.model_validate(c).model_copy(
+            update={"company": names.get(c.company_id) if c.company_id else None}
+        )
+        for c in contacts
+    ]
 
 
 class ContactEditIn(BaseModel):
@@ -213,7 +230,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             stmt, cursor, limit, Contact.created_at, Contact.id, parse=(datetime.fromisoformat, uuid.UUID)
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda c: (c.created_at, c.id))
-        return Page(items=[ContactRow.model_validate(c) for c in rows], next_cursor=nxt)
+        return Page(items=await _contact_rows(s, rows), next_cursor=nxt)
 
     async def _contact(s: AsyncSession, p: Principal, contact_id: uuid.UUID) -> Contact:
         found = (await s.execute(_own_contacts(select(Contact).where(Contact.id == contact_id), p))).scalar()
@@ -223,8 +240,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.get("/contacts/{contact_id}", response_model=ContactRow)
     async def contact(contact_id: uuid.UUID, s: Session, p: Staff) -> ContactRow:
-        """§20.6 one contact (a salesperson only for contacts of their own deals)."""
-        return ContactRow.model_validate(await _contact(s, p, contact_id))
+        """§20.6 one contact (a salesperson only for contacts of their own deals), with its company."""
+        (row,) = await _contact_rows(s, [await _contact(s, p, contact_id)])
+        return row
 
     @r.patch("/contacts/{contact_id}", response_model=ContactRow)
     async def edit_contact(contact_id: uuid.UUID, body: ContactEditIn, s: Session, p: Staff) -> ContactRow:
@@ -239,7 +257,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             setattr(c, k, v)
         await s.flush()
         await record(s, Actor.user(p), "contact.updated", "contact", c.id, before=before, after=changes)
-        return ContactRow.model_validate(c)
+        (row,) = await _contact_rows(s, [c])
+        return row
 
     # ---------------------------------------------------------------- companies (§20.6)
     async def _company(s: AsyncSession, p: Principal, company_id: uuid.UUID) -> Company:

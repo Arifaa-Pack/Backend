@@ -1,6 +1,7 @@
 """§20.2 "My inbox": quotes to approve, change requests, below-minimum alerts, pricing-needed and
-LOST-proposal tasks, buyer messages on deals the AI is paused on, each with its SLA timer. A salesperson sees
-what is assigned to them (and what they cover for an away colleague); the manager and MD see everything."""
+LOST-proposal tasks, a buyer not reached (§8.2) and an unclear stop to review (§8.1 step 6), buyer messages on
+deals the AI is paused on, each with its SLA timer. A salesperson sees what is assigned to them (and what they
+cover for an away colleague); the manager and MD see everything."""
 
 from __future__ import annotations
 
@@ -36,6 +37,9 @@ ItemKind = Literal[
     "tell_buyer_decline",
     "pricing_needed",
     "lost_proposal",
+    "phone_unreached",  # §8.2 step 4 / #46: the buyer could not be reached; the salesperson decides
+    "optout_review",  # §8.1 step 6: an unclear stop outside a live conversation; the salesperson reviews it
+    "final_quote_needed",  # #138 (WP-E13): the buyer wrote after a sent quote and the AI did not answer
     "buyer_message",
     "unverified_email",  # M8: an email that failed SPF/DKIM/DMARC, for staff to check
 ]
@@ -46,6 +50,9 @@ _TASKS: Final[dict[str, ItemKind]] = {
     "tell_buyer_decline": "tell_buyer_decline",  # #101: the manager declined a special price
     "pricing_needed": "pricing_needed",
     "lost_proposal": "lost_proposal",
+    "phone_unreached": "phone_unreached",  # CRM-04 (WP-E8): it used to reach only the one-off notice
+    "optout_review": "optout_review",
+    "final_quote_needed": "final_quote_needed",  # #138: closes when a final version exists
 }
 # The task kinds the inbox shows; the salesperson's "waiting for me" counts the same ones (CRM-04, WP-E5)
 TASK_KINDS: Final = frozenset(_TASKS)
@@ -61,6 +68,17 @@ class InboxItem:
     due_at: datetime | None
     created_at: datetime
     overdue: bool
+
+
+def _task_title(task: Task) -> str:
+    """The inbox line says what the salesperson must do: the reason the buyer was not reached (§8.2) or the
+    buyer's own unclear words (§8.1 step 6); other kinds keep their name."""
+    payload = task.payload or {}
+    if task.kind == "phone_unreached":
+        return f"Buyer not reached: {str(payload.get('why') or 'check the number')[:160]}"
+    if task.kind == "optout_review":
+        return f"Unclear stop to review: “{str(payload.get('buyer_text') or '')[:120]}”"
+    return task.kind.replace("_", " ")
 
 
 async def _people(session: AsyncSession, p: Principal) -> list[uuid.UUID] | None:
@@ -137,7 +155,7 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
                 str(task.id),
                 task.deal_id,
                 number,
-                task.kind.replace("_", " "),
+                _task_title(task),
                 task.due_at,
                 task.created_at,
                 task.due_at is not None and task.due_at <= now,

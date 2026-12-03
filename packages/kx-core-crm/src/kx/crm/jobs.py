@@ -23,6 +23,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.contracts import DealStage
 from kx.core.db import Databases
 from kx.core.event_payloads import (
     ConversationSummaryUpdated,
@@ -46,14 +47,16 @@ from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
-from kx.crm.deals import followups, lost_proposals, summary
+from kx.crm.deals import followups, lost_proposals, summary, takeover
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, FxRate
 from kx.crm.models.base import SCHEMA
+from kx.crm.negotiation import service as negotiation
 from kx.crm.notifications import alerts as staff_alerts
 from kx.crm.pricing import fx
 from kx.crm.pricing import proposals as price_proposals
+from kx.crm.quotes import api as quotes
 from kx.crm.quotes import expiry as quote_expiry
 from kx.crm.quotes import issuing
 from kx.crm.reports import scheduled as scheduled_reports
@@ -175,7 +178,7 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
     """Inbound buyer message -> deal timeline (text truncated; full chat stays in automation/agents)."""
     m = parse_payload(event, MessageReceived)
     if not m.sender_verified:
-        await _unverified_message(session, m)
+        await _unverified_message(session, deps, m)
         return
     deal = await _deal_for_message(session, m)
     if deal is None:
@@ -212,6 +215,36 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
     )
     # D63 (#98): the reply cancels what is pending; the one fresh sequence runs from the buyer's last message
     await followups.on_buyer_message(session, await deps.settings.get(session), deal, m.received_at)
+    # #138 (WP-E13): after a sent quote, a message the AI will not answer may be an acceptance nobody sees
+    if DealStage(deal.stage) in negotiation.FALLBACK_STAGES and (
+        why := await _why_the_ai_is_quiet(session, deps, deal, m.channel)
+    ):
+        await negotiation.final_quote_needed(
+            session, deps, deal, why=why, channel=m.channel, text=m.text, actor=Actor.system("inbound")
+        )
+
+
+async def _why_the_ai_is_quiet(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, channel: str
+) -> negotiation.NoAnswerWhy | None:
+    """#138: why the AI will not answer this buyer message on its merits, from the same CRM state the agents'
+    router reads (D65, #113): the AI switched off, the channel taken over (quiet, or the 12-hour holding
+    line), or an open special-price / review request (it only holds the buyer on the price). An open change
+    request is left out: the buyer asked for a change, a revised quote follows from the card. None = the AI
+    answers (an opt-out is silent too, but no quote may go to that buyer)."""
+    s = await deps.settings.get(session)
+    if not (deal.ai_enabled and s.flag("ai_enabled", True)):  # the deal's own switch or the company's
+        return "ai_off"
+    quiet, fallback = await takeover.channel_state(session, s, deal, deps.now())
+    if channel in quiet or channel in fallback:
+        return "taken_over"
+    match await takeover.open_request(session, deal):
+        case "special_price":
+            return "special_price"
+        case "review":
+            return "review"
+        case _:
+            return None
 
 
 def _summary(m: MessageReceived) -> str:
@@ -304,11 +337,33 @@ async def on_message_status(session: AsyncSession, deps: CrmDeps, event: Event) 
 
 @once("crm.requirement_summary")
 async def on_deal_qualified(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
-    """§5 step 3 / §6.5 / §17 row 1: the qualified deal's Requirement Summary goes to the buyer."""
+    """§5 step 3 / §6.5 / §17 row 1: the qualified deal's Requirement Summary goes to the buyer; a deal a
+    salesperson entered by hand also gets its first quote (#103, WP-E6)."""
     p = parse_payload(event, DealQualified)
     deal = await session.get(Deal, p.deal_ref)
     if deal is not None:
         await summary.send_requirement_summary(session, deps, deal)
+        await _first_quote_of_manual_deal(session, deps, deal)
+
+
+async def _first_quote_of_manual_deal(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
+    """#103 (SRS §8 qualification levels; CRM-10): a deal entered by hand has no AI conversation, so nobody
+    asked for its quote. FULL gets the automatic quotation (approval 1 by the salesperson, as usual), BASIC
+    the "Pricing needed" task: the same code as the AI's quotation tool (`quotes.draft_first_quote`).
+    Only a manual deal still QUALIFIED with no quote version: an AI deal is quoted by the AI in its own turn
+    (drafting here as well would race it and draft twice), and a salesperson who pressed "Request quote"
+    first already has a version. In its own savepoint: if drafting fails, the Requirement Summary still goes
+    out and the salesperson can press "Request quote"."""
+    if deal.source != "manual" or DealStage(deal.stage) is not DealStage.QUALIFIED:
+        return
+    if await quotes.latest_version(session, deal.id) is not None:
+        return
+    deal_id = deal.id
+    try:
+        async with session.begin_nested():
+            await quotes.draft_first_quote(session, deps, deal_id, Actor.system("manual_deal"))
+    except Exception:  # the summary must still go out; the salesperson can request the quote by hand
+        log.warning("crm.manual_deal.first_quote_failed", deal_ref=str(deal_id), exc_info=True)
 
 
 @once("crm.cms_product")
@@ -353,11 +408,12 @@ async def _latest_deal(session: AsyncSession, contact_id: uuid.UUID) -> Deal | N
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
-async def _unverified_message(session: AsyncSession, m: MessageReceived) -> None:
+async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageReceived) -> None:
     """M8: an email whose SPF/DKIM/DMARC did not pass. It goes on the timeline of the deal its address
     claims, flagged and not attributed to the contact (no contact update, no buyer-reply signal), and the
     manager and that deal's salesperson are alerted. Automation already skipped the stop rule; the agents
-    do not answer it."""
+    do not answer it. #138: after a sent quote it may be an acceptance, so the salesperson also gets the
+    `final_quote_needed` task (a person checks it and makes the final quote; nothing changes on its own)."""
     claimed = await _deal_for_message(session, m)  # by the address only: to show it, never to act on it
     manager = await staff.manager_user(session)
     owner = await staff.owner_of(session, claimed) if claimed is not None else None
@@ -400,6 +456,16 @@ async def _unverified_message(session: AsyncSession, m: MessageReceived) -> None
             ),
         ),
     )
+    if claimed is not None and DealStage(claimed.stage) in negotiation.FALLBACK_STAGES:
+        await negotiation.final_quote_needed(
+            session,
+            deps,
+            claimed,
+            why="unverified_email",
+            channel=m.channel,
+            text=m.text,
+            actor=Actor.system("inbound"),
+        )
 
 
 async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal | None:

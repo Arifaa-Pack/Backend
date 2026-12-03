@@ -595,7 +595,7 @@ async def _voice_note(auto_db: Any, wamid: str) -> uuid.UUID:
         auto_db,
         "INSERT INTO threads (channel_account_id, external_key) SELECT id, :k "
         "FROM channel_accounts WHERE external_account_id = 'PNID1' RETURNING id",
-        k=f"+9715{uuid.uuid4().int % 10**8:08d}",
+        k=f"+97150{uuid.uuid4().int % 10**7:07d}",  # always a valid UAE mobile (50 prefix)
     )
     (inbound,) = await sql(
         auto_db,

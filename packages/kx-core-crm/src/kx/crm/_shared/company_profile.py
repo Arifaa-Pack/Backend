@@ -84,7 +84,7 @@ class CompanyProfile(BaseModel):
             raise ValueError("not an email address")
         return v.strip()
 
-    @field_validator("phone")
+    @field_validator("phone", "team_mobile")  # #125: the team mobile printed on quotes is a phone too
     @classmethod
     def _phone(cls, v: str) -> str:
         if v and not _PHONE.match(v.strip()):

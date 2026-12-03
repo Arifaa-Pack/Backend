@@ -19,7 +19,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
-from kx.core.contracts import DealStage
+from kx.core.contracts import ChangeField, DealStage
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
@@ -30,6 +30,7 @@ from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.approvals import api as approvals
 from kx.crm.catalogue import api as catalogue
+from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -48,6 +49,8 @@ from kx.crm.pricing.api import (
     ListPricingInputs,
     PricedLine,
     PricingInputs,
+    PricingNeeded,
+    QuantityOutsideTiers,
     TierPrice,
     build_delivery_estimate,
     category_min_pct,
@@ -311,7 +314,9 @@ async def _insert_version(
         correction_note=correction_note,
         delivery_time_text=terms.delivery_time_text,
         delivery_place=terms.delivery_place,
-        payment_terms_text=terms.payment_terms_text,
+        # #7 (1 Dec, CRM-17): no payment terms on a v1 quote, whatever the setting, the edits or the base
+        # version say; the salesperson agrees payment with the buyer after READY_TO_CLOSE (SRS §11.2)
+        payment_terms_text=None,
         fx_rate=terms.fx_rate,
         fx_rate_date=terms.fx_rate_date,
         signed_by_user_id=terms.signed_by_user_id,
@@ -802,6 +807,35 @@ async def pricing_needed(
         ),
     )
     return task
+
+
+async def draft_first_quote(
+    session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor
+) -> QuoteVersion | None:
+    """Draft the quote, or hand it to a person when the backend may not price it. One path for the AI's
+    quotation tool and for a deal a salesperson enters by hand (#103, CRM-10), so both behave the same: a
+    product the backend may not price (custom, printed, unpriced: D8) becomes the "Pricing needed" task; a
+    quantity below the MOQ or outside the tiers becomes a quantity change request (D12). The AI never guesses
+    a price either way. The draft runs in a savepoint: a refused draft leaves no half-written rows and the
+    caller's transaction goes on. Returns the new version, or None when a person prices it."""
+    try:
+        async with session.begin_nested():
+            return await request_quote(session, deps, deal_id, actor)
+    except PricingNeeded as exc:
+        await pricing_needed(session, deps, deal_id, str(exc), actor)
+    except QuantityOutsideTiers as exc:
+        reqs = await deal_svc.requirements_of(session, deal_id)
+        qty = reqs[0].quantity if reqs else None
+        await change_requests.raise_change_request(
+            session,
+            deps,
+            deal_id,
+            type="quantity",
+            buyer_text=str(exc),
+            fields=(ChangeField(field="quantity", requested=f"{qty:,.0f} pcs" if qty else "?"),),
+            actor=actor,
+        )
+    return None
 
 
 async def set_cover_note(session: AsyncSession, deal_id: uuid.UUID, note: str, actor: Actor) -> None:

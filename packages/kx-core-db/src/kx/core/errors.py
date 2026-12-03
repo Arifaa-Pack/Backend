@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import Any, ClassVar, Final
 
 import orjson
 from fastapi import FastAPI, Request, Response
@@ -53,7 +53,71 @@ class RuleViolation(DomainError):
     status, code, title = 422, "rule_violation", "Business rule violated"
 
 
+# API-04 (2 Dec end-to-end test, WP-E12): the OpenAPI document showed only FastAPI's request-shape 422,
+# while a refused business rule answers 422 problem+json with a `reason`, and 401 / 403 / 404 / 409 / 429
+# were not documented at all. Every operation now names both.
+PROBLEM_SCHEMA: Final[dict[str, Any]] = {
+    "title": "Problem",
+    "type": "object",
+    "description": "RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable "
+    "code the screen can switch on) and sometimes `fields` / `errors`.",
+    "properties": {
+        "type": {"type": "string", "example": "https://errors.kairox.ai/rule_violation"},
+        "title": {"type": "string", "example": "Business rule violated"},
+        "status": {"type": "integer", "example": 422},
+        "detail": {"type": "string"},
+        "instance": {"type": "string", "example": "/v1/deals/0192.../final-quote"},
+        "reason": {"type": "string", "example": "quote_not_sent"},
+    },
+    "required": ["type", "title", "status", "detail"],
+    "additionalProperties": True,
+}
+_PROBLEM_REF: Final = {"$ref": "#/components/schemas/Problem"}
+_ERRORS_TEXT: Final = (
+    "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not "
+    "found, 409 conflict, 429 too many requests, 503 a dependency is off or down."
+)
+
+
+def document_problems(spec: dict[str, Any]) -> dict[str, Any]:
+    """Add the problem+json answers to every operation of an OpenAPI document (idempotent)."""
+    spec.setdefault("components", {}).setdefault("schemas", {})["Problem"] = PROBLEM_SCHEMA
+    for item in spec.get("paths", {}).values():
+        for op in item.values():
+            if not isinstance(op, dict) or "responses" not in op:
+                continue
+            responses = op["responses"]
+            if "422" in responses:
+                answer = responses["422"]
+                answer["description"] = (
+                    "The request's shape is wrong (application/json, `detail` lists the fields) or a "
+                    "business rule refused it (application/problem+json with `reason`)"
+                )
+                answer.setdefault("content", {})["application/problem+json"] = {"schema": _PROBLEM_REF}
+            responses.setdefault(
+                "4XX",
+                {
+                    "description": _ERRORS_TEXT,
+                    "content": {"application/problem+json": {"schema": _PROBLEM_REF}},
+                },
+            )
+    return spec
+
+
+def _document_problems_on(app: FastAPI) -> None:
+    build = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            app.openapi_schema = document_problems(build())
+        return app.openapi_schema
+
+    app.openapi = openapi  # type: ignore[method-assign]
+
+
 def install_problem_handlers(app: FastAPI) -> None:
+    _document_problems_on(app)
+
     @app.exception_handler(DomainError)
     async def _domain(request: Request, exc: DomainError) -> Response:
         body = {

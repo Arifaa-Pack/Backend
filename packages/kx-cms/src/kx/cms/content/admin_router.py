@@ -13,14 +13,16 @@ from typing import Annotated, Final
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.cms._shared.access import EDITORS, actor_of
+from kx.cms._shared.access import EDITORS, actor_name_of, actor_of
 from kx.cms._shared.localized import BASE_LOCALE
+from kx.cms._shared.paths import preview_path
 from kx.cms.content.reader import site_settings
 from kx.cms.content.schemas import COLLECTIONS
 from kx.cms.content.schemas_api import (
     CollectionInfo,
     DocumentOut,
     DocumentSummary,
+    PreviewIn,
     PreviewOut,
     PublishIn,
     SaveDraftIn,
@@ -31,6 +33,7 @@ from kx.cms.content.service import DocumentView, VersionView
 from kx.cms.deps import CmsDeps
 from kx.cms.preview import service as preview
 from kx.core.auth import Principal, require_role
+from kx.core.errors import NotFound
 from kx.core.settings import LogicalDb
 
 TITLES: Final = {
@@ -123,6 +126,7 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:
             actor=actor_of(p),
             revision=body.revision,
             sort_order=body.sort_order,
+            actor_name=actor_name_of(p),
         )
         return VersionOut.model_validate(v)
 
@@ -131,7 +135,13 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:
         """Put the draft live. The website re-renders the affected pages within about a minute; the AI's
         knowledge and the CRM product record follow automatically."""
         v = await svc.publish(
-            s, collection, key, actor=actor_of(p), note=body.note, product_pages=await product_pages(s)
+            s,
+            collection,
+            key,
+            actor=actor_of(p),
+            note=body.note,
+            product_pages=await product_pages(s),
+            actor_name=actor_name_of(p),
         )
         return VersionOut.model_validate(v)
 
@@ -155,13 +165,32 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:
     @r.post("/collections/{collection}/{key}/versions/{number}/restore", response_model=VersionOut)
     async def restore(collection: str, key: str, number: int, s: Session, p: Editor) -> VersionOut:
         """Copy an earlier version into the draft; publish it to go live again."""
-        return VersionOut.model_validate(await svc.restore(s, collection, key, number, actor=actor_of(p)))
+        v = await svc.restore(s, collection, key, number, actor=actor_of(p), actor_name=actor_name_of(p))
+        return VersionOut.model_validate(v)
+
+    async def document_path(s: AsyncSession, body: PreviewIn) -> str | None:
+        """The page the document shows on (its draft content first, so an edited page path is honoured).
+        None when no document is named or it does not exist yet: the preview then opens the home page."""
+        if not body.collection or not body.key:
+            return None
+        try:
+            d = await svc.get(s, body.collection, body.key)
+        except NotFound:
+            return None
+        latest = d.draft or d.published
+        en = (latest.data.get(BASE_LOCALE) if latest else None) or {}
+        return preview_path(
+            body.collection, body.key, en, product_pages=await product_pages(s), locale=body.locale
+        )
 
     @r.post("/preview-token", response_model=PreviewOut)
-    async def preview_token(p: Editor) -> PreviewOut:
-        """A 30-minute token that makes the website show drafts (Next.js draft mode)."""
+    async def preview_token(p: Editor, s: Session, body: PreviewIn | None = None) -> PreviewOut:
+        """A 30-minute token that makes the website show drafts (Next.js draft mode). Send the open document
+        (`collection`, `key`, `locale`) and the link opens its page (`&path=`); without a body, or for a
+        document not saved yet, it opens the home page."""
         token, expires = preview.issue(deps.preview_secret, actor_of(p), deps.clock())
-        url = f"{deps.website_url.rstrip('/')}/api/draft?token={token}" if deps.website_url else None
-        return PreviewOut(token=token, expires_at=expires, url=url)
+        path = await document_path(s, body) if body else None
+        url = preview.preview_url(deps.website_url, token, path)
+        return PreviewOut(token=token, expires_at=expires, url=url, path=path)
 
     return r

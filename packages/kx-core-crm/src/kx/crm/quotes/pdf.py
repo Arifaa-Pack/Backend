@@ -16,7 +16,7 @@ import pathlib
 import re
 import tempfile
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
@@ -142,6 +142,19 @@ class Letterhead:
     team_mobile: str = ""  # #125: printed on the quote to check prices with the team
 
 
+# D12(b): the letterhead fields every quote must print; empty or "REPLACE ..." is a placeholder
+_REQUIRED_LETTERHEAD: Final = ("name", "address", "trn", "phone", "email")
+
+
+def placeholder_fields(lh: Letterhead) -> list[str]:
+    """CRM-18: the printed fields that still hold a placeholder: a required field that is empty, or any field
+    that still says REPLACE (company.yaml ships with them until Arifa gives the real values). The bank details
+    and the team mobile are printed only when set, so an empty one is not a placeholder."""
+    text = {f.name: str(getattr(lh, f.name)) for f in fields(lh) if f.name != "logo"}
+    empty = {k for k in _REQUIRED_LETTERHEAD if not text[k].strip()}
+    return sorted(empty | {k for k, v in text.items() if "REPLACE" in v.upper()})
+
+
 @dataclass(frozen=True, slots=True)
 class SalesContact:
     """§11.2 "Contact: assigned salesperson's name, WhatsApp, email"."""
@@ -161,6 +174,18 @@ class DocLine:
     line_total: Decimal
     carton_qty: int | None = None  # #114: pieces per carton (the quantity is in whole cartons)
     brand: str | None = None  # #109: the item's brand (ARF is Arifa's own; NJM, NESTO ... other companies')
+
+
+def carton_figures(
+    quantity: Decimal, unit_price: Decimal, carton_qty: int | None, currency: str
+) -> tuple[Decimal | None, Decimal | None]:
+    """#114 (1 Dec) "50,000 pcs = 100 cartons of 500" and "AED 0.25 / pc (AED 125.00 per carton of 500)":
+    the number of cartons and the carton price exactly as quote.html.j2 prints them, so the CRM's approval
+    screen (CRM-03) and the buyer's PDF cannot disagree. (None, None) when the item has no pieces per
+    carton."""
+    if not carton_qty:
+        return None, None
+    return quantity / carton_qty, display(unit_price * carton_qty, currency)
 
 
 @dataclass(frozen=True, slots=True)
@@ -531,6 +556,14 @@ class PdfUploader(Protocol):
     async def upload(self, key: str, data: bytes, *, content_type: str = "application/pdf") -> None: ...
 
 
+@runtime_checkable
+class PdfReader(Protocol):
+    """Reads a stored PDF back (CRM-16: staff open the exact quote PDF that was sent). A separate protocol so
+    an uploader that only writes (a test fake) still satisfies PdfUploader."""
+
+    async def fetch(self, key: str) -> bytes: ...
+
+
 class S3PdfUploader:
     """Upload over the S3 API (D45: Cloudflare R2; it encrypts at rest, so no SSE / KMS parameters) with
     jittered retries for transient errors. `s3` is the app's shared aioboto3 client."""
@@ -549,6 +582,22 @@ class S3PdfUploader:
         ):
             with attempt:
                 await self._s3.put_object(Bucket=self._bucket, Key=key, Body=data, ContentType=content_type)
+
+    async def fetch(self, key: str) -> bytes:
+        """The stored object's bytes (R2 stays private: the CRM checks who may see the deal, then streams
+        it)."""
+        async for attempt in AsyncRetrying(
+            stop=stop_after_attempt(self._attempts),
+            wait=wait_exponential_jitter(initial=0.5, max=8),
+            retry=retry_if_exception_type((OSError, TimeoutError)),
+            reraise=True,
+        ):
+            with attempt:
+                response = await self._s3.get_object(Bucket=self._bucket, Key=key)
+                async with response["Body"] as stream:
+                    data: bytes = await stream.read()
+                return data
+        raise AssertionError("unreachable: AsyncRetrying re-raises the last error")  # pragma: no cover
 
 
 def pdf_key(company_code: str, quote_number: str, version_no: int, pdf_sha256: str) -> str:

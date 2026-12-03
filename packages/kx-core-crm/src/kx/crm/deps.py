@@ -44,6 +44,9 @@ class CrmDeps:
     fx_source: FxSource | None = None  # 18 Nov automatic daily FX rates (kx.crm.pricing.fx)
     kill_switch: KillSwitchLadder | None = None  # D35 ladder, set from the admin screen
     push: PushSender | None = None  # D71 (#2): browser notifications for staff (None: VAPID not set)
+    # CRM-18 (WP-E9): production refuses to issue a quote while the printed letterhead has a placeholder;
+    # local and staging send it (test data), as the startup check only warns there
+    production: bool = False
 
     def now(self) -> datetime:
         return self.clock()

@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import Availability, VariantView
 from kx.core.event_payloads import ProductPublished
 from kx.crm._shared.journal import Actor, record
-from kx.crm.catalogue.items import OWN_BRAND, colour_of, in_base_units, is_retail, unit_of
+from kx.crm.catalogue.items import COLOURS, OWN_BRAND, colour_of, in_base_units, is_retail, unit_of
 from kx.crm.models import DealRequirement, ErpLinkRule, Product, StockItem, WebsiteProduct
 from kx.crm.pricing import api as pricing
 
@@ -112,11 +112,24 @@ def fits(description: str, c: Candidate, *, retail: bool | None = None) -> float
         return None  # "30 CM" alone fits foil and cling film: the family word decides
     if ((RETAIL_WORD in words) if retail is None else retail) != c.retail:
         return None
+    if _other_colour(words, c):
+        return None
     if not c.optional:
         return 1.0
     family_ids = {f.upper() for f in FAMILY_WORDS} | {"CON", "SR", "AC", "AP", "MW", "CUT"}
     extra = [o for o in c.optional if o not in family_ids]
     return 1.0 if not extra else sum(o in words for o in extra) / len(extra)
+
+
+def _other_colour(words: set[str], c: Candidate) -> bool:
+    """WP-E11 / CRM-19b: a CLEAR container is never a variant of the BLACK one. When the item names a colour
+    and the website product's words name a different one, they do not fit, whatever else matches (without
+    this, a CLEAR item scored 0.0 against the only published BLACK product and was linked to it, so the
+    link depended on the order the website products were published). A product without a colour word, or
+    an item without one, is not affected: "PLASTIC TABLE SPOON HD" still fits all three spoons."""
+    item_colours = COLOURS & words
+    product_colours = COLOURS & set(c.optional)
+    return bool(item_colours and product_colours and not item_colours & product_colours)
 
 
 def best_match(

@@ -25,6 +25,7 @@ from pydantic import ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.cms._shared.access import display_name
 from kx.cms._shared.journal import record
 from kx.cms._shared.localized import BASE_LOCALE, locales_of, localize
 from kx.cms._shared.paths import tags_and_paths
@@ -55,6 +56,8 @@ class VersionView:
     published_at: datetime | None
     published_by: str | None
     note: str | None
+    author_name: str | None = None  # WP-E10: readable names for the history (None on older versions)
+    published_by_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +118,8 @@ def _view(v: Version | None) -> VersionView | None:
         published_at=v.published_at,
         published_by=v.published_by,
         note=v.note,
+        author_name=v.author_name,
+        published_by_name=v.published_by_name,
     )
 
 
@@ -211,9 +216,11 @@ class ContentService:
         actor: str,
         revision: int | None = None,
         sort_order: int | None = None,
+        actor_name: str | None = None,
     ) -> VersionView:
         """Create or update the document's open draft. `revision` = the draft revision the editor started
-        from (None for a new draft); a mismatch is a 409 so nobody overwrites a colleague's save."""
+        from (None for a new draft); a mismatch is a 409 so nobody overwrites a colleague's save.
+        `actor_name` = the editor's readable name (WP-E10), stored for the version history."""
         check_collection(collection)
         if collection == "site" and key != SITE_KEY:
             raise RuleViolation("the site settings document is site/site", reason="cms_key")
@@ -247,6 +254,7 @@ class ContentService:
                 revision=1,
                 data=clean,
                 author=actor,
+                author_name=display_name(actor, actor_name),
                 saved_at=now,
             )
             s.add(draft)
@@ -262,6 +270,7 @@ class ContentService:
             draft.data = clean
             draft.revision += 1
             draft.author = actor
+            draft.author_name = display_name(actor, actor_name)
             draft.saved_at = now
         doc.updated_at = now
         await s.flush()
@@ -294,7 +303,14 @@ class ContentService:
             await s.delete(doc)
 
     async def restore(
-        self, s: AsyncSession, collection: str, key: str, number: int, *, actor: str
+        self,
+        s: AsyncSession,
+        collection: str,
+        key: str,
+        number: int,
+        *,
+        actor: str,
+        actor_name: str | None = None,
     ) -> VersionView:
         """Copy an earlier version into the open draft (a new draft if there is none). Publish to go live."""
         doc = await self._document(s, collection, key)
@@ -303,7 +319,13 @@ class ContentService:
             raise NotFound(f"{collection}/{key} has no version {number}")
         draft = await self._version(s, doc, doc.draft_version)
         view = await self.save_draft(
-            s, collection, key, old.data, actor=actor, revision=draft.revision if draft else None
+            s,
+            collection,
+            key,
+            old.data,
+            actor=actor,
+            revision=draft.revision if draft else None,
+            actor_name=actor_name,
         )
         await record(s, actor=actor, action="restored", collection=collection, key=key, version=number)
         return view
@@ -317,8 +339,10 @@ class ContentService:
         actor: str,
         note: str | None = None,
         product_pages: bool = False,
+        actor_name: str | None = None,
     ) -> VersionView:
-        """The open draft goes live; the previous live version is archived."""
+        """The open draft goes live; the previous live version is archived. `actor_name` = the publisher's
+        readable name (WP-E10)."""
         doc = await self._document(s, collection, key, lock=True)
         draft = await self._version(s, doc, doc.draft_version)
         if draft is None:
@@ -331,6 +355,7 @@ class ContentService:
             live.status = "archived"
             await s.flush()  # the one-live-version index needs the old row archived first
         draft.status, draft.published_at, draft.published_by, draft.note = "published", now, actor, note
+        draft.published_by_name = display_name(actor, actor_name)
         doc.published_version, doc.draft_version = draft.number, None
         doc.published_at = doc.updated_at = now
         await self._bump(s, now)

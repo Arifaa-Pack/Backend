@@ -11,7 +11,9 @@ sent. Depth and cost are steered with `output_config.effort` per tier; thinking 
 disabled on Sonnet 5.5) and `max_tokens` leaves room for it so replies are not cut short.
 
 Live agents (`create_agent`) get fallbacks through `ModelFallbackMiddleware` (a `.with_fallbacks()`
-runnable is not a chat model and cannot bind tools); plain node calls use `.with_fallbacks()`.
+runnable is not a chat model and cannot bind tools); plain node calls use `.with_fallbacks()`. On both paths
+a standby model that answers is a vendor switch: logged, counted and alerted like every other field's
+(`StandbyAnswered`, API-05).
 """
 
 from __future__ import annotations
@@ -24,12 +26,18 @@ from typing import Any, Final, Literal, Protocol, runtime_checkable
 import anthropic
 from langchain.agents.middleware import AgentMiddleware, ModelFallbackMiddleware
 from langchain_anthropic import ChatAnthropic
+from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import BaseMessage
+from langchain_core.outputs import LLMResult
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, SecretStr
 
 from kx.agents.roles.registry import ModelTier
+from kx.core.fallback import Alert, FallbackChain
+from kx.core.logging import get_logger
+
+log = get_logger(__name__)
 
 ANTHROPIC_MODEL_IDS: Final[dict[ModelTier, str]] = {
     ModelTier.FAST: "claude-haiku-5-5",
@@ -207,18 +215,45 @@ class ModelSet:
         return [ModelFallbackMiddleware(*self.fallbacks)] if self.fallbacks else []
 
 
+class StandbyAnswered(AsyncCallbackHandler):
+    """API-05 (2 Dec end-to-end test, WP-E12): "a switch must be logged and alerted" (CLAUDE.md, D41). Set
+    on the standby models only, so it runs only after the primary failed and a standby answered, on both
+    paths (`ModelFallbackMiddleware` for the live agents, `.with_fallbacks()` for node calls). It goes through
+    the same switch hook as the other fields: the `VendorSwitch` metric, a warning, and the ops e-mail
+    (`OpsNotifier`, at most once per field every 15 minutes)."""
+
+    def __init__(self, switches: FallbackChain[None], tier: ModelTier, primary: str, standby: str) -> None:
+        self._switches = switches
+        self._tier = tier
+        self._primary = primary
+        self._standby = standby
+
+    async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        log.warning(
+            "llm.standby_answered", tier=self._tier.value, primary=self._primary, standby=self._standby
+        )
+        await self._switches.switched(self._primary, self._standby)
+
+
 @dataclass
 class ModelRouter:
-    """Tier -> ModelSet. The first provider is primary (the Claude API), the rest fall back."""
+    """Tier -> ModelSet. The first provider is primary (the Claude API), the rest fall back. `alert` is the
+    app's vendor-switch hook (`OpsNotifier`), told when a standby model answers."""
 
     providers: Sequence[ModelProvider]
     options: Mapping[ModelTier, ModelOptions] = field(default_factory=dict)
+    alert: Alert | None = None
+    company: str = ""
     _cache: dict[ModelTier, ModelSet] = field(default_factory=dict, init=False)
 
     def for_tier(self, tier: ModelTier) -> ModelSet:
         if tier not in self._cache:
             opts = self.options.get(tier) or DEFAULT_OPTIONS.get(tier, ModelOptions())
             models = [p.chat_model(tier, opts) for p in self.providers]
+            switches = FallbackChain[None]("llm", self.company, alert=self.alert)
+            primary = self.providers[0].name
+            for provider, standby in zip(self.providers[1:], models[1:], strict=True):
+                standby.callbacks = [StandbyAnswered(switches, tier, primary, provider.name)]
             self._cache[tier] = ModelSet(models[0], tuple(models[1:]))
         return self._cache[tier]
 

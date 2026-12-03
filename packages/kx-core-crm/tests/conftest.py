@@ -47,6 +47,9 @@ class FakeUploader:
     async def upload(self, key: str, data: bytes, *, content_type: str = "application/pdf") -> None:
         self.objects[key] = data
 
+    async def fetch(self, key: str) -> bytes:  # CRM-16: GET /v1/quote-versions/{id}/pdf reads it back
+        return self.objects[key]
+
 
 def new_phone() -> str:
     return f"+97150{random.randrange(1_000_000, 9_999_999)}"

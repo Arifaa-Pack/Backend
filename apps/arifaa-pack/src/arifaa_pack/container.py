@@ -104,7 +104,7 @@ from kx.core.contracts import SiteManifestSource
 from kx.core.db import Databases
 from kx.core.event_payloads import ProductContentChanged
 from kx.core.events import Event, relay_once
-from kx.core.fallback import FallbackChain
+from kx.core.fallback import Alert, FallbackChain
 from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker
 from kx.core.logging import get_logger
 from kx.core.passwords import SeedBox
@@ -219,11 +219,18 @@ def _log_platform(modes: Modes, configured: Collection[str]) -> None:
             log.warning("platform.paid_vendor_missing", field=r.field.value, missing=",".join(r.missing))
 
 
-def _model_router(s: AppSettings, modes: Modes, configured: Collection[str]) -> ModelRouter:
+def _model_router(
+    s: AppSettings,
+    modes: Modes,
+    configured: Collection[str],
+    *,
+    company: str = "",
+    alert: Alert | None = None,
+) -> ModelRouter:
     """D27 / D51: Claude Sonnet 5.5 on money turns, Haiku 5.5 on the rest, directly through the Claude API.
     Gemini 3.8 Flash is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the
     eval suite against it first, `kx evals --vendor gemini`); when every model fails the agents give the
-    safe reply and hand over."""
+    safe reply and hand over. A standby that answers is alerted like any vendor switch (API-05)."""
     providers: list[ModelProvider] = []
     for vendor in order(Field.LLM, modes, configured) or ("claude",):
         if vendor == "claude":
@@ -233,7 +240,7 @@ def _model_router(s: AppSettings, modes: Modes, configured: Collection[str]) -> 
                 raise RuntimeError("KX_PLATFORM__LLM_STANDBY=gemini needs KX_APP_GEMINI_API_KEY (a paid key)")
             providers.append(GeminiApiProvider(s.gemini_api_key))
     options = tier_options(s.llm_effort_fast, s.llm_effort_smart, s.llm_effort_judge)
-    return ModelRouter(providers, options)
+    return ModelRouter(providers, options, alert=alert, company=company)
 
 
 def check_letterhead(co: Company, env: Environment, saved: Mapping[str, Any] | None = None) -> None:
@@ -470,6 +477,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             push=WebPushSender(http, s.vapid_private_key.get_secret_value(), s.vapid_subject)
             if s.vapid_private_key is not None and s.vapid_private_key.get_secret_value().strip()
             else None,  # D71 (#2): browser notifications
+            production=core.env is Environment.PRODUCTION,  # CRM-18: no quote with a placeholder letterhead
         )
         media = S3MediaStore(s3, st.bucket, prefix="media/")
         whatsapp = WhatsAppClient(http, auto_s.whatsapp)
@@ -543,7 +551,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         agent_service = AgentService(
             databases=dbs,
             gateway=gateway,
-            models=_model_router(s, modes, configured),
+            models=_model_router(s, modes, configured, company=co.code, alert=ops),  # API-05 alerts
             knowledge=KnowledgeBase(dbs, embedder, query_timeout_seconds=s.embedding_query_timeout_seconds),
             checkpointer=checkpointer,
             tracer=Tracer(  # D46 AI audit trail: Phoenix (or Langfuse)

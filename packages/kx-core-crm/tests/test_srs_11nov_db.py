@@ -58,13 +58,13 @@ async def test_reopen_needs_the_manager_with_mfa(
     auth.as_(Role.MANAGER, MGR_ID)
     reopened = await client.post(f"/v1/deals/{deal_id}/reopen", json={"reason": "buyer came back"})
     assert reopened.status_code == 200
-    # #47 / D65: a reopened deal needs a person first: every buyer channel is taken over
-    assert reopened.json()["stage"] != "LOST" and reopened.json()["taken_over_channels"] == [
-        "email",
-        "phone",
-        "telegram",
-        "whatsapp",
-    ]
+    # #47 / #113 (WP-E11): a reopened deal needs a person first, but the AI is never silent: the
+    # follow-ups are paused and no channel is taken over
+    body = reopened.json()
+    assert body["stage"] != "LOST" and body["taken_over_channels"] == []
+    assert body["followups_paused_at"] is not None
+    kinds = [t["kind"] for t in (await client.get(f"/v1/deals/{deal_id}/timeline")).json()["items"]]
+    assert "followups_paused" in kinds
 
 
 async def test_personal_contact_shared_is_recorded(

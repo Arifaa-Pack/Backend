@@ -8,11 +8,12 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa
-from kx.core.errors import NotFound
+from kx.core.errors import NotFound, Unavailable
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, Manager, MdOnly, Staff
 from kx.crm._shared.pagination import Page, keyset, page_of
@@ -28,15 +29,27 @@ from kx.crm._shared.schemas import (
 )
 from kx.crm.approvals import api as approvals
 from kx.crm.deals import api as deal_svc
-from kx.crm.models import Approval, Quote, QuoteVersion
+from kx.crm.models import Approval, Quote, QuoteLine, QuoteVersion
 from kx.crm.quotes import expiry
 from kx.crm.quotes import service as quotes
-from kx.crm.quotes.issuing import lines_of
+from kx.crm.quotes.issuing import line_packs, lines_of
+from kx.crm.quotes.pdf import PdfReader, carton_figures
 
 # D1: the salesperson, the manager or the MD on takeover; the service checks which deal (access.py)
 Approver = Annotated[Principal, Depends(require_human_mfa(Role.SALES, Role.MANAGER, Role.MD))]
 # D64: the one-click re-price after a price-list change approves quotes: the manager or MD, with MFA
 PriceManager = Annotated[Principal, Depends(require_human_mfa(Role.MANAGER, Role.MD))]
+
+
+def _line_out(
+    line: QuoteLine, packs: dict[uuid.UUID, tuple[int | None, str | None]], currency: str
+) -> QuoteLineOut:
+    """CRM-03: the line as the PDF prints it, with the brand, pieces per carton, cartons and carton price."""
+    per, brand = packs.get(line.product_id, (None, None)) if line.product_id else (None, None)
+    cartons, carton_price = carton_figures(line.quantity, line.unit_price, per, currency)
+    return QuoteLineOut.model_validate(line).model_copy(
+        update={"brand": brand, "carton_qty": per, "cartons": cartons, "carton_price": carton_price}
+    )
 
 
 def router(ctx: ApiContext) -> APIRouter:
@@ -55,8 +68,34 @@ def router(ctx: ApiContext) -> APIRouter:
         quote = await s.get(Quote, v.quote_id)
         assert quote is not None  # FK
         await access.check_view(s, p, await deal_svc.get_deal(s, quote.deal_id))  # §3: own deals only
-        lines = [QuoteLineOut.model_validate(ln) for ln in await lines_of(s, v.id)]
+        rows = await lines_of(s, v.id)
+        packs = await line_packs(s, rows)
+        lines = [_line_out(ln, packs, v.currency) for ln in rows]
         return QuoteVersionOut.model_validate(v).model_copy(update={"lines": lines})
+
+    @r.get(
+        "/quote-versions/{version_id}/pdf",
+        response_class=Response,
+        responses={200: {"content": {"application/pdf": {}}, "description": "The PDF sent to the buyer"}},
+    )
+    async def get_pdf(version_id: uuid.UUID, s: Session, p: Staff) -> Response:
+        """CRM-16: the exact PDF the buyer received for this version (the stored file, never a re-render), for
+        staff who may see the deal. 404 `not_found` while the version has no PDF (not approved and sent yet);
+        503 `unavailable` when the file store cannot be read back."""
+        v = await version_or_404(s, version_id)
+        quote = await s.get(Quote, v.quote_id)
+        assert quote is not None  # FK
+        await access.check_view(s, p, await deal_svc.get_deal(s, quote.deal_id))
+        if v.pdf_s3_key is None:
+            raise NotFound(f"quote version {version_id} has no PDF yet: it is made when the quote is sent")
+        store = ctx.deps.uploader
+        if not isinstance(store, PdfReader):
+            raise Unavailable("the quote PDF store cannot be read here")
+        data = await store.fetch(v.pdf_s3_key)
+        name = f"{quote.number}-v{v.version_no}.pdf"
+        return Response(
+            data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'}
+        )
 
     @r.get("/quote-versions/{version_id}/costs", response_model=list[LineCostOut])
     async def get_costs(version_id: uuid.UUID, s: Session, _: MdOnly) -> list[LineCostOut]:

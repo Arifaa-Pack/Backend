@@ -12,19 +12,23 @@ from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
-from kx.crm._shared.schemas import ContactOut, DealDetail, DealSummary, RequirementOut
+from kx.crm._shared.schemas import CompanyRef, ContactOut, DealDetail, DealSummary, RequirementOut
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals import takeover
-from kx.crm.models import Deal, User
+from kx.crm.models import Company, Deal, User
 
 
 async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
     contact = await deal_svc.contact_of(s, deal)
     reqs = await deal_svc.requirements_of(s, deal.id)
+    company = await s.get(Company, contact.company_id) if contact.company_id else None
     return DealDetail.model_validate(
         {
             **DealSummary.model_validate(deal).model_dump(),
-            "contact": ContactOut.model_validate(contact),
+            # CRM-15 (§20 item 4 "buyer and company"): the company's name with the contact
+            "contact": ContactOut.model_validate(contact).model_copy(
+                update={"company": CompanyRef.model_validate(company) if company else None}
+            ),
             "requirements": [RequirementOut.model_validate(x) for x in reqs],
             "missing_fields": list(await deal_svc.missing_for(s, deal)),
             "lost_reason": deal.lost_reason,

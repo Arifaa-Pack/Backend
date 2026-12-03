@@ -44,6 +44,20 @@ class InboxItemOut(_Out):
     overdue: bool
 
 
+class TaskOut(_Out):
+    """An inbox task after "Done" (CRM-04, WP-E8)."""
+
+    id: uuid.UUID
+    deal_id: uuid.UUID | None
+    kind: str
+    status: Literal["open", "done", "cancelled"]
+    assigned_user_id: uuid.UUID | None
+    due_at: datetime | None
+    created_at: datetime
+    done_at: datetime | None
+    done_by: uuid.UUID | None
+
+
 class PriceTierOut(_Out):
     id: uuid.UUID
     product_id: uuid.UUID
@@ -129,6 +143,15 @@ def router(ctx: ApiContext) -> APIRouter:
     ) -> list[InboxItemOut]:
         """§20.2: approvals, change requests, below-minimum alerts, buyer messages on handed-over deals."""
         return [InboxItemOut.model_validate(i) for i in await inbox.inbox_for(s, p, deps.now(), limit)]
+
+    @r.post("/tasks/{task_id}/done", response_model=TaskOut, tags=["inbox"])
+    async def task_done(task_id: uuid.UUID, s: Session, p: Staff) -> TaskOut:
+        """CRM-04: close an inbox task the salesperson dealt with (`ref_id` of the inbox item): buyer not
+        reached, unclear stop reviewed, special-price decline told, LOST proposal dismissed, a buyer message
+        after a sent quote checked (no final quote needed, #138). The assignee (or
+        the colleague covering them), the manager and the MD; others 403. Idempotent: a closed task comes
+        back unchanged. 422 `closes_itself` for a kind the CRM closes when the work is done."""
+        return TaskOut.model_validate(await inbox.mark_done(s, p, task_id, deps.now()))
 
     # ------------------------------------------------------------ price list (§10, §20.7)
     @r.get("/products/{product_id}/price-tiers", response_model=list[PriceTierOut], tags=["price list"])

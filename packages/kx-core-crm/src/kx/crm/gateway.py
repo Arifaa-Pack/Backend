@@ -67,8 +67,6 @@ from kx.crm.models import (
 )
 from kx.crm.negotiation import service as negotiation
 from kx.crm.pricing.service import (
-    PricingNeeded,
-    QuantityOutsideTiers,
     best_lane,
     build_delivery_estimate,
     current_costing,
@@ -196,25 +194,10 @@ class CrmGatewayImpl:
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         """Draft the quote. A product the AI may not price (custom, printed, unpriced: D8) becomes a
         "Pricing needed" task; a quantity below the MOQ or outside the tiers becomes a change request (D12).
-        Either way the buyer is told the sales team prepares the quotation; the AI never guesses a price."""
-        try:
-            async with self._tx() as s:
-                await quotes.request_quote(s, self._deps, deal_id, Actor.ai(actor))
-        except PricingNeeded as exc:
-            async with self._tx() as s:
-                await quotes.pricing_needed(s, self._deps, deal_id, str(exc), Actor.ai(actor))
-        except QuantityOutsideTiers as exc:
-            async with self._tx() as s:
-                qty = (await deal_svc.requirements_of(s, deal_id))[0].quantity
-                await change_requests.raise_change_request(
-                    s,
-                    self._deps,
-                    deal_id,
-                    type="quantity",
-                    buyer_text=str(exc),
-                    fields=(ChangeField(field="quantity", requested=f"{qty:,.0f} pcs" if qty else "?"),),
-                    actor=Actor.ai(actor),
-                )
+        Either way the buyer is told the sales team prepares the quotation; the AI never guesses a price.
+        The same code drafts the first quote of a deal a salesperson entered by hand (WP-E6, #103)."""
+        async with self._tx() as s:
+            await quotes.draft_first_quote(s, self._deps, deal_id, Actor.ai(actor))
 
     async def evaluate_counter(
         self,

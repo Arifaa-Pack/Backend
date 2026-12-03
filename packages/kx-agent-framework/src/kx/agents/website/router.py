@@ -215,6 +215,28 @@ def livekit_token(
 _RUNNING: set[asyncio.Task[None]] = set()  # streamed turns run to the end even when the browser goes away
 
 
+SSE_EXAMPLE: Final = (  # API-04: what the website reads from a streamed chat turn
+    'event: delta\ndata: {"text":"Yes, we make 750 ml containers."}\n\n'
+    'event: done\ndata: {"language":"en","handed_over":false}\n\n'
+)
+VOICE_NOT_CONFIGURED: Final = "Voice isn't available right now. Please type your question."
+VOICE_NOT_IN_LANGUAGE: Final = "live voice is not available in this language; use the chat"
+
+
+def voice_refusal(livekit_ready: bool, voice: VoiceRouter, language: str | None) -> str | None:
+    """Why live voice is refused (reason `text_only`), or None when it can start (WP-E12 / API-03).
+
+    "Not in this language" is said only for a real language limit (Sinhala is text only, D36): voice works
+    in the site's default language but not in the visitor's. When no voice server is configured (no LiveKit,
+    or no speech vendor even for the default language), an English visitor was told the same thing, which
+    is wrong: the site then says voice is not available right now and asks for a typed question."""
+    if livekit_ready and voice.route(language).voice_available:
+        return None
+    if not livekit_ready or not voice.route(None).voice_available:
+        return VOICE_NOT_CONFIGURED
+    return VOICE_NOT_IN_LANGUAGE
+
+
 def sse_event(name: str, data: dict[str, Any]) -> str:
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
@@ -312,7 +334,15 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
     @r.post(
         "/sessions/{session_id}/messages",
         response_model=MessageOut,
-        responses={200: {"content": {"text/event-stream": {}}}},
+        responses={
+            200: {
+                "description": "One JSON object, or with `Accept: text/event-stream` a stream of "
+                "Server-Sent Events: `action` (a site action, first, so the page moves while the reply is "
+                'written), `delta` (`{"text"}`, a sentence of the reply), then `done` (`{"language", '
+                '"handed_over"}`) or `error` (`{"status", "code", "message"}`, codes as in JSON).',
+                "content": {"text/event-stream": {"schema": {"type": "string"}, "example": SSE_EXAMPLE}},
+            }
+        },
     )
     async def message(
         session_id: uuid.UUID,
@@ -362,11 +392,10 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         await limit("global", "all")  # M6
         if not claims.get("vc"):
             raise RuleViolation("press Enter the factory to start voice", reason="no_voice_consent")
-        route = deps.voice.route(claims.get("lang"))
-        if deps.livekit is None or not route.voice_available:
-            raise RuleViolation(
-                "live voice is not available in this language; use the chat", reason="text_only"
-            )
+        route, livekit = deps.voice.route(claims.get("lang")), deps.livekit
+        refusal = voice_refusal(livekit is not None, deps.voice, claims.get("lang"))
+        if refusal is not None or livekit is None:
+            raise RuleViolation(refusal or VOICE_NOT_CONFIGURED, reason="text_only")
         if not await deps.ai_budget_left() or (
             deps.voice_allowed is not None and not await deps.voice_allowed()
         ):
@@ -374,7 +403,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         deal_id = await deal_of(session_id)
         room = f"web-{session_id}"
         token, expires = livekit_token(
-            deps.livekit,
+            livekit,
             identity=f"visitor-{session_id}",
             room=room,
             metadata={"deal_ref": str(deal_id), "language": route.language, "session_id": str(session_id)},
@@ -382,7 +411,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         )
         await turns.voice_opened(session_id, expires)  # #86: no nudge during a voice session
         return VoiceOut(
-            livekit_url=deps.livekit.url, token=token, room=room, language=route.language, expires_at=expires
+            livekit_url=livekit.url, token=token, room=room, language=route.language, expires_at=expires
         )
 
     async def save_contact(session_id: uuid.UUID, patch: ContactPatch) -> None:

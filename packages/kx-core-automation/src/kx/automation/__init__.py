@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from kx.automation import jobs, retention
     from kx.automation._shared.media import S3MediaStore
     from kx.automation._shared.settings import AutomationSettings, OptOutSettings
+    from kx.automation.admin import service as channel_setup
     from kx.automation.admin.router import build_router as admin_router
     from kx.automation.alerts.service import ApprovalLadder, CallBridge, PauseAlerts, VoiceAlerts
     from kx.automation.calls.channel import TelnyxCaller
@@ -76,6 +77,8 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "UnsubscribeDeps": ("kx.automation.optout.router", "UnsubscribeDeps"),
     "UnsubscribeLinks": ("kx.automation.optout.router", "UnsubscribeLinks"),
     "admin_router": ("kx.automation.admin.router", "build_router"),
+    # launch-day set-up (WP-E7): channel accounts and approved templates (`kx channels`, `kx templates`)
+    "channel_setup": ("kx.automation.admin.service", ""),
 }
 
 __all__ = [
@@ -108,6 +111,7 @@ __all__ = [
     "WebhookDeps",
     "WhatsAppClient",
     "admin_router",
+    "channel_setup",
     "jobs",
     "retention",
     "unsubscribe_router",

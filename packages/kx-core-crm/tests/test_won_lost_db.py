@@ -108,7 +108,8 @@ async def test_advance_confirmed_without_details_then_won_without_a_reorder_date
 async def test_manager_reopens_a_lost_deal_to_the_stage_it_was_lost_from(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """§7A.1 / D24: LOST -> back to its previous stage; the AI stays paused for a person."""
+    """§7A.1 / D24: LOST -> back to its previous stage. #47 / #113 (WP-E11, CRM-07b): the follow-ups wait for
+    a person; the AI keeps answering on every channel (never silent), so no channel is taken over."""
     deal_id = await sara_deal(databases, deps)
     async with databases.transaction(CRM) as s:
         before = (await deals.get_deal(s, deal_id)).stage
@@ -124,7 +125,8 @@ async def test_manager_reopens_a_lost_deal_to_the_stage_it_was_lost_from(
         deal = await deals.get_deal(s, deal_id, lock=True)
         await deals.reopen(s, deal, Actor.user(SARA), now=deps.now(), reason="buyer came back")
         assert (deal.stage, deal.lost_reason, deal.ai_enabled) == (before, None, True)
-        assert len(await takeover.taken_over(s, deal)) == 4  # #47 / D65: a person first, on every channel
+        assert await takeover.taken_over(s, deal) == []
+        assert deal.followups_paused_at is not None  # no automatic chaser until a person resumes
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         with pytest.raises(RuleViolation, match="only a LOST deal"):

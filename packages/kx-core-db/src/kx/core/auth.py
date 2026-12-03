@@ -44,6 +44,9 @@ class Principal:
     mfa: bool
     is_human: bool
     session_id: uuid.UUID | None = None  # L1: the sign-in session the token belongs to (claim `sid`)
+    # WP-E10 (CMS-AUTHOR): the person's readable name (claim `name`), so a package with its own database (the
+    # CMS) can show who saved or published without reading the CRM's users table. None in older tokens.
+    name: str | None = None
 
     def has(self, *roles: Role) -> bool:
         """D70 (#105, 1 Dec): the MD is the master user and holds every role (manager and admin actions)."""
@@ -51,7 +54,8 @@ class Principal:
 
 
 class TokenIssuer:
-    """Signs staff access tokens (RS256). Claims: sub, user_id, role, mfa, amr, iss, aud, iat, exp, jti."""
+    """Signs staff access tokens (RS256). Claims: sub, user_id, role, mfa, amr, iss, aud, iat, exp, jti, and
+    when known `sid` (the sign-in session) and `name` (the person's full name, for display only)."""
 
     def __init__(
         self, private_key_pem: str, key_id: str, issuer: str, audience: str, ttl_seconds: int
@@ -87,6 +91,7 @@ class TokenIssuer:
         amr: tuple[str, ...],
         now: datetime,
         session_id: uuid.UUID | None = None,
+        name: str | None = None,
     ) -> str:
         claims: dict[str, Any] = {
             "sub": str(user_id),
@@ -102,6 +107,9 @@ class TokenIssuer:
         }
         if session_id is not None:  # L1: the API checks the session is still alive (sign-out, deactivation)
             claims["sid"] = str(session_id)
+        display = clean_name(name)
+        if display:  # WP-E10: shown as the author of CMS versions; never used for an access decision
+            claims["name"] = display
         return jwt.encode(claims, self._key, algorithm="RS256", headers={"kid": self.key_id})
 
     def jwks(self) -> dict[str, Any]:
@@ -152,6 +160,17 @@ class JwtVerifier:
         return principal_from_claims(claims)
 
 
+NAME_MAX = 200  # the CMS stores the name in a varchar(200) column
+
+
+def clean_name(value: object) -> str | None:
+    """A display name fit for a token claim: text, trimmed, at most NAME_MAX characters; else None."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())[:NAME_MAX].strip()
+    return text or None
+
+
 def principal_from_claims(claims: dict[str, Any]) -> Principal:
     role = Role(claims.get("custom:role") or claims.get("role") or "sales")
     amr = claims.get("amr") or []
@@ -164,6 +183,7 @@ def principal_from_claims(claims: dict[str, Any]) -> Principal:
         mfa=bool(claims.get("mfa")) or "mfa" in amr,
         is_human=role is not Role.SERVICE,
         session_id=uuid.UUID(sid) if sid else None,
+        name=clean_name(claims.get("name")),
     )
 
 

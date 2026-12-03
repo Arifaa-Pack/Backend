@@ -337,8 +337,14 @@ async def _issue(
     emits = (await _break_glass_notice(session, user, now),) if cred.is_break_glass else ()
     await record(session, _as_user(user), "auth.login", "user", user.id, after={"amr": list(amr)}, emit=emits)
     return Tokens(
-        access_token=deps.tokens.issue(
-            user_id=user.id, role=user.role, mfa=mfa, amr=amr, now=now, session_id=session_id
+        access_token=deps.tokens.issue(  # WP-E10: the name shows as the author of CMS versions
+            user_id=user.id,
+            role=user.role,
+            mfa=mfa,
+            amr=amr,
+            now=now,
+            session_id=session_id,
+            name=user.full_name,
         ),
         expires_in=deps.tokens.ttl_seconds,
         refresh_token=refresh,

@@ -1,6 +1,7 @@
 """`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | map |
-content import-site | catalogue import-erp | telegram info|set-webhook (one image; Coolify services api,
-worker, beat (exactly one), voice, plus the one-off migrate job)."""
+content import-site | catalogue import-erp | channels list|add | templates import | telegram
+info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice, plus the one-off
+migrate job)."""
 
 from __future__ import annotations
 
@@ -319,6 +320,112 @@ def _telegram(args: argparse.Namespace) -> None:
     asyncio.run(run())
 
 
+PROVIDER_OF: dict[str, str] = {"whatsapp": "meta_cloud", "email": "stalwart", "telegram": "telegram_bot"}
+
+
+def _channels(args: argparse.Namespace) -> None:
+    """WP-E7 (API-01, GO_LIVE_CHECKLIST): the company's sending identities on a fresh install, without SQL.
+    `list` shows them; `add` creates one: a WhatsApp number (Meta's phone_number_id and the number buyers
+    see), the sales e-mail address, or the Telegram bot. `--secret-ref` names where the token is kept (an env
+    var or a secrets entry), never the token itself. The same account twice, or a second default for the same
+    channel and purpose, is refused."""
+    import asyncio  # noqa: PLC0415
+
+    from pydantic import ValidationError  # noqa: PLC0415
+
+    from kx.automation import channel_setup  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.errors import Conflict  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    body = None
+    if args.action == "add":
+        missing = [
+            f"--{n.replace('_', '-')}"
+            for n in ("channel", "external_id", "name", "address", "secret_ref")
+            if not getattr(args, n)
+        ]
+        if missing:
+            raise SystemExit(f"kx channels add needs {', '.join(missing)}")
+        try:
+            body = channel_setup.ChannelAccountIn(
+                channel=args.channel,
+                provider=args.provider or PROVIDER_OF[args.channel],
+                external_account_id=args.external_id,
+                display_name=args.name,
+                address=args.address,
+                purpose=args.purpose,
+                secret_ref=args.secret_ref,
+                status=args.status,
+                region=args.region,
+                countries=[c for c in (args.countries or "").split(",") if c.strip()],
+                is_default=args.default,
+            )
+        except ValidationError as exc:
+            raise SystemExit(
+                "; ".join(f"{'.'.join(map(str, e['loc'])) or 'input'}: {e['msg']}" for e in exc.errors())
+            ) from None
+
+    async def run() -> None:
+        dbs = Databases(get_settings(), only={LogicalDb.AUTOMATION})
+        try:
+            async with dbs.transaction(LogicalDb.AUTOMATION) as s:
+                if body is not None:
+                    out = await channel_setup.create_channel_account(s, body)
+                    print(f"added {out.channel} {out.purpose} {out.address} ({out.id})")
+                for a in await channel_setup.list_channel_accounts(s):
+                    countries = ",".join(a.countries) or "-"
+                    default = " default" if a.is_default else ""
+                    print(
+                        f"{a.channel:<9} {a.purpose:<16} {a.address:<32} {a.status:<9} {countries}{default}"
+                    )
+        except Conflict as exc:
+            raise SystemExit(f"refused: {exc}") from None
+        finally:
+            await dbs.dispose()
+
+    asyncio.run(run())
+
+
+def _templates(args: argparse.Namespace) -> None:
+    """WP-E7 (GO_LIVE_CHECKLIST D): load the message templates from the Meta / SES set-up (a JSON list, or
+    `{"templates": [...]}`; each entry: channel, name, language, category, subject, body, variables and, when
+    Meta has already approved it, `"provider_status": "approved"`). Safe to run again: a template with the
+    same text is left alone; a changed text follows the version rules of the admin screen. Nothing is
+    deleted."""
+    import asyncio  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    import pathlib  # noqa: PLC0415
+
+    from kx.automation import channel_setup  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    try:
+        entries = channel_setup.parse_templates(
+            json.loads(pathlib.Path(args.file).read_text(encoding="utf-8"))
+        )
+    except (OSError, ValueError) as exc:  # TemplateFileError and json.JSONDecodeError are ValueErrors
+        raise SystemExit(f"cannot use {args.file}: {exc}") from None
+
+    async def run() -> None:
+        dbs = Databases(get_settings(), only={LogicalDb.AUTOMATION})
+        try:
+            async with dbs.transaction(LogicalDb.AUTOMATION) as s:
+                report = await channel_setup.import_templates(s, entries, by="system:cli")
+        finally:
+            await dbs.dispose()
+        for label, names in (
+            ("created", report.created),
+            ("updated", report.updated),
+            ("approved", report.approved),
+            ("unchanged", report.unchanged),
+        ):
+            print(f"{label}: {', '.join(names) or '-'}")
+
+    asyncio.run(run())
+
+
 def _content(args: argparse.Namespace) -> None:
     """WP-C2 (D54): load the current website's content into the CMS and publish it, so the client edits it
     from day one and the AI's site map and knowledge base are filled. Defaults to the Arifa seed shipped with
@@ -409,6 +516,30 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     )
     cg.add_argument("--dry-run", action="store_true", help="show what would change, save nothing")
     cg.set_defaults(fn=_catalogue)
+    ch = sub.add_parser("channels", help="WP-E7: the company's WhatsApp numbers, sales e-mail, Telegram bot")
+    ch.add_argument("action", choices=["list", "add"])
+    ch.add_argument("--channel", choices=["whatsapp", "email", "telegram"])
+    ch.add_argument(
+        "--provider",
+        choices=["meta_cloud", "stalwart", "ses", "telegram_bot"],
+        help="default: meta_cloud / stalwart / telegram_bot by channel",
+    )
+    ch.add_argument("--external-id", help="Meta's phone_number_id, the e-mail identity, or the bot id")
+    ch.add_argument("--name", help="the display name staff see")
+    ch.add_argument("--address", help="what buyers see: the number (E.164), the e-mail, the @bot")
+    ch.add_argument("--purpose", choices=["customer", "internal_alerts"], default="customer")
+    ch.add_argument(
+        "--secret-ref", help="where the token is kept (env var or secrets entry), never the token"
+    )
+    ch.add_argument("--status", choices=["active", "disabled", "pending_verification"], default="active")
+    ch.add_argument("--region", default=None)
+    ch.add_argument("--countries", help="WhatsApp: ISO-2 countries this number serves, comma separated")
+    ch.add_argument("--default", action="store_true", help="the fallback account for its channel and purpose")
+    ch.set_defaults(fn=_channels)
+    tp = sub.add_parser("templates", help="WP-E7: load the approved message templates from a JSON file")
+    tp.add_argument("action", choices=["import"])
+    tp.add_argument("file")
+    tp.set_defaults(fn=_templates)
     tg = sub.add_parser("telegram", help="#116 the Telegram bot: check it, point its webhook here")
     tg.add_argument("action", choices=["info", "set-webhook"])
     tg.set_defaults(fn=_telegram)

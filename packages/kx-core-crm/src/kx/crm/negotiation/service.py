@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Final, Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage, RequirementPatch
 from kx.core.errors import RuleViolation
-from kx.core.event_payloads import NegotiationPaused
+from kx.core.event_payloads import NegotiationPaused, StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
@@ -671,6 +671,171 @@ async def mark_agreed(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, 
     if terms is None:
         raise RuleViolation("no approved quote to agree on")
     issued, price, qty = terms
-    return await create_final_version(
+    version = await create_final_version(
         session, deps, deal, issued, unit_price=price, quantity=qty, actor=actor
+    )
+    await _close_final_quote_tasks(session, deal, actor, deps.now())  # #138: the final version exists now
+    return version
+
+
+# ---------------------------------------------------------------- #138: the staff make the final quote
+# CRM-09 / OPEN_QUESTIONS #138, decided 3 Dec by the client: when the AI does not make the final quote, alert
+# the staff; they make it themselves, as the worst case only. SRS §14 step 10 (the AI drafts it when the buyer
+# agrees in the chat) stays the normal path.
+FALLBACK_STAGES: Final = (DealStage.QUOTATION, DealStage.NEGOTIATION)
+FINAL_PENDING: Final = ("draft", "pending_approval", "overdue")
+FINAL_QUOTE_TASK: Final = "final_quote_needed"
+NoAnswerWhy = Literal["unverified_email", "taken_over", "ai_off", "special_price", "review"]
+_NO_ANSWER: Final[dict[str, str]] = {
+    "unverified_email": "the e-mail failed the sender checks, so the AI does not answer it",
+    "taken_over": "a person took that channel over, so the AI is quiet there",
+    "ai_off": "the AI is switched off",
+    "special_price": "a special-price request is open, so the AI only holds the buyer on the price",
+    "review": "the AI handed the deal to the team, so it only holds the buyer",
+}
+
+
+async def fallback_quote(session: AsyncSession, deal: Deal) -> QuoteVersion | None:
+    """The sent quote a staff member may turn into the final quote: the deal is in QUOTATION or NEGOTIATION
+    and its latest version went to the buyer. None otherwise."""
+    if DealStage(deal.stage) not in FALLBACK_STAGES:
+        return None
+    latest = await latest_version(session, deal.id)
+    return latest if latest is not None and latest.status == "sent" else None
+
+
+async def staff_final_quote(
+    session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, *, actor: Actor, note: str | None = None
+) -> QuoteVersion:
+    """#138 (CRM-09): the buyer agreed where the AI could not make the final quote (on the phone, on a channel
+    a person took over, by an e-mail whose sender could not be verified, while the AI was holding or had
+    handed over). The deal's salesperson, the manager or the MD makes it with the AI's own `mark_agreed`, so
+    the final version (the current offer of the sent quote, never a price typed here) and Approval 2 (MFA)
+    are exactly the AI's; a different price goes through Revise (Approval 1) first. Recorded as a staff
+    fallback in the audit and the timeline. Idempotent: a final version already waiting for Approval 2 (a
+    double click, or the AI's own) is returned, never a second one."""
+    deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    latest = await latest_version(session, deal.id)
+    if latest is not None and latest.kind == "final" and latest.status in FINAL_PENDING:
+        return latest
+    stage = DealStage(deal.stage)
+    if stage not in FALLBACK_STAGES:
+        raise RuleViolation(
+            "a final quote is made only in QUOTATION or NEGOTIATION, after a quote was sent "
+            f"(stage is {stage})",
+            reason="stage",
+        )
+    if latest is None or latest.status != "sent":
+        raise RuleViolation(
+            "the latest quote version has not been sent to the buyer: approve and send it first",
+            reason="quote_not_sent",
+        )
+    version = await mark_agreed(session, deps, deal.id, actor)
+    text = (note or "").strip()[:1000] or None
+    await record(
+        session,
+        actor,
+        "negotiation.staff_final_quote",
+        "deal",
+        deal.id,
+        after={"fallback": "staff", "version_id": version.id, "from_version_id": latest.id, "note": text},
+        timeline=Timeline(
+            "final_quote",
+            f"Final quote v{version.version_no} made by staff (staff fallback, #138); Approval 2 follows"
+            + (f". Note: {text[:300]}" if text else ""),
+            deal.id,
+            deal.primary_contact_id,
+        ),
+    )
+    return version
+
+
+async def final_quote_needed(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal: Deal,
+    *,
+    why: NoAnswerWhy,
+    channel: str | None,
+    text: str,
+    actor: Actor,
+) -> Task | None:
+    """#138 (decided 3 Dec): the buyer wrote on a deal whose quote was sent and the AI did not answer (`why`),
+    so nobody would notice an acceptance. The deal's salesperson gets ONE open `final_quote_needed` task (in
+    the inbox, counted in "waiting for me") and a staff notice: if the buyer accepted, they make the final
+    quote themselves (`staff_final_quote`). A chatty buyer is one task and one notice; the task closes when a
+    final version exists (`mark_agreed`). Nothing after an opt-out (no quote may go to that buyer, §8.1)."""
+    if deal.opted_out_at is not None or await fallback_quote(session, deal) is None:
+        return None
+    if (existing := await _open_task(session, deal, FINAL_QUOTE_TASK)) is not None:
+        return existing
+    s = await deps.settings.get(session)
+    owner = await staff.approver_for(session, deal)
+    task = Task(
+        deal_id=deal.id,
+        kind=FINAL_QUOTE_TASK,
+        assigned_user_id=owner.id,
+        due_at=s.alert_window().add_open_minutes(deps.now(), s.change_request_sla_working_hours * 60),
+        payload={"reason": why, "channel": channel, "message": text.strip()[:300]},
+    )
+    session.add(task)
+    await session.flush()
+    on = f" on {channel}" if channel else ""
+    notice = (
+        f"Deal {deal.number}: the buyer wrote{on} after the quote was sent and the AI did not answer "
+        f"({_NO_ANSWER[why]}). If the buyer accepted, make the final quote on the deal page; Approval 2 "
+        "follows as usual."
+    )
+    await record(
+        session,
+        actor,
+        "deal.final_quote_needed",
+        "deal",
+        deal.id,
+        after={"task_id": task.id, "reason": why, "channel": channel},
+        timeline=Timeline(
+            "final_quote_needed",
+            notice,
+            deal.id,
+            None if why == "unverified_email" else deal.primary_contact_id,  # M8: never linked by address
+        ),
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
+            deal.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=(staff.staff_contact(owner),),
+                text=notice,
+                key=f"final-quote-needed:{task.id}",
+            ),
+        ),
+    )
+    return task
+
+
+async def _close_final_quote_tasks(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) -> None:
+    """#138: the final version exists (made by the AI or by staff): the reminder is done."""
+    tasks = list(
+        (
+            await session.execute(
+                select(Task).where(
+                    Task.deal_id == deal.id, Task.kind == FINAL_QUOTE_TASK, Task.status == "open"
+                )
+            )
+        ).scalars()
+    )
+    if not tasks:
+        return
+    for task in tasks:
+        task.status, task.done_at, task.done_by = "done", now, actor.user_id
+        task.payload = {**task.payload, "outcome": "final_version"}
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "deal.final_quote_task_closed",
+        "deal",
+        deal.id,
+        after={"task_ids": [str(t.id) for t in tasks], "outcome": "final_version"},
     )

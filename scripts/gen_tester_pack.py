@@ -326,7 +326,10 @@ NAMES: dict[tuple[str, str], str] = {
         "/v1/catalogue/website-products/{cms_product_id}/variants",
     ): "What the AI may say about a product's packings",
     ("GET", "/v1/deals"): "List deals (newest first; saves deal_id)",
-    ("GET", "/v1/inbox"): "My inbox (approvals, change requests, tasks; saves approval_id / cr_id)",
+    ("GET", "/v1/inbox"): "My inbox (approvals, change requests, tasks; saves special_approval_id / task_id)",
+    ("POST", "/v1/tasks/{task_id}/done"): "Mark an inbox task done",
+    ("POST", "/v1/deals/{deal_id}/final-quote"): "Staff make the final quote (worst case, #138)",
+    ("GET", "/v1/quote-versions/{version_id}/pdf"): "Open the PDF sent to the buyer",
     ("POST", "/v1/deals/{deal_id}/quotes"): "Draft a quote (the backend prices it)",
     ("POST", "/v1/deals/{deal_id}/quotes/revise"): "Revise the quote (prices, quantity, currency)",
     ("POST", "/v1/deals/{deal_id}/quotes/manual"): "Hand-priced quote for a custom item (its own deal)",
@@ -421,6 +424,7 @@ NAMES: dict[tuple[str, str], str] = {
     ("GET", "/v1/dashboards/md"): "MD dashboard",
     ("GET", "/v1/exports/{entity}"): "Export a list as CSV / XLSX",
     ("GET", "/v1/admin/channel-accounts"): "Company channel accounts (saves account_id)",
+    ("POST", "/v1/admin/channel-accounts"): "Add a channel account (admin, MFA)",
     ("PATCH", "/v1/admin/channel-accounts/{account_id}"): "Edit a channel account (admin, MFA)",
     ("GET", "/v1/admin/message-templates"): "Message templates (saves template_id)",
     ("PUT", "/v1/admin/message-templates"): "Create / update a message template (MFA)",
@@ -512,6 +516,17 @@ WHO_OVERRIDE = {
 
 # ---------------------------------------------------------------- example request bodies
 BODY: dict[tuple[str, str], Any] = {
+    ("POST", "/v1/deals/{deal_id}/final-quote"): {"note": "Agreed on the phone (QA test)"},
+    # a disabled e-mail identity: it shows the route works and never becomes a sending address
+    ("POST", "/v1/admin/channel-accounts"): {
+        "channel": "email",
+        "provider": "stalwart",
+        "external_account_id": "qa-sales@example.com",
+        "display_name": "QA test inbox",
+        "address": "qa-sales@example.com",
+        "secret_ref": "env:KX_MAIL_PASSWORD",
+        "status": "disabled",
+    },
     ("POST", "/v1/auth/login"): {"email": "{{staff_email}}", "password": "{{staff_password}}"},
     ("POST", "/v1/auth/mfa/totp"): {"challenge_token": "{{challenge_token}}", "code": "{{totp_code}}"},
     ("POST", "/v1/auth/mfa/email/send"): {"challenge_token": "{{challenge_token}}"},
@@ -978,6 +993,10 @@ SCRIPTS: dict[tuple[str, str], list[str]] = {
         '  const mine = items.filter(function (i) { return i.deal_id === pm.environment.get("deal_id"); });',
         '  const sp = mine.find(function (i) { return i.kind === "special_price"; });',
         '  if (sp) { pm.environment.set("special_approval_id", sp.ref_id); }',
+        "  // 3 Dec (WP-E8): a task a person closes with 'Mark an inbox task done'",
+        '  const closable = ["phone_unreached", "optout_review", "tell_buyer_decline", "lost_proposal", "final_quote_needed"];',
+        "  const task = mine.find(function (i) { return closable.indexOf(i.kind) >= 0; });",
+        '  pm.environment.set("task_id", task ? task.ref_id : "");',
         '  items.forEach(function (i) { console.log(i.kind + " " + i.deal_number + ": " + i.title + (i.overdue ? " (OVERDUE)" : "")); });',
         "}",
     ),
@@ -1258,12 +1277,29 @@ EXPECT_ALSO: dict[tuple[str, str], tuple[tuple[int, ...], str]] = {
     ("POST", "/v1/deals/{deal_id}/won"): (
         (422,),
         "422 until the deal is in PAYMENT: the buyer agrees in the chat, the AI drafts the final quote, Approval 2 "
-        "(READY_TO_CLOSE), then the advance is recorded (PAYMENT). Only the AI drafts a final quote today "
-        "(OPEN_QUESTIONS #138).",
+        "(READY_TO_CLOSE), then the advance is recorded (PAYMENT). When the AI could not draft it, the staff "
+        "use 'Staff make the final quote' (#138).",
     ),
     ("POST", "/v1/deals/{deal_id}/followups/resume"): (
         (422,),
         "422 while no sent quote waits for the buyer: follow-ups run only in QUOTATION and NEGOTIATION (§16).",
+    ),
+    ("POST", "/v1/deals/{deal_id}/final-quote"): (
+        (422,),
+        "422 `quote_not_sent` until the QA quote was approved and sent; 422 `stage` once the deal is past "
+        "NEGOTIATION. A second call returns the same final version.",
+    ),
+    ("GET", "/v1/quote-versions/{version_id}/pdf"): (
+        (404,),
+        "404 until the QA quote was approved and sent: the PDF is made when it is sent.",
+    ),
+    ("POST", "/v1/tasks/{task_id}/done"): (
+        (422,),
+        "422 `closes_itself` for a task the CRM closes when the work is done (pricing needed, approvals).",
+    ),
+    ("POST", "/v1/admin/channel-accounts"): (
+        (409,),
+        "409 the second time: the QA account exists already (one row per provider account).",
     ),
     ("GET", "/v1/push/public-key"): (
         (503,),
@@ -1303,6 +1339,7 @@ DESTRUCTIVE: dict[tuple[str, str], str] = {
 SKIP_WITHOUT: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", "/v1/approvals/{approval_id}/decision"): ("approval_id", "no open approval for the QA quote"),
     ("POST", "/v1/change-requests/{cr_id}/start"): ("cr_id", "the QA deal has no change request"),
+    ("POST", "/v1/tasks/{task_id}/done"): ("task_id", "the QA deal has no open task to close"),
     ("POST", "/v1/change-requests/{cr_id}/revise"): ("cr_id", "the QA deal has no change request"),
     ("POST", "/v1/change-requests/{cr_id}/resolve"): ("cr_id", "the QA deal has no change request"),
     ("POST", "/v1/change-requests/{cr_id}/decline"): ("cr_id", "the QA deal has no change request"),
@@ -2057,7 +2094,14 @@ TYPED = [  # typed by the tester
     ("buyer_e164", "+971500000123", "default", "The QA buyer's phone (on staging: your own test phone)."),
     ("closing_buyer_e164", "+971500000199", "default", "The closing tests' buyer (their data is erased)."),
     ("custom_buyer_e164", "+971500000177", "default", "The custom-quote test's buyer (a hand-priced item)."),
-    ("quote_sku", "ALC-750-L", "default", "A quotable product code (with a price list) for the QA quote."),
+    (
+        "quote_sku",
+        "8325-01-ARF-1X1000-PCS",
+        "default",
+        "Arifa's 8325 aluminium container (ARF, 1*1000 PCS), the product of the QA quote. A manager must price "
+        "it first (Products > price tiers, or the product workbook); without a price the quote waits for "
+        "pricing.",
+    ),
     ("quote_quantity", "10000", "default", "The QA quote's quantity (at least the product's MOQ)."),
     (
         "run_destructive",

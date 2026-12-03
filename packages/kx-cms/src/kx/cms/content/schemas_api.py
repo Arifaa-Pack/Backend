@@ -75,6 +75,8 @@ class VersionOut(_Out):
     published_at: datetime | None
     published_by: str | None
     note: str | None
+    author_name: str | None = None  # WP-E10: the person (or system writer) by name; null on older versions
+    published_by_name: str | None = None
 
 
 class VersionSummary(_Out):
@@ -85,6 +87,8 @@ class VersionSummary(_Out):
     published_at: datetime | None
     published_by: str | None
     note: str | None
+    author_name: str | None = None  # WP-E10: the person (or system writer) by name; null on older versions
+    published_by_name: str | None = None
 
 
 class DocumentOut(_Out):
@@ -129,10 +133,22 @@ class PublishIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class PreviewIn(BaseModel):
+    """WP-E10: the document being previewed, so the link opens its page (`&path=`). Optional: without it the
+    link opens the home page, as before."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    collection: str | None = Field(default=None, max_length=64)
+    key: str | None = Field(default=None, max_length=128)
+    locale: Locale = "en"
+
+
 class PreviewOut(_Out):
     token: str
     expires_at: datetime
     url: str | None  # the website's draft-mode URL when the site address is configured
+    path: str | None = None  # WP-E10: the page the link opens (null: the home page)
 
 
 class UploadIn(BaseModel):
