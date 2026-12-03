@@ -93,6 +93,10 @@ class ContactView(_Frozen):
     # §8.2: unknown | not_reached | reachable | likely | verified, and mobile | landline | invalid | unknown
     phone_status: str = "unknown"
     phone_kind: str | None = None
+    # where an approved quotation goes (whatsapp | telegram | email), decided by the CRM's own rule; None = no
+    # address yet. Live Telegram test, 3 Dec: the AI promised "by email" and "to your phone" while the CRM
+    # sent the quotation to Telegram.
+    quote_channel: str | None = None
 
 
 class RequirementView(_Frozen):

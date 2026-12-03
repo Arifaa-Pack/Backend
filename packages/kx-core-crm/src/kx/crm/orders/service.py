@@ -250,12 +250,13 @@ async def _order_changed(
 
 
 def _buyer_chat(contact: Contact | None) -> tuple[Literal["whatsapp", "telegram"], str | None]:
-    """§17: the order update goes to the buyer's chat, WhatsApp, or the Telegram bot for a buyer who prefers
-    it or has no WhatsApp (#116); an email-only buyer gets none (it is a WhatsApp template's wording)."""
+    """§17: the order update goes to the buyer's chat: WhatsApp for a buyer who prefers it, else the Telegram
+    bot when the buyer wrote there, else WhatsApp (#116; 3 Dec, the quote's own order, `grants.recipient`); an
+    email-only buyer gets none (it is a WhatsApp template's wording)."""
     if contact is None:
         return "whatsapp", None
     chats: tuple[Literal["whatsapp", "telegram"], ...] = (
-        ("telegram", "whatsapp") if contact.preferred_channel == "telegram" else ("whatsapp", "telegram")
+        ("whatsapp", "telegram") if contact.preferred_channel == "whatsapp" else ("telegram", "whatsapp")
     )
     for chat in chats:
         if address := address_on(contact, chat):

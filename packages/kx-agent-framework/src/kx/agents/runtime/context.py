@@ -76,6 +76,8 @@ class AgentContext:
     conversation_id: uuid.UUID | None = None
     summary: str | None = None  # rolling summary of turns older than the window
     other_channels: str | None = None  # #113 rule 7: the buyer's latest turns on the deal's other channels
+    # the AI already wrote in this conversation: no second greeting (live Telegram test, 3 Dec: "Hello again")
+    replied_before: bool = False
     # M7 layer 3: the FAST-model second opinion on a reply the deterministic guard found clean (None = off)
     price_check: PriceCheck | None = None
     # D55 website turns: where the visitor is, what the site has, and where to send an action at once (the

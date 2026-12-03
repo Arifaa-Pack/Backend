@@ -202,6 +202,25 @@ async def test_deal_accept_marks_agreed() -> None:
     assert ("mark_agreed", None) in gw.calls and "0.25" in out["reply"] and out["status"] == "ok"
 
 
+async def test_agreed_terms_show_plain_prices_and_the_total_before_vat() -> None:
+    """Live Telegram test, 3 Dec: the AI wrote "AED 0.406700 per piece" (the database's places) and
+    "Total: AED 1,500.00" next to a quotation of AED 1,575.00 with VAT."""
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.42", "unit")], unit_price="0.42")
+    verdict = CounterVerdict(
+        kind=CounterVerdictKind.ACCEPT,
+        offer_unit_price=Decimal("0.406700"),
+        currency="AED",
+        concessions_left=2,
+    )
+    gw = FakeCrmGateway(deal, [verdict])
+    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Agreed."])
+    ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
+    await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK we accept"}, context=ctx)
+    prompt = str(model.calls[-1][0].content)
+    assert "unit price AED 0.4067;" in prompt and "0.406700" not in prompt
+    assert "total before VAT AED" in prompt and "(say 'before VAT')" in prompt
+
+
 async def test_deal_needs_manager_holds_and_hallucinated_ask_is_dropped() -> None:
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")], unit_price="0.25")
     gw = FakeCrmGateway(deal)  # default verdict: NEEDS_MANAGER
@@ -280,3 +299,19 @@ async def test_quotation_interrupts_then_resumes_on_approval_outcome() -> None:
     done = await graph.ainvoke(Command(resume={"kind": "rejected"}), cfg, context=ctx, version="v2")
     assert not done.interrupts and done.value["status"] == "handoff"
     assert done.value["reply"] == "Our team will contact you."
+
+
+async def test_a_message_the_system_starts_never_sends_the_model_an_empty_buyer_turn() -> None:
+    """Live Telegram test (3 Dec): the quotation role's hand-over and the quote's cover note are composed with
+    no buyer words; Claude and Gemini refuse an empty user message (400), so every model failed and the buyer
+    only got the hand-over line. The model must always get a non-empty user turn."""
+    from kx.agents.graphs.compose import NO_BUYER_TEXT, compose
+
+    deal = make_deal(DealStage.QUALIFIED)
+    ctx = ctx_for(deal, AiRole.QUOTATION, FakeCrmGateway(deal))
+    model = ScriptedChatModel(script=["Your quotation is being prepared by our sales team."])
+    reply = await compose(ModelSet(model), ctx, "", "Tell the buyer the team prepares the quotation.", ())
+    assert reply == "Your quotation is being prepared by our sales team."
+    ((*_, last),) = model.calls
+    assert isinstance(last, HumanMessage) and last.content == NO_BUYER_TEXT
+    await compose(ModelSet(ScriptedChatModel(script=["ok"])), ctx, "  ", "x", ())  # blank counts as empty

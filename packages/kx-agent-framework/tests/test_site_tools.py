@@ -15,7 +15,7 @@ from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import available_tools, deal_facts
 from kx.agents.site.models import ShowFamily, ShowProduct, SiteAction, SiteContext
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
-from kx.agents.tools.site import _ask, _show, describe_variants, find_in_manifest
+from kx.agents.tools.site import _ask, _show, describe_variants, find_in_manifest, no_match
 from kx.core.contracts import (
     AiRole,
     Channel,
@@ -137,12 +137,63 @@ def test_the_prompt_knows_the_page_and_how_to_move_it() -> None:
     assert "find_products" not in deal_facts(ctx("whatsapp"))
 
 
+def test_every_channel_knows_the_range_from_the_site_map() -> None:
+    """Live Telegram test, 3 Dec: "list the products" got no list; the fast model knew nothing of the range."""
+    for channel in ("telegram", "whatsapp", "web_chat"):
+        facts = deal_facts(ctx(channel))
+        assert "ARIFA'S PRODUCT RANGE" in facts and "Aluminium Containers, Aluminium Foil." in facts
+    assert "PRODUCT RANGE" not in deal_facts(ctx("telegram", manifest=None))  # never invented
+
+
+def test_a_later_reply_is_told_not_to_greet_again() -> None:
+    """Live Telegram test, 3 Dec: the fast model began its third reply with "Hello again"."""
+    c = ctx("telegram")
+    assert "already greeted" not in deal_facts(c)
+    c.replied_before = True
+    assert "You have already greeted this buyer" in deal_facts(c)
+
+
 def test_find_products_by_reference_family_words_and_family() -> None:
     first = find_in_manifest(MANIFEST, "do you have 8325?")
     assert [p.id for p, _ in first][:2] == ["ac-8325", "sr-con-8325"]  # trade first, then the retail pack
     assert find_in_manifest(MANIFEST, "takeaway boxes")[0][0].family == "containers"
     assert [p.id for p, _ in find_in_manifest(MANIFEST, "anything", family="foil")] == ["foil-30"]
     assert find_in_manifest(MANIFEST, "bottles") == []
+
+
+def test_a_word_in_the_product_name_beats_a_family_synonym() -> None:
+    """Live Telegram test, 3 Dec: the containers' synonyms include "foil container", so every container tied
+    with the foil rolls (retail packs, sorted last) and a buyer asking for foil was shown only containers."""
+    containers = ManifestFamily(
+        id="containers",
+        name="Aluminium Containers",
+        synonyms={"en": ("foil container", "takeaway boxes")},
+        path_en="/products?family=containers",
+    )
+    boxes = tuple(
+        ManifestProduct(
+            id=f"ac-{n}", ref=str(n), family="containers", name="Aluminium Container", path_en=f"/p?{n}"
+        )
+        for n in range(8300, 8320)
+    )
+    roll = ManifestProduct(
+        id="foil-45", ref="45 cm", family="foil", name="Aluminium Foil", range="self", path_en="/p?f"
+    )
+    manifest = MANIFEST.model_copy(
+        update={"families": (containers, MANIFEST.families[1]), "products": (*boxes, roll)}
+    )
+    for query in ("foil", "aluminium foil", "foil roll"):
+        assert find_in_manifest(manifest, query)[0][0].id == "foil-45", query
+    assert find_in_manifest(manifest, "Aluminium Container 8305")[0][0].id == "ac-8305"
+    assert find_in_manifest(manifest, "foil container")[0][0].family == "containers"
+
+
+def test_a_general_word_gets_the_range_not_a_failed_search() -> None:
+    """Live Telegram test, 3 Dec: "list the products" became a search for "packaging" and the buyer read
+    "I couldn't find a match for the general word 'packaging'"."""
+    text = no_match(MANIFEST)
+    assert "Aluminium Containers, Aluminium Foil" in text
+    assert "Never say that you searched or that nothing matched" in text
 
 
 def test_variants_are_described_without_any_amount() -> None:

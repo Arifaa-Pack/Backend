@@ -114,9 +114,13 @@ async def ask_for_contact(runtime: Runtime) -> str:
 
 
 def _score(words: set[str], product: ManifestProduct, family_words: set[str]) -> int:
+    """A word in the product's own name, reference or packing counts twice a word of its family's names and
+    synonyms. Live Telegram test, 3 Dec: "foil" is a synonym of the containers ("foil container"), so every
+    container tied with the foil rolls and the rolls fell off the list; the buyer asking for foil got
+    containers."""
     text = f"{product.id} {product.ref} {product.catalogue_code or ''} {product.name} {product.packing or ''}"
-    own = {w.lower() for w in _WORD.findall(text)} | family_words
-    return len(words & own)
+    own = {w.lower() for w in _WORD.findall(text)}
+    return 2 * len(words & own) + len(words & family_words)
 
 
 def find_in_manifest(
@@ -160,8 +164,20 @@ async def find_products(query: str, runtime: Runtime, family: str | None = None)
         return "The catalogue is not available right now; use search_knowledge."
     found = find_in_manifest(ctx.manifest, query, family)
     if not found:
-        return "No product on the website matches. Ask what they need it for, or say the team will check."
+        return no_match(ctx.manifest)
     return "\n".join(_line(p) for p, _ in found)
+
+
+def no_match(manifest: SiteManifest) -> str:
+    """Live Telegram test, 3 Dec: for "list the products" the AI searched "packaging", got "no product
+    matches" and told the buyer "I couldn't find a match for the general word 'packaging'". A general word
+    gets Arifa's range instead, to offer like a salesperson would."""
+    families = ", ".join(f.name for f in manifest.families)
+    return (
+        f"No single product matches those words. Arifa makes: {families}. Tell the buyer briefly what "
+        "Arifa makes (from this list) and ask which one they need, and for what. Never say that you "
+        "searched or that nothing matched."
+    )
 
 
 def describe_variants(variants: tuple[VariantView, ...]) -> str:
@@ -184,8 +200,9 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
     return "\n".join(lines) + (
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
-        "\nSave each item the buyer wants with update_requirement, product_sku = its item code (the code "
-        "is for the tool only: never say it to the buyer). Never state or estimate a price; the quotation "
+        "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "
+        "is for the tool only: never say it to the buyer). Never add an item the buyer did not ask for, such "
+        "as the lid: you may ask once whether they need it. Never state or estimate a price; the quotation "
         "has it. Never mention a stock level or a brand: say only that Arifa can supply it, or that it is "
         "made to order."
     )

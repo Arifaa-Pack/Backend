@@ -398,6 +398,7 @@ class AgentService:
             conversation_id=conv_id,
             summary=history.summary,
             other_channels=others,
+            replied_before=bool(history.summary) or any(isinstance(m, AIMessage) for m in history.messages),
             price_check=self.price_check,
             site=turn.site,
             manifest=turn.manifest or await self._manifest(),

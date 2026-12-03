@@ -15,7 +15,14 @@ from langchain_core.tools import BaseTool
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.tools.site import WEB_TOOLS
-from kx.core.contracts import ChangeField, ChangeType, ContactPatch, DealStage, RequirementPatch
+from kx.core.contracts import (
+    ChangeField,
+    ChangeType,
+    ContactPatch,
+    ContactView,
+    DealStage,
+    RequirementPatch,
+)
 from kx.core.errors import NotFound, RuleViolation
 from kx.core.optout import StopMatch, where_said
 
@@ -97,8 +104,14 @@ async def switch_deal(number: str, runtime: Runtime) -> str:
 @tool
 async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
     """Save the buyer's name, company, phone, email, preferred channel or language. Always pass every detail
-    the buyer has given so far, together."""
+    the buyer has given so far, together. Set preferred_channel only when the buyer says how they want to
+    hear from us ("email it to me", "send it on WhatsApp"); a number or address they give is not a
+    preference."""
     ctx = runtime.context
+    if contact.whatsapp_opt_in or contact.email_opt_in:
+        # D59 consent proof: where the buyer said yes is the conversation's channel, never the model's guess
+        # (live Telegram test, 3 Dec: the AI wrote "web_chat" for a yes given on Telegram)
+        contact = contact.model_copy(update={"consent_via": ctx.channel})
     await ctx.gateway.set_contact(ctx.deal_id, contact, ctx.spec.role)
     if contact.phone is not None:  # §8.2 step 1: the silent format check
         kind = (await ctx.gateway.deal_context(ctx.deal_id)).contact.phone_kind
@@ -175,7 +188,26 @@ async def request_quote(runtime: Runtime) -> str:
     if ctx.deal.stage is not DealStage.QUALIFIED:
         return f"Not possible at stage {ctx.deal.stage.value}."
     await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
-    return "Quotation requested; it will be reviewed by the team before it is sent."
+    # fresh: set_contact may have changed the preferred channel earlier in this turn
+    where = quote_destination((await ctx.gateway.deal_context(ctx.deal_id)).contact, ctx.channel)
+    return (
+        f"Quotation requested; our team reviews it and then sends it once, {where}. Tell the buyer exactly "
+        "that. Never promise it on a second channel or 'by email as well': it goes to one channel only. If "
+        "they want it on a different channel instead, save that with set_contact preferred_channel."
+    )
+
+
+_QUOTE_CHANNEL_WORDS: Final = {"whatsapp": "on WhatsApp", "telegram": "on Telegram", "email": "by email"}
+
+
+def quote_destination(contact: ContactView, channel: str) -> str:
+    """Where the approved quotation will go: the CRM's own answer (`ContactView.quote_channel`, from the rule
+    that sends it). Live Telegram test, 3 Dec: the AI told the buyer "by email", then "to your phone", while
+    the CRM sent the quotation to Telegram."""
+    where = contact.quote_channel
+    if where in _QUOTE_CHANNEL_WORDS:
+        return "here in this chat" if where == channel else _QUOTE_CHANNEL_WORDS[where]
+    return "once we have a way to reach them (ask for a phone number or email)"
 
 
 @tool

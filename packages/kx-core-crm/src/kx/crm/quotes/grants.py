@@ -27,8 +27,12 @@ from kx.crm.deals import api as deal_svc
 from kx.crm.models import Contact, Deal, Quote, QuoteSendGrant, QuoteVersion
 
 SendChannel = WrittenChannel  # whatsapp | email | telegram (#116: a Telegram buyer is quoted on Telegram)
-# without a usable preference: the chat channels first, then email
-_DEFAULT_ORDER: Final[tuple[SendChannel, ...]] = ("whatsapp", "telegram", "email")
+# without a usable preference (none, or "phone": calls are not a written channel): the chat channels first,
+# Telegram before WhatsApp, then email. A Telegram chat exists only when the buyer wrote to the bot, so it is
+# their channel (#116, #127 Telegram first). Live Telegram test, 3 Dec: a Telegram buyer who wrote "my mobile
+# +971..." got preferred_channel "phone"; WhatsApp came first (its address falls back to the phone) and the
+# quote went to a WhatsApp the buyer never used, blocked (window closed): the buyer got no quotation.
+_DEFAULT_ORDER: Final[tuple[SendChannel, ...]] = ("telegram", "whatsapp", "email")
 _CONSUME = text("SELECT crm.consume_send_grant(:g, :s, :m, :r)")
 
 

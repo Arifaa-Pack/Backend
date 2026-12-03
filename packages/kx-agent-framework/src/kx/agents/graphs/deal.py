@@ -27,7 +27,7 @@ from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.router.service import PAYMENT_TOPIC
 from kx.agents.runtime.context import AgentContext
 from kx.core.contracts import AllowedPrice, ChangeField, ChangeType, CounterVerdict, CounterVerdictKind
-from kx.core.money import MONEY_PLACES, display, q
+from kx.core.money import MONEY_PLACES, display, plain, q
 from kx.core.price_guard import extract_prices
 
 _RULES = (
@@ -128,15 +128,17 @@ def _confirm_terms(
     quote = ctx.deal.latest_quote
     line = quote.lines[0] if quote and quote.lines else None
     qty = ask.ask_quantity or (line.quantity if line else None)
-    parts = [f"unit price {v.currency} {v.offer_unit_price}"]
+    parts = [f"unit price {v.currency} {plain(v.offer_unit_price)}"]
     agreed: tuple[AllowedPrice, ...] = ()
     if qty is not None:
         total = q(v.offer_unit_price * qty, MONEY_PLACES)
-        agreed = (AllowedPrice(amount=total, currency=v.currency, label="agreed total"),)
+        agreed = (AllowedPrice(amount=total, currency=v.currency, label="agreed total before VAT"),)
         parts.insert(
             0, f"{qty:,.0f} {line.unit if line else 'pcs'}" + (f" of {line.description}" if line else "")
         )
-        parts.append(f"total {v.currency} {display(total, v.currency):,}")
+        # live Telegram test, 3 Dec: "Total: AED 1,500.00" next to a quotation of AED 1,575.00 (VAT included)
+        # read as two different prices; the price times the quantity is the amount before VAT
+        parts.append(f"total before VAT {v.currency} {display(total, v.currency):,} (say 'before VAT')")
     if quote and quote.delivery_time_text:
         parts.append(f"delivery {quote.delivery_time_text}")
     if quote and quote.incoterm:
@@ -233,7 +235,7 @@ def build_deal_graph(
                 if v.reason == "ask_for_quantity"
                 else ""
             )
-            offer_text = f"Offer exactly {v.currency} {v.offer_unit_price} per piece{trade}."
+            offer_text = f"Offer exactly {v.currency} {plain(v.offer_unit_price)} per piece{trade}."
             how = f"{offer_text} Be warm and brief.{ask_more}"
             allowed = (offer,)
         return {"reply": await compose(models, ctx, text, f"{how} {_RULES}", allowed), "status": "ok"}

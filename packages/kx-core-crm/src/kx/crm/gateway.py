@@ -41,6 +41,7 @@ from kx.core.contracts import (
     WebEnquiry,
 )
 from kx.core.db import Databases
+from kx.core.errors import RuleViolation
 from kx.core.identity import phone_kind
 from kx.core.settings import LogicalDb
 from kx.crm._shared import staff
@@ -92,7 +93,17 @@ def contact_view(c: Contact, company: Company | None) -> ContactView:
         phone_verified=c.phone_verified_at is not None,
         phone_status=c.phone_status,
         phone_kind=phone_kind(number) if (number := c.whatsapp_e164 or c.phone_e164) else None,
+        quote_channel=_quote_channel(c),
     )
+
+
+def _quote_channel(c: Contact) -> str | None:
+    """Where an approved quotation would go, by the rule that sends it (`grants.recipient`), so the AI tells
+    the buyer the truth (live Telegram test, 3 Dec)."""
+    try:
+        return grants.recipient(c)[0]
+    except RuleViolation:
+        return None
 
 
 def requirement_view(r: DealRequirement, sku: str | None) -> RequirementView:

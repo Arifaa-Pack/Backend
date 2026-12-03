@@ -25,6 +25,7 @@ from kx.agents.runtime.context import AgentContext, ToolCallRecord
 from kx.core.contracts import AllowedPrice
 from kx.core.errors import DomainError
 from kx.core.logging import mask_pii
+from kx.core.money import plain
 
 _CHANNEL_STYLE = {
     "web_voice": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
@@ -99,7 +100,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     if prices:
         lines.append(
             "ALLOWED PRICES (state no other amount): "
-            + "; ".join(f"{p.currency} {p.amount} ({p.label})" for p in prices)
+            + "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in prices)
         )
     else:
         lines.append("ALLOWED PRICES: none. Do not state any price or amount.")
@@ -119,6 +120,20 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             f"OPEN REQUEST ({req.replace('_', ' ')}): our sales team is deciding it. Never decide, state or "
             "negotiate a price, discount, delivery date or quantity change on it; answer every other "
             "question."
+        )
+    if ctx.replied_before:
+        lines.append(
+            "You have already greeted this buyer: begin straight with the answer (no Hello, no welcome, no "
+            "thanks for your patience). Say only once in a conversation that prices come on the quotation."
+        )
+    if ctx.manifest is not None and ctx.manifest.families:
+        # live Telegram test, 3 Dec: "list the products" got no list (the fast model searched nothing and
+        # knew nothing of the range); the range comes from the CMS site map, never invented
+        lines.append(
+            "ARIFA'S PRODUCT RANGE (when the buyer asks what we make or for a product list, name these "
+            "plainly, then ask which one and how many): "
+            + ", ".join(f.name for f in ctx.manifest.families)
+            + "."
         )
     lines.extend(_site_lines(ctx))
     return "\n".join(x for x in lines if x)

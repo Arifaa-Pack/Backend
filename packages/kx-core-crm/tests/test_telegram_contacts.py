@@ -74,9 +74,15 @@ def test_a_telegram_buyer_is_quoted_on_telegram() -> None:
     assert recipient_on(both, "whatsapp") == ("whatsapp", PHONE)
 
 
-def test_without_a_usable_preference_whatsapp_then_telegram_then_email() -> None:
+def test_without_a_usable_preference_telegram_then_whatsapp_then_email() -> None:
+    """Live Telegram test, 3 Dec: a Telegram buyer's "phone" preference (a number given, not a channel) sent
+    the quote to a WhatsApp the buyer never used, where it was blocked."""
     assert recipient(buyer(telegram_chat_id=CHAT, email=EMAIL)) == ("telegram", CHAT)
-    assert recipient(buyer(telegram_chat_id=CHAT, phone_e164=PHONE)) == ("whatsapp", PHONE)
+    assert recipient(buyer(telegram_chat_id=CHAT, phone_e164=PHONE)) == ("telegram", CHAT)
+    assert recipient(buyer(preferred_channel="phone", telegram_chat_id=CHAT, phone_e164=PHONE)) == (
+        "telegram",
+        CHAT,
+    )
     assert recipient(buyer(preferred_channel="email", telegram_chat_id=CHAT)) == ("telegram", CHAT)
     assert recipient(buyer(preferred_channel="email", email=EMAIL, telegram_chat_id=CHAT)) == ("email", EMAIL)
     # WhatsApp buyers as before
@@ -168,6 +174,14 @@ def test_staff_see_the_chat_id_and_the_ai_does_not() -> None:
     view = contact_view(c, None)  # DealContext.contact: no more than a WhatsApp buyer shows
     assert (view.preferred_channel, view.has_phone, view.has_email) == ("telegram", False, False)
     assert "telegram_chat_id" not in ContactView.model_fields and CHAT not in view.model_dump_json()
+
+
+def test_the_ai_is_told_where_the_quote_really_goes() -> None:
+    """Live Telegram test, 3 Dec: the AI said "by email", then "to your phone"; the CRM's rule decides."""
+    on_telegram = buyer(preferred_channel="phone", telegram_chat_id=CHAT, phone_e164=PHONE)
+    assert contact_view(on_telegram, None).quote_channel == "telegram"
+    assert contact_view(buyer(preferred_channel="email", email=EMAIL), None).quote_channel == "email"
+    assert contact_view(buyer(), None).quote_channel is None  # no address yet
 
 
 def test_staff_reply_stop_and_preference_accept_telegram() -> None:

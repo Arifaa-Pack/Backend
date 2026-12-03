@@ -120,6 +120,35 @@ async def test_the_turn_that_qualifies_the_deal_requests_the_quotation() -> None
     assert ctx.deal.stage is DealStage.QUALIFIED
 
 
+def _with_contact(gw: FakeCrmGateway, **contact: Any) -> None:
+    gw.deal = gw.deal.model_copy(update={"contact": gw.deal.contact.model_copy(update=contact)})
+
+
+async def test_the_quote_request_says_the_one_channel_the_quotation_goes_to() -> None:
+    """Live Telegram test, 3 Dec: the AI promised the quotation by email; the CRM sent it to Telegram only
+    (one channel: the buyer's preferred one). The tool now names that channel and forbids a second one."""
+    gw = FakeCrmGateway(make_deal(DealStage.QUALIFIED))
+    _with_contact(gw, quote_channel="whatsapp")  # the CRM's answer; this turn is on WhatsApp
+    _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
+    assert "sends it once, here in this chat" in results[0] and "second channel" in results[0]
+    _with_contact(gw, quote_channel="email", preferred_channel="phone")  # never the AI's own guess
+    _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
+    assert "sends it once, by email" in results[0]
+    _with_contact(gw, quote_channel=None)
+    _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
+    assert "once we have a way to reach them" in results[0]
+
+
+async def test_a_consent_is_recorded_on_the_channel_the_buyer_said_yes_on() -> None:
+    """Live Telegram test, 3 Dec: the AI wrote consent_via "web_chat" for a yes given on Telegram; the
+    proof of consent (D59) now takes the conversation's channel, whatever the model passed."""
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    yes = {"contact": {"email": "buyer@example.com", "email_opt_in": True, "consent_via": "web_chat"}}
+    await _turn(gw, tool_call("set_contact", yes), "Thanks.")
+    ((_, patch),) = gw.calls
+    assert patch.consent_via == "whatsapp" and patch.email_opt_in is True
+
+
 async def test_unmatched_catalogue_items_are_ours_to_match_never_the_buyers() -> None:
     """Live test 2 Dec (Claude): product and quantity known, the exact item not matched (the 8325 has several
     items, all priced by the sales team); the AI asked the buyer for "a photo or a link". The tool now says to

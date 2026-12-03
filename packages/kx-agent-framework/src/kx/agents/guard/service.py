@@ -29,6 +29,7 @@ from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck
 from kx.agents.runtime.runs import UsageMeter
 from kx.core.contracts import AllowedPrice, Channel
 from kx.core.logging import get_logger
+from kx.core.money import plain
 from kx.core.price_guard import check_prices
 from kx.core.price_words import MONEY_CUE, collapse_spaced_digits, spelled_amounts
 
@@ -119,7 +120,7 @@ class PriceSecondOpinion:
         self._models = models
 
     async def __call__(self, text: str, allowed: Sequence[AllowedPrice], run_log: RunLog) -> bool:
-        listed = "; ".join(f"{p.currency} {p.amount}" for p in allowed) or "none"
+        listed = "; ".join(f"{p.currency} {plain(p.amount)}" for p in allowed) or "none"
         messages = [
             SystemMessage(_SECOND_OPINION.format(allowed=listed)),
             HumanMessage(f"<reply>\n{text}\n</reply>"),
@@ -188,7 +189,7 @@ class PriceGuard:
                 "CORRECTION: your previous draft stated a price or amount. You may not state ANY price, "
                 "amount, discount or cost in this reply. Rewrite it without numbers for money." + digits
             )
-        listed = "; ".join(f"{p.currency} {p.amount} ({p.label})" for p in self.allowed)
+        listed = "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in self.allowed)
         return (
             f"CORRECTION: you may only state these prices, exactly as written: {listed}. "
             "Never mention cost, margin or markup. Rewrite the reply." + digits
