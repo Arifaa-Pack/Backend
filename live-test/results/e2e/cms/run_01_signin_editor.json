@@ -1,0 +1,616 @@
+{
+  "run": "01_signin_editor",
+  "screen": "later-signin",
+  "console": [
+    {
+      "screen": "root-unauthenticated [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://localhost:3300/"
+    },
+    {
+      "screen": "login-wrong-password [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://localhost:3300/login"
+    },
+    {
+      "screen": "login-wrong-code [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://localhost:3300/login"
+    },
+    {
+      "screen": "after-logout-root [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://localhost:3300/"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [],
+  "calls": [
+    {
+      "screen": "root-unauthenticated [editor]",
+      "t": "2026-12-02T13:20:50.868Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 401,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"no session\",\"instance\":\"/v1/auth/refresh\"}"
+    },
+    {
+      "screen": "login-wrong-password [editor]",
+      "t": "2026-12-02T13:20:51.856Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/login",
+      "status": 401,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"email or password is not correct\",\"instance\":\"/v1/auth/login\"}"
+    },
+    {
+      "screen": "login-choose [editor]",
+      "t": "2026-12-02T13:20:52.650Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/login",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "login-email-code [editor]",
+      "t": "2026-12-02T13:20:52.859Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/email/send",
+      "status": 204,
+      "type": "fetch"
+    },
+    {
+      "screen": "login-wrong-code [editor]",
+      "t": "2026-12-02T13:20:53.162Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/email/verify",
+      "status": 401,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"the code is not correct\",\"instance\":\"/v1/auth/mfa/email/verify\"}"
+    },
+    {
+      "screen": "login-right-code [editor]",
+      "t": "2026-12-02T13:20:53.847Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/email/verify",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "forced-password-change [editor]",
+      "t": "2026-12-02T13:20:54.261Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/password",
+      "status": 204,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.366Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.432Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.498Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.518Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.521Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.522Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.522Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.524Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.541Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.549Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.556Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.560Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.561Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "overview-after-first-signin [editor]",
+      "t": "2026-12-02T13:20:54.563Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.274Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.288Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.337Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.415Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.420Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.425Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.432Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.433Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.455Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.460Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.463Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.472Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.472Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.477Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload [editor]",
+      "t": "2026-12-02T13:20:57.534Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "logout [editor]",
+      "t": "2026-12-02T13:20:59.732Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/logout",
+      "status": 204,
+      "type": "fetch"
+    },
+    {
+      "screen": "after-logout-root [editor]",
+      "t": "2026-12-02T13:21:00.016Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 401,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"no session\",\"instance\":\"/v1/auth/refresh\"}"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:00.917Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/login",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.013Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/email/send",
+      "status": 204,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.102Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/email/verify",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.170Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.219Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.294Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.299Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.304Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.312Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.317Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.335Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.346Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.352Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.354Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.356Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.362Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "later-signin [editor]",
+      "t": "2026-12-02T13:21:01.370Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    }
+  ],
+  "notes": [
+    {
+      "t": "2026-12-02T13:20:52.808Z",
+      "text": "CHOOSE step tells a user without TOTP: \"Set up the authenticator app after signing in\""
+    },
+    {
+      "t": "2026-12-02T13:20:59.691Z",
+      "text": "cookies after sign-in (values not recorded): [{\"name\":\"kx_refresh\",\"domain\":\"localhost\",\"path\":\"/v1/auth\",\"httpOnly\":true,\"secure\":true,\"sameSite\":\"Strict\",\"expires\":\"2026-12-03T01:20:57.272Z\"}]"
+    },
+    {
+      "t": "2026-12-02T13:21:03.444Z",
+      "text": "editor session stored in the scratchpad for the next scripts"
+    }
+  ],
+  "checks": [
+    {
+      "id": "SIGNIN-01",
+      "ok": true,
+      "detail": "GET / without a session ends on http://localhost:3300/login",
+      "evidence": [
+        "live-test/results/e2e/cms/01_login_screen.png"
+      ],
+      "t": "2026-12-02T13:20:51.676Z"
+    },
+    {
+      "id": "SIGNIN-02",
+      "ok": true,
+      "detail": "wrong password message: \"email or password is not correct\"",
+      "evidence": [
+        "live-test/results/e2e/cms/01_wrong_password.png"
+      ],
+      "t": "2026-12-02T13:20:52.571Z"
+    },
+    {
+      "id": "SIGNIN-03",
+      "ok": true,
+      "detail": "CHOOSE step: email button=true, authenticator button=false, hint \"Set up the authenticator app after signing in\" shown=true",
+      "evidence": [
+        "live-test/results/e2e/cms/01_choose_method.png"
+      ],
+      "t": "2026-12-02T13:20:52.808Z"
+    },
+    {
+      "id": "SIGNIN-04",
+      "ok": true,
+      "detail": "code e-mail received (subject \"Your sign-in code\", at 2026-12-02T13:20:52Z); screen says \"We sent a code to e2eeditor@kairoxaitech.com\"",
+      "evidence": [
+        "live-test/results/e2e/cms/01_code_step.png"
+      ],
+      "t": "2026-12-02T13:20:53.106Z"
+    },
+    {
+      "id": "SIGNIN-05",
+      "ok": true,
+      "detail": "wrong code message: \"the code is not correct\"",
+      "evidence": [
+        "live-test/results/e2e/cms/01_wrong_code.png"
+      ],
+      "t": "2026-12-02T13:20:53.785Z"
+    },
+    {
+      "id": "SIGNIN-06",
+      "ok": true,
+      "detail": "email code verify -> 200",
+      "evidence": [],
+      "t": "2026-12-02T13:20:53.848Z"
+    },
+    {
+      "id": "SIGNIN-07",
+      "ok": true,
+      "detail": "forced password change -> 204 (new password stored in the scratchpad state only)",
+      "evidence": [
+        "live-test/results/e2e/cms/01_forced_password_change.png"
+      ],
+      "t": "2026-12-02T13:20:54.263Z"
+    },
+    {
+      "id": "SIGNIN-08",
+      "ok": true,
+      "detail": "overview heading \"Hello, E2E\"; sidebar shows role \"Content editor\"",
+      "evidence": [
+        "live-test/results/e2e/cms/01_overview_after_first_signin.png"
+      ],
+      "t": "2026-12-02T13:20:57.100Z"
+    },
+    {
+      "id": "SIGNIN-09",
+      "ok": true,
+      "detail": "CMS signed-in screens offer an authenticator (TOTP) set-up: false",
+      "evidence": [],
+      "t": "2026-12-02T13:20:57.100Z"
+    },
+    {
+      "id": "SIGNIN-10",
+      "ok": true,
+      "detail": "after reload: http://localhost:3300/, heading \"Hello, E2E\"",
+      "evidence": [
+        "live-test/results/e2e/cms/01_after_reload.png"
+      ],
+      "t": "2026-12-02T13:20:59.689Z"
+    },
+    {
+      "id": "SIGNIN-11",
+      "ok": true,
+      "detail": "logout -> 204, now on http://localhost:3300/login",
+      "evidence": [
+        "live-test/results/e2e/cms/01_after_logout.png"
+      ],
+      "t": "2026-12-02T13:20:59.895Z"
+    },
+    {
+      "id": "SIGNIN-12",
+      "ok": true,
+      "detail": "after logout, / ends on http://localhost:3300/login",
+      "evidence": [],
+      "t": "2026-12-02T13:21:00.593Z"
+    },
+    {
+      "id": "SIGNIN-13",
+      "ok": true,
+      "detail": "later sign-in (new password + e-mailed code) opens the overview without a password step",
+      "evidence": [
+        "live-test/results/e2e/cms/01_later_signin_overview.png"
+      ],
+      "t": "2026-12-02T13:21:03.434Z"
+    }
+  ],
+  "cookies": [
+    {
+      "name": "kx_refresh",
+      "domain": "localhost",
+      "path": "/v1/auth",
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Strict",
+      "expires": "2026-12-03T01:20:57.272Z"
+    }
+  ]
+}

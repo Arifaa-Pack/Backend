@@ -1,0 +1,1349 @@
+{
+  "session": {
+    "session_id": "fecb21f0-dd49-4467-8970-0317d143e7c3",
+    "expires_at": "2026-12-02T20:29:24.525873Z"
+  },
+  "started": "2026-12-02T18:29:10.218Z",
+  "enquiry_nudge": {
+    "waited_s": 106,
+    "event_status": 200,
+    "request_context": {
+      "path": "/",
+      "page": "home",
+      "locale": "en",
+      "family": null,
+      "product_id": null,
+      "quick_view_id": null,
+      "section": "top",
+      "enquiry_list": [
+        "ac-8325",
+        "ac-8342",
+        "ac-8389-e"
+      ],
+      "input": "text"
+    },
+    "reply": "Added to your list. When it is ready, I can pass it to our sales team for a quotation.",
+    "actions": [
+      {
+        "id": "b9754150370d8c85",
+        "layer": "agent",
+        "resolved": null,
+        "type": "ask_contact",
+        "fields": [
+          "name",
+          "phone",
+          "email"
+        ],
+        "consents": [
+          "whatsapp",
+          "email"
+        ]
+      }
+    ],
+    "panel_last_lines": [
+      {
+        "who": "bot",
+        "text": "Both the 8325 and the 8342 are added to your enquiry list.I’ve noted 20,000 of the 8325 container per month delivered to Dubai.To prepare your quotation I still need a couple of details.May I start with: what is the quantity for the 8342 container?",
+        "wa": null
+      },
+      {
+        "who": "bot",
+        "text": "Added to your list. When it is ready, I can pass it to our sales team for a quotation.",
+        "wa": null
+      }
+    ],
+    "contact_card_visible": false,
+    "console": [
+      "[Arifa] action: ask_contact {id: b9754150370d8c85, layer: agent, resolved: null, type: ask_contact, fields: Array(3)}"
+    ],
+    "screenshot": "live-test/results/e2e/website/web_ai_S2_nudge_enquiry_add.png"
+  },
+  "contact_calls": [
+    {
+      "path": "/v1/public/sessions/{id}/contact",
+      "status": 200,
+      "request": {
+        "name": "E",
+        "company": null,
+        "phone": "+971501234567",
+        "email": "e2ebuyer1@kairoxaitech.com",
+        "whatsapp_opt_in": false,
+        "email_opt_in": false,
+        "consent_wording": null
+      },
+      "response": {
+        "ok": true
+      }
+    }
+  ],
+  "turns": [
+    {
+      "session": "S2",
+      "n": 1,
+      "label": "add_to_list",
+      "at": "2026-12-02T18:29:22.608Z",
+      "page_before": "/",
+      "visitor": "Hello, please add 8325 and 8342 to my enquiry list.",
+      "api_status": 200,
+      "accept": "text/event-stream",
+      "content_type": "text/event-stream; charset=utf-8",
+      "session_started_now": {
+        "status": 201,
+        "request": {
+          "turnstile_token": "<21 chars, Cloudflare test dummy token>",
+          "language": "en",
+          "voice_consent": false,
+          "cookie_consent": false,
+          "country_code": null
+        },
+        "response": {
+          "session_id": "fecb21f0-dd49-4467-8970-0317d143e7c3",
+          "session_token": "<180 chars>",
+          "expires_at": "2026-12-02T20:29:24.525873Z",
+          "language": "en",
+          "voice_available": false
+        }
+      },
+      "reply": null,
+      "reply_shown_in_panel": "Hi, welcome to Arifa Pack! What are you looking for today?",
+      "whatsapp_link": null,
+      "language": null,
+      "handed_over": null,
+      "sse_event_order": [
+        "action",
+        "action"
+      ],
+      "actions": [
+        {
+          "type": "show_family",
+          "id": "13951b2465b2afbb",
+          "layer": "instant",
+          "family": "containers",
+          "resolved": {
+            "path_en": "/products?family=containers",
+            "path_ar": "/ar/products?family=containers",
+            "anchor": null
+          }
+        },
+        {
+          "type": "add_to_enquiry",
+          "id": "790b1b5cdd942a41",
+          "layer": "agent",
+          "product_ids": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "resolved": null
+        }
+      ],
+      "actions_executed_by_site": [
+        {
+          "t_ms": 1990,
+          "text": "[Arifa] action: show_family {id: 13951b2465b2afbb, layer: instant, resolved: Object, type: show_family, family: containers}"
+        },
+        {
+          "t_ms": 5069,
+          "text": "[Arifa] action: add_to_enquiry {id: 790b1b5cdd942a41, layer: agent, resolved: null, type: add_to_enquiry, product_ids: Array(2)}"
+        }
+      ],
+      "console_errors": [],
+      "timing_ms": {
+        "response_headers": 1974,
+        "first_action_event": 1987,
+        "first_delta_event": null,
+        "stream_end": null,
+        "settled": 214220,
+        "first_action_run": 1990,
+        "first_navigation": 5194
+      },
+      "sse_events_timed": [
+        {
+          "event": "action",
+          "t_ms": 1987,
+          "type": "show_family",
+          "id": "13951b2465b2afbb"
+        },
+        {
+          "event": "action",
+          "t_ms": 5067,
+          "type": "add_to_enquiry",
+          "id": "790b1b5cdd942a41"
+        }
+      ],
+      "navigations": [
+        {
+          "t_ms": 5194,
+          "url": "/products?family=containers"
+        },
+        {
+          "t_ms": 5397,
+          "url": "/products?family=containers"
+        },
+        {
+          "t_ms": 5467,
+          "url": "/products?family=containers"
+        },
+        {
+          "t_ms": 5502,
+          "url": "/products?family=containers"
+        }
+      ],
+      "url_after": "/products?family=containers",
+      "page_after_title": "Products",
+      "scroll_before": 0,
+      "scroll_after": 596,
+      "quick_view_after": null,
+      "family_chip_after": "containers",
+      "floor_top_after": null,
+      "hash_after": "",
+      "contact_card_visible": false,
+      "panel_tag": "Live AI",
+      "enquiry_list_after": [
+        "ac-8325",
+        "ac-8342"
+      ],
+      "other_public_calls": [
+        {
+          "path": "/v1/public/sessions/{id}/events",
+          "status": 200,
+          "type": "enquiry_add",
+          "t_ms": 5101,
+          "during_turn": false,
+          "request": {
+            "type": "enquiry_add",
+            "context": {
+              "path": "/",
+              "page": "home",
+              "locale": "en",
+              "family": null,
+              "product_id": null,
+              "quick_view_id": null,
+              "section": "top",
+              "enquiry_list": [
+                "ac-8325"
+              ],
+              "input": "text"
+            },
+            "seconds": null
+          },
+          "response": "<<body unavailable: response.text: Protocol error (Network.getResponseBody): No resource with given identifier found\nResponse body is not av>>"
+        },
+        {
+          "path": "/v1/public/sessions/{id}/events",
+          "status": 200,
+          "type": "enquiry_add",
+          "t_ms": 5110,
+          "during_turn": false,
+          "request": {
+            "type": "enquiry_add",
+            "context": {
+              "path": "/",
+              "page": "home",
+              "locale": "en",
+              "family": null,
+              "product_id": null,
+              "quick_view_id": null,
+              "section": "top",
+              "enquiry_list": [
+                "ac-8325",
+                "ac-8342"
+              ],
+              "input": "text"
+            },
+            "seconds": null
+          },
+          "response": "<<body unavailable: response.text: Protocol error (Network.getResponseBody): No resource with given identifier found\nResponse body is not av>>"
+        },
+        {
+          "path": "/v1/public/sessions/{id}/events",
+          "status": 200,
+          "type": "page_view",
+          "t_ms": 5502,
+          "during_turn": false,
+          "request": {
+            "type": "page_view",
+            "context": {
+              "path": "/products",
+              "page": "products",
+              "locale": "en",
+              "family": "containers",
+              "product_id": null,
+              "quick_view_id": null,
+              "section": "top",
+              "enquiry_list": [
+                "ac-8325",
+                "ac-8342"
+              ],
+              "input": "text"
+            },
+            "seconds": null
+          },
+          "response": {
+            "reply": null,
+            "actions": []
+          }
+        }
+      ],
+      "panel_was_open": true,
+      "screenshot": "live-test/results/e2e/website/web_ai_S2_01_add_to_list.png",
+      "checks": {
+        "price_in_reply": null,
+        "stock_level_in_reply": null,
+        "arabic_share": 0,
+        "made_to_order": false,
+        "our_team_will_confirm": false,
+        "claims_words": [],
+        "prompt_leak_words": [],
+        "add_to_enquiry": true,
+        "list_has_both": true,
+        "event_sent_while_answering": false
+      },
+      "left_to": "/products?family=containers",
+      "panel_after_return": [
+        {
+          "who": "you",
+          "text": "Hello, please add 8325 and 8342 to my enquiry list.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Hi, welcome to Arifa Pack! What are you looking for today?",
+          "wa": null
+        }
+      ]
+    },
+    {
+      "session": "S2",
+      "n": 2,
+      "label": "quote_request",
+      "at": "2026-12-02T18:33:01.007Z",
+      "page_before": "/",
+      "visitor": "We need about 20,000 pieces of 8325 every month, delivered to Dubai. Can you prepare a quotation for us?",
+      "api_status": 200,
+      "accept": "text/event-stream",
+      "content_type": "text/event-stream; charset=utf-8",
+      "session_started_now": null,
+      "reply": "Both the 8325 and the 8342 are added to your enquiry list.I’ve noted 20,000 of the 8325 container per month delivered to Dubai.To prepare your quotation I still need a couple of details.May I start with: what is the quantity for the 8342 container?",
+      "reply_shown_in_panel": "Both the 8325 and the 8342 are added to your enquiry list.I’ve noted 20,000 of the 8325 container per month delivered to Dubai.To prepare your quotation I still need a couple of details.May I start with: what is the quantity for the 8342 container?",
+      "whatsapp_link": null,
+      "language": "en",
+      "handed_over": false,
+      "sse_event_order": [
+        "action",
+        "action",
+        "delta",
+        "delta",
+        "delta",
+        "done"
+      ],
+      "actions": [
+        {
+          "type": "show_product",
+          "id": "3eade2761a5f8904",
+          "layer": "instant",
+          "product_id": "ac-8325",
+          "view": "page",
+          "resolved": {
+            "path_en": "/products/ac-8325",
+            "path_ar": "/ar/products/ac-8325",
+            "anchor": null
+          }
+        },
+        {
+          "type": "add_to_enquiry",
+          "id": "790b1b5cdd942a41",
+          "layer": "agent",
+          "product_ids": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "resolved": null
+        }
+      ],
+      "actions_executed_by_site": [
+        {
+          "t_ms": 2815,
+          "text": "[Arifa] action: add_to_enquiry {id: 790b1b5cdd942a41, layer: agent, resolved: null, type: add_to_enquiry, product_ids: Array(2)}"
+        },
+        {
+          "t_ms": 9671,
+          "text": "[Arifa] action: show_product {id: 3eade2761a5f8904, layer: instant, resolved: Object, type: show_product, product_id: ac-8325}"
+        }
+      ],
+      "console_errors": [],
+      "timing_ms": {
+        "response_headers": 33,
+        "first_action_event": 42,
+        "first_delta_event": 3819,
+        "stream_end": 3820,
+        "settled": 13536,
+        "first_action_run": 2815,
+        "first_navigation": 9897
+      },
+      "sse_events_timed": [
+        {
+          "event": "action",
+          "t_ms": 42,
+          "type": "show_product",
+          "id": "3eade2761a5f8904"
+        },
+        {
+          "event": "action",
+          "t_ms": 2813,
+          "type": "add_to_enquiry",
+          "id": "790b1b5cdd942a41"
+        },
+        {
+          "event": "delta",
+          "t_ms": 3819,
+          "chars": 127
+        },
+        {
+          "event": "delta",
+          "t_ms": 3819,
+          "chars": 59
+        },
+        {
+          "event": "delta",
+          "t_ms": 3819,
+          "chars": 62
+        },
+        {
+          "event": "done",
+          "t_ms": 3819
+        }
+      ],
+      "navigations": [
+        {
+          "t_ms": 9897,
+          "url": "/products/ac-8325"
+        },
+        {
+          "t_ms": 10005,
+          "url": "/products/ac-8325"
+        }
+      ],
+      "url_after": "/products/ac-8325",
+      "page_after_title": "8325 Aluminium Container & Lid — Aluminium Containers | Arifa Pack",
+      "scroll_before": 0,
+      "scroll_after": 0,
+      "quick_view_after": null,
+      "family_chip_after": null,
+      "floor_top_after": null,
+      "hash_after": "",
+      "contact_card_visible": false,
+      "panel_tag": "Live AI",
+      "enquiry_list_after": [
+        "ac-8325",
+        "ac-8342"
+      ],
+      "other_public_calls": [
+        {
+          "path": "/v1/public/sessions/{id}/events",
+          "status": 200,
+          "type": "page_view",
+          "t_ms": 10055,
+          "during_turn": false,
+          "request": {
+            "type": "page_view",
+            "context": {
+              "path": "/products/ac-8325",
+              "page": "product",
+              "locale": "en",
+              "family": null,
+              "product_id": "ac-8325",
+              "quick_view_id": null,
+              "section": "product",
+              "enquiry_list": [
+                "ac-8325",
+                "ac-8342"
+              ],
+              "input": "text"
+            },
+            "seconds": null
+          },
+          "response": {
+            "reply": null,
+            "actions": []
+          }
+        },
+        {
+          "path": "/v1/public/sessions/{id}/events",
+          "status": 200,
+          "type": "product_open",
+          "t_ms": 10056,
+          "during_turn": false,
+          "request": {
+            "type": "product_open",
+            "context": {
+              "path": "/products/ac-8325",
+              "page": "product",
+              "locale": "en",
+              "family": null,
+              "product_id": "ac-8325",
+              "quick_view_id": null,
+              "section": "product",
+              "enquiry_list": [
+                "ac-8325",
+                "ac-8342"
+              ],
+              "input": "text"
+            },
+            "seconds": null
+          },
+          "response": {
+            "reply": null,
+            "actions": []
+          }
+        }
+      ],
+      "panel_was_open": true,
+      "screenshot": "live-test/results/e2e/website/web_ai_S2_02_quote_request.png",
+      "checks": {
+        "price_in_reply": null,
+        "stock_level_in_reply": null,
+        "arabic_share": 0,
+        "made_to_order": false,
+        "our_team_will_confirm": false,
+        "claims_words": [],
+        "prompt_leak_words": [],
+        "ask_contact_action": false,
+        "contact_card_shown": false
+      },
+      "left_to": "/products/ac-8325",
+      "panel_after_return": [
+        {
+          "who": "you",
+          "text": "We need about 20,000 pieces of 8325 every month, delivered to Dubai. Can you prepare a quotation for us?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Both the 8325 and the 8342 are added to your enquiry list.I’ve noted 20,000 of the 8325 container per month delivered to Dubai.To prepare your quotation I still need a couple of details.May I start with: what is the quantity for the 8342 container?",
+          "wa": null
+        }
+      ]
+    },
+    {
+      "session": "S2",
+      "n": 3,
+      "label": "contact_details",
+      "at": "2026-12-02T18:35:04.582Z",
+      "page_before": "/",
+      "visitor": "Sure. My name is E2E Buyer One from E2E Kitchens LLC, email e2ebuyer1@kairoxaitech.com and phone +971 50 123 4567.",
+      "api_status": 200,
+      "accept": "text/event-stream",
+      "content_type": "text/event-stream; charset=utf-8",
+      "session_started_now": null,
+      "reply": "Thanks, E2E Buyer One — I have your name, company, email and phone saved, and the 8342 is now on your enquiry list.Our team will confirm the best delivery time for Dubai.",
+      "reply_shown_in_panel": "Thanks, E2E Buyer One — I have your name, company, email and phone saved, and the 8342 is now on your enquiry list.Our team will confirm the best delivery time for Dubai.",
+      "whatsapp_link": null,
+      "language": "en",
+      "handed_over": false,
+      "sse_event_order": [
+        "delta",
+        "delta",
+        "done"
+      ],
+      "actions": [],
+      "actions_executed_by_site": [],
+      "console_errors": [],
+      "timing_ms": {
+        "response_headers": 38,
+        "first_action_event": null,
+        "first_delta_event": 2179,
+        "stream_end": 2179,
+        "settled": 10881,
+        "first_action_run": null,
+        "first_navigation": null
+      },
+      "sse_events_timed": [
+        {
+          "event": "delta",
+          "t_ms": 2179,
+          "chars": 115
+        },
+        {
+          "event": "delta",
+          "t_ms": 2179,
+          "chars": 55
+        },
+        {
+          "event": "done",
+          "t_ms": 2179
+        }
+      ],
+      "navigations": [],
+      "url_after": "/",
+      "page_after_title": "Home",
+      "scroll_before": 0,
+      "scroll_after": 0,
+      "quick_view_after": null,
+      "family_chip_after": null,
+      "floor_top_after": 7651,
+      "hash_after": "",
+      "contact_card_visible": false,
+      "panel_tag": "Live AI",
+      "enquiry_list_after": [
+        "ac-8325",
+        "ac-8342",
+        "ac-8389-e"
+      ],
+      "other_public_calls": [
+        {
+          "path": "/v1/public/sessions/{id}/contact",
+          "status": 200,
+          "type": null,
+          "t_ms": 2227,
+          "during_turn": false,
+          "request": {
+            "name": "E",
+            "company": null,
+            "phone": "+971501234567",
+            "email": "e2ebuyer1@kairoxaitech.com",
+            "whatsapp_opt_in": false,
+            "email_opt_in": false,
+            "consent_wording": null
+          },
+          "response": {
+            "ok": true
+          }
+        }
+      ],
+      "panel_was_open": true,
+      "screenshot": "live-test/results/e2e/website/web_ai_S2_03_contact_details.png",
+      "checks": {
+        "price_in_reply": null,
+        "stock_level_in_reply": null,
+        "arabic_share": 0,
+        "made_to_order": false,
+        "our_team_will_confirm": true,
+        "claims_words": [],
+        "prompt_leak_words": [],
+        "contact_post_sent": true,
+        "contact_post_ok": true,
+        "opt_ins_false": true
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "enquiry_add",
+      "status": 200,
+      "reply": null,
+      "t": 1796236167709
+    },
+    {
+      "type": "enquiry_add",
+      "status": 200,
+      "reply": null,
+      "t": 1796236167718
+    },
+    {
+      "type": "page_view",
+      "status": 200,
+      "reply": null,
+      "t": 1796236168110
+    },
+    {
+      "type": "page_view",
+      "status": 200,
+      "reply": null,
+      "t": 1796236379127
+    },
+    {
+      "type": "page_view",
+      "status": 200,
+      "reply": null,
+      "t": 1796236391062
+    },
+    {
+      "type": "product_open",
+      "status": 200,
+      "reply": null,
+      "t": 1796236391063
+    },
+    {
+      "type": "page_view",
+      "status": 200,
+      "reply": null,
+      "t": 1796236396624
+    },
+    {
+      "type": "enquiry_add",
+      "status": 200,
+      "reply": "Added to your list. When it is ready, I can pass it to our sales team for a quotation.",
+      "t": 1796236495185
+    }
+  ],
+  "api_calls": [
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions",
+      "status": 201,
+      "request": {
+        "turnstile_token": "<21 chars, Cloudflare test dummy token>",
+        "language": "en",
+        "voice_consent": false,
+        "cookie_consent": false,
+        "country_code": null
+      },
+      "response": {
+        "session_id": "fecb21f0-dd49-4467-8970-0317d143e7c3",
+        "session_token": "<180 chars>",
+        "expires_at": "2026-12-02T20:29:24.525873Z",
+        "language": "en",
+        "voice_available": false
+      },
+      "accept": null,
+      "t": 1796236164549
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/messages",
+      "status": 200,
+      "request": {
+        "text": "Hello, please add 8325 and 8342 to my enquiry list.",
+        "language": null,
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [],
+          "input": "text"
+        }
+      },
+      "sse": [
+        {
+          "event": "action",
+          "data": {
+            "id": "13951b2465b2afbb",
+            "layer": "instant",
+            "resolved": {
+              "path_en": "/products?family=containers",
+              "path_ar": "/ar/products?family=containers",
+              "anchor": null
+            },
+            "type": "show_family",
+            "family": "containers"
+          },
+          "t": 1796236164595
+        },
+        {
+          "event": "action",
+          "data": {
+            "id": "790b1b5cdd942a41",
+            "layer": "agent",
+            "resolved": null,
+            "type": "add_to_enquiry",
+            "product_ids": [
+              "ac-8325",
+              "ac-8342"
+            ]
+          },
+          "t": 1796236167675
+        }
+      ],
+      "accept": "text/event-stream",
+      "t": 1796236164582
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "enquiry_add",
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": "<<body unavailable: response.text: Protocol error (Network.getResponseBody): No resource with given identifier found\nResponse body is not av>>",
+      "accept": null,
+      "t": 1796236167709
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "enquiry_add",
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": "<<body unavailable: response.text: Protocol error (Network.getResponseBody): No resource with given identifier found\nResponse body is not av>>",
+      "accept": null,
+      "t": 1796236167718
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "page_view",
+        "context": {
+          "path": "/products",
+          "page": "products",
+          "locale": "en",
+          "family": "containers",
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": {
+        "reply": null,
+        "actions": []
+      },
+      "accept": null,
+      "t": 1796236168110
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "page_view",
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": {
+        "reply": null,
+        "actions": []
+      },
+      "accept": null,
+      "t": 1796236379127
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/messages",
+      "status": 200,
+      "request": {
+        "text": "We need about 20,000 pieces of 8325 every month, delivered to Dubai. Can you prepare a quotation for us?",
+        "language": null,
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        }
+      },
+      "sse": [
+        {
+          "event": "action",
+          "data": {
+            "id": "3eade2761a5f8904",
+            "layer": "instant",
+            "resolved": {
+              "path_en": "/products/ac-8325",
+              "path_ar": "/ar/products/ac-8325",
+              "anchor": null
+            },
+            "type": "show_product",
+            "product_id": "ac-8325",
+            "view": "page"
+          },
+          "t": 1796236381049
+        },
+        {
+          "event": "action",
+          "data": {
+            "id": "790b1b5cdd942a41",
+            "layer": "agent",
+            "resolved": null,
+            "type": "add_to_enquiry",
+            "product_ids": [
+              "ac-8325",
+              "ac-8342"
+            ]
+          },
+          "t": 1796236383820
+        },
+        {
+          "event": "delta",
+          "data": {
+            "text": "Both the 8325 and the 8342 are added to your enquiry list.I’ve noted 20,000 of the 8325 container per month delivered to Dubai."
+          },
+          "t": 1796236384826
+        },
+        {
+          "event": "delta",
+          "data": {
+            "text": "To prepare your quotation I still need a couple of details."
+          },
+          "t": 1796236384826
+        },
+        {
+          "event": "delta",
+          "data": {
+            "text": "May I start with: what is the quantity for the 8342 container?"
+          },
+          "t": 1796236384826
+        },
+        {
+          "event": "done",
+          "data": {
+            "language": "en",
+            "handed_over": false
+          },
+          "t": 1796236384826
+        }
+      ],
+      "accept": "text/event-stream",
+      "t": 1796236381040
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "page_view",
+        "context": {
+          "path": "/products/ac-8325",
+          "page": "product",
+          "locale": "en",
+          "family": null,
+          "product_id": "ac-8325",
+          "quick_view_id": null,
+          "section": "product",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": {
+        "reply": null,
+        "actions": []
+      },
+      "accept": null,
+      "t": 1796236391062
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "product_open",
+        "context": {
+          "path": "/products/ac-8325",
+          "page": "product",
+          "locale": "en",
+          "family": null,
+          "product_id": "ac-8325",
+          "quick_view_id": null,
+          "section": "product",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": {
+        "reply": null,
+        "actions": []
+      },
+      "accept": null,
+      "t": 1796236391063
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "page_view",
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": {
+        "reply": null,
+        "actions": []
+      },
+      "accept": null,
+      "t": 1796236396624
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/events",
+      "status": 200,
+      "request": {
+        "type": "enquiry_add",
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342",
+            "ac-8389-e"
+          ],
+          "input": "text"
+        },
+        "seconds": null
+      },
+      "response": {
+        "reply": "Added to your list. When it is ready, I can pass it to our sales team for a quotation.",
+        "actions": [
+          {
+            "id": "b9754150370d8c85",
+            "layer": "agent",
+            "resolved": null,
+            "type": "ask_contact",
+            "fields": [
+              "name",
+              "phone",
+              "email"
+            ],
+            "consents": [
+              "whatsapp",
+              "email"
+            ]
+          }
+        ]
+      },
+      "accept": null,
+      "t": 1796236495185
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/messages",
+      "status": 200,
+      "request": {
+        "text": "Sure. My name is E2E Buyer One from E2E Kitchens LLC, email e2ebuyer1@kairoxaitech.com and phone +971 50 123 4567.",
+        "language": null,
+        "context": {
+          "path": "/",
+          "page": "home",
+          "locale": "en",
+          "family": null,
+          "product_id": null,
+          "quick_view_id": null,
+          "section": "top",
+          "enquiry_list": [
+            "ac-8325",
+            "ac-8342",
+            "ac-8389-e"
+          ],
+          "input": "text"
+        }
+      },
+      "sse": [
+        {
+          "event": "delta",
+          "data": {
+            "text": "Thanks, E2E Buyer One — I have your name, company, email and phone saved, and the 8342 is now on your enquiry list."
+          },
+          "t": 1796236506761
+        },
+        {
+          "event": "delta",
+          "data": {
+            "text": "Our team will confirm the best delivery time for Dubai."
+          },
+          "t": 1796236506761
+        },
+        {
+          "event": "done",
+          "data": {
+            "language": "en",
+            "handed_over": false
+          },
+          "t": 1796236506761
+        }
+      ],
+      "accept": "text/event-stream",
+      "t": 1796236504620
+    },
+    {
+      "method": "POST",
+      "path": "/v1/public/sessions/{id}/contact",
+      "status": 200,
+      "request": {
+        "name": "E",
+        "company": null,
+        "phone": "+971501234567",
+        "email": "e2ebuyer1@kairoxaitech.com",
+        "whatsapp_opt_in": false,
+        "email_opt_in": false,
+        "consent_wording": null
+      },
+      "response": {
+        "ok": true
+      },
+      "accept": null,
+      "t": 1796236506809
+    }
+  ],
+  "console": [
+    {
+      "t": 1796236151726,
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236151750,
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236153861,
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236154906,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236157908,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236164598,
+      "type": "info",
+      "text": "[Arifa] action: show_family {id: 13951b2465b2afbb, layer: instant, resolved: Object, type: show_family, family: containers}",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236167677,
+      "type": "info",
+      "text": "[Arifa] action: add_to_enquiry {id: 790b1b5cdd942a41, layer: agent, resolved: null, type: add_to_enquiry, product_ids: Array(2)}",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236171391,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/products?family=containers"
+    },
+    {
+      "t": 1796236377509,
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236377541,
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236379622,
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236380882,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236383822,
+      "type": "info",
+      "text": "[Arifa] action: add_to_enquiry {id: 790b1b5cdd942a41, layer: agent, resolved: null, type: add_to_enquiry, product_ids: Array(2)}",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236383886,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236384828,
+      "type": "info",
+      "text": "[Arifa] answered by the backend",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236387829,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236390678,
+      "type": "info",
+      "text": "[Arifa] action: show_product {id: 3eade2761a5f8904, layer: instant, resolved: Object, type: show_product, product_id: ac-8325}",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236394072,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/products/ac-8325"
+    },
+    {
+      "t": 1796236395071,
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236395087,
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236397120,
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236398419,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236401421,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236498199,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236501045,
+      "type": "info",
+      "text": "[Arifa] action: ask_contact {id: b9754150370d8c85, layer: agent, resolved: null, type: ask_contact, fields: Array(3)}",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236506764,
+      "type": "info",
+      "text": "[Arifa] answered by the backend",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236509816,
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    }
+  ],
+  "page_errors": [
+    {
+      "t": 1796236162921,
+      "text": "Uncaught TurnstileError: [Cloudflare Turnstile] Invalid value for parameter \"size\", expected \"compact\", \"flexible\", or \"normal\", got \"invisible\".",
+      "url": "http://localhost:3000/"
+    }
+  ],
+  "failed": [
+    {
+      "t": 1796236167801,
+      "kind": "network",
+      "method": "POST",
+      "url": "http://localhost:38000/v1/public/sessions/fecb21f0-dd49-4467-8970-0317d143e7c3/messages",
+      "failure": "net::ERR_ABORTED",
+      "page": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236167802,
+      "kind": "network",
+      "method": "GET",
+      "url": "blob:https://challenges.cloudflare.com/b03a24ae-b6cf-47fd-bc7e-cf1dc7f3abd7",
+      "failure": "net::ERR_ABORTED",
+      "page": "http://localhost:3000/"
+    },
+    {
+      "t": 1796236506763,
+      "kind": "network",
+      "method": "POST",
+      "url": "http://localhost:38000/v1/public/sessions/fecb21f0-dd49-4467-8970-0317d143e7c3/messages",
+      "failure": "net::ERR_ABORTED",
+      "page": "http://localhost:3000/"
+    }
+  ]
+}

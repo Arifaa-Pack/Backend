@@ -1,0 +1,272 @@
+{
+  "when": "2026-12-02T17:49:44.582Z",
+  "session_without_token": {
+    "status": 403,
+    "content_type": "application/problem+json",
+    "body": "{\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"the human check failed; reload the page\",\"instance\":\"/v1/public/sessions\"}"
+  },
+  "before": {
+    "voiceLabel": "Type below, or tap the mic and talk",
+    "micVisible": true,
+    "turnstileScriptLoadedBeforeUse": 0
+  },
+  "first_tap": {
+    "ms": 2202,
+    "voice_state": "unavailable",
+    "label": "Voice isn’t available right now. You can type instead.",
+    "mic_pressed": "false",
+    "calls": [
+      {
+        "path": "/v1/public/sessions",
+        "status": 201,
+        "request": {
+          "turnstile_token": "<21 chars, Cloudflare test dummy token>",
+          "language": "en",
+          "voice_consent": true,
+          "cookie_consent": false,
+          "country_code": null
+        },
+        "response": {
+          "session_id": "98d97d22-b793-4d72-ad55-3db05109ea46",
+          "session_token": "<179 chars>",
+          "expires_at": "2026-12-02T19:50:01.510440Z",
+          "language": "en",
+          "voice_available": false
+        }
+      },
+      {
+        "path": "/v1/public/sessions/{id}/voice",
+        "status": 422,
+        "request": {},
+        "response": {
+          "type": "https://errors.kairox.ai/rule_violation",
+          "title": "Business rule violated",
+          "status": 422,
+          "detail": "live voice is not available in this language; use the chat",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/voice",
+          "reason": "text_only"
+        }
+      }
+    ],
+    "console": [
+      "warning: [Arifa] live voice unavailable: 422 text_only"
+    ],
+    "whatsapp_offered": false,
+    "screenshot": "live-test/results/e2e/website/web_voice_01_first_tap.png"
+  },
+  "second_tap": {
+    "voice_state": "unavailable",
+    "label": "Voice isn’t available right now. You can type instead.",
+    "new_calls": [],
+    "mic_still_shown": true
+  },
+  "session": {
+    "voice_available": false,
+    "voice_consent": true,
+    "language": "en",
+    "expires_at": "2026-12-02T19:50:01.510440Z"
+  },
+  "turnstile": {
+    "exists": true,
+    "style": "position: fixed; left: -9999px; bottom: 0px;",
+    "rect": {
+      "left": -9999,
+      "top": 873,
+      "width": 0,
+      "height": 27
+    },
+    "iframes": 0,
+    "iframe_src_host": null,
+    "on_screen": false,
+    "hidden_input_with_token": true,
+    "network": [
+      {
+        "t": 1796233799721,
+        "url": "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+        "status": 302
+      },
+      {
+        "t": 1796233799737,
+        "url": "https://challenges.cloudflare.com/turnstile/v0/b/ea9f21c91213/api.js",
+        "status": 200
+      },
+      {
+        "t": 1796233799786,
+        "url": "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/av0/rch/op0dg/1x00000000000000000000AA/auto/fbE/new/invisible?lang=auto",
+        "status": 200
+      }
+    ],
+    "console": []
+  },
+  "real_429_burst": {
+    "statuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429
+    ],
+    "first_429": {
+      "status": 429,
+      "ct": "application/problem+json",
+      "body": "{\"type\":\"https://errors.kairox.ai/too_many_requests\",\"title\":\"Too many requests\",\"status\":429,\"detail\":\"too many requests; slow down\",\"instance\":\"/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/events\"}",
+      "retry_after": null
+    },
+    "counts": {
+      "200": 11,
+      "429": 21
+    }
+  },
+  "message_while_limited": {
+    "calls": [
+      {
+        "path": "/v1/public/sessions/{id}/events",
+        "status": 429,
+        "response": {
+          "type": "https://errors.kairox.ai/too_many_requests",
+          "title": "Too many requests",
+          "status": 429,
+          "detail": "too many requests; slow down",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/events"
+        }
+      },
+      {
+        "path": "/v1/public/sessions/{id}/events",
+        "status": 429,
+        "response": {
+          "type": "https://errors.kairox.ai/too_many_requests",
+          "title": "Too many requests",
+          "status": 429,
+          "detail": "too many requests; slow down",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/events"
+        }
+      },
+      {
+        "path": "/v1/public/sessions/{id}/events",
+        "status": 429,
+        "response": {
+          "type": "https://errors.kairox.ai/too_many_requests",
+          "title": "Too many requests",
+          "status": 429,
+          "detail": "too many requests; slow down",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/events"
+        }
+      },
+      {
+        "path": "/v1/public/sessions/{id}/events",
+        "status": 429,
+        "response": {
+          "type": "https://errors.kairox.ai/too_many_requests",
+          "title": "Too many requests",
+          "status": 429,
+          "detail": "too many requests; slow down",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/events"
+        }
+      },
+      {
+        "path": "/v1/public/sessions/{id}/events",
+        "status": 429,
+        "response": {
+          "type": "https://errors.kairox.ai/too_many_requests",
+          "title": "Too many requests",
+          "status": 429,
+          "detail": "too many requests; slow down",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/events"
+        }
+      },
+      {
+        "path": "/v1/public/sessions/{id}/messages",
+        "status": 429,
+        "response": {
+          "type": "https://errors.kairox.ai/too_many_requests",
+          "title": "Too many requests",
+          "status": 429,
+          "detail": "too many requests; slow down",
+          "instance": "/v1/public/sessions/98d97d22-b793-4d72-ad55-3db05109ea46/messages"
+        }
+      }
+    ],
+    "console": [
+      "error: Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+      "warning: [Arifa] backend did not answer: 429 ",
+      "warning: The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please mak"
+    ],
+    "panel_last_lines": [
+      {
+        "who": "you",
+        "text": "Hello, do you make aluminium foil rolls?",
+        "wa": null
+      },
+      {
+        "who": "bot",
+        "text": "Please slow down a moment, then try again.",
+        "wa": null
+      }
+    ],
+    "voice_label": "Type below, or tap the mic and talk",
+    "screenshot": "live-test/results/e2e/website/web_limits_01_real_429.png"
+  },
+  "retry_after_wait": {
+    "note": "not re-sent: a retry would spend a real AI turn; the bucket refill is checked with one cheap page_view event",
+    "event_status": 200
+  },
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+  ],
+  "page_errors": [
+    {
+      "t": 1796233799884,
+      "text": "Uncaught TurnstileError: [Cloudflare Turnstile] Invalid value for parameter \"size\", expected \"compact\", \"flexible\", or \"normal\", got \"invisible\".",
+      "url": "http://localhost:3000/"
+    }
+  ]
+}

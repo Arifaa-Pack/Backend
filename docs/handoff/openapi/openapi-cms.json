@@ -1983,6 +1983,13 @@
             "type": "boolean",
             "title": "Has Photo",
             "default": true
+          },
+          "specs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Specs"
           }
         },
         "type": "object",

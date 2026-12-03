@@ -45,10 +45,6 @@
       "description": "Pretend to be a website visitor (public API, no staff login)."
     },
     {
-      "name": "11 CMS publish webhook",
-      "description": "Pretend to be the website CMS publishing a product. Signed automatically."
-    },
-    {
       "name": "12 Unsubscribe link",
       "description": "The one-click unsubscribe link printed in every buyer email."
     },
@@ -224,7 +220,7 @@
     },
     {
       "folder": "02 Users and admin settings",
-      "name": "List staff users (saves user_id / sales_user_id)",
+      "name": "List staff users (saves sales_user_id)",
       "method": "GET",
       "path": "/v1/users",
       "who": "manager, md, admin",
@@ -241,7 +237,7 @@
     },
     {
       "folder": "02 Users and admin settings",
-      "name": "Create a staff user (MFA)",
+      "name": "Create a QA staff user (MFA; saves user_id)",
       "method": "POST",
       "path": "/v1/users",
       "who": "md, admin + signed in with the authenticator app (mfa=true)",
@@ -257,7 +253,7 @@
     },
     {
       "folder": "02 Users and admin settings",
-      "name": "Edit a staff user (MFA)",
+      "name": "Edit the QA staff user, then switch it off (MFA)",
       "method": "PATCH",
       "path": "/v1/users/{user_id}",
       "who": "md, admin + signed in with the authenticator app (mfa=true)",
@@ -319,6 +315,24 @@
       "auth": "staff",
       "purpose": "§20.3 deals board: by stage, with filters for salesperson, country, product and value (the current quote's total in AED).",
       "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Create the QA deal by hand (#103: qualified at once; saves deal_id)",
+      "method": "POST",
+      "path": "/v1/deals",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#103: a salesperson (or the manager / MD) enters a deal by hand: a product description and a phone or email are enough.",
+      "expected_status": 201,
       "package": "CRM"
     },
     {
@@ -395,7 +409,7 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
-      "name": "Move deal stage (example: LOST)",
+      "name": "Closing test: move a deal to LOST (creates its own deal)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/stage",
       "who": "sales, manager, md, admin",
@@ -434,6 +448,96 @@
       "name": "Switch the AI on / off for a deal",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/ai",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "D65 (#113): pausing the AI is a takeover of every buyer channel (never the website chat); resuming hands every channel back and closes a review request.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Take over channels",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/channels/takeover",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "D65 (#113 rule 3): take one channel over or all (`channels` None).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Release channels",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/channels/release",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI on these channels (all when None); the follow-ups start again once no channel is taken over.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Pause followups",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/followups/pause",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal (every queued one is cancelled).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Resume followups",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/followups/resume",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for the sent quote (also after the buyer's one fresh sequence was used up).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Quote refresh",
+      "method": "PUT",
+      "path": "/v1/deals/{deal_id}/quote-refresh",
       "who": "manager, md",
       "roles": [
         "manager",
@@ -441,8 +545,24 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Manager/MD takes over (AI off) or hands the conversation back (AI on).",
+      "purpose": "D64 (#100): \"keep refreshing this quote\".",
       "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Decline offer",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/offer/decline",
+      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "#101 (2 Dec): only the manager or the MD declines a special price (MFA).",
+      "expected_status": 204,
       "package": "CRM"
     },
     {
@@ -463,7 +583,7 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
-      "name": "Reopen a closed deal (MFA)",
+      "name": "Closing test: reopen the closed deal (MFA)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/reopen",
       "who": "manager, md + signed in with the authenticator app (mfa=true)",
@@ -533,7 +653,7 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
-      "name": "Record a buyer opt-out by hand",
+      "name": "Closing test: record a buyer opt-out by hand",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/opt-out",
       "who": "sales, manager, md, admin",
@@ -546,6 +666,22 @@
       "mfa_required": false,
       "auth": "staff",
       "purpose": "§8.1 step 4: the salesperson records a stop (and the buyer's own reason, if given) after a conversation the buyer started.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Closing test: erase the buyer's data (#124, MFA)",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/buyer/erase",
+      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "#124 (2 Dec): \"Delete this buyer's data\" (manager or MD, MFA).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -648,7 +784,7 @@
     },
     {
       "folder": "05 Quotes, approvals and change requests",
-      "name": "Hand-priced quote (custom / unpriced item)",
+      "name": "Hand-priced quote for a custom item (its own deal)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/quotes/manual",
       "who": "sales, manager, md, admin",
@@ -710,6 +846,38 @@
       "mfa_required": false,
       "auth": "staff",
       "purpose": "Manager / MD: approvals open (with SLA deadlines, §16) or decided.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Outdated",
+      "method": "GET",
+      "path": "/v1/quotes/outdated",
+      "who": "manager, md",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Reprice",
+      "method": "POST",
+      "path": "/v1/quotes/outdated/reprice",
+      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer gets the updated quotation with its own follow-ups.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1095,7 +1263,56 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "D61: body = the ERP stock list (CSV or .xlsx with the columns Category, Item Description, Brand, Unit, OpnStk, In, Out, ClosStk).",
+      "purpose": "D61 / WP-D12: body = the ERP stock list, AppSoft's \"Stock Status - Location\" export (.xlsx or CSV with the columns PartNo, Item Description, Brand, Unit, Quantity, CostPrice).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
+      "name": "List erp items",
+      "method": "GET",
+      "path": "/v1/catalogue/erp-items",
+      "who": "manager, md, admin",
+      "roles": [
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale state (the rule or the manager's switch) and stock in the ERP unit.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
+      "name": "Set for sale",
+      "method": "PUT",
+      "path": "/v1/catalogue/products/{sku}/for-sale",
+      "who": "manager, md",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#80: the manager switches an ERP item on or off for sale (null: back to the import's rule); the switch survives later imports.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
+      "name": "Erp costs",
+      "method": "GET",
+      "path": "/v1/catalogue/erp-costs",
+      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "#112: the ERP cost of every item, manager and MD only: per pack (the ERP's CostPrice) and per piece (cost per pack / pieces per pack), the stock value, and the lowest minimum of the item's price list, flagged when it is ",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1112,7 +1329,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Link an ERP item (a variant) to its website product, or unlink it (null): when the automatic match was not sure, or was wrong.",
+      "purpose": "#92: the admin or the manager links an ERP item (a variant) to its website product, or unlinks it (null): when the automatic match was not sure, or was wrong.",
       "expected_status": 204,
       "package": "CRM"
     },
@@ -1130,7 +1347,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "The sellable variants of a website product, as the AI describes them (availability word, the quantities where a better price starts; no amounts).",
+      "purpose": "The sellable variants of a website product, as the AI describes them: availability as a word for `quantity` (else the MOQ; #91 \"in_stock\" or \"made_to_order\", never a stock level), the quantities where a better price star",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1229,6 +1446,23 @@
       "mfa_required": true,
       "auth": "staff",
       "purpose": "Manager / admin (MFA): change one business setting (validated; logged).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
+      "name": "List feature switches (saves flag_key)",
+      "method": "GET",
+      "path": "/v1/feature-flags",
+      "who": "manager, md, admin",
+      "roles": [
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "§20.11 the feature switches and whether each is on (API test 2 Dec: the screen could switch one but not show its state).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1744,6 +1978,96 @@
       "package": "CRM"
     },
     {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Notifications",
+      "method": "GET",
+      "path": "/v1/notifications",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "The signed-in person's newest notifications (50 a page, `before` = the oldest one shown).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Read",
+      "method": "POST",
+      "path": "/v1/notifications/read",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "Read",
+      "expected_status": 204,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Public key",
+      "method": "GET",
+      "path": "/v1/push/public-key",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "Public Key",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Subscribe",
+      "method": "POST",
+      "path": "/v1/push/subscriptions",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "Subscribe",
+      "expected_status": 204,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Unsubscribe",
+      "method": "POST",
+      "path": "/v1/push/subscriptions/remove",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "Unsubscribe",
+      "expected_status": 204,
+      "package": "CRM"
+    },
+    {
       "folder": "09 Buyer simulation - WhatsApp",
       "name": "Meta webhook verification (hub.challenge)",
       "method": "GET",
@@ -1766,6 +2090,19 @@
       "mfa_required": false,
       "auth": "none",
       "purpose": "Whatsapp Events",
+      "expected_status": 200,
+      "package": "Automation"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Telegram events",
+      "method": "POST",
+      "path": "/webhooks/telegram",
+      "who": "public (no sign-in)",
+      "roles": [],
+      "mfa_required": false,
+      "auth": "none",
+      "purpose": "#116: one update per request.",
       "expected_status": 200,
       "package": "Automation"
     },
@@ -1818,19 +2155,6 @@
       "mfa_required": false,
       "auth": "none",
       "purpose": "Stops every channel at once (§8.1 step 2) and records the optional reason (step 4).",
-      "expected_status": 200,
-      "package": "Automation"
-    },
-    {
-      "folder": "11 CMS publish webhook",
-      "name": "CMS publishes a product (signed)",
-      "method": "POST",
-      "path": "/webhooks/cms",
-      "who": "The website CMS: headers X-Kx-Timestamp + X-Kx-Signature (HMAC-SHA256 of '<timestamp>.<body>'), max 5 minutes old",
-      "roles": [],
-      "mfa_required": false,
-      "auth": "none",
-      "purpose": "Cms Published",
       "expected_status": 200,
       "package": "Automation"
     },
@@ -1920,7 +2244,7 @@
       "who": "public (no sign-in)",
       "roles": [],
       "mfa_required": false,
-      "auth": "none",
+      "auth": "website_session",
       "purpose": "CT-01 enquiry desk (replaces `mailto:`).",
       "expected_status": 201,
       "package": "Website"

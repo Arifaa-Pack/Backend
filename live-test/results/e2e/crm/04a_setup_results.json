@@ -1,0 +1,15 @@
+{
+ "steps": [
+  {
+   "ok": false,
+   "quotable": 0,
+   "checked": 0
+  },
+  {
+   "name": "script error",
+   "ok": false,
+   "error": "Error: no priced product"
+  }
+ ],
+ "quotableProducts": 0
+}

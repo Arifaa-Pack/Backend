@@ -22,3 +22,10 @@ build/
 live-test/results/verify-*/
 # Word reading copies of the .md documents (make word-docs); the .md files are the originals
 docs/word-documents/
+# the three frontend repos (crm, cms, website), cloned locally for the end-to-end test; never committed
+/frontend/
+# 2 Dec end-to-end test: the screenshots stay on the test machine; the JSON / text results are committed
+live-test/results/e2e/**/*.png
+# Postman's own Local Mode copies (YAML) of the handoff collections; the generated .json files are the originals
+docs/handoff/postman/.postman/
+docs/handoff/postman/postman/

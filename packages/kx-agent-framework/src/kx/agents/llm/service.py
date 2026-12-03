@@ -90,6 +90,19 @@ class OwnClientChatAnthropic(ChatAnthropic):
         return anthropic.AsyncClient(**self._client_params)
 
 
+# A thinking block is signed against the conversation it was made in. Within one turn the role prompt changes
+# between model calls (the site actions already shown, the deal facts a tool just updated), so the next call
+# sent the earlier thinking block back with a different prefix and Claude refused it (400 "Invalid signature
+# in thinking block ... bound to a different conversation"). Every later call then went to the standby model,
+# which looped on tools until the step limit: the website's enquiry turns answered "the assistant is busy"
+# (2 Dec e2e test, WEB-05, WP-E2). "drop_block" tells the API to drop such a block instead of refusing.
+THINKING_BINDING_BETA: Final = "thinking-binding-controls-2026-08-01"
+THINKING: Final[dict[str, Any]] = {
+    "type": "adaptive",
+    "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+}
+
+
 class AnthropicApiProvider:
     name = "anthropic"
 
@@ -109,7 +122,8 @@ class AnthropicApiProvider:
             stop=None,
             # effort via output_config, not `reasoning_effort`: that field would also switch the thinking
             # display to "summarized" (more output tokens for nothing a buyer sees).
-            thinking={"type": "adaptive"},
+            thinking=dict(THINKING),
+            betas=[THINKING_BINDING_BETA],
             output_config={"effort": options.effort},
             **kwargs,
         )

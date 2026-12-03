@@ -1,0 +1,175 @@
+{
+  "roleProbes": {
+    "editor": {
+      "/v1/deals": 403,
+      "/v1/products": 403,
+      "/v1/price-list/export": 403,
+      "/v1/stock": 403,
+      "/v1/catalogue/erp-costs": 403,
+      "/v1/users": 403,
+      "/v1/dashboard/summary": 403
+    },
+    "anonymousCms": 401
+  },
+  "priceVariants": [
+    {
+      "text": "AED 1.20 per carton",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "1.20 AED per piece",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "From 3.5 dirhams a piece",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "Only $2 each",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "Dhs 5 per pack",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "٥ درهم للقطعة",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "السعر 1.20 درهم",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "SAR 4.50 delivered",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "Price: 1.20 per piece",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "costs 1.20 each",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "₹ 90 per roll",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "1,250.00 AED for 1000 pcs",
+      "status": 422,
+      "reason": "cms_price",
+      "refused": true,
+      "expected": "refused",
+      "ok": true
+    },
+    {
+      "text": "80 % recycled aluminium",
+      "status": 200,
+      "reason": null,
+      "refused": false,
+      "expected": "accepted",
+      "ok": true
+    },
+    {
+      "text": "8325 container, 1 × 1000 pcs, 22 microns, since 1997",
+      "status": 200,
+      "reason": null,
+      "refused": false,
+      "expected": "accepted",
+      "ok": true
+    },
+    {
+      "text": "45 cm × 150 m roll",
+      "status": 200,
+      "reason": null,
+      "refused": false,
+      "expected": "accepted",
+      "ok": true
+    }
+  ],
+  "station_base": {
+    "ar": {
+      "title": "دخول المواد"
+    },
+    "en": {
+      "title": "Material in"
+    }
+  },
+  "s1": {
+    "a": {
+      "status": 200,
+      "body": "{\"number\":2,\"status\":\"draft\",\"revision\":1,\"data\":{\"en\":{\"title\":\"Material in\",\"text\":\" E2E-TEST editor A\"},\"ar\":{\"title\":\"دخول المواد\"}},\"author\":\"user:01a236d4-8e38-70a2-8e0b-04d7aef193ea\",\"saved_at\":\"2026-12-02T18:35:41.683862Z\",\"published_at\":null,\"published_by\":null,\"note\":null}",
+      "toast": "Draft saved"
+    },
+    "b": {
+      "status": 409,
+      "body": "{\"type\":\"https://errors.kairox.ai/conflict\",\"title\":\"Conflict with current state\",\"status\":409,\"detail\":\"a colleague started a draft of this document meanwhile; reload it\",\"instance\":\"/v1/cms/collections/stations/material-in\"}",
+      "toast": "A colleague saved this meanwhile: it was reloaded, please make your change again"
+    },
+    "draftText": " E2E-TEST editor A",
+    "draftAuthor": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+    "revision": 1
+  },
+  "s2": {
+    "startedFrom": " E2E-TEST editor A",
+    "a": {
+      "status": 200,
+      "body": "{\"number\":2,\"status\":\"draft\",\"revision\":2,\"data\":{\"en\":{\"text\":\" E2E-TEST editor A2\",\"title\":\"Material in\"},\"ar\":{\"title\":\"دخول المواد\"}},\"author\":\"user:01a236d4-8e38-70a2-8e0b-04d7aef193ea\",\"saved_at\":\"2026-12-02T18:35:46.825042Z\",\"published_at\":null,\"published_by\":null,\"note\":null}",
+      "toast": "Draft saved"
+    },
+    "b": {
+      "status": 409,
+      "body": "{\"type\":\"https://errors.kairox.ai/conflict\",\"title\":\"Conflict with current state\",\"status\":409,\"detail\":\"someone else saved this draft (revision 2, yours 1); reload it\",\"instance\":\"/v1/cms/collections/stations/material-in\"}",
+      "toast": "A colleague saved this meanwhile: it was reloaded, please make your change again"
+    },
+    "bFormAfter": " E2E-TEST editor A2",
+    "draftText": " E2E-TEST editor A2",
+    "revision": 2
+  }
+}

@@ -68,6 +68,10 @@ class Visitor(Base):
     proactive_count: Mapped[int] = mapped_column(SmallInteger, server_default=sql("0"))
     last_proactive_at: Mapped[datetime | None] = mapped_column(TS)
     recording_notice_at: Mapped[datetime | None] = mapped_column(TS)  # voice notice: once per visit
+    # agents_0007 (#86): the nudge kinds used this visit, the latest message or reply, an open voice session
+    nudge_kinds: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=sql("'{}'"))
+    last_turn_at: Mapped[datetime | None] = mapped_column(TS)
+    voice_until: Mapped[datetime | None] = mapped_column(TS)
 
 
 class Conversation(Base):
@@ -179,7 +183,9 @@ class KbChunk(Base):
     chunk_no: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, server_default=sql("'{}'::jsonb"))
-    embedding: Mapped[list[float]] = mapped_column(Vector(1024))
+    # None while the embedding server was unreachable at indexing (embedding_model 'none', WP-E3): full-text
+    # search finds the chunk; `kx reindex` adds the vector later
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), nullable=True)
     embedding_model: Mapped[str] = mapped_column(Text)
     tsv: Mapped[Any] = mapped_column(
         TSVECTOR, Computed("to_tsvector('simple', text)", persisted=True), nullable=True

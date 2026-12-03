@@ -43,7 +43,7 @@ SRS §6 journey and the calls behind it:
 | 1 Recording notice | Played by the voice agent itself as the first thing it says ("This conversation is with our AI assistant and may be recorded ..."); the site does not play it. |
 | 2 Guided tour, 3 Language | Chat: `POST /v1/public/sessions/{id}/messages`. Voice: `POST /v1/public/sessions/{id}/voice`, then join the LiveKit room. Send the visitor's language when they switch (`language` on a message). |
 | 4 Qualification | Happens inside the conversation; no form is required. |
-| 5 Requirement Summary, 6 Hand-over | The backend sends the summary PDF to WhatsApp or email. When `handed_over` comes back `true`, show "Our sales team is preparing your quotation; you'll receive it on WhatsApp shortly." |
+| 5 Requirement Summary, 6 Hand-over | The backend sends the summary PDF to WhatsApp or email. When `handed_over` comes back `true`, show "Our sales team is preparing your quotation; you'll receive it on WhatsApp shortly." (or email / Telegram: the channel the buyer gave) |
 | 7 Returning visitors | Only after they identify themselves: `POST /v1/public/sessions/{id}/identify` with the phone or email they typed. Never recognise anyone silently (no cookies matching, no pre-filled names). |
 
 Languages: English, Arabic, Hindi, Tamil, Chinese, Sinhala (`en`, `ar`, `hi`, `ta`, `zh`, `si`). **Sinhala is
@@ -62,7 +62,7 @@ functions it already has.
 | Action (`type`) | Fields | What the site does (existing code in `assistant.ts`) |
 |---|---|---|
 | `show_family` | `family` (containers, foil, platters, cups-trays, pots, microwave, cutlery, cling-film) | `showFamily(fam(id))` |
-| `show_product` | `product_id` (e.g. `ac-8325`), `view` (`quick` or `page`; `page` only once product pages are live, `product_pages` in `GET /v1/content/site`) | `showProduct(ref)` (quick view), or the product page `/products/<id>` |
+| `show_product` | `product_id` (e.g. `ac-8325`), `view` (`quick` or `page`; the CMS switch `site.product_pages` decides: on → `page`, off → `quick`; Arifa's will be on, 1 Dec #90) | `quick`: `showProduct(ref)`, the quick view `/products?p=<id>`; `page`: the full product page `/products/<id>`, which the site must render. The backend sets `view` from the switch (WP-D14, 2 Dec) |
 | `navigate` | `page` (home, products, about, quality, clients, contact), `section?` (a DOM id) | go to `resolved.path_en` / `path_ar` (the page's locale) |
 | `scroll_to` | `section` (a DOM id on this page) | `lenis.scrollTo('#' + section)` |
 | `factory_tour` | `chapter?` (arrival, forming, lids, foil, packing, moulding, warehouse), `seconds?` | `goFactory()`, then seek the film to `seconds` |
@@ -105,17 +105,20 @@ plays once per visit: a page load that rejoins the room does not repeat it, and 
 Keep the room connection in the root layout and move with client-side navigation (`router.push`), so a
 call survives a page change.
 
-**Nudges.** The assistant speaks first only after the visitor has written or spoken, at most 3 times a
-visit, 30 s apart: 20 s on a product (`product_dwell`), an enquiry-list add (`enquiry_add`; with the contact
-card when no phone or email is known), 45 s idle on Contact (`idle`). Nudges are fixed texts in English and
-Arabic, so a visit in another language gets none. Send the `events`; show a `reply` as an assistant message
-and do its `actions`.
+**Nudges (1 Dec, #86).** The site runs the timers and the backend trusts them: send `product_dwell` (with
+`seconds`) **once per product opening**, after 20 s on that product, and restart the timer when another product
+opens; `enquiry_add` on an enquiry-list add (with the contact card when no phone or email is known); `idle`
+(with `seconds`) after 45 s without a move on Contact, restarting the timer on **any** scroll, click or typing.
+Send **no** event while the assistant is answering (from the message until the stream's `done`) and **none
+during a voice call**. Show a `reply` as an assistant message and do its `actions`. The backend speaks first
+only after the visitor has written or spoken; nudges are fixed texts in English and Arabic, so a visit in
+another language gets none. Each kind (product, enquiry list, Contact) at most once a visit, at least 90 s after
+the latest visitor message or assistant reply, never while a voice session may be open (from asking for a voice
+room until its token expires); a visitor who opted out gets none (#86, built 2 Dec).
 
-**Reference implementation.** `website-adapter/arifa-site-actions.patch` is the change the live test of
-20 Nov ran on the current site (commit `0e160eb`): `siteContext()` in `src/lib/arifaApi.ts`, `context` on every
-message, and the actions mapped onto `act()` (`show_family` -> family, `show_product` -> product by its ref,
-`fill_enquiry` -> quote, `factory_tour` -> factory, `navigate` -> the page). Apply it with `git apply`, or use
-it as a guide.
+**History.** `website-adapter/arifa-site-actions.patch` is the change the live test of 20 Nov ran on the site
+(commit `0e160eb`). The site's current code (commit `cffcb97`, 26 Nov) does all of it itself (`siteContext()`,
+`context` on every message, the actions mapped onto `act()`), and the patch no longer applies: do not apply it.
 
 ---
 
@@ -129,7 +132,9 @@ it as a guide.
      on the other calls. It lasts 2 hours; on `401` start a new session.
 2. Chat turn: `POST /v1/public/sessions/{id}/messages` `{text, language?, context?}` ->
    `{reply, language, handed_over, actions}`. `reply` can be `null` (the conversation is with a person now):
-   show nothing new, or the hand-over line. Show `reply` as plain text (it may contain line breaks).
+   show nothing new, or the hand-over line. (The website chat itself is never taken over or paused, #113, 2 Dec.) Show `reply` as plain text (it may contain line breaks).
+   The website assistant never goes silent (#113, built 2 Dec: an open request gets a holding line and a
+   follow-up question); keep handling a `null` reply all the same.
    * `context` (`SiteContext`): where the visitor is (`path`, `page`, `locale`, `family`, `product_id`,
      `quick_view_id`, `section`, `enquiry_list`, `input`). Send it with every message; omitted, the last one
      sent is used.
@@ -143,6 +148,10 @@ it as a guide.
    * `Accept: text/event-stream` streams the turn: `event: action` (the page can move at once, before the
      reply), `event: delta` `{text}` (the reply, a sentence at a time), `event: done`
      `{language, handed_over}`, or `event: error` `{status, code, message}` instead of `done`.
+   * **Keep the stream open while the page moves.** The reply's `delta` events come *after* the actions. A full
+     page load (`window.location.href = …`) ends the stream, and the visitor never sees the reply (live test
+     2 Dec, WEB-01). Move with client-side navigation (`router.push`, the assistant panel in the root layout, as
+     for voice), or start a full page load only after `done`.
    * The same conversation continues in voice: chat and voice of one visit share one thread.
 3. Voice: `POST /v1/public/sessions/{id}/voice` -> `{livekit_url, token, room, language, expires_at}`.
    Join with the LiveKit browser SDK (`livekit-client`): `room.connect(livekit_url, token)`, publish the
@@ -162,18 +171,26 @@ it as a guide.
    `product_open`, `product_dwell` (with `seconds` on the product), `enquiry_add`, `idle` (with `seconds`).
    -> `{reply, actions}`: usually empty; sometimes a short message from the assistant (show it as an
    assistant message). `page_view` and `product_open` only save the place. The assistant speaks first only
-   after the visitor has written or spoken, at most 3 times a visit, 30 s apart: after 20 s on a product
-   (`context` with `product_id` or `quick_view_id`), on an enquiry-list add (`context.enquiry_list` updated),
-   after 45 s idle on Contact (`context.page` = `contact`).
+   after the visitor has written or spoken: after 20 s on a product (`context` with `product_id` or
+   `quick_view_id`), on an enquiry-list add (`context.enquiry_list` updated), after 45 s idle on Contact
+   (`context.page` = `contact`). The timer rules and the limits are under **Nudges** in §2a.
 7. Enquiry desk (CT-01, instead of `mailto:`): `POST /v1/public/enquiries` with the desk's own fields
    (`family[]`, `products[]` = the enquiry list, `detail`, `size`, `quantity`, `often`, `region`, `city`,
    `name`, `company`, `trade`, `channel`, `email`, `phone`, `extra`, `message`, `locale`, the two opt-ins and
    `consent_wording`), plus `session_id` with the session token when a chat is open, else `turnstile_token`.
-   -> `201 {ok, reference}` (show "We have your enquiry (W-3F9A2C)"). A phone or an email is required
-   (`422 reason: "empty"`; `reason: "invalid"` when it does not look right).
+   -> `201 {ok, reference, reply}` (show "We have your enquiry (W-3F9A2C)"). A phone or an email is required
+   (`422 reason: "empty"`; `reason: "invalid"` when it does not look right). The **name** stays optional (#103,
+   2 Dec: a verified phone or email is enough). Keep the chat open after the form: the assistant goes on asking
+   for the missing details until the salesperson contacts the buyer (#85, built 2 Dec). With a chat open,
+   `reply` is its follow-up question: show it as an assistant message (`null` without a chat).
 
 When the visitor says "stop" in voice, the agent stops talking and listens (§8.1: on voice "stop" means
 "wait"); nothing for the site to do.
+
+*(Decided 1 Dec, #118; built 2 Dec, WP-D11.)* A "stop" typed in the chat is read by its meaning: a
+known contact is opted out on every channel, or on that channel only when that is what the words mean (a
+one-channel stop still needs Arifa's approval), and is never nudged again; an anonymous visitor's stop ends the
+nudges for the visit when that is what it means. The server does this; nothing for the site to do either.
 
 ---
 
@@ -193,22 +210,22 @@ the CRM API.
 
 ---
 
-## 5. What the live test found on the current site (20 Nov, commit `0e160eb`)
+## 5. What the live tests found on the site
 
-The site ran (`next dev`) against the live backend with the real AI. What already works with the backend
-unchanged: sessions, chat turns, voice tokens, identify, error handling (429 / 503 / WhatsApp fallback). What
-to add, in order of value:
+**2 Dec (commit `cffcb97`, against the live backend with real Claude).** The eight items the 20 Nov test asked
+for are built: the text box in the assistant panel, the site actions, `context` on every message and event,
+streaming (`Accept: text/event-stream`), the contact card with two unticked consent ticks, the `events`, the
+content from the CMS, and the enquiry desk's `POST /v1/public/enquiries` (in the code; the form itself was not
+submitted in this test). Every website request seen in the test matched this document.
+Still to do (full write-up, evidence and fixes: `E2E_TEST_REPORT.md`, section 4):
 
-| # | Finding | What to do |
+| ID | Finding | What to do |
 |---|---|---|
-| 1 | The assistant panel has **no text box**: a visitor without a microphone (or who prefers typing) cannot ask anything; design doc AS-02 and §9 (accessibility) ask for it | add a text field to the panel; send what is typed through the same `handle()`; in a call, send it on `kx.chat.in` |
-| 2 | `actions` are ignored (`backendTurn` returns `action: null`) | map them onto `act()`: `website-adapter/arifa-site-actions.patch` |
-| 3 | No `context` is sent | `siteContext()` in the patch; also send it with `events` when the visitor moves |
-| 4 | Turns use the JSON answer, so the page moves only after the whole reply (live: 3-19 s) | `Accept: text/event-stream` (§2a): the page moves in under 0.2 s |
-| 5 | The enquiry desk opens `mailto:` | `POST /v1/public/enquiries` (§3 item 7) |
-| 6 | No contact card, no consent ticks | the `ask_contact` action and `POST /sessions/{id}/contact` |
-| 7 | No `events` | `product_dwell`, `enquiry_add`, `idle`, `page_view` (§3 item 6) |
-| 8 | Content is read from `catalogue.json`, `site.ts`, `clients.json` | `GET /v1/content/*` with revalidation (`CMS_API.md`) |
-| 9 | `showProduct()` keeps the previous search (`?q=30 cm`): behind the opened product the grid reads "No match" | clear `q` (and the family filter) when the assistant opens a product |
+| WEB-01 | When the assistant moves to another page first, its reply is never shown: the full page load ends the stream | keep the stream open while the page moves (§3 item 2) |
+| WEB-07 | The Turnstile widget is rendered with `size: 'invisible'`, which Cloudflare rejects (`src/lib/arifaApi.ts`) | drop `size`; choose invisible mode for the widget in the Cloudflare dashboard; test with the real site key |
+| WEB-06 | A company typed after "from …" in the chat is not picked up for the contact | add "from <company>" after a name in `src/assistant/contactCapture.ts` |
+| WEB-08 | `/clients` passes an empty `src` to 12 images (console errors) | skip a client logo whose URL is empty |
+
+The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not re-checked on 2 Dec.
 
 ---

@@ -1,0 +1,3286 @@
+{
+  "when": "2026-12-02T13:30:24.934Z",
+  "site": "http://localhost:3000",
+  "pages": [
+    {
+      "name": "en_home",
+      "path": "/",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 5042,
+      "final_url": "http://localhost:3000/",
+      "title": "Home",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Arifa Pack — aluminium and food packaging from Ajman, UAE"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/",
+      "hreflang": [
+        "en:https://www.arifapack.com",
+        "ar:https://www.arifapack.com/ar",
+        "x-default:https://www.arifapack.com"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 29,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 22
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_home.png",
+        "live-test/results/e2e/website/web_page_en_home_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.986918Z",
+        "blocks": 7,
+        "checked": 7,
+        "found": 7,
+        "missing": [],
+        "seo_title": "Home"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796218230752,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796218230806,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796218235678,
+          "type": "warning",
+          "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796218238343,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796218247656,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products",
+      "path": "/products",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 6085,
+      "final_url": "http://localhost:3000/products",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_products.png'",
+        "live-test/results/e2e/website/web_page_en_products_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "Browse by family",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "Catalogue",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "Not listed?",
+            "found": false
+          }
+        ],
+        "seo_title": "Products"
+      },
+      "catalogue": {
+        "cards": 0,
+        "cms_products": 78,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218254110,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products"
+        },
+        {
+          "t": 1796218255592,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218254142,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products_foil",
+      "path": "/products?family=foil",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 195,
+      "final_url": "http://localhost:3000/products?family=foil",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products_foil.png",
+        "live-test/results/e2e/website/web_page_en_products_foil_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "Browse by family",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "Catalogue",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "Not listed?",
+            "found": false
+          }
+        ],
+        "seo_title": "Products"
+      },
+      "family_filter": {
+        "family": "foil",
+        "cms_count": 4,
+        "cards_visible": 0,
+        "active_chip": null,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218259551,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products?family=foil"
+        },
+        {
+          "t": 1796218259661,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products?family=foil"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218259558,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products?family=foil",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products?family=foil",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products_containers",
+      "path": "/products?family=containers",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 45,
+      "final_url": "http://localhost:3000/products?family=containers",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products_containers.png",
+        "live-test/results/e2e/website/web_page_en_products_containers_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "Browse by family",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "Catalogue",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "Not listed?",
+            "found": false
+          }
+        ],
+        "seo_title": "Products"
+      },
+      "family_filter": {
+        "family": "containers",
+        "cms_count": 25,
+        "cards_visible": 0,
+        "active_chip": null,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218264605,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products?family=containers"
+        },
+        {
+          "t": 1796218264656,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products?family=containers"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218264617,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products?family=containers",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products?family=containers",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products_microwave",
+      "path": "/products?family=microwave",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 80,
+      "final_url": "http://localhost:3000/products?family=microwave",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products_microwave.png",
+        "live-test/results/e2e/website/web_page_en_products_microwave_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "Browse by family",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "Catalogue",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "Not listed?",
+            "found": false
+          }
+        ],
+        "seo_title": "Products"
+      },
+      "family_filter": {
+        "family": "microwave",
+        "cms_count": 16,
+        "cards_visible": 0,
+        "active_chip": null,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218269790,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products?family=microwave"
+        },
+        {
+          "t": 1796218269824,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products?family=microwave"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218269795,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products?family=microwave",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products?family=microwave",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_ac-8325",
+      "path": "/products/ac-8325",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 630,
+      "final_url": "http://localhost:3000/products/ac-8325",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_ac-8325.png",
+        "live-test/results/e2e/website/web_page_en_product_ac-8325_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Container & Lid",
+          "ref": "8325",
+          "qty": "1 × 1000 pcs",
+          "code": "AC-1"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218275432,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/ac-8325"
+        },
+        {
+          "t": 1796218275466,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/ac-8325"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218275448,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/ac-8325",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/ac-8325",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_mw-500-black",
+      "path": "/products/mw-500-black",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 63,
+      "final_url": "http://localhost:3000/products/mw-500-black",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_mw-500-black.png",
+        "live-test/results/e2e/website/web_page_en_product_mw-500-black_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Plastic Container Black",
+          "ref": "500 cc",
+          "qty": "1 × 500 pcs",
+          "code": "ARF-PLA CONTAINER"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218280520,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/mw-500-black"
+        },
+        {
+          "t": 1796218280586,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/mw-500-black"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218280536,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/mw-500-black",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/mw-500-black",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_about",
+      "path": "/about",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 46,
+      "final_url": "http://localhost:3000/about",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "screenshot failed: ENOSPC: no space left on device, write",
+        "screenshot failed: ENOSPC: no space left on device, write"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.003167Z",
+        "blocks": 8,
+        "checked": 7,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Packaging that protects, presents and performs.",
+            "found": false
+          },
+          {
+            "section": "story",
+            "field": "heading",
+            "cms": "Heritage",
+            "found": false
+          },
+          {
+            "section": "values",
+            "field": "heading",
+            "cms": "Core values",
+            "found": false
+          },
+          {
+            "section": "reach",
+            "field": "heading",
+            "cms": "From Ajman to the world",
+            "found": false
+          },
+          {
+            "section": "chairman",
+            "field": "heading",
+            "cms": "From the President / CEO",
+            "found": false
+          },
+          {
+            "section": "leadership",
+            "field": "heading",
+            "cms": "Leadership",
+            "found": false
+          },
+          {
+            "section": "what-we-do",
+            "field": "heading",
+            "cms": "What we do",
+            "found": false
+          }
+        ],
+        "seo_title": "About"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218285581,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/about"
+        },
+        {
+          "t": 1796218285614,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/about"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218285598,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/about",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/about",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_quality",
+      "path": "/quality",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 643,
+      "final_url": "http://localhost:3000/quality",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_quality.png'",
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_quality_scrolled.png'"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.011601Z",
+        "blocks": 6,
+        "checked": 6,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Shown, not claimed.",
+            "found": false
+          },
+          {
+            "section": "line",
+            "field": "heading",
+            "cms": "The line, checked",
+            "found": false
+          },
+          {
+            "section": "hygiene",
+            "field": "heading",
+            "cms": "Hygiene you can see",
+            "found": false
+          },
+          {
+            "section": "documents",
+            "field": "heading",
+            "cms": "Certificates and documents",
+            "found": false
+          },
+          {
+            "section": "sustainability",
+            "field": "heading",
+            "cms": "Sustainability",
+            "found": false
+          },
+          {
+            "section": "see-it",
+            "field": "heading",
+            "cms": "See it for yourself",
+            "found": false
+          }
+        ],
+        "seo_title": "Quality"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218291267,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/quality"
+        },
+        {
+          "t": 1796218291296,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/quality"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218291280,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/quality",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/quality",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_clients",
+      "path": "/clients",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 17754,
+      "final_url": "http://localhost:3000/clients",
+      "title": "Clients",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Delivery route"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/clients",
+      "hreflang": [
+        "en:https://www.arifapack.com/clients",
+        "ar:https://www.arifapack.com/ar/clients",
+        "x-default:https://www.arifapack.com/clients"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 45,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 6
+      },
+      "screenshots": [
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_clients.png'",
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_clients_scrolled.png'"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.020599Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "Clients"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218314457,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314457,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314457,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314457,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314468,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314468,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314468,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314468,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314492,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314492,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314493,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218314493,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        }
+      ],
+      "console_warnings": [
+        {
+          "t": 1796218314976,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218318777,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796218324062,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/clients"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_contact",
+      "path": "/contact",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 741,
+      "final_url": "http://localhost:3000/contact",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_contact.png'",
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_contact_scrolled.png'"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.029175Z",
+        "blocks": 3,
+        "checked": 3,
+        "found": 0,
+        "missing": [
+          {
+            "section": "enquiry",
+            "field": "heading",
+            "cms": "Enquiry desk",
+            "found": false
+          },
+          {
+            "section": "call",
+            "field": "heading",
+            "cms": "Rather talk?",
+            "found": false
+          },
+          {
+            "section": "where",
+            "field": "heading",
+            "cms": "Where we are",
+            "found": false
+          }
+        ],
+        "seo_title": "Contact"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218325228,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/contact"
+        },
+        {
+          "t": 1796218325273,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/contact"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218325243,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/contact",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/contact",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_404",
+      "path": "/no-such-page-e2e",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 47,
+      "final_url": "http://localhost:3000/no-such-page-e2e",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_404.png'",
+        "screenshot failed: ENOSPC: no space left on device, open 'C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\results\\e2e\\website\\web_page_en_404_scrolled.png'"
+      ],
+      "price_in_page": null,
+      "not_found": {
+        "status_404": false,
+        "robots_noindex": false,
+        "links": []
+      },
+      "console_errors": [
+        {
+          "t": 1796218330311,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/no-such-page-e2e"
+        },
+        {
+          "t": 1796218330353,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/no-such-page-e2e"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218330323,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/no-such-page-e2e",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/no-such-page-e2e",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_home",
+      "path": "/ar",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 5717,
+      "final_url": "http://localhost:3000/ar",
+      "title": "الرئيسية",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "عارفة باك — عبوات الألمنيوم وتغليف الأغذية من عجمان، الإمارات"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar",
+      "hreflang": [
+        "en:https://www.arifapack.com",
+        "ar:https://www.arifapack.com/ar",
+        "x-default:https://www.arifapack.com"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 29,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 24
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_home.png",
+        "live-test/results/e2e/website/web_page_ar_home_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.906,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.986918Z",
+        "blocks": 7,
+        "checked": 7,
+        "found": 7,
+        "missing": [],
+        "seo_title": "الرئيسية"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796218341584,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796218341639,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796218345789,
+          "type": "warning",
+          "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796218348324,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796218357116,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products",
+      "path": "/ar/products",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 691,
+      "final_url": "http://localhost:3000/ar/products",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products.png",
+        "live-test/results/e2e/website/web_page_ar_products_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "غير مدرج؟",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "catalogue": {
+        "cards": 0,
+        "cms_products": 78,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218358252,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products"
+        },
+        {
+          "t": 1796218358294,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218358273,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/products",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/products",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products_foil",
+      "path": "/ar/products?family=foil",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 55,
+      "final_url": "http://localhost:3000/ar/products?family=foil",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products_foil.png",
+        "live-test/results/e2e/website/web_page_ar_products_foil_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "غير مدرج؟",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "family_filter": {
+        "family": "foil",
+        "cms_count": 4,
+        "cards_visible": 0,
+        "active_chip": null,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218363369,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products?family=foil"
+        },
+        {
+          "t": 1796218363417,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products?family=foil"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218363384,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/products?family=foil",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/products?family=foil",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products_containers",
+      "path": "/ar/products?family=containers",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 119,
+      "final_url": "http://localhost:3000/ar/products?family=containers",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products_containers.png",
+        "live-test/results/e2e/website/web_page_ar_products_containers_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "غير مدرج؟",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "family_filter": {
+        "family": "containers",
+        "cms_count": 25,
+        "cards_visible": 0,
+        "active_chip": null,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218368628,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products?family=containers"
+        },
+        {
+          "t": 1796218368696,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products?family=containers"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218368648,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/products?family=containers",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/products?family=containers",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products_microwave",
+      "path": "/ar/products?family=microwave",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 67,
+      "final_url": "http://localhost:3000/ar/products?family=microwave",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products_microwave.png",
+        "live-test/results/e2e/website/web_page_ar_products_microwave_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          },
+          {
+            "section": "not-listed",
+            "field": "heading",
+            "cms": "غير مدرج؟",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "family_filter": {
+        "family": "microwave",
+        "cms_count": 16,
+        "cards_visible": 0,
+        "active_chip": null,
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218373711,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products?family=microwave"
+        },
+        {
+          "t": 1796218373773,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products?family=microwave"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218373730,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/products?family=microwave",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/products?family=microwave",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_product_ac-8325",
+      "path": "/ar/products/ac-8325",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 752,
+      "final_url": "http://localhost:3000/ar/products/ac-8325",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_product_ac-8325.png",
+        "live-test/results/e2e/website/web_page_ar_product_ac-8325_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms_product": {
+        "want": {
+          "name": "حاوية ألمنيوم مع غطاء",
+          "ref": "8325",
+          "qty": "1 × 1000 pcs",
+          "code": "AC-1"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218379523,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products/ac-8325"
+        },
+        {
+          "t": 1796218379576,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products/ac-8325"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218379537,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/products/ac-8325",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/products/ac-8325",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_product_mw-500-black",
+      "path": "/ar/products/mw-500-black",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 61,
+      "final_url": "http://localhost:3000/ar/products/mw-500-black",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_product_mw-500-black.png",
+        "live-test/results/e2e/website/web_page_ar_product_mw-500-black_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms_product": {
+        "want": {
+          "name": "حاوية بلاستيكية سوداء",
+          "ref": "500 cc",
+          "qty": "1 × 500 pcs",
+          "code": "ARF-PLA CONTAINER"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218384643,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products/mw-500-black"
+        },
+        {
+          "t": 1796218384680,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products/mw-500-black"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218384661,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/products/mw-500-black",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/products/mw-500-black",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_about",
+      "path": "/ar/about",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 1091,
+      "final_url": "http://localhost:3000/ar/about",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_about.png",
+        "live-test/results/e2e/website/web_page_ar_about_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.003167Z",
+        "blocks": 8,
+        "checked": 7,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Packaging that protects, presents and performs.",
+            "found": false
+          },
+          {
+            "section": "values",
+            "field": "heading",
+            "cms": "القيم الأساسية",
+            "found": false
+          },
+          {
+            "section": "reach",
+            "field": "heading",
+            "cms": "من عجمان إلى العالم",
+            "found": false
+          },
+          {
+            "section": "chairman",
+            "field": "heading",
+            "cms": "كلمة الرئيس / الرئيس التنفيذي",
+            "found": false
+          },
+          {
+            "section": "leadership",
+            "field": "heading",
+            "cms": "القيادة",
+            "found": false
+          },
+          {
+            "section": "what-we-do",
+            "field": "heading",
+            "cms": "ماذا نفعل",
+            "found": false
+          },
+          {
+            "section": "visit",
+            "field": "heading",
+            "cms": "زيارتنا",
+            "found": false
+          }
+        ],
+        "seo_title": "من نحن"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218390793,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/about"
+        },
+        {
+          "t": 1796218390902,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/about"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218390815,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/about",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/about",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_quality",
+      "path": "/ar/quality",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 796,
+      "final_url": "http://localhost:3000/ar/quality",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_quality.png",
+        "live-test/results/e2e/website/web_page_ar_quality_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.011601Z",
+        "blocks": 6,
+        "checked": 6,
+        "found": 0,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Shown, not claimed.",
+            "found": false
+          },
+          {
+            "section": "line",
+            "field": "heading",
+            "cms": "خط الإنتاج، مفحوصاً",
+            "found": false
+          },
+          {
+            "section": "hygiene",
+            "field": "heading",
+            "cms": "نظافة يمكنك رؤيتها",
+            "found": false
+          },
+          {
+            "section": "documents",
+            "field": "heading",
+            "cms": "الشهادات والوثائق",
+            "found": false
+          },
+          {
+            "section": "sustainability",
+            "field": "heading",
+            "cms": "الاستدامة",
+            "found": false
+          },
+          {
+            "section": "see-it",
+            "field": "heading",
+            "cms": "شاهده بنفسك",
+            "found": false
+          }
+        ],
+        "seo_title": "الجودة"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218396648,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/quality"
+        },
+        {
+          "t": 1796218396697,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/quality"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218396666,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/quality",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/quality",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_clients",
+      "path": "/ar/clients",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 5610,
+      "final_url": "http://localhost:3000/ar/clients",
+      "title": "العملاء",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "مسار التوصيل"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/clients",
+      "hreflang": [
+        "en:https://www.arifapack.com/clients",
+        "ar:https://www.arifapack.com/ar/clients",
+        "x-default:https://www.arifapack.com/clients"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 45,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 6
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_clients.png",
+        "live-test/results/e2e/website/web_page_ar_clients_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.998,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": [
+          "range retail packs of containers, platters, pots and microwave containers"
+        ]
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.020599Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "العملاء"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407735,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407742,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407742,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407742,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407742,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218407749,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        }
+      ],
+      "console_warnings": [
+        {
+          "t": 1796218408155,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218411716,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796218417540,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/clients"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_contact",
+      "path": "/ar/contact",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 1885,
+      "final_url": "http://localhost:3000/ar/contact",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_contact.png",
+        "live-test/results/e2e/website/web_page_ar_contact_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.029175Z",
+        "blocks": 3,
+        "checked": 3,
+        "found": 0,
+        "missing": [
+          {
+            "section": "enquiry",
+            "field": "heading",
+            "cms": "مكتب الاستفسارات",
+            "found": false
+          },
+          {
+            "section": "call",
+            "field": "heading",
+            "cms": "تفضّل التحدّث؟",
+            "found": false
+          },
+          {
+            "section": "where",
+            "field": "heading",
+            "cms": "أين نحن",
+            "found": false
+          }
+        ],
+        "seo_title": "تواصل معنا"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218420025,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/contact"
+        },
+        {
+          "t": 1796218420077,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/contact"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218420037,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/contact",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/contact",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_404",
+      "path": "/ar/no-such-page-e2e",
+      "loc": "ar",
+      "status": 500,
+      "err": null,
+      "ms_load": 709,
+      "final_url": "http://localhost:3000/ar/no-such-page-e2e",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_404.png",
+        "live-test/results/e2e/website/web_page_ar_404_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": false,
+        "arabic_share_of_letters": 0,
+        "nav_first_right_of_last": null,
+        "english_runs_sample": []
+      },
+      "price_in_page": null,
+      "not_found": {
+        "status_404": false,
+        "robots_noindex": false,
+        "links": []
+      },
+      "console_errors": [
+        {
+          "t": 1796218425775,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/no-such-page-e2e"
+        },
+        {
+          "t": 1796218425829,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/no-such-page-e2e"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218425795,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/ar/no-such-page-e2e",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/ar/no-such-page-e2e",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_foil-30",
+      "path": "/products/foil-30",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 136,
+      "final_url": "http://localhost:3000/products/foil-30",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_foil-30.png",
+        "live-test/results/e2e/website/web_page_en_product_foil-30_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Foil",
+          "ref": "30 cm",
+          "qty": ""
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": null,
+          "code": null
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218430957,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/foil-30"
+        },
+        {
+          "t": 1796218431304,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/foil-30"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218430980,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/foil-30",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/foil-30",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_sr-pla-6550",
+      "path": "/products/sr-pla-6550",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 72,
+      "final_url": "http://localhost:3000/products/sr-pla-6550",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_sr-pla-6550.png",
+        "live-test/results/e2e/website/web_page_en_product_sr-pla-6550_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Platter Pack",
+          "ref": "6550",
+          "qty": "10 pcs × 15 pkt",
+          "code": "ARF-6550"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218436061,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/sr-pla-6550"
+        },
+        {
+          "t": 1796218436118,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/sr-pla-6550"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218436086,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/sr-pla-6550",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/sr-pla-6550",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_cup-14082",
+      "path": "/products/cup-14082",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 80,
+      "final_url": "http://localhost:3000/products/cup-14082",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_cup-14082.png",
+        "live-test/results/e2e/website/web_page_en_product_cup-14082_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Cup",
+          "ref": "14082",
+          "qty": "1 × 1500 pcs",
+          "code": "AP-19"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218441214,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/cup-14082"
+        },
+        {
+          "t": 1796218441242,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/cup-14082"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218441220,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/cup-14082",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/cup-14082",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_pot-22",
+      "path": "/products/pot-22",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 55,
+      "final_url": "http://localhost:3000/products/pot-22",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_pot-22.png",
+        "live-test/results/e2e/website/web_page_en_product_pot-22_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Pot & Lid",
+          "ref": "XS",
+          "qty": "50 pcs × 4 pkt",
+          "code": "APLS-22"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": false,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218446298,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/pot-22"
+        },
+        {
+          "t": 1796218446360,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/pot-22"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218446318,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/pot-22",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/pot-22",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_cut-black-spoon",
+      "path": "/products/cut-black-spoon",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 53,
+      "final_url": "http://localhost:3000/products/cut-black-spoon",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_cut-black-spoon.png",
+        "live-test/results/e2e/website/web_page_en_product_cut-black-spoon_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Black Spoon-HD",
+          "ref": "Spoon",
+          "qty": "",
+          "code": "ARF-PLA HD SPOON"
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": null,
+          "code": false
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218451410,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/cut-black-spoon"
+        },
+        {
+          "t": 1796218451457,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/cut-black-spoon"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218451423,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/cut-black-spoon",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/cut-black-spoon",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_cling-30",
+      "path": "/products/cling-30",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 174,
+      "final_url": "http://localhost:3000/products/cling-30",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_cling-30.png",
+        "live-test/results/e2e/website/web_page_en_product_cling-30_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Cling Film",
+          "ref": "30 cm",
+          "qty": ""
+        },
+        "found": {
+          "name": false,
+          "ref": false,
+          "qty": null,
+          "code": null
+        }
+      },
+      "jsonld_product": null,
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796218456696,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/cling-30"
+        },
+        {
+          "t": 1796218456798,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/cling-30"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218456703,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/cling-30",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/cling-30",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_404_product",
+      "path": "/products/no-such-product",
+      "loc": "en",
+      "status": 500,
+      "err": null,
+      "ms_load": 49,
+      "final_url": "http://localhost:3000/products/no-such-product",
+      "title": "",
+      "lang": "",
+      "dir": null,
+      "bodyDirection": "ltr",
+      "h1": [],
+      "robots": null,
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 0,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_404_product.png",
+        "live-test/results/e2e/website/web_page_en_404_product_scrolled.png"
+      ],
+      "price_in_page": null,
+      "not_found": {
+        "status_404": false,
+        "robots_noindex": false,
+        "links": []
+      },
+      "console_errors": [
+        {
+          "t": 1796218461803,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/no-such-product"
+        },
+        {
+          "t": 1796218461844,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products/no-such-product"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [
+        {
+          "t": 1796218461821,
+          "kind": "http",
+          "status": 500,
+          "method": "GET",
+          "url": "http://localhost:3000/products/no-such-product",
+          "body": "Internal Server Error",
+          "page": "http://localhost:3000/products/no-such-product",
+          "resourceType": "document"
+        }
+      ],
+      "public_api_calls": []
+    }
+  ],
+  "mobile": [
+    {
+      "path": "/",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "article.chapter right=644",
+        "div.chapter__media right=644",
+        "video. right=663",
+        "h3. right=644",
+        "p. right=644"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__.png"
+    },
+    {
+      "path": "/products",
+      "status": 500,
+      "scrollWidth": 980,
+      "innerWidth": 980,
+      "wide": [],
+      "overflowX": 0,
+      "console_errors": [
+        {
+          "t": 1796218475322,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products"
+        },
+        {
+          "t": 1796218475399,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/products"
+        }
+      ],
+      "screenshot": "live-test/results/e2e/website/web_phone__products.png"
+    },
+    {
+      "path": "/contact",
+      "status": 500,
+      "scrollWidth": 980,
+      "innerWidth": 980,
+      "wide": [],
+      "overflowX": 0,
+      "console_errors": [
+        {
+          "t": 1796218479058,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/contact"
+        },
+        {
+          "t": 1796218479102,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/contact"
+        }
+      ],
+      "screenshot": "live-test/results/e2e/website/web_phone__contact.png"
+    },
+    {
+      "path": "/ar",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "p.eyebrow right=394",
+        "p.eyebrow right=394",
+        "p.eyebrow right=394",
+        "video. right=392",
+        "p.eyebrow right=394"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__ar.png"
+    },
+    {
+      "path": "/ar/products",
+      "status": 500,
+      "scrollWidth": 980,
+      "innerWidth": 980,
+      "wide": [],
+      "overflowX": 0,
+      "console_errors": [
+        {
+          "t": 1796218489530,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products"
+        },
+        {
+          "t": 1796218489621,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/products"
+        }
+      ],
+      "screenshot": "live-test/results/e2e/website/web_phone__ar_products.png"
+    },
+    {
+      "path": "/ar/contact",
+      "status": 500,
+      "scrollWidth": 980,
+      "innerWidth": 980,
+      "wide": [],
+      "overflowX": 0,
+      "console_errors": [
+        {
+          "t": 1796218493459,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/contact"
+        },
+        {
+          "t": 1796218493548,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+          "url": "http://localhost:3000/ar/contact"
+        }
+      ],
+      "screenshot": "live-test/results/e2e/website/web_phone__ar_contact.png"
+    }
+  ],
+  "redirects": [
+    {
+      "from": "/products.php",
+      "expected": "/products",
+      "status": 308,
+      "location": "/products",
+      "ok": true
+    },
+    {
+      "from": "/8325.php",
+      "expected": "/products/ac-8325",
+      "status": 308,
+      "location": "/products/ac-8325",
+      "ok": true
+    },
+    {
+      "from": "/foil.php",
+      "expected": "/products?family=foil",
+      "status": 308,
+      "location": "/products?family=foil",
+      "ok": true
+    },
+    {
+      "from": "/sr-alu-con.php",
+      "expected": "/products?family=containers",
+      "status": 308,
+      "location": "/products?family=containers",
+      "ok": true
+    },
+    {
+      "from": "/pot.php",
+      "expected": "/products?family=pots",
+      "status": 308,
+      "location": "/products?family=pots",
+      "ok": true
+    },
+    {
+      "from": "/index.html",
+      "expected": "/",
+      "status": 308,
+      "location": "/",
+      "ok": true
+    },
+    {
+      "from": "/about.html",
+      "expected": "/about",
+      "status": 308,
+      "location": "/about",
+      "ok": true
+    },
+    {
+      "from": "/index.php",
+      "expected": "/",
+      "status": 308,
+      "location": "/",
+      "ok": true
+    },
+    {
+      "from": "/8342.php",
+      "expected": "/products/ac-8342",
+      "status": 308,
+      "location": "/products/ac-8342",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8357.php",
+      "expected": "/products/ac-8357",
+      "status": 308,
+      "location": "/products/ac-8357",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8367.php",
+      "expected": "/products/ac-8367",
+      "status": 308,
+      "location": "/products/ac-8367",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8368.php",
+      "expected": "/products/ac-8368",
+      "status": 308,
+      "location": "/products/ac-8368",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8389e.php",
+      "expected": "/products/ac-8389-e",
+      "status": 308,
+      "location": "/products/ac-8389-e",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8389ls.php",
+      "expected": "/products/ac-8389-ls",
+      "status": 308,
+      "location": "/products/ac-8389-ls",
+      "ok": true,
+      "source": "cms"
+    }
+  ],
+  "redirect_followed_8325": "http://localhost:3000/products/ac-8325",
+  "cms_redirects_total": 78,
+  "sitemap": {
+    "status": 200,
+    "content_type": "application/xml",
+    "urls": 184,
+    "sample": [
+      "https://www.arifapack.com",
+      "https://www.arifapack.com/ar",
+      "https://www.arifapack.com/products",
+      "https://www.arifapack.com/ar/products",
+      "https://www.arifapack.com/about",
+      "https://www.arifapack.com/ar/about"
+    ],
+    "ar_urls": 92,
+    "product_urls": 156,
+    "hosts": [
+      "www.arifapack.com"
+    ],
+    "cms_entries": 92,
+    "has_alternates": true
+  },
+  "robots": {
+    "status": 200,
+    "text": "User-Agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: https://www.arifapack.com/sitemap.xml\n"
+  },
+  "dev_log": {
+    "lines": 2053,
+    "content_reads": 91,
+    "by_path": {
+      "/v1/content/site": {
+        "n": 10,
+        "statuses": {
+          "200": 10
+        },
+        "cache_hits": 8
+      },
+      "/v1/content/families": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/products": {
+        "n": 10,
+        "statuses": {
+          "200": 10
+        },
+        "cache_hits": 8
+      },
+      "/v1/content/collections/industries": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/pages/{slug}": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 3
+      },
+      "/v1/content/collections/certificates": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/collections/faqs": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/collections/clients": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/collections/tour_chapters": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/collections/stories": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/collections/stations": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/collections/leadership": {
+        "n": 7,
+        "statuses": {
+          "200": 7
+        },
+        "cache_hits": 5
+      },
+      "/v1/content/sitemap": {
+        "n": 1,
+        "statuses": {
+          "200": 1
+        },
+        "cache_hits": 0
+      }
+    },
+    "warnings": [
+      "    1: failed to write to file `\\\\?\\C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\frontend\\website\\.next\\dev\\cache\\turbopack\\v16.4.6-54b876b6\\00000034.meta`: There is not enough space on the disk. (os error 112)",
+      "Persisting is disabled for this session due to an unrecoverable error. Stopping the background persisting process.",
+      "\u001b[1m\u001b[31mFATAL\u001b[39m\u001b[0m: An unexpected Turbopack error occurred. A panic log has been written to C:\\Users\\HEADUS~1\\AppData\\Local\\Temp\\next-panic-ec4601a4c0f2474159353b3e376eef1b.log.",
+      "To help make Turbopack better, report this error by clicking here: https://bugs.nextjs.org/search?category=turbopack-error-report&title=Turbopack%20Error%3A%20failed%20to%20write%20to%20%22%5C%5C%5C%5C%3F%5C%5CC%3A%5C%5CUsers%5C%5Chead%20user%5C%5CDesktop%5C%5CHamthan%5C%5CClinets%5C%5Cclient-4-aluminium-coil%5C%5Ckairox-platform-v1%5C%5Ckairox-platform%5C%5Cfrontend%5C%5Cwebsite%5C%5C.next%5C%5Cdev%5C%5Cserver%5C%5Cchunks%5C%5Cssr%5C%5Cnode_modules_three_examples_jsm_geometries_RoundedBoxGeometry_09wgx1b5swd6x.js%22&body=Turbopack%20version%3A%20%6054b876b6%60%0ANext.js%20version%3A%20%600.0.0%60%0A%0AError%20message%3A%0A%60%60%60%0Afailed%20to%20write%20to%20%22%5C%5C%5C%5C%3F%5C%5CC%3A%5C%5CUsers%5C%5Chead%20user%5C%5CDesktop%5C%5CHamthan%5C%5CClinets%5C%5Cclient-4-aluminium-coil%5C%5Ckairox-platform-v1%5C%5Ckairox-platform%5C%5Cfrontend%5C%5Cwebsite%5C%5C.next%5C%5Cdev%5C%5Cserver%5C%5Cchunks%5C%5Cssr%5C%5Cnode_modules_three_examples_jsm_geometries_RoundedBoxGeometry_09wgx1b5swd6x.js%22%0A%0ACaused%20by%3A%0A-%20There%20is%20not%20enough%20space%20on%20the%20disk.%20%28os%20error%20112%29%0A%60%60%60&labels=Turbopack,Turbopack%20Panic%20Backtrace",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "⨯ [Error: Panic in async function] { code: 'GenericFailure' }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "⨯ [Error: Panic in async function] { code: 'GenericFailure' }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "[Error: Panic in async function] { code: 'GenericFailure' }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "[Error: Panic in async function] { code: 'GenericFailure' }",
+      "⨯ [Error: Panic in async function] { code: 'GenericFailure' }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "⨯ [Error: Panic in async function] { code: 'GenericFailure' }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }",
+      "[Error: Panic in async function] { code: 'GenericFailure' }",
+      "[Error: Panic in async function] { code: 'GenericFailure' }",
+      "called `Result::unwrap()` on an `Err` value: PoisonError { .. }"
+    ],
+    "page_requests": [
+      " GET / 200 in 3.6s (next.js: 26ms, application-code: 3.6s)",
+      " GET /about 500 in 1597ms",
+      " GET /about 500 in 1597ms",
+      " GET /products 500 in 1666ms",
+      " GET /products 500 in 1666ms",
+      " GET /favicon.ico 500 in 25ms",
+      " GET /favicon.ico 500 in 25ms",
+      " GET /products?family=foil 500 in 146ms",
+      " GET /products?family=foil 500 in 147ms",
+      " GET /favicon.ico 500 in 40ms",
+      " GET /favicon.ico 500 in 40ms",
+      " GET /products?family=containers 500 in 14ms",
+      " GET /products?family=containers 500 in 14ms",
+      " GET /favicon.ico 500 in 25ms",
+      " GET /favicon.ico 500 in 25ms",
+      " GET /products?family=microwave 500 in 26ms",
+      " GET /products?family=microwave 500 in 26ms",
+      " GET /favicon.ico 500 in 19ms",
+      " GET /favicon.ico 500 in 19ms",
+      " GET /products/ac-8325 500 in 17ms",
+      " GET /products/ac-8325 500 in 17ms",
+      " GET /favicon.ico 500 in 10ms",
+      " GET /favicon.ico 500 in 10ms",
+      " GET /products/mw-500-black 500 in 18ms",
+      " GET /products/mw-500-black 500 in 18ms",
+      " GET /favicon.ico 500 in 47ms",
+      " GET /favicon.ico 500 in 47ms",
+      " GET /about 500 in 11ms",
+      " GET /about 500 in 11ms",
+      " GET /favicon.ico 500 in 13ms",
+      " GET /favicon.ico 500 in 13ms",
+      " GET /quality 500 in 12ms",
+      " GET /quality 500 in 12ms",
+      " GET /favicon.ico 500 in 12ms",
+      " GET /favicon.ico 500 in 12ms",
+      " GET /clients 200 in 2.6s (next.js: 291ms, application-code: 2.3s)",
+      " GET /contact 500 in 22ms",
+      " GET /contact 500 in 22ms",
+      " GET /favicon.ico 500 in 14ms",
+      " GET /favicon.ico 500 in 14ms",
+      " GET /no-such-page-e2e 500 in 16ms",
+      " GET /no-such-page-e2e 500 in 22ms",
+      " GET /favicon.ico 500 in 17ms",
+      " GET /favicon.ico 500 in 17ms",
+      " GET /ar 200 in 2.9s (next.js: 540ms, application-code: 2.4s)",
+      " GET /ar/products 500 in 27ms",
+      " GET /ar/products 500 in 27ms",
+      " GET /favicon.ico 500 in 14ms",
+      " GET /favicon.ico 500 in 15ms",
+      " GET /ar/products?family=foil 500 in 25ms",
+      " GET /ar/products?family=foil 500 in 25ms",
+      " GET /favicon.ico 500 in 21ms",
+      " GET /favicon.ico 500 in 21ms",
+      " GET /ar/products?family=containers 500 in 65ms",
+      " GET /ar/products?family=containers 500 in 65ms",
+      " GET /favicon.ico 500 in 32ms",
+      " GET /favicon.ico 500 in 32ms",
+      " GET /ar/products?family=microwave 500 in 21ms",
+      " GET /ar/products?family=microwave 500 in 21ms",
+      " GET /favicon.ico 500 in 33ms",
+      " GET /favicon.ico 500 in 33ms",
+      " GET /ar/products/ac-8325 500 in 19ms",
+      " GET /ar/products/ac-8325 500 in 19ms",
+      " GET /favicon.ico 500 in 32ms",
+      " GET /favicon.ico 500 in 32ms",
+      " GET /ar/products/mw-500-black 500 in 24ms",
+      " GET /ar/products/mw-500-black 500 in 24ms",
+      " GET /favicon.ico 500 in 15ms",
+      " GET /favicon.ico 500 in 15ms",
+      " GET /ar/about 500 in 85ms",
+      " GET /ar/about 500 in 85ms",
+      " GET /favicon.ico 500 in 35ms",
+      " GET /favicon.ico 500 in 35ms",
+      " GET /ar/quality 500 in 20ms",
+      " GET /ar/quality 500 in 20ms",
+      " GET /favicon.ico 500 in 25ms",
+      " GET /favicon.ico 500 in 25ms",
+      " GET /ar/clients 200 in 2.9s (next.js: 386ms, application-code: 2.5s)",
+      " GET / 200 in 1520ms (next.js: 7ms, application-code: 1512ms)",
+      " GET /ar/contact 500 in 26ms"
+    ]
+  }
+}

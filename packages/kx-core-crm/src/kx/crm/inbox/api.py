@@ -13,14 +13,16 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.inbox.service import inbox_for
+    from kx.crm.inbox.service import TASK_KINDS, inbox_for
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
+    "TASK_KINDS": "kx.crm.inbox.service",
     "inbox_for": "kx.crm.inbox.service",
 }
 
 __all__ = [
+    "TASK_KINDS",
     "inbox_for",
 ]
 

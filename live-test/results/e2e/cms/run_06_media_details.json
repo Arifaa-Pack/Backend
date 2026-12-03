@@ -1,0 +1,130 @@
+{
+  "image": {
+    "bytes": 393,
+    "sha256": "dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09"
+  },
+  "video": {
+    "bytes": 32485,
+    "sha256": "e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a"
+  },
+  "png": {
+    "upload": {
+      "toast": "E2E-TEST-image.png uploaded",
+      "calls": [
+        "POST /v1/cms/media/uploads 201",
+        "PUT http://kxmedia.localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png?… 200",
+        "POST /v1/cms/media/01a23721-e5cf-73e7-9029-4c34597e4041/confirm 200",
+        "GET /v1/cms/media 200",
+        "GET http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png 200"
+      ]
+    },
+    "item": {
+      "id": "01a23721-e5cf-73e7-9029-4c34597e4041",
+      "src": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "filename": "E2E-TEST-image.png",
+      "content_type": "image/png",
+      "size_bytes": 393,
+      "width": 96,
+      "height": 64,
+      "alt": {},
+      "created_at": "2026-12-02T14:21:37.994068Z"
+    }
+  },
+  "webm": {
+    "upload": {
+      "toast": "E2E-TEST-video.webm uploaded",
+      "calls": [
+        "POST /v1/cms/media/uploads 201",
+        "PUT http://kxmedia.localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm?… 200",
+        "POST /v1/cms/media/01a23722-095e-7399-8d54-fe7c4311a690/confirm 200",
+        "GET /v1/cms/media 200",
+        "GET http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm 206",
+        "GET http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm 206"
+      ]
+    },
+    "item": {
+      "id": "01a23722-095e-7399-8d54-fe7c4311a690",
+      "src": "http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm",
+      "filename": "E2E-TEST-video.webm",
+      "content_type": "video/webm",
+      "size_bytes": 32485,
+      "width": null,
+      "height": null,
+      "alt": {},
+      "created_at": "2026-12-02T14:21:47.227856Z"
+    },
+    "playable": true
+  },
+  "apiRefusals": [
+    {
+      "status": 422,
+      "reason": "cms_media_type",
+      "detail": "file type image/gif is not accepted"
+    },
+    {
+      "status": 422,
+      "reason": "cms_media_type",
+      "detail": "file type text/html is not accepted"
+    },
+    {
+      "status": 422,
+      "reason": "cms_media_size",
+      "detail": "files of this type may be at most 300 MB"
+    },
+    {
+      "status": 422,
+      "reason": "cms_media_size",
+      "detail": "files of this type may be at most 15 MB"
+    }
+  ],
+  "productPublish": {
+    "publishStatus": 200,
+    "body": "{\"number\":2,\"status\":\"published\",\"revision\":1,\"data\":{\"ar\":{\"name\":\"حاوية ألمنيوم مع غطاء\"},\"en\":{\"qty\":\"1 × 1000 pcs\",\"ref\":\"8325\",\"code\":\"<redacted>\",\"name\":\"Aluminium Container & Lid E2E-TEST\",\"range\":\"trade\",\"family\":\"containers\",\"photos\":[{\"asset_id\":\"01a23721-e5cf-73e7-9029-4c34597e4041\"}],\"le",
+    "toast": "Published: the website updates within about a minute",
+    "revalidateAfterS": null,
+    "liveAfterS": 1.363,
+    "revalidateLog": ""
+  },
+  "productAfter": {
+    "photo": {
+      "asset_id": "01a23721-e5cf-73e7-9029-4c34597e4041",
+      "src": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "alt": "E2E-TEST image alt",
+      "width": 96,
+      "height": 64,
+      "content_type": "image/png"
+    },
+    "manifest": {
+      "id": "ac-8325",
+      "ref": "8325",
+      "catalogue_code": "AC-1",
+      "family": "containers",
+      "name": "Aluminium Container & Lid E2E-TEST",
+      "packing": "1 × 1000 pcs",
+      "range": "trade",
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "has_photo": true,
+      "specs": {}
+    },
+    "manifestRevision": [
+      136,
+      137
+    ]
+  },
+  "imgOnSite": [
+    {
+      "src": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "loaded": true,
+      "w": 96
+    }
+  ],
+  "productRestore": {
+    "publishStatus": 200,
+    "body": "{\"number\":3,\"status\":\"published\",\"revision\":1,\"data\":{\"ar\":{\"name\":\"حاوية ألمنيوم مع غطاء\"},\"en\":{\"qty\":\"1 × 1000 pcs\",\"ref\":\"8325\",\"code\":\"<redacted>\",\"name\":\"Aluminium Container & Lid\",\"range\":\"trade\",\"family\":\"containers\",\"photos\":[{\"alt\":\"Aluminium Container & Lid 8325\",\"url\":\"https://www.arifap",
+    "toast": "Published: the website updates within about a minute",
+    "revalidateAfterS": null,
+    "liveAfterS": 3.871,
+    "revalidateLog": ""
+  }
+}

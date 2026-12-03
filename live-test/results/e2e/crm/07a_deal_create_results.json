@@ -1,0 +1,153 @@
+{
+ "steps": [
+  {
+   "name": "salesperson signed in (authenticator session)",
+   "ok": true,
+   "mfa": true
+  },
+  {
+   "name": "POST /v1/deals creates the main deal (60000 pcs)",
+   "ok": true,
+   "status": 201,
+   "number": "D-2026-00009",
+   "stage": "QUALIFIED",
+   "qualification": "full",
+   "ai_enabled": true,
+   "open_request": null,
+   "missing": []
+  },
+  {
+   "name": "POST /v1/deals creates the probe deal (20000 pcs)",
+   "ok": true,
+   "status": 201,
+   "number": "D-2026-00010",
+   "stage": "QUALIFIED",
+   "qualification": "full",
+   "ai_enabled": true,
+   "open_request": null,
+   "missing": []
+  },
+  {
+   "name": "main: the backend drafted the quote",
+   "ok": false,
+   "note": "No automatic draft for a FULL manual deal: on_deal_qualified (kx/crm/jobs.py:306-311) only sends the Requirement Summary; the salesperson must press Request quote (done in 07b, which built the quote correctly)."
+  },
+  {
+   "name": "probe: 20,000 pcs should be priced from the 1,000-49,999 tier (0.42) the manager entered",
+   "ok": false,
+   "quote": "no quote drafted",
+   "stage": "QUALIFIED",
+   "open_request": null,
+   "qualification": "full",
+   "note": "See 07b: POST /quotes answered 422 \"20,000 pcs is outside the price tiers\"."
+  },
+  {
+   "name": "pipeline board shows the new deals (with no 'New deal' button)",
+   "ok": true,
+   "hasMain": true,
+   "hasProbe": false,
+   "newDealButton": 0
+  },
+  {
+   "name": "deal page: buyer, company, requirement and the quote",
+   "ok": true,
+   "company": false,
+   "email": true,
+   "qty": true
+  },
+  {
+   "name": "deal page: quote shows pcs and cartons",
+   "ok": false,
+   "qtyLine": "60,000",
+   "note": "No quote existed yet at this point (see the first note); rechecked in 07b."
+  },
+  {
+   "name": "deal page: the salesperson can approve the draft (Approve visible)",
+   "ok": false,
+   "note": "No quote existed yet at this point (see the first note); rechecked in 07b."
+  },
+  {
+   "name": "inbox lists the quote to approve for the salesperson",
+   "ok": false,
+   "note": "No quote existed yet at this point (see the first note); rechecked in 07b."
+  }
+ ],
+ "mainDeal": {
+  "stage": "QUALIFIED",
+  "qualification": "full",
+  "open_request": null,
+  "ai_enabled": true,
+  "missing": [],
+  "requirement": {
+   "id": "01a237a2-8a4d-70bb-9875-9112c3c0f698",
+   "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "product_text": "8325 aluminium container (CRM e2e main, 2 Dec)",
+   "spec": {},
+   "quantity": "60000.00",
+   "unit": "pcs",
+   "delivery_country": "AE",
+   "delivery_city": "Dubai",
+   "needed_by": null
+  },
+  "currency": "AED"
+ },
+ "mainQuote": null,
+ "probeDeal": {
+  "stage": "QUALIFIED",
+  "qualification": "full",
+  "open_request": null,
+  "ai_enabled": true,
+  "missing": [],
+  "requirement": {
+   "id": "01a237a2-8add-71d4-a52d-0ee4df9e7794",
+   "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "product_text": "8325 aluminium container (CRM e2e probe, 2 Dec)",
+   "spec": {},
+   "quantity": "20000.00",
+   "unit": "pcs",
+   "delivery_country": "AE",
+   "delivery_city": "Dubai",
+   "needed_by": null
+  },
+  "currency": "AED"
+ },
+ "probeQuote": null,
+ "probeTimeline": [
+  "16:42:12 system summary: Requirement Summary sent to the buyer's email (no prices)",
+  "16:42:08 user stage: NEW → QUALIFIED (requirements complete (full))",
+  "16:42:08 user requirement: Requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity",
+  "16:42:08 user contact: Contact details captured",
+  "16:42:08 user deal_created: Deal D-2026-00010 opened via manual"
+ ],
+ "shotPipeline": "live-test/results/e2e/crm/07a_pipeline.png",
+ "dealPageText": "Pipeline | EB | E2E Buyer Two | Qualified | D-2026-00009 · 8325 aluminium container (CRM e2e main, 2 Dec) | Mark lost | Move to Quotation | New | Qualified | Quotation | Negotiation | Ready to close | Payment | Won | Next action | — | Quantity | 60,000 | Needed by | — | Salesperson | ES | E2E Salesperson | Quote | No quote yet. | Manual quote | Request quote | Requirement | Product | 8325 aluminium container (CRM e2e main, 2 Dec) | Quantity | 60,000 pcs | Deliver to | Dubai, AE | Contact | Name | E2E Buyer Two | Phone status | Unknown | Email | e2ebuyer2@kairoxaitech.com | Prefers | Email | Language | en | AI | On | Buyer | Send | Buyer asked to stop? | I shared my personal contact | Activity | Today | User · Manual | Deal D-2026-00009 opened via manual | 8:42 PM | User contact details captured · 8:42 PM | User requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity · 8:42 PM | User nEW → QUALIFIED (requirements complete (full)) · 8:42 PM | System requirement Summary sent to the buyer's email (no prices) · 8:42 PM",
+ "shotDeal": "live-test/results/e2e/crm/07a_deal_main_sales.png",
+ "dealNewFieldsShown": {
+  "followUps": false,
+  "takeoverChannels": false,
+  "openRequest": false,
+  "qualification": true,
+  "notes": false
+ },
+ "probePageText": "Pipeline | EP | E2E Probe Buyer | Qualified | D-2026-00010 · 8325 aluminium container (CRM e2e probe, 2 Dec) | Mark lost | Move to Quotation | New | Qualified | Quotation | Negotiation | Ready to close | Payment | Won | Next action | — | Quantity | 20,000 | Needed by | — | Salesperson | ES | E2E Salesperson | Quote | No quote yet. | Manual quote | Request quote | Requirement | Product | 8325 aluminium container (CRM e2e probe, 2 Dec) | Quantity | 20,000 pcs | Deliver to | Dubai, AE | Contact | Name | E2E Probe Buyer | Phone status | Unknown | Email | e2ebuyer3@kairoxaitech.com | Prefers | Email | Language | en | AI | On | Buyer | Send | Buyer asked to stop? | I shared my personal contact | Activity | Today | User · Manual | Deal D-2026-00010 opened via manual | 8:42 PM | User contact details captured · 8:42 PM | User requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity · 8:42 PM | User nEW → QUALIFIED (requirements complete (full)) · 8:42 PM | System requirement Summary sent to the buyer's email (no prices) · 8:42 PM",
+ "shotProbe": "live-test/results/e2e/crm/07a_deal_probe_sales.png",
+ "inboxText": "Inbox | 0 waiting | Nothing waiting",
+ "inboxApi": [],
+ "dashboardWaiting": 3,
+ "flow": {
+  "main": {
+   "id": "01a237a2-89c2-7357-8205-f898845c9d5c",
+   "number": "D-2026-00009",
+   "qty": 60000,
+   "email": "e2ebuyer2@kairoxaitech.com"
+  },
+  "probe": {
+   "id": "01a237a2-8aa9-7207-ae72-d90e171c839e",
+   "number": "D-2026-00010",
+   "qty": 20000,
+   "email": "e2ebuyer3@kairoxaitech.com"
+  }
+ },
+ "failedCalls": [],
+ "consoleErrors": []
+}

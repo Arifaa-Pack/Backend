@@ -28,14 +28,6 @@
       "value": "no"
     },
     {
-      "key": "cms_operation",
-      "value": "publish"
-    },
-    {
-      "key": "cms_age_seconds",
-      "value": "0"
-    },
-    {
       "key": "export_entity",
       "value": "deals"
     },
@@ -729,6 +721,44 @@
       ]
     },
     {
+      "name": "03 Contacts, companies and deals",
+      "description": "The CRM records a buyer conversation creates. Run 'List deals' after each buyer test.",
+      "item": [
+        {
+          "name": "Telegram events",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/webhooks/telegram",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                "telegram"
+              ]
+            },
+            "description": "#116: one update per request. Not configured (no token or no secret) = every request refused.\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 200",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "08 Channels admin",
       "description": "Company WhatsApp numbers / mailboxes and message templates.",
       "item": [
@@ -788,10 +818,10 @@
                 "{{account_id}}"
               ]
             },
-            "description": "Regional routing for WhatsApp numbers: which countries a number serves, the default number.\n\n**Who may call it:** admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "description": "Regional routing for WhatsApp numbers: which countries a number serves, the default number.\n\n**Who may call it:** admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200\n\n**Safe on staging:** it writes back what it read.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"display_name\": \"Arifaa Pack UAE\",\n  \"region\": \"UAE\",\n  \"countries\": [\n    \"AE\"\n  ],\n  \"is_default\": true\n}",
+              "raw": "{{account_patch_json}}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -800,6 +830,25 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// writes back what it reads: the request is tested and the data stays as it was (safe on staging)",
+                  "pm.sendRequest({",
+                  "  url: pm.environment.get(\"base_url\") + \"/v1/admin/channel-accounts\",",
+                  "  method: \"GET\",",
+                  "  header: [{ key: \"Authorization\", value: \"Bearer \" + pm.environment.get(\"access_token\") }]",
+                  "}, function (err, res) {",
+                  "  if (err || res.code !== 200) { console.warn(\"Could not read the current value first\"); return; }",
+                  "  const rows = res.json();",
+                  "  const value = (function () { const a = rows.find(function (x) { return x.id === pm.environment.get(\"account_id\"); }); return a ? { display_name: a.display_name, region: a.region, countries: a.countries, is_default: a.is_default } : undefined; })();",
+                  "  if (value !== undefined) { pm.environment.set(\"account_patch_json\", JSON.stringify(value)); }",
+                  "});"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -843,10 +892,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
-                  "if (pm.response.code === 200) {",
-                  "  const t = pm.response.json();",
-                  "  if (t.length) { pm.environment.set(\"template_id\", t[0].id); }",
-                  "}"
+                  "pm.environment.set(\"template_id\", \"\");  // only the QA template made below changes status"
                 ]
               }
             }
@@ -932,6 +978,18 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get(\"template_id\")) {",
+                  "  console.log(\"Skipped: the QA template was not made\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -1033,13 +1091,27 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/webhooks/whatsapp",
+              "raw": "{{base_url}}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token={{wa_verify_token}}&hub.challenge=1158201444",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "webhooks",
                 "whatsapp"
+              ],
+              "query": [
+                {
+                  "key": "hub.mode",
+                  "value": "subscribe"
+                },
+                {
+                  "key": "hub.verify_token",
+                  "value": "{{wa_verify_token}}"
+                },
+                {
+                  "key": "hub.challenge",
+                  "value": "1158201444"
+                }
               ]
             },
             "description": "Whatsapp Verify\n\n**Who may call it:** Meta (WhatsApp Cloud API): header X-Hub-Signature-256 = HMAC-SHA256 of the raw body with the app secret\n\n**Expected on success:** HTTP 200",
@@ -1048,90 +1120,6 @@
             }
           },
           "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "11 CMS publish webhook",
-      "description": "Pretend to be the website CMS publishing a product. Signed automatically.",
-      "item": [
-        {
-          "name": "CMS publishes a product (signed)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Kx-Timestamp",
-                "value": "{{cms_ts}}"
-              },
-              {
-                "key": "X-Kx-Signature",
-                "value": "{{cms_sig}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/webhooks/cms",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "webhooks",
-                "cms"
-              ]
-            },
-            "description": "Cms Published\n\n**Who may call it:** The website CMS: headers X-Kx-Timestamp + X-Kx-Signature (HMAC-SHA256 of '<timestamp>.<body>'), max 5 minutes old\n\n**Expected on success:** HTTP 200\n\n**How to use:** set `cms_product_code` to a product code (SKU) that exists in the CRM and `cms_operation` to publish or unpublish. The spec deliberately contains `price_aed`: the platform must drop it (prices never come from the CMS).",
-            "body": {
-              "mode": "raw",
-              "raw": "{{cms_body}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "// Signs like the CMS: X-Kx-Timestamp = unix seconds, X-Kx-Signature = sha256=<HMAC-SHA256(secret, timestamp + '.' + body)>.",
-                  "const secret = pm.environment.get(\"cms_webhook_secret\");",
-                  "if (!secret) { throw new Error(\"cms_webhook_secret is empty in the environment: ask the admin / developer.\"); }",
-                  "const ts = String(Math.floor(Date.now() / 1000) - Number(pm.variables.get(\"cms_age_seconds\") || 0));",
-                  "const body = JSON.stringify({",
-                  "  event_id: pm.variables.replaceIn(\"{{$guid}}\"),",
-                  "  operation: pm.variables.get(\"cms_operation\") || \"publish\",",
-                  "  collection: \"products\", doc_id: \"qa-doc-001\", locales: [\"en\", \"ar\"],",
-                  "  url: \"https://www.example.invalid/products/qa-test\",",
-                  "  product: { code: pm.variables.get(\"cms_product_code\"), name: \"Aluminium container 750 ml (QA test)\",",
-                  "             category_code: \"ALU\", category_name: \"Aluminium containers\",",
-                  "             spec: { material: \"aluminium\", capacity_ml: 750, price_aed: 1.23 }, custom_printing: false }",
-                  "});",
-                  "pm.variables.set(\"cms_body\", body);",
-                  "pm.variables.set(\"cms_ts\", ts);",
-                  "pm.variables.set(\"cms_sig\", \"sha256=\" + CryptoJS.HmacSHA256(ts + \".\" + body, secret).toString(CryptoJS.enc.Hex));"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -1545,139 +1533,6 @@
             }
           },
           "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Refused with 401\", function () { pm.expect(pm.response.code).to.be.oneOf([401]); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "N11 CMS webhook with a wrong signature -> 401",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Kx-Timestamp",
-                "value": "{{$timestamp}}"
-              },
-              {
-                "key": "X-Kx-Signature",
-                "value": "sha256=0000000000000000000000000000000000000000000000000000000000000000"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/webhooks/cms",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "webhooks",
-                "cms"
-              ]
-            },
-            "description": "A fresh timestamp but a made-up signature.\n\n**Expected:** HTTP 401",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"event_id\": \"00000000-0000-0000-0000-000000000001\",\n  \"operation\": \"publish\",\n  \"collection\": \"pages\",\n  \"doc_id\": \"x\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Refused with 401\", function () { pm.expect(pm.response.code).to.be.oneOf([401]); });"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "N12 CMS webhook older than 5 minutes -> 401",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Kx-Timestamp",
-                "value": "{{cms_ts}}"
-              },
-              {
-                "key": "X-Kx-Signature",
-                "value": "{{cms_sig}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/webhooks/cms",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "webhooks",
-                "cms"
-              ]
-            },
-            "description": "Correctly signed, but the timestamp is 10 minutes old (replay protection). Uses cms_age_seconds = 600 for this request only.\n\n**Expected:** HTTP 401",
-            "body": {
-              "mode": "raw",
-              "raw": "{{cms_body}}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.variables.set(\"cms_age_seconds\", \"600\");",
-                  "// Signs like the CMS: X-Kx-Timestamp = unix seconds, X-Kx-Signature = sha256=<HMAC-SHA256(secret, timestamp + '.' + body)>.",
-                  "const secret = pm.environment.get(\"cms_webhook_secret\");",
-                  "if (!secret) { throw new Error(\"cms_webhook_secret is empty in the environment: ask the admin / developer.\"); }",
-                  "const ts = String(Math.floor(Date.now() / 1000) - Number(pm.variables.get(\"cms_age_seconds\") || 0));",
-                  "const body = JSON.stringify({",
-                  "  event_id: pm.variables.replaceIn(\"{{$guid}}\"),",
-                  "  operation: pm.variables.get(\"cms_operation\") || \"publish\",",
-                  "  collection: \"products\", doc_id: \"qa-doc-001\", locales: [\"en\", \"ar\"],",
-                  "  url: \"https://www.example.invalid/products/qa-test\",",
-                  "  product: { code: pm.variables.get(\"cms_product_code\"), name: \"Aluminium container 750 ml (QA test)\",",
-                  "             category_code: \"ALU\", category_name: \"Aluminium containers\",",
-                  "             spec: { material: \"aluminium\", capacity_ml: 750, price_aed: 1.23 }, custom_printing: false }",
-                  "});",
-                  "pm.variables.set(\"cms_body\", body);",
-                  "pm.variables.set(\"cms_ts\", ts);",
-                  "pm.variables.set(\"cms_sig\", \"sha256=\" + CryptoJS.HmacSHA256(ts + \".\" + body, secret).toString(CryptoJS.enc.Hex));"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {

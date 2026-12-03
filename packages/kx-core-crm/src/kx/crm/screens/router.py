@@ -7,7 +7,7 @@ services do the work."""
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,6 +53,9 @@ class PriceTierOut(_Out):
     min_price: Decimal | None
     currency: str
     valid_from: datetime
+    # current = quotes use it now; scheduled = a later valid_from; superseded = history (CRM-01). Set on the
+    # price-list read; None on the answer to a single tier change.
+    status: Literal["current", "scheduled", "superseded"] | None = None
 
 
 class PriceTierIn(BaseModel):
@@ -117,7 +120,7 @@ class StockIn(BaseModel):
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter()
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     @r.get("/inbox", response_model=list[InboxItemOut], tags=["inbox"])
@@ -129,9 +132,14 @@ def router(ctx: ApiContext) -> APIRouter:
 
     # ------------------------------------------------------------ price list (§10, §20.7)
     @r.get("/products/{product_id}/price-tiers", response_model=list[PriceTierOut], tags=["price list"])
-    async def tiers(product_id: uuid.UUID, s: Session, _: Staff) -> list[PriceTierOut]:
-        """§20.7 price list: the quantity tiers of one product (list price and minimum per tier)."""
-        return [PriceTierOut.model_validate(t) for t in await price_lists.tiers_for(s, product_id)]
+    async def tiers(product_id: uuid.UUID, s: Session, _: Staff, history: bool = False) -> list[PriceTierOut]:
+        """§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default:
+        the current version and any scheduled one (`status` says which); `history=true` adds superseded
+        versions."""
+        return [
+            PriceTierOut.model_validate(t).model_copy(update={"status": status})
+            for t, status in await price_lists.tiers_for(s, product_id, deps.now(), history=history)
+        ]
 
     @r.post(
         "/products/{product_id}/price-tiers",
@@ -148,7 +156,8 @@ def router(ctx: ApiContext) -> APIRouter:
             max_qty=body.max_qty,
             list_price=body.list_price,
             min_price=body.min_price,
-            valid_from=body.valid_from or deps.now(),
+            valid_from=body.valid_from,  # none: joins the price list in force (CRM-01)
+            now=deps.now(),
             actor=Actor.user(p),
         )
         return PriceTierOut.model_validate(tier)
@@ -162,7 +171,7 @@ def router(ctx: ApiContext) -> APIRouter:
     @r.delete("/price-tiers/{tier_id}", status_code=204, tags=["price list"])
     async def remove_tier(tier_id: uuid.UUID, s: Session, p: PriceEditor) -> None:
         """Manager (MFA): delete a tier (logged)."""
-        await price_lists.delete_tier(s, tier_id, Actor.user(p))
+        await price_lists.delete_tier(s, tier_id, Actor.user(p), deps.now())
 
     @r.post("/price-list/import", response_model=ImportOut, tags=["price list"])
     async def import_price_list(request: Request, s: Session, p: PriceEditor) -> ImportOut:

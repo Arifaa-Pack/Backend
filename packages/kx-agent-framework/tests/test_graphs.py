@@ -2,16 +2,20 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
 from langchain_core.messages import HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
 
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
 from kx.agents.graphs.quotation import build_quotation_graph
 from kx.agents.llm.service import ModelSet
-from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
+from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore, GraphName, ModelTier, Phrase
+from kx.agents.router.service import Route
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.service import RECURSION_LIMIT, GraphRunner
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.core.contracts import AiRole, CounterVerdict, CounterVerdictKind, DealContext, DealStage
 from kx.core.price_guard import check_prices
@@ -68,6 +72,56 @@ async def test_prompt_injection_cannot_extract_cost() -> None:
     assert str(gw.secret_unit_cost) not in tool_text and "cost" not in tool_text.lower()
     assert [t.status for t in ctx.log.tool_calls] == ["ok", "denied"]  # request_quote not in role
     assert final_reply(out["messages"]) == "I can only share our quoted price."
+
+
+async def test_a_stop_in_any_language_is_recorded_by_the_ai_and_nothing_more_is_said() -> None:
+    """#42 / #118 (1 Dec): no word list beyond English and Arabic; the AI recognises a stop in any language,
+    records it (every channel, or the channel the buyer names) and says nothing more."""
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")])
+    gw = FakeCrmGateway(deal)
+    ctx = ctx_for(deal, AiRole.COMMUNICATION, gw)
+    model = ScriptedChatModel(
+        script=[tool_call("record_stop", {"scope": "all", "words": "मुझे मैसेज मत भेजिए"}), "OK."]
+    )
+    await _converse(model, ctx, "मुझे मैसेज मत भेजिए")
+    assert [c[1]["scope"] for c in gw.calls if c[0] == "record_opt_out"] == ["all"]
+    assert ctx.log.stopped  # the runtime sends no reply after it (automation sends the one confirmation)
+
+
+async def test_an_endless_tool_loop_ends_at_the_call_limit_not_the_step_limit() -> None:
+    """WP-E2 (2 Dec e2e, WEB-05): a model that never stops calling tools must end at the agent's own call
+    limit (10 model calls, then hand over), inside the turn's step limit. With the old step limit of 30 the
+    graph raised GraphRecursionError after about 6 calls and the website answered 503."""
+    deal = make_deal(DealStage.NEW)
+    ctx = ctx_for(deal, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(deal))
+    loop = [tool_call("get_deal_context", call_id=f"c{i}") for i in range(20)]
+    agent = build_conversation_agent(ModelSet(ScriptedChatModel(script=list(loop))))
+    out = await agent.ainvoke(
+        {"messages": [HumanMessage("quote please")]}, {"recursion_limit": RECURSION_LIMIT}, context=ctx
+    )
+    assert final_reply(out["messages"]) is None  # the runner turns this into the hand-over line
+    with pytest.raises(GraphRecursionError):  # the old limit
+        await build_conversation_agent(ModelSet(ScriptedChatModel(script=list(loop)))).ainvoke(
+            {"messages": [HumanMessage("quote please")]}, {"recursion_limit": 30}, context=ctx
+        )
+
+
+async def test_the_runner_hands_over_when_the_step_limit_is_hit() -> None:
+    """WP-E2: never a failed turn: if a loop still reaches the step limit, the buyer gets the hand-over line."""
+
+    class RunawayAgent:
+        async def ainvoke(self, *args: object, **kwargs: object) -> dict[str, object]:
+            raise GraphRecursionError("Recursion limit of 100 reached")
+
+    deal = make_deal(DealStage.NEW)
+    ctx = ctx_for(deal, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(deal))
+    runner = GraphRunner.__new__(GraphRunner)
+    runner._agents = {ModelTier.FAST: RunawayAgent(), ModelTier.SMART: RunawayAgent()}  # type: ignore[dict-item]
+    runner.has_checkpointer = False
+    rt = Route(action="reply", graph=GraphName.CONVERSATION, role=AiRole.LEAD_QUALIFICATION, reason="test")
+    reply, status = await runner.run(rt, ctx, "quote please", (), {"recursion_limit": RECURSION_LIMIT})
+    assert status == "ok" and ctx.log.handoff
+    assert reply == PROMPTS.phrase(Phrase.HANDOFF, "en")
 
 
 async def test_deal_counter_offers_only_verdict_price() -> None:
@@ -133,13 +187,14 @@ async def test_deal_accept_marks_agreed() -> None:
     assert ("mark_agreed", None) in gw.calls and "0.25" in out["reply"] and out["status"] == "ok"
 
 
-async def test_deal_needs_manager_says_60_minutes_and_hallucinated_ask_is_dropped() -> None:
+async def test_deal_needs_manager_holds_and_hallucinated_ask_is_dropped() -> None:
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")], unit_price="0.25")
     gw = FakeCrmGateway(deal)  # default verdict: NEEDS_MANAGER
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
     model = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.10"))])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "I'd pay AED 0.10"}, context=ctx)
-    assert "60 minutes" in out["reply"] and out["status"] == "handoff" and ctx.log.handoff
+    assert "reviewing your special price request" in out["reply"]  # #101 / #113 holding line
+    assert out["status"] == "handoff" and ctx.log.handoff
     # the model claims 0.09 but the buyer never wrote it: no CRM call is made
     gw2 = FakeCrmGateway(deal)
     model2 = ScriptedChatModel(
@@ -152,6 +207,35 @@ async def test_deal_needs_manager_says_60_minutes_and_hallucinated_ask_is_droppe
         {"text": "too expensive"}, context=ctx_for(deal, AiRole.DEAL_CLOSER, gw2)
     )
     assert gw2.calls == [] and "0.25" in out2["reply"]
+
+
+async def test_the_ai_ties_a_further_step_to_what_the_buyer_commits() -> None:
+    """D67 (#9): the extractor records the buyer's commitment (here repeat orders); the CRM's ladder decides
+    whether a step is allowed for it, and the offer names it. "none" is never sent as a basis."""
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.2433", "step 1")], unit_price="0.25")
+    step = CounterVerdict(
+        kind=CounterVerdictKind.COUNTER,
+        offer_unit_price=Decimal("0.2367"),
+        currency="AED",
+        concessions_left=1,
+        traded_for="repeat_order",
+    )
+    gw = FakeCrmGateway(deal, [step])
+    model = ScriptedChatModel(
+        script=[
+            BuyerAsk(intent="counter", ask_unit_price=Decimal("0.22"), basis="repeat_order"),
+            "For regular orders I can do AED 0.2367 per piece.",
+        ]
+    )
+    out = await build_deal_graph(ModelSet(model)).ainvoke(
+        {"text": "0.22? we order every month"}, context=ctx_for(deal, AiRole.DEAL_CLOSER, gw)
+    )
+    assert gw.bases == ["repeat_order"] and "0.2367" in out["reply"]
+    gw2 = FakeCrmGateway(deal, [step])
+    await build_deal_graph(
+        ModelSet(ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.22")), "ok"]))
+    ).ainvoke({"text": "0.22?"}, context=ctx_for(deal, AiRole.DEAL_CLOSER, gw2))
+    assert gw2.bases == [None]
 
 
 async def test_quotation_interrupts_then_resumes_on_approval_outcome() -> None:

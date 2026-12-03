@@ -1,0 +1,198 @@
+{
+  "admin_published": {
+    "number": 1,
+    "status": "published",
+    "revision": 1,
+    "data": {
+      "ar": {
+        "name": "حاوية ألمنيوم مع غطاء"
+      },
+      "en": {
+        "qty": "1 × 1000 pcs",
+        "ref": "8325",
+        "code": "AC-1",
+        "name": "Aluminium Container & Lid",
+        "range": "trade",
+        "family": "containers",
+        "photos": [
+          {
+            "alt": "Aluminium Container & Lid 8325",
+            "url": "https://www.arifapack.com/images/catalogue/ac-8325.webp"
+          }
+        ],
+        "legacy_paths": [
+          "/8325.php"
+        ]
+      }
+    },
+    "author": "system:import-site",
+    "saved_at": "2026-12-02T12:56:58.276236Z",
+    "published_at": "2026-12-02T12:56:58.281424Z",
+    "published_by": "system:import-site",
+    "note": "imported from the website"
+  },
+  "public": {
+    "product": {
+      "collection": "products",
+      "key": "ac-8325",
+      "version": 1,
+      "published_at": "2026-12-02T12:56:58.281424Z",
+      "data": {
+        "qty": "1 × 1000 pcs",
+        "ref": "8325",
+        "code": "AC-1",
+        "name": "Aluminium Container & Lid",
+        "range": "trade",
+        "family": "containers",
+        "photos": [
+          {
+            "alt": "Aluminium Container & Lid 8325",
+            "url": "https://www.arifapack.com/images/catalogue/ac-8325.webp",
+            "src": "https://www.arifapack.com/images/catalogue/ac-8325.webp"
+          }
+        ],
+        "legacy_paths": [
+          "/8325.php"
+        ]
+      },
+      "draft": false
+    },
+    "family": {
+      "collection": "families",
+      "key": "containers",
+      "version": 1,
+      "published_at": "2026-12-02T12:56:58.208684Z",
+      "data": {
+        "clip": "line-stack",
+        "name": "Aluminium Containers",
+        "blurb": "Containers and lids for hot and cold food, from 8325 to 831120.",
+        "short": "Containers",
+        "synonyms": {
+          "ar": [
+            "حاويات ألمنيوم",
+            "علب ألمنيوم",
+            "حاويات طعام",
+            "علب سفري"
+          ],
+          "en": [
+            "aluminium containers",
+            "foil containers",
+            "takeaway containers",
+            "food containers",
+            "containers with lids",
+            "trays with lids"
+          ]
+        }
+      },
+      "draft": false
+    },
+    "previous": null,
+    "next": {
+      "key": "ac-8342",
+      "ref": "8342",
+      "name": "Aluminium Container & Lid"
+    },
+    "more_from_family": [
+      {
+        "collection": "products",
+        "key": "ac-8342",
+        "version": 1,
+        "published_at": "2026-12-02T12:56:58.290646Z",
+        "data": {
+          "qty": "1 × 1000 pcs",
+          "ref": "8342",
+          "code": "AC-2",
+          "name": "Aluminium Container & Lid",
+          "range": "trade",
+          "family": "containers",
+          "photos": [
+            {
+              "alt": "Aluminium Container & Lid 8342",
+              "url": "https://www.arifapack.com/images/catalogue/ac-8342.webp",
+              "src": "https://www.arifapack.com/images/catalogue/ac-8342.webp"
+            }
+          ],
+          "legacy_paths": [
+            "/8342.php"
+          ]
+        },
+        "draft": false
+      },
+      {
+        "collection": "products",
+        "key": "ac-8357",
+        "version": 1,
+        "published_at": "2026-12-02T12:56:58.299151Z",
+        "data": {
+          "qty": "1 × 750 pcs",
+          "ref": "8357",
+          "code": "AC-16",
+          "name": "Aluminium Container & Lid",
+          "range": "trade",
+          "family": "containers",
+          "photos": [
+            {
+              "alt": "Aluminium Container & Lid 8357",
+              "url": "https://www.arifapack.com/images/catalogue/ac-8357.webp",
+              "src": "https://www.arifapack.com/images/catalogue/ac-8357.webp"
+            }
+          ],
+          "legacy_paths": [
+            "/8357.php"
+          ]
+        },
+        "draft": false
+      },
+      {
+        "collection": "products",
+        "key": "ac-8367",
+        "version": 1,
+        "published_at": "2026-12-02T12:56:58.307803Z",
+        "data": {
+          "qty": "1 × 500 pcs",
+          "ref": "8367",
+          "code": "AC-13",
+          "name": "Aluminium Container & Lid",
+          "range": "trade",
+          "family": "containers",
+          "photos": [
+            {
+              "alt": "Aluminium Container & Lid 8367",
+              "url": "https://www.arifapack.com/images/catalogue/ac-8367.webp",
+              "src": "https://www.arifapack.com/images/catalogue/ac-8367.webp"
+            }
+          ],
+          "legacy_paths": [
+            "/8367.php"
+          ]
+        },
+        "draft": false
+      },
+      {
+        "collection": "products",
+        "key": "ac-8368",
+        "version": 1,
+        "published_at": "2026-12-02T12:56:58.315856Z",
+        "data": {
+          "qty": "1 × 900 pcs",
+          "ref": "8368",
+          "code": "AC-7",
+          "name": "Aluminium Container & Lid",
+          "range": "trade",
+          "family": "containers",
+          "photos": [
+            {
+              "alt": "Aluminium Container & Lid 8368",
+              "url": "https://www.arifapack.com/images/catalogue/ac-8368.webp",
+              "src": "https://www.arifapack.com/images/catalogue/ac-8368.webp"
+            }
+          ],
+          "legacy_paths": [
+            "/8368.php"
+          ]
+        },
+        "draft": false
+      }
+    ]
+  }
+}

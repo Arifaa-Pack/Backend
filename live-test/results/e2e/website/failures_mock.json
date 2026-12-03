@@ -1,0 +1,366 @@
+{
+  "when": "2026-12-02T13:56:48.075Z",
+  "note": "API answers simulated with Playwright interception on the real site (home page); no real session or AI turn",
+  "results": [
+    {
+      "case": "429_message",
+      "ms_until_answer": 2599,
+      "console": [
+        "[Arifa] backend did not answer: 429 "
+      ],
+      "panel_last_lines": [
+        {
+          "who": "bot",
+          "text": "Hi, welcome to Arifa Pack! What are you looking for today?",
+          "wa": null
+        },
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Please slow down a moment, then try again.",
+          "wa": null
+        }
+      ],
+      "whatsapp_link": null,
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Live AI",
+      "message_posts": 1,
+      "during": [],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_429_message.png"
+    },
+    {
+      "case": "503_message",
+      "ms_until_answer": 11646,
+      "console": [
+        "[Arifa] backend did not answer: 503 "
+      ],
+      "panel_last_lines": [
+        {
+          "who": "bot",
+          "text": "Hi, welcome to Arifa Pack! What are you looking for today?",
+          "wa": null
+        },
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "I’m not available right now. Please message our team on WhatsApp and they’ll help you straight away.",
+          "wa": null
+        }
+      ],
+      "whatsapp_link": null,
+      "voice_label": "Thinking…",
+      "panel_tag": "Live AI",
+      "message_posts": 1,
+      "during": [],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_503_message.png"
+    },
+    {
+      "case": "sse_error_503",
+      "ms_until_answer": 12457,
+      "console": [
+        "[Arifa] backend did not answer: 503 unavailable"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "I’m not available right now. Please message our team on WhatsApp and they’ll help you straight away.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Chat on WhatsApp",
+          "wa": "https://wa.me/97167485384"
+        }
+      ],
+      "whatsapp_link": "https://wa.me/97167485384",
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Live AI",
+      "message_posts": 1,
+      "during": [],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_sse_error_503.png"
+    },
+    {
+      "case": "network_down",
+      "ms_until_answer": 2198,
+      "console": [
+        "[Arifa] backend did not answer: 0 network"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "I’m not available right now. Please message our team on WhatsApp and they’ll help you straight away.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Chat on WhatsApp",
+          "wa": "https://wa.me/97167485384"
+        }
+      ],
+      "whatsapp_link": "https://wa.me/97167485384",
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Offline",
+      "message_posts": 1,
+      "during": [],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_network_down.png"
+    },
+    {
+      "case": "handed_over_true",
+      "ms_until_answer": 1783,
+      "console": [
+        "[Arifa] answered by the backend"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Thank you, our sales team will take it from here. Our sales team is preparing your quotation; you’ll receive it on WhatsApp shortly.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Chat on WhatsApp",
+          "wa": "https://wa.me/97167485384"
+        }
+      ],
+      "whatsapp_link": "https://wa.me/97167485384",
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Live AI",
+      "message_posts": 1,
+      "during": [],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_handed_over_true.png"
+    },
+    {
+      "case": "reply_null",
+      "ms_until_answer": 1860,
+      "console": [
+        "[Arifa] answered by the backend"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "bot",
+          "text": "Hi, welcome to Arifa Pack! What are you looking for today?",
+          "wa": null
+        },
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "One moment, a member of our team is with you.",
+          "wa": null
+        }
+      ],
+      "whatsapp_link": null,
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Live AI",
+      "message_posts": 1,
+      "during": [],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_reply_null.png"
+    },
+    {
+      "case": "turnstile_blocked",
+      "ms_until_answer": 42,
+      "console": [
+        "[Arifa] backend did not answer: 403 turnstile_unavailable"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "I’m not available right now. Please message our team on WhatsApp and they’ll help you straight away.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Chat on WhatsApp",
+          "wa": "https://wa.me/97167485384"
+        }
+      ],
+      "whatsapp_link": "https://wa.me/97167485384",
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Offline",
+      "message_posts": 0,
+      "during": [],
+      "api_calls": [],
+      "session_posts": 0,
+      "screenshot": "live-test/results/e2e/website/web_fail_turnstile_blocked.png"
+    },
+    {
+      "case": "slow_25s_and_two_more_messages",
+      "ms_until_answer": 26993,
+      "console": [
+        "[Arifa] answered by the backend",
+        "[Arifa] answered by the backend"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "you",
+          "text": "third message typed while waiting",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Here is the slow answer.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Here is the slow answer.",
+          "wa": null
+        }
+      ],
+      "whatsapp_link": null,
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Live AI",
+      "message_posts": 2,
+      "during": [
+        {
+          "at_ms": 14129,
+          "voice": "thinking",
+          "label": "Thinking…",
+          "status": "",
+          "last": [
+            {
+              "who": "you",
+              "text": "second message typed while waiting",
+              "wa": null
+            },
+            {
+              "who": "you",
+              "text": "third message typed while waiting",
+              "wa": null
+            }
+          ],
+          "input_enabled": true
+        },
+        {
+          "screenshot": "live-test/results/e2e/website/web_fail_slow_25s_and_two_more_messages_waiting.png"
+        }
+      ],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_slow_25s_and_two_more_messages.png"
+    },
+    {
+      "case": "silent_50s_watchdog",
+      "ms_until_answer": 74460,
+      "console": [
+        "[Arifa] backend did not answer: 0 network"
+      ],
+      "panel_last_lines": [
+        {
+          "who": "you",
+          "text": "Do you make aluminium foil rolls?",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "I’m not available right now. Please message our team on WhatsApp and they’ll help you straight away.",
+          "wa": null
+        },
+        {
+          "who": "bot",
+          "text": "Chat on WhatsApp",
+          "wa": "https://wa.me/97167485384"
+        }
+      ],
+      "whatsapp_link": "https://wa.me/97167485384",
+      "voice_label": "Type below, or tap the mic and talk",
+      "panel_tag": "Offline",
+      "message_posts": 1,
+      "during": [
+        {
+          "at_ms": 8739,
+          "voice": "thinking",
+          "label": "Thinking…",
+          "status": "",
+          "last": [
+            {
+              "who": "bot",
+              "text": "Hi, welcome to Arifa Pack! What are you looking for today?",
+              "wa": null
+            },
+            {
+              "who": "you",
+              "text": "Do you make aluminium foil rolls?",
+              "wa": null
+            }
+          ],
+          "input_enabled": true
+        },
+        {
+          "screenshot": "live-test/results/e2e/website/web_fail_silent_50s_watchdog_waiting.png"
+        }
+      ],
+      "api_calls": [
+        "POST /v1/public/sessions",
+        "POST /v1/public/sessions/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12/messages"
+      ],
+      "session_posts": 1,
+      "screenshot": "live-test/results/e2e/website/web_fail_silent_50s_watchdog.png"
+    }
+  ]
+}

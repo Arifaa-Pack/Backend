@@ -1,0 +1,15 @@
+{
+ "queriedAt": "2026-12-02T17:15:08.064Z",
+ "note": "read-only SELECTs on pack_crm (schema crm)",
+ "openApprovals_kind_status_requiredRole_assignedUser_approverUser_deal": [],
+ "openTasks_of_E2E_Salesperson_kind_status_user_deal": [
+  "phone_unreached|open|E2E Salesperson|D-2026-00002",
+  "phone_unreached|open|E2E Salesperson|D-2026-00004"
+ ],
+ "dashboardRule": "packages/kx-core-crm/src/kx/crm/reports/dashboards.py:78-96 waiting_for_me = approvals with approver_user_id = me (pending/overdue) + ALL open tasks assigned to me (any kind) + open change requests assigned to me",
+ "inboxRule": "packages/kx-core-crm/src/kx/crm/inbox/service.py:78-140 approvals with assigned_user_id in (me + covered); tasks only of kinds below_range_review, ai_review, tell_buyer_decline, pricing_needed, lost_proposal (_TASKS, line 41) — phone_unreached is not listed",
+ "cause": [
+  "The special-price approval on D-2026-00004 is assigned to the manager (assigned_user_id) but carries the salesperson as approver_user_id: the dashboard counts it for the salesperson, the inbox (correctly) shows it to the manager only.",
+  "Two open phone_unreached tasks (contacts/phone.py:114, SRS 8.2 step 4 \"the salesperson is told\") count on the dashboard but the inbox never lists that task kind, so the salesperson has no place in the CRM to see or close them."
+ ]
+}

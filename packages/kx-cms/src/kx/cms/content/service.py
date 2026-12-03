@@ -252,7 +252,10 @@ class ContentService:
             s.add(draft)
             doc.draft_version = number
         else:
-            if revision is not None and revision != draft.revision:
+            if revision is None:
+                # The editor started from the live version, but a colleague opened a draft since (WP-E1).
+                raise Conflict("a colleague started a draft of this document meanwhile; reload it")
+            if revision != draft.revision:
                 raise Conflict(
                     f"someone else saved this draft (revision {draft.revision}, yours {revision}); reload it"
                 )

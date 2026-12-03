@@ -124,20 +124,46 @@ async def test_eval_scenarios_scripted(scenario: object) -> None:
     assert result.passed, result.failures
 
 
-def test_handover_routes_to_the_salesperson_and_acknowledges_only_after_hours() -> None:
+def test_never_silent_except_opt_out_and_a_taken_over_channel() -> None:
+    """D65 (#113): opt-out -> silent everywhere; a taken-over channel -> quiet there only (holding line after
+    the fallback hours); an open request -> a holding line on that topic, normal answers otherwise; the
+    website chat is never taken over."""
     from kx.agents.router.service import route as route_
 
-    deal = make_deal(DealStage.READY_TO_CLOSE).model_copy(
-        update={"ai_enabled": False, "ai_paused_reason": "handover"}
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "list")])
+    assert route_("hi", deal.model_copy(update={"ai_enabled": False}), channel="web_chat").action == "silent"
+    taken = deal.model_copy(update={"quiet_channels": ("whatsapp",)})
+    assert route_("any update?", taken, channel="whatsapp").reason == "taken_over"
+    assert route_("any update?", taken, channel="email").action == "reply"  # other channels: as usual
+    late = deal.model_copy(update={"fallback_channels": ("whatsapp",)})
+    assert (
+        route_("hello?", late, channel="whatsapp").action,
+        route_("hello?", late, channel="whatsapp").reason,
+    ) == (
+        "hold",
+        "takeover_fallback",
     )
-    assert route_("Can you do 0.20?", deal).action == "silent"
-    after = deal.model_copy(update={"team_available": False})
-    assert (route_("hello?", after).action, route_("hello?", after).reason) == (
-        "acknowledge",
-        "handover_after_hours",
-    )
-    other = deal.model_copy(update={"ai_paused_reason": "below_range", "team_available": False})
-    assert route_("hello?", other).action == "silent"  # only the handover gets the morning acknowledgement
+    special = deal.model_copy(update={"open_request": "special_price"})
+    assert route_("Can you do 0.20?", special, channel="whatsapp").action == "hold"
+    assert route_("what is the price now?", special, channel="web_chat").action == "hold"  # every channel
+    assert route_("Do you have a 1 litre container?", special, channel="whatsapp").action == "reply"
+    change = deal.model_copy(update={"open_request": "change_request"})
+    assert route_("Can you deliver faster?", change, channel="email").action == "hold"
+    assert route_("Tell me about your factory", change, channel="email").action == "reply"
+    assert route_("what is the price now?", change, channel="email").action == "hold"  # the quote may change
+
+
+@pytest.mark.parametrize("stage", [DealStage.NEW, DealStage.QUALIFIED])
+def test_an_open_change_request_never_holds_the_first_quotation(stage: DealStage) -> None:
+    """Live test 2 Dec (Claude): a delivery wish raised before any quote held every later "please prepare the
+    quotation", so no quote was ever made. Before a quote, only the change topic itself is held (§13 rule 6:
+    the AI keeps answering other questions)."""
+    from kx.agents.router.service import route as route_
+
+    deal = make_deal(stage).model_copy(update={"open_request": "change_request"})
+    asked = route_("That's all. Please prepare the quotation for the 20,000 sets.", deal, channel="whatsapp")
+    assert asked.action == "reply"
+    assert route_("Can you deliver faster?", deal, channel="whatsapp").action == "hold"
 
 
 def test_repeat_sales_is_v2_and_off() -> None:
@@ -165,7 +191,12 @@ def test_claude_request_has_no_sampling_parameters_and_sets_effort(tier: ModelTi
     model = ModelRouter([AnthropicApiProvider(SecretStr("test-key"))]).for_tier(tier).primary
     payload = model._get_request_payload([HumanMessage("hello")])  # type: ignore[attr-defined]
     assert not {"temperature", "top_p", "top_k"} & set(payload)
-    assert payload["thinking"] == {"type": "adaptive"}
+    # WP-E2: a thinking block whose prefix changed mid-turn is dropped, not refused (2 Dec e2e, WEB-05)
+    assert payload["thinking"] == {
+        "type": "adaptive",
+        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+    }
+    assert payload["betas"] == ["thinking-binding-controls-2026-08-01"]
     assert payload["output_config"]["effort"] == DEFAULT_OPTIONS[tier].effort
     assert payload["max_tokens"] == DEFAULT_OPTIONS[tier].max_tokens
 

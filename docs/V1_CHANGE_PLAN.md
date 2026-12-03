@@ -1,18 +1,23 @@
 # v1 change plan
 
-Four plans live in this file:
+Six plans live in this file:
 
-0. **19 Nov website AI + CMS plan (current):** the AI drives the website, a CMS package, voice = chat, one hand-off
-   pack. Work packages WP-C0 … WP-C9, decisions D54–D61. Below, first.
-1. **16 Nov v2 platform plan (done 16 Nov):** move the platform to the *Accounts & Server Plan v2* (one dedicated server, a free/paid switch per field, database tiers). Work packages WP-V2-01 … WP-V2-14, decisions D41–D53.
-2. **11 Nov plan (done 12 Nov except WP26; WP26's daily FX rates followed on 18 Nov from an open rates source, not CBUAE, and its voice part was replaced by D52):** bring the code in line with the updated SRS and the 11 Nov platform decisions. WP13–WP29.
-3. **5 Nov plan (done 6 Nov):** WP1–WP12, kept below for history. Log: `docs/V1_PROGRESS.md`.
+0. **2 Dec end-to-end test fixes:** backend defects found by the live test of the CRM, CMS and website frontends
+   against the backend (report: `docs/handoff/E2E_TEST_REPORT.md`). Work packages WP-E1 …, below, first.
+1. **1 Dec decisions plan (current, in progress: WP-D1 … WP-D15 done 2 Dec):** the code changes for Hamthan's answers to every open question
+   (OPEN_QUESTIONS part 3, 1 Dec) and the 1 Dec live check. Work packages WP-D1 … WP-D16, decisions D62–D77. Below,
+   first. Nothing is built yet.
+2. **19 Nov website AI + CMS plan (done 20 Nov):** the AI drives the website, a CMS package, voice = chat, one hand-off
+   pack. Work packages WP-C0 … WP-C9, decisions D54–D61.
+3. **16 Nov v2 platform plan (done 16 Nov):** move the platform to the *Accounts & Server Plan v2* (one dedicated server, a free/paid switch per field, database tiers). Work packages WP-V2-01 … WP-V2-14, decisions D41–D53.
+4. **11 Nov plan (done 12 Nov except WP26; WP26's daily FX rates followed on 18 Nov from an open rates source, not CBUAE, and its voice part was replaced by D52):** bring the code in line with the updated SRS and the 11 Nov platform decisions. WP13–WP29.
+5. **5 Nov plan (done 6 Nov):** WP1–WP12, kept below for history. Log: `docs/V1_PROGRESS.md`.
 
 **Sources of truth:**
 
 | Short name | File | What it decides |
 |---|---|---|
-| **SRS** | `docs/Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | Business rules. "§" numbers below refer to it. Read-only, except the lines changed with the owner's permission, each flagged for Arifa's approval and listed under "Changes since 5 Nov" at its top (16 Nov: the §4 / §22 hosting lines; 20 Nov: §2, §4, §5, §6, §7, §9, plus reading aids that change no rule) |
+| **SRS** | `docs/Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | Business rules. "§" numbers below refer to it. Read-only, except the lines changed with the owner's permission, each flagged for Arifa's approval and listed under "Changes since 5 Nov" at its top (16 Nov: the §4 / §22 hosting lines; 20 Nov: §2, §4, §5, §6, §7, §9, plus reading aids that change no rule; 1 Dec: Hamthan's answers, marked *(updated 1 Dec)* in §2–§26) |
 | **Server plan v2** | `docs/Arifaa Platform — Platforms, Pricing & Fallbacks/Arifaa Platform — Accounts & Server Plan (for Arifa IT) v2.docx` | **The platform per field (§2), paid version cost (§3), free version cost (§4), the server (§5).** Wins over every other platform file |
 | **Platform docs** | same folder: `Recommendation.md`, `Fallback plan.md`, `Options by field.md` (+ `Options by field — alternatives and usage.docx`), `Platform contest.md`, `Official sources.md` | Vendors, fallbacks, costs and measurements. Updated to v2 on 16 Nov; edit them only to follow the server plan |
 
@@ -23,6 +28,104 @@ Keep the rules in `CONTRACTS.md`: packages never import each other; shared helpe
 The 11 Nov and 5 Nov sections keep the file paths of their day (`kx/crm/services/*`, `services/…`, `docs/frontend/…`).
 Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.md`,
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
+
+---
+
+## 2 Dec end-to-end test fixes
+
+### Why
+
+The 2 Dec live test ran the three frontends (CRM, CMS, website) against the backend on a fresh database. It found
+backend defects. Each one is checked against the code and the documents before the code changes. Frontend defects
+are not changed here: they go to the frontend developers in `docs/handoff/E2E_TEST_REPORT.md`.
+
+### Work packages
+
+| WP | Finding | Checked against | Change | State |
+|---|---|---|---|---|
+| WP-E1 | CMS-CONFLICT-01: two editors open the same published document (no draft yet). A saves, which creates the draft. B then saves with `revision: null` and silently overwrites A's draft. | CMS_API.md: "Send the `revision` you loaded; if a colleague saved meanwhile the answer is 409 and nothing is overwritten" and "`revision` … null for a new draft". SRS §7 (draft → preview → publish). The internal callers (`drafts.py`, `site_import`, `restore`) already send the open draft's revision. | `kx/cms/content/service.py` `save_draft`: when a draft exists and `revision` is null, answer 409 Conflict. A DB test for the two-editor case. | **code done 2 Dec**: `packages/kx-cms` tests 29/29 pass in the Linux runner (`test_two_editors_from_the_live_version_cannot_overwrite_each_other`); **re-checked live**: CMS guard run 25/25 |
+| WP-E2 | WEB-05 (blocker): the website AI answered "the assistant is busy" (503) when a buyer asked for a quotation or gave contact details (S2 turns 2-3). Cause, from the Phoenix traces: Claude's adaptive thinking block is signed against the conversation prefix; the role prompt changes between model calls of one turn (site actions shown, deal facts after `update_requirement`), so Claude refused the next call (400 "Invalid `signature` in `thinking` block ... bound to a different conversation"). Every later call fell back to Gemini, which kept calling tools until LangGraph's step limit (30): `GraphRecursionError`, before the agent's own 10-call limit could hand over. Hidden with it: when the 10-call limit does end a run, the middleware's note "Model call limits exceeded: run limit (10/10)" would have been sent to the buyer as the reply. | WEBSITE_API.md §4 (errors are for real failures); the never-silent decision (OPEN_QUESTIONS part 3, 28 Nov); `runtime/service.py` ("call limit hit or empty answer: hand over rather than go quiet"); CLAUDE.md (every reply passes the guards; vendors through the field adapter). Reproduced against the real Claude API: without the setting the second call is refused with exactly this 400; with it the turn ends normally. | `kx/agents/llm/service.py`: Claude gets `thinking.block_binding.prefix_mismatch_behavior = "drop_block"` and the `thinking-binding-controls-2026-08-01` beta. `kx/agents/runtime/service.py`: `RECURSION_LIMIT = 100` (room for the 10-call limit); a `GraphRecursionError` in the conversation agent hands over instead of failing the turn. `kx/agents/graphs/conversation.py`: `final_reply` treats the call-limit note as no answer (hand-over line). Tests in `tests/test_graphs.py`, `tests/test_routing.py`. | **done 2 Dec**: `kx-agent-framework` 278/278 (Linux); **re-checked live**: the S2 quotation and contact turns answer (no 503) |
+| WP-E3 | KB-01 (major): the AI's knowledge base stayed empty for the whole test (0 documents, 0 chunks): all 243 `kb.content_published` jobs failed with "Name or service not known". The stack had no embedding server, and indexing has no fallback: `kb_chunks.embedding` was NOT NULL, so a publish while the embedding server is unreachable is retried five times and dropped. The same would happen in production during any embedding outage: newly published content would silently never reach the AI. | Fallback plan (Knowledge search: "Full-text only" when the embedding call fails; "a vendor without its key or URL is left out"); D28 / D47 (`kx reindex` re-embeds chunks of another model); the search already reads chunks of another model with full-text. | Alembic `agents_0009`: `kb_chunks.embedding` may be NULL. `kx/agents/knowledge/service.py`: when embedding fails, the indexer stores the chunks with no vector and `embedding_model = 'none'` (warning `kb.indexed_without_vectors`); full-text finds them at once; `kx reindex` or the next publish of the same document adds the vectors. `orm.py` follows. DB test in `tests/test_db.py`. | **done 2 Dec**: 278/278 + migrations 36/36 (Linux); **re-checked live**: the 243 failed jobs re-run gave 223 documents |
+| WP-E4 | CRM-01 (major) + CRM-14 (minor): price tiers added one at a time in the CRM product panel each became their own price-list version (`valid_from = now` per tier), so only the last one priced: 20,000 pcs got 422 "outside the price tiers" although a 1,000-49,999 tier was entered. The panel also listed superseded tiers as current, and a panel-priced item stayed unquotable. | SRS §10 (tiers pick the price; a change affects new quotes only), §11.1 step 1, §7A.2 and §20 item 7 (tier editing on screen); D8 (an imported item is quotable once a manager prices it); D22 (the manager's own quotable switch stays theirs); CRM_API.md price-tier routes. Verified by the analyst and an adversarial reviewer (2 Dec workflow). | `kx/crm/pricing/price_list_service.py`: a tier without a date joins the version in force; a dated tier that starts a new version copies the tiers in force on that date, minus the ones it replaces; the first price makes the item quotable, removing the last current tier makes it unquotable; `tiers_for` returns the current and scheduled versions with `status` (`?history=true` adds superseded ones). `screens/router.py`: `PriceTierOut.status`, the `history` query parameter. DB test in `tests/test_screens_db.py`. `make handoff` afterwards. In the live data, 8325-01 and 8325-02 must be priced again (their two old one-tier versions stay). | **done 2 Dec**: `kx-core-crm` 366/366 (Linux); **re-checked live**: two current tiers, 20,000 pcs priced at 0.42 |
+| WP-E5 | CRM-04 (major): the salesperson's home said "3 waiting for you" while the inbox was empty. The dashboard counted approvals by `approver_user_id` (the manager's special-price step names the deal owner as approver) and open tasks of every kind, including `phone_unreached`, which the inbox does not show. | SRS §20.2 (the salesperson's dashboard), §8.2 step 4; CRM_API.md (both endpoints). Verified by the analyst and an adversarial reviewer. | `kx/crm/reports/dashboards.py`: "waiting for me" counts approvals ASSIGNED to the salesperson and only the task kinds the inbox shows (`inbox.TASK_KINDS`, exported in `inbox/api.py`, a reviewed interface addition); buyer messages and unverified e-mails are not counted (they have no closing condition). DB test in `tests/test_records_reports_db.py`. Not in this change (planned, below): showing `phone_unreached` and `optout_review` tasks in the inbox with a way to close them. | **done 2 Dec**: `kx-core-crm` 366/366 (Linux); **re-checked live**: waiting for me = inbox |
+
+**Verification of WP-E1 … WP-E5 (2 Dec):** Linux runner (production image): `kx-cms` 29/29, `kx-agent-framework` 278/278,
+`tests/db` (migrations up and down) 36/36, `kx-core-crm` 366/366; ruff, mypy --strict and import-linter clean. Live, on
+the rebuilt image: the 243 failed indexing jobs re-run gave 223 documents and chunks (WP-E3); the 8325-01 panel tier
+joined the current price list and the 20,000-pcs quote priced at 0.42 (WP-E4); "waiting for me" equalled the inbox
+(WP-E5); WP-E1 and WP-E2 in `docs/handoff/E2E_TEST_REPORT.md` section 6.
+
+**Planned next (found by the test, checked by the analyst and the reviewer, not built yet):**
+
+| WP | Finding | Change |
+|---|---|---|
+| WP-E6 | CRM-10: a manual deal with a FULL requirement gets no first quote (#103) | `on_deal_qualified` (automation `jobs.py`) also drafts the first quote through a shared `quotes.api.draft_first_quote` (moved from `gateway.request_quote`: `PricingNeeded` opens `pricing_needed`, `QuantityOutsideTiers` the quantity change request), inside a savepoint so the Requirement Summary still goes out |
+| WP-E7 | API-01: a fresh install has no way to create the company's WhatsApp numbers, sales address or templates | a `kx channels add` command (or an admin `POST /v1/admin/channel-accounts`) and the templates from the Meta / SES set-up; go-live checklist step |
+| WP-E8 | CRM-04 (rest): `phone_unreached` and `optout_review` tasks are never shown in the inbox | add both to the inbox kinds; one open `phone_unreached` per deal (keep the strongest reason); close it when the number becomes reachable; `POST /v1/tasks/{id}/done` for the assignee, manager and MD |
+| WP-E9 | CRM-03, CRM-15, CRM-16, CRM-17, CRM-18b: data the CRM screens need | quote lines with `brand`, `carton_qty`, `cartons`, `carton_price`; the company on the contact; `GET /v1/quote-versions/{id}/pdf`; no `payment_terms_text` on v1 quotes (#7); `team_mobile` in `PATCH /v1/company` (#125); refuse to issue a quote while the letterhead has placeholders in production (CRM-18) |
+| WP-E10 | CMS-PREVIEW, CMS-AUTHOR | `POST /v1/cms/preview-token` takes `{collection, key, locale}` and returns the URL with the page path; staff name as a token claim, stored as `author_name` / `published_by_name` (cms migration) |
+| WP-E11 | CRM-07b, CRM-19b | reopening a LOST deal pauses follow-ups instead of taking over every channel (update `test_srs_11nov_db.py`); the ERP auto-link refuses a colour mismatch |
+| WP-E12 | API-02 … API-05 | the Postman environment's `quote_sku` default; voice 422 text when no voice server is configured; OpenAPI: problem+json 422, content 404s, the chat stream events; log and alert a switch to the standby model |
+
+---
+
+## 1 Dec decisions plan
+
+### Why
+
+On 1 Dec Hamthan answered every open question (OPEN_QUESTIONS #2–#116) and the SRS was updated with his one-time
+permission (every line marked *(updated 1 Dec)*, waiting for Arifa's written approval, #119). Many answers change
+what the code does. The live check of the same day (`live-test/TEST_REPORT.md` §17) confirmed the follow-up
+defect (#97) on live data and found two more (#117, #118). **Nothing below is built yet**; each OPEN_QUESTIONS row
+names the exact code ("Code to change (not done yet)"). *(2 Dec: WP-D1 … WP-D5 built and tested; see `V1_PROGRESS.md`.)*
+
+### Decisions
+
+| # | Decision (OPEN_QUESTIONS rows) |
+|---|---|
+| D62 | Follow-ups on days 2, 5, 10, 17, 24, each with its own job key; the days, the 2-in-7-days cap and the LOST delay (14 days after day 24) are constants in code, not settings (#32, #97, #99). |
+| D63 | Follow-ups stop on a manual pause (salesperson, manager, MD), an open request, a taken-over channel, READY\_TO\_CLOSE, PAYMENT, WON, LOST and opt-out (an unclear stop pauses them until the buyer answers); a buyer reply cancels them, then either the new quote's sequence or, when the buyer stays with the current quote and goes quiet again, one fresh 2/5/10/17/24 sequence from the buyer's last message; after that only the salesperson restarts them (#98). |
+| D64 | Quote expiry: reminder 2 days before; on expiry a catalogue price check (changed → a re-quote for the salesperson with the approval reminders, the old follow-ups cancelled; unchanged → the same quote and its follow-ups go on); after a price-list change the manager re-prices the open quotes with one click; quotes kept as AI context; a per-deal "keep refreshing" switch for the manager / MD (#100, 2 Dec). |
+| D65 | The AI is never silent: open requests (deal-wide) with a holding line + follow-up question; channel takeover (READY\_TO\_CLOSE included) with a 12-hour fallback setting; resume by the salesperson, manager or MD; pausing the AI is a takeover (one channel or all, never the website chat; the 12 hours count working hours, 2 Dec); cross-channel context after confirmation; a guard block never pauses a deal (#113, #117, #7). |
+| D66 | Below the minimum: alerts at 0 (salesperson + manager), 30 (salesperson, preferred channel), 60 (call), 120 (manager), in working hours (to confirm with Arifa, #122); the salesperson's preferred alert channel on the profile; only the manager or MD declines a special price, and a decline is told to the buyer by the salesperson while the AI keeps the buyer engaged (the AI handling it is v2); the 60-minute buyer clock in working hours (#101, #102, #18). |
+| D67 | Inside the fixed list / minimum prices the AI decides how to negotiate; steps 2–3 no longer require more quantity, but never a jump to the minimum, and how fast deals reach it is monitored (#9, 2 Dec). |
+| D68 | Qualification in two levels (basic → manual quote, full → automatic quote); a verified channel is enough (the name asked, not required, 2 Dec), country, city, company optional; every requirement line checked; READY\_TO\_CLOSE only through Approval 2; one deal per product (a container and its lid may share a deal), separate lines, several deals per contact (#103, #104, #115). |
+| D69 | No payment or advance in quotes, messages or the AI; READY\_TO\_CLOSE takes over the buyer's channel; recording the advance optional in v1 (required in v2); bank details stay on the quote (2 Dec); the "open to discuss" line only hints (#7, #27, #22). |
+| D70 | The MD is the master user; special prices alert the manager and the MD; Away reassigns deals to the backup for good; stock changes are audited (#14, #23, #105). |
+| D71 | Staff notifications: in-app + browser (Web Push, VAPID) + WhatsApp by default, email optional, every channel the person has is used (#2). |
+| D72 | Quote money: the country's currency with an AED reference line, line total = unit × quantity, quantities in pieces rounded up to cartons with the carton price; the quote states its date, prices valid on that date and the team's mobile number (#6, #8, #114, #125). |
+| D73 | Stop words English + Arabic only, an AI stop rule for other languages, stop rules on website chat, read by meaning (all channels or one channel; no nudges after an opt-out; an anonymous visitor's stop ends the nudges for the visit when meant); silent email check; unclear contacts hold the quote and alert the salesperson; a buyer's request to delete their data opts them out and the manager deletes it (#42, #46, #118, #124). |
+| D74 | ERP: PartNo + Brand + Unit, every brand for sale (ARF first, then other brands automatically), no stock words, cost for manager / MD, interim links with warnings (#80, #91, #92, #109, #110, #112). |
+| D75 | A spec guard against the CMS's approved specifications; model numbers and product refs from the catalogue are never read as a capacity claim (#87, #117). |
+| D76 | Website: each nudge kind once a visit, 90 s quiet time, none during voice; product pages on; the AI keeps qualifying after the enquiry form (#85, #86, #90). |
+| D77 | Keep everything for now: nothing deleted or anonymised (no plumbing / run-log deletion, the §22 business rules switched off, no audio kept, voice notes transcribed); Telegram as a v1 buyer channel (server plan v2 §2 updated 1 Dec); remove the Payload leftovers (#73, #79, #106, #108, #116); a declined change request is told by the AI with the salesperson's reason while it keeps the buyer interested (2 Dec). |
+
+### Work packages
+
+Suggested order: WP-D1 (a defect) first, then WP-D4 (the biggest behaviour change) with WP-D2, then the rest.
+
+| WP | What (OPEN_QUESTIONS rows) | Main code | State |
+|---|---|---|---|
+| WP-D1 | Follow-up keys per reason, cadence 2/5/10/17/24 as constants, remove the follow-up settings, LOST at day 38, templates `followup_4` / `_5` (#97, #99, #32) | `kx/automation/jobs.py`, `kx/crm/quotes/grants.py`, `kx/crm/rules.py`, `kx/crm/deals/lost_proposals.py`, settings + a CRM revision | **done 2 Dec** (crm_0019; `kx/core/followups.py`) |
+| WP-D2 | Follow-up stops and pause / resume action; buyer-reply handling: new quote's sequence or one fresh one from the reply, then only the salesperson restarts them (#98) | `kx/automation/handlers.py`, `kx/crm/jobs.py`, `kx/crm/deals/router.py` | **done 2 Dec** (crm_0020; `kx/crm/deals/followups.py`; routes `/deals/{id}/followups/pause` and `/resume`) |
+| WP-D3 | Quote expiry workflow with the catalogue price check, re-quote with the approval reminders, the outdated-quotes list and one-click re-price after a price-list change, per-deal refresh switch (#100) | `kx/crm/quotes/service.py`, `kx/crm/jobs.py`, `kx/automation/handlers.py`, a CRM revision | **done 2 Dec** (crm_0021; `kx/crm/quotes/expiry.py`; routes `/quotes/outdated`, `/quotes/outdated/reprice`, `/deals/{id}/quote-refresh`; #129–#131 interim as proposed) |
+| WP-D4 | Never silent: open requests, channel takeover + 12 h fallback, resume roles, cross-channel memory, below-minimum ladder with the preferred alert channel and the salesperson telling a decline, READY\_TO\_CLOSE takeover of the buyer's channel, working-hours clock, guard blocks without pause (#113, #101, #102, #7, #117 part 2) | `kx/agents/router/service.py`, `kx/agents/runtime/service.py`, `kx/agents/memory/service.py`, `kx/crm/negotiation/service.py`, `kx/automation/alerts/service.py`, a CRM revision | **done 2 Dec** (crm_0022; `kx/crm/deals/takeover.py`; routes `/deals/{id}/channels/takeover`, `/channels/release`, `/offer/decline`; the declined change request told by the AI, #123) |
+| WP-D5 | Negotiation: the AI judges steps 2–3, never a jump to the minimum, a report of how fast deals reach it (#9) | `kx/crm/pricing/engine.py`, negotiator prompt | **done 2 Dec** (`engine.CONCESSION_BASES`; the AI's `basis`; `ManagerBoard.minimum_reach`) |
+| WP-D6 | Deal flow: qualification levels, manual-deal endpoint, Approval 2 before READY\_TO\_CLOSE, several requirement lines and several deals per contact (#103, #104, #115) | `kx/crm/deals/service.py`, `kx/crm/negotiation/service.py`, `kx/crm/approvals/service.py`, `kx/crm/gateway.py`, `kx/agents/tools/service.py` | **done 2 Dec**, the separate deal per product (D6b) too (crm_0023; `qualification_level`; `POST /deals`; #115 A fixed) |
+| WP-D7 | Buyer texts: no payment / advance, payment holding line, indirect discuss lines (EN/AR) (#7, #27) | `kx/core/texts.py`, `kx/crm/quotes/service.py`, settings, `kx/agents/graphs/deal.py` | **done 2 Dec** (crm_0024; no payment wording; `ai.payment_to_salesperson`; #27 lines) |
+| WP-D8 | Roles: MD master user, special-price alerts to the MD, Away → reassign to the backup, stock audit + history (#14, #23, #105) | `kx/crm/_shared/access.py`, `kx/crm/approvals/service.py`, `kx/crm/_shared/staff.py`, `kx/crm/orders/service.py` | **done 2 Dec** (MD = master user in `Principal.has` and `access`; MD alerted on special prices; Away reassigns; ERP stock audited) |
+| WP-D9 | Staff notifications: notifications table + API, Web Push, alert channels used per person (#2) | `kx/crm/` (new `notifications/` slice), `kx/automation/alerts/service.py`, a CRM revision | **done 2 Dec** (crm_0025; `notifications/` slice; payload-less Web Push, `KX_APP_VAPID_PRIVATE_KEY`; email alerts; the CRM screens' service worker is the frontend's) |
+| WP-D10 | Quote money: currency list, AED reference line, line totals, pieces + cartons (#6, #8, #114) | `kx/crm/pricing/price_list.py`, `kx/crm/quotes/`, `quote.html.j2` | **done 2 Dec** (`kx.core.currencies`; #8 line totals + AED reference; #114 cartons; #125 valid-on line + `team_mobile`) |
+| WP-D11 | Opt-out and contact checks: EN + AR words, AI stop rule, website STOP, email domain check, unclear → hold + alert, deletion requests (#42, #46, #118, #124) | `kx/core/optout.py`, `kx/core/identity.py`, `kx/agents/website/service.py`, `kx/crm/quotes/issuing.py` | **done 2 Dec** except the email domain (MX) check, which needs a DNS library (a dependency decision); the one-channel stop still needs Arifa's approval (#119) |
+| WP-D12 | ERP import on the real layout, brands, stock check without "limited", links + warnings, cost table (#80, #91, #92, #109, #110, #112) | `kx/crm/catalogue/erp_import.py`, `variants.py`, `kx/core/contracts.py`, a CRM revision | **done 2 Dec** (crm_0026; AppSoft layout, PartNo + Brand + Unit, the brand chosen when the quote is built, link rules + warnings, `erp_costs`; interim: a pack of 20 pieces or fewer is a retail pack, the ERP brand printed as written) |
+| WP-D13 | Spec guard; claims guard ignores model numbers (#87, #117 part 1) | `kx/agents/guard/`, `kx/agents/tools/site.py`, `kx/core/contracts.py` | **done 2 Dec** (`kx.agents.guard.specs`; `ManifestProduct.specs` from the CMS; model numbers are never a capacity; no guard block pauses) |
+| WP-D14 | Website: nudge rules, product pages, conversation after the enquiry form (#85, #86, #90) | `kx/agents/website/service.py`, `kx/agents/tools/site.py`, `kx/agents/site/resolver.py`, `cms_seed.json` | **done 2 Dec** (agents_0007; once per kind, 90 s quiet, no nudge during voice; the view from the switch; the enquiry answer's `reply`) |
+| WP-D15 | Retention: keep values, switch off the CRM's §22 business rules (`run_retention`), remove `retention.audio_days`, transcribe WhatsApp voice notes, `cms` outbox / inbox rules with keep values (#73, #106, #108) | `kx/core/settings.py`, `kx/crm/_shared/settings.py`, `kx/automation/jobs.py` | **done 2 Dec** (0 = keep in every rule; crm_0027 switches §22 off and drops `retention.audio_days`; voice notes transcribed through the stt field, audio kept only when every vendor fails) |
+| WP-D16 | Telegram channel (with a `telegram` suppression scope); remove the Payload webhook and compose service (#116, #79) | `kx/automation/telegram/` (new), `kx/core/contracts.py`, `kx/core/platform.py`, `infra/server/stacks/` | in progress: the Payload webhook, service and env example removed 2 Dec (#79); Telegram (#116) to do |
+
+Each WP: tests first where the rule is pure (spec / unit), DB tests for state, `make lint`, `make handoff` when a
+route or a schema changes, `uv run kx map --write docs/FEATURE_MAP.md` after wiring changes, one commit per WP with
+its OPEN_QUESTIONS rows and SRS §.
 
 ---
 

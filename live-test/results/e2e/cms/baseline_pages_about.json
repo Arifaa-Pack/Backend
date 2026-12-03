@@ -1,0 +1,372 @@
+{
+  "en": {
+    "collection": "pages",
+    "key": "about",
+    "version": 3,
+    "published_at": "2026-12-02T13:48:34.638998Z",
+    "data": {
+      "path": "/about",
+      "title": "About",
+      "blocks": [
+        {
+          "kind": "hero",
+          "heading": "Packaging that protects, presents and performs.",
+          "keywords": [
+            "about",
+            "company"
+          ],
+          "design_id": "AB-01",
+          "section_id": "top"
+        },
+        {
+          "kind": "text",
+          "eyebrow": "(01)",
+          "heading": "Heritage",
+          "keywords": [
+            "history",
+            "since 1997",
+            "heritage"
+          ],
+          "design_id": "AB-02",
+          "section_id": "story"
+        },
+        {
+          "kind": "list",
+          "eyebrow": "(02)",
+          "heading": "Core values",
+          "keywords": [
+            "values"
+          ],
+          "design_id": "AB-03",
+          "section_id": "values"
+        },
+        {
+          "kind": "map",
+          "eyebrow": "(03)",
+          "heading": "From Ajman to the world",
+          "keywords": [
+            "export",
+            "worldwide",
+            "countries",
+            "delivery"
+          ],
+          "design_id": "AB-04",
+          "section_id": "reach"
+        },
+        {
+          "kind": "quote",
+          "eyebrow": "(04)",
+          "heading": "From the President / CEO",
+          "keywords": [
+            "ceo",
+            "president",
+            "message"
+          ],
+          "design_id": "AB-05",
+          "section_id": "chairman"
+        },
+        {
+          "kind": "cards",
+          "eyebrow": "(05)",
+          "heading": "Leadership",
+          "keywords": [
+            "directors",
+            "management",
+            "team"
+          ],
+          "design_id": "AB-06",
+          "section_id": "leadership"
+        },
+        {
+          "kind": "cards",
+          "eyebrow": "(06)",
+          "heading": "What we do",
+          "keywords": [
+            "services"
+          ],
+          "design_id": "AB-07",
+          "section_id": "what-we-do"
+        },
+        {
+          "kind": "contact",
+          "eyebrow": "(07)",
+          "heading": "Visit",
+          "keywords": [
+            "address",
+            "visit",
+            "location",
+            "hours"
+          ],
+          "design_id": "AB-08",
+          "section_id": "visit"
+        }
+      ]
+    },
+    "draft": false
+  },
+  "ar": {
+    "collection": "pages",
+    "key": "about",
+    "version": 3,
+    "published_at": "2026-12-02T13:48:34.638998Z",
+    "data": {
+      "path": "/about",
+      "title": "من نحن",
+      "blocks": [
+        {
+          "kind": "hero",
+          "heading": "Packaging that protects, presents and performs.",
+          "keywords": [
+            "من نحن",
+            "الشركة"
+          ],
+          "design_id": "AB-01",
+          "section_id": "top"
+        },
+        {
+          "kind": "text",
+          "eyebrow": "(01)",
+          "heading": "الإرث",
+          "keywords": [
+            "تاريخ الشركة",
+            "منذ 1997"
+          ],
+          "design_id": "AB-02",
+          "section_id": "story"
+        },
+        {
+          "kind": "list",
+          "eyebrow": "(02)",
+          "heading": "القيم الأساسية",
+          "keywords": [
+            "قيمنا"
+          ],
+          "design_id": "AB-03",
+          "section_id": "values"
+        },
+        {
+          "kind": "map",
+          "eyebrow": "(03)",
+          "heading": "من عجمان إلى العالم",
+          "keywords": [
+            "التصدير",
+            "الدول"
+          ],
+          "design_id": "AB-04",
+          "section_id": "reach"
+        },
+        {
+          "kind": "quote",
+          "eyebrow": "(04)",
+          "heading": "كلمة الرئيس / الرئيس التنفيذي",
+          "keywords": [
+            "كلمة الرئيس"
+          ],
+          "design_id": "AB-05",
+          "section_id": "chairman"
+        },
+        {
+          "kind": "cards",
+          "eyebrow": "(05)",
+          "heading": "القيادة",
+          "keywords": [
+            "الإدارة",
+            "الفريق"
+          ],
+          "design_id": "AB-06",
+          "section_id": "leadership"
+        },
+        {
+          "kind": "cards",
+          "eyebrow": "(06)",
+          "heading": "ماذا نفعل",
+          "keywords": [
+            "الخدمات"
+          ],
+          "design_id": "AB-07",
+          "section_id": "what-we-do"
+        },
+        {
+          "kind": "contact",
+          "eyebrow": "(07)",
+          "heading": "زيارتنا",
+          "keywords": [
+            "زيارة المصنع",
+            "ساعات العمل"
+          ],
+          "design_id": "AB-08",
+          "section_id": "visit"
+        }
+      ]
+    },
+    "draft": false
+  },
+  "admin_published": {
+    "number": 3,
+    "status": "published",
+    "revision": 1,
+    "data": {
+      "ar": {
+        "title": "من نحن",
+        "blocks": [
+          {
+            "keywords": [
+              "من نحن",
+              "الشركة"
+            ]
+          },
+          {
+            "heading": "الإرث",
+            "keywords": [
+              "تاريخ الشركة",
+              "منذ 1997"
+            ]
+          },
+          {
+            "heading": "القيم الأساسية",
+            "keywords": [
+              "قيمنا"
+            ]
+          },
+          {
+            "heading": "من عجمان إلى العالم",
+            "keywords": [
+              "التصدير",
+              "الدول"
+            ]
+          },
+          {
+            "heading": "كلمة الرئيس / الرئيس التنفيذي",
+            "keywords": [
+              "كلمة الرئيس"
+            ]
+          },
+          {
+            "heading": "القيادة",
+            "keywords": [
+              "الإدارة",
+              "الفريق"
+            ]
+          },
+          {
+            "heading": "ماذا نفعل",
+            "keywords": [
+              "الخدمات"
+            ]
+          },
+          {
+            "heading": "زيارتنا",
+            "keywords": [
+              "زيارة المصنع",
+              "ساعات العمل"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "path": "/about",
+        "title": "About",
+        "blocks": [
+          {
+            "kind": "hero",
+            "heading": "Packaging that protects, presents and performs.",
+            "keywords": [
+              "about",
+              "company"
+            ],
+            "design_id": "AB-01",
+            "section_id": "top"
+          },
+          {
+            "kind": "text",
+            "eyebrow": "(01)",
+            "heading": "Heritage",
+            "keywords": [
+              "history",
+              "since 1997",
+              "heritage"
+            ],
+            "design_id": "AB-02",
+            "section_id": "story"
+          },
+          {
+            "kind": "list",
+            "eyebrow": "(02)",
+            "heading": "Core values",
+            "keywords": [
+              "values"
+            ],
+            "design_id": "AB-03",
+            "section_id": "values"
+          },
+          {
+            "kind": "map",
+            "eyebrow": "(03)",
+            "heading": "From Ajman to the world",
+            "keywords": [
+              "export",
+              "worldwide",
+              "countries",
+              "delivery"
+            ],
+            "design_id": "AB-04",
+            "section_id": "reach"
+          },
+          {
+            "kind": "quote",
+            "eyebrow": "(04)",
+            "heading": "From the President / CEO",
+            "keywords": [
+              "ceo",
+              "president",
+              "message"
+            ],
+            "design_id": "AB-05",
+            "section_id": "chairman"
+          },
+          {
+            "kind": "cards",
+            "eyebrow": "(05)",
+            "heading": "Leadership",
+            "keywords": [
+              "directors",
+              "management",
+              "team"
+            ],
+            "design_id": "AB-06",
+            "section_id": "leadership"
+          },
+          {
+            "kind": "cards",
+            "eyebrow": "(06)",
+            "heading": "What we do",
+            "keywords": [
+              "services"
+            ],
+            "design_id": "AB-07",
+            "section_id": "what-we-do"
+          },
+          {
+            "kind": "contact",
+            "eyebrow": "(07)",
+            "heading": "Visit",
+            "keywords": [
+              "address",
+              "visit",
+              "location",
+              "hours"
+            ],
+            "design_id": "AB-08",
+            "section_id": "visit"
+          }
+        ]
+      }
+    },
+    "author": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+    "saved_at": "2026-12-02T13:48:32.648920Z",
+    "published_at": "2026-12-02T13:48:34.638998Z",
+    "published_by": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+    "note": "E2E-TEST restore original"
+  },
+  "admin_draft": null
+}

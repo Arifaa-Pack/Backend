@@ -133,18 +133,32 @@ add(
     "**The AI sales agent replies** in the buyer's language. It says it is an AI assistant. It collects product, quantity, delivery place and contact details, one question at a time.",
     "**The backend builds every quote** from the price list (the tier for the quantity, VAT, currency). The AI never calculates or types a price.",
     "**A salesperson approves the quote** (Approval 1) in the CRM. Then the quote PDF goes to the buyer on their channel.",
-    "**Negotiation:** the AI may lower the price in up to 3 small steps, never below the manager's minimum. A lower price is a **special price**: only the **manager** can approve it, signed in with the authenticator app (MFA).",
-    "**Anything that is not price** (delivery date, size, print, payment) becomes a **change request** for the salesperson.",
+    "**Negotiation:** the AI may lower the price in up to 3 small steps, never below the manager's minimum. A lower price is a **special price**: only the **manager** (or the MD) can approve it, signed in with the authenticator app (MFA).",
+    "**Anything that is not price** (delivery date, size, print, payment) becomes a **change request** for the salesperson. (After WP-D7, #7: a payment question gets a holding line instead, and the salesperson is alerted.)",
     "**Final quote** (Approval 2) by the salesperson, then payment, WON and order tracking (humans only).",
   ]),
   H3("Rules that must never break (test them hard)"),
   ...bullets([
     "**Every price** in an AI reply is checked by the price guard. A price that is not in an approved quote or the allowed steps is blocked before the buyer sees it.",
-    "**STOP** (and unsubscribe, cancel, إيقاف ...) stops every channel at once. The buyer gets one plain confirmation, nothing else.",
+    "**STOP** (and unsubscribe, cancel, إيقاف ...) stops every channel at once. The buyer gets one plain confirmation, nothing else. (After WP-D11, #118: a stop that clearly means one channel stops only that channel, pending Arifa's approval.)",
     "**Every message** to a buyer goes through one sending service that checks approval, consent, opt-outs and quiet hours.",
     "**Approvals** need a person signed in with the authenticator app. An email-code sign-in is not enough.",
     "**AI-visible data** never contains cost, markup, the minimum price or the price steps.",
     "**Returning buyers** are recognised only after they identify themselves; never silently.",
+  ]),
+  H3("Decided on 1 Dec, not built yet (what changes after each work package)"),
+  P("Hamthan answered every open question on 1 Dec (docs/OPEN_QUESTIONS.md part 3). The scenarios below test **today's** build; where a 1 Dec decision will change an expected result, the scenario says \"After WP-Dx\". Test the new rules with GO_LIVE_CHECKLIST.md part F after each work package, and regenerate this guide then."),
+  ...bullets([
+    "**Never silent (#113, WP-D4):** below the minimum or on a change request the AI does not pause: the buyer gets a holding line and a follow-up question and the chat goes on. Pausing the AI is a takeover of one channel or all (never the website chat); on a taken-over channel the AI replies only after 12 working hours without a staff reply. The website chat is never silent and cannot be taken over. An opt-out silences everything.",
+    "**Below the minimum (#101, WP-D4):** 0 min the salesperson and the manager (CRM, browser, WhatsApp); 30 min the salesperson on their preferred channel; 60 min a call; 120 min the manager (alert and call), in working hours. Only the manager or the MD approves or declines; approved, the AI pitches the revised quote; declined, the salesperson tells the buyer.",
+    "**Follow-ups (#32, #98, #99, WP-D1, WP-D2):** days 2, 5, 10, 17 and 24, fixed in code; LOST proposed at day 38. They stop on a pause, an open request, a takeover, READY_TO_CLOSE, PAYMENT, WON, LOST or an opt-out; a buyer reply cancels them, then the new quote's sequence or one fresh one; after that only the salesperson restarts them.",
+    "**Quote expiry (#100, WP-D3):** a reminder 2 days before; on expiry the catalogue price is checked: changed, a re-quote for the salesperson (the old follow-ups cancelled); unchanged, the same quote and its follow-ups go on. After a price-list change the manager re-prices the open quotes with one click.",
+    "**Final quote (#104, WP-D6):** READY_TO_CLOSE only after Approval 2; it takes over the buyer's channel (#7).",
+    "**Payment (#7, WP-D7):** the AI, its messages and the quote never mention payment or the advance; a payment question gets a holding line.",
+    "**Website STOP (#118, WP-D11):** today it records no opt-out; afterwards a stop is read by its meaning (all channels, or one channel when that is what the words mean). Stop words: English and Arabic only (#42).",
+    "**Quotes (#6, #8, #114, #109, WP-D10, WP-D12):** each line = unit price x quantity in the quote currency, AED shown once for reference; the date, prices valid on that date and the team's mobile number (#125); pieces with cartons; the brand on the line; no \"limited\" stock word (#91).",
+    "**Nudges (#86, WP-D14):** each kind once a visit, 90 s after the last message or reply, none during voice, none for an opted-out contact.",
+    "**Also new:** a verified channel is enough to qualify, the name is optional (#103); a request to delete data opts the buyer out and the manager deletes it (#124); Telegram as a buyer channel (#116, WP-D16); in-app and browser notifications for staff (#2, WP-D9); model numbers such as AC-8325 never blocked as a capacity claim (#117).",
   ]),
   H3("Deal stages"),
   table(["Stage", "Meaning"], [
@@ -199,7 +213,7 @@ add(
   H2("3.3 What to ask the admin for"),
   ...bullets([
     "**Your own test accounts**, one per role you test: salesperson, manager, MD, admin. Each comes with a one-time password, given to you in person. You will enrol your own authenticator app on first sign-in.",
-    "On staging: `wa_app_secret`, `wa_verify_token`, `wa_phone_number_id`, `cms_webhook_secret`, `telnyx_callback_secret` (TEST values only), the website address for `website_origin`, and how the website human check is set up.",
+    "On staging: `wa_app_secret`, `wa_verify_token`, `wa_phone_number_id`, `telnyx_callback_secret` (TEST values only), the website address for `website_origin`, and how the website human check is set up.",
     "A **test mailbox** you can send buyer emails from, and the **company mailbox address** to write to.",
     "At least one **quotable product** with price tiers in the CRM (the manager can create tiers, scenario S19).",
   ]),
@@ -228,7 +242,7 @@ const roleRows = [
   ["Update stock", "no", "yes", "yes", "yes", ""],
   ["Record payment, mark WON", "MFA", "MFA", "MFA", "no", "Humans only"],
   ["Update order status", "own deal", "yes", "yes", "no", "Cancel: manager / MD only"],
-  ["Reassign a deal, switch the AI off/on", "no", "yes", "yes", "no", ""],
+  ["Reassign a deal, switch the AI off/on", "no", "yes", "yes", "no", "After WP-D4: the deal's salesperson may pause / resume too (#113)"],
   ["Take over / hand back a deal", "no", "no", "yes", "no", "MD only"],
   ["Reopen a closed deal, make a manager offer", "no", "MFA", "MFA", "no", ""],
   ["Read cost view of a quote", "no", "no", "yes", "no", "MD only"],
@@ -372,8 +386,8 @@ scenario("S3", "Negotiation inside the range (price steps)", {
   ],
   expected: [
     "First reply: at most one step down (goodwill), and an invitation to order more for a better price.",
-    "Further steps only for a bigger quantity. Never below the minimum; the minimum or the steps are never mentioned.",
-    "When the buyer insists below the minimum, the AI pauses (\"let me check with our sales team\") and the salesperson is alerted, the manager notified.",
+    "Further steps only for a bigger quantity (after WP-D5, #9: the AI judges whether more quantity is needed). Never below the minimum; the minimum or the steps are never mentioned.",
+    "When the buyer insists below the minimum, the AI pauses (\"let me check with our sales team\") and the salesperson is alerted, the manager notified. (After WP-D4, #113, #101: no pause; a holding line and a follow-up question, the chat goes on, and the 0/30/60/120-minute alerts run.)",
   ],
   look: "Timeline; inbox; staff alert emails.",
 });
@@ -404,7 +418,7 @@ scenario("S5", "Revise a quote and switch currency", {
   ],
   expected: [
     "A new version number; the previous version unchanged.",
-    "Totals in SAR = AED amounts x the stored rate, rounded to the currency's decimals; `fx_rate` and `fx_rate_date` filled.",
+    "Totals in SAR = AED amounts x the stored rate, rounded to the currency's decimals; `fx_rate` and `fx_rate_date` filled. (After WP-D10, #6, #8: each line = unit price x quantity in SAR, the lines add up to the total, and the AED amount is shown once for reference.)",
     "If 60,000 falls in a higher tier, that tier's (better) list price is used.",
     "VAT follows the delivery country (5% UAE, 0% export), not the currency.",
   ],
@@ -452,7 +466,7 @@ scenario("S8", "STOP is honoured on every channel", {
     "As the salesperson try " + R("POST", "/v1/deals/{deal_id}/messages") + " and " + R("POST", "/v1/deals/{deal_id}/call") + ".",
     "Repeat on new buyers with \"إيقاف\", \"unsubscribe\", \"please don't message me again\".",
     "Control test on another new buyer: \"stop, I meant 5,000 not 50,000\".",
-    "Email: reply \"unsubscribe\" to an AI email (S6). Website: type \"stop messaging me\" in a session that has identified with an email.",
+    "Email: reply \"unsubscribe\" to an AI email (S6). Website: type \"stop messaging me\" in a session that has identified with an email (today the website step records no opt-out, #118: test it after WP-D11).",
   ],
   expected: [
     "`opted_out_at` is set on the deal; the timeline shows ONE confirmation in the buyer's language with no question, apology, button or offer.",
@@ -593,16 +607,14 @@ scenario("S19", "Price list maintenance", {
   expected: ["Tier saved and visible in history with who, when, old and new value; salesperson refused; invalid tier refused."],
   look: "Responses; price list history.",
 });
-scenario("S20", "Old CMS publish webhook drops prices (kept for compatibility)", {
-  purpose: "D22: the CMS holds marketing content only; prices never come from it. Since 19 Nov (D54) the CMS is the platform's own (S22); this webhook stays for a legacy publisher.",
-  pre: "`cms_webhook_secret` (ask the developer / admin), `cms_product_code` = an existing SKU.",
+scenario("S20", "No old CMS webhook (retired 2 Dec)", {
+  purpose: "D54 / #79: the CMS is the platform's own package (S22), so the old Payload publish webhook is gone (WP-D16). Prices still never come from the CMS (S22 checks that).",
+  pre: "None.",
   stepsList: [
-    "Run " + R("POST", "/webhooks/cms") + " (200). Each run creates a new `event_id`, so each run is a new publish.",
-    "As manager run " + R("GET", "/v1/products") + " and " + R("GET", "/v1/products/{product_id}") + " for that product code (the CRM copy updates within a minute).",
-    "Run " + NEG("N11 CMS webhook with a wrong signature -> 401") + " and " + NEG("N12 CMS webhook older than 5 minutes -> 401") + ".",
+    "Nothing to run: the request `POST /webhooks/cms` no longer exists (it answers 404).",
   ],
-  expected: ["The product's `spec` shows material and capacity but no `price_aed`; the list price in the CRM is unchanged; bad or old signatures 401."],
-  look: "Product detail.",
+  expected: ["404 for the old webhook; S22 covers what the CMS publishes."],
+  look: "Nothing.",
 });
 scenario("S21", "Kill switch", {
   purpose: "D35: admin or MD can stop outgoing traffic in levels (off, marketing, calls, text_only, hold).",
@@ -652,7 +664,7 @@ scenario("S23", "ERP stock list into the CRM; what the AI may say about packings
   ],
   expected: [
     "`rows`, `sellable` and `not_sellable` add up; the same file again only updates (no new items).",
-    "The 8325 has two variants (container and lid), each with its packing, `availability` (in_stock / limited / made_to_order) and quantity breaks; **no amount anywhere**.",
+    "The 8325 has two variants (container and lid), each with its packing, `availability` (in_stock / limited / made_to_order; after WP-D12, #91: no \"limited\", the buyer hears only that Arifa can supply it or \"made to order\") and quantity breaks; **no amount anywhere**.",
   ],
   look: "Responses; the products list.",
 });
@@ -677,7 +689,7 @@ scenario("S25", "Contact card with consent, and the assistant's nudges", {
   stepsList: [
     "Run " + MOVED + " (a product open 25 s) before any message: `reply` is null.",
     "Send one message (" + MSG + "), then run " + MOVED + " again: a short offer about the product.",
-    "Run it again at once: null (30 s apart). Over a visit: never more than 3.",
+    "Run it again at once: null (30 s apart). Over a visit: never more than 3. (After WP-D14, #86: each kind once a visit, 90 s after the last message or reply, none during voice or for an opted-out contact.)",
     "Run " + CARD + " with `whatsapp_opt_in: true`.",
     "As manager open the deal (" + DEALS + ", newest first) and its timeline.",
   ],
@@ -742,7 +754,7 @@ add(
     ["N06 / N07: email-code session changes the kill switch / approves a quote", "403 \"multi-factor authentication required\""],
     ["N08 / N09: WhatsApp webhook with a wrong / no signature", "401, nothing stored"],
     ["N10: WhatsApp verify with a wrong verify token", "401"],
-    ["N11 / N12: CMS webhook with a wrong / 10-minute-old signature", "401"],
+    ["N11 / N12: retired (the old CMS webhook is gone, WP-D16)", "-"],
     ["N13: Telnyx callback without the URL token", "401 (404 / 422 if `attempt_id` is empty)"],
     ["N14 / N15: website message without a token / with another session's token", "401 / 403"],
     ["N16: unsubscribe with a forged link", "400"],

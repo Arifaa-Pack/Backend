@@ -28,14 +28,6 @@
       "value": "no"
     },
     {
-      "key": "cms_operation",
-      "value": "publish"
-    },
-    {
-      "key": "cms_age_seconds",
-      "value": "0"
-    },
-    {
       "key": "export_entity",
       "value": "deals"
     },
@@ -174,7 +166,7 @@
             "description": "§6 step 1: start a website conversation (Turnstile-checked).\n\n**Who may call it:** A website visitor (Turnstile human check on staging/production)\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"turnstile_token\": \"{{turnstile_token}}\",\n  \"language\": \"en\",\n  \"voice_consent\": false,\n  \"cookie_consent\": true,\n  \"country_code\": \"AE\"\n}",
+              "raw": "{\n  \"turnstile_token\": \"{{turnstile_token}}\",\n  \"language\": \"en\",\n  \"voice_consent\": true,\n  \"cookie_consent\": true,\n  \"country_code\": \"AE\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -340,7 +332,7 @@
                 "voice"
               ]
             },
-            "description": "A LiveKit room token for live voice (participant metadata: deal_ref, language, session_id).\n\n**Who may call it:** A website visitor: header Authorization: Bearer <session_token>\n\n**Expected on success:** HTTP 200",
+            "description": "A LiveKit room token for live voice (participant metadata: deal_ref, language, session_id).\n\n**Who may call it:** A website visitor: header Authorization: Bearer <session_token>\n\n**Expected on success:** HTTP 200\n\n**Also accepted:** 503, or 422 `text_only`, until LiveKit is configured on the stack (website voice).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -358,7 +350,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                  "pm.test(\"Status is one of 200, 503, 422\", function () { pm.expect([200, 503, 422]).to.include(pm.response.code); });"
                 ]
               }
             }
@@ -508,7 +500,14 @@
               }
             },
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{session_token}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [

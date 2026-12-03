@@ -30,6 +30,9 @@ from kx.core.settings import LogicalDb
 log = get_logger(__name__)
 
 EMBEDDING_DIM: Final = 1024
+# embedding_model of a chunk stored without a vector (the embedding server was unreachable, WP-E3). It never
+# matches a real model, so the vector leg skips the chunk, full-text finds it, and `kx reindex` re-embeds it.
+NO_VECTORS: Final = "none"
 
 
 @runtime_checkable
@@ -289,10 +292,26 @@ class KnowledgeIndexer:
                     )
                 )
             ).scalar_one_or_none()
-            if current == sha:
+            if current == sha and not await self._waits_for_vectors(s, collection, cms_id, language):
                 return 0
         pieces = chunk_text(doc.body)
-        vectors = await self._embedder.embed_documents(pieces)  # outside the transaction (network call)
+        model = self._embedder.model
+        try:
+            vectors: list[list[float] | None] = list(
+                await self._embedder.embed_documents(pieces)  # outside the transaction (network call)
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # WP-E3: the content still reaches the AI, found by full-text search
+            log.warning(
+                "kb.indexed_without_vectors",
+                model=model,
+                error=type(exc).__name__,
+                collection=collection,
+                cms_id=cms_id,
+                language=language,
+            )
+            vectors, model = [None] * len(pieces), NO_VECTORS
         async with self._db.transaction(LogicalDb.AGENTS) as s:
             values = {
                 "cms_collection": collection,
@@ -323,11 +342,27 @@ class KnowledgeIndexer:
                     text=t,
                     metadata_=doc.metadata or {},
                     embedding=v,
-                    embedding_model=self._embedder.model,
+                    embedding_model=model,
                 )
                 for i, (t, v) in enumerate(zip(pieces, vectors, strict=True))
             )
         return len(pieces)
+
+    @staticmethod
+    async def _waits_for_vectors(s: Any, collection: str, cms_id: str, language: str) -> bool:
+        """The document was indexed without vectors (WP-E3): a republish embeds it again, even unchanged."""
+        found = await s.execute(
+            select(KbChunk.id)
+            .join(KbDocument, KbDocument.id == KbChunk.document_id)
+            .where(
+                KbDocument.cms_collection == collection,
+                KbDocument.cms_id == cms_id,
+                KbDocument.language == language,
+                KbChunk.embedding_model == NO_VECTORS,
+            )
+            .limit(1)
+        )
+        return found.first() is not None
 
     async def reembed_stale(self, batch: int = 32) -> int:
         """`kx reindex` after a model switch (D47): re-embed every chunk whose vectors came from another

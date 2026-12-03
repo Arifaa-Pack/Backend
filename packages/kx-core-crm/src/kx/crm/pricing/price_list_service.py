@@ -19,10 +19,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]  # types-openpyxl not in uv.lock
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -127,13 +127,37 @@ def _snapshot(t: ProductPriceTier) -> dict[str, Any]:
     }
 
 
-async def tiers_for(session: AsyncSession, product_id: uuid.UUID) -> list[ProductPriceTier]:
+TierStatus = Literal["current", "scheduled", "superseded"]
+
+
+async def version_at(session: AsyncSession, product_id: uuid.UUID, at: datetime) -> datetime | None:
+    """The valid_from of the product's price-list version in force at `at` (None: no tiers yet)."""
+    return await session.scalar(
+        select(func.max(ProductPriceTier.valid_from)).where(
+            ProductPriceTier.product_id == product_id, ProductPriceTier.valid_from <= at
+        )
+    )
+
+
+async def tiers_for(
+    session: AsyncSession, product_id: uuid.UUID, now: datetime, *, history: bool = False
+) -> list[tuple[ProductPriceTier, TierStatus]]:
+    """The price list as the manager edits it (CRM-01, 2 Dec e2e): the current version and any scheduled one,
+    each tier with its status; superseded versions only with `history` (their changes are in the history)."""
+    current = await version_at(session, product_id, now)
     stmt = (
         select(ProductPriceTier)
         .where(ProductPriceTier.product_id == product_id)
         .order_by(ProductPriceTier.valid_from.desc(), ProductPriceTier.min_qty)
     )
-    return list((await session.execute(stmt)).scalars())
+    out: list[tuple[ProductPriceTier, TierStatus]] = []
+    for t in (await session.execute(stmt)).scalars():
+        status: TierStatus = (
+            "scheduled" if t.valid_from > now else "current" if t.valid_from == current else "superseded"
+        )
+        if history or status != "superseded":
+            out.append((t, status))
+    return out
 
 
 async def _flush(session: AsyncSession) -> None:
@@ -153,13 +177,44 @@ async def add_tier(
     max_qty: Decimal | None,
     list_price: Decimal,
     min_price: Decimal | None,
-    valid_from: datetime,
+    valid_from: datetime | None,
+    now: datetime,
     actor: Actor,
 ) -> ProductPriceTier:
-    if await session.get(Product, product_id) is None:
+    """Add one tier to the product's price list (§10). Without a date it joins the version in force, so tiers
+    added one at a time make ONE complete price list; before, each became its own version and only the last
+    one priced (CRM-01, 2 Dec e2e, WP-E4). A date that starts a new version copies the tiers in force on that
+    date (minus the ones the new tier replaces), so a scheduled version is complete too."""
+    product = await session.get(Product, product_id)
+    if product is None:
         raise NotFound(f"product {product_id} not found")
     if min_price is not None and min_price > list_price:
         raise RuleViolation("the minimum may not exceed the list price")
+    priced_before = await version_at(session, product_id, now) is not None
+    if valid_from is None:
+        valid_from = await version_at(session, product_id, now) or now
+    elif not await session.scalar(
+        select(
+            exists().where(
+                ProductPriceTier.product_id == product_id, ProductPriceTier.valid_from == valid_from
+            )
+        )
+    ):
+        base = await version_at(session, product_id, valid_from)
+        if base is not None:
+            for old in await _tiers_of(session, product_id, base):
+                if not _overlaps(old.min_qty, old.max_qty, min_qty, max_qty):
+                    session.add(
+                        ProductPriceTier(
+                            product_id=product_id,
+                            min_qty=old.min_qty,
+                            max_qty=old.max_qty,
+                            list_price=old.list_price,
+                            min_price=old.min_price,
+                            valid_from=valid_from,
+                            created_by=actor.user_id,
+                        )
+                    )
     tier = ProductPriceTier(
         product_id=product_id,
         min_qty=min_qty,
@@ -171,8 +226,23 @@ async def add_tier(
     )
     session.add(tier)
     await _flush(session)
+    if not priced_before and valid_from <= now and product.is_active and not product.is_quotable:
+        product.is_quotable = True  # D8: an imported item is quotable once a manager prices it (CRM-14)
     await record(session, actor, "price_tier.created", "price_tier", tier.id, after=_snapshot(tier))
     return tier
+
+
+def _overlaps(a_min: Decimal, a_max: Decimal | None, b_min: Decimal, b_max: Decimal | None) -> bool:
+    return (b_max is None or a_min <= b_max) and (a_max is None or b_min <= a_max)
+
+
+async def _tiers_of(
+    session: AsyncSession, product_id: uuid.UUID, version: datetime
+) -> list[ProductPriceTier]:
+    stmt = select(ProductPriceTier).where(
+        ProductPriceTier.product_id == product_id, ProductPriceTier.valid_from == version
+    )
+    return list((await session.execute(stmt)).scalars())
 
 
 async def update_tier(
@@ -194,13 +264,18 @@ async def update_tier(
     return tier
 
 
-async def delete_tier(session: AsyncSession, tier_id: uuid.UUID, actor: Actor) -> None:
+async def delete_tier(session: AsyncSession, tier_id: uuid.UUID, actor: Actor, now: datetime) -> None:
     tier = await get_or_404(session, ProductPriceTier, tier_id, f"price tier {tier_id} not found", lock=True)
     if await session.scalar(select(exists().where(QuoteLineTier.price_tier_id == tier.id))):
         raise Conflict("this tier priced quotes already: add a new price-list version instead")
     before = _snapshot(tier)
+    product_id = tier.product_id
     await session.delete(tier)
     await session.flush()
+    if await version_at(session, product_id, now) is None:  # no price left: it cannot be quoted (CRM-14)
+        product = await session.get(Product, product_id)
+        if product is not None:
+            product.is_quotable = False
     await record(session, actor, "price_tier.deleted", "price_tier", tier_id, before=before)
 
 

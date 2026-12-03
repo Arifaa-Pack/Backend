@@ -1,6 +1,6 @@
 """AgentService: one inbound buyer turn -> route -> one idempotent run -> guarded reply.
 
-Used by the MESSAGE_RECEIVED handler (WhatsApp/email), the web-chat API and the voice worker alike.
+Used by the MESSAGE_RECEIVED handler (WhatsApp, Telegram, email), the web-chat API and the voice worker alike.
 `GraphRunner` is the DB-free core (also used by the offline evals); `AgentService` adds transcripts,
 run bookkeeping and delivery. The reply is delivered BEFORE the run is marked ok: if delivery fails
 the run is marked failed and the redelivered event re-runs it (the sender's idempotency key keeps
@@ -19,11 +19,13 @@ from typing import Any, Final, Literal
 
 import anthropic
 import httpx
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphRecursionError
 from langgraph.types import Checkpointer, Command
 from pydantic import BaseModel
 
+from kx.agents.graphs.compose import compose
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import build_deal_graph
 from kx.agents.graphs.quotation import build_quotation_graph
@@ -46,19 +48,42 @@ from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.agents.tracing.service import Tracer
-from kx.core.contracts import AiRole, Channel, CrmGateway, OptOutScope, SiteManifest, SiteManifestSource
+from kx.core.contracts import (
+    AiRole,
+    Channel,
+    CrmGateway,
+    DealContext,
+    OptOutScope,
+    SiteManifest,
+    SiteManifestSource,
+)
 from kx.core.db import Databases
 from kx.core.fallback import CircuitBreaker
 from kx.core.logging import get_logger, mask_pii
 from kx.core.metrics import emit_metric
+from kx.core.optout import StopMatch, is_deletion_request, on_channel
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
+# D65 (#113): the first holding line per open request, then the shorter ones in turn
+_FIRST_HOLD: Final[dict[str, Phrase]] = {
+    "special_price": Phrase.HOLD_SPECIAL_PRICE,
+    "change_request": Phrase.HOLD_CHANGE_REQUEST,
+    "review": Phrase.HOLD_REVIEW,
+}
+_AGAIN: Final = (Phrase.HOLD_AGAIN, Phrase.HOLD_AGAIN_2)
+# #117: these guards rewrite one sentence; they never hand the deal over
+_NO_HANDOVER: Final = frozenset({"citation"})
 Deliver = Callable[[str, str], Awaitable[None]]  # (reply text, language)
 # D27 "5xx or 429" and timeouts, after the client's own retries and any fallback model
 MODEL_ERRORS: Final = (anthropic.APIError, httpx.HTTPError, TimeoutError)
-# The CRM records these inbound messages itself (`message.received`); the service records the other channels.
-CRM_RECORDS_INBOUND: Final[frozenset[str]] = frozenset({"whatsapp", "email"})
+# Graph steps per turn. The conversation agent stops itself after 10 model calls and hands over
+# (ModelCallLimitMiddleware); each call costs about 5 steps with the guard middleware, so the old limit of 30
+# raised GraphRecursionError after 6 calls and the website answered 503 instead (2 Dec e2e, WEB-05, WP-E2).
+RECURSION_LIMIT: Final = 100
+# The CRM records these inbound messages itself (`message.received`: every written chat, #116 Telegram too);
+# the service records the other channels (website chat and voice).
+CRM_RECORDS_INBOUND: Final[frozenset[str]] = frozenset({"whatsapp", "email", "telegram"})
 # M6: the anonymous website channels, with their own AI spend sub-cap
 PUBLIC_CHANNELS: Final[frozenset[str]] = frozenset({"web_chat", "web_voice"})
 # The Gemini standby raises its own errors once it is the last model tried (D-1, live test 18 Nov: they
@@ -90,14 +115,27 @@ class InboundTurn:
     manifest: SiteManifest | None = None
     on_action: Callable[[SiteAction], Awaitable[None]] | None = None
     site_actions: tuple[SiteAction, ...] = ()
+    # #115 (D6b): the reply's sender for another deal of the same buyer, used when the AI moved the
+    # conversation to it during the turn (None: the reply always goes with `deal_id`)
+    retarget: Callable[[uuid.UUID], Deliver] | None = None
 
 
 class StopReading(BaseModel):
     """§8.1 step 6: what a sentence containing a stop word means. The AI may add a stop, never remove one."""
 
     decision: Literal["opt_out", "not_opt_out", "unclear"]
-    scope: OptOutScope = "all"  # "stop calling me" -> phone; "use email" -> whatsapp; else all
+    # "stop calling me" -> phone; "use email" -> whatsapp (telegram when written there: `scope_on_channel`)
+    scope: OptOutScope = "all"
     reason: str | None = None  # only a reason the buyer wrote themselves ("found cheaper"), step 4
+
+
+def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope:
+    """§8.1 step 6 on the chat the buyer is in (#116): the reading's "email instead" scope (whatsapp) stops
+    Telegram when the buyer wrote it on Telegram. The word rules' own function decides, so the AI's reading
+    and the rules never stop different channels for the same words."""
+    if scope == "all":
+        return scope
+    return on_channel(StopMatch("channel_stop", scope), channel).scope
 
 
 STOP_PROMPT_VERSION: Final = "stop-v1"
@@ -116,10 +154,25 @@ STOP_PROMPT: Final = (
 class TurnResult:
     reply: str | None
     route: Route
-    status: RunStatus | Literal["silent", "duplicate", "acknowledged"]
+    status: RunStatus | Literal["silent", "duplicate", "acknowledged", "held"]
     language: str
     run_id: uuid.UUID | None = None
     log: RunLog = field(default_factory=RunLog)
+
+
+def _follow_moves(
+    ctx: AgentContext, deliver: Deliver | None, retarget: Callable[[uuid.UUID], Deliver] | None
+) -> Deliver | None:
+    """#115 (D6b): when the AI moved the conversation to another of the buyer's deals during the turn, the
+    reply goes with that deal; the buyer's thread then follows it, so their next message lands there too."""
+    if deliver is None or retarget is None:
+        return deliver
+
+    async def send(body: str, language: str) -> None:
+        moved = ctx.log.moved_to
+        await (retarget(moved) if moved is not None else deliver)(body, language)
+
+    return send
 
 
 class GraphRunner:
@@ -152,7 +205,11 @@ class GraphRunner:
                 )
                 return res.value.get("reply"), "ok"
         agent = self._agents[ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART]
-        out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+        try:
+            out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+        except GraphRecursionError:  # WP-E2: a runaway tool loop hands over, it never fails the turn
+            log.warning("agent.step_limit", role=ctx.spec.role.value, limit=config.get("recursion_limit"))
+            out = {"messages": []}
         reply = final_reply(out["messages"])
         if reply is None:  # call limit hit or empty answer: hand over rather than go quiet
             ctx.log.handoff = True
@@ -216,7 +273,7 @@ class AgentService:
         self.on_spend = on_spend  # D34: the daily AI spend cap counts every run's cost
         self.budget_left = budget_left  # D34: at 100 % every channel degrades to hand-over
         # M6: the website's own sub-cap (default 30 % of the AI cap): when reached, website turns degrade to
-        # the safe reply + hand-over while WhatsApp and email keep their budget
+        # the safe reply + hand-over while WhatsApp, Telegram and email keep their budget
         self.on_public_spend = on_public_spend
         self.public_budget_left = public_budget_left
         self.deal_summaries = deal_summaries  # §7A.2 deal-page summary (one fast-model call when due)
@@ -238,12 +295,27 @@ class AgentService:
             "metadata": Tracer.metadata(
                 deal_ref=ctx.deal_id, role=ctx.spec.role.value, graph=graph, run_id=run_id
             ),
-            "recursion_limit": 30,
+            "recursion_limit": RECURSION_LIMIT,
         }
 
     async def handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
         deal = await self.gateway.deal_context(turn.deal_id)
         language = reply_language(turn.text, turn.language or deal.contact.language)
+        if is_deletion_request(turn.text):  # #124: every channel stops; the manager deletes the data
+            await self.gateway.record_opt_out(
+                turn.deal_id,
+                scope="all",
+                exact_words=turn.text[:2000],
+                reason=None,
+                decided_by="rule:deletion_request",
+                actor=AiRole.COMMUNICATION,
+                deletion_request=True,
+                channel=turn.channel,
+            )
+            await self._log_buyer_turn(turn, language)
+            return TurnResult(
+                None, Route("silent", None, AiRole.COMMUNICATION, "deletion_request"), "silent", language
+            )
         if turn.stop_word and (stopped := await self._read_stop(turn, language, deliver)) is not None:
             return stopped
         claim = None
@@ -257,15 +329,20 @@ class AgentService:
                 language=language,
             )
             history = await self.turns.history(s, conv_id)
+            others = await TurnStore.other_channels(s, deal.deal_id, conv_id)
             rt = route(
                 turn.text,
                 deal,
+                channel=turn.channel,
                 first_turn=history.turn_count == 0,
                 disabled=self.registry.disabled(),
                 topics=self.topics,
             )
-            if rt.action in ("silent", "acknowledge"):
+            if rt.action in ("silent", "acknowledge", "hold"):
                 await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
+                if rt.action == "hold":  # D65: the fixed holding line, varied on a repeated ask
+                    held = self._holding_line(rt, deal, history.messages, language)
+                    await TurnStore.append(s, conv_id, "ai", held, role=rt.role.value, language=language)
             else:
                 assert rt.graph is not None
                 spec = self.registry.get(rt.role)
@@ -286,7 +363,17 @@ class AgentService:
                     await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
         if turn.channel not in CRM_RECORDS_INBOUND and (claim is None or claim.fresh):
             await self._timeline(deal.deal_id, "in", turn.channel, turn.text, AiRole.ORCHESTRATOR)
-        if rt.action in ("silent", "acknowledge"):  # AI paused / handed over: the salesperson's inbox
+        if rt.action == "hold":  # D65 (#113): never silent; never a price or a decision on the request
+            if deliver is not None:
+                await deliver(held, language)
+            await self._timeline(deal.deal_id, "out", turn.channel, held, rt.role)
+            why = "takeover_fallback" if rt.reason == "takeover_fallback" else "open_request"
+            try:
+                await self.gateway.realert(deal.deal_id, why, turn.channel, rt.role)
+            except Exception:  # the buyer has the holding line; a failed reminder must not fail the turn
+                log.warning("agents.realert_failed", deal_ref=str(deal.deal_id), exc_info=True)
+            return TurnResult(held, rt, "held", language)
+        if rt.action in ("silent", "acknowledge"):  # opted out / taken over: the salesperson's inbox
             # D-9 (live test 18 Nov): with the AI paused nothing refreshed the deal summary, so the deal page
             # still described the old conversation while the buyer was asking for a new price.
             await self._refresh_deal_summary(conv_id, deal.deal_id, force=True)
@@ -310,6 +397,7 @@ class AgentService:
             knowledge=self.knowledge,
             conversation_id=conv_id,
             summary=history.summary,
+            other_channels=others,
             price_check=self.price_check,
             site=turn.site,
             manifest=turn.manifest or await self._manifest(),
@@ -322,10 +410,28 @@ class AgentService:
             flagged = mask_pii(turn.text[:200])
             ctx.log.guard_events.append(GuardEventRecord("injection", "flagged", {"text": flagged}))
         assert claim is not None
-        return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=deliver)
+        send = _follow_moves(ctx, deliver, turn.retarget)
+        return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+
+    def _holding_line(
+        self, rt: Route, deal: DealContext, history: Sequence[BaseMessage], language: str
+    ) -> str:
+        """#113 rule 1 / rule 3: the full holding line once in this conversation, then the two shorter lines
+        in turn, so the buyer never gets the same sentence twice in a row (word for word)."""
+        name = team_member(deal.salesperson_name, language)  # "Sara from our sales team"
+        if rt.reason == "takeover_fallback":
+            return self.prompts.phrase(Phrase.TAKEOVER_FALLBACK, language).format(name=name)
+        first = _FIRST_HOLD.get(deal.open_request or "review", Phrase.HOLD_REVIEW)
+        lines = [self.prompts.phrase(p, language).format(name=name) for p in (first, *_AGAIN)]
+        said = [m.content for m in history if isinstance(m, AIMessage)]
+        held = sum(1 for c in said if c in lines)
+        if held == 0:
+            return lines[0]
+        return lines[1 + (held - 1) % len(_AGAIN)]
 
     async def _manifest(self) -> SiteManifest | None:
-        """The site map for a non-website turn (find_products on WhatsApp / email); None when unavailable."""
+        """The site map for a non-website turn (find_products on WhatsApp, Telegram or email); None when
+        unavailable."""
         if self.site_manifest is None:
             return None
         try:
@@ -363,16 +469,18 @@ class AgentService:
             return None
         silent = Route("silent", None, AiRole.COMMUNICATION, f"stop:{reading.decision}")
         if reading.decision == "opt_out":
+            scope = scope_on_channel(reading.scope, turn.channel)
             await self.gateway.record_opt_out(
                 turn.deal_id,
-                scope=reading.scope,
+                scope=scope,
                 exact_words=turn.text,
                 reason=reading.reason,
                 decided_by=f"ai:{fast.name}:{STOP_PROMPT_VERSION}",
                 actor=AiRole.COMMUNICATION,
+                channel=turn.channel,
             )
             await self._log_buyer_turn(turn, language)
-            return TurnResult(None, silent, "silent", language) if reading.scope == "all" else None
+            return TurnResult(None, silent, "silent", language) if scope == "all" else None
         live = last_at is not None and datetime.now(UTC) - last_at <= timedelta(minutes=self.live_minutes)
         await self.gateway.flag_unclear_stop(
             turn.deal_id, exact_words=turn.text, live=live, actor=AiRole.COMMUNICATION
@@ -407,7 +515,11 @@ class AgentService:
         trigger_event: str,
         trigger_event_id: uuid.UUID,
         deliver: Deliver | None = None,
+        channel: Channel = "whatsapp",
     ) -> TurnResult | None:
+        """The approval wait ends (approved, rejected or a correction): the quotation role tells the buyer on
+        `channel`, the chat the deal's reply goes to, which sets the reply's form (#116: plain text on
+        Telegram) and the channel of its timeline entry."""
         deal = await self.gateway.deal_context(deal_id)
         spec = self.registry.get(AiRole.QUOTATION)
         rt = Route("reply", GraphName.QUOTATION, AiRole.QUOTATION, f"quote_{outcome.get('kind')}")
@@ -429,13 +541,82 @@ class AgentService:
         ctx = AgentContext(
             deal=deal,
             spec=spec,
-            channel="whatsapp",
+            channel=channel,
             language=language,
             gateway=self.gateway,
             prompts=self.prompts,
             price_check=self.price_check,
         )
         return await self._execute(ctx, rt, claim.run_id, None, (), deliver=deliver, outcome=outcome)
+
+    async def tell_buyer(
+        self,
+        deal_id: uuid.UUID,
+        instruction: str,
+        *,
+        channel: Channel,
+        trigger_event: str,
+        trigger_event_id: uuid.UUID,
+        deliver: Deliver | None = None,
+        role: AiRole = AiRole.COMMUNICATION,
+    ) -> str | None:
+        """A message the AI starts itself (no buyer turn), e.g. a declined change request (#123) or the
+        question after the website's enquiry form (#85, the lead-qualification role). Written by `role` and
+        checked by the price guard like a reply; once per trigger event (a redelivered event says nothing
+        twice); never after an opt-out."""
+        deal = await self.gateway.deal_context(deal_id)
+        if not deal.ai_enabled:
+            return None
+        spec = self.registry.get(role)
+        language = deal.contact.language
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            claim = await RunStore.claim(
+                s,
+                trigger_event=trigger_event,
+                trigger_event_id=trigger_event_id,
+                graph=GraphName.CONVERSATION.value,
+                role=spec.role.value,
+                deal_ref=deal_id,
+                conversation_id=None,
+                model=self.runner.models.for_tier(spec.tier).name,
+                prompt_version=self.prompts.system_prompt(spec, language).version,
+            )
+        if claim is None:
+            return None
+        ctx = AgentContext(
+            deal=deal,
+            spec=spec,
+            channel=channel,
+            language=language,
+            gateway=self.gateway,
+            prompts=self.prompts,
+            price_check=self.price_check,
+        )
+        started = time.perf_counter()
+        try:
+            reply = await compose(
+                self.runner.models.for_tier(spec.tier), ctx, "", instruction, deal.allowed_prices
+            )
+        except Exception as exc:
+            async with self.db.transaction(LogicalDb.AGENTS) as s:
+                await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
+            raise
+        reply = clip_for_channel(reply, channel)
+        if deliver is not None:
+            await deliver(reply, language)
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            await RunStore.finish(
+                s,
+                claim.run_id,
+                status=_status(ctx.log, "ok"),
+                log=ctx.log,
+                graph=GraphName.CONVERSATION.value,
+                deal_ref=deal_id,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                cost_usd=ctx.log.cost_usd,
+            )
+        await self._timeline(deal_id, "out", channel, reply, spec.role)
+        return reply
 
     async def _answer(
         self,
@@ -476,9 +657,10 @@ class AgentService:
             self.llm_breaker.release()
             raise
         self.llm_breaker.success()
-        if ctx.log.blocked:
-            # D27 "the price guard rejects twice" (one regeneration, then refused): with no backup model the
-            # last resort applies. The buyer gets the guard's safe line; the deal goes to the salesperson.
+        if any(g.action == "blocked" and g.guard not in _NO_HANDOVER for g in ctx.log.guard_events):
+            # D27 "the price guard rejects twice" (one regeneration, then refused): the buyer gets the guard's
+            # safe line and the salesperson an open request (#113: the chat goes on). A claims block (#117)
+            # only replaces the sentence with "Our team will confirm." and never hands the deal over.
             await self._hand_over(ctx, "price_guard")
         return result
 
@@ -519,6 +701,8 @@ class AgentService:
             reply, graph_status = await self._answer(
                 ctx, rt, text=text, history=history, config=config, outcome=outcome
             )
+            if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
+                reply = None
             if reply:
                 reply = clip_for_channel(reply, ctx.channel)
                 if deliver is not None:

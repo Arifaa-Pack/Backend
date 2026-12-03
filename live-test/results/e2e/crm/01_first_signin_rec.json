@@ -1,0 +1,720 @@
+{
+ "calls": [
+  {
+   "screen": "login",
+   "method": "POST",
+   "path": "/v1/auth/login",
+   "status": 200,
+   "ms": 76,
+   "type": "application/json",
+   "request": {
+    "email": "e2esales2@kairoxaitech.com",
+    "password": "<redacted-secret>"
+   },
+   "keys": [
+    "challenge_token",
+    "expires_at",
+    "methods",
+    "totp_enrolled"
+   ],
+   "body": {
+    "challenge_token": "<redacted-secret>",
+    "methods": [
+     "email"
+    ],
+    "totp_enrolled": false,
+    "expires_at": "2026-12-02T13:29:58.279954Z"
+   }
+  },
+  {
+   "screen": "login",
+   "method": "POST",
+   "path": "/v1/auth/mfa/email/send",
+   "status": 204,
+   "ms": 59,
+   "type": "application/json",
+   "request": {
+    "challenge_token": "<redacted-secret>"
+   }
+  },
+  {
+   "screen": "login",
+   "method": "POST",
+   "path": "/v1/auth/mfa/email/verify",
+   "status": 200,
+   "ms": 30,
+   "type": "application/json",
+   "request": {
+    "challenge_token": "<redacted-secret>",
+    "code": "<redacted-secret>"
+   },
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": false,
+    "amr": [
+     "pwd",
+     "email"
+    ],
+    "must_change_password": true,
+    "totp_enrolled": false,
+    "user": {
+     "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+     "email": "e2esales2@kairoxaitech.com",
+     "full_name": "E2E Salesperson Two",
+     "role": "sales",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "screen": "login",
+   "method": "POST",
+   "path": "/v1/auth/password",
+   "status": 204,
+   "ms": 120,
+   "type": "application/json",
+   "request": {
+    "current_password": "<redacted-secret>",
+    "new_password": "<redacted-secret>"
+   }
+  },
+  {
+   "screen": "home-after-first-signin",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 403,
+   "ms": 14,
+   "type": "application/problem+json",
+   "keys": [
+    "detail",
+    "instance",
+    "status",
+    "title",
+    "type"
+   ],
+   "body": {
+    "type": "https://errors.kairox.ai/forbidden",
+    "title": "Not allowed",
+    "status": 403,
+    "detail": "change your one-time password first",
+    "instance": "/v1/inbox"
+   },
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"change your one-time password first\",\"instance\":\"/v1/inbox\"}"
+  },
+  {
+   "screen": "home-after-first-signin",
+   "method": "GET",
+   "path": "/v1/deals?limit=100",
+   "status": 403,
+   "ms": 27,
+   "type": "application/problem+json",
+   "keys": [
+    "detail",
+    "instance",
+    "status",
+    "title",
+    "type"
+   ],
+   "body": {
+    "type": "https://errors.kairox.ai/forbidden",
+    "title": "Not allowed",
+    "status": 403,
+    "detail": "change your one-time password first",
+    "instance": "/v1/deals"
+   },
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"change your one-time password first\",\"instance\":\"/v1/deals\"}"
+  },
+  {
+   "screen": "home-after-first-signin",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 34,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+    "email": "e2esales2@kairoxaitech.com",
+    "full_name": "E2E Salesperson Two",
+    "role": "sales",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "screen": "account",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 208,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": false,
+    "amr": [
+     "pwd",
+     "email"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": false,
+    "user": {
+     "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+     "email": "e2esales2@kairoxaitech.com",
+     "full_name": "E2E Salesperson Two",
+     "role": "sales",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "screen": "account",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 186,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+    "email": "e2esales2@kairoxaitech.com",
+    "full_name": "E2E Salesperson Two",
+    "role": "sales",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "screen": "account",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 618,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    }
+   ]
+  },
+  {
+   "screen": "account",
+   "method": "POST",
+   "path": "/v1/auth/totp/enrol",
+   "status": 200,
+   "ms": 83,
+   "type": "application/json",
+   "keys": [
+    "otpauth_uri",
+    "secret"
+   ],
+   "body": {
+    "secret": "<redacted-secret>",
+    "otpauth_uri": "<redacted-secret>"
+   }
+  },
+  {
+   "screen": "account",
+   "method": "POST",
+   "path": "/v1/auth/totp/confirm",
+   "status": 204,
+   "ms": 35,
+   "type": "application/json",
+   "request": {
+    "code": "<redacted-secret>"
+   }
+  },
+  {
+   "screen": "account",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 11,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+    "email": "e2esales2@kairoxaitech.com",
+    "full_name": "E2E Salesperson Two",
+    "role": "sales",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "screen": "account",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 22,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": false,
+    "amr": [
+     "pwd",
+     "email"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+     "email": "e2esales2@kairoxaitech.com",
+     "full_name": "E2E Salesperson Two",
+     "role": "sales",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "screen": "account",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 17,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+    "email": "e2esales2@kairoxaitech.com",
+    "full_name": "E2E Salesperson Two",
+    "role": "sales",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "screen": "account",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 28,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    }
+   ]
+  },
+  {
+   "screen": "logout",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 22,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": false,
+    "amr": [
+     "pwd",
+     "email"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+     "email": "e2esales2@kairoxaitech.com",
+     "full_name": "E2E Salesperson Two",
+     "role": "sales",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "screen": "logout",
+   "method": "GET",
+   "path": "/v1/deals?limit=100",
+   "status": 200,
+   "ms": 52,
+   "type": "application/json",
+   "keys": [
+    "ai_enabled",
+    "ai_paused_reason",
+    "concessions_used",
+    "currency",
+    "id",
+    "items",
+    "next_action_at",
+    "next_cursor",
+    "number",
+    "opted_out_at",
+    "owner_user_id",
+    "stage",
+    "taken_over_by",
+    "updated_at",
+    "version"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a236e4-1809-756c-8c01-764268df4198",
+      "number": "D-2026-00005",
+      "stage": "NEW",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 2,
+      "updated_at": "2026-12-02T13:14:28.646921Z"
+     },
+     {
+      "id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+      "number": "D-2026-00003",
+      "stage": "QUALIFIED",
+      "ai_enabled": false,
+      "ai_paused_reason": "opt_out",
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+      "taken_over_by": null,
+      "opted_out_at": "2026-12-02T13:13:23.123935Z",
+      "version": 7,
+      "updated_at": "2026-12-02T13:13:23.400604Z"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  {
+   "screen": "logout",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 69,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+    "email": "e2esales2@kairoxaitech.com",
+    "full_name": "E2E Salesperson Two",
+    "role": "sales",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "screen": "logout",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 80,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    }
+   ]
+  }
+ ],
+ "console": [
+  {
+   "screen": "home-after-first-signin",
+   "type": "error",
+   "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+   "url": "http://localhost:3100/"
+  },
+  {
+   "screen": "home-after-first-signin",
+   "type": "error",
+   "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+   "url": "http://localhost:3100/"
+  }
+ ],
+ "pageErrors": [],
+ "failed": [],
+ "bodies": [],
+ "screen": "logout"
+}

@@ -11,12 +11,14 @@ from pydantic import BaseModel
 from sqlalchemy import Select, distinct, func, literal_column, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.crm.inbox import api as inbox
 from kx.crm.models import (
     Approval,
     AuditEvent,
     ChangeRequest,
     Consent,
     Deal,
+    NegotiationRound,
     Quote,
     QuoteVersion,
     Task,
@@ -38,10 +40,22 @@ class SalespersonBoard(BaseModel):
     user_id: uuid.UUID
     name: str
     open_deals_by_stage: dict[str, int]
-    waiting_for_me: int  # open approvals + open tasks + open change requests assigned to me
+    # what my inbox shows me to act on: open approvals, tasks and change requests ASSIGNED to me
+    # (CRM-04, WP-E5: the manager's special-price step is not mine; buyer messages and unverified
+    # e-mails are not counted)
+    waiting_for_me: int
     avg_response_minutes: float | None  # approvals submitted -> decided
     quotes_sent: int
     deals_won: int
+
+
+class MinimumReach(BaseModel):
+    """D67 (#9): how quickly the AI's negotiations reach the lowest price (monitored for the manager)."""
+
+    deals_negotiated: int  # deals with at least one concession in the period
+    deals_at_minimum: int  # of those, deals where the AI offered the last step
+    avg_rounds_to_minimum: float | None
+    avg_hours_to_minimum: float | None
 
 
 class ManagerBoard(BaseModel):
@@ -54,6 +68,7 @@ class ManagerBoard(BaseModel):
     price_list_changes: int
     opted_out: int
     opt_out_reasons: dict[str, int]
+    minimum_reach: MinimumReach | None = None  # D67 (#9)
 
 
 async def counts(s: AsyncSession, stmt: Select[*tuple[Any, ...]]) -> dict[str, int]:
@@ -71,12 +86,14 @@ async def salesperson_board(
         [
             await s.scalar(
                 select(func.count()).where(
-                    Approval.approver_user_id == user.id, Approval.status.in_(("pending", "overdue"))
+                    Approval.assigned_user_id == user.id, Approval.status.in_(("pending", "overdue"))
                 )
             )
             or 0,
             await s.scalar(
-                select(func.count()).where(Task.assigned_user_id == user.id, Task.status == "open")
+                select(func.count()).where(
+                    Task.assigned_user_id == user.id, Task.status == "open", Task.kind.in_(inbox.TASK_KINDS)
+                )
             )
             or 0,
             await s.scalar(
@@ -132,6 +149,35 @@ async def opt_outs(s: AsyncSession, since: datetime, until: datetime) -> tuple[i
     return count or 0, reasons
 
 
+async def minimum_reach(s: AsyncSession, since: datetime, until: datetime) -> MinimumReach:
+    negotiated = await s.scalar(
+        select(func.count(distinct(NegotiationRound.deal_id))).where(
+            NegotiationRound.traded_for.is_not(None),
+            NegotiationRound.at >= since,
+            NegotiationRound.at < until,
+        )
+    )
+    reached = list(
+        (
+            await s.execute(
+                select(AuditEvent.after).where(
+                    AuditEvent.action == "negotiation.minimum_reached",
+                    AuditEvent.at >= since,
+                    AuditEvent.at < until,
+                )
+            )
+        ).scalars()
+    )
+    rounds = [float(a["rounds"]) for a in reached if a and "rounds" in a]
+    hours = [float(a["hours_from_first_round"]) for a in reached if a and "hours_from_first_round" in a]
+    return MinimumReach(
+        deals_negotiated=negotiated or 0,
+        deals_at_minimum=len(reached),
+        avg_rounds_to_minimum=round(sum(rounds) / len(rounds), 2) if rounds else None,
+        avg_hours_to_minimum=round(sum(hours) / len(hours), 2) if hours else None,
+    )
+
+
 async def manager_board(
     s: AsyncSession, start: date, end: date, since: datetime, until: datetime
 ) -> ManagerBoard:
@@ -183,4 +229,5 @@ async def manager_board(
         or 0,
         opted_out=opted,
         opt_out_reasons=reasons,
+        minimum_reach=await minimum_reach(s, since, until),
     )

@@ -1,0 +1,109 @@
+{
+ "steps": [
+  {
+   "name": "e2esales2 signs in with the new authenticator",
+   "ok": true
+  },
+  {
+   "name": "authenticator session: no e-mail-code notice",
+   "ok": true
+  },
+  {
+   "name": "token answer says mfa=true",
+   "ok": true,
+   "mfa": true,
+   "amr": [
+    "pwd",
+    "otp"
+   ]
+  },
+  {
+   "name": "reload keeps the session (POST /v1/auth/refresh through :3100)",
+   "ok": true,
+   "url": "http://localhost:3100/",
+   "refresh": [
+    200
+   ],
+   "mfaAfterRefresh": true
+  },
+  {
+   "name": "after reload the authenticator session is still mfa (no e-mail-code notice)",
+   "ok": true
+  },
+  {
+   "name": "refresh cookie attributes",
+   "ok": false
+  },
+  {
+   "name": "wrong password: refused with a message on the form",
+   "ok": true,
+   "status": 401,
+   "message": "email or password is not correct"
+  },
+  {
+   "name": "enrolled user: both code ways offered, with the e-mail warning",
+   "ok": true,
+   "buttons": [
+    "Authenticator app",
+    "Send code to my email",
+    "Back"
+   ],
+   "hint": [
+    "An emailed code can’t approve quotes"
+   ]
+  },
+  {
+   "name": "wrong authenticator code: refused with a message",
+   "ok": true,
+   "status": 401,
+   "message": "the code is not correct"
+  },
+  {
+   "name": "e-mailed code session: mfa=false and the top bar warns it cannot approve",
+   "ok": true,
+   "mfa": false,
+   "banner": true,
+   "warnOnCodeStep": true
+  },
+  {
+   "name": "e-mailed code warning visible on a phone-sized screen",
+   "ok": false,
+   "width": 390
+  },
+  {
+   "name": "after reload the e-mail-code session keeps its warning (refresh says mfa=false)",
+   "ok": true,
+   "mfaAfterRefresh": false
+  },
+  {
+   "name": "second tab opens signed in (shares the refresh cookie)",
+   "ok": true,
+   "url": "http://localhost:3100/"
+  },
+  {
+   "name": "log out (profile menu) ends the session and opens /login",
+   "ok": true,
+   "status": 204,
+   "url": "http://localhost:3100/login"
+  },
+  {
+   "name": "log out clears the refresh cookie",
+   "ok": true,
+   "cookieLeft": false
+  },
+  {
+   "name": "tab 1: the next call gets 401 and the CRM opens the login screen",
+   "ok": true,
+   "url": "http://localhost:3100/login",
+   "calls": [
+    "POST /v1/auth/refresh 401 your session has ended; sign in again",
+    "GET /v1/contacts?limit=100 401 your session has ended; sign in again"
+   ]
+  },
+  {
+   "name": "protected route after log-out goes to /login",
+   "ok": true,
+   "url": "http://localhost:3100/login"
+  }
+ ]
+}

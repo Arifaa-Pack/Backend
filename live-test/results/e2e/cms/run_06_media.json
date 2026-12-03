@@ -1,0 +1,634 @@
+{
+  "run": "06_media",
+  "screen": "product-restore",
+  "console": [
+    {
+      "screen": "media-too-big-backend [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+      "url": "http://localhost:3300/media"
+    },
+    {
+      "screen": "product-media-publish [website]",
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/products/ac-8325"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [
+    {
+      "screen": "media-upload-png [editor]",
+      "method": "PUT",
+      "url": "http://kxmedia.localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=<redacted>&X-Amz-Date=20261202T142138Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=<redacted>",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "method": "PUT",
+      "url": "http://kxmedia.localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=<redacted>&X-Amz-Date=20261202T142147Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=<redacted>",
+      "failure": "net::ERR_ABORTED"
+    }
+  ],
+  "calls": [
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.478Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.518Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.625Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.700Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.726Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.727Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.727Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.735Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.739Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.747Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.754Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.755Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.758Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.759Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:21:33.761Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:36.301Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:36.321Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:36.373Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:36.387Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:38.146Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/uploads",
+      "status": 201,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:38.240Z",
+      "method": "PUT",
+      "url": "http://kxmedia.localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=<redacted>&X-Amz-Date=20261202T142138Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=<redacted>",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:38.419Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/01a23721-e5cf-73e7-9029-4c34597e4041/confirm",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:38.450Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-png [editor]",
+      "t": "2026-12-02T14:21:38.467Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "status": 200,
+      "type": "image"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.533Z",
+      "method": "PATCH",
+      "url": "http://localhost:3300/v1/cms/media/01a23721-e5cf-73e7-9029-4c34597e4041",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.552Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.788Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.798Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.841Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.851Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-alt [editor]",
+      "t": "2026-12-02T14:21:42.858Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "status": 304,
+      "type": "image"
+    },
+    {
+      "screen": "media-duplicate [editor]",
+      "t": "2026-12-02T14:21:44.534Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/uploads",
+      "status": 201,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-duplicate [editor]",
+      "t": "2026-12-02T14:21:44.548Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/01a23721-e5cf-73e7-9029-4c34597e4041/confirm",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-duplicate [editor]",
+      "t": "2026-12-02T14:21:44.560Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "t": "2026-12-02T14:21:47.235Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/uploads",
+      "status": 201,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "t": "2026-12-02T14:21:47.287Z",
+      "method": "PUT",
+      "url": "http://kxmedia.localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=<redacted>&X-Amz-Date=20261202T142147Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=<redacted>",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "t": "2026-12-02T14:21:47.308Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/01a23722-095e-7399-8d54-fe7c4311a690/confirm",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "t": "2026-12-02T14:21:47.324Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "t": "2026-12-02T14:21:47.354Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm",
+      "status": 206,
+      "type": "media"
+    },
+    {
+      "screen": "media-upload-webm [editor]",
+      "t": "2026-12-02T14:21:47.355Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm",
+      "status": 206,
+      "type": "media"
+    },
+    {
+      "screen": "media-too-big-backend [editor]",
+      "t": "2026-12-02T14:21:54.067Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/media/uploads",
+      "status": 422,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"files of this type may be at most 15 MB\",\"instance\":\"/v1/cms/media/uploads\",\"reason\":\"cms_media_size\"}"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:21:59.788Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:21:59.802Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:21:59.850Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:21:59.860Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:21:59.924Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:22:01.517Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "status": 304,
+      "type": "image"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:22:01.522Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm",
+      "status": 206,
+      "type": "media"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:22:03.280Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-edit [editor]",
+      "t": "2026-12-02T14:22:03.303Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-publish [editor]",
+      "t": "2026-12-02T14:22:04.511Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/publish",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-publish [editor]",
+      "t": "2026-12-02T14:22:04.536Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-media-publish [website]",
+      "t": "2026-12-02T14:26:07.837Z",
+      "method": "GET",
+      "url": "http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png",
+      "status": 200,
+      "type": "image"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:12.208Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:13.471Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/versions/1/restore",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:13.524Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:13.592Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:14.654Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/publish",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:14.696Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "product-restore [editor]",
+      "t": "2026-12-02T14:26:14.696Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    }
+  ],
+  "notes": [],
+  "checks": [
+    {
+      "id": "MEDIA-01",
+      "ok": true,
+      "detail": "PNG 393 B: toast \"E2E-TEST-image.png uploaded\"; calls POST /v1/cms/media/uploads 201 → PUT http://kxmedia.localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png?… 200 → POST /v1/cms/media/01a23721-e5cf-73e7-9029-4c34597e4041/confirm 200 → GET /v1/cms/media 200 → GET http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png 200; library 0→1, item image/png 96×64 src http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png; thumbnail loaded=true; public URL 200 image/png, same bytes=true",
+      "evidence": [
+        "live-test/results/e2e/cms/06_media_png_uploaded.png"
+      ],
+      "t": "2026-12-02T14:21:42.123Z"
+    },
+    {
+      "id": "MEDIA-02",
+      "ok": true,
+      "detail": "alt text saved: toast \"Alt text saved\"; after reload EN \"E2E-TEST image alt\", AR \"صورة اختبار E2E-TEST\"",
+      "evidence": [
+        "live-test/results/e2e/cms/06_media_alt_saved.png"
+      ],
+      "t": "2026-12-02T14:21:44.512Z"
+    },
+    {
+      "id": "MEDIA-03",
+      "ok": true,
+      "detail": "same bytes under another name: toast \"E2E-TEST-image-again.png uploaded\"; calls POST /v1/cms/media/uploads 201 → POST /v1/cms/media/01a23721-e5cf-73e7-9029-4c34597e4041/confirm 200 → GET /v1/cms/media 200; library 1→1 (no PUT to storage)",
+      "evidence": [],
+      "t": "2026-12-02T14:21:47.203Z"
+    },
+    {
+      "id": "MEDIA-04",
+      "ok": true,
+      "detail": "WebM 32485 B: toast \"E2E-TEST-video.webm uploaded\"; calls POST /v1/cms/media/uploads 201 → PUT http://kxmedia.localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm?… 200 → POST /v1/cms/media/01a23722-095e-7399-8d54-fe7c4311a690/confirm 200 → GET /v1/cms/media 200 → GET http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm 206 → GET http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm 206; item video/webm src http://localhost:39500/kx-live/cms/media/e3bb24f6f6842e33b1aff2067ab5b51e62cac744d5cf9b5a6f0aaf42eb6cf52a.webm; the player loaded its metadata=true",
+      "evidence": [
+        "live-test/results/e2e/cms/06_media_webm_uploaded.png"
+      ],
+      "t": "2026-12-02T14:21:51.054Z"
+    },
+    {
+      "id": "MEDIA-05",
+      "ok": true,
+      "detail": "GIF in the library: toast \"This file type isn't allowed: images (WebP, JPEG, PNG, AVIF, SVG), videos (MP4, WebM), PDF or GLB\"; API calls none (refused in the browser)",
+      "evidence": [
+        "live-test/results/e2e/cms/06_media_wrong_type.png"
+      ],
+      "t": "2026-12-02T14:21:52.198Z"
+    },
+    {
+      "id": "MEDIA-06",
+      "ok": true,
+      "detail": "15,200,000-byte PNG: toast \"This file is too large\"; calls POST /v1/cms/media/uploads 422; API answer {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"files of this type may be at most 15 MB\",\"instance\":\"/",
+      "evidence": [
+        "live-test/results/e2e/cms/06_media_too_big_api.png"
+      ],
+      "t": "2026-12-02T14:21:56.788Z"
+    },
+    {
+      "id": "MEDIA-07",
+      "ok": true,
+      "detail": "16 MiB PNG: toast \"This file is too large: up to 15 MB\"; API calls none",
+      "evidence": [],
+      "t": "2026-12-02T14:21:59.442Z"
+    },
+    {
+      "id": "MEDIA-08",
+      "ok": true,
+      "detail": "API: image/gif 422 cms_media_type; text/html 422 cms_media_type; MP4 300,000,001 B 422 cms_media_size; PNG 15,000,001 B 422 cms_media_size (\"files of this type may be at most 15 MB\")",
+      "evidence": [],
+      "t": "2026-12-02T14:21:59.474Z"
+    },
+    {
+      "id": "MEDIA-09",
+      "ok": true,
+      "detail": "confirm of an unknown asset: 404 media asset not found",
+      "evidence": [],
+      "t": "2026-12-02T14:21:59.488Z"
+    },
+    {
+      "id": "MEDIA-10",
+      "ok": true,
+      "detail": "ac-8325: name \"Aluminium Container & Lid E2E-TEST\", photo 1 = library image (shown in the field=true); Save 200 \"Draft saved\"",
+      "evidence": [
+        "live-test/results/e2e/cms/06_product_photo_chosen.png"
+      ],
+      "t": "2026-12-02T14:22:04.387Z"
+    },
+    {
+      "id": "MEDIA-11",
+      "ok": true,
+      "detail": "publish 200 \"Published: the website updates within about a minute\"; /products/ac-8325 shows the new name and the library image after 1.363 s (revalidate after null s); public API photo src http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png, alt \"E2E-TEST image alt\", 96×64 image/png",
+      "evidence": [],
+      "t": "2026-12-02T14:26:06.678Z"
+    },
+    {
+      "id": "MANIFEST-02",
+      "ok": true,
+      "detail": "manifest revision 136→137; ac-8325 name \"Aluminium Container & Lid E2E-TEST\", has_photo true",
+      "evidence": [],
+      "t": "2026-12-02T14:26:06.678Z"
+    },
+    {
+      "id": "MEDIA-12",
+      "ok": true,
+      "detail": "website /products/ac-8325 images from the CMS library: [{\"src\":\"http://localhost:39500/kx-live/cms/media/dd8c20b99b86fe8e11769d31816085bd4434b6a1f489f28246b5474dee962f09.png\",\"loaded\":true,\"w\":96}]",
+      "evidence": [
+        "live-test/results/e2e/cms/06_website_product_with_cms_image.png"
+      ],
+      "t": "2026-12-02T14:26:12.052Z"
+    },
+    {
+      "id": "RESTORE-03",
+      "ok": true,
+      "detail": "restore v1 -> 200 \"Version 1 copied into the draft: publish it to go live\"; publish 200; data identical to the baseline=true; website back after 3.871 s; manifest name \"Aluminium Container & Lid\"",
+      "evidence": [
+        "live-test/results/e2e/cms/06_product_restored.png"
+      ],
+      "t": "2026-12-02T14:30:18.188Z"
+    }
+  ],
+  "diskEvents": []
+}

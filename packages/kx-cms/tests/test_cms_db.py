@@ -116,6 +116,28 @@ async def test_two_editors_cannot_overwrite_each_other(dbs: Databases) -> None:
             )
 
 
+async def test_two_editors_from_the_live_version_cannot_overwrite_each_other(dbs: Databases) -> None:
+    """WP-E1 (2 Dec e2e): both open the published document (no draft, so both send revision null); A's save
+    opens the draft, B's save must be refused, not overwrite it."""
+    await publish(dbs, "families", "foil", {"en": {"name": "Foil", "short": "Foil"}})
+    svc = ContentService()
+    async with dbs.transaction(LogicalDb.CMS) as s:  # editor A
+        await svc.save_draft(s, "families", "foil", {"en": {"name": "Foil by A", "short": "Foil"}}, actor="a")
+    with pytest.raises(Conflict, match="colleague started a draft"):
+        async with dbs.transaction(LogicalDb.CMS) as s:  # editor B, from the same live version
+            await svc.save_draft(
+                s,
+                "families",
+                "foil",
+                {"en": {"name": "Foil by B", "short": "Foil"}},
+                actor="b",
+                revision=None,
+            )
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        doc = await svc.get(s, "families", "foil")
+        assert doc.draft is not None and doc.draft.data["en"]["name"] == "Foil by A"
+
+
 async def test_a_price_is_refused_and_nothing_is_saved(dbs: Databases) -> None:
     svc = ContentService()
     with pytest.raises(RuleViolation, match="prices never appear"):
@@ -233,6 +255,15 @@ async def test_manifest_follows_publishes(dbs: Databases) -> None:
     await publish(dbs, "families", "containers", FAMILY)
     m = await cache.manifest()
     assert [f.id for f in m.families] == ["containers"] and m.revision == 1
+    # #87 / #88: the approved specifications reach the AI's site map (the spec guard allows only these)
+    await publish(
+        dbs,
+        "products",
+        "ac-8325",
+        product("8325", specs={"capacity": "1000 ml", "dimensions": "", "material": None}),
+    )
+    (p,) = (await cache.manifest()).products
+    assert p.specs == {"capacity": "1000 ml"}  # the empty ones are left out
 
 
 async def test_workbook_saves_a_product_draft_never_live(dbs: Databases) -> None:

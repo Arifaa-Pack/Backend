@@ -1105,6 +1105,64 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Create Deal",
+        "description": "#103: a salesperson (or the manager / MD) enters a deal by hand: a product description and a phone\nor email are enough. It is QUALIFIED at once (basic: the salesperson prices it; full: the automatic\nquotation) and belongs to the salesperson who made it (the manager's goes to the usual assignment).",
+        "operationId": "create_deal_v1_deals_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualDealIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/deals/{deal_id}": {
@@ -1523,7 +1581,7 @@
           "deals"
         ],
         "summary": "Toggle Ai",
-        "description": "Manager/MD takes over (AI off) or hands the conversation back (AI on).",
+        "description": "D65 (#113): pausing the AI is a takeover of every buyer channel (never the website chat);\nresuming hands every channel back and closes a review request. The salesperson, manager or MD.",
         "operationId": "toggle_ai_v1_deals__deal_id__ai_post",
         "parameters": [
           {
@@ -1573,6 +1631,399 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/channels/takeover": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Take Over Channels",
+        "description": "D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is quiet there only; on\nthe buyer's other channels it answers as usual. 422 for the website chat (it is never taken over).",
+        "operationId": "take_over_channels_v1_deals__deal_id__channels_takeover_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoverIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/channels/release": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Release Channels",
+        "description": "D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI on these channels\n(all when None); the follow-ups start again once no channel is taken over. 422 after an opt-out.",
+        "operationId": "release_channels_v1_deals__deal_id__channels_release_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoverIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/followups/pause": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Pause Followups",
+        "description": "D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal (every queued one\nis cancelled). Idempotent. Only \"Resume follow-ups\" starts them again.",
+        "operationId": "pause_followups_v1_deals__deal_id__followups_pause_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/followups/resume": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Resume Followups",
+        "description": "D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for the sent quote\n(also after the buyer's one fresh sequence was used up). 422 when no sent quote waits for the buyer\nor the buyer opted out.",
+        "operationId": "resume_followups_v1_deals__deal_id__followups_resume_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/quote-refresh": {
+      "put": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Quote Refresh",
+        "description": "D64 (#100): \"keep refreshing this quote\". Off (default): one re-quote on expiry per deal. On: every\nexpiry with changed catalogue prices drafts a re-quote again. Manager or MD.",
+        "operationId": "quote_refresh_v1_deals__deal_id__quote_refresh_put",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRefreshIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/offer/decline": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Decline Offer",
+        "description": "#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a\ntask to tell the buyer with this reason; the AI keeps the buyer engaged and never says \"declined\".",
+        "operationId": "decline_offer_v1_deals__deal_id__offer_decline_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpecialPriceDeclineIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -1962,6 +2413,76 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OptOutIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/buyer/erase": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Erase Buyer",
+        "description": "#124 (2 Dec): \"Delete this buyer's data\" (manager or MD, MFA). Every channel is stopped first, then\nthe person's details and messages are removed from the CRM, automation and the AI's records\n(CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. Deals, quotes\nand orders keep their numbers and amounts (UAE VAT records, OPEN_QUESTIONS #132).",
+        "operationId": "erase_buyer_v1_deals__deal_id__buyer_erase_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseIn"
               }
             }
           }
@@ -2676,6 +3197,120 @@
         }
       }
     },
+    "/v1/quotes/outdated": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Outdated",
+        "description": "D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer)\nwhose catalogue price is now different, with the lines that changed.",
+        "operationId": "outdated_v1_quotes_outdated_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutdatedQuoteOut"
+                  },
+                  "title": "Response Outdated V1 Quotes Outdated Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/quotes/outdated/reprice": {
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "Reprice",
+        "description": "D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer\ngets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped with\nthe reason (its salesperson handles it).",
+        "operationId": "reprice_v1_quotes_outdated_reprice_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepriceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepriceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/approvals/{approval_id}/decision": {
       "post": {
         "tags": [
@@ -3245,7 +3880,7 @@
           "price list"
         ],
         "summary": "Tiers",
-        "description": "\u00a720.7 price list: the quantity tiers of one product (list price and minimum per tier).",
+        "description": "\u00a720.7 price list: the quantity tiers of one product (list price and minimum per tier). Default:\nthe current version and any scheduled one (`status` says which); `history=true` adds superseded\nversions.",
         "operationId": "tiers_v1_products__product_id__price_tiers_get",
         "parameters": [
           {
@@ -3256,6 +3891,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Product Id"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "History"
             }
           },
           {
@@ -4009,7 +4654,7 @@
           "product workbook"
         ],
         "summary": "Import Erp",
-        "description": "D61: body = the ERP stock list (CSV or .xlsx with the columns Category, Item Description, Brand,\nUnit, OpnStk, In, Out, ClosStk). Every row is kept (packing and raw material too, marked not\nsellable); codes are made from description + unit; closing stock is saved; new sellable items are\nlinked to their website product where it is safe. Prices are never touched. `dry_run=true` shows\nwhat would change and saves nothing.",
+        "description": "D61 / WP-D12: body = the ERP stock list, AppSoft's \"Stock Status - Location\" export (.xlsx or CSV\nwith the columns PartNo, Item Description, Brand, Unit, Quantity, CostPrice). An item is PartNo +\nBrand + Unit (#80). Every row is kept (packing and raw material too, not for sale); the quantity\nbecomes the item's stock and an item no longer listed has none; the cost goes to the manager / MD\ncost table (#112); for-sale items are linked to their website product where it is safe, and every\none that is not is listed (the admin and the manager are told, #92). Prices are never touched.\n`dry_run=true` shows what would change and saves nothing.",
         "operationId": "import_erp_v1_catalogue_erp_import_post",
         "parameters": [
           {
@@ -4063,13 +4708,236 @@
         }
       }
     },
+    "/v1/catalogue/erp-items": {
+      "get": {
+        "tags": [
+          "product workbook"
+        ],
+        "summary": "List Erp Items",
+        "description": "WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale state (the rule or the\nmanager's switch) and stock in the ERP unit. No cost (#112).",
+        "operationId": "list_erp_items_v1_catalogue_erp_items_get",
+        "parameters": [
+          {
+            "name": "unlinked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "for-sale items with no website product",
+              "default": false,
+              "title": "Unlinked"
+            },
+            "description": "for-sale items with no website product"
+          },
+          {
+            "name": "warnings",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "links still to confirm (#110)",
+              "default": false,
+              "title": "Warnings"
+            },
+            "description": "links still to confirm (#110)"
+          },
+          {
+            "name": "for_sale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "For Sale"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErpItemOut"
+                  },
+                  "title": "Response List Erp Items V1 Catalogue Erp Items Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalogue/products/{sku}/for-sale": {
+      "put": {
+        "tags": [
+          "product workbook"
+        ],
+        "summary": "Set For Sale",
+        "description": "#80: the manager switches an ERP item on or off for sale (null: back to the import's rule); the\nswitch survives later imports. Off sale = never quoted, linked or shown to buyers.",
+        "operationId": "set_for_sale_v1_catalogue_products__sku__for_sale_put",
+        "parameters": [
+          {
+            "name": "sku",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sku"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForSaleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErpItemOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalogue/erp-costs": {
+      "get": {
+        "tags": [
+          "product workbook"
+        ],
+        "summary": "Erp Costs",
+        "description": "#112: the ERP cost of every item, manager and MD only: per pack (the ERP's CostPrice) and per piece\n(cost per pack / pieces per pack), the stock value, and the lowest minimum of the item's price list,\nflagged when it is below the cost.",
+        "operationId": "erp_costs_v1_catalogue_erp_costs_get",
+        "parameters": [
+          {
+            "name": "below_cost_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Below Cost Only"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErpCostsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/catalogue/products/{sku}/website-link": {
       "put": {
         "tags": [
           "product workbook"
         ],
         "summary": "Set Website Link",
-        "description": "Link an ERP item (a variant) to its website product, or unlink it (null): when the automatic\nmatch was not sure, or was wrong.",
+        "description": "#92: the admin or the manager links an ERP item (a variant) to its website product, or unlinks it\n(null): when the automatic match was not sure, or was wrong. Setting a link confirms it: a #110\nwarning (\"link to confirm\") goes. 422 when the CMS has not published that website product.",
         "operationId": "set_website_link_v1_catalogue_products__sku__website_link_put",
         "parameters": [
           {
@@ -4131,7 +4999,7 @@
           "product workbook"
         ],
         "summary": "Website Variants",
-        "description": "The sellable variants of a website product, as the AI describes them (availability word, the\nquantities where a better price starts; no amounts).",
+        "description": "The sellable variants of a website product, as the AI describes them: availability as a word for\n`quantity` (else the MOQ; #91 \"in_stock\" or \"made_to_order\", never a stock level), the quantities\nwhere a better price starts; no amounts. Arifa's own brand stands for the same item in other brands\n(#109).",
         "operationId": "website_variants_v1_catalogue_website_products__cms_product_id__variants_get",
         "parameters": [
           {
@@ -4142,6 +5010,28 @@
               "type": "string",
               "title": "Cms Product Id"
             }
+          },
+          {
+            "name": "quantity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0.0
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "pieces or kg the buyer wants",
+              "title": "Quantity"
+            },
+            "description": "pieces or kg the buyer wants"
           },
           {
             "name": "authorization",
@@ -4588,6 +5478,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/feature-flags": {
+      "get": {
+        "tags": [
+          "admin",
+          "settings"
+        ],
+        "summary": "List Flags",
+        "description": "\u00a720.11 the feature switches and whether each is on (API test 2 Dec: the screen could switch one\nbut not show its state).",
+        "operationId": "list_flags_v1_feature_flags_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlagOut"
+                  },
+                  "title": "Response List Flags V1 Feature Flags Get"
                 }
               }
             }
@@ -6623,6 +7568,288 @@
         }
       }
     },
+    "/v1/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Notifications",
+        "description": "The signed-in person's newest notifications (50 a page, `before` = the oldest one shown).",
+        "operationId": "notifications_v1_notifications_get",
+        "parameters": [
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Unread"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Read",
+        "operationId": "read_v1_notifications_read_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/push/public-key": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Public Key",
+        "operationId": "public_key_v1_push_public_key_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicKeyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/push/subscriptions": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Subscribe",
+        "operationId": "subscribe_v1_push_subscriptions_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/push/subscriptions/remove": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Unsubscribe",
+        "operationId": "unsubscribe_v1_push_subscriptions_remove_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/channel-accounts": {
       "get": {
         "tags": [
@@ -7800,7 +9027,8 @@
                 "enum": [
                   "whatsapp",
                   "email",
-                  "phone"
+                  "phone",
+                  "telegram"
                 ]
               },
               {
@@ -7946,6 +9174,17 @@
               }
             ],
             "title": "Company Id"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
           }
         },
         "type": "object",
@@ -8066,6 +9305,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
           }
         },
         "type": "object",
@@ -8302,6 +9552,62 @@
               }
             ],
             "title": "Personal Contact Shared At"
+          },
+          "followups_paused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followups Paused At"
+          },
+          "auto_refresh_quote": {
+            "type": "boolean",
+            "title": "Auto Refresh Quote",
+            "default": false
+          },
+          "taken_over_channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Taken Over Channels",
+            "default": []
+          },
+          "open_request": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "special_price",
+                  "change_request",
+                  "review"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Request"
+          },
+          "qualification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "basic",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualification"
           }
         },
         "type": "object",
@@ -8495,6 +9801,148 @@
         ],
         "title": "DeclineIn"
       },
+      "EraseIn": {
+        "properties": {
+          "words": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "words"
+        ],
+        "title": "EraseIn",
+        "description": "#124: what the buyer said when asking for their data to be deleted (kept with the stop record)."
+      },
+      "ErpCostOut": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "part_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part No"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "packing": {
+            "type": "string",
+            "title": "Packing"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "cost_per_pack": {
+            "type": "string",
+            "title": "Cost Per Pack"
+          },
+          "cost_per_unit": {
+            "type": "string",
+            "title": "Cost Per Unit"
+          },
+          "stock": {
+            "type": "string",
+            "title": "Stock"
+          },
+          "stock_value": {
+            "type": "string",
+            "title": "Stock Value"
+          },
+          "lowest_minimum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowest Minimum"
+          },
+          "below_cost": {
+            "type": "boolean",
+            "title": "Below Cost"
+          },
+          "imported_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Imported At"
+          },
+          "imported_by": {
+            "type": "string",
+            "title": "Imported By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sku",
+          "part_no",
+          "description",
+          "brand",
+          "packing",
+          "unit",
+          "cost_per_pack",
+          "cost_per_unit",
+          "stock",
+          "stock_value",
+          "lowest_minimum",
+          "below_cost",
+          "imported_at",
+          "imported_by"
+        ],
+        "title": "ErpCostOut"
+      },
+      "ErpCostsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ErpCostOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "stock_value": {
+            "type": "string",
+            "title": "Stock Value"
+          },
+          "below_cost": {
+            "type": "integer",
+            "title": "Below Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "stock_value",
+          "below_cost"
+        ],
+        "title": "ErpCostsOut"
+      },
       "ErpImportOut": {
         "properties": {
           "rows": {
@@ -8509,21 +9957,47 @@
             "type": "integer",
             "title": "Updated"
           },
-          "sellable": {
+          "rekeyed": {
             "type": "integer",
-            "title": "Sellable"
+            "title": "Rekeyed"
           },
-          "not_sellable": {
+          "for_sale": {
             "type": "integer",
-            "title": "Not Sellable"
+            "title": "For Sale"
+          },
+          "not_for_sale": {
+            "type": "integer",
+            "title": "Not For Sale"
+          },
+          "missing_now_zero": {
+            "type": "integer",
+            "title": "Missing Now Zero"
+          },
+          "costs_changed": {
+            "type": "integer",
+            "title": "Costs Changed"
           },
           "linked_to_website": {
             "type": "integer",
             "title": "Linked To Website"
           },
-          "ambiguous_links": {
-            "type": "integer",
-            "title": "Ambiguous Links"
+          "website_products_known": {
+            "type": "boolean",
+            "title": "Website Products Known"
+          },
+          "unlinked": {
+            "items": {
+              "$ref": "#/components/schemas/UnlinkedOut"
+            },
+            "type": "array",
+            "title": "Unlinked"
+          },
+          "link_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Link Warnings"
           },
           "errors": {
             "items": {
@@ -8542,14 +10016,136 @@
           "rows",
           "created",
           "updated",
-          "sellable",
-          "not_sellable",
+          "rekeyed",
+          "for_sale",
+          "not_for_sale",
+          "missing_now_zero",
+          "costs_changed",
           "linked_to_website",
-          "ambiguous_links",
+          "website_products_known",
+          "unlinked",
+          "link_warnings",
           "errors",
           "saved"
         ],
         "title": "ErpImportOut"
+      },
+      "ErpItemOut": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "part_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part No"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "packing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packing"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "for_sale": {
+            "type": "boolean",
+            "title": "For Sale"
+          },
+          "for_sale_override": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "For Sale Override"
+          },
+          "cms_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cms Product Id"
+          },
+          "link_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Warning"
+          },
+          "link_manual": {
+            "type": "boolean",
+            "title": "Link Manual"
+          },
+          "stock": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sku",
+          "part_no",
+          "description",
+          "brand",
+          "packing",
+          "unit",
+          "for_sale",
+          "for_sale_override",
+          "cms_product_id",
+          "link_warning",
+          "link_manual",
+          "stock"
+        ],
+        "title": "ErpItemOut"
       },
       "FieldChangeOut": {
         "properties": {
@@ -8584,6 +10180,51 @@
           "enabled"
         ],
         "title": "FlagIn"
+      },
+      "FlagOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "enabled",
+          "updated_at"
+        ],
+        "title": "FlagOut",
+        "description": "\u00a720.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1)."
+      },
+      "ForSaleIn": {
+        "properties": {
+          "for_sale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "For Sale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "for_sale"
+        ],
+        "title": "ForSaleIn"
       },
       "FreshnessOut": {
         "properties": {
@@ -9070,6 +10711,16 @@
             },
             "type": "object",
             "title": "Opt Out Reasons"
+          },
+          "minimum_reach": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MinimumReach"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -9111,6 +10762,123 @@
           "unit_price"
         ],
         "title": "ManagerOfferIn"
+      },
+      "ManualDealIn": {
+        "properties": {
+          "product_text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Product Text"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "product_sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Sku",
+            "description": "the catalogue code, if known"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "delivery_country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Country"
+          },
+          "delivery_city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery City"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_text"
+        ],
+        "title": "ManualDealIn",
+        "description": "#103: a deal entered by hand. A product description and a phone or email are enough."
       },
       "ManualLineIn": {
         "properties": {
@@ -9306,6 +11074,138 @@
         ],
         "title": "MdBoard"
       },
+      "MinimumReach": {
+        "properties": {
+          "deals_negotiated": {
+            "type": "integer",
+            "title": "Deals Negotiated"
+          },
+          "deals_at_minimum": {
+            "type": "integer",
+            "title": "Deals At Minimum"
+          },
+          "avg_rounds_to_minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rounds To Minimum"
+          },
+          "avg_hours_to_minimum": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Hours To Minimum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deals_negotiated",
+          "deals_at_minimum",
+          "avg_rounds_to_minimum",
+          "avg_hours_to_minimum"
+        ],
+        "title": "MinimumReach",
+        "description": "D67 (#9): how quickly the AI's negotiations reach the lowest price (monitored for the manager)."
+      },
+      "NotificationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "deal_id",
+          "created_at",
+          "read_at"
+        ],
+        "title": "NotificationOut"
+      },
+      "NotificationsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "unread"
+        ],
+        "title": "NotificationsOut"
+      },
       "OptOutIn": {
         "properties": {
           "scope": {
@@ -9314,7 +11214,8 @@
               "all",
               "whatsapp",
               "email",
-              "phone"
+              "phone",
+              "telegram"
             ],
             "title": "Scope",
             "default": "all"
@@ -9536,6 +11437,60 @@
           "status"
         ],
         "title": "OrderStatusIn"
+      },
+      "OutdatedQuoteOut": {
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deal Id"
+          },
+          "deal_number": {
+            "type": "string",
+            "title": "Deal Number"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "changed_lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed Lines"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "down",
+              "up",
+              "mixed"
+            ],
+            "title": "Direction"
+          },
+          "negotiated": {
+            "type": "boolean",
+            "title": "Negotiated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deal_id",
+          "deal_number",
+          "version_id",
+          "version_no",
+          "changed_lines",
+          "direction",
+          "negotiated"
+        ],
+        "title": "OutdatedQuoteOut",
+        "description": "D64 (#100): a sent quotation whose catalogue price changed since it was sent."
       },
       "Page_ApprovalOut_": {
         "properties": {
@@ -10113,6 +12068,22 @@
             "type": "string",
             "format": "date-time",
             "title": "Valid From"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "current",
+                  "scheduled",
+                  "superseded"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           }
         },
         "type": "object",
@@ -10454,6 +12425,19 @@
         ],
         "title": "ProductRow"
       },
+      "PublicKeyOut": {
+        "properties": {
+          "public_key": {
+            "type": "string",
+            "title": "Public Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "public_key"
+        ],
+        "title": "PublicKeyOut"
+      },
       "QueuedOut": {
         "properties": {
           "queued": {
@@ -10625,6 +12609,20 @@
           "line_total"
         ],
         "title": "QuoteLineOut"
+      },
+      "QuoteRefreshIn": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "QuoteRefreshIn",
+        "description": "D64: \"keep refreshing this quote\" (manager / MD)."
       },
       "QuoteVersionOut": {
         "properties": {
@@ -10965,6 +12963,29 @@
         ],
         "title": "RateOut"
       },
+      "ReadIn": {
+        "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids",
+            "description": "None: every one"
+          }
+        },
+        "type": "object",
+        "title": "ReadIn"
+      },
       "ReassignIn": {
         "properties": {
           "user_id": {
@@ -11011,6 +13032,57 @@
         ],
         "title": "ReopenIn",
         "description": "\u00a77A.1 / D24: the manager reopens a LOST deal (back to the stage it was lost from)."
+      },
+      "RepriceIn": {
+        "properties": {
+          "deal_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Ids"
+          }
+        },
+        "type": "object",
+        "title": "RepriceIn",
+        "description": "The manager's one click. No `deal_ids`: every outdated quotation on the list."
+      },
+      "RepriceOut": {
+        "properties": {
+          "repriced": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Repriced"
+          },
+          "skipped": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repriced",
+          "skipped"
+        ],
+        "title": "RepriceOut"
       },
       "RequirementOut": {
         "properties": {
@@ -11286,6 +13358,22 @@
         ],
         "title": "SettingOut"
       },
+      "SpecialPriceDeclineIn": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "SpecialPriceDeclineIn",
+        "description": "#101: the manager or MD declines a special price; the salesperson tells the buyer this reason."
+      },
       "StaffMessageIn": {
         "properties": {
           "text": {
@@ -11306,7 +13394,8 @@
                 "type": "string",
                 "enum": [
                   "whatsapp",
-                  "email"
+                  "email",
+                  "telegram"
                 ]
               },
               {
@@ -11596,6 +13685,23 @@
         ],
         "title": "StockOut"
       },
+      "SubscriptionIn": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 10,
+            "pattern": "^https://",
+            "title": "Endpoint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint"
+        ],
+        "title": "SubscriptionIn",
+        "description": "What the browser's `PushManager.subscribe()` returned. The keys are kept for a later payload; the\npush itself carries none (the service worker reads `GET /v1/notifications`)."
+      },
       "SummaryOut": {
         "properties": {
           "new_products": {
@@ -11633,6 +13739,34 @@
           "website_drafts"
         ],
         "title": "SummaryOut"
+      },
+      "TakeoverIn": {
+        "properties": {
+          "channels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "whatsapp",
+                    "email",
+                    "phone",
+                    "telegram"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels",
+            "description": "None = every buyer channel"
+          }
+        },
+        "type": "object",
+        "title": "TakeoverIn",
+        "description": "D65 (#113): pausing the AI is a takeover of one channel or all (never the website chat)."
       },
       "TemplateIn": {
         "properties": {
@@ -12131,6 +14265,53 @@
         ],
         "title": "TotpEnrolOut"
       },
+      "UnlinkedOut": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "packing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packing"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sku",
+          "description",
+          "brand",
+          "packing",
+          "reason"
+        ],
+        "title": "UnlinkedOut"
+      },
       "UserAdminOut": {
         "properties": {
           "id": {
@@ -12491,7 +14672,8 @@
                     "whatsapp",
                     "email",
                     "call",
-                    "in_app"
+                    "in_app",
+                    "browser"
                   ]
                 },
                 "type": "array"

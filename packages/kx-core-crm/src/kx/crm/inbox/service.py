@@ -9,19 +9,31 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
 from kx.crm.approvals import api as approvals
 from kx.crm.change_requests import api as change_requests
-from kx.crm.models import Approval, ChangeRequest, Deal, Quote, QuoteVersion, Task, TimelineEvent, User
+from kx.crm.models import (
+    Approval,
+    ChangeRequest,
+    ChannelTakeover,
+    Deal,
+    Quote,
+    QuoteVersion,
+    Task,
+    TimelineEvent,
+    User,
+)
 
 ItemKind = Literal[
     "approval",
     "special_price",
     "change_request",
     "below_minimum",
+    "ai_review",
+    "tell_buyer_decline",
     "pricing_needed",
     "lost_proposal",
     "buyer_message",
@@ -30,9 +42,13 @@ ItemKind = Literal[
 UNVERIFIED_DAYS: Final = 7
 _TASKS: Final[dict[str, ItemKind]] = {
     "below_range_review": "below_minimum",
+    "ai_review": "ai_review",  # D65: the AI hit a limit; it holds the buyer
+    "tell_buyer_decline": "tell_buyer_decline",  # #101: the manager declined a special price
     "pricing_needed": "pricing_needed",
     "lost_proposal": "lost_proposal",
 }
+# The task kinds the inbox shows; the salesperson's "waiting for me" counts the same ones (CRM-04, WP-E5)
+TASK_KINDS: Final = frozenset(_TASKS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,16 +144,21 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
             )
         )
 
-    # Every deal the AI is paused on, whatever the reason (D-9, live test 18 Nov): the AI also pauses with
-    # `human_takeover`, `exception`, `below_range` ..., and a buyer who wrote to such a deal reached nobody.
+    # The buyer's messages nobody but a person answers (D-9, live test 18 Nov; D65 / #113): those on a channel
+    # a person took over (from the moment it was taken), and every message of an opted-out buyer.
+    taken = exists().where(
+        ChannelTakeover.deal_id == Deal.id,
+        ChannelTakeover.channel == TimelineEvent.channel,
+        ChannelTakeover.taken_at <= TimelineEvent.at,
+    )
+    off = and_(
+        Deal.ai_enabled.is_(False),
+        or_(Deal.ai_paused_at.is_(None), TimelineEvent.at >= Deal.ai_paused_at),
+    )
     m_stmt = (
         select(TimelineEvent, Deal.number)
         .join(Deal, Deal.id == TimelineEvent.deal_id)
-        .where(
-            Deal.ai_enabled.is_(False),
-            TimelineEvent.kind == "message_in",
-            or_(Deal.ai_paused_at.is_(None), TimelineEvent.at >= Deal.ai_paused_at),
-        )
+        .where(TimelineEvent.kind == "message_in", or_(off, taken))
         .order_by(TimelineEvent.at.desc())
     )
     if who is not None:

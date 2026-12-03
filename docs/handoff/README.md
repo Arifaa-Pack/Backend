@@ -1,7 +1,7 @@
 # Hand-off pack (frontend developer + QA tester)
 
 Everything the website / CRM-screens developer and the QA tester need, in one place (D60). Almost everything here
-is **generated from the code** by `make handoff` (`scripts/gen_handoff.py`), so it always matches the server.
+is **generated from the code** by `make handoff` (`scripts/gen_handoff.py`), so it always matches the server. The 1 Dec decisions are built (2 Dec), so no line is marked "backend change pending" any more (`docs/V1_CHANGE_PLAN.md`).
 Do not edit generated files by hand: change the code or the hand-written heads in `scripts/handoff_heads/`.
 
 ## Who reads what
@@ -11,6 +11,7 @@ Do not edit generated files by hand: change the code or the hand-written heads i
 | **Website developer** (Arifa Pack site, Next.js) | `FRONTEND_GUIDE.md` (or `.docx`) | `CMS_API.md` (content), `WEBSITE_API.md` (the AI assistant, enquiries), `postman/Kairox-CMS` and `postman/Kairox-Website` |
 | **CRM screens developer** | `CRM_API.md` | `postman/Kairox-CRM` (or the hand-made `Kairox-CRM-quickstart`) |
 | **QA tester** | `TESTER_HELPER.docx` | `postman/Kairox.postman_collection.json` (end-to-end, in test order) or one collection per package |
+| **Any of the above** | `E2E_TEST_REPORT.md`: the live test of 2 Dec of the three frontends against the backend, with the findings for each frontend | Its section for your frontend, then the API document it points to |
 
 ## What is in the pack
 
@@ -20,8 +21,9 @@ Do not edit generated files by hand: change the code or the hand-written heads i
 | `CMS_API.md` | CMS (`kx.cms`): the content model, which site section reads which fields, how a publish reaches the website within a minute, preview, media, then every endpoint | generated (head: `cms_head.md`) |
 | `WEBSITE_API.md` | Website API (`kx.agents`): the AI assistant session, `SiteContext` in, site actions out, streaming, events, contact and enquiry endpoints, voice data topics | generated (head: `web_head.md`) |
 | `FRONTEND_GUIDE.md` / `.docx` | Step-by-step guide for the website developer (8 steps, each with a check) | hand-written; `.docx` by `build/md2docx.js` |
-| `website-adapter/arifa-site-actions.patch` | The change the live test of 20 Nov ran on the website (Arifa-Pack `0e160eb`): context sent, site actions done. `git apply` it in the website repo | hand-made |
+| `website-adapter/arifa-site-actions.patch` | **History only, do not apply.** The change the live test of 20 Nov ran on the website (Arifa-Pack `0e160eb`). The website's current code (Arifa-Pack `cffcb97`, 26 Nov) sends the context and does the site actions itself, and the patch no longer applies to it | hand-made |
 | `TESTER_HELPER.docx` | The tester's guide: setup, roles, first sign-in, end-to-end scenarios, negative tests, bug template, endpoint list | `build/build_tester_guide.js` |
+| `E2E_TEST_REPORT.md` | The end-to-end test of 2 Dec: CRM, CMS and website (real frontends, real Claude) against the backend on a fresh database; every finding with its source, evidence and fix; the backend fixes made; what is still to test. Raw evidence in `live-test/results/e2e/` | hand-written from the test results |
 | `openapi/openapi-*.json` | OpenAPI 3.1 per API, for a mock server (Prism) or a client generator | generated |
 | `postman/Kairox.postman_collection.json` | End-to-end collection: one request per route in test order + folder 14 (must be refused). The TESTER_HELPER scenarios use it | generated |
 | `postman/Kairox-CRM`, `-CMS`, `-Website`, `-Automation` `.postman_collection.json` | The same requests, one self-contained collection per package (health, staff sign-in where needed, its own negative tests). Staff collections renew the 15-minute token by themselves | generated |
@@ -29,6 +31,12 @@ Do not edit generated files by hand: change the code or the hand-written heads i
 | `postman/Kairox-local` / `Kairox-staging` `.postman_environment.json` | Settings for the developer's live-test stack (`http://localhost:38000`) and for staging (secrets blank) | generated |
 | `vectors/site-nav.json` | Test vectors for the assistant's instant navigation resolver (the website's layer 0 uses the same); 65 cases checked against the real site | copied by `make handoff` from `kx/agents/evals/site_nav/cases.json` |
 | `endpoints.json` | Every route as data (method, path, package, who, MFA, purpose, expected status); read by `build/build_tester_guide.js` (TESTER_HELPER appendices) | generated |
+
+**Postman: import, don't open the folder.** In Postman, use **Import** and pick the `.json` files (a collection
+and `Kairox-local.postman_environment.json`); Postman keeps its own copy. Do not open `docs/handoff/postman/` as a
+Postman **Local Mode** folder: Local Mode no longer reads JSON and rewrites the folder as hundreds of v3 YAML files
+(one per request), which removes the `.json` files the guides and `make handoff` use. For Local Mode, copy the
+collections to a folder outside the repo.
 
 ## Regenerate (after any API change)
 
