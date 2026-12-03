@@ -4,10 +4,13 @@ MX/SPF are at Hostinger:
   * first start only (bootstrap mode): server name mail.<domain> and domain <domain> (the domain of
     KX_MAIL_USER), DKIM keys, logs to the container's output; then Stalwart is restarted once (the setting
     applies on restart). Stalwart's own new admin login is saved to live-test/.local/stalwart_admin.txt
-    (git-ignored; for its web admin, http://localhost:38090), never printed
+    (git-ignored), never printed. After this, Stalwart's admin page no longer opens at http://localhost:38090
+    ("Unknown client id": it then believes its address is https://mail.<domain>); stalwart_webadmin.py gives it
+    https://stalwart.localhost/admin instead
   * user account `hamthan` (hamthan@kairoxaitech.com), password = KX_MAIL_PASSWORD -> the app's JMAP login
   * Relay route `hostinger`: smtp.hostinger.com:465, implicit TLS, SMTP AUTH as Hamthan@kairoxaitech.com
   * outbound strategy: local domain -> 'local', everything else -> 'hostinger'
+  * never-ban list: the private ranges, so this PC (the Docker gateway) is never banned as a scanner
 Admin credential: argv[1] (user:password). Secrets never printed. Safe to run again.
 """
 
@@ -115,4 +118,12 @@ if strategy:
     show(call(["x:MtaOutboundStrategy/set", {"update": {strategy[0]["id"]: {"route": route}}}, "e"]))
 else:
     show(call(["x:MtaOutboundStrategy/set", {"update": {"singleton": {"route": route}}}, "e"]))
+# 3 Dec: a browser opened on the mail port (32525) sends lines Stalwart reads as a port scan and bans the sender
+# for good; every connection from this PC comes from the Docker gateway, so the whole PC was banned. Private
+# ranges (Docker networks, the LAN) go on the never-ban list. A ban already in place: stalwart_unban.py.
+NEVER_BAN = ("172.16.0.0/12", "10.0.0.0/8", "192.168.0.0/16")
+allowed = {a["address"] for a in call(["x:AllowedIp/get", {"ids": None}, "h"])[0][1]["list"]}
+missing = {f"n{i}": {"address": a} for i, a in enumerate(NEVER_BAN) if a not in allowed}
+if missing:
+    show(call(["x:AllowedIp/set", {"create": missing}, "i"]))
 show(call(["x:MtaOutboundStrategy/get", {"ids": None}, "f"], ["x:Account/get", {"ids": None, "properties": ["name"]}, "g"]))
