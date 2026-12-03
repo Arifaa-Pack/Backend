@@ -33,6 +33,13 @@ uv sync --all-packages --all-extras
 cp .env.example .env            # defaults work for local; KX_PLATFORM_PLAN=free needs no vendor keys
 ```
 
+Since 3 Dec the `kx` command reads `.env` from the folder it runs in (a variable already set in the shell wins;
+`KX_ENV_FILE` names another file, `KX_ENV_FILE=none` reads none), and on Windows every event loop it starts is a
+SelectorEventLoop (psycopg cannot run on the default Proactor loop). So `uv run kx migrate | api | worker --pool
+solo | beat` work from a Windows terminal; step by step in `live-test/RUN_FROM_SCRATCH.md` §9. A PC whose own
+PostgreSQL holds 5432 sets `KX_DEV_PG_PORT=54321` (the host side of `docker-compose.yml`'s mapping; the container
+side stays 5432) and uses `localhost:54321` in the four DSNs.
+
 ## 3. Profiles (one at a time on a small laptop)
 
 | Command | Starts | RAM (approx.) | Use |

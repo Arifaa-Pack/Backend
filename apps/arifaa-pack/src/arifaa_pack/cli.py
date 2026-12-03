@@ -14,6 +14,7 @@ from kx.core.settings import LogicalDb
 def _api(_: argparse.Namespace) -> None:
     import uvicorn  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.config import app_settings  # noqa: PLC0415
 
     uvicorn.run(
@@ -24,6 +25,7 @@ def _api(_: argparse.Namespace) -> None:
         proxy_headers=True,
         forwarded_allow_ips=app_settings().forwarded_allow_ips,  # the Coolify proxy only (D53)
         log_config=None,
+        loop=aio.UVICORN_LOOP,  # Windows terminal runs: a loop psycopg can use
         # infra M5: finish in-flight requests on SIGTERM, inside the stack's 30 s stop_grace_period
         timeout_graceful_shutdown=25,
     )
@@ -75,8 +77,7 @@ def _platform(_: argparse.Namespace) -> None:
 def _reindex(args: argparse.Namespace) -> None:
     """D47: re-embed every knowledge chunk whose vectors came from another model (after switching
     KX_PLATFORM__EMBEDDINGS). Search keeps working on full-text while it runs."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.container import build  # noqa: PLC0415
 
     async def run() -> None:
@@ -84,7 +85,7 @@ def _reindex(args: argparse.Namespace) -> None:
             done = await c.knowledge_indexer.reembed_stale(batch=args.batch)
         print(f"re-embedded {done} chunks with KX_PLATFORM__EMBEDDINGS={c.modes.embeddings}")
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def _migrate(args: argparse.Namespace) -> None:
@@ -101,8 +102,7 @@ def _migrate(args: argparse.Namespace) -> None:
 def _create_user(args: argparse.Namespace) -> None:
     """The first admin (and the break-glass account) before anyone can sign in to the CRM. Prints the
     one-time password once; the person changes it at first sign-in and enrols an authenticator app."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.container import build  # noqa: PLC0415
     from kx.crm import Actor, create_user  # noqa: PLC0415
 
@@ -121,17 +121,16 @@ def _create_user(args: argparse.Namespace) -> None:
         print(f"created {user.role} {user.email} ({user.id})")
         print(f"temporary password: {password}")
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def _first_run(args: argparse.Namespace) -> None:
     """18 Nov launch-day helper (docs/GO_LIVE_CHECKLIST.md C7): checks the databases are migrated, creates
     the MD and the admin if they do not exist yet (each one-time password printed once), shows the platform
     matrix and what is still missing. Safe to run again: existing users are left alone."""
-    import asyncio  # noqa: PLC0415
-
     from sqlalchemy import func, select  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.container import build, configured_vendors  # noqa: PLC0415
     from arifaa_pack.migrations import status  # noqa: PLC0415
     from kx.core.platform import summary  # noqa: PLC0415
@@ -182,7 +181,7 @@ def _first_run(args: argparse.Namespace) -> None:
                 print(f"   {field:<8} {value or '-'}{flag}")
             print(f"   logo {'yes' if lh.logo else 'no'}, bank details {'yes' if lh.iban else 'no'}")
 
-    asyncio.run(run())
+    aio.run(run())
     core = get_settings()
     print(f"4. platform (KX_PLATFORM_PLAN={core.platform_plan})")
     for r in summary(core.modes(), configured_vendors(core)):
@@ -193,8 +192,7 @@ def _first_run(args: argparse.Namespace) -> None:
 def _evals(args: argparse.Namespace) -> None:
     """18 Nov: run the eval scenarios live against ONE model vendor (e.g. the Gemini standby before switching
     it on). Each scenario goes through the real graphs, guards and price guard; exits 1 if any fails."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.config import app_settings  # noqa: PLC0415
     from kx.agents import (  # noqa: PLC0415
         AnthropicApiProvider,
@@ -214,7 +212,7 @@ def _evals(args: argparse.Namespace) -> None:
     else:
         provider = AnthropicApiProvider(s.anthropic_api_key)
     router = ModelRouter([provider], tier_options(s.llm_effort_fast, s.llm_effort_smart, s.llm_effort_judge))
-    results = asyncio.run(run_suite(models=router))
+    results = aio.run(run_suite(models=router))
     for r in results:
         print(
             f"{'PASS' if r.passed else 'FAIL'}  {r.id}" + ("" if r.passed else f"  {'; '.join(r.failures)}")
@@ -261,10 +259,10 @@ def _catalogue(args: argparse.Namespace) -> None:
     sale; for-sale items linked to their website product where it is safe (the admin and the manager are told
     of the links to check); each item's cost kept for the manager and the MD only. Prices are never touched.
     `--dry-run` saves nothing."""
-    import asyncio  # noqa: PLC0415
     import pathlib  # noqa: PLC0415
     from datetime import UTC, datetime  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
     from kx.crm import Actor, erp_summary, import_erp  # noqa: PLC0415
@@ -284,7 +282,7 @@ def _catalogue(args: argparse.Namespace) -> None:
             print(f"{key}: {value}")
         print("dry run: nothing saved" if args.dry_run else "saved")
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def _telegram(args: argparse.Namespace) -> None:
@@ -292,10 +290,9 @@ def _telegram(args: argparse.Namespace) -> None:
     Telegram delivers updates (getWebhookInfo); `set-webhook` points Telegram at POST
     <public base URL>/webhooks/telegram with the webhook secret, for message updates only. The token is never
     printed (it is in every Bot API URL, so nothing here prints a URL of Telegram's)."""
-    import asyncio  # noqa: PLC0415
-
     import httpx  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.automation import AutomationSettings, TelegramClient  # noqa: PLC0415
 
     auto = AutomationSettings()
@@ -317,7 +314,7 @@ def _telegram(args: argparse.Namespace) -> None:
             if info.get("last_error_message"):
                 print(f"last delivery error: {info['last_error_message']}")
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 PROVIDER_OF: dict[str, str] = {"whatsapp": "meta_cloud", "email": "stalwart", "telegram": "telegram_bot"}
@@ -329,10 +326,9 @@ def _channels(args: argparse.Namespace) -> None:
     see), the sales e-mail address, or the Telegram bot. `--secret-ref` names where the token is kept (an env
     var or a secrets entry), never the token itself. The same account twice, or a second default for the same
     channel and purpose, is refused."""
-    import asyncio  # noqa: PLC0415
-
     from pydantic import ValidationError  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.automation import channel_setup  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.errors import Conflict  # noqa: PLC0415
@@ -384,7 +380,7 @@ def _channels(args: argparse.Namespace) -> None:
         finally:
             await dbs.dispose()
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def _templates(args: argparse.Namespace) -> None:
@@ -393,10 +389,10 @@ def _templates(args: argparse.Namespace) -> None:
     Meta has already approved it, `"provider_status": "approved"`). Safe to run again: a template with the
     same text is left alone; a changed text follows the version rules of the admin screen. Nothing is
     deleted."""
-    import asyncio  # noqa: PLC0415
     import json  # noqa: PLC0415
     import pathlib  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.automation import channel_setup  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
@@ -423,7 +419,7 @@ def _templates(args: argparse.Namespace) -> None:
         ):
             print(f"{label}: {', '.join(names) or '-'}")
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def _content(args: argparse.Namespace) -> None:
@@ -432,10 +428,10 @@ def _content(args: argparse.Namespace) -> None:
     the app (arifaa_pack/seed: the website's catalogue.json and clients.json, the page layouts with their
     section ids, tour chapters, stations, synonyms, the Arabic dictionary). Safe to run again: unchanged
     documents stay."""
-    import asyncio  # noqa: PLC0415
     import json  # noqa: PLC0415
     import pathlib  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.cms import import_site  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
@@ -467,7 +463,7 @@ def _content(args: argparse.Namespace) -> None:
         if report.problems:
             raise SystemExit(1)
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser per command
@@ -568,5 +564,14 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     args.fn(args)
 
 
-if __name__ == "__main__":
+def entrypoint() -> None:
+    """The `kx` console script: `.env` of the current folder first (never over a variable already set), then
+    the command. A terminal run (`uv run kx migrate`) now sees the values a container gets from Compose."""
+    from arifaa_pack import envfile  # noqa: PLC0415
+
+    envfile.load()
     main()
+
+
+if __name__ == "__main__":
+    entrypoint()

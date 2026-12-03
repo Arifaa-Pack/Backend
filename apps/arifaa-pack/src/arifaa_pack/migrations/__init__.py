@@ -69,15 +69,14 @@ def setup_checkpointer(dsn: str | None = None) -> None:
     """D48: create / upgrade the LangGraph checkpoint tables in the agents database (idempotent). Runs on a
     direct connection: the saver's setup uses CREATE INDEX CONCURRENTLY, which PgBouncer transaction mode
     cannot carry."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.agents import open_checkpointer  # noqa: PLC0415 - the app may import every package
 
     async def run() -> None:
         async with open_checkpointer(dsn or migration_dsn(LogicalDb.AGENTS), max_size=1, setup=True):
             pass
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def current(db: LogicalDb, dsn: str | None = None) -> None:

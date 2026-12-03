@@ -67,7 +67,9 @@ services:
       KX_INIT_APPLY_DDL: "1"
       KX_COMPANY_PREFIX: pack_
     ports:
-      - "${KX_DEV_BIND:-127.0.0.1}:5432:5432"
+      # left = the port on your PC (KX_DEV_PG_PORT, e.g. 54321 when a Windows PostgreSQL already has 5432);
+      # right = Postgres inside the container, always 5432 (3 Dec: "54321:54321" reached nothing)
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_PG_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql
       - ./db/ddl:/kx/ddl:ro
@@ -105,7 +107,7 @@ services:
     image: redis:8.2.3   # ≥ 8.2.2: CVE-2025-49844, as on the server
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "noeviction"]
     ports:
-      - "${KX_DEV_BIND:-127.0.0.1}:6379:6379"
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_REDIS_PORT:-6379}:6379"  # left: the port on your PC
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

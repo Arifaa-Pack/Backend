@@ -27,6 +27,7 @@ from typing import Any, ClassVar, Final, TypeVar
 
 from celery import signals
 
+from arifaa_pack import aio
 from arifaa_pack.config import app_settings
 from arifaa_pack.jobqueue import RUN_JOB, celery_app
 from arifaa_pack.schedule import PERIODIC_TASK, beat_schedule
@@ -45,7 +46,7 @@ class _State:
     def __init__(self) -> None:
         from arifaa_pack.container import build  # noqa: PLC0415 - heavy; only in worker processes
 
-        self.loop = asyncio.new_event_loop()
+        self.loop = aio.new_loop()  # Windows: a loop psycopg can use
         asyncio.set_event_loop(self.loop)
         self.stack = AsyncExitStack()
         self.container = self.loop.run_until_complete(self.stack.enter_async_context(build()))

@@ -20,7 +20,6 @@ defaults in CI); a setting that switches wiring on or off (Chromium present, Sta
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import dataclasses
 import dis
@@ -42,6 +41,7 @@ from typing import Any, Final
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, APIWebSocketRoute
 
+from arifaa_pack import aio
 from kx.core import events as ev
 from kx.core.event_payloads import PAYLOADS
 from kx.core.jobs import Kick
@@ -651,7 +651,7 @@ async def collect() -> FeatureMap:
 
 
 def build_map() -> FeatureMap:
-    return asyncio.run(collect())
+    return aio.run(collect())
 
 
 def _norm(text: str) -> str:
