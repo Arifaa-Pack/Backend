@@ -1,17 +1,24 @@
 """Set up the live-test Stalwart v1.1.1 over its JMAP admin API (x: objects), the same steps as the web wizard
 (infra/server/stacks/compose.mail.yml header), but relaying through Hostinger instead of SES because the domain's
 MX/SPF are at Hostinger:
+  * first start only (bootstrap mode): server name mail.<domain> and domain <domain> (the domain of
+    KX_MAIL_USER), DKIM keys, logs to the container's output; then Stalwart is restarted once (the setting
+    applies on restart). Stalwart's own new admin login is saved to live-test/.local/stalwart_admin.txt
+    (git-ignored; for its web admin, http://localhost:38090), never printed
   * user account `hamthan` (hamthan@kairoxaitech.com), password = KX_MAIL_PASSWORD -> the app's JMAP login
   * Relay route `hostinger`: smtp.hostinger.com:465, implicit TLS, SMTP AUTH as Hamthan@kairoxaitech.com
   * outbound strategy: local domain -> 'local', everything else -> 'hostinger'
-Admin credential: argv[1] (user:password). Secrets never printed.
+Admin credential: argv[1] (user:password). Secrets never printed. Safe to run again.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+import time
+from pathlib import Path
 
 import httpx
 
@@ -37,7 +44,59 @@ def show(resp: list) -> None:
     print(txt[:1500])
 
 
-domain_id = call(["x:Domain/get", {"ids": None, "properties": ["name"]}, "a"])[0][1]["list"][0]["id"]
+def domains() -> dict | None:
+    """The x:Domain/get answer, or None while the server is in bootstrap mode (a new, empty Stalwart)."""
+    name, body, _ = call(["x:Domain/get", {"ids": None, "properties": ["name"]}, "a"])[0]
+    if name == "error":
+        if "bootstrap" in str(body.get("description", "")).lower():
+            return None
+        sys.exit(f"Stalwart refused: {body}")
+    return body
+
+
+def finish_bootstrap() -> None:
+    """3 Dec (Hamthan's first kxuser start): a new Stalwart answers nothing but its bootstrap object until the
+    server name and domain are set and it has restarted once. The 18 Nov stack had this done by hand."""
+    domain = os.environ["KX_MAIL_USER"].split("@", 1)[1].lower()
+    tracer = {"@type": "Stdout", "level": "info", "ansi": False, "multiline": False, "enable": True,
+              "lossy": False, "events": {}, "eventsPolicy": "exclude"}
+    resp = call(["x:Bootstrap/set", {"update": {"singleton": {
+        "defaultHostname": f"mail.{domain}", "defaultDomain": domain, "requestTlsCertificate": False,
+        "generateDkimKeys": True, "tracer": tracer}}}, "z"])[0][1]
+    done = (resp.get("updated") or {}).get("singleton")
+    if done is None:
+        sys.exit(f"Stalwart refused the first set-up: {resp.get('notUpdated')}")
+    if done.get("username") and done.get("secret"):  # Stalwart's own admin, for its web admin page
+        local = Path(__file__).resolve().parent.parent / ".local"
+        local.mkdir(exist_ok=True)
+        (local / "stalwart_admin.txt").write_text(f"{done['username']}:{done['secret']}\n", encoding="utf-8")
+        print("Stalwart's own admin login saved to live-test/.local/stalwart_admin.txt")
+    port = URL.split("://", 1)[1].split("/", 1)[0].rsplit(":", 1)[-1]
+    listing = ["docker", "ps", "--filter", f"publish={port}", "--format", "{{.Names}}"]
+    found = subprocess.run(
+        listing, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False
+    ).stdout.split()
+    if len(found) != 1:
+        sys.exit("First set-up saved. Now restart Stalwart (docker @dc restart stalwart) and run this again.")
+    print(f"First set-up saved (domain {domain}); restarting {found[0]} once ...")
+    restart = ["docker", "restart", found[0]]
+    subprocess.run(restart, stdin=subprocess.DEVNULL, capture_output=True, timeout=120, check=True)
+    for _ in range(60):
+        time.sleep(2)
+        try:
+            if domains() is not None:
+                return
+        except httpx.HTTPError:
+            continue  # still starting
+    sys.exit("Stalwart did not come back within 2 minutes: docker @dc logs stalwart")
+
+
+listed = domains()
+if listed is None:
+    finish_bootstrap()
+    listed = domains()
+assert listed is not None
+domain_id = listed["list"][0]["id"]
 mail_pw = os.environ["KX_MAIL_PASSWORD"]
 show(call(["x:Account/set", {"create": {"u1": {
     "@type": "User", "name": "hamthan", "domainId": domain_id,

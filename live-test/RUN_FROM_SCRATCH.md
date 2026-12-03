@@ -54,7 +54,7 @@ and pgAdmin 9.19 (about 4.5 GB in all).
 
 | Command | What it does |
 |---|---|
-| `py live-test\scripts\stalwart_setup.py admin:live-test-admin` | Sets up the local mail server once: the `hamthan` mailbox the app sends from, and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). |
+| `py live-test\scripts\stalwart_setup.py admin:live-test-admin` | Sets up the local mail server once. On a new stack it first gives Stalwart its name and domain (a new Stalwart answers nothing else until then) and restarts it once by itself: you see "First set-up saved … restarting …". Then it creates the `hamthan` mailbox the app sends from and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). Stalwart's own admin login (for its web page http://localhost:38090) is saved to `live-test\.local\stalwart_admin.txt`. Safe to run again ("primaryKeyViolation" then only means the mailbox exists). `admin:live-test-admin` is the test admin set in `live.yml`. |
 
 ## 4. Company data the platform needs
 
