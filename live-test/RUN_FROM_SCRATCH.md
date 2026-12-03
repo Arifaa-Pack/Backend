@@ -54,7 +54,28 @@ and pgAdmin 9.19 (about 4.5 GB in all).
 
 | Command | What it does |
 |---|---|
-| `py live-test\scripts\stalwart_setup.py admin:live-test-admin` | Sets up the local mail server once. On a new stack it first gives Stalwart its name and domain (a new Stalwart answers nothing else until then) and restarts it once by itself: you see "First set-up saved … restarting …". Then it creates the `hamthan` mailbox the app sends from and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). Stalwart's own admin login (for its web page http://localhost:38090) is saved to `live-test\.local\stalwart_admin.txt`. Safe to run again ("primaryKeyViolation" then only means the mailbox exists). `admin:live-test-admin` is the test admin set in `live.yml`. |
+| `py live-test\scripts\stalwart_setup.py admin:live-test-admin` | Sets up the local mail server once. On a new stack it first gives Stalwart its name and domain (a new Stalwart answers nothing else until then) and restarts it once by itself: you see "First set-up saved … restarting …". Then it creates the `hamthan` mailbox the app sends from and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). Stalwart's own admin login is saved to `live-test\.local\stalwart_admin.txt` (you do not need it). After this set-up Stalwart's admin page **does not open at http://localhost:38090** ("Unknown client id": Stalwart then believes its address is https://mail.kairoxaitech.com); open it at https://stalwart.localhost/admin instead, after the two commands just below. Nothing needs the page: the scripts do every setting, and `docker @dc logs stalwart` shows what Stalwart does. Safe to run again ("primaryKeyViolation" then only means the mailbox exists). `admin:live-test-admin` is the test admin set in `live.yml`. |
+
+**Stalwart's admin page (optional):**
+
+| Command | What it does |
+|---|---|
+| `Get-Content live-test\scripts\stalwart_webadmin.py \| docker exec -i kxuser-api-1 python - admin:live-test-admin` | Runs inside the api container: makes a certificate for `stalwart.localhost` (self-made, 825 days) and gives Stalwart that address. Every browser sends `*.localhost` to this PC, so nothing else to set up. Safe to run again. |
+| `docker @dc up -d stalwart` | Recreates Stalwart with port 443 open (this PC only) and the new address. Its data stays. |
+| Browser: https://stalwart.localhost/admin | The browser warns once about the self-made certificate: **Advanced -> Proceed to stalwart.localhost**. Sign in as `admin` / `live-test-admin`. |
+
+**Never open Stalwart's mail port (32525) in a browser** (Docker Desktop shows it as a link): a browser speaks
+HTTP, Stalwart reads every line as a bad mail command, counts it as a port scan and, after 30, bans the sender for
+good. Inside Docker every connection from this PC comes from one address (the stack network's gateway), so the
+whole PC is then refused by Stalwart (`stalwart_setup.py` and any other connection from the PC). The app and
+Postman keep working (the app has its own address; Postman talks to the API). Since 3 Dec `stalwart_setup.py` puts
+the private address ranges on Stalwart's never-ban list, so a stack set up with it cannot ban the PC. If the PC is
+banned already (log lines "Banned due to scan" / "Blocked IP address"):
+
+| Command | What it does |
+|---|---|
+| `Get-Content live-test\scripts\stalwart_unban.py \| docker exec -i kxuser-api-1 python - admin:live-test-admin` | Runs the unban script **inside the api container** (not banned): removes every ban and adds the private ranges to the never-ban list. Prints the ban it removed. |
+| `docker @dc restart stalwart` | Stalwart reads its ban list again (the change applies on restart). Then the PC reaches Stalwart again. |
 
 ## 4. Company data the platform needs
 
