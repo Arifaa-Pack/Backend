@@ -134,7 +134,8 @@ async def test_no_answer_within_24_hours_is_an_opt_out_and_any_reply_answers(
                 text("SELECT source, scope, decided_by FROM opt_out_log WHERE id = :i"), {"i": log_ref}
             )
         ).one()
-    assert tuple(row) == ("no_answer", "all", "rule:no_answer_24h")
+    # 3 Dec: the stop counts on the channel it was said on (the buyer's WhatsApp thread here)
+    assert tuple(row) == ("no_answer", "whatsapp", "rule:no_answer_24h")
 
 
 def test_buyer_emails_carry_one_click_unsubscribe_headers() -> None:
@@ -154,7 +155,7 @@ def test_buyer_emails_carry_one_click_unsubscribe_headers() -> None:
     assert read_token("another-secret", token) is None
 
 
-async def test_unsubscribe_link_get_changes_nothing_post_stops_everywhere(auto_db: Any, clock: Clock) -> None:
+async def test_unsubscribe_link_get_changes_nothing_post_stops_email(auto_db: Any, clock: Clock) -> None:
     app = FastAPI()
     app.include_router(
         build_router(UnsubscribeDeps(auto_db, AutomationSettings(company_name="Arifaa Pack"), SECRET, clock))
@@ -171,13 +172,14 @@ async def test_unsubscribe_link_get_changes_nothing_post_stops_everywhere(auto_d
             content=b"reason=too+many+emails",
             headers={"content-type": "application/x-www-form-urlencoded"},
         )
-        assert done.status_code == 200 and "unsubscribed" in done.text
+        assert done.status_code == 200 and "unsubscribed" in done.text and "emails" in done.text
         assert (await client.post(f"{PATH}?t=forged.abc")).status_code == 400
     async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
         rows = (await s.execute(text("SELECT channel FROM suppressions"))).all()
         log = (await s.execute(text("SELECT source, volunteered_reason FROM opt_out_log"))).one()
         events = (await s.execute(text("SELECT event_type FROM outbox_events"))).all()
-    assert rows == [("all",)] and tuple(log) == ("unsubscribe_link", "too many emails")
+    # 3 Dec: the unsubscribe link stops e-mail only (a stop counts only on the channel it is said on)
+    assert rows == [("email",)] and tuple(log) == ("unsubscribe_link", "too many emails")
     assert [e[0] for e in events] == ["consent.opted_out.v1"]  # the CRM extends it to the person
 
 

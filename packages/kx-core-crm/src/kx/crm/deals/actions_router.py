@@ -117,8 +117,9 @@ def router(ctx: ApiContext) -> APIRouter:
     async def erase_buyer(deal_id: uuid.UUID, body: EraseIn, s: Session, p: HumanManager) -> DealDetail:
         """#124 (2 Dec): "Delete this buyer's data" (manager or MD, MFA). Every channel is stopped first, then
         the person's details and messages are removed from the CRM, automation and the AI's records
-        (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. Deals, quotes
-        and orders keep their numbers and amounts (UAE VAT records, OPEN_QUESTIONS #132)."""
+        (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. #132 (decided
+        3 Dec): their files go too (sent quote and summary PDFs, payment proofs; payment references and notes
+        cleared); deals, quotes and orders keep only their numbers and amounts, with no personal data."""
         deal = await deal_svc.get_deal(s, deal_id, lock=True)
         contact = await deal_svc.contact_of(s, deal)
         if contact.anonymised_at is not None:
@@ -136,6 +137,7 @@ def router(ctx: ApiContext) -> APIRouter:
                 actor=Actor.user(p),
             )
         await retention.anonymise_contact(s, contact, "buyer_request", deps.now())
+        await retention.erase_files(s, deps, contact, deps.now())
         return await deal_detail(s, deal)
 
     @r.post("/{deal_id}/payments", response_model=PaymentOut, status_code=201)

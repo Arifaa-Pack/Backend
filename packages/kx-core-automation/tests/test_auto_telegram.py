@@ -34,7 +34,7 @@ from kx.automation.telegram.channel import (
 )
 from kx.automation.webhooks.router import WebhookDeps, build_router
 from kx.core.errors import install_problem_handlers
-from kx.core.optout import match, on_channel
+from kx.core.optout import match, where_said
 
 TOKEN = "123456789:AAFakeSecretPartForTestsOnly-0123456789"
 SECRET_PART = TOKEN.partition(":")[2]
@@ -118,11 +118,12 @@ def test_only_the_start_command_is_rewritten(text: str) -> None:
 
 @pytest.mark.parametrize("command", ["/stop", "/STOP", "/stop@ArifaPackBot", " /stop "])
 def test_the_stop_command_is_the_stop_word(command: str) -> None:
-    """§8.1: /stop is recorded as STOP, so the rule that stops everything applies to it."""
+    """§8.1: /stop is recorded as STOP, so the stop word's rule applies to it: Telegram stops (3 Dec: a stop
+    counts only on the channel it is said on)."""
     m = parse_update(tg_update(tg_message(text=command)))
     assert m is not None and m.text == "STOP"
-    stop = on_channel(match(m.text), "telegram")
-    assert stop.kind == "opt_out" and stop.scope == "all"
+    stop = where_said(match(m.text), "telegram")
+    assert stop.kind == "opt_out" and stop.scope == "telegram"
 
 
 @pytest.mark.parametrize("phone", ["971501234567", "+971501234567", " 971501234567 "])

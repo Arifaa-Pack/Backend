@@ -50,10 +50,10 @@ async def test_a_meant_opt_out_is_recorded_and_nothing_is_replied(databases: Any
         turn(deal.deal_id, "please stop sending me offers, found cheaper"), deliver
     )
     assert result.status == "silent" and sent == []  # automation sends the one confirmation
-    assert (
+    assert (  # 3 Dec: the stop is for the channel it was said on (WhatsApp here), never every channel
         "record_opt_out",
         {
-            "scope": "all",
+            "scope": "whatsapp",
             "words": "please stop sending me offers, found cheaper",
             "reason": "found cheaper",
             "channel": "whatsapp",  # where the buyer said it: automation confirms there (§8.1 step 3)

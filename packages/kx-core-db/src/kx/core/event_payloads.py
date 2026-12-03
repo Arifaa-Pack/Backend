@@ -295,6 +295,14 @@ class RequirementSummary(EventPayload):
     buyer_country: str | None = None
 
 
+class PriceListChanged(EventPayload):
+    """#131 (decided 3 Dec): a catalogue price changed (a tier added, edited or removed; a price-list import
+    or the product workbook). The CRM expires every sent list-price quote whose price it outdated and drafts
+    the re-quote. No `product_refs`: check every open quote."""
+
+    product_refs: tuple[uuid.UUID, ...] = ()
+
+
 class ProductPublished(EventPayload):
     """§7 / D22: a CMS product was published (or unpublished). The CRM upserts it by product code; prices,
     tiers, MOQ for quoting and the default delivery time are never taken from the CMS."""
@@ -517,6 +525,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.STAFF_NOTICE: StaffNotice,
     ev.DEAL_REQUIREMENT_SUMMARY: RequirementSummary,
     ev.CATALOGUE_PRODUCT_PUBLISHED: ProductPublished,
+    ev.PRICE_LIST_CHANGED: PriceListChanged,
     ev.CATALOGUE_PRODUCT_CONTENT: ProductContentChanged,
     ev.MESSAGE_TEXT_CHANGED: MessageTextChanged,
     ev.CONVERSATION_SUMMARY_UPDATED: ConversationSummaryUpdated,

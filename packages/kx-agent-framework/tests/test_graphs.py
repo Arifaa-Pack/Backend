@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -75,17 +76,31 @@ async def test_prompt_injection_cannot_extract_cost() -> None:
 
 
 async def test_a_stop_in_any_language_is_recorded_by_the_ai_and_nothing_more_is_said() -> None:
-    """#42 / #118 (1 Dec): no word list beyond English and Arabic; the AI recognises a stop in any language,
-    records it (every channel, or the channel the buyer names) and says nothing more."""
+    """#42 (1 Dec): no word list beyond English and Arabic; the AI recognises a stop in any language,
+    records it and says nothing more. 3 Dec: the stop is for the channel it is said on (here WhatsApp)."""
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")])
     gw = FakeCrmGateway(deal)
     ctx = ctx_for(deal, AiRole.COMMUNICATION, gw)
-    model = ScriptedChatModel(
-        script=[tool_call("record_stop", {"scope": "all", "words": "मुझे मैसेज मत भेजिए"}), "OK."]
-    )
+    model = ScriptedChatModel(script=[tool_call("record_stop", {"words": "मुझे मैसेज मत भेजिए"}), "OK."])
     await _converse(model, ctx, "मुझे मैसेज मत भेजिए")
-    assert [c[1]["scope"] for c in gw.calls if c[0] == "record_opt_out"] == ["all"]
+    assert [c[1]["scope"] for c in gw.calls if c[0] == "record_opt_out"] == ["whatsapp"]
     assert ctx.log.stopped  # the runtime sends no reply after it (automation sends the one confirmation)
+
+
+async def test_the_website_chat_is_never_stopped_and_a_deletion_still_stops_everything() -> None:
+    """3 Dec (Hamthan): nothing is stopped in the website chat (it carries on; the AI tells the buyer how to
+    stop another channel there); a request to delete their data still stops every channel (#124)."""
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")])
+    gw = FakeCrmGateway(deal)
+    ctx = replace(ctx_for(deal, AiRole.COMMUNICATION, gw), channel="web_chat")
+    model = ScriptedChatModel(script=[tool_call("record_stop", {"words": "stop messaging me"}), "Sure."])
+    await _converse(model, ctx, "stop messaging me")
+    assert [c for c in gw.calls if c[0] == "record_opt_out"] == [] and not ctx.log.stopped
+    deleting = ScriptedChatModel(
+        script=[tool_call("record_stop", {"words": "delete my data", "delete_data": True}), "OK."]
+    )
+    await _converse(deleting, ctx, "delete my data")
+    assert [c[1]["scope"] for c in gw.calls if c[0] == "record_opt_out"] == ["all"]
 
 
 async def test_an_endless_tool_loop_ends_at_the_call_limit_not_the_step_limit() -> None:

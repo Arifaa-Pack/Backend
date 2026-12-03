@@ -97,7 +97,7 @@ def test_no_address_no_quote() -> None:
 
 # ---------------------------------------------------------------- §8.1 stops
 def test_every_stop_scope_has_its_consent_rows_and_its_timeline_line() -> None:
-    """A stop said on Telegram (scope "telegram", kx.core.optout.on_channel) used to raise KeyError here."""
+    """A stop said on Telegram (scope "telegram", kx.core.optout.where_said) used to raise KeyError here."""
     scopes = set(get_args(Scope))
     assert "telegram" in scopes
     assert set(consent._CONSENT_CHANNELS) == scopes == set(consent._SCOPE_TEXT)

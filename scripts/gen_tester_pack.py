@@ -381,6 +381,7 @@ NAMES: dict[tuple[str, str], str] = {
     ("PATCH", "/v1/companies/{company_id}"): "Edit a buyer company",
     ("GET", "/v1/products"): "List products (saves product_id)",
     ("GET", "/v1/products/{product_id}"): "Get product",
+    ("GET", "/v1/products/unpriced"): "Products without a price (manager, #126: empty before go-live)",
     ("PATCH", "/v1/products/{product_id}"): "Edit product (MFA)",
     ("GET", "/v1/products/{product_id}/price-tiers"): "Price tiers of a product (saves tier_id)",
     ("POST", "/v1/products/{product_id}/price-tiers"): "Add a price tier (MFA)",
@@ -923,7 +924,7 @@ SCRIPTS: dict[tuple[str, str], list[str]] = {
     ("GET", "/v1/feature-flags"): js(
         "if (pm.response.code === 200) {",
         "  const flags = pm.response.json();",
-        '  const key = pm.environment.get("flag_key") || "price_scraping";',
+        '  const key = pm.environment.get("flag_key") || "ai_enabled";',
         "  const row = flags.find(function (f) { return f.key === key; });",
         '  pm.environment.set("flag_key", key);',
         '  if (row) { pm.environment.set("flag_enabled_json", JSON.stringify(row.enabled)); }',
@@ -2027,7 +2028,12 @@ RUNTIME = [  # filled by the collection's scripts while the tester works
     ("workbook_token", "", "default", ""),
     ("text_key", "", "default", "A message text key (set by 'List message texts' when empty)."),
     ("setting_key", "", "default", "A key from 'GET /v1/settings' (grant.ttl_hours when empty)."),
-    ("flag_key", "", "default", "A feature switch (price_scraping when empty)."),
+    (
+        "flag_key",
+        "",
+        "default",
+        "A feature switch (ai_enabled when empty; the PUT writes its current state back).",
+    ),
     (
         "closing_deal_id",
         "",

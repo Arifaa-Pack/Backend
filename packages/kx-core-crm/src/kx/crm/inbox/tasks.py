@@ -26,7 +26,14 @@ from kx.crm.models import Deal, Task, User
 
 # The task kinds a person closes by hand: nothing else in the CRM marks them done
 MANUAL_DONE_KINDS: Final = frozenset(
-    {"phone_unreached", "optout_review", "tell_buyer_decline", "lost_proposal", "final_quote_needed"}
+    {
+        "phone_unreached",
+        "optout_review",
+        "tell_buyer_decline",
+        "lost_proposal",
+        "final_quote_needed",
+        "closing_reminder",
+    }
 )
 _DONE_TEXT: Final = {
     "phone_unreached": "Buyer not reached: dealt with",
@@ -35,6 +42,7 @@ _DONE_TEXT: Final = {
     "lost_proposal": "LOST proposal dismissed: the deal stays open",
     # #138: the buyer's message was not an acceptance (a final version closes the task by itself)
     "final_quote_needed": "Checked the buyer's message: no final quote needed",
+    "closing_reminder": "Followed up on the payment",  # #128
 }
 
 

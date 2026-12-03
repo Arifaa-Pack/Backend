@@ -139,8 +139,10 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.get("/quotes/outdated", response_model=list[OutdatedQuoteOut])
     async def outdated(s: Session, p: Manager) -> list[OutdatedQuoteOut]:
-        """D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer)
-        whose catalogue price is now different, with the lines that changed."""
+        """D64 (#100): every sent quotation (deal still waiting for the buyer) whose catalogue price is now
+        different, with the lines that changed. Since 3 Dec (#131) a price change expires the list-price ones
+        at once and drafts their re-quotes, so this list mostly shows the negotiated ones (`negotiated`: they
+        keep their own 7 days, #130) and prices scheduled to start later."""
         rows = await expiry.outdated_quotes(s, ctx.deps.now())
         return [
             OutdatedQuoteOut(
@@ -157,9 +159,11 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/quotes/outdated/reprice", response_model=RepriceOut)
     async def reprice(body: RepriceIn, s: Session, p: PriceManager) -> RepriceOut:
-        """D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer
-        gets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped with
-        the reason (its salesperson handles it)."""
+        """D64 / #131 (3 Dec): one click and every buyer gets the updated quotation now: each outdated
+        list-price quotation is re-priced at today's prices (a rise like a drop) and the re-quotes a price
+        change drafted are approved; the click is the approval (MFA). Never a negotiated quote (#130) and
+        never another item; a deal that cannot be re-priced is skipped with the reason (its salesperson
+        handles it)."""
         chosen = frozenset(body.deal_ids) if body.deal_ids is not None else None
         result = await expiry.reprice_outdated(s, ctx.deps, p, chosen)
         return RepriceOut(repriced=list(result.repriced), skipped=dict(result.skipped))

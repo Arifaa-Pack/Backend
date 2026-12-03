@@ -61,7 +61,7 @@ from kx.core.db import Databases
 from kx.core.fallback import CircuitBreaker
 from kx.core.logging import get_logger, mask_pii
 from kx.core.metrics import emit_metric
-from kx.core.optout import StopMatch, is_deletion_request, on_channel
+from kx.core.optout import StopMatch, is_deletion_request, where_said
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -129,13 +129,13 @@ class StopReading(BaseModel):
     reason: str | None = None  # only a reason the buyer wrote themselves ("found cheaper"), step 4
 
 
-def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope:
-    """§8.1 step 6 on the chat the buyer is in (#116): the reading's "email instead" scope (whatsapp) stops
-    Telegram when the buyer wrote it on Telegram. The word rules' own function decides, so the AI's reading
-    and the rules never stop different channels for the same words."""
-    if scope == "all":
-        return scope
-    return on_channel(StopMatch("channel_stop", scope), channel).scope
+def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None:
+    """The AI's stop reading on the channel the buyer is in (decided 3 Dec): a stop counts only where it is
+    said, so the reading's scope becomes this channel, or None (nothing to stop here: the website chat, or
+    "don't call me" written in a chat). The word rules' own function decides, so the AI's reading and the
+    rules never stop different channels for the same words."""
+    stop = where_said(StopMatch("opt_out" if scope == "all" else "channel_stop", scope), channel)
+    return None if stop.kind == "none" else stop.scope
 
 
 STOP_PROMPT_VERSION: Final = "stop-v1"
@@ -470,6 +470,8 @@ class AgentService:
         silent = Route("silent", None, AiRole.COMMUNICATION, f"stop:{reading.decision}")
         if reading.decision == "opt_out":
             scope = scope_on_channel(reading.scope, turn.channel)
+            if scope is None:  # nothing to stop on this channel: the turn goes on (the AI explains where)
+                return None
             await self.gateway.record_opt_out(
                 turn.deal_id,
                 scope=scope,
@@ -480,7 +482,7 @@ class AgentService:
                 channel=turn.channel,
             )
             await self._log_buyer_turn(turn, language)
-            return TurnResult(None, silent, "silent", language) if scope == "all" else None
+            return TurnResult(None, silent, "silent", language)  # this channel stopped: one confirmation
         live = last_at is not None and datetime.now(UTC) - last_at <= timedelta(minutes=self.live_minutes)
         await self.gateway.flag_unclear_stop(
             turn.deal_id, exact_words=turn.text, live=live, actor=AiRole.COMMUNICATION

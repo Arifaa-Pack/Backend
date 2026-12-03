@@ -51,7 +51,7 @@ from kx.core.event_payloads import (
 from kx.core.events import Event, inbox_once
 from kx.core.identity import new_id, recipient_hash
 from kx.core.logging import get_logger
-from kx.core.optout import confirmation_text
+from kx.core.optout import StopMatch, confirmation_text, where_said
 from kx.core.settings import LogicalDb
 from kx.core.texts import TEXTS
 
@@ -328,20 +328,22 @@ class EventHandlers:
         log_ref = p.log_ref
         if p.origin == "crm" or log_ref is None:
             log_ref = await optout.apply_stop(s, _record(p), announce=False)
-        if p.scope != "all":  # a channel-only stop: the AI keeps talking on the buyer's other channel
-            return
         if p.deal_ref is not None:
-            cancelled = await self.scheduler.cancel_followups(p.deal_ref)
             await self.scheduler.cancel_optout_check(p.deal_ref)
-            await optout.note_followups_cancelled(s, log_ref, cancelled)
+            if p.scope == "all":  # a data-deletion request: nothing more goes to the buyer anywhere
+                cancelled = await self.scheduler.cancel_followups(p.deal_ref)
+                await optout.note_followups_cancelled(s, log_ref, cancelled)
+        # 3 Dec: a stop counts only on the channel it was said on; the buyer's other channels go on (their
+        # follow-ups too: the stopped channel's are refused by its suppression)
         # the buyer just wrote: confirm on that thread (never after a link click); a stop said in the website
-        # chat or call was confirmed there, in the visitor's language (live test 2 Dec: one confirmation)
-        if p.source in ("rule", "ai") and p.channel not in WEBSITE_CHANNELS:
+        # chat or on a call was confirmed there, in the visitor's language (live test 2 Dec: one confirmation)
+        if p.source in ("rule", "ai") and p.channel not in WEBSITE_CHANNELS and p.scope != "phone":
             await self._confirm(s, p, log_ref)
 
     async def _confirm(self, s: AsyncSession, p: OptedOut, log_ref: uuid.UUID) -> None:
-        found = await _buyer_thread(s, p)
-        if found is None:
+        found = await _buyer_thread(s, p, channel=p.channel)
+        # 3 Dec: a stop counts only on the channel it was said on, so it is confirmed there and nowhere else
+        if found is None or found[1] != p.channel:
             log.info("opt_out.no_thread_to_confirm", log_ref=str(log_ref))
             return
         thread, channel = found
@@ -351,7 +353,7 @@ class EventHandlers:
         ):
             log.info("opt_out.confirmation_outside_window", log_ref=str(log_ref))
             return
-        body = confirmation_text(p.language, self.settings.company_name or "our")
+        body = confirmation_text(p.language, self.settings.company_name or "our", everywhere=p.scope == "all")
         address = thread.external_key
         message_id = await _send_or_skip(
             self.sender,
@@ -482,19 +484,23 @@ _SEND_CHANNELS: Final[dict[str, SendChannel]] = {
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})  # the website shows its own stop confirmation
 
 
-async def _buyer_thread(s: AsyncSession, p: OptedOut) -> tuple[Thread, SendChannel] | None:
-    """The thread the buyer wrote on (or, for a stop decided in the CRM, their latest customer thread). A
-    /stop sent to the Telegram bot is confirmed in that chat (#116), like a WhatsApp STOP."""
+async def _buyer_thread(
+    s: AsyncSession, p: OptedOut, *, channel: str | None = None
+) -> tuple[Thread, SendChannel] | None:
+    """The thread the buyer wrote on (or, for a stop decided in the CRM, their latest customer thread, on
+    `channel` when given). A /stop sent to the Telegram bot is confirmed in that chat (#116), like a WhatsApp
+    STOP."""
     stmt = select(Thread, ChannelAccount.channel).join(
         ChannelAccount, ChannelAccount.id == Thread.channel_account_id
     )
     if p.thread_ref is not None:
         stmt = stmt.where(Thread.id == p.thread_ref)
     elif p.contact_ref is not None:
+        wanted = (channel,) if channel in _SEND_CHANNELS else tuple(_SEND_CHANNELS)
         stmt = stmt.where(
             Thread.contact_ref == p.contact_ref,
             ChannelAccount.purpose == "customer",
-            ChannelAccount.channel.in_(tuple(_SEND_CHANNELS)),
+            ChannelAccount.channel.in_(wanted),
         )
     else:
         return None
@@ -542,10 +548,12 @@ async def stop_after_no_answer(s: AsyncSession, p: StopUnclear, now: datetime) -
         ),
     )
     hashes = (recipient_hash(found[1], found[0].external_key),) if found else ()
+    # 3 Dec: the unanswered "should we stop?" stops the channel the buyer wrote the stop on, only that one
+    here = where_said(StopMatch("opt_out"), found[1] if found else "whatsapp").scope
     return await optout.apply_stop(
         s,
         optout.StopRecord(
-            scope="all",
+            scope=here,
             source="no_answer",
             channel=found[1] if found else "whatsapp",
             address_hashes=hashes,

@@ -40,6 +40,7 @@ ItemKind = Literal[
     "phone_unreached",  # §8.2 step 4 / #46: the buyer could not be reached; the salesperson decides
     "optout_review",  # §8.1 step 6: an unclear stop outside a live conversation; the salesperson reviews it
     "final_quote_needed",  # #138 (WP-E13): the buyer wrote after a sent quote and the AI did not answer
+    "closing_reminder",  # #128 (WP-E17): READY_TO_CLOSE for 2 working days with no payment
     "buyer_message",
     "unverified_email",  # M8: an email that failed SPF/DKIM/DMARC, for staff to check
 ]
@@ -53,6 +54,7 @@ _TASKS: Final[dict[str, ItemKind]] = {
     "phone_unreached": "phone_unreached",  # CRM-04 (WP-E8): it used to reach only the one-off notice
     "optout_review": "optout_review",
     "final_quote_needed": "final_quote_needed",  # #138: closes when a final version exists
+    "closing_reminder": "closing_reminder",  # #128: closes on a payment or when the deal moves on
 }
 # The task kinds the inbox shows; the salesperson's "waiting for me" counts the same ones (CRM-04, WP-E5)
 TASK_KINDS: Final = frozenset(_TASKS)
@@ -78,6 +80,8 @@ def _task_title(task: Task) -> str:
         return f"Buyer not reached: {str(payload.get('why') or 'check the number')[:160]}"
     if task.kind == "optout_review":
         return f"Unclear stop to review: “{str(payload.get('buyer_text') or '')[:120]}”"
+    if task.kind == "closing_reminder":
+        return "Waiting for payment at READY_TO_CLOSE: follow up with the buyer"
     return task.kind.replace("_", " ")
 
 

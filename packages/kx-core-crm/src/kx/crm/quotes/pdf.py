@@ -195,7 +195,7 @@ class QuoteDocument:
     number: str
     version_no: int
     issued_on: date
-    valid_until: date
+    valid_until: date | None  # None: a list-price quote, no end date (#129-#131, 3 Dec)
     currency: str
     language: str
     buyer_name: str
@@ -291,18 +291,39 @@ def quote_message(doc: QuoteDocument) -> tuple[str, str]:
         "summary": _summary(doc),
         "currency": doc.currency,
         "total": fmt_money(doc.total, doc.currency),
-        "valid_until": doc.valid_until.isoformat(),
+        "valid_until": doc.valid_until.isoformat() if doc.valid_until else "",
+        "issued_on": doc.issued_on.isoformat(),
         "extra": extra,
         "signer": f"{doc.salesperson.name}, {seller}" if doc.salesperson else seller,
     }
-    body = TEXTS.get("buyer.quote_body", doc.lang, **values)
-    if not values["name"]:  # "Hi ," -> "Hi," / "مرحباً ،" -> "مرحباً،" (any language, also an edited text)
-        first, sep, rest = body.partition("\n")
-        body = _NAMELESS.sub(r"\1", first) + sep + rest
+    # #129-#131 (3 Dec): a list-price quote has no end date, so its message names the day of its prices
+    key = "buyer.quote_body" if doc.valid_until else "buyer.quote_body_open"
+    body = greeted(key, doc.lang, **values)
     return TEXTS.get("buyer.quote_subject", doc.lang, **values), body
 
 
 _NAMELESS: Final = re.compile(r"\s+([,،:!])")
+# the opening words up to the name: "Hi {name}," / "مرحباً {name}،" (a few words; no punctuation, no
+# placeholder)
+_GREETING: Final = re.compile(
+    r"^(?P<greet>[^\n{,،:;!.?—]*?)(?P<gap>\s*)\{name\}(?P<gap2>\s*)(?P<mark>[,،:!]?)"
+)
+
+
+def greeted(key: str, lang: str, **values: str) -> str:
+    """#133 (decided 3 Dec): when the buyer's name is not known the message opens with the plain greeting
+    (`buyer.greeting_nameless`: "Hello," / "مرحباً،") instead of "Hi ," (live test 18 Nov: "Hi Customer";
+    the summary caption said "Hi , here's"). Works on an edited text too; when the name is not in its
+    opening words it is simply left out."""
+    text = TEXTS.get(key, lang, **values)
+    if values.get("name", "").strip():
+        return text
+    m = _GREETING.match(TEXTS.raw(key, lang))
+    if m is None or len(m["greet"].split()) > 3:  # the name is not in a greeting: just leave it out
+        first, sep, rest = text.partition("\n")
+        return _NAMELESS.sub(r"\1", first) + sep + rest
+    opening = len(m["greet"]) + len(m["gap"]) + len(m["gap2"]) + len(m["mark"])
+    return TEXTS.raw("buyer.greeting_nameless", lang) + (m["mark"] or ",") + text[opening:]
 
 
 class PdfEngine(Protocol):
@@ -529,8 +550,8 @@ def summary_phrase(doc: SummaryDocument) -> str:
 
 def summary_caption(doc: SummaryDocument) -> str:
     """The WhatsApp / email words that carry the summary (never a code, never "verify", §8.2 step 5)."""
-    return TEXTS.get(
-        "buyer.summary_caption", doc.lang, name=doc.buyer_name or "", summary=summary_phrase(doc)
+    return greeted(
+        "buyer.summary_caption", doc.lang, name=(doc.buyer_name or "").strip(), summary=summary_phrase(doc)
     )
 
 
@@ -562,6 +583,14 @@ class PdfReader(Protocol):
     an uploader that only writes (a test fake) still satisfies PdfUploader."""
 
     async def fetch(self, key: str) -> bytes: ...
+
+
+@runtime_checkable
+class FileRemover(Protocol):
+    """Deletes a stored file (#132, decided 3 Dec: a buyer's deletion request removes their quote PDFs and
+    payment proofs too). Separate, like PdfReader, so a write-only fake still satisfies PdfUploader."""
+
+    async def remove(self, key: str) -> None: ...
 
 
 class S3PdfUploader:
@@ -598,6 +627,17 @@ class S3PdfUploader:
                     data: bytes = await stream.read()
                 return data
         raise AssertionError("unreachable: AsyncRetrying re-raises the last error")  # pragma: no cover
+
+    async def remove(self, key: str) -> None:
+        """Delete the object (S3 / R2 answer success for a key that is already gone)."""
+        async for attempt in AsyncRetrying(
+            stop=stop_after_attempt(self._attempts),
+            wait=wait_exponential_jitter(initial=0.5, max=8),
+            retry=retry_if_exception_type((OSError, TimeoutError)),
+            reraise=True,
+        ):
+            with attempt:
+                await self._s3.delete_object(Bucket=self._bucket, Key=key)
 
 
 def pdf_key(company_code: str, quote_number: str, version_no: int, pdf_sha256: str) -> str:

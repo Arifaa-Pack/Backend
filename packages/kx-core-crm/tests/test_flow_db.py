@@ -712,6 +712,7 @@ async def test_message_received_lands_on_timeline_once(
         ev.CONVERSATION_SUMMARY_UPDATED,  # §7A.2 the AI summary on the deal page (WP17)
         ev.CATALOGUE_PRODUCT_PUBLISHED,  # §7 the CMS product mirror (WP18)
         ev.QUOTE_NOT_DELIVERED,  # D32 WhatsApp quote -> email (WP25)
+        ev.PRICE_LIST_CHANGED,  # #131 (3 Dec): a price change expires the quotes it outdated (WP-E18)
         # D71 (#2): the CRM bell and the browser push for staff alerts
         ev.STAFF_NOTICE,
         ev.QUOTE_SUBMITTED,

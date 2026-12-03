@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.errors import Conflict, RuleViolation
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import PriceListChanged, ProductContentChanged
 from kx.core.price_guard import extract_prices
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import Product, ProductCategory, ProductPriceTier
@@ -694,6 +694,10 @@ async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor,
             "website_drafts": pushed,
             "file_sha256": hashlib.sha256(data).hexdigest(),
         },
+        # #131: new prices outdate the sent list-price quotes (the CRM expires and re-quotes them)
+        emit=(Emit(ev.PRICE_LIST_CHANGED, "catalogue", now.isoformat(), PriceListChanged()),)
+        if result.tiers
+        else (),
     )
     return summary
 

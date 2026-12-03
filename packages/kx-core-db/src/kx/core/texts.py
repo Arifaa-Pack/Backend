@@ -234,6 +234,24 @@ _define(
     "{extra}\n\n— {signer}",
 )
 _define(
+    "buyer.quote_body_open",
+    "buyer",
+    "Hi {name},\n\nHere is your {what} {number} for {summary}: {currency} {total}, at our prices of "
+    "{issued_on}.{extra}\n\n— {signer}",
+    "The message with the quote PDF when the quote has no end date (a list-price quote, decided 3 Dec: it "
+    "is updated and re-sent when a catalogue price changes). {issued_on} = the day of its prices.",
+    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، بأسعارنا بتاريخ "
+    "{issued_on}.{extra}\n\n— {signer}",
+)
+_define(
+    "buyer.greeting_nameless",
+    "buyer",
+    "Hello",
+    "#133 (3 Dec): the plain greeting when the buyer's name is not known; it takes the place of the greeting "
+    'word and the name ("Hi {name}," becomes "Hello,") in the quote message and the summary caption.',
+    ar="مرحباً",
+)
+_define(
     "buyer.quote_what_final",
     "buyer",
     "final quotation",

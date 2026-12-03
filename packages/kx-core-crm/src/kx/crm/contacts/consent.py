@@ -36,7 +36,7 @@ _CONSENT_CHANNELS: Final[dict[str, tuple[str, ...]]] = {
     "whatsapp": ("whatsapp",),
     "email": ("email",),
     "phone": ("call",),
-    "telegram": ("telegram",),  # #116: a stop said on Telegram stops Telegram (kx.core.optout.on_channel)
+    "telegram": ("telegram",),  # #116: a stop said on Telegram stops Telegram (kx.core.optout.where_said)
 }
 _SCOPE_TEXT: Final = {
     "all": "Buyer opted out: no more messages or calls on any channel",

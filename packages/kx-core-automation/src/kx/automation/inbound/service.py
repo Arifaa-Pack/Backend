@@ -37,7 +37,7 @@ from kx.automation.whatsapp import channel as wa
 from kx.core.event_payloads import MessageReceived, MessageStatus
 from kx.core.identity import recipient_hash
 from kx.core.logging import get_logger
-from kx.core.optout import StopMatch, match, on_channel
+from kx.core.optout import StopMatch, match, where_said
 
 log = get_logger(__name__)
 
@@ -150,7 +150,8 @@ async def _received(
             media_s3_keys=media,
             received_at=at,
             provider_message_id=provider_message_id,
-            opted_out=stop.kind == "opt_out" and stop.scope == "all",
+            # 3 Dec: a stop said here stops this channel, so the AI does not answer on it
+            opted_out=stop.stops,
             stop_in_sentence=stop.kind == "context",
             stop_language=stop.language if stop.kind != "none" else None,
             profile_name=profile_name,
@@ -216,7 +217,11 @@ async def record_whatsapp(s: AsyncSession, hook: wa.WaWebhook) -> list[uuid.UUID
         )
         if stored is None:
             continue
-        stop = match(m.text) if m.kind in {"text", "button", "interactive"} else StopMatch("none")
+        stop = (  # 3 Dec: a stop said on WhatsApp stops WhatsApp only
+            where_said(match(m.text), "whatsapp")
+            if m.kind in {"text", "button", "interactive"}
+            else StopMatch("none")
+        )
         await _apply_rule_stop(
             s,
             stop,
@@ -269,7 +274,7 @@ async def record_telegram(s: AsyncSession, m: tg.TgInbound, settings: TelegramSe
     )
     if stored is None:
         return []
-    stop = on_channel(match(m.text), tg.CHANNEL) if m.kind == "text" else StopMatch("none")
+    stop = where_said(match(m.text), tg.CHANNEL) if m.kind == "text" else StopMatch("none")
     await _apply_rule_stop(
         s,
         stop,
@@ -385,7 +390,7 @@ async def attach_transcript(s: AsyncSession, inbound_id: uuid.UUID, transcript: 
         return
     chat = await _chat_of(s, row.thread_id)
     text = row.text or ""
-    stop = on_channel(match(text), chat.channel)  # §8.1: a spoken "stop" is a stop like a typed one
+    stop = where_said(match(text), chat.channel)  # §8.1: a spoken "stop" is a stop like a typed one
     await _apply_rule_stop(
         s,
         stop,
@@ -566,7 +571,7 @@ async def record_email(
     if stored is not None:
         text = f"{mail.subject}\n\n{mail.text}".strip() if mail.subject else mail.text
         if mail.sender_verified:
-            stop = match(mail.text or mail.subject or "")
+            stop = where_said(match(mail.text or mail.subject or ""), "email")  # e-mail only (3 Dec)
             await _apply_rule_stop(
                 s,
                 stop,

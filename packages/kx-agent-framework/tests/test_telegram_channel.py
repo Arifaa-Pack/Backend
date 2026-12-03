@@ -174,13 +174,16 @@ async def test_a_stop_word_in_a_telegram_sentence_goes_to_the_ai_reading(
         ("whatsapp", "telegram", "telegram"),  # "email me instead" written on Telegram stops Telegram
         ("whatsapp", "whatsapp", "whatsapp"),
         ("telegram", "telegram", "telegram"),
-        ("phone", "telegram", "phone"),  # "don't call me" stays a call stop
-        ("email", "telegram", "email"),
-        ("all", "telegram", "all"),
+        # 3 Dec: a stop counts only on the channel it is said on
+        ("phone", "telegram", None),  # "don't call me" written on Telegram: calls stop on a call
+        ("email", "telegram", None),  # e-mail stops by e-mail
+        ("all", "telegram", "telegram"),  # "stop all messages" on Telegram stops Telegram
+        ("all", "email", "email"),
+        ("all", "web_chat", None),  # the website chat is never stopped
     ],
 )
 def test_the_ai_stop_reading_follows_the_word_rules_on_telegram(
-    scope: Any, channel: Channel, expected: str
+    scope: Any, channel: Channel, expected: str | None
 ) -> None:
     assert scope_on_channel(scope, channel) == expected
 

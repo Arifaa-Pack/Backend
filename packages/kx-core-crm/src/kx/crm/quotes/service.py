@@ -48,6 +48,7 @@ from kx.crm.models import (
 from kx.crm.pricing.api import (
     ListPricingInputs,
     PricedLine,
+    PriceMissing,
     PricingInputs,
     PricingNeeded,
     QuantityOutsideTiers,
@@ -809,6 +810,38 @@ async def pricing_needed(
     return task
 
 
+async def warn_price_missing(
+    session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, exc: PriceMissing, actor: Actor
+) -> None:
+    """#126 (decided 3 Dec): every product must have a price; when one has none the manager and the MD are
+    warned (once a day per product, the notice key), so the catalogue gets fixed and not only this deal."""
+    deal = await deal_svc.get_deal(session, deal_id)
+    people = {
+        u.id: staff.staff_contact(u)
+        for u in (await staff.manager_user(session), await staff.md_user(session))
+    }
+    await record(
+        session,
+        actor,
+        "catalogue.price_missing",
+        "product",
+        exc.product_id,
+        after={"sku": exc.sku, "deal_id": deal.id},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
+            deal.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=tuple(people.values()),
+                text=f"{exc.sku} ({exc.name}) has no price, so deal {deal.number} could not be quoted "
+                "automatically. Every product needs a price: add its price tiers in Catalogue > Products.",
+                key=f"price-missing:{exc.product_id}:{deps.now().date().isoformat()}",
+            ),
+        ),
+    )
+
+
 async def draft_first_quote(
     session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor
 ) -> QuoteVersion | None:
@@ -823,6 +856,8 @@ async def draft_first_quote(
             return await request_quote(session, deps, deal_id, actor)
     except PricingNeeded as exc:
         await pricing_needed(session, deps, deal_id, str(exc), actor)
+        if isinstance(exc, PriceMissing):
+            await warn_price_missing(session, deps, deal_id, exc, actor)
     except QuantityOutsideTiers as exc:
         reqs = await deal_svc.requirements_of(session, deal_id)
         qty = reqs[0].quantity if reqs else None

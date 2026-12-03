@@ -97,14 +97,15 @@ async def test_the_account_follows_a_renamed_bot(auto_db: Any) -> None:
     ]
 
 
-async def test_the_stop_command_stops_everything(auto_db: Any) -> None:
-    """§8.1 steps 1-2 and 9: /stop is the whole-message stop word."""
+async def test_the_stop_command_stops_telegram_only(auto_db: Any) -> None:
+    """§8.1 steps 1-2 and 9: /stop is the whole-message stop word. 3 Dec: it stops Telegram, the channel it is
+    said on, and nothing else."""
     await record(auto_db, tg_update(tg_message(text="/stop")))
     assert await sql(auto_db, "SELECT channel, address_hash, reason FROM suppressions") == [
-        ("all", BUYER_HASH, "rule:all")
+        ("telegram", BUYER_HASH, "rule:telegram")
     ]
     logged = await sql(auto_db, "SELECT channel, scope, source, decided_by, exact_words FROM opt_out_log")
-    assert logged == [("telegram", "all", "rule", "word:stop", "STOP")]
+    assert logged == [("telegram", "telegram", "rule", "word:stop", "STOP")]
     events = await sql(
         auto_db,
         "SELECT event_type, payload->>'opted_out', payload->>'channel' FROM outbox_events ORDER BY sequence",

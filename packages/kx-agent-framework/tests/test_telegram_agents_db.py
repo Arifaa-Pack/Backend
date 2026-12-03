@@ -176,13 +176,14 @@ async def test_a_stop_in_a_telegram_sentence_is_recorded_with_channel_telegram(d
     words = "please stop sending me offers, found cheaper"
     assert await handlers.dispatch(telegram_message(deal.deal_id, words, stop_in_sentence=True))
     assert sender.sent == []  # automation sends the one confirmation on Telegram (§8.1 step 3)
-    stop = {"scope": "all", "words": words, "reason": "found cheaper", "channel": "telegram"}
+    # 3 Dec: a stop counts only on the channel it is said on: Telegram here
+    stop = {"scope": "telegram", "words": words, "reason": "found cheaper", "channel": "telegram"}
     assert ("record_opt_out", stop) in gw.calls
 
 
 async def test_email_instead_written_on_telegram_stops_telegram(databases: Any) -> None:
     """The AI reads "email instead" as the chat channel (whatsapp in its prompt): on Telegram that is Telegram,
-    the same as the word rule (kx.core.optout.on_channel)."""
+    the same as the word rule (kx.core.optout.where_said)."""
     deal = make_deal(DealStage.NEW)
     gw = FakeCrmGateway(deal)
     model = ScriptedChatModel(

@@ -32,6 +32,7 @@ from kx.crm._shared.pagination import Page, keyset, page_of
 from kx.crm._shared.schemas import CompanyRef
 from kx.crm.deals.api import visible_to
 from kx.crm.models import Company, Contact, Deal, FxRate, Order, Product
+from kx.crm.pricing.api import current_tiers_many
 
 Limit = Annotated[int, Query(ge=1, le=100)]
 
@@ -133,6 +134,16 @@ class CompanyIn(BaseModel):
     vat_trn: str | None = Field(default=None, max_length=64)
     website: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=4000)
+
+
+class UnpricedOut(BaseModel):
+    """#126: a for-sale catalogue item without a current price."""
+
+    id: uuid.UUID
+    sku: str
+    name: str
+    brand: str | None
+    why: Literal["no_price_tiers", "not_quotable"]
 
 
 class ProductRow(_Row):
@@ -315,6 +326,27 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         if quotable is not None:
             stmt = stmt.where(Product.is_quotable.is_(quotable))
         return [ProductRow.model_validate(x) for x in (await s.execute(stmt)).scalars()]
+
+    @r.get("/products/unpriced", response_model=list[UnpricedOut])
+    async def unpriced(s: Session, _: Manager) -> list[UnpricedOut]:
+        """#126 (decided 3 Dec): every product must have a price. The for-sale, active catalogue items that
+        have no current price tier or are switched off for quoting (custom-printing items are priced by hand
+        by design and not listed). Manager / MD; a quote that meets one also warns them."""
+        stmt = (
+            select(Product)
+            .where(
+                Product.sellable.is_(True), Product.is_active.is_(True), Product.custom_printing.is_(False)
+            )
+            .order_by(Product.sku)
+        )
+        items = list((await s.execute(stmt)).scalars())
+        tiers = await current_tiers_many(s, [x.id for x in items], ctx.deps.now())
+        out: list[UnpricedOut] = []
+        for x in items:
+            why = "not_quotable" if not x.is_quotable else None if tiers.get(x.id) else "no_price_tiers"
+            if why is not None:
+                out.append(UnpricedOut(id=x.id, sku=x.sku, name=x.name, brand=x.brand, why=why))
+        return out
 
     @r.get("/products/{product_id}", response_model=ProductRow)
     async def product(product_id: uuid.UUID, s: Session, _: Staff) -> ProductRow:

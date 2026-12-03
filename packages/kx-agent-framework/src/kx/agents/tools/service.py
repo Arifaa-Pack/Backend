@@ -7,7 +7,7 @@ Every tool takes the deal from `ToolRuntime.context` (never from model arguments
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Final, Literal
+from typing import Final
 
 from langchain.tools import ToolRuntime, tool
 from langchain_core.tools import BaseTool
@@ -17,6 +17,7 @@ from kx.agents.runtime.context import AgentContext
 from kx.agents.tools.site import WEB_TOOLS
 from kx.core.contracts import ChangeField, ChangeType, ContactPatch, DealStage, RequirementPatch
 from kx.core.errors import NotFound, RuleViolation
+from kx.core.optout import StopMatch, where_said
 
 Runtime = ToolRuntime[AgentContext]
 _MAX_FOLLOW_UP: Final = timedelta(days=30)
@@ -198,19 +199,23 @@ async def add_timeline(summary: str, runtime: Runtime) -> str:
 
 
 @tool
-async def record_stop(
-    scope: Literal["all", "whatsapp", "email", "phone", "telegram"],
-    words: str,
-    runtime: Runtime,
-    delete_data: bool = False,
-) -> str:
-    """The buyer clearly asks us to stop contacting them, in any language (#42, #118): every channel ("all"),
-    or only the channel they name when that is what they mean. delete_data=true when they ask for their data
-    to be deleted (#124). You may add a stop, never remove one, and never argue."""
+async def record_stop(words: str, runtime: Runtime, delete_data: bool = False) -> str:
+    """The buyer clearly asks us to stop messaging them on THIS channel, in any language (#42). A stop
+    counts only on the channel it is said on (decided 3 Dec): nothing is stopped in the website chat, and
+    another channel is stopped only there. delete_data=true when they ask for their data to be deleted
+    (#124): that stops every channel. You may add a stop, never remove one, and never argue."""
     ctx = runtime.context
+    here = where_said(StopMatch("opt_out"), ctx.channel)
+    scope = "all" if delete_data else here.scope
+    if not delete_data and here.kind == "none":
+        return (
+            "nothing is stopped in the website chat: carry on helping. If they want another channel "
+            "stopped, tell them how: reply STOP on WhatsApp, /stop on Telegram, the unsubscribe link in our "
+            "emails, or say it on a call."
+        )
     await ctx.gateway.record_opt_out(
         ctx.deal_id,
-        scope="all" if delete_data else scope,
+        scope=scope,
         exact_words=words[:2000],
         reason=None,
         decided_by="ai:record_stop",
@@ -218,7 +223,7 @@ async def record_stop(
         deletion_request=delete_data,
         channel=ctx.channel,
     )
-    ctx.log.stopped, ctx.log.stop_scope = True, "all" if delete_data else scope
+    ctx.log.stopped, ctx.log.stop_scope = True, scope
     return "recorded: say nothing more (the buyer gets one confirmation from the system)"
 
 

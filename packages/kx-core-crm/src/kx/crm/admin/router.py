@@ -28,6 +28,7 @@ from kx.crm._shared.schemas import (
     SettingOut,
     UserOut,
 )
+from kx.crm._shared.settings import RETIRED_FLAGS
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.models import (
@@ -125,7 +126,7 @@ def router(ctx: ApiContext) -> APIRouter:
         """§20.11 the feature switches and whether each is on (API test 2 Dec: the screen could switch one
         but not show its state)."""
         rows = (await s.execute(select(FeatureFlag).order_by(FeatureFlag.key))).scalars()
-        return [FlagOut.model_validate(x) for x in rows]
+        return [FlagOut.model_validate(x) for x in rows if x.key not in RETIRED_FLAGS]  # #142
 
     @r.put("/feature-flags/{key}", status_code=204, tags=["settings"])
     async def put_flag(key: str, body: FlagIn, s: Session, p: SettingsWriter) -> None:

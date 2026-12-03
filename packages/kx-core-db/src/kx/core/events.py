@@ -54,6 +54,8 @@ DEAL_REQUIREMENT_SUMMARY: Final = (
 # D32: a WhatsApp quote not delivered in 10 minutes goes by email (its own grant)
 QUOTE_NOT_DELIVERED: Final = "quote.not_delivered.v1"
 QUOTE_RESEND_REQUESTED: Final = "quote.resend_requested.v1"
+# #131 (3 Dec): a catalogue price changed -> the CRM expires the sent list-price quotes it outdated
+PRICE_LIST_CHANGED: Final = "catalogue.price_list_changed.v1"
 CATALOGUE_PRODUCT_PUBLISHED: Final = "catalogue.product_published.v1"  # §7: CMS product -> CRM by code
 # 18 Nov: the product workbook changed a product's website content -> saved as a CMS draft (never prices)
 CATALOGUE_PRODUCT_CONTENT: Final = "catalogue.product_content_changed.v1"

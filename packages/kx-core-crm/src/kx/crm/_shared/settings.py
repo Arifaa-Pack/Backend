@@ -13,7 +13,7 @@ import time as _time
 from collections.abc import Callable
 from datetime import time, timedelta
 from decimal import Decimal
-from typing import Any, Literal, Self
+from typing import Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.currencies import currency_of
 from kx.core.db import get_or_404
-from kx.core.errors import RuleViolation
+from kx.core.errors import NotFound, RuleViolation
 from kx.core.event_payloads import SettingsChanged
 from kx.core.timewindow import Window
 from kx.crm._shared.company_profile import CompanyProfile
@@ -53,6 +53,15 @@ Incoterm = Literal["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DDP"
 AssignmentRule = Literal["language", "country", "category"]
 # §21: who receives the scheduled reports (CRM roles; every active user with the role)
 ReportRecipient = Literal["manager", "md", "admin"]
+
+
+# OPEN_QUESTIONS #142 (decided 3 Dec): switches that no code reads. "Commented out" for now: left out of
+# the Settings screen and refused by PUT; their rows (01_crm.sql seed) are deleted before go-live by a CRM
+# revision (GO_LIVE_CHECKLIST E). The v2 features are switched by the settings `features.*` (D14); only
+# `ai_enabled` acts.
+RETIRED_FLAGS: Final = frozenset(
+    {"price_scraping", "news_digest", "indicative_price_range", "ai_outbound_calls_uae"}
+)
 
 
 class BusinessSettings(BaseModel):
@@ -228,7 +237,9 @@ class SettingsService:
         return parsed
 
     async def set_flag(self, session: AsyncSession, key: str, enabled: bool, actor: Actor) -> None:
-        """Kill switches (ai_enabled, ai_outbound_calls_uae ...)."""
+        """The company-wide switches (today only `ai_enabled`, the AI kill switch; #142)."""
+        if key in RETIRED_FLAGS:
+            raise NotFound(f"unknown feature flag {key!r}")
         row = await get_or_404(session, FeatureFlag, key, f"unknown feature flag {key!r}", lock=True)
         before = row.enabled
         row.enabled, row.updated_by = enabled, actor.user_id

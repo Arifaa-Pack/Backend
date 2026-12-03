@@ -31,6 +31,7 @@ from kx.core.event_payloads import (
     MessageReceived,
     MessageStatus,
     OptedOut,
+    PriceListChanged,
     PriceProposed,
     ProductPublished,
     QuoteNotDelivered,
@@ -47,7 +48,7 @@ from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
-from kx.crm.deals import followups, lost_proposals, summary, takeover
+from kx.crm.deals import closing, followups, lost_proposals, summary, takeover
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, FxRate
@@ -112,6 +113,12 @@ async def run_lost_proposals(rt: CrmRuntime) -> int:
         return await lost_proposals.propose_lost(s, rt.deps)
 
 
+async def run_closing_reminders(rt: CrmRuntime) -> int:
+    """Daily: #128 (3 Dec) a deal waiting at READY_TO_CLOSE is reminded (salesperson at 2, manager at 4)."""
+    async with rt.databases.transaction(LogicalDb.CRM) as s:
+        return await closing.remind_closing(s, rt.deps)
+
+
 async def run_price_staleness(rt: CrmRuntime) -> int:
     """Daily: expire quotes past their validity (§24); PRICE_STALE at warn/block level in cost mode (v2)."""
     async with rt.databases.transaction(LogicalDb.CRM) as s:
@@ -121,7 +128,7 @@ async def run_price_staleness(rt: CrmRuntime) -> int:
             stale = await price_proposals.emit_stale(
                 s, settings, rt.deps.now(), Actor.system("price_staleness")
             )
-        expired = await quote_expiry.expire_quotes(s, rt.deps)  # D64: price check, extend or re-quote
+        expired = await quote_expiry.expire_quotes(s, rt.deps)  # D64, #129-#131: expiry and re-quotes
     log.info("crm.price_staleness", stale=stale, expired_quotes=expired)
     return stale
 
@@ -366,6 +373,14 @@ async def _first_quote_of_manual_deal(session: AsyncSession, deps: CrmDeps, deal
         log.warning("crm.manual_deal.first_quote_failed", deal_ref=str(deal_id), exc_info=True)
 
 
+@once("crm.price_list_changed")
+async def on_price_list_changed(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
+    """#131 (decided 3 Dec): a catalogue price changed, so the sent list-price quotes it outdated expire now
+    and their re-quotes are drafted for approval (a negotiated quote keeps its own 7 days, #130)."""
+    p = parse_payload(event, PriceListChanged)
+    await quote_expiry.expire_outdated(session, deps, frozenset(p.product_refs) or None)
+
+
 @once("crm.cms_product")
 async def on_product_published(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """§7 / D22: a CMS publish or unpublish mirrors the descriptive product record by product code."""
@@ -494,6 +509,7 @@ HANDLERS: Final[dict[str, EventHandler]] = {
     ev.DEAL_QUALIFIED: on_deal_qualified,
     ev.CONVERSATION_SUMMARY_UPDATED: on_summary_updated,
     ev.CATALOGUE_PRODUCT_PUBLISHED: on_product_published,
+    ev.PRICE_LIST_CHANGED: on_price_list_changed,
     ev.QUOTE_NOT_DELIVERED: on_quote_not_delivered,
 }
 
@@ -530,6 +546,9 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
     async def lost(_: datetime) -> int:
         return await run_lost_proposals(rt)
 
+    async def closing_(_: datetime) -> int:
+        return await run_closing_reminders(rt)
+
     async def retention_(_: datetime) -> dict[str, int]:
         return await run_retention(rt)
 
@@ -544,6 +563,7 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
         "crm.approval_sweep": sweep,
         "crm.price_staleness": staleness,
         "crm.lost_proposals": lost,
+        "crm.closing_reminders": closing_,
         "crm.retention": retention_,
         "crm.scheduled_reports": reports,
         "crm.fx_rates": fx_rates,

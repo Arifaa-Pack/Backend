@@ -26,9 +26,11 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core import events as ev
 from kx.core.db import get_or_404
 from kx.core.errors import Conflict, NotFound, RuleViolation
-from kx.crm._shared.journal import Actor, record
+from kx.core.event_payloads import PriceListChanged
+from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import Product, ProductPriceTier, QuoteLineTier
 from kx.crm.pricing.service import current_tiers_many
 
@@ -228,8 +230,21 @@ async def add_tier(
     await _flush(session)
     if not priced_before and valid_from <= now and product.is_active and not product.is_quotable:
         product.is_quotable = True  # D8: an imported item is quotable once a manager prices it (CRM-14)
-    await record(session, actor, "price_tier.created", "price_tier", tier.id, after=_snapshot(tier))
+    await record(
+        session,
+        actor,
+        "price_tier.created",
+        "price_tier",
+        tier.id,
+        after=_snapshot(tier),
+        emit=_price_changed(tier.product_id),
+    )
     return tier
+
+
+def _price_changed(product_id: uuid.UUID) -> Emit:
+    """#131 (3 Dec): a price of this product changed; the CRM expires the sent quotes it outdated."""
+    return Emit(ev.PRICE_LIST_CHANGED, "product", product_id, PriceListChanged(product_refs=(product_id,)))
 
 
 def _overlaps(a_min: Decimal, a_max: Decimal | None, b_min: Decimal, b_max: Decimal | None) -> bool:
@@ -259,7 +274,14 @@ async def update_tier(
     tier.updated_by = actor.user_id
     await _flush(session)
     await record(
-        session, actor, "price_tier.updated", "price_tier", tier.id, before=before, after=_snapshot(tier)
+        session,
+        actor,
+        "price_tier.updated",
+        "price_tier",
+        tier.id,
+        before=before,
+        after=_snapshot(tier),
+        emit=_price_changed(tier.product_id),
     )
     return tier
 
@@ -276,7 +298,15 @@ async def delete_tier(session: AsyncSession, tier_id: uuid.UUID, actor: Actor, n
         product = await session.get(Product, product_id)
         if product is not None:
             product.is_quotable = False
-    await record(session, actor, "price_tier.deleted", "price_tier", tier_id, before=before)
+    await record(
+        session,
+        actor,
+        "price_tier.deleted",
+        "price_tier",
+        tier_id,
+        before=before,
+        emit=_price_changed(product_id),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -342,6 +372,7 @@ async def import_xlsx(
         "price_list",
         valid_from.isoformat(),
         after={"rows": len(parsed), "products": sorted({r.sku for r in parsed}), "valid_from": valid_from},
+        emit=Emit(ev.PRICE_LIST_CHANGED, "price_list", valid_from.isoformat(), PriceListChanged()),
     )
     return ImportResult(len(parsed), ())
 

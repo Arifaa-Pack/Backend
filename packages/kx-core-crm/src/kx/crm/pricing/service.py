@@ -383,6 +383,16 @@ class PricingNeeded(RuleViolation):
     salesperson prices them by hand ("Pricing needed" task)."""
 
 
+class PriceMissing(PricingNeeded):
+    """#126 (decided 3 Dec): every product must have a price. This catalogue item has none (no current
+    tier, or switched off for quoting), so besides the salesperson's "Pricing needed" task the manager and
+    the MD are warned. A custom-printing item is priced by hand by design (D8) and is not this case."""
+
+    def __init__(self, detail: str, product: Product) -> None:
+        super().__init__(detail, sku=product.sku)
+        self.product_id, self.sku, self.name = product.id, product.sku, product.name
+
+
 class QuantityOutsideTiers(RuleViolation):
     """D12 / §13 "Quantity": below the MOQ or outside the listed tiers. A change request goes to the
     salesperson; the AI promises nothing."""
@@ -495,14 +505,17 @@ async def list_pricing_inputs(
     # another brand that has (and has a price) is quoted, and the quote line names its brand
     product = await catalogue.offered_item(session, product, req.quantity, now)
     if not product.is_active or not product.is_quotable:
-        raise PricingNeeded(f"{product.sku} has no list price; the salesperson prices it by hand")
+        missing = f"{product.sku} has no list price; the salesperson prices it by hand"
+        if product.custom_printing:  # D8: priced by hand by design
+            raise PricingNeeded(missing)
+        raise PriceMissing(missing, product)  # #126: the manager is warned too
     if wants_printing(req.spec):
         raise PricingNeeded(f"printed {product.sku}: the salesperson prices printed variants by hand")
     if product.moq is not None and req.quantity < product.moq:
         raise QuantityOutsideTiers(f"{req.quantity:,.0f} pcs is below the MOQ of {product.sku}")
     tiers = await current_tiers(session, product.id, now)
     if not tiers:
-        raise PricingNeeded(f"{product.sku} has no price list yet; the salesperson prices it by hand")
+        raise PriceMissing(f"{product.sku} has no price list yet; the salesperson prices it by hand", product)
     qty = cartons_up(req.quantity, product.carton_qty)  # #114: the quote is in whole cartons
     try:
         tier = resolve_tier(tiers, qty)

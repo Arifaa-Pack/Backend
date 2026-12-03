@@ -250,7 +250,8 @@ async def test_below_minimum_pause_alerts_the_salesperson_and_notifies_the_manag
 
 async def test_opt_out_sends_one_confirmation(auto_db: Any, clock: Clock) -> None:
     """§8.1 step 3 / §17 last row: one plain confirmation, in the buyer's language, on the thread they wrote
-    on, inside the 24-hour window; follow-ups cancelled; a link click or a channel-only stop gets none."""
+    on, inside the 24-hour window; a link click gets none, a stop for calls is confirmed on the call, a stop in
+    the website chat in the chat (a full stop, a data-deletion request, also cancels the follow-ups)."""
     from sqlalchemy import text
 
     from kx.core.event_payloads import OptedOut
@@ -297,6 +298,17 @@ async def test_opt_out_sends_one_confirmation(auto_db: Any, clock: Clock) -> Non
     on_website = stop.model_copy(update={"source": "ai", "channel": "web_chat"})  # the buyer's thread exists
     assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), on_website))
     assert len(sender.requests) == 1  # nothing else leaves
+    # 3 Dec: a WhatsApp STOP stops WhatsApp only: its one confirmation says so, the follow-ups are not cancelled
+    # (the buyer's other channels go on; WhatsApp's own are refused by its suppression)
+    scheduler.calls.clear()
+    here = stop.model_copy(update={"scope": "whatsapp", "language": "en", "exact_words": "STOP"})
+    assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), here))
+    assert len(sender.requests) == 2 and "on this channel" in (sender.requests[-1].body or "")
+    assert not [c for c in scheduler.calls if c[0] == "cancel_followups"]
+    # an e-mail stop recorded for a buyer whose only thread is WhatsApp is not confirmed on WhatsApp
+    elsewhere = stop.model_copy(update={"scope": "email", "channel": "email", "thread_ref": None})
+    assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), elsewhere))
+    assert len(sender.requests) == 2
 
 
 @pytest.mark.parametrize("stage", ["READY_TO_CLOSE", "PAYMENT", "WON", "LOST"])

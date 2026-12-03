@@ -46,7 +46,6 @@ from kx.core.contracts import AiRole, CrmGateway, SiteManifest, SiteManifestSour
 from kx.core.db import Databases
 from kx.core.logging import get_logger
 from kx.core.optout import confirmation_text
-from kx.core.optout import match as optout_match
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -207,7 +206,7 @@ class WebsiteTurns:
                 trigger_event=TRIGGER,
                 trigger_event_id=uuid.uuid7(),
                 language=language,
-                stop_word=optout_match(text).kind != "none",  # #118: the stop rules, then the meaning
+                stop_word=False,  # 3 Dec: the website chat is never stopped (a deletion request still is)
                 site=context,
                 manifest=manifest,
                 on_action=sink,

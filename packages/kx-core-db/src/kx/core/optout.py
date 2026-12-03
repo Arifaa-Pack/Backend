@@ -8,6 +8,12 @@ Step 1 (match first, rules not AI):
 Step 6 channel stops: "use email instead" stops WhatsApp only; "don't call me" stops calls only.
 Step 10 voice: "stop" means "wait"; the call ends only on a clear request; "stop calling me" stops calls.
 
+**Where a stop counts (decided 3 Dec by Hamthan, replacing "every channel" of §8.1 and #118):** only on
+the channel it is said on. "STOP" on WhatsApp stops WhatsApp, an e-mail unsubscribe stops e-mail, /stop on
+Telegram stops Telegram, "stop calling me" on a call stops calls. Nothing is stopped from another channel, and
+the website chat is never stopped (it carries on). `where_said` applies this to every rule and AI reading.
+Only a data-deletion request (#124, #132) stops every channel.
+
 Languages: the SRS names English and "the Arabic and Hindi equivalents (e.g. إيقاف)". Tamil, Chinese and
 Sinhala stop words are not listed (OPEN_QUESTIONS #42): those messages go to the AI, which may add a stop.
 Confirmation texts (step 3) other than English are Kairox drafts for native-speaker + lawyer review (#41).
@@ -151,12 +157,38 @@ def match(text: str) -> StopMatch:
     return StopMatch("none")
 
 
-def on_channel(stop: StopMatch, channel: str) -> StopMatch:
-    """Step 6 on the chat the buyer is in: "use email instead" written on Telegram stops Telegram (#116), the
-    way it stops WhatsApp when written there."""
-    if channel == "telegram" and stop.kind == "channel_stop" and stop.scope == "whatsapp":
-        return replace(stop, scope="telegram")
-    return stop
+# the stop scope of each channel a buyer can write or speak on; the website chat has none (3 Dec)
+CHANNEL_SCOPE: Final[dict[str, Scope]] = {
+    "whatsapp": "whatsapp",
+    "email": "email",
+    "telegram": "telegram",
+    "voice": "phone",
+    "phone": "phone",
+    "call": "phone",
+}
+# which phrase scopes can be said where: "use email instead" stops the chat app it is written in; "don't call
+# me" stops calls only when said on a call
+_SAID_ON: Final[dict[str, frozenset[str]]] = {
+    "phone": frozenset({"phone"}),
+    "whatsapp": frozenset({"whatsapp", "telegram"}),
+    "telegram": frozenset({"whatsapp", "telegram"}),
+    "email": frozenset({"email"}),
+}
+
+
+def where_said(stop: StopMatch, channel: str) -> StopMatch:
+    """Decided 3 Dec (Hamthan): a stop counts only on the channel it is said on, never another one, and the
+    website chat is never stopped. Returns the stop scoped to `channel`, or no stop: in the website chat, or
+    when the words name another channel ("don't call me" written on WhatsApp: calls stop on a call; the AI
+    tells the buyer how)."""
+    if stop.kind == "none":
+        return stop
+    here = CHANNEL_SCOPE.get(channel)
+    if here is None:
+        return StopMatch("none")
+    if stop.kind == "channel_stop" and here not in _SAID_ON.get(stop.scope, frozenset({here})):
+        return StopMatch("none")
+    return replace(stop, scope=here)
 
 
 def match_voice(text: str) -> VoiceKind:
@@ -190,11 +222,27 @@ CONFIRMATION: Final[dict[str, str]] = {
     "si": "ඔබ {company} පණිවිඩ වලින් ඉවත් කර ඇත. ඔබට අපෙන් තවත් පණිවිඩ නොලැබේ. "
     "නැවත ආරම්භ කිරීමට, ඕනෑම වේලාවක අපට පණිවිඩයක් එවන්න.",
 }
+# 3 Dec: a stop counts only on the channel it is said on, so its confirmation says so (drafts for review, #41)
+CONFIRMATION_HERE: Final[dict[str, str]] = {
+    "en": "You're unsubscribed from {company} messages on this channel. You won't get more messages from us "
+    "here. To restart, message us any time.",
+    "ar": "تم إلغاء اشتراكك في رسائل {company} على هذه القناة. لن تصلك منا رسائل هنا بعد الآن. "
+    "لإعادة التفعيل، راسلنا في أي وقت.",
+    "hi": "इस चैनल पर {company} के संदेशों से आपकी सदस्यता समाप्त कर दी गई है। अब आपको यहाँ हमसे कोई संदेश "
+    "नहीं मिलेगा। फिर से शुरू करने के लिए, कभी भी हमें संदेश भेजें।",
+    "ta": "இந்த சேனலில் {company} செய்திகளிலிருந்து நீங்கள் விலகிவிட்டீர்கள். இனி இங்கே எங்களிடமிருந்து "
+    "செய்திகள் வராது. மீண்டும் தொடங்க, எப்போது வேண்டுமானாலும் எங்களுக்குச் செய்தி அனுப்புங்கள்.",
+    "zh": "您已退订 {company} 在此渠道的消息。我们不会再在这里联系您。如需重新开始，请随时给我们发消息。",
+    "si": "මෙම නාලිකාවේ {company} පණිවිඩ වලින් ඔබ ඉවත් කර ඇත. ඔබට මෙහි අපෙන් තවත් පණිවිඩ නොලැබේ. "
+    "නැවත ආරම්භ කිරීමට, ඕනෑම වේලාවක අපට පණිවිඩයක් එවන්න.",
+}
 FORBIDDEN_IN_CONFIRMATION: Final = ("sorry", "?", "discount", "offer", "pause")
 
 
-def confirmation_text(language: str | None, company: str) -> str:
-    return CONFIRMATION.get((language or "en").split("-")[0], CONFIRMATION["en"]).format(company=company)
+def confirmation_text(language: str | None, company: str, *, everywhere: bool = True) -> str:
+    """Step 3's one confirmation: every channel (a data-deletion request) or this channel only (a stop)."""
+    texts = CONFIRMATION if everywhere else CONFIRMATION_HERE
+    return texts.get((language or "en").split("-")[0], texts["en"]).format(company=company)
 
 
 # #124 (2 Dec): a request to delete the buyer's data (every channel stops; the manager deletes the data).

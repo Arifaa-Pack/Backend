@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Visitor
-from kx.agents.runtime.service import AgentService, StopReading
+from kx.agents.runtime.service import AgentService
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.agents.website.enquiry import quantity_of
 from kx.agents.website.router import WebsiteDeps, build_router
@@ -281,22 +281,36 @@ async def test_the_website_keeps_nudging_unless_the_buyer_opted_out(env: Env) ->
     assert r.json()["reply"] is None
 
 
+CARRY_ON = "Of course. To stop our WhatsApp messages, reply STOP on WhatsApp. Anything else I can help with?"
+
+
 @pytest.mark.db
-@pytest.mark.parametrize("env", [[StopReading(decision="opt_out")]], indirect=True)
-async def test_a_stop_said_in_the_chat_is_confirmed_in_the_chat(env: Env) -> None:
-    """§8.1 step 3 (live test 2 Dec: the visitor saw nothing): a full stop, or a request to delete their data
-    (#124), said in the website chat gets the one plain confirmation there, naming the company; the stop
-    carries the channel it was said on, so automation sends no second confirmation."""
+@pytest.mark.parametrize("env", [[CARRY_ON]], indirect=True)
+async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confirmed_there(env: Env) -> None:
+    """3 Dec (Hamthan): a stop counts only on the channel it is said on and the website chat is never
+    stopped: "stop messaging me" in the chat records nothing and the chat carries on. A request to delete
+    their data (#124, #132) still stops every channel and gets the one plain confirmation in the chat, naming
+    the company (live test 2 Dec: the visitor saw nothing), so automation sends no second one."""
+    sid, auth = await start(env)
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/messages",
+        json={"text": "please stop messaging me now", "context": PRODUCTS},
+        headers=auth,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["reply"] == CARRY_ON
+    assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
     expected = confirmation_text("en", "Arifa Pack")
-    for text in ("please stop messaging me now", "Please delete my data and do not contact me again."):
-        sid, auth = await start(env)
-        r = await env.client.post(
-            f"/v1/public/sessions/{sid}/messages", json={"text": text, "context": PRODUCTS}, headers=auth
-        )
-        assert r.status_code == 200, r.text
-        assert r.json()["reply"] == expected and "Arifa Pack" in expected
+    sid, auth = await start(env)
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/messages",
+        json={"text": "Please delete my data and do not contact me again.", "context": PRODUCTS},
+        headers=auth,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["reply"] == expected and "Arifa Pack" in expected
     stops = [c[1] for c in env.gateway.calls if c[0] == "record_opt_out"]
-    assert [(s["scope"], s["channel"]) for s in stops] == [("all", "web_chat"), ("all", "web_chat")]
+    assert [(s["scope"], s["channel"]) for s in stops] == [("all", "web_chat")]
 
 
 @pytest.mark.db

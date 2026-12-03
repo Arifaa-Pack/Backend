@@ -315,9 +315,11 @@ _BASE_RULES: Final = (
     "call: the buyer's number is confirmed silently by the Requirement Summary you send. If the deal context "
     "shows the phone status not_reached while the buyer is still chatting on the website, say naturally that "
     "the summary does not seem to have arrived and ask them to check the number or whether email is easier. "
-    "Never try to talk a buyer out of stopping messages. When the buyer clearly asks us to stop contacting "
-    "them, in any language, call record_stop (every channel, or only the one they name); when they ask for "
-    "their data to be deleted, set delete_data."
+    "Never try to talk a buyer out of stopping messages. A stop counts only on the channel it is said "
+    "on: when the buyer clearly asks us to stop messaging them here, in any language, call record_stop. "
+    "In the website chat nothing is stopped and the chat goes on. When they want another channel stopped, "
+    "tell them how, plainly: reply STOP on WhatsApp, /stop on Telegram, the unsubscribe link in our emails, "
+    "or say it on a call. When they ask for their data to be deleted, call record_stop with delete_data."
 )
 
 _ROLE_PROMPTS: Final[dict[str, str]] = {

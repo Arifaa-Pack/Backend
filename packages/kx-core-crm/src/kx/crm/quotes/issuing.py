@@ -42,6 +42,7 @@ from kx.crm.models import (
     Product,
     Quote,
     QuoteLine,
+    QuoteLineTier,
     QuoteSendGrant,
     QuoteVersion,
     User,
@@ -61,6 +62,19 @@ _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (quotes imports this mo
 
 def local_today(now: datetime, s: BusinessSettings) -> date:
     return now.astimezone(ZoneInfo(s.alert_hours.tz or "Asia/Dubai")).date()
+
+
+async def has_negotiated_price(session: AsyncSession, version: QuoteVersion) -> bool:
+    """A price a person set, not the catalogue: a line sold below its frozen list price (a negotiated step or
+    an approved special price, #130) or a line priced by hand (a custom item: no tier snapshot, D8). Such a
+    quote keeps a 7-day validity and is never re-priced in one click; a list-price quote has no end date
+    (rule A, 3 Dec)."""
+    rows = await session.execute(
+        select(QuoteLine.unit_price, QuoteLineTier.list_price)
+        .outerjoin(QuoteLineTier, QuoteLineTier.quote_line_id == QuoteLine.id)
+        .where(QuoteLine.quote_version_id == version.id)
+    )
+    return any(listed is None or price < listed for price, listed in rows.tuples())
 
 
 async def lines_of(session: AsyncSession, version_id: object) -> list[QuoteLine]:
@@ -99,7 +113,6 @@ async def build_document(
         if version.delivery_estimate_id
         else None
     )
-    assert version.valid_until is not None
     signer = await session.get(User, version.signed_by_user_id) if version.signed_by_user_id else None
     packs = await line_packs(session, lines)
     cartons = {pid: per for pid, (per, _) in packs.items()}
@@ -212,7 +225,11 @@ async def issue_to_buyer(
     """Approved: render + upload the PDF, freeze its hash, issue the single-use grant, emit QUOTE_APPROVED."""
     contact = await deal_svc.contact_of(session, deal)
     today = local_today(now, s)
-    version.valid_until = today + timedelta(days=version.validity_days)
+    # #129-#131 (decided 3 Dec, rule A): a quote at list prices has no end date (it expires when a catalogue
+    # price of one of its products changes); only a negotiated step or an approved special price lasts
+    # `validity_days` (7)
+    negotiated = await has_negotiated_price(session, version)
+    version.valid_until = today + timedelta(days=version.validity_days) if negotiated else None
     doc = await build_document(session, deps, quote=quote, version=version, contact=contact, issued_on=today)
     if deps.production and (gaps := placeholder_fields(doc.letterhead)):
         # CRM-18: the startup check only runs at boot; a TRN cleared in Settings > Company later brings

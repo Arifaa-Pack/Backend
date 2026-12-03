@@ -116,11 +116,9 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
     assert r.status_code == 200 and r.json()["value"] == 48
     # API test 2 Dec: the Settings screen shows each feature switch and its state, then switches it
     flags = {f["key"]: f["enabled"] for f in (await client.get("/v1/feature-flags")).json()}
-    assert flags["ai_enabled"] is True and flags["price_scraping"] is False
-    assert (await client.put("/v1/feature-flags/price_scraping", json={"enabled": True})).status_code == 204
-    after = {f["key"]: f["enabled"] for f in (await client.get("/v1/feature-flags")).json()}
-    assert after["price_scraping"] is True
-    await client.put("/v1/feature-flags/price_scraping", json={"enabled": False})
+    assert flags == {"ai_enabled": True}  # #142 (3 Dec): the four switches no code reads are not shown
+    assert (await client.put("/v1/feature-flags/price_scraping", json={"enabled": True})).status_code == 404
+    assert (await client.put("/v1/feature-flags/ai_enabled", json={"enabled": True})).status_code == 204
 
     # takeover: manager pauses the AI and hands back
     auth.as_(Role.MANAGER, MGR_ID)

@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from kx.crm.pricing.proposals import approve_rate, material_freshness, reject_rate
     from kx.crm.pricing.service import (
         ListPricingInputs,
+        PriceMissing,
         PricingInputs,
         PricingNeeded,
         QuantityOutsideTiers,
@@ -65,6 +66,7 @@ _EXPORTS: dict[str, str] = {
     "NegotiationState": "kx.crm.pricing.types",
     "PriceTier": "kx.crm.pricing.price_list",
     "PricedLine": "kx.crm.pricing.types",
+    "PriceMissing": "kx.crm.pricing.service",
     "PricingInputs": "kx.crm.pricing.service",
     "PricingNeeded": "kx.crm.pricing.service",
     "QuantityOutsideTiers": "kx.crm.pricing.service",
@@ -111,6 +113,7 @@ __all__ = [
     "ListPricingInputs",
     "MarginBand",
     "NegotiationState",
+    "PriceMissing",
     "PriceTier",
     "PricedLine",
     "PricingInputs",

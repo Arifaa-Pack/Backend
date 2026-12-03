@@ -1,14 +1,21 @@
-"""§24 quote expiry and price-list changes (D64; OPEN_QUESTIONS #100, decided 1 Dec, reworked 2 Dec).
+"""§24 quote expiry and price-list changes (D64; OPEN_QUESTIONS #100 decided 1 Dec, reworked 2 Dec; #129,
+#130, #131 decided 3 Dec, "rule A").
 
-* On expiry the catalogue price of every line is checked. **Unchanged:** no new quotation, the same quote
-  stays in force (its validity runs again) and its follow-ups go on. **Changed:** the quote expires, its
-  remaining follow-ups are cancelled and a re-quote at the current prices is drafted for the salesperson; the
-  approval reminders (30 / 60 call / 120 manager) run as for any quote; once approved the buyer gets the
-  updated quotation ("prices updated") with its own follow-ups. One re-quote on expiry per deal, unless the
-  manager or MD switched "keep refreshing this quote" on for the deal.
-* **A price change while quotes are open:** the manager sees every sent quotation whose price is outdated and
-  re-prices them all with one click (the click is the approval, with MFA); the buyers get the updated ones.
-* Nothing is deleted: an expired or replaced quote stays as AI context (#100 point 6, #73).
+* **A quote at list prices has no end date** (`valid_until` is empty). It expires only when a catalogue price
+  of one of its products changes: the price change (event `price_list.changed`, and the daily check as a
+  backstop for a price scheduled ahead) expires it at once, cancels its remaining follow-ups and drafts the
+  re-quote at today's prices for the salesperson (approval 1 and its reminders: 30 / 60 call / 120 manager);
+  once approved the buyer gets the updated quotation ("prices updated") with its own follow-ups. A rise is
+  handled like a drop (#131).
+* **A quote with a negotiated step or an approved special price** lasts `validity_days` (7) and is never
+  re-priced in one click (#130). At its end the catalogue price of every line is checked: changed, a re-quote
+  at today's prices is drafted as above (one per deal, unless the manager or MD switched "keep refreshing this
+  quote" on); unchanged, it simply expires and the salesperson is told (no silent extension any more).
+* **The manager's one click** re-prices every sent quotation still at an outdated price (rises and drops,
+  never a negotiated one, never another item) and approves the re-quotes the price change drafted, so every
+  buyer gets the updated quotation at once (the click is the approval, with MFA).
+* The PDF of a list-price quote prints the day of its prices and "check with our team" (#125) instead of an
+  end date. Nothing is deleted: an expired or replaced quote stays as AI context (#100 point 6, #73).
 
 A line's price is "changed" when today's tier for its quantity, converted at the line's own FX rate, differs
 from the list price frozen on the line. The same rate on both sides keeps the comparison exact.
@@ -18,22 +25,26 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from typing import Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core import events as ev
 from kx.core.auth import Principal
 from kx.core.contracts import DealStage
 from kx.core.errors import DomainError, RuleViolation
-from kx.crm._shared.journal import Actor, Timeline, record
+from kx.core.event_payloads import StaffNotice
+from kx.crm._shared import staff
+from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.approvals import api as approvals
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Approval, Deal, Product, Quote, QuoteLine, QuoteLineTier, QuoteVersion
 from kx.crm.pricing.api import (
+    PriceMissing,
     TierPrice,
     category_min_pct,
     convert_tier,
@@ -43,11 +54,12 @@ from kx.crm.pricing.api import (
 )
 from kx.crm.quotes import grants
 from kx.crm.quotes import service as quotes
-from kx.crm.quotes.issuing import lines_of, local_today
+from kx.crm.quotes.issuing import has_negotiated_price, lines_of, local_today
 
 AWAITING: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION})
 PRICES_UPDATED: Final = "Prices updated: the earlier quotation expired and the catalogue prices have changed."
 REPRICED: Final = "Prices updated: our catalogue prices changed."
+PRICE_CHANGED: Final = REPRICED  # #131: the re-quote a price change drafts (the one click approves them)
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,14 +120,7 @@ async def line_changes(session: AsyncSession, version: QuoteVersion, now: dateti
     return tuple(changed)
 
 
-async def is_negotiated(session: AsyncSession, version: QuoteVersion) -> bool:
-    """A line sold below its frozen list price: a negotiated step or an approved special price (#130)."""
-    rows = await session.execute(
-        select(QuoteLine.unit_price, QuoteLineTier.list_price)
-        .join(QuoteLineTier, QuoteLineTier.quote_line_id == QuoteLine.id)
-        .where(QuoteLine.quote_version_id == version.id)
-    )
-    return any(price < listed for price, listed in rows.tuples())
+is_negotiated = has_negotiated_price  # #130: the name the outdated-quotes list has used since 2 Dec
 
 
 def direction_of(changes: tuple[LineChange, ...]) -> Direction:
@@ -124,7 +129,9 @@ def direction_of(changes: tuple[LineChange, ...]) -> Direction:
 
 
 async def expire_quotes(session: AsyncSession, deps: CrmDeps) -> int:
-    """Daily (§24): issued quotes past `valid_until`. Returns how many expired (an unchanged one does not)."""
+    """Daily (§24): a negotiated quote past its `valid_until` expires (rule A, 3 Dec), and, as a backstop
+    for a price scheduled ahead, every list-price quote whose catalogue price changed since it was sent.
+    Returns how many expired."""
     now = deps.now()
     s = await deps.settings.get(session)
     today = local_today(now, s)
@@ -142,37 +149,83 @@ async def expire_quotes(session: AsyncSession, deps: CrmDeps) -> int:
     for version, deal in list(due):
         follow = deal.stage in AWAITING and version.status == "sent" and version.kind != "final"
         lines = await changed_lines(session, version, now) if follow else ()
-        if follow and not lines:
-            await _extend(session, deal, version, now)
+        await _expire(session, version, now)
+        expired += 1
+        if not follow:
+            continue
+        if not lines:  # #129 (3 Dec): no silent extension; the salesperson decides what the buyer gets next
+            await _tell_lapsed(session, deal, version)
+            continue
+        await deal_svc.stop_followups(session, deal, "quote_expired")
+        if deal.expiry_requoted_at is None or deal.auto_refresh_quote:
+            await _requote(session, deps, deal, lines, now)
+    return expired + await expire_outdated(session, deps)
+
+
+async def expire_outdated(
+    session: AsyncSession, deps: CrmDeps, products: frozenset[uuid.UUID] | None = None
+) -> int:
+    """#131 (decided 3 Dec): a catalogue price changed, so every sent list-price quotation with that price
+    expires now (a rise like a drop), its remaining follow-ups stop and the re-quote at today's prices is
+    drafted for approval. A negotiated quote keeps its own 7 days (#130). `products`: only quotes with one of
+    these products (the price change event); None checks every open quote (the daily backstop)."""
+    now = deps.now()
+    stmt = (
+        select(QuoteVersion, Deal)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .join(Deal, Deal.id == Quote.deal_id)
+        .where(
+            QuoteVersion.status == "sent",
+            QuoteVersion.kind != "final",
+            QuoteVersion.valid_until.is_(None),
+            Deal.stage.in_(AWAITING),
+        )
+        .order_by(Deal.number)
+        .with_for_update(of=QuoteVersion, skip_locked=True)
+    )
+    if products is not None:
+        stmt = stmt.where(
+            select(QuoteLine.id)
+            .where(QuoteLine.quote_version_id == QuoteVersion.id, QuoteLine.product_id.in_(products))
+            .exists()
+        )
+    expired = 0
+    for version, deal in list((await session.execute(stmt)).tuples()):
+        lines = await changed_lines(session, version, now)
+        if not lines or await is_negotiated(session, version):
             continue
         await _expire(session, version, now)
         expired += 1
-        if follow:
-            await deal_svc.stop_followups(session, deal, "quote_expired")
-            if deal.expiry_requoted_at is None or deal.auto_refresh_quote:
-                await _requote(session, deps, deal, lines, now)
+        await deal_svc.stop_followups(session, deal, "quote_expired")
+        await _requote(session, deps, deal, lines, now, summary=PRICE_CHANGED)
     return expired
 
 
-async def _extend(session: AsyncSession, deal: Deal, version: QuoteVersion, now: datetime) -> None:
-    """Prices unchanged: the same quotation stays in force for another validity period; its follow-ups go
-    on (the daily check runs again when it ends)."""
-    assert version.valid_until is not None
-    before = version.valid_until
-    version.valid_until = before + timedelta(days=version.validity_days)
+async def _tell_lapsed(session: AsyncSession, deal: Deal, version: QuoteVersion) -> None:
+    """A negotiated quote reached its 7 days with the catalogue prices unchanged (#129, #130): it expired;
+    the salesperson decides whether the buyer gets a new one (its follow-ups go on as before)."""
+    owner = await staff.approver_for(session, deal)
+    text = (
+        f"Deal {deal.number}: quote version {version.version_no} reached its {version.validity_days}-day "
+        "validity and expired. Re-quote it if the buyer still wants it."
+    )
     await record(
         session,
         Actor.system("quote_expiry"),
-        "quote.validity_extended",
+        "quote.negotiated_expired",
         "quote_version",
         version.id,
-        before={"valid_until": before},
-        after={"valid_until": version.valid_until},
-        timeline=Timeline(
-            "quote_validity_extended",
-            f"Quote version {version.version_no} still in force: catalogue prices unchanged on expiry",
+        timeline=Timeline("quote_expired", text, deal.id, deal.primary_contact_id),
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
             deal.id,
-            deal.primary_contact_id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=(staff.staff_contact(owner),),
+                text=text,
+                key=f"quote-lapsed:{version.id}",
+            ),
         ),
     )
 
@@ -185,18 +238,29 @@ async def _expire(session: AsyncSession, version: QuoteVersion, now: datetime) -
 
 
 async def _requote(
-    session: AsyncSession, deps: CrmDeps, deal: Deal, lines: tuple[str, ...], now: datetime
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal: Deal,
+    lines: tuple[str, ...],
+    now: datetime,
+    *,
+    summary: str = PRICES_UPDATED,
 ) -> None:
     """Draft the re-quote at today's prices for the salesperson (approval 1 and its reminders). If the deal
-    can no longer be priced automatically, the salesperson gets a "Pricing needed" task instead."""
+    can no longer be priced automatically, the salesperson gets a "Pricing needed" task instead. A re-quote
+    at a negotiated quote's end counts for "one re-quote on expiry per deal"; one after a price change does
+    not (every change is re-quoted)."""
     actor = Actor.system("quote_expiry")
-    deal.expiry_requoted_at = now
+    if summary == PRICES_UPDATED:
+        deal.expiry_requoted_at = now
     try:
         async with session.begin_nested():
             version = await quotes.request_quote(session, deps, deal.id, actor)
-            version.change_summary = PRICES_UPDATED
+            version.change_summary = summary
     except RuleViolation as exc:
         await quotes.pricing_needed(session, deps, deal.id, f"quote expired, prices changed: {exc}", actor)
+        if isinstance(exc, PriceMissing):  # #126
+            await quotes.warn_price_missing(session, deps, deal.id, exc, actor)
         return
     await record(
         session,
@@ -207,7 +271,11 @@ async def _requote(
         after={"version_id": version.id, "changed": list(lines)},
         timeline=Timeline(
             "quote_requoted",
-            "Quote expired and catalogue prices changed: re-quote drafted for approval ("
+            (
+                "Catalogue prices changed, so the quote expired: re-quote drafted for approval ("
+                if summary == PRICE_CHANGED
+                else "Quote expired and catalogue prices changed: re-quote drafted for approval ("
+            )
             + ", ".join(lines)[:300]
             + ")",
             deal.id,
@@ -258,15 +326,16 @@ class RepriceResult:
 async def reprice_outdated(
     session: AsyncSession, deps: CrmDeps, principal: Principal, deal_ids: frozenset[uuid.UUID] | None = None
 ) -> RepriceResult:
-    """The manager's one click: a re-quote at today's prices for every outdated quotation (or the chosen
-    deals), approved by that click (MFA is checked by the route and again by `approvals.decide`), so each
-    buyer gets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped
-    with the reason; nothing else is touched.
+    """The manager's one click (#100 point 5): every buyer gets the updated quotation now, approved by that
+    click (MFA is checked by the route and again by `approvals.decide`):
 
-    Interim until Hamthan answers (OPEN_QUESTIONS #130, #131; the plan's rule: never the option that sends
-    or discounts on its own): only price **drops** are re-priced, and never a quote with a negotiated step
-    or a special price. A rise waits for the quote to expire (its "valid until" holds); a negotiated quote is
-    left for the manager to decide on the deal."""
+    * a sent quotation still at an outdated price gets its re-quote at today's prices, a rise like a drop
+      (#131, decided 3 Dec);
+    * a re-quote a price change already drafted (waiting for the salesperson's approval) is approved.
+
+    Never a quote with a negotiated step or a special price: it keeps its own 7 days (#130). Never another
+    item: when today's stock would switch the brand, the deal is skipped for a person to re-quote. A deal
+    that cannot be re-priced is skipped with the reason; nothing else is touched."""
     now = deps.now()
     done: list[uuid.UUID] = []
     skipped: dict[uuid.UUID, str] = {}
@@ -275,37 +344,63 @@ async def reprice_outdated(
             continue
         if item.negotiated:
             skipped[item.deal_id] = (
-                "negotiated price (a step or a special price): decide it on the deal (#130)"
+                "negotiated price (a step or a special price): it keeps its own 7 days; decide it on the "
+                "deal (#130)"
             )
-            continue
-        if item.direction != "down":
-            skipped[item.deal_id] = "the price went up: it waits for the quote to expire (#131)"
             continue
         try:
             async with session.begin_nested():
                 version = await quotes.request_quote(session, deps, item.deal_id, Actor.user(principal))
-                await _only_lower(session, item.version_id, version)
+                await _same_items(session, item.version_id, version)
                 version.change_summary = REPRICED
-                approval = (
-                    await session.execute(
-                        select(Approval).where(
-                            Approval.quote_version_id == version.id, Approval.status == "pending"
-                        )
-                    )
-                ).scalar_one()
-                await approvals.decide(session, deps, approval.id, principal, decision="approve")
+                await _approve(session, deps, version, principal)
         except DomainError as exc:  # a rule, a permission (e.g. above the MD value limit), a conflict
             skipped[item.deal_id] = str(exc)[:300]
             continue
         done.append(item.deal_id)
+    for version, deal_id in await _drafted_after_price_change(session):
+        if (deal_ids is not None and deal_id not in deal_ids) or deal_id in done:
+            continue
+        try:
+            async with session.begin_nested():
+                await _approve(session, deps, version, principal)
+        except DomainError as exc:
+            skipped[deal_id] = str(exc)[:300]
+            continue
+        done.append(deal_id)
     return RepriceResult(tuple(done), skipped)
 
 
-async def _only_lower(session: AsyncSession, sent_id: uuid.UUID, new: QuoteVersion) -> None:
-    """#131 / #109: the one click only lowers prices. The re-quote must keep every line of the sent quotation
-    (the same item, so the same brand chosen when it was sent, the same quantity and currency) with no unit
-    price above it; otherwise it is rolled back and the deal skipped, for a person to re-quote (the brand is
-    chosen from today's stock again, which could change the item and raise the price)."""
+async def _approve(session: AsyncSession, deps: CrmDeps, version: QuoteVersion, principal: Principal) -> None:
+    approval = (
+        await session.execute(
+            select(Approval).where(Approval.quote_version_id == version.id, Approval.status == "pending")
+        )
+    ).scalar_one()
+    await approvals.decide(session, deps, approval.id, principal, decision="approve")
+
+
+async def _drafted_after_price_change(session: AsyncSession) -> list[tuple[QuoteVersion, uuid.UUID]]:
+    """The re-quotes a price change drafted (#131) that still wait for approval."""
+    rows = await session.execute(
+        select(QuoteVersion, Quote.deal_id)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .join(Deal, Deal.id == Quote.deal_id)
+        .where(
+            QuoteVersion.status.in_(("pending_approval", "overdue")),
+            QuoteVersion.change_summary == PRICE_CHANGED,
+            Deal.stage.in_(AWAITING),
+        )
+        .order_by(Deal.number)
+    )
+    return list(rows.tuples())
+
+
+async def _same_items(session: AsyncSession, sent_id: uuid.UUID, new: QuoteVersion) -> None:
+    """#109: the one click never switches the item. The re-quote must keep every line of the sent quotation
+    (the same item, so the same brand chosen when it was sent, the same quantity and currency); otherwise it
+    is rolled back and the deal skipped, for a person to re-quote (the brand is chosen from today's stock
+    again, which could change the item). The price itself may go up or down (#131, 3 Dec)."""
     sent = await session.get(QuoteVersion, sent_id)
     old, now_lines = await lines_of(session, sent_id), await lines_of(session, new.id)
     same = (
@@ -313,13 +408,13 @@ async def _only_lower(session: AsyncSession, sent_id: uuid.UUID, new: QuoteVersi
         and sent.currency == new.currency
         and len(old) == len(now_lines)
         and all(
-            a.product_id == b.product_id and a.quantity == b.quantity and b.unit_price <= a.unit_price
+            a.product_id == b.product_id and a.quantity == b.quantity
             for a, b in zip(old, now_lines, strict=True)
         )
     )
     if not same:
         raise RuleViolation(
-            "the re-quote would change an item (another brand) or raise a price: re-quote it on the deal",
+            "the re-quote would change an item (another brand): re-quote it on the deal",
             reason="reprice_changed",
         )
 

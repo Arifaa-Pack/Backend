@@ -11,24 +11,38 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Final
 
-from sqlalchemy import ColumnElement, Exists, Select, and_, exists, func, select, update
+from sqlalchemy import ColumnElement, Exists, Select, Text, and_, cast, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.event_payloads import ContactAnonymised
 from kx.core.identity import Channel, recipient_hash
+from kx.core.logging import get_logger
 from kx.core.retention import PruneRule
 from kx.core.settings import RetentionSettings
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Company, Contact, Deal, TimelineEvent
+from kx.crm.models import (
+    AuditEvent,
+    Company,
+    Contact,
+    Deal,
+    Payment,
+    Quote,
+    QuoteVersion,
+    TimelineEvent,
+)
+from kx.crm.quotes.api import FileRemover
 from kx.crm.rules import OPEN_STAGES
 
 MESSAGE_KINDS: Final = ("message_in", "message_out", "call")
 BATCH: Final = 200
+
+
+log = get_logger(__name__)
 
 
 def months_ago(now: datetime, months: int) -> datetime:
@@ -117,6 +131,62 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
             ContactAnonymised(contact_ref=contact.id, recipient_hashes=hashes),
         ),
     )
+
+
+async def erase_files(session: AsyncSession, deps: CrmDeps, contact: Contact, now: datetime) -> int:
+    """#132 (decided 3 Dec): a buyer who asks for their information to be deleted gets it deleted, files
+    included: the quote PDFs and Requirement Summary PDFs we sent them and their payment proofs are removed
+    from storage, and the payment references and notes are cleared. Deals, quotes and orders keep only their
+    numbers and amounts, with no personal data. Returns how many files were removed (a file that cannot be
+    removed now is logged; its key is cleared either way)."""
+    deals = select(Deal.id).where(Deal.primary_contact_id == contact.id)
+    versions = list(
+        (
+            await session.execute(
+                select(QuoteVersion)
+                .join(Quote, Quote.id == QuoteVersion.quote_id)
+                .where(Quote.deal_id.in_(deals), QuoteVersion.pdf_s3_key.is_not(None))
+            )
+        ).scalars()
+    )
+    payments = list((await session.execute(select(Payment).where(Payment.deal_id.in_(deals)))).scalars())
+    summaries = (
+        await session.execute(
+            select(AuditEvent.after).where(
+                AuditEvent.action == "deal.requirement_summary",
+                AuditEvent.entity_id.in_(
+                    select(cast(Deal.id, Text)).where(Deal.primary_contact_id == contact.id)
+                ),
+            )
+        )
+    ).scalars()
+    keys = [v.pdf_s3_key for v in versions if v.pdf_s3_key]
+    keys += [p.proof_s3_key for p in payments if p.proof_s3_key]
+    keys += [str(a["pdf_s3_key"]) for a in summaries if a and a.get("pdf_s3_key")]
+    for v in versions:
+        v.pdf_s3_key = None
+    for pay in payments:
+        pay.proof_s3_key = pay.reference = pay.note = None
+    await session.flush()
+    removed = 0
+    remover = deps.uploader if isinstance(deps.uploader, FileRemover) else None
+    for key in dict.fromkeys(keys):
+        if remover is None:
+            break
+        try:
+            await remover.remove(key)
+            removed += 1
+        except Exception:  # storage down: the key is cleared, the orphan is logged for a person to remove
+            log.warning("retention.file_not_removed", key=key, exc_info=True)
+    await record(
+        session,
+        Actor.system("retention"),
+        "contact.files_erased",
+        "contact",
+        contact.id,
+        after={"files": len(dict.fromkeys(keys)), "removed": removed, "at": now.isoformat()},
+    )
+    return removed
 
 
 def _live_contacts() -> Select[Contact]:

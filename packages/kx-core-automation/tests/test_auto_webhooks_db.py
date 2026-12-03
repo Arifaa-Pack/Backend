@@ -123,11 +123,12 @@ async def test_media_message_waits_for_fetch(hook: Hook) -> None:
 
 
 async def test_stop_keyword_suppresses(hook: Hook) -> None:
-    """§8.1 steps 1-2 and 9: the whole-message word stops every channel at once and is logged for good."""
+    """§8.1 steps 1-2 and 9: the whole-message word stops at once and is logged for good. 3 Dec: it stops
+    WhatsApp, the channel it is said on, and nothing else."""
     await hook.whatsapp(meta_payload([text_message(body=" STOP ")]))
-    assert await hook.sql("SELECT channel, reason FROM suppressions") == [("all", "rule:all")]
+    assert await hook.sql("SELECT channel, reason FROM suppressions") == [("whatsapp", "rule:whatsapp")]
     assert await hook.sql("SELECT scope, source, decided_by, exact_words FROM opt_out_log") == [
-        ("all", "rule", "word:stop", " STOP ")
+        ("whatsapp", "rule", "word:stop", " STOP ")
     ]
     events = await hook.sql("SELECT event_type, payload->>'opted_out' FROM outbox_events ORDER BY sequence")
     assert events == [("consent.opted_out.v1", None), ("message.received.v1", "true")]

@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
     from kx.crm.quotes.pdf import (
+        FileRemover,
         Letterhead,
         PdfUploader,
         QuoteRenderer,
@@ -46,6 +47,7 @@ _EXPORTS: dict[str, str] = {
     "ISSUED": "kx.crm.quotes.service",
     "Letterhead": "kx.crm.quotes.pdf",
     "ManualLine": "kx.crm.quotes.service",
+    "FileRemover": "kx.crm.quotes.pdf",
     "PdfUploader": "kx.crm.quotes.pdf",
     "QuoteRenderer": "kx.crm.quotes.pdf",
     "SendChannel": "kx.crm.quotes.grants",
@@ -74,6 +76,7 @@ _EXPORTS: dict[str, str] = {
 
 __all__ = [
     "ISSUED",
+    "FileRemover",
     "GrantPolicy",
     "Letterhead",
     "ManualLine",

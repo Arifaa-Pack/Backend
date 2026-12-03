@@ -10,7 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from kx.core.identity import normalise_address, normalise_telegram, recipient_hash
-from kx.core.optout import match, on_channel
+from kx.core.optout import match, where_said
 from kx.core.platform import PAID_ONLY, Field, order, resolve_modes
 
 
@@ -44,19 +44,23 @@ def test_every_positive_chat_id_round_trips(chat_id: int) -> None:
 
 
 @pytest.mark.parametrize("text", ["/stop", "STOP", "/STOP", "unsubscribe", "إيقاف"])
-def test_a_stop_word_or_the_stop_command_on_telegram_stops_everything(text: str) -> None:
-    stop = on_channel(match(text), "telegram")
-    assert stop.kind == "opt_out" and stop.scope == "all"
+def test_a_stop_word_or_the_stop_command_on_telegram_stops_telegram(text: str) -> None:
+    """3 Dec (Hamthan): a stop counts only on the channel it is said on."""
+    stop = where_said(match(text), "telegram")
+    assert stop.kind == "opt_out" and stop.scope == "telegram"
 
 
 def test_use_email_instead_stops_the_chat_the_buyer_is_in() -> None:
     """Step 6: one channel only. Written on Telegram it stops Telegram; written on WhatsApp, WhatsApp."""
     said = match("Please use email instead, thanks")
     assert said.kind == "channel_stop" and said.scope == "whatsapp"
-    assert on_channel(said, "telegram").scope == "telegram"
-    assert on_channel(said, "whatsapp") == said
+    assert where_said(said, "telegram").scope == "telegram"
+    assert where_said(said, "whatsapp") == said
+    assert where_said(said, "email").kind == "none"  # "use email instead" written in an e-mail stops nothing
     calls = match("don't call me")
-    assert on_channel(calls, "telegram") == calls  # a stop on calls stays a stop on calls
+    assert where_said(calls, "telegram").kind == "none"  # calls stop on a call (3 Dec), not from a chat
+    assert where_said(calls, "voice").scope == "phone"
+    assert where_said(match("STOP"), "web_chat").kind == "none"  # the website chat is never stopped
 
 
 def test_the_platform_field_is_the_bot_api_in_both_versions() -> None:
