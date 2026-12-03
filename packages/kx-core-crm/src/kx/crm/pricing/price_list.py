@@ -108,20 +108,22 @@ def convert_tier(tier: TierPrice, fx_to_aed: Decimal) -> TierPrice:
 
 
 def list_line(tier: TierPrice, qty: Decimal, fx_to_aed: Decimal = _ONE) -> ListLine:
-    """§11.1: unit price = the tier's list price; line total = unit price x quantity.
-
-    In another currency the line total is the AED line total at the printed rate (12,500.00 AED / 3.6725 =
-    USD 3,403.68), so the converted quote equals the AED quote and the printed rate reproduces it."""
+    """§11.1 step 3 / #8 (1 Dec): unit price = the tier's list price; line total = the PRINTED unit price x
+    quantity, so everything the buyer sees adds up. In another currency the AED figure is the quote-currency
+    total at the printed rate (shown once, under the total, for reference); it may differ by cents from the
+    AED list total, which only the approval screen shows (an internal warning)."""
     unit_aed = tier.list_price
-    total_aed = _CTX.quantize(unit_aed * qty, _Q4)
     if fx_to_aed == _ONE:
-        return ListLine(qty, unit_aed, total_aed, unit_aed, total_aed)
+        total = _CTX.quantize(unit_aed * qty, _Q4)
+        return ListLine(qty, unit_aed, total, unit_aed, total)
+    unit = _CTX.quantize(_CTX.divide(unit_aed, fx_to_aed), _Q6)
+    total = _CTX.quantize(unit * qty, _Q4)
     return ListLine(
         quantity=qty,
-        unit_price=_CTX.quantize(_CTX.divide(unit_aed, fx_to_aed), _Q6),
-        line_total=_CTX.quantize(_CTX.divide(total_aed, fx_to_aed), _Q4),
+        unit_price=unit,
+        line_total=total,
         unit_price_aed=unit_aed,
-        line_total_aed=total_aed,
+        line_total_aed=_CTX.quantize(total * fx_to_aed, _Q4),
     )
 
 

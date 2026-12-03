@@ -210,13 +210,17 @@ async def test_scenario_3_buyer_insists_below_the_minimum(world: World) -> None:
     reply = await w.ai(
         deal, "0.20 or I go elsewhere.", [BuyerAsk(intent="counter", ask_unit_price=D("0.20"))]
     )
-    assert (
-        reply
-        == "Let me check this with our sales team — you'll hear back within 60 minutes during working hours."
+    assert reply == (  # #101 / #113: an open request, never silent; "as soon as possible" (2 Dec)
+        "Our sales team is reviewing your special price request. They will get back to you as soon as "
+        "possible. Meanwhile, would you like a sample or the lid option?"
     )
+    calls = len(w.caller.calls)
+    await w.run_ladder_until(w.now)  # #101 at 0 min: the salesperson and the manager, by WhatsApp
     alerts = w.staff_messages(since=seen)
     assert ("negotiation_paused", SARA_WA) in alerts and ("negotiation_paused", MGR_WA) in alerts
-    assert [c[0] for c in w.caller.calls][-1:] == [SARA_WA]  # the salesperson is called, the manager notified
+    assert len(w.caller.calls) == calls  # no call at once (#101: the alert call comes at 60 minutes)
+    await w.run_ladder_until(w.now + timedelta(minutes=61))
+    assert [c[0] for c in w.caller.calls][-1:] == [SARA_WA]  # 60 min: the salesperson is called
     # Sara proposes 0.215; the manager approves the special price; Sara approves revised v2, which is sent
     async with w.dbs.transaction(CRM) as s:
         await quotes.revise_quote(
@@ -245,13 +249,14 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
         [BuyerAsk(intent="change", change_type="delivery", change_field="delivery_time", requested="5 days")],
     )
     assert reply == (
-        "Good question — I've passed this to Sara from our sales team. You'll get an updated quotation within 4 working hours."
+        "Good question — I've passed this to Sara from our sales team. You'll get an updated quotation "
+        "within 4 working hours. Meanwhile, would you like a sample or the lid option?"
     )
     (cr,) = await w.sql("SELECT id, fields FROM crm.change_requests WHERE deal_id = :d", d=deal)
     assert cr[1] == [
         {
             "field": "delivery_time",
-            "current": "10–14 working days after advance payment",
+            "current": "10–14 working days after order confirmation",
             "requested": "5 days",
         }
     ]
@@ -446,6 +451,8 @@ async def test_scenario_9_the_buyer_goes_silent(world: World) -> None:
         "%a %d %H:%M"
     ) == "Sun 15 10:00"  # Saturday is a Saudi weekend
     assert (by["followup_d10"] + riyadh).strftime("%a %d %H:%M") == "Thu 19 10:00"
+    assert (by["followup_d17"] + riyadh).strftime("%a %d %H:%M") == "Thu 26 10:00"  # D62
+    assert (by["followup_d24"] + riyadh).strftime("%a %d %H:%M") == "Thu 03 10:00"
     # "sent" = the grant consumed, stamped by the database clock (the grant's security boundary), so
     # advance from that moment rather than from the fixed test clock (otherwise the test expires).
     [(sent_at,)] = await w.sql(
@@ -454,7 +461,13 @@ async def test_scenario_9_the_buyer_goes_silent(world: World) -> None:
         "JOIN crm.quotes q ON q.id = v.quote_id WHERE q.deal_id = :d",
         d=deal,
     )
-    w.now = sent_at + timedelta(days=25)  # still no reply 14 days after the last follow-up
+    w.now = sent_at + timedelta(days=37)  # day 37: not yet (the last follow-up is day 24, D62)
+    async with w.dbs.transaction(CRM) as s:
+        await lost_proposals.propose_lost(s, w.deps)
+    assert ("lost_proposal", "open") not in await w.sql(
+        "SELECT kind, status FROM crm.tasks WHERE deal_id = :d", d=deal
+    )
+    w.now = sent_at + timedelta(days=38, minutes=1)  # still no reply 14 days after day 24
     async with w.dbs.transaction(CRM) as s:
         assert await lost_proposals.propose_lost(s, w.deps) >= 1
     assert ("lost_proposal", "open") in await w.sql(

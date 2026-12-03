@@ -100,7 +100,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | STOP flow, unsubscribe link | `kx.automation.optout`, `kx.automation.optout.router` |
 | Admin: regional numbers, templates | `kx.automation.admin.router.build_router` |
 | Price scraping → proposals | `kx.automation.scraping.service.PriceScraper` |
-| §16 follow-ups (day 2 / 5 / 10, re-order) | `kx.automation.followups.service.FollowUps` (scheduled by `EventHandlers`) |
+| §16 follow-ups (day 2 / 5 / 10, re-order; days 2/5/10/17/24 from WP-D1, #32) | `kx.automation.followups.service.FollowUps` (scheduled by `EventHandlers`) |
 | Feature slices (ADR-0001) | one folder per feature under `kx/automation/`: `outbound/`, `inbound/`, `optout/`, `webhooks/`, `whatsapp/`, `email/`, `calls/`, `alerts/`, `followups/`, `scraping/`, `cms/`, `admin/`; shared code in `_shared/` (outbox, ports, settings, media, channel errors, the send helper); map `docs/arch/AUTOMATION_AGENTS_SLICES.md` |
 | What an app imports | `from kx.automation import ...`: the 33 names of `kx/automation/__init__.py` (`__all__`); import-linter enforces it |
 
@@ -109,7 +109,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 |---|---|
 | 12 roles, prompts (`AgentSpec.enabled`; repeat sales off in v1) | `kx.agents.roles.registry`: `AgentRegistry` (`disabled()`), `AgentSpec`, `PromptStore`, `DefaultPromptStore`, `ModelTier` |
 | Models + fallback | `kx.agents.llm.service`: `ModelRouter`, `AnthropicApiProvider` (Claude API direct, D27; no sampling parameters, effort per tier, D51); safe reply + breaker in `AgentService` |
-| Routing (no LLM; agreement wording and post-quote change topics → deal graph; payment topics → deal graph in every stage; handed-over deals silent or the after-hours acknowledgement) | `kx.agents.router.service` (`PAYMENT_TOPIC`) |
+| Routing (no LLM; agreement wording and post-quote change topics → deal graph; payment topics → deal graph in every stage; handed-over deals silent or the after-hours acknowledgement; from WP-D4 never silent, #113) | `kx.agents.router.service` (`PAYMENT_TOPIC`) |
 | Reply guard | `kx.agents.guard` (prices, cost wording, injection, length) |
 | Graphs | `kx.agents.graphs.conversation` / `quotation` (interrupt/resume) / `deal` |
 | Memory, checkpointer | `kx.agents.memory`: `open_checkpointer`, turn store |

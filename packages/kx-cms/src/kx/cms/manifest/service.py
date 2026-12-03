@@ -33,6 +33,13 @@ def _text(v: Any) -> str:
     return v if isinstance(v, str) else ""
 
 
+def _specs(raw: object) -> dict[str, str]:
+    """#87 / #88: a product's approved specifications as the AI may state them (the empty ones left out)."""
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): str(v).strip() for k, v in raw.items() if v is not None and str(v).strip()}
+
+
 async def build_manifest(databases: Databases) -> SiteManifest:
     async with databases.transaction(LogicalDb.CMS) as s:
         rev = await revision(s)
@@ -111,6 +118,7 @@ async def build_manifest(databases: Databases) -> SiteManifest:
                 path_en=path,
                 path_ar=ar(path),
                 has_photo=bool(en.get("photos")),
+                specs=_specs(en.get("specs")),
             )
         )
 

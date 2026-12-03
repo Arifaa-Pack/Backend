@@ -1,0 +1,29 @@
+"""What other CRM slices may use from the `catalogue` slice (ADR-0001 rule 5).
+
+WP-D12: the quote picks the brand of an item (#109) and checks quote lines against the ERP cost (#112). Names
+resolve lazily (PEP 562), so `pricing` and `catalogue` can use each other's interface without an import cycle.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from kx.crm._shared.surface import resolve
+
+if TYPE_CHECKING:
+    from kx.crm.catalogue.costs import below_cost
+    from kx.crm.catalogue.items import brand_label
+    from kx.crm.catalogue.variants import offered_item, one_item
+
+_EXPORTS: dict[str, str] = {
+    "below_cost": "kx.crm.catalogue.costs",
+    "brand_label": "kx.crm.catalogue.items",
+    "offered_item": "kx.crm.catalogue.variants",
+    "one_item": "kx.crm.catalogue.variants",
+}
+
+__all__ = ["below_cost", "brand_label", "offered_item", "one_item"]
+
+
+def __getattr__(name: str) -> Any:
+    return resolve(globals(), _EXPORTS, name)

@@ -12,6 +12,7 @@ The picks below follow *Accounts & Server Plan v2* §2 and win over the "Bold = 
 | 4 | Real-time voice | LiveKit self-hosted | (it is the free option) | infra |
 | 5 | Staff alert calls, call-backs | Telnyx | later: Asterisk + UAE SIP trunk | `calls` (paid only) |
 | 6 | WhatsApp | Meta Cloud API direct | none | `whatsapp` (paid only) |
+| 6a | Telegram (added 1 Dec, #116) | Telegram Bot API | none needed (free) | `telegram` (planned, WP-D16) |
 | 7 | SMS (v1.5) | not in v1 | none | — |
 | 8 | Email | Stalwart (self-hosted) relaying through Amazon SES | (it is the free option; SES API is the app backup) | `email` |
 | 9 | Servers | Namecheap dedicated server (E-2236, 64 GB) + Coolify | — | infra |

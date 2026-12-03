@@ -1,7 +1,8 @@
 """Provider webhooks. Thin: verify the request, record in one transaction, enqueue slow work (media
 download) after commit, answer fast.
 
-Mount with `app.include_router(build_router(...))` -> /webhooks/whatsapp (Meta, HMAC signature) and
+Mount with `app.include_router(build_router(...))` -> /webhooks/whatsapp (Meta, HMAC signature),
+/webhooks/telegram (#116: the secret token given to setWebhook, echoed in X-Telegram-Bot-Api-Secret-Token) and
 /webhooks/telnyx/{gather,status}/{attempt} (D43: signed per-attempt URL token, plus the Ed25519 signature when
 the Telnyx public key is configured). Email has no webhook any more (D44: Stalwart's inbox is polled). Badly
 authenticated requests get 401 (kx.core problem handlers) and write nothing.
@@ -21,6 +22,7 @@ from kx.automation._shared.settings import AutomationSettings
 from kx.automation.alerts.service import VoiceAlerts, callback_urls
 from kx.automation.calls import channel as calls
 from kx.automation.inbound import service as inbound
+from kx.automation.telegram import channel as telegram
 from kx.automation.whatsapp import channel as whatsapp
 from kx.core.db import Databases
 from kx.core.errors import Unauthorized
@@ -43,6 +45,7 @@ class WebhookDeps:
 def build_router(deps: WebhookDeps) -> APIRouter:
     router = APIRouter(prefix="/webhooks", tags=["webhooks"], include_in_schema=False)
     _whatsapp_routes(router, deps)
+    _telegram_routes(router, deps)
     _telnyx_routes(router, deps)
     return router
 
@@ -78,6 +81,30 @@ def _whatsapp_routes(router: APIRouter, deps: WebhookDeps) -> None:
             return Response(status_code=200)
         async with deps.databases.transaction(LogicalDb.AUTOMATION) as s:
             media_pending = await inbound.record_whatsapp(s, hook)
+        for inbound_id in media_pending:
+            await deps.scheduler.enqueue_media_ingest(inbound_id)
+        return Response(status_code=200)
+
+
+def _telegram_routes(router: APIRouter, deps: WebhookDeps) -> None:
+    tg = deps.settings.telegram
+
+    @router.post("/telegram")
+    async def telegram_events(request: Request) -> Response:
+        """#116: one update per request. Not configured (no token or no secret) = every request refused."""
+        secret = tg.webhook_secret.get_secret_value() if tg.enabled else ""
+        if not telegram.verify_secret(secret, request.headers.get(telegram.SECRET_HEADER)):
+            raise Unauthorized("bad secret token")
+        raw = await request.body()
+        try:
+            message = telegram.parse_update(orjson.loads(raw))
+        except ValueError:  # bad JSON or an unknown shape: log, answer 200 (Telegram retries anything else)
+            log.warning("telegram.webhook_unparseable", size=len(raw))
+            return Response(status_code=200)
+        if message is None:  # a group, a channel, an edit, a button press ...: not a buyer's message
+            return Response(status_code=200)
+        async with deps.databases.transaction(LogicalDb.AUTOMATION) as s:
+            media_pending = await inbound.record_telegram(s, message, tg)
         for inbound_id in media_pending:
             await deps.scheduler.enqueue_media_ingest(inbound_id)
         return Response(status_code=200)

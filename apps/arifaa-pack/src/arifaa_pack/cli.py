@@ -1,6 +1,6 @@
 """`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | map |
-content import-site | catalogue import-erp (one image; Coolify services api, worker, beat (exactly one),
-voice, plus the one-off migrate job)."""
+content import-site | catalogue import-erp | telegram info|set-webhook (one image; Coolify services api,
+worker, beat (exactly one), voice, plus the one-off migrate job)."""
 
 from __future__ import annotations
 
@@ -255,9 +255,11 @@ def _map(args: argparse.Namespace) -> None:
 
 
 def _catalogue(args: argparse.Namespace) -> None:
-    """WP-C9 (D61): load Arifa's ERP stock list (CSV or .xlsx, the ERP's own columns) into the CRM: every
-    item and its closing stock; packing / raw material kept but not sellable; new sellable items linked to
-    their website product where it is safe. Prices are never touched. `--dry-run` saves nothing."""
+    """WP-C9 (D61), WP-D12 (#80, #92, #112): load Arifa's ERP stock list (CSV or .xlsx, the ERP's own columns)
+    into the CRM: every item (PartNo + Brand + Unit) and its stock; packing and raw material kept but not for
+    sale; for-sale items linked to their website product where it is safe (the admin and the manager are told
+    of the links to check); each item's cost kept for the manager and the MD only. Prices are never touched.
+    `--dry-run` saves nothing."""
     import asyncio  # noqa: PLC0415
     import pathlib  # noqa: PLC0415
     from datetime import UTC, datetime  # noqa: PLC0415
@@ -280,6 +282,39 @@ def _catalogue(args: argparse.Namespace) -> None:
         for key, value in erp_summary(report).items():
             print(f"{key}: {value}")
         print("dry run: nothing saved" if args.dry_run else "saved")
+
+    asyncio.run(run())
+
+
+def _telegram(args: argparse.Namespace) -> None:
+    """#116 (GO_LIVE_CHECKLIST A13): the Telegram bot. `info` checks the token with getMe and shows where
+    Telegram delivers updates (getWebhookInfo); `set-webhook` points Telegram at POST
+    <public base URL>/webhooks/telegram with the webhook secret, for message updates only. The token is never
+    printed (it is in every Bot API URL, so nothing here prints a URL of Telegram's)."""
+    import asyncio  # noqa: PLC0415
+
+    import httpx  # noqa: PLC0415
+
+    from kx.automation import AutomationSettings, TelegramClient  # noqa: PLC0415
+
+    auto = AutomationSettings()
+    if not auto.telegram.enabled:
+        raise SystemExit("Telegram is not configured: set KX_AUTO_TELEGRAM__BOT_TOKEN")
+
+    async def run() -> None:
+        async with httpx.AsyncClient(timeout=auto.http_timeout_seconds) as http:
+            bot = TelegramClient(http, auto.telegram)
+            if args.action == "set-webhook":
+                url = f"{auto.public_base_url.rstrip('/')}/webhooks/telegram"
+                ok = await bot.set_webhook(url, auto.telegram.webhook_secret.get_secret_value())
+                print(f"webhook {'set' if ok else 'NOT set'}: {url}")
+            me = await bot.get_me()
+            print(f"bot: @{me.get('username', '?')} (id {me.get('id', '?')})")
+            info = await bot.get_webhook_info()
+            waiting = info.get("pending_update_count", 0)
+            print(f"webhook: {info.get('url') or '(none)'}, updates waiting: {waiting}")
+            if info.get("last_error_message"):
+                print(f"last delivery error: {info['last_error_message']}")
 
     asyncio.run(run())
 
@@ -366,11 +401,17 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     u.add_argument("--phone", default=None, help="E.164, for WhatsApp / call alerts")
     u.add_argument("--break-glass", action="store_true", help="emergency admin: every sign-in is alerted")
     u.set_defaults(fn=_create_user)
-    cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9)")
+    cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9, WP-D12)")
     cg.add_argument("action", choices=["import-erp"])
-    cg.add_argument("file", help="the ERP export (CSV or .xlsx): Category, Item Description, Unit, ClosStk")
+    cg.add_argument(
+        "file",
+        help="the ERP export (CSV or .xlsx): PartNo, Item Description, Brand, Unit, Quantity, CostPrice",
+    )
     cg.add_argument("--dry-run", action="store_true", help="show what would change, save nothing")
     cg.set_defaults(fn=_catalogue)
+    tg = sub.add_parser("telegram", help="#116 the Telegram bot: check it, point its webhook here")
+    tg.add_argument("action", choices=["info", "set-webhook"])
+    tg.set_defaults(fn=_telegram)
     ct = sub.add_parser("content", help="D54 CMS: import the current website's content (WP-C2)")
     ct.add_argument("action", choices=["import-site"])
     ct.add_argument(

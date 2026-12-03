@@ -54,8 +54,8 @@ async def run_retention(
             company=company,
         )
         out[f"{table}_partitions_dropped"] = len(dropped)
-    runs_days = r.agent_runs_months * 31
-    if archive is not None:
+    runs_days = r.agent_runs_months * 31  # 0: AI run logs are kept for ever (#73)
+    if archive is not None and runs_days > 0:
         out["agent_runs_archived"] = await archive_query(
             databases,
             LogicalDb.AGENTS,

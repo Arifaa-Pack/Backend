@@ -24,9 +24,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.auth import Principal, Role
+from kx.core.contracts import DealStage
 from kx.core.db import get_or_404
 from kx.core.errors import Conflict, RuleViolation
-from kx.core.event_payloads import ApprovalOverdue, QuoteCorrectionRequested, QuoteRejected, QuoteSubmitted
+from kx.core.event_payloads import (
+    ApprovalOverdue,
+    QuoteCorrectionRequested,
+    QuoteRejected,
+    QuoteSubmitted,
+    StaffNotice,
+)
 from kx.core.identity import new_id
 from kx.core.money import display
 from kx.crm._shared import access, staff
@@ -148,6 +155,28 @@ async def open_approval(
             ),
         ),
     )
+    if kind == "special_price":  # #14 (1 Dec): the manager AND the MD are alerted; the MD may approve too
+        md = await staff.md_user(session)
+        if md.id != approver.id:
+            await record(
+                session,
+                actor,
+                "approval.md_notified",
+                "approval",
+                approval.id,
+                emit=Emit(
+                    ev.STAFF_NOTICE,
+                    "approval",
+                    approval.id,
+                    StaffNotice(
+                        deal_ref=deal.id,
+                        notify=(staff.staff_contact(md),),
+                        text=f"Special price on quote {quote.number} ({total_display}) awaits approval; "
+                        "you or the manager can approve it in the CRM.",
+                        key=f"special-price-md:{approval.id}",
+                    ),
+                ),
+            )
     return approval
 
 
@@ -203,6 +232,11 @@ async def decide(
     )
     match decision:
         case "approve" if approval.kind == "special_price":
+            # #101 / #113: the manager decided the open below-minimum request; the AI pitches the result once
+            # the revised quote is approved and sent
+            await deal_svc.close_open_requests(
+                session, deal, actor, now, ("below_range_review",), outcome="approved"
+            )
             # D3: the price is unlocked for this version only; now the salesperson approves the quote
             await open_approval(
                 session,
@@ -231,7 +265,13 @@ async def decide(
                 policy=_POLICY.get(principal.role, "sales"),
             )
             await change_requests.resolve_for_version(session, version, actor, now)  # §13.4
-            if approval.kind == "final":  # D13: the AI steps back once the final quote is approved
+            if (
+                approval.kind == "final"
+            ):  # #104: Approval 2 given -> READY_TO_CLOSE; #7: the channel taken over
+                if DealStage(deal.stage) in (DealStage.QUOTATION, DealStage.NEGOTIATION):
+                    await deal_svc.move_stage(
+                        session, deal, DealStage.READY_TO_CLOSE, actor, now=now, reason="final quote approved"
+                    )
                 await deal_svc.hand_over(session, deal, actor, now)
         case "reject":
             version.status = "rejected"

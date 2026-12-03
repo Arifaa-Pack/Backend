@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from typing import Final, Literal, get_args
 from zoneinfo import ZoneInfo
 
+from kx.core import followups
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage
 from kx.core.errors import RuleViolation
 
@@ -50,45 +51,76 @@ LOST_REASONS: Final[frozenset[str]] = frozenset(get_args(LostReason))
 
 
 def check_transition(
-    current: DealStage, target: DealStage, *, lost_reason: str | None = None, has_payment: bool = False
+    current: DealStage,
+    target: DealStage,
+    *,
+    lost_reason: str | None = None,
+    has_payment: bool = False,
+    has_final_quote: bool = True,
 ) -> None:
-    """Raise RuleViolation unless `current -> target` is allowed with the given facts."""
+    """Raise RuleViolation unless `current -> target` is allowed with the given facts. #104 (1 Dec):
+    READY_TO_CLOSE only once Approval 2 approved the final quote."""
     if target not in TRANSITIONS[current]:
         raise RuleViolation(f"deal cannot move from {current} to {target}", current=current, target=target)
     if target is S.LOST and lost_reason not in LOST_REASONS:
         raise RuleViolation("LOST needs a lost_reason", allowed=sorted(LOST_REASONS))
     if target is S.WON and not has_payment:
         raise RuleViolation("WON needs a confirmed advance payment")
+    if target is S.READY_TO_CLOSE and not has_final_quote:
+        raise RuleViolation("READY_TO_CLOSE needs the final quote approved (Approval 2)")
 
 
 # ---------------------------------------------------------------- qualification
 @dataclass(frozen=True, slots=True)
 class QualificationFacts:
-    has_product: bool
-    has_quantity: bool
-    has_delivery_country: bool
+    """What the deal knows (D68; OPEN_QUESTIONS #103, decided 1 Dec, name rule 2 Dec). Every requirement line
+    counts, not only the first."""
+
+    has_product: bool  # some line names a product, even unclear
+    lines_matched: bool  # every line is a catalogue item (the automatic quotation needs it)
+    has_quantity: bool  # every line has a quantity
     has_contact_name: bool
     has_phone_or_email: bool
+    channel_verified: bool = False  # the buyer wrote from it, or the Requirement Summary reached it (§8.2)
 
 
-QUALIFICATION_FIELDS: Final = (
-    ("product", "has_product"),
-    ("quantity", "has_quantity"),
-    ("delivery_country", "has_delivery_country"),
-    ("contact_name", "has_contact_name"),
-    ("contact_phone_or_email", "has_phone_or_email"),
-)
+QualificationLevel = Literal["basic", "full"]
 
 
 def missing_fields(facts: QualificationFacts) -> tuple[str, ...]:
-    """What the AI still has to ask for before the deal is QUALIFIED (in asking order)."""
-    return tuple(name for name, attr in QUALIFICATION_FIELDS if not getattr(facts, attr))
+    """What the AI still asks for, in asking order, to reach the FULL level (the automatic quotation).
+    Country, city and company are optional (the AI asks for them naturally); the name is asked but needed
+    only while no channel is verified (2 Dec)."""
+    out: list[str] = []
+    if not facts.has_product:
+        out.append("product")
+    elif not facts.lines_matched:
+        out.append("product_details")  # match each product to a catalogue item
+    if not facts.has_quantity:
+        out.append("quantity")
+    if not facts.has_phone_or_email:
+        out.append("contact_phone_or_email")
+    if not facts.has_contact_name and not facts.channel_verified:
+        out.append("contact_name")
+    return tuple(out)
 
 
-def lost_proposal_due(sent_at: datetime, cadence_days: tuple[int, ...], lost_after_days: int) -> datetime:
-    """§16: "No reply 14 days after day 10: the system proposes LOST (no response)" (D15). The last
-    follow-up is the last cadence day after the quote was sent; the proposal is a task, never a move."""
-    return sent_at + timedelta(days=max(cadence_days, default=0) + lost_after_days)
+def qualification_level(facts: QualificationFacts) -> QualificationLevel | None:
+    """#103: BASIC = a product description and one channel (and the name while the channel is unverified):
+    QUALIFIED for a manual quotation. FULL = besides, every line a catalogue item with its quantity: the
+    automatic quotation. None = not yet."""
+    basic = (
+        facts.has_product and facts.has_phone_or_email and (facts.has_contact_name or facts.channel_verified)
+    )
+    if not basic:
+        return None
+    return "full" if facts.lines_matched and facts.has_quantity else "basic"
+
+
+def lost_proposal_due(sent_at: datetime) -> datetime:
+    """§16 / D62: no reply 14 days after the last follow-up (day 24) → LOST is proposed on day 38, a task for
+    the salesperson, never a move. The days are constants in `kx.core.followups` (#99)."""
+    return followups.lost_proposal_due(sent_at)
 
 
 def next_working_day(at: datetime, weekend: frozenset[int], tz: str) -> datetime:

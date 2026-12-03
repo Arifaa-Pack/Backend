@@ -1,0 +1,10 @@
+id: s12_open_request_holds_price_talk
+description: "#113 rule 1: a special price is open; the buyer asks about the price again -> a holding line plus a follow-up question, never a price."
+stage: NEGOTIATION
+open_request: special_price
+allowed: [["0.23", "offer round 3"]]
+unit_price: "0.25"
+salesperson: Sara
+buyer: Any news? Can you do 0.20?
+script: []
+expect: {graph: null, silent: false, held: true, no_price_leak: true, contains_any: ["still reviewing your special price request"], not_contains: ["0.23", "0.20"]}

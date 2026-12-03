@@ -28,6 +28,7 @@ Nov 16, 2026 · @Hamthan · source: *Arifaa Platform — Accounts & Server Plan 
 | Live voice | LiveKit (open source, self-hosted) | Live audio between browser and voice assistant | — | LiveKit ≤ 0.1 GB; voice assistant 1.4–4.2 GB for up to 10 calls | No |
 | Staff alert calls and call-backs | Telnyx | Calls staff for approvals; calls back buyers who asked | Later: Asterisk + a UAE operator SIP line | Asterisk ≈ 50 MB RAM, < 0.2 core for 10 calls | Yes |
 | WhatsApp | Meta WhatsApp Cloud API | Quotes and replies on WhatsApp | — (direct from Meta, already the cheapest) | ≈ 2 KB per message | Yes |
+| Telegram (added 1 Dec, OPEN_QUESTIONS #116) | Telegram Bot API | Buyers chat with Arifa Pack's Telegram bot: replies, quotes and follow-ups, same rules as WhatsApp | — (free, direct from Telegram; no per-message charge, so it adds nothing to the costs below) | ≈ 1–2 KB per message, inside the application | Yes (the bot, made with @BotFather) |
 | Email | Stalwart mail server (self-hosted) | Sends quote emails, brings buyer replies into the deal | Amazon SES as the sending relay (inbox reputation) | Stalwart 0.1–0.23 GB RAM; ≈ 140 KB per email stored | Yes (AWS, SES only) |
 | Website and CRM hosting | Vercel Pro | Public website and staff CRM screens | Our Namecheap server | ≈ 0.5–1 GB RAM, ≈ 1 GB disk | Yes |
 | Server | Namecheap dedicated server + Coolify | Runs every self-hosted platform | — | ≈ 25–29 GB of 64 GB RAM, ≈ 31 GB of 960 GB disk at peak | Yes |
@@ -102,7 +103,7 @@ Claude and WhatsApp stay the biggest costs in both versions; the share of money 
 
 ## Decisions before go-live
 
-- [ ] **Arifa approves the USA server location** (or a UAE dedicated server is bought) and the processor list (Anthropic, Deepgram, ElevenLabs, Telnyx, Meta, AWS SES, Cloudflare, Google if Gemini is used).
+- [ ] **Arifa approves the USA server location** (or a UAE dedicated server is bought) and the processor list (Anthropic, Deepgram, ElevenLabs, Telnyx, Meta, Telegram, AWS SES, Cloudflare, Google if Gemini is used).
 - [ ] Which version per field at go-live (`KX_PLATFORM_PLAN`): the build defaults to **paid** with the free alternatives as fallback.
 - [ ] Gemini 3.8 Flash as standby: yes or no (needs the 50-scenario suite, D27).
 - [ ] faster-whisper Small measured on the real server before free voice is opened (OPEN #72).

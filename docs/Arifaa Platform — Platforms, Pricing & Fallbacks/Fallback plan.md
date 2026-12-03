@@ -34,6 +34,7 @@ Fields with no free platform (AI, staff calls, WhatsApp) always run their paid p
 | Real-time voice | LiveKit self-hosted | same | Website text chat → WhatsApp click-to-chat | Browser cannot join in 5 s, or the free-mode call cap is reached | "Voice is busy, let's chat here" |
 | Staff alert calls, buyer call-backs | Telnyx (TeXML) | same (later: Asterisk + UAE SIP line) | WhatsApp + push → next person on the ladder | Not connected in 30 s | The next person is alerted |
 | WhatsApp to buyers | Meta Cloud API | same | Email with the same approved quote → salesperson told to call | Not delivered in 10 min | The quote arrives by email |
+| Telegram to buyers (added 1 Dec, #116) | Telegram Bot API | same | The buyer's WhatsApp, then email, with the same approved quote → salesperson told | Telegram error, or the buyer blocked the bot | The quote arrives on another channel |
 | Email out | Stalwart (relays through Amazon SES) → SES API direct | same | WhatsApp → salesperson told | Stalwart error or timeout | No difference |
 | Buyer email replies | Stalwart mailbox, read every 30 s | same | — | Poller silent 10 min (alert) | Replies a few minutes late |
 | Background jobs | Celery workers + one Celery Beat | same | Manager handles reminders by hand from the CRM inbox | Beat heartbeat older than 2 min (`/healthz/beat`, UptimeRobot) | Reminders a few minutes late; none lost or doubled (idempotent tasks) |

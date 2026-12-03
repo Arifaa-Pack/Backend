@@ -18,10 +18,11 @@ from sqlalchemy import select
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Visitor
-from kx.agents.runtime.service import AgentService
+from kx.agents.runtime.service import AgentService, StopReading
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.agents.website.enquiry import quantity_of
 from kx.agents.website.router import WebsiteDeps, build_router
+from kx.agents.website.service import WebsiteTurns
 from kx.core.contracts import (
     ContactPatch,
     ContactView,
@@ -33,6 +34,7 @@ from kx.core.contracts import (
     WebEnquiry,
 )
 from kx.core.errors import install_problem_handlers
+from kx.core.optout import confirmation_text
 from kx.core.settings import LogicalDb
 
 MANIFEST = SiteManifest(
@@ -134,6 +136,7 @@ async def env(databases: Any, request: pytest.FixtureRequest) -> AsyncIterator[E
         ai_budget_left=budget_left,
         clock=clock,
         site_manifest=Manifests(),
+        company="Arifa Pack",
     )
     app = FastAPI()
     install_problem_handlers(app)
@@ -214,23 +217,86 @@ async def test_nudges_wait_for_the_visitor_and_stay_rare(env: Env) -> None:
         out: dict[str, Any] = r.json()
         return out
 
-    assert (await dwell(30))["reply"] is None  # AS-01: not before the visitor has spoken
-    await env.client.post(f"/v1/public/sessions/{sid}/messages", json={"text": "hello"}, headers=auth)
-    assert (await dwell(5))["reply"] is None  # not after 5 s
-    first = await dwell(25)
-    assert first["reply"] and "Aluminium Container & Lid" in first["reply"]
-    assert (await dwell(25))["reply"] is None  # never twice within 30 s
-    for _ in range(2):
-        env.clock.now += timedelta(minutes=1)
+    async def enquiry_add() -> dict[str, Any]:
         r = await env.client.post(
             f"/v1/public/sessions/{sid}/events",
             json={"type": "enquiry_add", "context": on_product | {"enquiry_list": ["ac-8325"]}},
             headers=auth,
         )
-        assert r.json()["reply"]
-        assert [a["type"] for a in r.json()["actions"]] == ["ask_contact"]  # no phone or email yet
-    env.clock.now += timedelta(minutes=1)
-    assert (await dwell(25))["reply"] is None  # at most 3 nudges a visit
+        out: dict[str, Any] = r.json()
+        return out
+
+    assert (await dwell(30))["reply"] is None  # AS-01: not before the visitor has spoken
+    await env.client.post(f"/v1/public/sessions/{sid}/messages", json={"text": "hello"}, headers=auth)
+    env.clock.now += timedelta(seconds=60)
+    assert (await dwell(25))["reply"] is None  # #86: 90 quiet seconds after the latest message or reply
+    env.clock.now += timedelta(seconds=31)
+    assert (await dwell(5))["reply"] is None  # not after 5 s on the product
+    first = await dwell(25)
+    assert first["reply"] and "Aluminium Container & Lid" in first["reply"]
+    env.clock.now += timedelta(minutes=5)
+    assert (await dwell(25))["reply"] is None  # #86: the product nudge comes once a visit
+    r = await enquiry_add()
+    assert r["reply"] and [a["type"] for a in r["actions"]] == ["ask_contact"]  # no phone or email yet
+    env.clock.now += timedelta(minutes=5)
+    assert (await enquiry_add())["reply"] is None  # the enquiry-list nudge once a visit too
+
+
+@pytest.mark.db
+async def test_no_nudge_while_a_voice_session_may_be_open(env: Env, databases: Any) -> None:
+    """#86: never during a voice session (the site asked for a voice room: until its token expires)."""
+    sid, auth = await start(env)
+    await env.client.post(f"/v1/public/sessions/{sid}/messages", json={"text": "hello"}, headers=auth)
+    turns = WebsiteTurns(databases, None, env.gateway, Manifests(), env.clock)  # type: ignore[arg-type]
+    await turns.voice_opened(uuid.UUID(sid), env.clock.now + timedelta(minutes=30))
+    env.clock.now += timedelta(minutes=5)
+    contact = {"type": "idle", "context": {"page": "contact", "path": "/contact"}, "seconds": 50}
+    r = await env.client.post(f"/v1/public/sessions/{sid}/events", json=contact, headers=auth)
+    assert r.json()["reply"] is None  # the call may still be on
+    env.clock.now += timedelta(minutes=30)
+    r = await env.client.post(f"/v1/public/sessions/{sid}/events", json=contact, headers=auth)
+    assert r.json()["reply"]  # the voice room has expired
+
+
+@pytest.mark.db
+async def test_the_website_keeps_nudging_unless_the_buyer_opted_out(env: Env) -> None:
+    """#113 rule 4: the website chat is never taken over; an open request or a taken WhatsApp channel does not
+    quiet it. Only an opt-out (the AI off on the deal) does."""
+    sid, auth = await start(env)
+    await env.client.post(f"/v1/public/sessions/{sid}/messages", json={"text": "hello"}, headers=auth)
+    env.gateway.deal = env.gateway.deal.model_copy(
+        update={"open_request": "special_price", "quiet_channels": ("whatsapp",)}
+    )
+    env.clock.now += timedelta(minutes=2)
+    contact = {"type": "idle", "context": {"page": "contact", "path": "/contact"}, "seconds": 50}
+    r = await env.client.post(f"/v1/public/sessions/{sid}/events", json=contact, headers=auth)
+    assert r.json()["reply"]
+    sid2, auth2 = await start(env)
+    await env.client.post(f"/v1/public/sessions/{sid2}/messages", json={"text": "hello"}, headers=auth2)
+    env.gateway.deal = env.gateway.deal.model_copy(
+        update={"ai_enabled": False, "ai_paused_reason": "opt_out"}
+    )
+    env.clock.now += timedelta(minutes=2)
+    r = await env.client.post(f"/v1/public/sessions/{sid2}/events", json=contact, headers=auth2)
+    assert r.json()["reply"] is None
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("env", [[StopReading(decision="opt_out")]], indirect=True)
+async def test_a_stop_said_in_the_chat_is_confirmed_in_the_chat(env: Env) -> None:
+    """§8.1 step 3 (live test 2 Dec: the visitor saw nothing): a full stop, or a request to delete their data
+    (#124), said in the website chat gets the one plain confirmation there, naming the company; the stop
+    carries the channel it was said on, so automation sends no second confirmation."""
+    expected = confirmation_text("en", "Arifa Pack")
+    for text in ("please stop messaging me now", "Please delete my data and do not contact me again."):
+        sid, auth = await start(env)
+        r = await env.client.post(
+            f"/v1/public/sessions/{sid}/messages", json={"text": text, "context": PRODUCTS}, headers=auth
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["reply"] == expected and "Arifa Pack" in expected
+    stops = [c[1] for c in env.gateway.calls if c[0] == "record_opt_out"]
+    assert [(s["scope"], s["channel"]) for s in stops] == [("all", "web_chat"), ("all", "web_chat")]
 
 
 @pytest.mark.db
@@ -265,6 +331,7 @@ async def test_the_enquiry_desk_reaches_the_crm_with_english_labels(env: Env) ->
     r = await env.client.post("/v1/public/enquiries", json=desk)
     assert r.status_code == 201, r.text
     assert r.json()["reference"].startswith("W-") and env.human.seen == ["tok"]
+    assert r.json()["reply"] is None  # no chat open: the salesperson follows up (#85)
     (enquiry,) = [e for name, e in env.gateway.calls if name == "website_enquiry"]
     assert isinstance(enquiry, WebEnquiry)
     assert enquiry.website_products == ("ac-8325",)
@@ -283,8 +350,14 @@ async def test_an_enquiry_in_a_chat_uses_the_session_not_turnstile(env: Env) -> 
     sid, auth = await start(env)
     env.human.seen.clear()
     desk = {"phone": "+971501234567", "session_id": sid}
-    assert (await env.client.post("/v1/public/enquiries", json=desk, headers=auth)).status_code == 201
-    assert env.human.seen == []
+    sent = await env.client.post("/v1/public/enquiries", json=desk, headers=auth)
+    assert sent.status_code == 201 and env.human.seen == []
+    # #85: the assistant does not let the visitor walk away: a follow-up question comes back with the answer
+    assert sent.json()["reply"] == "Here is our foil range."  # the scripted model's text
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/messages", json={"text": "about 500 a week"}, headers=auth
+    )
+    assert r.status_code == 200  # the chat goes on from it
     other = {"phone": "+971501234567", "session_id": str(uuid.uuid4())}
     assert (await env.client.post("/v1/public/enquiries", json=other, headers=auth)).status_code == 403
 

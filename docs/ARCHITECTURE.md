@@ -56,14 +56,14 @@ Inside each package the code is organised by feature (slice folders; a public su
 
 | Process | Command | Replicas | Does |
 | --- | --- | --- | --- |
-| api | `kx api` | 1–2 | HTTP: CRM API, website API (`/v1/public`, SSE), CMS (`/v1/content` public, `/v1/cms` editors), webhooks (Meta, Telnyx; the old Payload CMS webhook until D54 is approved), health |
+| api | `kx api` | 1–2 | HTTP: CRM API, website API (`/v1/public`, SSE), CMS (`/v1/content` public, `/v1/cms` editors), webhooks (Meta, Telnyx; the old Payload CMS webhook, to be removed: D54 was approved on 1 Dec, #79, WP-D16), health |
 | worker | `kx worker --queues kx` | 1 (concurrency 3) | Celery tasks: outbox relays, sends, PDFs, ingest, mail poll, retention |
 | worker-ai | `kx worker --queues kx.ai --pool threads` | 1 (10 threads, `KX_AI_WORKER_THREADS`) | buyer turns that call the model, so a send never waits behind them |
 | beat | `kx beat` | **exactly 1** | sweeps the PostgreSQL schedule table every 30 s, periodic jobs, heartbeat |
 | voice | `kx voice` | 1 (idle processes 2) | LiveKit agent: website voice calls |
 | migrate | `kx migrate` | one-off before each release | Alembic for every DB + LangGraph checkpointer tables |
 
-Long waits (follow-ups day 2/5/10, the 30/60/120-minute ladder) are rows in `automation.scheduled_jobs`, never Celery ETAs. Every task is idempotent (`acks_late`).
+Long waits (follow-ups day 2/5/10, days 2/5/10/17/24 from WP-D1; the 30/60/120-minute ladder) are rows in `automation.scheduled_jobs`, never Celery ETAs. Every task is idempotent (`acks_late`).
 
 ## 4. A buyer turn, end to end
 
@@ -107,7 +107,7 @@ browser (Arifa-Pack)  ── POST /v1/public/sessions/{id}/messages {text, conte
    │                         │           guards: price (fails closed), claims (no invented certificates /
    │                         │           capacities), language (the visitor's script), plain text
    │  ◄── SSE: action … delta … done
-   ├─ POST /events (nudges: after the first message, at most 3, 30 s apart)   POST /contact (consent ticks)
+   ├─ POST /events (nudges: after the first message, at most 3, 30 s apart; #86: once a kind, 90 s)   POST /contact (consent ticks)
    └─ POST /v1/public/enquiries ──► CrmGateway.website_enquiry ──► web_form deal, assigned, English note
 voice: the same turn over LiveKit (kx.agents.voice.bridge): kx.site.actions, kx.captions, kx.chat.in, kx.site.context
 content: kx.cms ──publish──► outbox ──► website /api/revalidate · site map rebuilt · CRM website_products + variants
@@ -154,7 +154,7 @@ id). The live test of 20 Nov ran the current website against this flow with the 
 ## 10. Security
 
 - Staff: Argon2 passwords, RS256 access tokens (15 min), rotating refresh (12 h), TOTP for approvals; break-glass admin alerted.
-- Webhooks: Meta HMAC signature; Telnyx signed per-attempt URL + Ed25519 signature; CMS HMAC.
+- Webhooks: Meta HMAC signature; Telnyx signed per-attempt URL + Ed25519 signature; CMS HMAC (the Payload webhook, removed in WP-D16); Telegram secret token (planned, WP-D16).
 - Edge: SafeLine WAF rules + CrowdSec bans; webhook paths allow-listed but rate-limited; client IP from `CF-Connecting-IP` only when `KX_TRUSTED_CLIENT_IP_HEADER` is set.
 - Data at rest: server disks (LUKS recommended at provisioning), R2 encrypts at rest; TOTP seeds encrypted with a Fernet key.
 - Location: USA server (Phoenix, AZ); Arifa must approve (OPEN #69).
@@ -169,3 +169,11 @@ id). The live test of 20 Nov ran the current website against this flow with the 
   and Claude were not run live (OPEN_QUESTIONS #87, #88, #94, #95).
 - The website (Arifa-Pack `0e160eb`) does not yet show the site actions, stream, send its context, or post the
   enquiry desk to the API (FRONTEND_GUIDE; `docs/handoff/WEBSITE_API.md` §5).
+- **1 Dec decisions not built yet** (`docs/V1_CHANGE_PLAN.md` WP-D1 … WP-D16; OPEN_QUESTIONS part 3). This document
+  describes the code as it is. The biggest design changes ahead: the AI is never silent (open requests and per-channel
+  takeover replace the single `ai_enabled` flag; the router, memory and website nudges change, #113); follow-ups
+  get one job key each and new stop rules (#97, #98); one deal per product and several requirement lines (#115);
+  Telegram as a fourth buyer channel in `kx.automation` (#116); staff notifications (in-app table, Web Push, #2); a
+  spec guard next to the claims guard (#87); website nudges once a kind, 90 s after the latest message, none during voice or after an opt-out (#86); follow-ups on days 2/5/10/17/24 (#32); nothing deleted or anonymised for now and no audio kept, WhatsApp voice notes transcribed (#73, #106); no "limited" stock word (#91); a manager/MD-only ERP cost table (#112). Found live on 1 Dec and decided the same day: a claims-guard false positive on a
+  model number pauses the deal (#117: model numbers from the catalogue are never a capacity claim, and a guard block
+  never pauses), and STOP in the website chat is not an opt-out (#118: read by its meaning, all channels or one).

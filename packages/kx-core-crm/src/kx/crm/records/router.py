@@ -6,7 +6,8 @@ CRM-owned fields), orders, FX rates.
   quoting, the default delivery time and whether it may be quoted. Only those CRM fields are editable here.
 * §10 / D38: "the manager can override" the daily FX rate; the latest rate per currency wins.
 * Phone and email are not edited here: they are the buyer's identity (merge rules, phone status, opt-out
-  list) and change through the deal (`ContactPatch`, §8.2).
+  list) and change through the deal (`ContactPatch`, §8.2). The Telegram chat id (#116) is never typed: it
+  comes only from the buyer's own message to the bot.
 """
 
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
@@ -52,13 +53,14 @@ class ContactRow(_Row):
     phone_status: str  # §8.2: unknown | not_reached | reachable | likely | verified
     source: str
     created_at: datetime
+    telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot
 
 
 class ContactEditIn(BaseModel):
     full_name: str | None = Field(default=None, max_length=200)
     designation: str | None = Field(default=None, max_length=200)
     company_id: uuid.UUID | None = None
-    preferred_channel: Literal["whatsapp", "email", "phone"] | None = None
+    preferred_channel: Literal["whatsapp", "email", "phone", "telegram"] | None = None
     language: str | None = Field(default=None, max_length=16)
     timezone: str | None = Field(default=None, max_length=64)
 
@@ -193,7 +195,7 @@ def _own_companies[S: Select[Any]](stmt: S, p: Principal) -> S:
 
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per screen action
     r = APIRouter(tags=["records"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
 
     # ---------------------------------------------------------------- contacts (§20.6)
     @r.get("/contacts", response_model=Page[ContactRow])

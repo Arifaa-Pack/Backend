@@ -2,6 +2,8 @@
 
 from kx.crm.models.base import Base
 from kx.crm.models.catalogue import (
+    ErpCost,
+    ErpLinkRule,
     FreightLane,
     FxRate,
     LaneRiskHistory,
@@ -19,7 +21,7 @@ from kx.crm.models.catalogue import (
 )
 from kx.crm.models.changes import ChangeRequest
 from kx.crm.models.customers import Company, Consent, Contact
-from kx.crm.models.deals import Deal, DealRequirement, StageHistory, Task, TimelineEvent
+from kx.crm.models.deals import ChannelTakeover, Deal, DealRequirement, StageHistory, Task, TimelineEvent
 from kx.crm.models.fulfilment import (
     FactoryVisit,
     Order,
@@ -34,6 +36,8 @@ from kx.crm.models.people import (
     AuthChallenge,
     AuthSession,
     FeatureFlag,
+    Notification,
+    PushSubscription,
     Setting,
     SettingHistory,
     StaffCredential,
@@ -63,12 +67,15 @@ __all__ = [
     "AuthSession",
     "Base",
     "ChangeRequest",
+    "ChannelTakeover",
     "Company",
     "Consent",
     "Contact",
     "Deal",
     "DealRequirement",
     "DeliveryEstimateRow",
+    "ErpCost",
+    "ErpLinkRule",
     "FactoryVisit",
     "FeatureFlag",
     "FreightLane",
@@ -81,6 +88,7 @@ __all__ = [
     "MaterialRate",
     "MessageText",
     "NegotiationRound",
+    "Notification",
     "Order",
     "OrderStatusHistory",
     "OutboxEvent",
@@ -90,6 +98,7 @@ __all__ = [
     "ProductCategory",
     "ProductCosting",
     "ProductPriceTier",
+    "PushSubscription",
     "Quote",
     "QuoteLine",
     "QuoteLineCost",

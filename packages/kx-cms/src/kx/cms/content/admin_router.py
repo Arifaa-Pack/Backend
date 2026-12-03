@@ -83,7 +83,7 @@ def _summary(d: DocumentView) -> DocumentSummary:
 def build_admin_router(deps: CmsDeps) -> APIRouter:
     r = APIRouter(prefix="/v1/cms", tags=["cms"])
     session = deps.databases.dependency(LogicalDb.CMS)
-    Session = Annotated[AsyncSession, Depends(session)]  # noqa: N806 - a type alias
+    Session = Annotated[AsyncSession, Depends(session, scope="function")]  # noqa: N806 - a type alias
     Editor = Annotated[Principal, Depends(require_role(*EDITORS))]  # noqa: N806
     svc = deps.service
 

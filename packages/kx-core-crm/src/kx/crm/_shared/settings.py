@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.currencies import currency_of
 from kx.core.db import get_or_404
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import SettingsChanged
@@ -66,8 +67,6 @@ class BusinessSettings(BaseModel):
     alert_hours: Hours = _alias("approval.alert_hours", Hours(start=time(8), end=time(22), tz="Asia/Dubai"))
     below_range_reply_minutes: int = _alias("negotiation.below_range_reply_minutes", 60, gt=0)
     contact_hours: Hours = _alias("contact.hours", Hours(start=time(9), end=time(18)))
-    followup_cadence_days: tuple[int, ...] = _alias("followup.cadence_days", (2, 5, 10))
-    followup_max_per_week: int = _alias("followup.max_per_week", 2, ge=0)
     quote_validity_days: int = _alias("quote.validity_days", 7, ge=1, le=60)
     vat_pct_domestic: Decimal = _alias("quote.vat_pct_domestic", Decimal(5), ge=0)
     stale_warn_days: int = _alias("pricing.stale_warn_days", 3, ge=0)
@@ -76,26 +75,25 @@ class BusinessSettings(BaseModel):
     grant_ttl_hours: int = _alias("grant.ttl_hours", 48, gt=0)
     assistant_name: str = _alias("ai.assistant_name", "Sara", min_length=1)
     max_concessions_default: int = _alias("ai.max_concessions_default", 3, ge=0, le=10)
-    retention_audio_days: int = _alias("retention.audio_days", 90, gt=0)
-    retention_open_lead_chat_months: int = _alias("retention.open_lead_chat_months", 24, gt=0)
-    retention_won_customer_years: int = _alias("retention.won_customer_years", 5, gt=0)
-    retention_lost_lead_months: int = _alias("retention.lost_lead_months", 12, gt=0)
+    # §22, switched off by #73 (1 Dec: nothing is deleted or anonymised for now): 0 = never (crm_0027 sets 0)
+    retention_open_lead_chat_months: int = _alias("retention.open_lead_chat_months", 0, ge=0)
+    retention_won_customer_years: int = _alias("retention.won_customer_years", 0, ge=0)
+    retention_lost_lead_months: int = _alias("retention.lost_lead_months", 0, ge=0)
     # ---- 5 Nov flow (docs/V1_CHANGE_PLAN.md WP1 seed); defaults mirror the seed
     pricing_mode: Literal["price_list", "cost"] = _alias("pricing.mode", "price_list")  # D6; cost = v2
     vat_pct_export: Decimal = _alias("quote.vat_pct_export", Decimal(0), ge=0)  # §10
     default_incoterm: Incoterm = _alias("quote.default_incoterm", "EXW")  # §11.2, D6
-    # §11.2 "Terms: payment terms (advance %, balance)... default terms; salesperson can edit". The advance
-    # % per customer type (§15.1) is still to confirm, so the default names no % (docs/OPEN_QUESTIONS.md).
-    payment_terms_text: str = _alias(
-        "quote.payment_terms_text", "Advance payment is required before production starts.", min_length=1
-    )
+    # #7 (1 Dec): in v1 nobody but the salesperson talks about payment, so the quote prints no payment terms
+    # by default (crm_0024 clears the old default); a salesperson may still type terms on one quote
+    payment_terms_text: str | None = _alias("quote.payment_terms_text", None)
     # §8 "delivery country ... sets currency": ISO-2 country -> ISO currency; unlisted countries quote in AED
     currency_by_country: dict[str, str] = _alias("quote.currency_by_country", {})
     max_steps: int = _alias("negotiation.max_steps", 3, ge=0, le=10)  # §12.1, D7
     free_samples_allowed: bool = _alias("negotiation.free_samples_allowed", False)  # §12.2 rule 6
     change_request_sla_working_hours: int = _alias("change_request.sla_working_hours", 4, gt=0)  # §13, D12
+    # D65 (#113): working hours without a staff reply on a taken-over channel before the AI holding line
+    takeover_fallback_hours: int = _alias("takeover.ai_fallback_hours", 12, gt=0)
     reminder_minutes: tuple[int, int, int] = _alias("approval.reminder_minutes", (30, 60, 120))  # §16, D4
-    followup_lost_after_days: int = _alias("followup.lost_after_days", 14, gt=0)  # §16, D15
     assignment_rules: tuple[AssignmentRule, ...] = _alias("assignment.rules", ())  # §9, D5
     feature_scraping: bool = _alias("features.scraping", False)  # D14 (v2)
     feature_delivery_calc: bool = _alias("features.delivery_calc", False)  # D14 (v2)
@@ -120,8 +118,6 @@ class BusinessSettings(BaseModel):
     report_recipients: tuple[ReportRecipient, ...] = _alias("reports.recipients", ("manager", "md"))
     # 18 Nov: letterhead, logo and bank details staff edit in the CRM (empty = company.yaml)
     company_profile: CompanyProfile = _alias("company.profile", CompanyProfile())
-    # D61: stock below this (in the item's unit) is "limited" to buyers; none in stock = "made to order"
-    stock_limited_below: Decimal = _alias("stock.limited_below", Decimal(10), ge=0)
     flags: dict[str, bool] = Field(default_factory=dict)
 
     @property
@@ -132,9 +128,6 @@ class BusinessSettings(BaseModel):
     def _consistent(self) -> Self:
         if self.stale_block_days < self.stale_warn_days:
             raise ValueError("pricing.stale_block_days must be >= pricing.stale_warn_days")
-        days = self.followup_cadence_days
-        if any(d <= 0 for d in days) or list(days) != sorted(set(days)):
-            raise ValueError("followup.cadence_days must be increasing positive days")
         if self.alert_hours.tz is None:
             raise ValueError("approval.alert_hours needs a tz")
         mins = self.reminder_minutes
@@ -147,8 +140,10 @@ class BusinessSettings(BaseModel):
         return self
 
     def quote_currency(self, country: str | None, fallback: str = "AED") -> str:
-        """§8: the delivery country sets the quote currency (AED unless the setting maps it)."""
-        return self.currency_by_country.get((country or "").upper(), fallback).upper()
+        """§8 / #6 (1 Dec): the delivery country's own currency (ISO 4217, `kx.core.currencies`); the
+        manager's map wins for a country; AED when no country is known."""
+        key = (country or "").upper()
+        return (self.currency_by_country.get(key) or currency_of(key) or fallback).upper()
 
     def vat_for(self, country: str | None) -> Decimal:
         """§10: 5 % inside the UAE, 0 % for exports (both settings). No country yet = domestic."""

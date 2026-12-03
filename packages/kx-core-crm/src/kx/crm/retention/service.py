@@ -17,10 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.event_payloads import ContactAnonymised
-from kx.core.identity import recipient_hash
+from kx.core.identity import Channel, recipient_hash
 from kx.core.retention import PruneRule
 from kx.core.settings import RetentionSettings
 from kx.crm._shared.journal import Actor, Emit, record
+from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Company, Contact, Deal, TimelineEvent
@@ -34,14 +35,35 @@ def months_ago(now: datetime, months: int) -> datetime:
     return now - timedelta(days=round(months * 30.4375))
 
 
+# every identifier of the person on the contact record, blanked when they are anonymised (§22, #124); the
+# Telegram chat id is an address like the phone (#116) and the WhatsApp profile name is a name they chose
+IDENTIFYING: Final = (
+    "full_name",
+    "designation",
+    "phone_e164",
+    "whatsapp_e164",
+    "email",
+    "telegram_chat_id",
+    "whatsapp_profile_name",
+    "visitor_ref",
+)
+
+
 def contact_hashes(c: Contact) -> tuple[str, ...]:
-    pairs = (("phone", c.phone_e164), ("whatsapp", c.whatsapp_e164), ("email", c.email))
-    return tuple(sorted({recipient_hash(ch, addr) for ch, addr in pairs if addr}))  # type: ignore[arg-type]
+    """The recipient hash of every address the CRM holds for the person: automation and the agents purge
+    their copies by these, and keep them as the stop (the raw address never leaves the CRM)."""
+    pairs: tuple[tuple[Channel, str | None], ...] = (
+        ("phone", c.phone_e164),
+        ("whatsapp", c.whatsapp_e164),
+        ("email", c.email),
+        ("telegram", c.telegram_chat_id),
+    )
+    return tuple(sorted({recipient_hash(ch, addr) for ch, addr in pairs if addr}))
 
 
 async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str, now: datetime) -> None:
     hashes = contact_hashes(contact)
-    for attr in ("full_name", "designation", "phone_e164", "whatsapp_e164", "email", "visitor_ref"):
+    for attr in IDENTIFYING:
         setattr(contact, attr, None)
     contact.anonymised_at = now
     await session.execute(
@@ -106,14 +128,36 @@ def _has_deal(*conds: ColumnElement[bool]) -> Exists:
 
 
 async def run_retention(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
-    """One pass of all three policies (daily job). Returns counts per policy."""
-    now = deps.now()
+    """One pass of the three §22 policies (daily job). Returns counts per policy. A policy set to 0 never
+    runs: #73 (1 Dec) switched all three off (nothing deleted or anonymised for now); they are ready to switch
+    on."""
     s = await deps.settings.get(session)
-    open_stages = [st.value for st in OPEN_STAGES]
-    lost_cut = months_ago(now, s.retention_lost_lead_months)
-    idle_cut = months_ago(now, s.retention_open_lead_chat_months)
-    won_cut = now - timedelta(days=round(s.retention_won_customer_years * 365.25))
     counts = {"lost": 0, "idle": 0, "won": 0}
+    if not (
+        s.retention_lost_lead_months or s.retention_open_lead_chat_months or s.retention_won_customer_years
+    ):
+        return counts
+    return await _policies(session, deps, s, counts)
+
+
+async def _policies(
+    session: AsyncSession, deps: CrmDeps, s: BusinessSettings, counts: dict[str, int]
+) -> dict[str, int]:
+    now = deps.now()
+    open_stages = [st.value for st in OPEN_STAGES]
+    if s.retention_lost_lead_months:
+        await _lost_leads(session, s, now, open_stages, counts)
+    if s.retention_open_lead_chat_months:
+        await _idle_leads(session, s, now, open_stages, counts)
+    if s.retention_won_customer_years:
+        await _won_customers(session, s, now, open_stages, counts)
+    return counts
+
+
+async def _lost_leads(
+    session: AsyncSession, s: BusinessSettings, now: datetime, open_stages: list[str], counts: dict[str, int]
+) -> None:
+    lost_cut = months_ago(now, s.retention_lost_lead_months)
 
     # 1. lost leads: every deal lost > 12 months ago, nothing open or won since
     lost = (
@@ -129,7 +173,12 @@ async def run_retention(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
         await anonymise_contact(session, c, "lost_lead", now)
         counts["lost"] += 1
 
-    # 2. open leads with no activity for 24 months: close as LOST (no response) and anonymise
+
+async def _idle_leads(
+    session: AsyncSession, s: BusinessSettings, now: datetime, open_stages: list[str], counts: dict[str, int]
+) -> None:
+    """2. open leads with no activity for 24 months: close as LOST (no response) and anonymise."""
+    idle_cut = months_ago(now, s.retention_open_lead_chat_months)
     idle = (
         select(Deal)
         .join(Contact, Contact.id == Deal.primary_contact_id)
@@ -156,7 +205,12 @@ async def run_retention(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
         await anonymise_contact(session, await deal_svc.contact_of(session, deal), "idle_open_lead", now)
         counts["idle"] += 1
 
-    # 3. won customers: last win older than 5 years and nothing open
+
+async def _won_customers(
+    session: AsyncSession, s: BusinessSettings, now: datetime, open_stages: list[str], counts: dict[str, int]
+) -> None:
+    """3. won customers: last win older than 5 years and nothing open."""
+    won_cut = now - timedelta(days=round(s.retention_won_customer_years * 365.25))
     last_win = (
         select(func.max(Deal.won_at))
         .where(Deal.primary_contact_id == Contact.id)
@@ -171,7 +225,6 @@ async def run_retention(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
     for c in (await session.execute(won)).scalars():
         await anonymise_contact(session, c, "won_customer_expired", now)
         counts["won"] += 1
-    return counts
 
 
 __all__ = ["anonymise_contact", "contact_hashes", "months_ago", "run_retention"]

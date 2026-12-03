@@ -10,7 +10,7 @@ into one memory file per section below. Until then, treat this file as standing 
 Contents:
 
 1. How to work with Hamthan (feedback)
-2. Decisions still to be coded (27–28 Nov): #91 stock words, ERP #80/#92/#112, AI pause never silent
+2. Decisions still to be coded (27 Nov – 1 Dec): #91 stock words, ERP #80/#92/#112, AI pause never silent, all 1 Dec answers
 3. Website AI + CMS plan (19 Nov)
 4. Round-2 decisions (19 Nov)
 5. Live-test harness and gotchas (18–20 Nov)
@@ -37,7 +37,7 @@ decisions.
 
 ---
 
-## 2. Decisions still to be coded (27–28 Nov)
+## 2. Decisions still to be coded (27 Nov – 1 Dec)
 
 None of these is in the code yet. Wait until Hamthan says to build.
 
@@ -46,7 +46,7 @@ None of these is in the code yet. Wait until Hamthan says to build.
 Written into `docs/OPEN_QUESTIONS.md` part 3, row #91 (27 Nov). The code list is in that row.
 
 - The buyer never hears about Arifa's stock: no "limited", no "not enough", no quantity.
-- The backend compares the free stock of the exact item (PartNo + Brand + Unit, ARF only until #109) with the
+- The backend compares the free stock of the exact item (PartNo + Brand + Unit; since #109, 1 Dec: other brands too, offered automatically) with the
   buyer's quantity or MOQ in pcs/kg. If short, the AI says "made to order" and the order goes ahead.
 - **Why:** a flat 10 in the ERP unit meant 10,000 containers but 15 kg of foil; Arifa won't reveal stock levels.
 - This **supersedes** the 19 Nov wording "stock as words only (in stock / limited / made to order)" in §3:
@@ -59,12 +59,12 @@ PartNo, Item Description, Brand, Unit, Quantity, CostPrice, CostValue; 320 rows)
 (`kx catalogue import-erp`) cannot read it (0 rows). The earlier partial `docs/Arifa ERP stock list 27 Nov
 2026.xlsx` is the other report (Stock Movement – Category) and is superseded.
 
-Hamthan's answers 27 Nov, written into `docs/OPEN_QUESTIONS.md` part 3 (#80, #91, #92, #112; open #109, #110;
+Hamthan's answers 27 Nov, written into `docs/OPEN_QUESTIONS.md` part 3 (#80, #91, #92, #112; #109 and #110 answered 1 Dec, see 2.4;
 go-live #111). Each row lists the code to change.
 
 - Key = PartNo + Brand + Unit (PartNo + Brand alone repeats in 8 rows). Odd PartNos (`2`, `838.9`) stay.
 - One location; never store or show the location.
-- ARF = Arifa's own brand; NJM, NESTO etc. are other companies (whether they may be sold = open #109).
+- ARF = Arifa's own brand; NJM, NESTO etc. are other companies (sold too: #109 decided 1 Dec, offered automatically, brand on the quote line only).
 - 8389 E, LS, R are separate products, all on the website; a plain PartNo `8389` is read as R (to confirm, #110).
 - Add 83185, 45 cm cling film, crystal plate 24 cm, plastic rectangular lid, 1500 ml to the website (#111).
 - The CRM may hold ERP cost: manager and MD only (#112).
@@ -81,13 +81,13 @@ go-live #111). Each row lists the code to change.
 ### 2.3 AI pause is never silent (28 Nov, FINAL)
 
 Proposed as OPEN_QUESTIONS #113 (Hamthan writes it in himself). It replaces the SRS "the AI stops replying" lines
-(SRS lines ~864, 947, 962), so it needs Arifa's OK; the SRS stays read-only.
+(SRS lines ~864, 947, 962), so it needs Arifa's OK. (Superseded: written into the SRS on 1 Dec, see 2.4.)
 
 1. When the AI can't decide (below minimum, special price, change request): the salesperson is alerted; the buyer
    gets "Our sales team is reviewing your special price request. They will get back to you shortly." plus a
    follow-up question. The chat continues normally on every channel for any other question; the AI never decides
    price on that topic.
-2. While that request is open, only the scheduled day 2 / 5 / 10 follow-ups stop, until the salesperson, manager or
+2. While that request is open, only the scheduled follow-ups (days 2 / 5 / 10 / 17 / 24 since 1 Dec) stop, until the salesperson, manager or
    MD resumes.
 3. Salesperson takeover of a channel (e.g. WhatsApp): the AI is quiet on that channel and follow-ups stop, until
    resumed. If the buyer writes on another channel (email, website), the AI answers as usual (any question). If no
@@ -107,6 +107,15 @@ Proposed as OPEN_QUESTIONS #113 (Hamthan writes it in himself). It replaces the 
   lines.
 
 ---
+
+### 2.4 1 Dec: every open question answered (FINAL; documents updated, code pending)
+
+Hamthan answered every open question on 1 Dec. The decisions are in `docs/OPEN_QUESTIONS.md` part 3 (each with
+"Code to change (not done yet)"), the SRS was updated with his one-time permission (lines marked *(updated 1 Dec)*,
+Arifa must approve, #119), and the code work is planned as WP-D1 … WP-D16 (D62–D77) in `docs/V1_CHANGE_PLAN.md`.
+Still open: #110 (three ERP links for Arifa) and #122 (working-hours clock of the below-minimum ladder, for Arifa). 2 Dec answers (OPEN_QUESTIONS #98, #100, #103, #113, #9, #101, #116, #124, #125): one fresh follow-up sequence per quote; expiry checks the catalogue price (changed → re-quote, unchanged → same quote; one-click re-price after a price change); the website chat cannot be taken over; the 12-hour fallback counts working hours; a verified channel qualifies without a name; the AI never jumps to the minimum (monitored); holding line "as soon as possible"; a deletion request → opt-out + the manager deletes; a Telegram buyer gives a phone or email; the quote states its date, prices valid that date and the team's mobile. Still to decide (Hamthan): #126–#128. #117 and #118 (defects found live on 1 Dec) were decided the same day. A cross-check of every document against his words (1 Dec, evening) fixed stale lines and settled: #98 fresh 2/5/10/17/24 from the reply when the buyer keeps the old quote; #100 the expired quote's follow-ups cancelled; #101 a decline is told by the salesperson (AI in v2); #7 advance amount optional in v1, required in v2; #73 nothing deleted or anonymised; contact name required (reversed 2 Dec: a verified channel is enough); container + lid may share a deal.
+Hamthan does not want to be re-asked what he already answered: read part 3 first, ask only what is unclear or
+contradictory. Sections 2.1–2.3 above are included in part 3 (#91, #80/#92/#112/#114, #113).
 
 ## 3. Website AI + CMS plan (approved 19 Nov)
 
@@ -130,7 +139,8 @@ hand-off docs.
 - Branch `feat/website-ai` from `docs/tester-pack`, one local commit per WP, no push. Docker allowed for DB tests /
   the live-test stack.
 - Proactive nudges: 20 s on a product / enquiry add / 45 s idle on Contact, max 3 per session, only after the
-  visitor engaged.
+  visitor engaged. (Superseded by #86, 1 Dec: each kind once a visit, 90 s after the latest message, none during
+  voice, none after an opt-out; WP-D14.)
 
 ---
 

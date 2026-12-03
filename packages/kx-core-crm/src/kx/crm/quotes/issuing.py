@@ -18,11 +18,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.errors import RuleViolation
 from kx.core.event_payloads import QuoteApproved, QuoteNotDelivered, QuoteResendRequested
-from kx.core.identity import priced_content_sha256, sha256_hex
+from kx.core.identity import phone_kind, priced_content_sha256, sha256_hex
+from kx.core.money import MONEY_PLACES, q
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
+from kx.crm.catalogue import api as catalogue
 from kx.crm.company import api as company_svc
 from kx.crm.contacts import api as phone
 from kx.crm.deals import api as deal_svc
@@ -34,6 +37,7 @@ from kx.crm.models import (
     Deal,
     DealRequirement,
     DeliveryEstimateRow,
+    Product,
     Quote,
     QuoteLine,
     QuoteSendGrant,
@@ -74,6 +78,20 @@ async def build_document(
     )
     assert version.valid_until is not None
     signer = await session.get(User, version.signed_by_user_id) if version.signed_by_user_id else None
+    ids = [ln.product_id for ln in lines if ln.product_id]
+    rows = (
+        (
+            await session.execute(
+                select(Product.id, Product.carton_qty, Product.brand).where(Product.id.in_(ids))
+            )
+        ).all()
+        if ids
+        else ()
+    )
+    cartons: dict[object, int | None] = {
+        pid: per for pid, per, _ in rows
+    }  # Result has keys(): no dict(result)
+    brands = {pid: catalogue.brand_label(brand) for pid, _, brand in rows}
     return QuoteDocument(
         number=quote.number,
         version_no=version.version_no,
@@ -84,7 +102,16 @@ async def build_document(
         buyer_name=contact.full_name or "",
         buyer_company=company.name if company else None,
         lines=tuple(
-            DocLine(ln.line_no, ln.description, ln.quantity, ln.unit, ln.unit_price, ln.line_total)
+            DocLine(
+                ln.line_no,
+                ln.description,
+                ln.quantity,
+                ln.unit,
+                ln.unit_price,
+                ln.line_total,
+                cartons.get(ln.product_id) if ln.product_id else None,
+                brands.get(ln.product_id) if ln.product_id else None,
+            )
             for ln in lines
         ),
         subtotal=version.subtotal,
@@ -101,6 +128,7 @@ async def build_document(
         payment_terms_text=version.payment_terms_text,
         fx_rate=version.fx_rate,
         fx_rate_date=version.fx_rate_date,
+        aed_reference=q(version.total * version.fx_rate, MONEY_PLACES) if version.fx_rate else None,
         salesperson=None
         if signer is None
         else SalesContact(name=signer.full_name, phone=signer.phone_e164, email=str(signer.email)),
@@ -130,6 +158,15 @@ async def _unconfirmed_number_route(
             Actor.system("phone_status"),
         )
         return "email"
+    number = contact.whatsapp_e164 or contact.phone_e164 or ""
+    if contact.phone_status == "not_reached" or phone_kind(number) in ("landline", "invalid"):
+        # #46 (1 Dec): an unclear number gets no quote until it is clear or the salesperson fixes the contact
+        await phone.tell_salesperson(session, deal, "the WhatsApp number is unclear: the quote was NOT sent")
+        raise RuleViolation(
+            "the buyer's WhatsApp number is not reachable or not a mobile number: confirm it or add an email "
+            "before the quote can be sent",
+            reason="unclear_contact",
+        )
     await phone.tell_salesperson(
         session, deal, "the WhatsApp number is not confirmed; the quote was sent there"
     )

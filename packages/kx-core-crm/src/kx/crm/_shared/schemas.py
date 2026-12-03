@@ -60,6 +60,7 @@ class ContactOut(_Out):
     phone_status_at: datetime | None = None
     whatsapp_profile_name: str | None = None
     company_id: uuid.UUID | None = None
+    telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot (staff only)
 
 
 class DealDetail(DealSummary):
@@ -71,6 +72,11 @@ class DealDetail(DealSummary):
     ai_summary: str | None = None  # §7A.2: shown at the top of the deal page
     ai_summary_at: datetime | None = None
     personal_contact_shared_at: datetime | None = None  # §14 practical notes
+    followups_paused_at: datetime | None = None  # D63: "Resume follow-ups" shows while set
+    auto_refresh_quote: bool = False  # D64: manager / MD "keep refreshing this quote" on expiry
+    taken_over_channels: list[str] = []  # D65 (#113): the AI is quiet on these channels only
+    open_request: Literal["special_price", "change_request", "review"] | None = None  # D65: AI holds
+    qualification: Literal["basic", "full"] | None = None  # D68 (#103): manual or automatic quotation
 
 
 class StaffMessageIn(BaseModel):
@@ -78,7 +84,8 @@ class StaffMessageIn(BaseModel):
 
     text: str = Field(default="", max_length=4000)
     client_key: str = Field(min_length=8, max_length=80)  # the screen's id for this message: one send per tap
-    channel: Literal["whatsapp", "email"] | None = None  # default: the buyer's channel on the contact record
+    # default: the buyer's channel on the contact record (#116: Telegram too)
+    channel: Literal["whatsapp", "email", "telegram"] | None = None
     reopen_template: bool = False  # WhatsApp after 24 h of silence: the approved re-open template instead
 
 
@@ -94,11 +101,17 @@ class CallOut(BaseModel):
     call_id: uuid.UUID  # the call log row; the salesperson's phone rings first, then the buyer
 
 
+class EraseIn(BaseModel):
+    """#124: what the buyer said when asking for their data to be deleted (kept with the stop record)."""
+
+    words: str = Field(min_length=1, max_length=2000)
+
+
 class OptOutIn(BaseModel):
     """§8.1 step 4: a salesperson records a stop the buyer asked for in a conversation the buyer started
     (e.g. on a call). Add only: nobody removes a stop here (step 6)."""
 
-    scope: Literal["all", "whatsapp", "email", "phone"] = "all"
+    scope: Literal["all", "whatsapp", "email", "phone", "telegram"] = "all"
     words: str = Field(min_length=1, max_length=2000, description="what the buyer said, as close as possible")
     reason: str | None = Field(default=None, max_length=2000, description="only a reason the buyer gave")
 
@@ -117,12 +130,69 @@ class StageMoveIn(BaseModel):
     lost_note: str | None = Field(default=None, max_length=2000)
 
 
+class OutdatedQuoteOut(BaseModel):
+    """D64 (#100): a sent quotation whose catalogue price changed since it was sent."""
+
+    deal_id: uuid.UUID
+    deal_number: str
+    version_id: uuid.UUID
+    version_no: int
+    changed_lines: list[str]
+    direction: Literal["down", "up", "mixed"]  # #131: only a drop is re-priced by the one click
+    negotiated: bool  # #130: a step or a special price: the manager decides it on the deal
+
+
+class RepriceIn(BaseModel):
+    """The manager's one click. No `deal_ids`: every outdated quotation on the list."""
+
+    deal_ids: list[uuid.UUID] | None = Field(default=None, max_length=500)
+
+
+class RepriceOut(BaseModel):
+    repriced: list[uuid.UUID]  # the updated quotation is approved and goes to the buyer
+    skipped: dict[uuid.UUID, str]  # left for the salesperson, with the reason
+
+
+class QuoteRefreshIn(BaseModel):
+    """D64: "keep refreshing this quote" (manager / MD)."""
+
+    enabled: bool
+
+
 class AiToggleIn(BaseModel):
     """Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be resumed here: the AI
     may never remove a stop (§8.1 step 6); only a fresh, logged consent from the buyer lifts it."""
 
     enabled: bool
     reason: Literal["human_takeover", "md_takeover", "opt_out", "exception"] = "human_takeover"
+
+
+class ManualDealIn(BaseModel):
+    """#103: a deal entered by hand. A product description and a phone or email are enough."""
+
+    product_text: str = Field(min_length=1, max_length=500)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=254)
+    name: str | None = Field(default=None, max_length=200)
+    company: str | None = Field(default=None, max_length=200)
+    product_sku: str | None = Field(default=None, max_length=100, description="the catalogue code, if known")
+    quantity: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
+    delivery_city: str | None = Field(default=None, max_length=200)
+
+
+class TakeoverIn(BaseModel):
+    """D65 (#113): pausing the AI is a takeover of one channel or all (never the website chat)."""
+
+    channels: list[Literal["whatsapp", "email", "phone", "telegram"]] | None = Field(
+        default=None, description="None = every buyer channel"
+    )
+
+
+class SpecialPriceDeclineIn(BaseModel):
+    """#101: the manager or MD declines a special price; the salesperson tells the buyer this reason."""
+
+    note: str = Field(min_length=1, max_length=1000)
 
 
 class ManagerOfferIn(BaseModel):
@@ -397,6 +467,14 @@ class SettingIn(BaseModel):
 
 class FlagIn(BaseModel):
     enabled: bool
+
+
+class FlagOut(_Out):
+    """§20.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1)."""
+
+    key: str
+    enabled: bool
+    updated_at: datetime
 
 
 class DashboardSummary(BaseModel):

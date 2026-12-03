@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from kx.automation.models import CallPurpose
-from kx.core.event_payloads import ChangeRequested, QuoteSubmitted, StaffContact
+from kx.core.event_payloads import ChangeRequested, NegotiationPaused, QuoteSubmitted, StaffContact
 from kx.core.texts import TEXTS
 
 
@@ -26,13 +26,14 @@ class LadderTicket(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     ref: uuid.UUID  # approval_ref or change_request_ref (the CRM status reader knows both)
-    kind: Literal["approval", "change_request"]
+    kind: Literal["approval", "change_request", "below_range"]
     deal_ref: uuid.UUID
     approver: StaffContact
     escalate_to: StaffContact | None
     remind_at: tuple[datetime, ...]  # [WhatsApp reminder (30 min), alert call (60 min)]
     escalate_at: datetime  # 120 min: the manager (WhatsApp + call)
     title: str  # what the message and the call say, e.g. "Quote Q-2026-00012 for AED 13,125.00"
+    respond_by: datetime | None = None  # below_range: the reply the buyer was told to expect (working hours)
 
     @classmethod
     def for_approval(cls, p: QuoteSubmitted) -> LadderTicket:
@@ -63,6 +64,28 @@ class LadderTicket(BaseModel):
             ),
         )
 
+    @classmethod
+    def for_below_range(cls, p: NegotiationPaused) -> LadderTicket:
+        """D66 (#101): the buyer insists below the minimum: an open request the manager or MD decides."""
+        assert p.request_ref is not None and p.alert
+        return cls(
+            ref=p.request_ref,
+            kind="below_range",
+            deal_ref=p.deal_ref,
+            approver=p.alert[0],
+            escalate_to=p.escalate_to,
+            remind_at=p.remind_at,
+            escalate_at=p.escalate_at or p.respond_by,
+            title=f"The below-minimum request on deal {p.deal_number}".replace("  ", " "),
+            respond_by=p.respond_by,
+        )
+
     @property
     def purpose(self) -> CallPurpose:
-        return "approval_alert" if self.kind == "approval" else "change_request_alert"
+        match self.kind:
+            case "approval":
+                return "approval_alert"
+            case "below_range":
+                return "below_range_alert"
+            case _:
+                return "change_request_alert"

@@ -36,6 +36,7 @@ class Field(StrEnum):
     CALLS = "calls"
     WHATSAPP = "whatsapp"
     EMAIL = "email"
+    TELEGRAM = "telegram"
 
 
 PAID_ONLY: Final = frozenset({Field.LLM, Field.CALLS, Field.WHATSAPP})
@@ -49,6 +50,8 @@ VENDORS: Final[dict[Field, dict[Plan, tuple[str, ...]]]] = {
     Field.WHATSAPP: {"paid": ("meta",)},
     # Stalwart is both versions' mailbox; SES is its relay and the app's backup sender (v2 §4 keeps SES)
     Field.EMAIL: {"paid": ("stalwart", "ses"), "free": ("stalwart", "ses")},
+    # #116 (1 Dec): the Telegram Bot API is free, the same in both versions, with no alternative
+    Field.TELEGRAM: {"paid": ("telegram",), "free": ("telegram",)},
 }
 PAID_VENDORS: Final = frozenset({"claude", "gemini", "deepgram", "elevenlabs", "telnyx", "meta", "ses"})
 

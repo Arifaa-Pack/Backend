@@ -119,9 +119,10 @@ def test_example_dubai_with_vat() -> None:
 def test_example_riyadh_export_in_usd_at_the_printed_rate() -> None:
     line = list_line(resolve_tier(TIERS, D(50_000)), D(50_000), fx_to_aed=D("3.6725"))
     totals = quote_totals([line.line_total], D(0))
-    assert display(totals.total, "USD") == D("3403.68")
+    # #8 (1 Dec): the line is the printed unit price x quantity, so the buyer's figures add up
+    assert display(totals.total, "USD") == D("3403.70")
     assert line.unit_price == D("0.068074")  # 0.25 / 3.6725 at 6 dp
-    assert line.line_total_aed == D("12500.0000")  # the AED quote at the printed rate
+    assert line.line_total_aed.quantize(D("0.01")) == D("12500.09")  # the AED reference at the printed rate
 
 
 def test_negotiation_range_converts_at_the_same_rate_and_the_floor_rounds_up() -> None:

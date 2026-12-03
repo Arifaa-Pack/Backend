@@ -94,7 +94,10 @@ class Databases:
             yield session
 
     def dependency(self, db: LogicalDb) -> Callable[[], AsyncIterator[AsyncSession]]:
-        """FastAPI dependency yielding a transactional session for `db`."""
+        """FastAPI dependency yielding a transactional session for `db`. Declare it with
+        `Depends(..., scope="function")`: the transaction then commits before the answer is sent (API test
+        2 Dec: by default FastAPI ends a yielding dependency after the response, so a client that used a new
+        id at once got 404, and a failed commit would have been reported as a success)."""
 
         async def _dep() -> AsyncIterator[AsyncSession]:
             async with self.transaction(db) as session:

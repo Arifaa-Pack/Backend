@@ -37,6 +37,10 @@ class AppSettings(BaseSettings):
     # 18 Nov: automatic daily FX rates for quotes in other currencies (false = manual rates only)
     fx_rates_auto: bool = True
     fx_rates_url: str = "https://open.er-api.com/v6/latest/AED"
+    # D71 (#2): browser notifications for staff (Web Push, VAPID). A P-256 private key in PEM; none = off.
+    # Make one with: python -c "from kx.core.webpush import new_keypair; print(new_keypair()[0])"
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str = "mailto:it@example.com"  # a contact the push services can reach (RFC 8292)
 
     # ---- background jobs (D25: Celery 5.7 + Beat, Redis broker, PostgreSQL schedule table)
     celery_broker_url: str | None = None  # default: KX_REDIS_URL
@@ -89,7 +93,6 @@ class AppSettings(BaseSettings):
     speech_url: str | None = None  # free STT / TTS server (services/speech), e.g. http://speech:8100
     voice_max_concurrent_free: int = 3  # free-version calls at once (CPU speech-to-text, OPEN_QUESTIONS #72)
     voice_idle_processes: int = 2  # warm LiveKit job processes
-    cms_webhook_secret: SecretStr | None = None  # deprecated Payload webhook (§7, D22; replaced by D54)
 
     # ---- caps (D34)
     spend_ai_usd_per_day: Decimal = Decimal(25)  # defaults = Heavy column / 30 (OPEN_QUESTIONS #52)

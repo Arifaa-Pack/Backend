@@ -64,6 +64,11 @@ x-env: &env
   KX_AUTO_TELNYX__API_KEY: live-telnyx
   KX_AUTO_TELNYX__FROM_NUMBER: "+971400000000"
   KX_AUTO_TELNYX__CALLBACK_SECRET: live-telnyx-callback-secret
+  # #116 Telegram bot -> the fake Bot API (fake_services.py /telegram; test-only token and secret)
+  KX_AUTO_TELEGRAM__API_BASE_URL: http://fakes:9000/telegram
+  KX_AUTO_TELEGRAM__BOT_TOKEN: "123456:live-telegram-token"
+  KX_AUTO_TELEGRAM__WEBHOOK_SECRET: live-telegram-secret
+  KX_AUTO_TELEGRAM__BOT_USERNAME: arifapack_test_bot
   KX_AUTO_PUBLIC_BASE_URL: http://api:8000
   KX_AUTO_COMPANY_NAME: Arifa Packing & Packaging LLC
   # D54 / WP-C3 (20 Nov): the CMS is kx.cms (database pack_cms); the website (Arifa-Pack, next dev on :3100)
@@ -123,6 +128,7 @@ services:
       - fakedata:/data
     user: "0:0"
     ports: ["39000:9000"]
+    healthcheck: { disable: true }  # the app image's check probes the API port; this container serves 9000
 
   llmproxy:
     image: kxlive/app:local
@@ -134,6 +140,7 @@ services:
     volumes:
       - ../scripts:/live:ro
     ports: ["39100:9100"]
+    healthcheck: { disable: true }  # the app image's check probes the API port; the proxy serves 9100
 
   stalwart:
     image: stalwartlabs/stalwart:v1.1.1

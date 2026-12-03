@@ -14,7 +14,7 @@ import math
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final
 
 from sqlalchemy import func, select
@@ -24,6 +24,7 @@ from sqlalchemy.orm import aliased
 from kx.core.errors import RuleViolation
 from kx.core.money import MONEY_PLACES, q
 from kx.crm._shared.settings import BusinessSettings
+from kx.crm.catalogue import api as catalogue
 from kx.crm.models import (
     Company,
     Deal,
@@ -490,6 +491,9 @@ async def list_pricing_inputs(
         raise PricingNeeded("requirement needs a matched catalogue product and a quantity before quoting")
     product = await session.get(Product, req.product_id)
     assert product is not None
+    # #109 (1 Dec): Arifa's own item first; when it has not enough stock for the quantity, the same item of
+    # another brand that has (and has a price) is quoted, and the quote line names its brand
+    product = await catalogue.offered_item(session, product, req.quantity, now)
     if not product.is_active or not product.is_quotable:
         raise PricingNeeded(f"{product.sku} has no list price; the salesperson prices it by hand")
     if wants_printing(req.spec):
@@ -499,12 +503,11 @@ async def list_pricing_inputs(
     tiers = await current_tiers(session, product.id, now)
     if not tiers:
         raise PricingNeeded(f"{product.sku} has no price list yet; the salesperson prices it by hand")
+    qty = cartons_up(req.quantity, product.carton_qty)  # #114: the quote is in whole cartons
     try:
-        tier = resolve_tier(tiers, req.quantity)
+        tier = resolve_tier(tiers, qty)
     except LookupError as exc:
-        raise QuantityOutsideTiers(
-            f"{req.quantity:,.0f} pcs is outside the price tiers of {product.sku}"
-        ) from exc
+        raise QuantityOutsideTiers(f"{qty:,.0f} pcs is outside the price tiers of {product.sku}") from exc
     floor = min_price_for(tier, await category_min_pct(session, product.category_code))
     tier = TierPrice(list_price=tier.list_price, min_price=floor, tier_id=tier.tier_id)
     in_quote = convert_tier(tier, quote_fx)
@@ -514,11 +517,20 @@ async def list_pricing_inputs(
         product=product,
         tiers=tiers,
         tier=tier,
-        line=list_line(tier, req.quantity, quote_fx),
+        line=list_line(tier, qty, quote_fx),
         snapshot_list=in_quote.list_price,
         snapshot_min=min(in_quote.min_price, in_quote.list_price),
         description=_describe(product, req),
     )
+
+
+def cartons_up(pieces: Decimal, per_carton: int | None) -> Decimal:
+    """#114 (28 Nov): pieces rounded UP to whole cartons ("50,200 pcs" -> 101 cartons of 500 = 50,500)."""
+    if not per_carton or per_carton <= 0:
+        return pieces
+    # Decimal's // truncates toward zero, so -(-a // b) does NOT round up: use an explicit ceiling
+    cartons = (pieces / per_carton).to_integral_value(rounding=ROUND_CEILING)
+    return cartons * per_carton
 
 
 def lead_time_text(product: Product) -> str | None:
@@ -530,7 +542,7 @@ def lead_time_text(product: Product) -> str | None:
         span = f"{lo}–{hi}"  # noqa: RUF001 - en dash, as written in §10
     else:
         span = str(lo if lo is not None else hi)
-    return f"{span} working days after advance payment"
+    return f"{span} working days after order confirmation"  # #7: no payment wording
 
 
 async def fx_with_date(session: AsyncSession, currency: str, on: date) -> tuple[Decimal, date | None]:

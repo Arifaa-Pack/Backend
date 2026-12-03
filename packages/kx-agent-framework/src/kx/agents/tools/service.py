@@ -7,7 +7,7 @@ Every tool takes the deal from `ToolRuntime.context` (never from model arguments
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from typing import Final, Literal
 
 from langchain.tools import ToolRuntime, tool
 from langchain_core.tools import BaseTool
@@ -16,10 +16,22 @@ from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.tools.site import WEB_TOOLS
 from kx.core.contracts import ChangeField, ChangeType, ContactPatch, DealStage, RequirementPatch
+from kx.core.errors import NotFound, RuleViolation
 
 Runtime = ToolRuntime[AgentContext]
 _MAX_FOLLOW_UP: Final = timedelta(days=30)
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
+# live test 2 Dec (Claude): with the product and quantity known but the exact catalogue item not matched, the
+# AI asked the buyer for "a photo or a link"; the item is ours to match (or the salesperson's), never theirs
+_PRODUCT_DETAILS: Final = (
+    "\nOnly the exact catalogue items are missing, which is our job, never the buyer's: save each item with "
+    "update_requirement, product_sku = its item code from product_variants. If the items are priced by the "
+    "sales team, or you cannot match them, call try_qualify with accept_basic=true and then request_quote: "
+    "the salesperson matches and prices them. Never ask the buyer for a code, a photo or a link."
+)
+# §13: before the first quotation these wishes are the requirement itself, not a change to a quotation
+_REQUIREMENT_TYPES: Final[frozenset[str]] = frozenset({"product", "spec", "quantity", "delivery"})
+_BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 
 
 @tool
@@ -32,10 +44,53 @@ async def get_deal_context(runtime: Runtime) -> str:
 
 @tool
 async def update_requirement(requirement: RequirementPatch, runtime: Runtime) -> str:
-    """Save what the buyer said about product, quantity, unit, application or delivery country/city."""
+    """Save what the buyer said about product, quantity, unit, application or delivery country/city. One line
+    per product (#115): pass the line's requirement_id when the buyer talks about a product already on the
+    deal. A different product is its own deal (open_new_deal), unless the buyer asked to keep it on this deal
+    or it is the matching lid of a product here: then set same_deal."""
     ctx = runtime.context
-    await ctx.gateway.update_requirement(ctx.deal_id, requirement, ctx.spec.role)
+    try:
+        await ctx.gateway.update_requirement(ctx.deal_id, requirement, ctx.spec.role)
+    except RuleViolation as exc:
+        reason = exc.extra.get("reason")
+        if reason == "which_line":
+            return "not saved: ask the buyer which product this is for, then save it with its requirement_id"
+        if reason == "new_product":  # #115 (D6b): one deal per product
+            return (
+                "not saved: a different product is its own deal. Call open_new_deal with it, unless the "
+                "buyer asked to keep it on this deal or it is the matching lid of a product here: then save "
+                "it again with same_deal true"
+            )
+        raise
     return "saved"
+
+
+@tool
+async def open_new_deal(requirement: RequirementPatch, runtime: Runtime) -> str:
+    """The buyer asks for a different product (not the matching lid of a product on this deal) or a separate
+    new order: open a new deal for it, with this product as its first line (#115: one deal per product, each
+    with its own quotation). The conversation then continues on the new deal."""
+    ctx = runtime.context
+    opened = await ctx.gateway.open_deal(ctx.deal_id, requirement, ctx.spec.role)
+    ctx.deal = await ctx.gateway.deal_context(opened)
+    ctx.log.moved_to = opened
+    return f"opened deal {ctx.deal.number} for this product and moved to it; carry on with its details"
+
+
+@tool
+async def switch_deal(number: str, runtime: Runtime) -> str:
+    """The buyer talks about one of their other open deals (other_open_deals in get_deal_context): move to
+    that deal, by its number, before answering about it. If you cannot tell which deal they mean, ask one
+    short question instead."""
+    ctx = runtime.context
+    try:
+        target = await ctx.gateway.other_deal(ctx.deal_id, number)
+    except NotFound:
+        return "not moved: that is not one of this buyer's other open deals; ask which product they mean"
+    ctx.deal = await ctx.gateway.deal_context(target)
+    ctx.log.moved_to = target
+    products = "; ".join(r.product_text or r.product_sku or "a product" for r in ctx.deal.requirements)
+    return f"moved to deal {ctx.deal.number} ({products or 'no product yet'}); answer about it"
 
 
 @tool
@@ -67,10 +122,23 @@ def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
 
 
 @tool
-async def try_qualify(runtime: Runtime) -> str:
-    """Check whether the deal has everything needed for a quotation; lists what is still missing."""
+async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
+    """Check whether the deal has everything needed for a quotation; lists what is still missing (#103).
+    Every product with its quantity gives the automatic quotation. Set accept_basic=true only when the buyer
+    clearly will not give more details (no quantity, an unclear product) and wants an offer anyway: a
+    salesperson then prepares the quotation by hand."""
     ctx = runtime.context
-    return (await ctx.gateway.try_qualify(ctx.deal_id, ctx.spec.role)).model_dump_json()
+    result = await ctx.gateway.try_qualify(ctx.deal_id, ctx.spec.role, accept_basic)
+    if not result.qualified:
+        if "product_details" in result.missing_fields:
+            return result.model_dump_json() + _PRODUCT_DETAILS
+        return result.model_dump_json()
+    # live test 2 Dec: the buyer's "please prepare the quotation" qualified the deal in the same turn, but the
+    # turn still saw the stage it started with, so no quote was requested until the buyer wrote again
+    ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
+    return (
+        result.model_dump_json() + "\nQualified: if the buyer asked for a quotation, call request_quote now."
+    )
 
 
 @tool
@@ -130,6 +198,31 @@ async def add_timeline(summary: str, runtime: Runtime) -> str:
 
 
 @tool
+async def record_stop(
+    scope: Literal["all", "whatsapp", "email", "phone", "telegram"],
+    words: str,
+    runtime: Runtime,
+    delete_data: bool = False,
+) -> str:
+    """The buyer clearly asks us to stop contacting them, in any language (#42, #118): every channel ("all"),
+    or only the channel they name when that is what they mean. delete_data=true when they ask for their data
+    to be deleted (#124). You may add a stop, never remove one, and never argue."""
+    ctx = runtime.context
+    await ctx.gateway.record_opt_out(
+        ctx.deal_id,
+        scope="all" if delete_data else scope,
+        exact_words=words[:2000],
+        reason=None,
+        decided_by="ai:record_stop",
+        actor=ctx.spec.role,
+        deletion_request=delete_data,
+        channel=ctx.channel,
+    )
+    ctx.log.stopped, ctx.log.stop_scope = True, "all" if delete_data else scope
+    return "recorded: say nothing more (the buyer gets one confirmation from the system)"
+
+
+@tool
 async def handoff_to_human(reason: str, runtime: Runtime) -> str:
     """Hand the conversation to a human (buyer asks for a person, complaint, or anything you cannot do)."""
     ctx = runtime.context
@@ -143,10 +236,21 @@ async def handoff_to_human(reason: str, runtime: Runtime) -> str:
 async def raise_change_request(
     type: ChangeType, buyer_words: str, field: str, requested: str, runtime: Runtime
 ) -> str:
-    """The buyer asks for something you may not decide: another product or size, a specification, printing,
-    a quantity change, faster or different delivery, samples, payment, or anything else (certificates,
-    credit, complaints). Pass the buyer's exact words and what they asked for. Promise nothing yourself."""
+    """The buyer asks for something you may not decide: printing, samples, payment or anything else
+    (certificates, credit, complaints), or, once a quotation is issued, another product or size, a
+    specification, a quantity change or faster or different delivery. Before the first quotation those last
+    four are the requirement (update_requirement). Pass the buyer's exact words and what they asked for.
+    Promise nothing yourself."""
     ctx = runtime.context
+    if type in _REQUIREMENT_TYPES and ctx.deal.stage in _BEFORE_QUOTE:
+        # §13: a change request changes an issued quotation ("current value on the quote", "an updated
+        # quotation"). Live test 2 Dec: a delivery wish raised before any quote opened a request whose
+        # holding line then answered every "please send the quotation", so no quote was ever made.
+        return (
+            "not raised: no quotation has been issued yet, so this is part of the requirement, not a change "
+            "request. Save it with update_requirement (needed_by for a delivery date), promise nothing about "
+            "it (the salesperson sees it when approving the quotation) and carry on towards the quotation"
+        )
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, buyer_words, (ChangeField(field=field, requested=requested),), ctx.spec.role
     )
@@ -160,12 +264,15 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     *WEB_TOOLS,  # D55 / D56 / D61: site, catalogue and specialist tools (tools/site.py)
     get_deal_context,
     update_requirement,
+    open_new_deal,
+    switch_deal,
     set_contact,
     try_qualify,
     search_knowledge,
     delivery_estimate,
     request_quote,
     schedule_follow_up,
+    record_stop,
     add_timeline,
     handoff_to_human,
     raise_change_request,

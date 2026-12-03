@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, Protocol, cast
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import text
@@ -16,8 +18,10 @@ from kx.automation import Bucket
 from kx.cms import plain_document
 from kx.core.db import Databases
 from kx.core.errors import Unavailable
+from kx.core.fallback import FallbackChain
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb, RateLimit
+from kx.core.webpush import TTL_SECONDS, public_key_of, vapid_header
 from kx.crm import MemoryThrottle
 
 log = get_logger(__name__)
@@ -25,7 +29,7 @@ log = get_logger(__name__)
 _ADDRESS_SQL = """
     SELECT ca.channel, t.external_key, t.contact_ref
     FROM automation.threads t JOIN automation.channel_accounts ca ON ca.id = t.channel_account_id
-    WHERE t.{column} = :ref AND ca.channel IN ('whatsapp', 'email')
+    WHERE t.{column} = :ref AND ca.channel IN ('whatsapp', 'email', 'telegram')
     ORDER BY t.last_inbound_at DESC NULLS LAST LIMIT 1
 """
 _THREAD_SQL = text(_ADDRESS_SQL.format(column="id"))
@@ -44,7 +48,8 @@ class ThreadAddressBook:
             row = (await s.execute(sql, {"ref": ref})).first()
         if row is None:
             return None
-        channel = cast("Literal['whatsapp', 'email']", row[0])
+        # #116: a Telegram chat is a buyer thread too (live test 2 Dec: every bot message was skipped)
+        channel = cast("Literal['whatsapp', 'email', 'telegram']", row[0])
         return ReplyAddress(channel=channel, address=row[1], contact_ref=row[2])
 
     async def for_thread(self, thread_ref: uuid.UUID) -> ReplyAddress | None:
@@ -306,6 +311,51 @@ class PlatformVoicePlugins:
         return adapter
 
 
+class VoiceNoteTranscriber:
+    """#106 (WP-D15): kx.core SpeechToText for recorded voice notes (a buyer's WhatsApp audio), the stt field
+    in the platform order (`kx.core.platform`): Deepgram's pre-recorded API (Nova-3, the paid version) -> our
+    speech server's OpenAI-compatible `/v1/audio/transcriptions` (faster-whisper, the free version, which
+    reads OGG / Opus). A switch is logged, counted and alerted by the `FallbackChain`; nothing is stored
+    here."""
+
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        chain: FallbackChain[str],
+        vendors: Sequence[str],
+        *,
+        speech_url: str | None,
+        deepgram_key: str | None,
+    ) -> None:
+        self._http = http
+        self._chain = chain
+        self._vendors = tuple(vendors)
+        self._speech = (speech_url or "http://speech:8100").rstrip("/") + "/v1/audio/transcriptions"
+        self._deepgram_key = deepgram_key
+
+    async def transcribe(self, audio: bytes, mime: str, language: str | None = None) -> str:
+        _, text = await self._chain.run(self._vendors, lambda v: self._one(v, audio, mime, language))
+        return text
+
+    async def _one(self, vendor: str, audio: bytes, mime: str, language: str | None) -> str:
+        if vendor == "deepgram":
+            r = await self._http.post(
+                "https://api.deepgram.com/v1/listen",
+                params={"model": "nova-3", "smart_format": "true", "language": language or "multi"},
+                content=audio,
+                headers={"Authorization": f"Token {self._deepgram_key}", "Content-Type": mime},
+                timeout=60.0,
+            )
+            r.raise_for_status()
+            return str(r.json()["results"]["channels"][0]["alternatives"][0]["transcript"])
+        form = {"model": "small", **({"language": language} if language else {})}
+        r = await self._http.post(
+            self._speech, files={"file": ("voice-note", audio, mime)}, data=form, timeout=120.0
+        )
+        r.raise_for_status()
+        return str(r.json()["text"])
+
+
 class PlainMailer(Protocol):
     async def send(self, *, to_address: str, subject: str, body: str) -> str: ...
 
@@ -503,3 +553,33 @@ class VoiceSlots:
                 await self._redis.set(self._key, 0)
         except Exception:
             log.warning("voice_slots.redis_unavailable")
+
+
+@dataclass(frozen=True, slots=True)
+class WebPushSender:
+    """D71 (#2): kx.core.contracts.PushSender over Web Push (VAPID, kx.core.webpush). Sends one empty push.
+    Returns the push service's HTTP status: 201 sent, 404 / 410 the subscription is gone (the caller deletes
+    it), anything else a temporary failure."""
+
+    http: httpx.AsyncClient
+    private_pem: str
+    subject: str  # mailto: or https: contact the push services can reach (RFC 8292 §2.1)
+
+    @property
+    def public_key(self) -> str:
+        return public_key_of(self.private_pem)
+
+    async def push(self, endpoint: str) -> int:
+        if urlsplit(endpoint).scheme != "https":
+            return 400  # a push endpoint is always HTTPS; anything else is not a real subscription
+        response = await self.http.post(
+            endpoint,
+            headers={
+                "Authorization": vapid_header(self.private_pem, endpoint, self.subject),
+                "TTL": str(TTL_SECONDS),
+                "Urgency": "high",
+                "Content-Length": "0",
+            },
+            timeout=10.0,
+        )
+        return response.status_code

@@ -76,4 +76,7 @@ def test_costs_follow_the_official_price_table() -> None:
     ) == Decimal("0.50")
     small = call_cost("claude-haiku-5-5", uncached=20_000, cache_write=0, cache_read=0, output=1_000)
     assert small == Decimal("0.0025")
+    # Opus 5.5 (the JUDGE tier, 2 Dec): in 4, 5-min write 5, read 0.20, out 20 USD per 1M; no call is ever free
+    opus = call_cost("claude-opus-5-5", uncached=10_000, cache_write=2_000, cache_read=50_000, output=800)
+    assert opus == Decimal("0.076")  # 40,000 + 10,000 + 10,000 + 16,000 per 1M
     assert call_cost("some-other-model", uncached=1, cache_write=0, cache_read=0, output=1) is None

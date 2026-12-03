@@ -149,6 +149,32 @@ class TurnStore:
                 messages.append(AIMessage(text, name="staff" if speaker == "human" else None))
         return History(messages, summary, count, rows[0].created_at if rows else None)
 
+    @staticmethod
+    async def other_channels(
+        s: AsyncSession, deal_ref: uuid.UUID, conversation_id: uuid.UUID, limit: int = 6
+    ) -> str | None:
+        """#113 rule 7: the buyer's latest turns on the deal's OTHER channels (a quantity given on WhatsApp is
+        known on Telegram or email), oldest first, each clipped. Only conversations of the same deal count: a
+        website visitor has a deal of its own until confirmed as that buyer (phone and email both match), so
+        an unconfirmed visitor never sees another channel. Turns are what the buyer and we said to the buyer;
+        staff-only notes, cost and the minimum are not turns."""
+        rows = (
+            await s.execute(
+                select(Conversation.channel, Turn.speaker, Turn.text)
+                .join(Turn, Turn.conversation_id == Conversation.id)
+                .where(Conversation.deal_ref == deal_ref, Conversation.id != conversation_id)
+                .order_by(Turn.created_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        if not rows:
+            return None
+        who = {"buyer": "Buyer", "ai": "We", "human": "Our team"}
+        return " | ".join(
+            f"[{channel}] {who.get(speaker, speaker)}: {' '.join(text.split())[:200]}"
+            for channel, speaker, text in reversed(rows)
+        )
+
     async def summarise(self, databases: Databases, models: ModelSet, conversation_id: uuid.UUID) -> bool:
         """Fold turns older than the window into the rolling summary (one fast-model call per `step`)."""
         async with databases.transaction(LogicalDb.AGENTS) as s:

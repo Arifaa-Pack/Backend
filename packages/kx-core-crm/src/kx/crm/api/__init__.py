@@ -24,6 +24,7 @@ from kx.crm.company import router as company
 from kx.crm.deals import actions_router as deal_actions
 from kx.crm.deals import router as deals
 from kx.crm.deps import CrmDeps
+from kx.crm.notifications import router as notifications
 from kx.crm.operations import router as operations
 from kx.crm.quotes import router as quotes
 from kx.crm.records import router as records
@@ -52,6 +53,7 @@ def build_router(databases: Databases, deps: CrmDeps) -> APIRouter:
         records,
         reports,
         texts,
+        notifications,
     ):
         root.include_router(module.router(ctx))
     return root

@@ -65,6 +65,9 @@ _M: Final = Decimal(1_000_000)
 LONG_PROMPT: Final = 100_000
 # Platform docs, Official sources.md "Claude API prices" (verified 11 Nov), USD per 1M tokens
 PRICES: Final[dict[str, tuple[TokenPrices, TokenPrices | None]]] = {
+    # 2 Dec (before the budgeted Claude live test): the JUDGE tier had no price, so an Opus call would have
+    # cost money the daily AI cap (D34) never saw. Anthropic's price list: $4 in / $20 out, cache read $0.20.
+    "claude-opus-5-5": (TokenPrices(Decimal(4), Decimal(5), Decimal("0.20"), Decimal(20)), None),
     "claude-sonnet-5-5": (TokenPrices(Decimal(2), Decimal("2.50"), Decimal("0.10"), Decimal(10)), None),
     "claude-haiku-5-5": (
         TokenPrices(Decimal("0.10"), Decimal("0.125"), Decimal("0.01"), Decimal("0.50")),

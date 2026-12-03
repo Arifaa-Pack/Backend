@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import uuid
-from typing import Literal
+from typing import Final, Literal
 
 import phonenumbers
 
-Channel = Literal["whatsapp", "email", "phone", "sms"]
+Channel = Literal["whatsapp", "email", "phone", "sms", "telegram"]
+# #116: a buyer's Telegram address is their private chat id, a positive whole number (a group or channel id is
+# negative and is never a buyer)
+_TELEGRAM_CHAT: Final = re.compile(r"[1-9][0-9]{0,15}")
 
 
 def new_id() -> uuid.UUID:
@@ -85,13 +89,26 @@ def normalise_email(raw: str) -> str:
     return email
 
 
+def normalise_telegram(raw: str) -> str:
+    """#116: the Telegram chat id of a buyer's private chat with the bot, as digits; ValueError otherwise."""
+    value = raw.strip()
+    if not _TELEGRAM_CHAT.fullmatch(value):
+        raise ValueError(f"invalid Telegram chat id: {raw!r}")
+    return value
+
+
 def normalise_address(channel: Channel, address: str) -> str:
-    return normalise_email(address) if channel == "email" else normalise_phone(address)
+    if channel == "email":
+        return normalise_email(address)
+    if channel == "telegram":
+        return normalise_telegram(address)
+    return normalise_phone(address)
 
 
 def recipient_hash(channel: Channel, address: str) -> str:
-    """Stable hash of a normalised recipient; whatsapp/phone/sms share the phone namespace."""
-    namespace = "email" if channel == "email" else "phone"
+    """Stable hash of a normalised recipient; whatsapp/phone/sms share the phone namespace, email and Telegram
+    (a chat id, never a phone number) have their own."""
+    namespace = channel if channel in ("email", "telegram") else "phone"
     return sha256_hex(f"{namespace}:{normalise_address(channel, address)}".encode())
 
 

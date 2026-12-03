@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,7 @@ from kx.core.errors import Conflict, RuleViolation
 from kx.core.event_payloads import DealWon, OrderStatusChanged
 from kx.core.identity import new_id
 from kx.crm._shared import staff
+from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
@@ -206,7 +207,7 @@ async def _order_changed(
     """Order status history, timeline and ORDER_STATUS_CHANGED; with `buyer_update` (the client's choice,
     §15.3) the event carries the buyer's WhatsApp so automation can send the update (§17)."""
     contact = await session.get(Contact, contact_id) if buyer_update else None
-    phone = (contact.whatsapp_e164 or contact.phone_e164) if contact else None
+    chat, address = _buyer_chat(contact)
     session.add(
         OrderStatusHistory(
             order_id=order.id, status=status, on_date=day, by_user=actor.user_id, source=order.source
@@ -237,14 +238,29 @@ async def _order_changed(
                 contact_ref=contact_id,
                 status=status,
                 note=note,
-                notify_buyer=phone is not None,
-                buyer_address=phone,
+                notify_buyer=address is not None,
+                buyer_channel=chat,
+                buyer_address=address,
                 order_number=order.number,
                 language=contact.language if contact else None,
                 buyer_timezone=contact.timezone if contact else None,
             ),
         ),
     )
+
+
+def _buyer_chat(contact: Contact | None) -> tuple[Literal["whatsapp", "telegram"], str | None]:
+    """§17: the order update goes to the buyer's chat, WhatsApp, or the Telegram bot for a buyer who prefers
+    it or has no WhatsApp (#116); an email-only buyer gets none (it is a WhatsApp template's wording)."""
+    if contact is None:
+        return "whatsapp", None
+    chats: tuple[Literal["whatsapp", "telegram"], ...] = (
+        ("telegram", "whatsapp") if contact.preferred_channel == "telegram" else ("whatsapp", "telegram")
+    )
+    for chat in chats:
+        if address := address_on(contact, chat):
+            return chat, address
+    return "whatsapp", None
 
 
 async def move_stock(

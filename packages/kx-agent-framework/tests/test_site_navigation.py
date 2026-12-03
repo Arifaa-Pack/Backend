@@ -201,9 +201,13 @@ def test_scroll_to_another_pages_section_becomes_navigate() -> None:
     assert isinstance(here, ScrollTo) and here.resolved is not None and here.resolved.path_en == "/#floor"
 
 
-def test_product_page_view_falls_back_to_quick_view_until_pg03_is_live() -> None:
+def test_the_cms_switch_decides_page_or_quick_view() -> None:
+    """#90 (1 Dec): `site.product_pages` on -> the full product page; off -> the quick view, whatever was asked."""
     action = resolve_action(ShowProduct(product_id="ac-8325", view="page"), MANIFEST)
-    assert isinstance(action, ShowProduct) and action.view == "quick"
+    assert isinstance(action, ShowProduct) and action.view == "quick"  # off
+    live = MANIFEST.model_copy(update={"product_pages": True})
+    action = resolve_action(ShowProduct(product_id="ac-8325"), live)  # the tool and the resolver ask "quick"
+    assert isinstance(action, ShowProduct) and action.view == "page"
 
 
 def test_enquiry_fill_never_carries_a_price_and_keeps_known_families() -> None:

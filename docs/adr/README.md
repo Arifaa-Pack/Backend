@@ -8,6 +8,6 @@ a new ADR that supersedes the old one, never by editing an accepted record (fixi
 | --- | --- | --- |
 | [0001](0001-modular-monolith-with-feature-slices.md) | Package-based modular monolith with feature slices | accepted |
 | [0002](0002-split-contracts-and-publish-packages.md) | Split the contracts by conversation and publish the packages | proposed (future) |
-| [0003](0003-cms-package.md) | The CMS is a platform package (`kx.cms`), not Payload | accepted by Kairox; the SRS §4 change awaits Arifa's approval (OPEN_QUESTIONS #79) |
+| [0003](0003-cms-package.md) | The CMS is a platform package (`kx.cms`), not Payload | accepted by Kairox; approved by Arifa on 1 Dec (OPEN_QUESTIONS #79); Payload removal in WP-D16 |
 
 Business rules are not ADRs: they live in the SRS and in `docs/V1_CHANGE_PLAN.md` (the D-numbered decisions).

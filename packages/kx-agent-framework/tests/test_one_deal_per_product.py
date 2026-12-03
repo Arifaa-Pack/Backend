@@ -1,0 +1,130 @@
+"""#115 (D6b, decided 1 Dec) in the agents: one deal per product.
+
+open_new_deal opens a new deal for a new product and the turn moves to it; a second product the CRM refused
+tells the AI what to do instead; switch_deal moves only to the buyer's other open deals; and the reply goes with
+the deal the turn ended on, so the buyer's thread follows it.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from langchain_core.messages import HumanMessage, ToolMessage
+
+from kx.agents.graphs.conversation import build_conversation_agent
+from kx.agents.llm.service import ModelSet
+from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
+from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.service import Deliver, _follow_moves
+from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
+from kx.core.contracts import AiRole, DealStage, RequirementPatch
+
+REG = AgentRegistry()
+PROMPTS = DefaultPromptStore()
+
+
+def ctx_for(gw: FakeCrmGateway) -> AgentContext:
+    return AgentContext(
+        deal=gw.deal,
+        spec=REG.get(AiRole.LEAD_QUALIFICATION),
+        channel="whatsapp",
+        language="en",
+        gateway=gw,
+        prompts=PROMPTS,
+    )
+
+
+async def _turn(gw: FakeCrmGateway, *script: Any) -> tuple[AgentContext, list[str]]:
+    """One conversation turn with a scripted model; returns the context and what each tool answered."""
+    ctx = ctx_for(gw)
+    model = ScriptedChatModel(script=list(script))
+    out = await build_conversation_agent(ModelSet(model)).ainvoke(
+        {"messages": [HumanMessage("I also need cling film")]}, context=ctx
+    )
+    return ctx, [str(m.content) for m in out["messages"] if isinstance(m, ToolMessage)]
+
+
+def test_the_conversation_agents_have_the_deal_tools() -> None:
+    tools = REG.get(AiRole.LEAD_QUALIFICATION).tools
+    assert "open_new_deal" in tools and "switch_deal" in tools
+
+
+async def test_a_new_product_opens_a_new_deal_and_the_turn_moves_to_it() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    first = gw.deal.deal_id
+    film = {"product_text": "cling film", "quantity": 50, "unit": "rolls"}
+    ctx, results = await _turn(gw, tool_call("open_new_deal", {"requirement": film}), "Noted.")
+    ((name, patch),) = gw.calls
+    assert (name, patch.product_text) == ("open_deal", "cling film")
+    assert ctx.log.moved_to is not None and ctx.log.moved_to != first
+    assert ctx.deal_id == ctx.log.moved_to and ctx.deal.number == "D-NEW-1"
+    assert results[0].startswith("opened deal D-NEW-1")
+
+
+async def test_a_second_product_the_crm_refused_tells_the_ai_what_to_do() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    gw.refuse_update = "new_product"
+    ctx, results = await _turn(
+        gw, tool_call("update_requirement", {"requirement": {"product_text": "cling film"}}), "Noted."
+    )
+    assert results[0].startswith("not saved") and "open_new_deal" in results[0] and "same_deal" in results[0]
+    assert ctx.log.moved_to is None
+
+
+async def test_switch_deal_moves_only_to_the_buyers_other_open_deals() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    other = await gw.open_deal(gw.deal.deal_id, RequirementPatch(product_text="cling film"), AiRole.CONCIERGE)
+    ctx, results = await _turn(
+        gw,
+        tool_call("switch_deal", {"number": "D-NEW-1"}),
+        tool_call("switch_deal", {"number": "D-2026-99999"}),
+        "Sure.",
+    )
+    assert results[0] == "moved to deal D-NEW-1 (cling film); answer about it"
+    assert results[1].startswith("not moved")
+    assert ctx.log.moved_to == other and ctx.deal_id == other
+
+
+async def test_the_reply_goes_with_the_deal_the_turn_moved_to() -> None:
+    ctx = ctx_for(FakeCrmGateway(make_deal(DealStage.NEW)))
+    sent: list[tuple[str, str]] = []
+
+    async def deliver(body: str, language: str) -> None:
+        sent.append(("first deal", body))
+
+    def retarget(deal_id: uuid.UUID) -> Deliver:
+        async def send(body: str, language: str) -> None:
+            sent.append((str(deal_id), body))
+
+        return send
+
+    send = _follow_moves(ctx, deliver, retarget)
+    assert send is not None
+    await send("one", "en")
+    moved = ctx.log.moved_to = uuid.uuid4()
+    await send("two", "en")
+    assert sent == [("first deal", "one"), (str(moved), "two")]
+    assert _follow_moves(ctx, deliver, None) is deliver  # no retarget (a website turn): the reply as before
+
+
+async def test_the_turn_that_qualifies_the_deal_requests_the_quotation() -> None:
+    """Live test 2 Dec (Claude): "please prepare the quotation" qualified the deal, but the turn still saw stage
+    NEW and could not request the quote, so nothing happened until the buyer wrote again."""
+    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"missing_fields": ()}))
+    ctx, results = await _turn(
+        gw, tool_call("try_qualify", {}), tool_call("request_quote", {}), "On its way."
+    )
+    assert [c[0] for c in gw.calls] == ["try_qualify", "request_quote"]
+    assert "call request_quote now" in results[0] and results[1].startswith("Quotation requested")
+    assert ctx.deal.stage is DealStage.QUALIFIED
+
+
+async def test_unmatched_catalogue_items_are_ours_to_match_never_the_buyers() -> None:
+    """Live test 2 Dec (Claude): product and quantity known, the exact item not matched (the 8325 has several
+    items, all priced by the sales team); the AI asked the buyer for "a photo or a link". The tool now says to
+    save the item codes, or to accept the basic level and request the quotation for the salesperson."""
+    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"missing_fields": ("product_details",)}))
+    _, results = await _turn(gw, tool_call("try_qualify", {}), "Thank you.")
+    assert "item code" in results[0] and "accept_basic=true" in results[0] and "request_quote" in results[0]
+    assert "Never ask the buyer for a code, a photo or a link" in results[0]

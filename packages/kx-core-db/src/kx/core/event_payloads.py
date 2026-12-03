@@ -15,7 +15,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from kx.core import events as ev
-from kx.core.contracts import DealStage
+from kx.core.contracts import BuyerChannel, DealStage, OptOutScope
+from kx.core.followups import FollowUpReason
 
 
 class EventPayload(BaseModel):
@@ -30,6 +31,9 @@ class StaffContact(EventPayload):
     phone: str | None
     email: str | None
     whatsapp: str | None = None
+    # D66 (#101): where reminders go first (the 30-minute one of the below-minimum ladder)
+    preferred: Literal["whatsapp", "email"] = "whatsapp"
+    email_alerts: bool = False  # D71 (#2): the person added email to their alert channels
 
 
 class DealQualified(EventPayload):
@@ -48,9 +52,28 @@ class DealNextActionSet(EventPayload):
     deal_ref: uuid.UUID
     contact_ref: uuid.UUID
     due_at: datetime
-    reason: Literal["followup_d2", "followup_d5", "followup_d10", "reorder", "custom"]
+    reason: FollowUpReason  # D62: followup_d2 / d5 / d10 / d17 / d24, reorder, custom
     buyer_timezone: str
     preferred_channel: Literal["whatsapp", "email"] = "whatsapp"
+    # D64 (#100): the follow-up 2 days before the quote expires carries the expiry reminder text instead
+    theme: Literal["quote_expiry"] | None = None
+
+
+class FollowUpsStopped(EventPayload):
+    """D63: cancel the deal's queued follow-ups. `cadence_only` keeps a follow-up the buyer asked for
+    (`custom`, `reorder`: "call me next month") and cancels only the day 2/5/10/17/24 sequence."""
+
+    deal_ref: uuid.UUID
+    reason: Literal[
+        "paused",
+        "buyer_replied",
+        "sequence_used",
+        "not_awaiting",
+        "quote_expired",
+        "taken_over",
+        "open_request",
+    ]
+    cadence_only: bool = True
 
 
 class NegotiationPaused(EventPayload):
@@ -62,6 +85,12 @@ class NegotiationPaused(EventPayload):
     alert: tuple[StaffContact, ...]  # §17: the salesperson, alerted at once (WhatsApp + call)
     respond_by: datetime
     notify: tuple[StaffContact, ...] = ()  # §17: the manager, notified (WhatsApp)
+    # D66 (#101): a below-minimum request runs the reminder ladder (30 min preferred channel, 60 call,
+    # 120 the manager); `request_ref` is the open CRM task (each step asks the CRM whether it still waits)
+    request_ref: uuid.UUID | None = None
+    remind_at: tuple[datetime, ...] = ()
+    escalate_at: datetime | None = None
+    escalate_to: StaffContact | None = None
 
 
 class QuoteSubmitted(EventPayload):
@@ -96,7 +125,7 @@ class QuoteApproved(EventPayload):
     contact_ref: uuid.UUID
     kind: Literal["commercial", "final"]
     grant_ref: uuid.UUID | None  # set whenever the quote goes to the buyer
-    channel: Literal["whatsapp", "email"] | None
+    channel: BuyerChannel | None
     to_address: str | None  # from the contact record, never from the AI
     pdf_s3_key: str | None
     body: str | None
@@ -183,7 +212,7 @@ class ChangeRequestClosed(EventPayload):
 class MessageReceived(EventPayload):
     message_ref: uuid.UUID  # automation.inbound_messages.id
     thread_ref: uuid.UUID
-    channel: Literal["whatsapp", "email", "phone"]
+    channel: Literal["whatsapp", "email", "phone", "telegram"]
     from_address_hash: str  # recipient_hash; raw address stays in automation
     contact_ref: uuid.UUID | None
     deal_ref: uuid.UUID | None
@@ -196,12 +225,13 @@ class MessageReceived(EventPayload):
     stop_in_sentence: bool = False
     stop_language: str | None = None  # language of the matched stop word (confirmation language)
     profile_name: str | None = None  # §8.2: the WhatsApp profile name shown when the buyer replies
+    voice_note: bool = False  # #106: `text` is the transcript of a voice note (no audio is kept)
     # M8: False = an email whose SPF/DKIM/DMARC did not pass. Stored and shown to staff flagged "sender not
     # verified"; the AI does not answer it, it never stops messages by rule and is not linked to a contact.
     sender_verified: bool = True
 
 
-ConsentScope = Literal["all", "whatsapp", "email", "phone"]
+ConsentScope = OptOutScope
 StopSource = Literal["rule", "ai", "unsubscribe_link", "salesperson", "no_answer"]
 
 
@@ -391,6 +421,7 @@ class OrderStatusChanged(EventPayload):
     note: str = ""
     # §15.3 / §17: the optional buyer WhatsApp update (client choice: notifications.order_status_to_buyer)
     notify_buyer: bool = False
+    buyer_channel: BuyerChannel = "whatsapp"  # the buyer's chat: WhatsApp, or Telegram (#116)
     buyer_address: str | None = None
     order_number: str = ""
     language: str | None = None
@@ -405,7 +436,7 @@ class DealWon(EventPayload):
     contact_ref: uuid.UUID
     notify: tuple[StaffContact, ...]
     salesperson_name: str | None = None
-    buyer_channel: Literal["whatsapp", "email"] | None = None
+    buyer_channel: BuyerChannel | None = None
     buyer_address: str | None = None
     language: str | None = None
     buyer_timezone: str | None = None
@@ -460,6 +491,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.DEAL_QUALIFIED: DealQualified,
     ev.DEAL_STAGE_CHANGED: DealStageChanged,
     ev.DEAL_NEXT_ACTION_SET: DealNextActionSet,
+    ev.DEAL_FOLLOWUPS_STOPPED: FollowUpsStopped,
     ev.NEGOTIATION_PAUSED: NegotiationPaused,
     ev.QUOTE_SUBMITTED: QuoteSubmitted,
     ev.QUOTE_APPROVED: QuoteApproved,

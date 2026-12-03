@@ -19,6 +19,7 @@ from kx.core.event_payloads import ConversationSummaryUpdated, make_event
 from kx.core.settings import LogicalDb
 from kx.crm import jobs as crm_jobs
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals import takeover
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 from kx.crm.handover import service as handover
@@ -102,7 +103,9 @@ async def test_whatsapp_reply_is_signed_goes_through_the_gate_and_stops_the_ai(e
     assert sent.body is not None and sent.body.endswith("— Sara, Arifaa Pack (test)")
     assert sent.sender_name is None and sent.deal_ref == env.deal_id
     deal = await deal_row(env)
-    assert not deal.ai_enabled and deal.ai_paused_reason == "human_takeover"
+    assert deal.ai_enabled  # D65: the AI is not switched off; the reply took the WhatsApp channel over
+    async with env.databases.transaction(LogicalDb.CRM) as s:
+        assert [t.channel for t in await takeover.taken_over(s, deal)] == ["whatsapp"]
     (line,) = await timeline(env, "message_out")
     assert line.ref_id == str(message_id) and line.direction == "out" and line.summary.startswith("Sara:")
 

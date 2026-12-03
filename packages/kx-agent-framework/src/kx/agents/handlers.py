@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Literal, Protocol, runtime_checkable
+from typing import Any, Final, Protocol, runtime_checkable
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy import text
@@ -25,9 +25,10 @@ from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
-from kx.core.contracts import AiRole, MessageSender, OutboundKind, OutboundRequest
+from kx.core.contracts import AiRole, BuyerChannel, MessageSender, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.event_payloads import (
+    ChangeRequestClosed,
     ContactAnonymised,
     KbContentPublished,
     MessageReceived,
@@ -41,6 +42,17 @@ from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
+
+# #123: how the AI tells a declined change request (the salesperson's reason, then keep the buyer interested)
+DECLINE_INSTRUCTION = (
+    "Our sales team cannot do what the buyer asked for in their last request. Their reason: {reason}. "
+    "Tell the "
+    "buyer politely and briefly, in your own words, with that reason. Do not apologise at length and do not "
+    "push. Keep them interested: you may mention our experience and the quality of our products, and suggest "
+    "one related product from this conversation if there is one. They can still order on the current "
+    "quotation terms. End with one short follow-up question. Never offer a price, discount, delivery date or "
+    "anything the team did not approve."
+)
 EventHandler = Callable[[Event], Awaitable[None]]
 
 HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
@@ -48,6 +60,7 @@ HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.QUOTE_APPROVED: "agents.quotation_resume",
     ev.QUOTE_REJECTED: "agents.quotation_resume",
     ev.QUOTE_CORRECTION_REQUESTED: "agents.quotation_resume",
+    ev.CHANGE_REQUEST_CLOSED: "agents.tell_change_declined",
     ev.CONTACT_ANONYMISED: "agents.anonymise",
     ev.KB_CONTENT_PUBLISHED: "agents.kb_reindex",
 }
@@ -55,7 +68,11 @@ HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
 
 @dataclass(frozen=True, slots=True)
 class ReplyAddress:
-    channel: Literal["whatsapp", "email"]
+    """Where the AI's answer goes: the buyer's thread on a written channel. #116 (1 Dec): Telegram is a buyer
+    channel like WhatsApp, its address the private chat id (digits). Resolved by the app from automation's
+    threads, never by the model."""
+
+    channel: BuyerChannel
     address: str
     contact_ref: uuid.UUID | None = None
     timezone: str | None = None
@@ -72,7 +89,7 @@ class ReplyAddressBook(Protocol):
 @runtime_checkable
 class MessageBurst(Protocol):
     """App-wired from automation's inbound messages (19 Nov, merge quick buyer messages): a buyer who sends
-    three short WhatsApp lines or emails in a row gets ONE answer to all of them, not three."""
+    three short WhatsApp or Telegram lines or emails in a row gets ONE answer to all of them, not three."""
 
     async def unanswered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> tuple[str, ...] | None:
         """None when a newer buyer message on the thread exists (its turn answers all of them); else the
@@ -88,7 +105,7 @@ class AgentHandlers:
     addresses: ReplyAddressBook
     indexer: KnowledgeIndexer | None = None
     checkpointer: BaseCheckpointSaver[Any] | None = None
-    burst: MessageBurst | None = None  # merge quick buyer messages (WhatsApp, email); None = one turn each
+    burst: MessageBurst | None = None  # merge quick buyer messages (any written chat); None = one turn each
     merge_seconds: float = 8.0  # how long after a buyer message its turn waits for the next one
 
     def handlers(self) -> dict[str, EventHandler]:
@@ -97,6 +114,7 @@ class AgentHandlers:
             ev.QUOTE_APPROVED: self._quote,
             ev.QUOTE_REJECTED: self._quote,
             ev.QUOTE_CORRECTION_REQUESTED: self._quote,
+            ev.CHANGE_REQUEST_CLOSED: self._change_closed,
             ev.CONTACT_ANONYMISED: self._anonymise,
             ev.KB_CONTENT_PUBLISHED: self._kb,
         }
@@ -174,7 +192,8 @@ class AgentHandlers:
             text = "\n".join(t for t in texts if t.strip()) or m.text
             if len(texts) > 1:
                 log.info("agents.messages_merged", message_ref=str(m.message_ref), count=len(texts))
-        deliver = self._deliver(addr, deal_ref, f"agent-reply:{event.event_id}") if addr else None
+        key = f"agent-reply:{event.event_id}"
+        deliver = self._deliver(addr, deal_ref, key) if addr else None
         await self.service.handle_turn(
             InboundTurn(
                 channel=m.channel,
@@ -185,6 +204,8 @@ class AgentHandlers:
                 trigger_event_id=event.event_id,
                 contact_ref=m.contact_ref,
                 stop_word=m.stop_in_sentence,
+                # #115 (D6b): the same reply (same key) with the deal the AI moved to
+                retarget=(lambda moved: self._deliver(addr, moved, key)) if addr else None,
             ),
             deliver,
         )
@@ -231,6 +252,30 @@ class AgentHandlers:
             trigger_event=event.event_type,
             trigger_event_id=event.event_id,
             deliver=deliver,
+            # the deal's chat sets the reply's form and its timeline entry (#116: plain text on Telegram)
+            channel=addr.channel if addr else "whatsapp",
+        )
+
+    async def _change_closed(self, event: Event) -> None:
+        """#123 (2 Dec): the salesperson declined a change request: the AI tells the buyer politely with the
+        salesperson's reason and keeps them interested without pushing. A resolved one needs no message (the
+        revised quote goes out with its own text). Not on a channel a person took over: they tell it there."""
+        p = parse_payload(event, ChangeRequestClosed)
+        if p.status != "declined":
+            return
+        addr = await self.addresses.for_deal(p.deal_ref)
+        if addr is None:
+            return
+        deal = await self.service.gateway.deal_context(p.deal_ref)
+        if addr.channel in (*deal.quiet_channels, *deal.fallback_channels):
+            return
+        await self.service.tell_buyer(
+            p.deal_ref,
+            DECLINE_INSTRUCTION.format(reason=(p.decline_reason or "it is not possible this time")[:500]),
+            channel=addr.channel,
+            trigger_event=event.event_type,
+            trigger_event_id=event.event_id,
+            deliver=self._deliver(addr, p.deal_ref, f"agent-decline:{event.event_id}"),
         )
 
     async def _anonymise(self, event: Event) -> None:

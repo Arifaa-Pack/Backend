@@ -10,7 +10,7 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from conftest import CATEGORY, MGR_ID, SALES_ID, SKU, FakeUploader, Seed, assign, new_phone
+from conftest import CATEGORY, MGR_ID, SALES_ID, SKU, FakeUploader, Seed, assign, new_phone, set_setting
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects import postgresql
 
@@ -24,6 +24,7 @@ from kx.core.events import Event
 from kx.core.identity import priced_content_sha256, recipient_hash, sha256_hex
 from kx.core.jobs import RetryLater
 from kx.core.settings import LogicalDb
+from kx.core.timewindow import Window
 from kx.crm import models as m
 from kx.crm._shared.journal import Actor
 from kx.crm.approvals import service as approvals
@@ -170,7 +171,10 @@ async def test_orm_matches_ddl(databases: Databases) -> None:
     # + staff_credentials, auth_sessions, auth_challenges (11 Nov, D26 in-house login)
     # + message_texts (18 Nov, editable message texts, crm_0014)
     # + website_products (19 Nov, D61: the website products the ERP items are variants of, crm_0018)
-    assert len(m.metadata.tables) == 53
+    # + channel_takeovers (2 Dec, D65: a channel a person took over, crm_0022)
+    # + notifications, push_subscriptions (2 Dec, D71: the CRM bell and browser push, crm_0025)
+    # + erp_costs, erp_link_rules (2 Dec, WP-D12: the ERP cost #112 and the client's link rules #110, crm_0026)
+    assert len(m.metadata.tables) == 58
     problems = []
     for table in m.metadata.tables.values():
         cols = db[table.name]
@@ -239,8 +243,7 @@ async def test_happy_path_new_to_needs_manager(
         principal(Role.MANAGER, MGR_ID, mfa=False),
         principal(Role.SERVICE, MGR_ID, human=False),
         principal(Role.SALES, MGR_ID),  # a salesperson who does not own the deal
-        MD,  # D1: the MD only on a deal it has taken over
-    ):
+    ):  # (#105: the MD, the master user, may approve any deal)
         with pytest.raises(Forbidden):
             async with databases.transaction(CRM) as s:
                 await approvals.decide(s, deps, a1.id, bad, decision="approve")
@@ -273,7 +276,13 @@ async def test_happy_path_new_to_needs_manager(
     assert await consumer.consume_grant(grant, sha, msg, rcpt)  # retry of the same message
     assert not await consumer.consume_grant(grant, sha, uuid.uuid4(), rcpt)  # second message
     followups = await outbox(databases, ev.DEAL_NEXT_ACTION_SET, deal_id)
-    assert [f["reason"] for f in followups] == ["followup_d2", "followup_d5", "followup_d10"]
+    assert [f["reason"] for f in followups] == [
+        "followup_d2",
+        "followup_d5",
+        "followup_d10",
+        "followup_d17",
+        "followup_d24",
+    ]  # D62
 
     ctx = await gw.deal_context(deal_id)
     assert ctx.latest_quote is not None and ctx.latest_quote.status == "sent" and ctx.concessions_left == 3
@@ -304,21 +313,23 @@ async def test_happy_path_new_to_needs_manager(
         p.amount for p in (await gw.deal_context(deal_id)).allowed_prices
     }
 
-    # ---- below the floor: AI pauses, the salesperson alerted and the manager notified (60-minute promise)
+    # ---- below the floor: an open request (#113), the salesperson alerted, the manager and MD notified
     before = datetime.now(UTC)
     v4 = await gw.evaluate_counter(deal_id, D("0.20"), D(80_000), "whatsapp")
     assert v4.kind is CounterVerdictKind.NEEDS_MANAGER and v4.offer_unit_price is None
     paused = (await outbox(databases, ev.NEGOTIATION_PAUSED, deal_id))[-1]
-    # §17 / D3: the salesperson is alerted at once, the manager notified
+    # §17 / #101: the salesperson is alerted at once; #14 (1 Dec): the manager AND the MD are notified
     assert paused["reason"] == "below_range" and {a["name"] for a in paused["alert"]} == {"Sara"}
-    assert {n["name"] for n in paused["notify"]} == {"The Manager"}
+    assert {n["name"] for n in paused["notify"]} == {"The Manager", "The MD"}
     assert paused["deal_number"] == ctx.number
     respond_by = datetime.fromisoformat(paused["respond_by"])
-    assert timedelta(minutes=59) < respond_by - before < timedelta(minutes=61)
+    # #102: 60 minutes of working hours (08:00-22:00 Dubai), not the wall clock
+    due = Window.parse("08:00", "22:00", "Asia/Dubai").add_open_minutes(before, 60)
+    assert abs(respond_by - due) < timedelta(minutes=1)
     ctx = await gw.deal_context(deal_id)
-    assert not ctx.ai_enabled and ctx.concessions_left == 1
+    assert ctx.ai_enabled and ctx.open_request == "special_price" and ctx.concessions_left == 1
     v5 = await gw.evaluate_counter(deal_id, D("0.21"), D(80_000), "whatsapp")
-    assert v5.reason == "ai_paused"
+    assert v5.reason == "open_request"  # #113: the special price is open; the manager decides
     async with databases.transaction(CRM) as s:
         rounds = (
             (
@@ -333,7 +344,7 @@ async def test_happy_path_new_to_needs_manager(
         )
         assert rounds == ["concession", "within_range", "concession", "below_range"]
         deal = await deals.get_deal(s, deal_id)
-        assert (deal.ai_paused_reason, deal.concessions_used) == ("below_range", 2)
+        assert (deal.ai_paused_reason, deal.concessions_used) == (None, 2)  # D65: never switched off
         assert (
             await s.scalar(
                 select(func.count()).where(m.Task.deal_id == deal_id, m.Task.kind == "below_range_review")
@@ -356,9 +367,6 @@ async def test_agreement_payment_won(databases: Databases, seed: Seed, deps: Crm
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     a = await open_approval(databases, deal_id)
     assert (a.kind, a.required_role, a.assigned_user_id) == ("final", "sales", SALES_ID)
-    with pytest.raises(Forbidden):  # D1: the MD approves only deals it has taken over
-        async with databases.transaction(CRM) as s:
-            await approvals.decide(s, deps, a.id, MD, decision="approve")
     async with databases.transaction(CRM) as s:
         v = await quotes.latest_version(s, deal_id)
         assert v is not None and v.kind == "final"
@@ -704,6 +712,12 @@ async def test_message_received_lands_on_timeline_once(
         ev.CONVERSATION_SUMMARY_UPDATED,  # §7A.2 the AI summary on the deal page (WP17)
         ev.CATALOGUE_PRODUCT_PUBLISHED,  # §7 the CMS product mirror (WP18)
         ev.QUOTE_NOT_DELIVERED,  # D32 WhatsApp quote -> email (WP25)
+        # D71 (#2): the CRM bell and the browser push for staff alerts
+        ev.STAFF_NOTICE,
+        ev.QUOTE_SUBMITTED,
+        ev.NEGOTIATION_PAUSED,
+        ev.CHANGE_REQUESTED,
+        ev.DEAL_ASSIGNED,
     }
     await dispatch(rt, event)
     await dispatch(rt, event)
@@ -798,7 +812,20 @@ async def test_retention_anonymises_lost_leads(databases: Databases, seed: Seed,
         )
         contact_id = deal.primary_contact_id
     future = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=400))
-    counts = await run_retention(CrmRuntime(databases, future, publish=_noop))
+    # #73 (1 Dec): nothing is deleted or anonymised for now: the §22 rules are off (0 = never)
+    assert await run_retention(CrmRuntime(databases, future, publish=_noop)) == {
+        "lost": 0,
+        "idle": 0,
+        "won": 0,
+    }
+    async with databases.transaction(CRM) as s:
+        c = await s.get(m.Contact, contact_id)
+        assert c is not None and c.anonymised_at is None and c.phone_e164 == phone
+    await set_setting(databases, "retention.lost_lead_months", 12)  # ready to switch on later
+    try:
+        counts = await run_retention(CrmRuntime(databases, future, publish=_noop))
+    finally:
+        await set_setting(databases, "retention.lost_lead_months", 0)
     assert counts["lost"] >= 1
     async with databases.transaction(CRM) as s:
         c = await s.get(m.Contact, contact_id, populate_existing=True)

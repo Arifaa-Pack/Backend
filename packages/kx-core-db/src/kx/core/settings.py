@@ -7,7 +7,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, RedisDsn, SecretStr
+from pydantic import BaseModel, Field, RedisDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from kx.core.platform import Modes, resolve_modes
@@ -104,17 +104,25 @@ class StorageSettings(BaseModel):
 
 
 class RetentionSettings(BaseModel):
-    """D48 nightly retention of the Interactions tier (`KX_RETENTION__*`, OPEN #73). Business data follows
-    the §22 rules in `kx.crm.retention`, not these values."""
+    """D48 nightly retention of the Interactions tier (`KX_RETENTION__*`). OPEN_QUESTIONS #73 (1 Dec): nothing
+    is deleted for now, so every value defaults to 0 = keep for ever; the rules stay in the code, ready to
+    switch on (for example 5 years, #106). Partitions still roll monthly; none is archived away or dropped.
+    Business data follows the §22 rules in `kx.crm.retention`, switched off too (#73)."""
 
-    plumbing_days: int = Field(
-        default=30, ge=7
-    )  # outbox / inbox / webhook receipts / idempotency / done jobs
-    failed_job_days: int = Field(default=90, ge=7)
-    agent_runs_months: int = Field(default=13, ge=1)
-    partition_hot_months: int = Field(default=6, ge=1)
-    archive: bool = True  # write rows to R2 before they are deleted or a partition is dropped
+    plumbing_days: int = Field(default=0, ge=0)  # outbox / inbox / webhook receipts / idempotency / done jobs
+    failed_job_days: int = Field(default=0, ge=0)
+    agent_runs_months: int = Field(default=0, ge=0)
+    partition_hot_months: int = Field(default=0, ge=0)  # 0: no partition is ever dropped
+    archive: bool = False  # write rows to R2 before they are deleted or a partition is dropped
     batch: int = Field(default=5000, ge=100)
+
+    @field_validator("plumbing_days", "failed_job_days")
+    @classmethod
+    def _a_week_or_keep(cls, v: int) -> int:
+        """0 keeps for ever; otherwise at least a week (a shorter value would delete work still in flight)."""
+        if 0 < v < 7:
+            raise ValueError("0 (keep for ever) or at least 7 days")
+        return v
 
 
 class CoreSettings(BaseSettings):

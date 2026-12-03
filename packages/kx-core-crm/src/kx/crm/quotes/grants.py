@@ -13,39 +13,39 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Final, Literal
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.errors import RuleViolation
 from kx.core.identity import new_id, recipient_hash
+from kx.crm._shared.buyer_channels import WrittenChannel, address_on
 from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
 from kx.crm.models import Contact, Deal, Quote, QuoteSendGrant, QuoteVersion
-from kx.crm.rules import next_working_day
 
-SendChannel = Literal["whatsapp", "email"]
+SendChannel = WrittenChannel  # whatsapp | email | telegram (#116: a Telegram buyer is quoted on Telegram)
+# without a usable preference: the chat channels first, then email
+_DEFAULT_ORDER: Final[tuple[SendChannel, ...]] = ("whatsapp", "telegram", "email")
 _CONSUME = text("SELECT crm.consume_send_grant(:g, :s, :m, :r)")
 
 
 def recipient(contact: Contact) -> tuple[SendChannel, str]:
-    """Channel + address from the contact record: the buyer's preference, else WhatsApp, else email."""
-    phone = contact.whatsapp_e164 or contact.phone_e164
-    if contact.preferred_channel == "email" and contact.email:
-        return "email", contact.email
-    if phone:
-        return "whatsapp", phone
-    if contact.email:
-        return "email", contact.email
-    raise RuleViolation("contact has no WhatsApp number or email to send the quote to")
+    """Channel + address from the contact record: the buyer's preference (WhatsApp, Telegram or email) when
+    the record has an address for it, else WhatsApp, else Telegram, else email."""
+    preferred = next((c for c in _DEFAULT_ORDER if c == contact.preferred_channel), None)
+    for channel in ((preferred,) if preferred else ()) + _DEFAULT_ORDER:
+        if address := address_on(contact, channel):
+            return channel, address
+    raise RuleViolation("contact has no WhatsApp number, Telegram chat or email to send the quote to")
 
 
 def recipient_on(contact: Contact, channel: SendChannel) -> tuple[SendChannel, str]:
-    """The contact's own address on one given channel (fallback sends, D32)."""
-    address = contact.email if channel == "email" else (contact.whatsapp_e164 or contact.phone_e164)
-    if not address:
+    """The contact's own address on one given channel (fallback sends, D32; a staff reply on a chosen
+    channel)."""
+    if not (address := address_on(contact, channel)):
         raise RuleViolation(f"contact has no {channel} address", reason="no_address")
     return channel, address
 
@@ -167,20 +167,5 @@ async def consume_grant(
             ref_id=str(version.id),
         ),
     )
-    await schedule_followups(session, s, deal, now, actor)
+    await deal_svc.on_quote_sent(session, s, deal, now, actor, valid_until=version.valid_until)  # D62-D64
     return True
-
-
-async def schedule_followups(
-    session: AsyncSession, s: BusinessSettings, deal: Deal, sent_at: datetime, actor: Actor
-) -> None:
-    """Day 2/5/10 (settings) after the quote, moved into the buyer's contact hours. The deal's next
-    action is the first one; automation gets all three and enforces the 2-per-week cap."""
-    contact = await deal_svc.contact_of(session, deal)
-    window = s.buyer_window(contact.timezone)
-    reqs = await deal_svc.requirements_of(session, deal.id)
-    country = (reqs[0].delivery_country or "") if reqs else ""
-    weekend = frozenset(s.weekend_days_by_country.get(country.upper(), ()))
-    for n, days in enumerate(s.followup_cadence_days):
-        due = window.next_open(next_working_day(sent_at + timedelta(days=days), weekend, contact.timezone))
-        await deal_svc.set_next_action(session, deal, due, f"followup_d{days}", actor, primary=n == 0)

@@ -1,8 +1,9 @@
 """§14 "same channel, same number" (D21): after hand-over the salesperson writes and calls from the CRM.
 
 * **Reply:** a text to the buyer on the deal's channel and company number, signed "— Sara, Arifa Pack"
-  (WhatsApp) or with the salesperson's name as the sender of a company-address email. It goes out through
-  `OutboundService` like every other message (§4), so consent, opt-out and WhatsApp's 24-hour rule apply.
+  (WhatsApp, Telegram) or with the salesperson's name as the sender of a company-address email. It goes out
+  through `OutboundService` like every other message (§4), so consent, opt-out and WhatsApp's 24-hour rule
+  apply (Telegram has no such window).
   After 24 h without a buyer message only the approved re-open template may restart the chat (§14 practical
   notes); the refusal tells the screen to offer it.
 * **No price outside an approved quote:** the price guard (`kx.core.price_guard`) runs on staff text too.
@@ -35,6 +36,7 @@ from kx.crm.quotes.api import SendChannel, allowed_prices_for, recipient, recipi
 
 SIGNATURE: Final = "— {name}, {company}"
 TIMELINE_CHARS: Final = 500
+CHAT_CHANNELS: Final = ("whatsapp", "telegram")  # signed like a chat (#116: Telegram works like WhatsApp)
 
 
 async def _author(session: AsyncSession, p: Principal) -> User:
@@ -49,23 +51,11 @@ def signed(text: str, name: str, company: str) -> str:
     return f"{text.rstrip()}\n\n{SIGNATURE.format(name=name, company=company)}"
 
 
-async def _take_over(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> None:
-    """A person writing to the buyer means the AI must not answer on this deal any more."""
-    if not deal.ai_enabled:
-        return
-    deal.ai_enabled, deal.ai_paused_reason, deal.ai_paused_at = False, "human_takeover", deps.now()
-    await session.flush()
-    await record(
-        session,
-        actor,
-        "deal.ai_paused",
-        "deal",
-        deal.id,
-        after={"reason": "human_takeover"},
-        timeline=Timeline(
-            "ai_paused", "AI paused: a salesperson is replying", deal.id, deal.primary_contact_id
-        ),
-    )
+async def _take_over(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor, channel: str) -> None:
+    """A person writing to the buyer takes that channel over (#113 rule 3): the AI stays quiet there; on the
+    buyer's other channels it answers as usual."""
+    if channel in deal_svc.BUYER_CHANNELS:
+        await deal_svc.take_over(session, deal, (channel,), actor, "staff_reply", now=deps.now())
 
 
 async def _check_amounts(session: AsyncSession, deal: Deal, text: str) -> None:
@@ -131,14 +121,14 @@ async def reply(
         if not text.strip():
             raise RuleViolation("the message is empty", reason="empty")
         await _check_amounts(session, deal, text)
-        body = signed(text, author.full_name, company) if chosen == "whatsapp" else text
+        body = signed(text, author.full_name, company) if chosen in CHAT_CHANNELS else text
         request = request.model_copy(
             update={"body": body, "subject": f"{company} — {deal.number}" if chosen == "email" else None}
         )
         shown = text
     message_id = await deps.sender.send(request)
     actor = Actor("user", str(author.id), author.id)
-    await _take_over(session, deps, deal, actor)
+    await _take_over(session, deps, deal, actor, chosen)
     await record(
         session,
         actor,

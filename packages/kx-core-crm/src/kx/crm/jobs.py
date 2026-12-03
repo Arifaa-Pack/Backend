@@ -46,15 +46,16 @@ from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
-from kx.crm.deals import lost_proposals, summary
+from kx.crm.deals import followups, lost_proposals, summary
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, FxRate
 from kx.crm.models.base import SCHEMA
+from kx.crm.notifications import alerts as staff_alerts
 from kx.crm.pricing import fx
 from kx.crm.pricing import proposals as price_proposals
+from kx.crm.quotes import expiry as quote_expiry
 from kx.crm.quotes import issuing
-from kx.crm.quotes import service as quotes
 from kx.crm.reports import scheduled as scheduled_reports
 from kx.crm.retention import service as retention
 from kx.crm.rules import OPEN_STAGES
@@ -117,7 +118,7 @@ async def run_price_staleness(rt: CrmRuntime) -> int:
             stale = await price_proposals.emit_stale(
                 s, settings, rt.deps.now(), Actor.system("price_staleness")
             )
-        expired = await quotes.expire_quotes(s, rt.deps)
+        expired = await quote_expiry.expire_quotes(s, rt.deps)  # D64: price check, extend or re-quote
     log.info("crm.price_staleness", stale=stale, expired_quotes=expired)
     return stale
 
@@ -198,7 +199,7 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
         deal.id,
         timeline=Timeline(
             "message_in",
-            m.text[:SUMMARY_CHARS] or "(attachment)",
+            _summary(m),
             deal.id,
             deal.primary_contact_id,
             channel=m.channel,
@@ -209,6 +210,15 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
             at=m.received_at,  # in order on the timeline even when recorded after a retry (D-3)
         ),
     )
+    # D63 (#98): the reply cancels what is pending; the one fresh sequence runs from the buyer's last message
+    await followups.on_buyer_message(session, await deps.settings.get(session), deal, m.received_at)
+
+
+def _summary(m: MessageReceived) -> str:
+    """The timeline line: the text, marked when it is a voice note's transcript (#106: no audio is kept)."""
+    if m.voice_note:
+        return ("Voice note: " + m.text)[:SUMMARY_CHARS] if m.text else "(voice note with no words)"
+    return m.text[:SUMMARY_CHARS] or "(attachment)"
 
 
 @once("crm.opted_out")
@@ -403,7 +413,14 @@ async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal |
     return await _latest_deal(session, contact_id)
 
 
+@once("crm.staff_alert")
+async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
+    """D71 (#2): the CRM bell and the browser push for a staff alert (automation sends WhatsApp / email)."""
+    await staff_alerts.on_staff_alert(session, deps, event)
+
+
 HANDLERS: Final[dict[str, EventHandler]] = {
+    **dict.fromkeys(staff_alerts.ALERT_EVENTS, on_staff_alert),
     ev.PRICE_PROPOSED: on_price_proposed,
     ev.MESSAGE_RECEIVED: on_message_received,
     ev.CONSENT_OPTED_OUT: on_opted_out,

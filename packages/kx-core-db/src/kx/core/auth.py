@@ -46,7 +46,8 @@ class Principal:
     session_id: uuid.UUID | None = None  # L1: the sign-in session the token belongs to (claim `sid`)
 
     def has(self, *roles: Role) -> bool:
-        return self.role in roles or (self.role is Role.MD and Role.MANAGER in roles)
+        """D70 (#105, 1 Dec): the MD is the master user and holds every role (manager and admin actions)."""
+        return self.role in roles or self.role is Role.MD
 
 
 class TokenIssuer:

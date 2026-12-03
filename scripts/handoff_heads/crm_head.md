@@ -30,15 +30,15 @@ Create the first user with `kx create-user --role admin --email you@example.com 
 
 ## 2. What the CRM is (core design)
 
-The CRM is where Arifa's team works the deals the AI starts. The AI talks to buyers on WhatsApp, email and the
+The CRM is where Arifa's team works the deals the AI starts. The AI talks to buyers on WhatsApp, email (Telegram too from WP-D16, #116) and the
 website; **the backend builds every quote** (§11.1) and **a person approves it** before anything priced goes
 out. The screens never compute prices: they show what the API returns and send decisions back.
 
 | Role (`role` in the token) | What they do (SRS §3) |
 |---|---|
-| `sales` | Owns assigned deals. Approves 1st, revised and final quotes on their deals. Handles change requests, payment, PO, order updates. Records WON / LOST. Sees **only their own deals** (and those of an away colleague they cover). |
+| `sales` | Owns assigned deals. Approves 1st, revised and final quotes on their deals. Handles change requests, payment, PO, order updates. Records WON / LOST. Sees **only their own deals** (and those of an away colleague they cover; from WP-D8 an away salesperson's deals are reassigned to the backup for good, #23). |
 | `manager` | Price list and catalogue, assigns / reassigns, below-minimum decisions, sees everything. |
-| `md` | Sees everything, dashboards, can take over any deal. **The MD passes every check that allows `manager`.** |
+| `md` | Sees everything, dashboards, can take over any deal. **The MD passes every check that allows `manager`.** From WP-D8 the MD is the master user and can do anything (#105). |
 | `admin` | Users, roles, settings, channels (WhatsApp numbers, templates), kill switch. |
 | `content_editor` | Edits and publishes the website content in the CMS (`/v1/cms/*`, see `CMS_API.md`); **no CRM access**. |
 
@@ -72,7 +72,7 @@ Rules the screens must respect:
   authenticator app (`mfa=true` in the login answer). An email-code session gets `403` there: show "sign in
   with your authenticator app to approve".
 * **No cost or margin on the v1 screens** (§3: "See cost and margin data: not in v1"). The endpoint
-  `GET /v1/quote-versions/{id}/costs` exists for the MD only; leave it out of v1 screens unless asked.
+  `GET /v1/quote-versions/{id}/costs` exists for the MD only; leave it out of v1 screens unless asked. (Decided 1 Dec, #112, WP-D12: the ERP cost and a below-cost warning become visible to the manager and the MD.)
 * **Opted out** (`opted_out_at` set on the deal): show the badge; the API refuses messages to that buyer.
 * **Optimistic concurrency**: stage moves send the `expected_version` they displayed; `409` = someone changed
   the deal, reload it.
@@ -86,6 +86,66 @@ Rules the screens must respect:
   first, then the buyer, from the company number. Needs the salesperson's phone in their profile
   (`422 no_staff_phone`) and a buyer phone (`422 no_address`); refused if the buyer said "don't call me"
   (`422 opt_out`).
+
+### 1 Dec decisions the CRM screens need
+
+Hamthan answered every open question on 1 Dec (`docs/OPEN_QUESTIONS.md` part 3; work packages WP-D1 … WP-D16 in
+`docs/V1_CHANGE_PLAN.md`). WP-D1 … WP-D14 are built (2 Dec): the endpoints are named below and listed in this
+document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
+
+* **Notifications (#2, WP-D9, built):** every user gets in-app notifications (`GET /notifications`, `POST
+  /notifications/read`) and browser notifications (Web Push with VAPID: `GET /push/public-key`, `POST
+  /push/subscriptions`, `POST /push/subscriptions/remove`; the CRM's service worker is yours), plus WhatsApp; email
+  can be added.
+* **Deal page, AI and channels (#113, #7, WP-D4):** the AI is never silent. A request it cannot decide (below the
+  minimum, special price, change request) is an **open request** shown on the deal with the holding line the buyer
+  got. "Take over" / "Pause AI" (the same thing, 2 Dec) works per channel or on all channels, never on the website chat (2 Dec); on a
+  taken-over channel the AI answers again only if no staff reply within 12 working hours (setting
+  `takeover.ai_fallback_hours`). The deal's
+  salesperson, the manager or the MD resumes. READY_TO_CLOSE takes over the buyer's channel automatically. Built:
+  `POST /deals/{id}/channels/takeover` and `/channels/release`; the deal shows `open_request` and
+  `taken_over_channels`.
+* **Follow-ups (#98, #32, WP-D1, WP-D2, built):** "Pause follow-ups" / "Resume follow-ups" on the deal (salesperson,
+  manager, MD: `POST /deals/{id}/followups/pause` and `/resume`; the deal shows `followups_paused_at`); follow-ups
+  on days 2, 5, 10, 17 and 24 are fixed in code (no settings screen for them).
+* **Quote expiry (#100, WP-D3, built):** on expiry the catalogue price is checked; a changed price gives a re-quote
+  that arrives as a quote to approve (with the approval reminders), an unchanged price keeps the same quote. After
+  a price-list change the manager gets a "quotes with outdated prices" list (`GET /quotes/outdated`) and re-prices
+  and re-sends them with one click (`POST /quotes/outdated/reprice`, MFA; a quote whose item or brand would change,
+  or whose price would rise, is skipped with the reason). A per-deal "keep refreshing this quote" switch for the
+  manager or the MD (`PUT /deals/{id}/quote-refresh`, off by default).
+* **Special price (#14, #101, WP-D4, WP-D8):** only the manager or the MD sets, approves or declines a special price; a
+  salesperson may propose one. The manager and the MD are both alerted. Below-minimum alerts: 0 min salesperson and
+  manager, 30 min the salesperson on their **preferred channel** (WhatsApp or email, a profile field), 60 min a call,
+  120 min the manager. A decline is told to the buyer by the salesperson. Built: `POST /deals/{id}/offer` (the
+  manager's or MD's special price) and `POST /deals/{id}/offer/decline`.
+* **Quote approval screen (#6, #8, #104, #109, #112, #114, WP-D6, WP-D10, WP-D12):** the quote in the buyer's country
+  currency with the AED amount once for reference; an internal warning when the AED reference and the AED list total
+  differ by fils; quantities in pieces with cartons ("50,000 pcs = 100 cartons of 500") and the carton price; the
+  brand on each line; a below-cost warning for the manager and the MD only (a notice; the figures are on `GET
+  /catalogue/erp-costs`, manager / MD with MFA); the quote's date, "prices valid on that date" and the team's mobile
+  number (#125). The final quote's Approval 2 comes before READY_TO_CLOSE.
+* **ERP items (#80, #92, #110, #112, WP-D12, built):** the import report (`POST /catalogue/erp-import`) names every
+  for-sale item with no website link and every link to confirm; `GET /catalogue/erp-items` (link, link warning,
+  for-sale state, stock in the ERP unit) is the catalogue screen; the manager's for-sale switch is `PUT
+  /catalogue/products/{sku}/for-sale`; the admin or the manager sets or removes a link with `PUT
+  /catalogue/products/{sku}/website-link` (that confirms it, and imports leave it alone).
+* **Qualification (#103, WP-D6):** a basic deal (a basic product description and one verified channel; the name is
+  optional, 2 Dec) arrives as "Pricing needed" for a manual quote; show clearly what is known and what is missing.
+  A staff "new manual deal" form needs only those.
+* **Several deals per buyer (#115, D6b, still to come):** one deal per product; a buyer's other deals are listed on
+  the contact. Until then several products are lines of one deal (`POST /deals` creates a deal by hand).
+* **Roles and audit (#105, #23, WP-D8):** the MD is the master user and can do anything; every stock, catalogue and
+  ERP-import change records who, when, the old and the new value, with a history view. An "Away" salesperson's deals
+  are reassigned to the backup for good (the manager can reassign them later).
+* **Payment (#7, WP-D7):** nothing about payment or the advance in quotes or AI messages; recording the advance amount
+  is optional in v1 (required in v2).
+* **Channels (#116, WP-D16, still to come):** Telegram is a fourth buyer channel; the inbox and the deal timeline
+  show it. A Telegram buyer gives a phone number or an email before a quote (2 Dec).
+* **Deleting a buyer's data (#124, WP-D11, built):** a deletion request stops every channel and alerts the manager;
+  "Delete this buyer's data" is `POST /deals/{id}/buyer/erase` (manager or MD, MFA).
+* **Data (#73, #106, #124):** nothing is deleted or anonymised for now, except a buyer's own request to delete
+  their data: the manager is alerted and uses a "Delete this buyer's data" action (MFA); the opt-out record stays.
 
 ---
 
@@ -147,7 +207,7 @@ when the session ends: 12 hours after sign-in, or after "Sign out" / a password 
   Currency codes are ISO 4217 (`AED`, `USD`, `SAR` ...).
 * Lists that can grow are **cursor pages**: `{items: [...], next_cursor: "..." | null}`; pass `cursor` and
   `limit` (1-100) to get the next page. Smaller lists are plain arrays.
-* There is no push channel to the CRM in v1: refresh the inbox and the open deal by polling (for example every
+* There is no push channel to the CRM today (in-app and browser notifications come with WP-D9, #2, see §2): refresh the inbox and the open deal by polling (for example every
   30 seconds while visible). Staff also get WhatsApp / email alerts (§16).
 * **Unverified emails** (security review M8, 19 Nov): an inbound email whose sender failed SPF / DKIM / DMARC
   is shown on the deal its address claims as timeline kind `message_in_unverified` (summary starts

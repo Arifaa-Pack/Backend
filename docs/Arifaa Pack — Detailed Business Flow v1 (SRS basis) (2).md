@@ -36,6 +36,40 @@ Where older documents disagree, this one wins.
   - how each AI agent works, step by step (sections 18.1–18.3).
 
   The diagrams draw the rules written in the text. Where a diagram and the text differ, the text wins.
+- **1 Dec** (Hamthan's answers to every open question, OPEN_QUESTIONS #2–#116; changed with his one-time permission; each line is marked *(updated 1 Dec)*):
+  - **the AI is never silent** (#113): a request it can't decide gets a holding line and the chat goes on; only a salesperson's takeover quiets one channel, with a 12-hour fallback (sections 5, 7A, 12.2, 13, 14, 18);
+  - **follow-ups** on days 2, 5, 10, 17 and 24, fixed in the system, with new stop rules and a pause action; LOST proposed 14 days after day 24 (#32, #97–#99; sections 2, 16, 23);
+  - **quote expiry**: a reminder 2 days before, a notice and one refreshed quote, no loop unless the manager or MD asks (#100; sections 16, 24);
+  - **below the minimum**: alerts to the salesperson and the manager, the reminder ladder in working hours (to confirm with Arifa, #122); on approval the AI pitches the revised quote, on a decline the salesperson tells the buyer (#101, #102; sections 12.2, 16, 17, 23);
+  - the AI judges how to use the price steps inside the range (#9; section 12);
+  - **qualification** in two levels: basic (manual quote) and full (automatic quote); a verified channel is enough, the name asked but not required (updated 2 Dec); country, city and company optional (#103; section 8);
+  - **one deal per product**, several deals per buyer (#115; sections 8, 24);
+  - **READY\_TO\_CLOSE only after Approval 2** (#104; sections 5, 7A.1, 14);
+  - **no payment or advance** talk by the AI or in the quotation (#7; sections 2, 11.2, 13, 14, 15);
+  - the MD is the master user; special prices alert the manager and the MD; a backup takes an away salesperson's deals for good (#14, #23, #105; sections 3, 7A, 9);
+  - the quote currency, the AED reference line, line totals, pieces and cartons (#6, #8, #114; sections 10, 11);
+  - the "open to discuss" line only hints (#27; section 11.4);
+  - stop words in English and Arabic; silent checks of the phone and the email (#42, #46; sections 8.1, 8.2);
+  - the ERP's PartNo, other brands, no stock words (#80, #91, #109; sections 2, 7, 10, 15);
+  - website nudges, product pages, the conversation after the enquiry form, a spec guard (#85–#87, #90; sections 6, 7, 18);
+  - **Telegram** as a v1 buyer channel (#116; sections 2, 4, 8, 19);
+  - staff notifications in the CRM and the browser (#2; sections 7A.5, 16);
+  - retention: no audio kept; nothing deleted or anonymised for now (#73, #106; section 22);
+  - a stop in the website chat read by its meaning; model numbers never read as capacity claims (#117, #118; sections 6, 8.1, 18);
+  - the CMS module is **approved** by Arifa (#79; section 4);
+  - v2 additions (section 25.5).
+
+  **⚠ Arifa must approve every 1 Dec change** (OPEN_QUESTIONS #119).
+- **2 Dec** (Hamthan's answers during the cross-check of every document; marked *(updated 2 Dec)*):
+  - **quote expiry** reworked: on expiry the catalogue price is checked; changed → a re-quote for the salesperson, unchanged → the same quote stays; a price change during validity → the manager re-prices the open quotes with one click (#100; sections 16, 24);
+  - **one fresh follow-up sequence** per quote, then only the salesperson restarts them (#98; section 16);
+  - the **website chat cannot be taken over**; the 12-hour fallback counts **working hours** (#113; sections 14, 18);
+  - a **verified channel is enough to qualify**: the name is asked, not required (#103; section 8);
+  - the AI **never jumps to the minimum**, and how fast deals reach it is monitored (#9; section 12);
+  - the below-minimum holding line says "as soon as possible" (#101; section 12.2);
+  - a buyer's **request to delete their data** opts them out and alerts the manager, who deletes it (#124; sections 8.1, 22);
+  - a **Telegram** buyer gives a phone number or an email (#116; section 19);
+  - only the manager or the MD declines a special price; a declined change request is told by the AI with the reason (#123); bank details stay on the quote (#7); the quote states its date, prices valid on that date and the team's mobile number (#125; section 11.1).
 
 ## 1. Who we are building for
 
@@ -74,11 +108,11 @@ Buyers typically order in thousands to hundreds of thousands of pieces. They com
 
 **v1 must:**
 
-1. Turn website visits, WhatsApp messages and emails into qualified deals in the CRM, assigned to a salesperson.
+1. Turn website visits, WhatsApp messages, emails and *(updated 1 Dec, #116)* Telegram messages into qualified deals in the CRM, assigned to a salesperson.
 2. Produce quotes from the client's **price list**. A salesperson approves each one before it is sent.
 3. Let the AI negotiate **price only**, inside the range the manager set per product and quantity tier.
 4. Send everything else to the assigned salesperson immediately: product, quantity, specification and delivery-time changes, payment, and anything unusual.
-5. Follow up on day 2, 5 and 10, within the buyer's working hours.
+5. Follow up on day 2, 5, 10, 17 and 24 *(updated 1 Dec, #32)*, within the buyer's working hours.
 6. Let content editors change all website text, photos, videos and products in the CMS.
 7. Keep every conversation, quote version and decision on the deal timeline (a full audit trail).
 
@@ -87,9 +121,9 @@ Buyers typically order in thousands to hundreds of thousands of pieces. They com
 - calculate production cost from raw materials;
 - scrape raw-material prices;
 - calculate or predict delivery dates;
-- connect to an ERP or read production status from it. *(Updated 20 Nov, D61.)* The ERP's stock list is **imported as a file** into the CRM (by a manager, or `kx catalogue import-erp`). The AI tells buyers only "in stock", "limited stock" or "made to order", never a quantity. A live ERP connection stays in v2 (section 25.3). **⚠ Arifa must approve this addition** (OPEN_QUESTIONS #80, #91, #92);
+- connect to an ERP or read production status from it. *(Updated 20 Nov, D61.)* The ERP's stock list is **imported as a file** into the CRM (by a manager, or `kx catalogue import-erp`). The AI tells buyers only "in stock", "limited stock" or "made to order", never a quantity. A live ERP connection stays in v2 (section 25.3). **⚠ Arifa must approve this addition** (OPEN_QUESTIONS #80, #91, #92). *(Updated 1 Dec, #91.)* The buyer never hears about stock: when stock does not cover the quantity, the AI says only "made to order"; there is no "limited stock";
 - run re-order campaigns;
-- negotiate payment terms;
+- negotiate payment terms. *(Updated 1 Dec, #7.)* Neither the AI, the system's messages nor the quotation mention payment or the advance; the salesperson handles it after READY\_TO\_CLOSE;
 - make cold AI calls.
 
 All of these are **\[v2\]** or human tasks.
@@ -101,16 +135,17 @@ All of these are **\[v2\]** or human tasks.
 | **Buyer** | Visitor or customer contact | Asks questions, shares requirements, receives quotes, negotiates, agrees |
 | **Salesperson** | Client sales staff (several) | Owns assigned deals. Completes and **approves the 1st quote and every revised and final quote**. Handles change requests, payment, PO and order updates. Records WON/LOST and the expected re-order date |
 | **Manager** | Client manager (no separate "sales manager") | Maintains the product catalogue and **price list** (list price + minimum per tier). Assigns and reassigns deals. Is notified when a buyer pushes below the minimum and when a quote is finalised. Receives escalations when a salesperson doesn't respond. Updates the stock table |
-| **MD** | Managing director | Sees all deals and dashboards. **Can take over any deal at any time.** Can reassign. Not needed for approvals |
+| **MD** | Managing director | Sees all deals and dashboards. **Can take over any deal at any time.** Can reassign. Not needed for approvals. *(Updated 1 Dec, #105.)* **The master user: can do anything in the system**, including every manager and admin action, and approving any quote or special price without taking the deal over |
 | **Admin / IT** | Client IT or Kairox | Users, roles, settings, channel accounts, price-list Excel import |
 | **Content editor** | Client marketing | Edits website content, photos, videos and products in the CMS. No CRM access |
 | **AI agents** | System | Talk, qualify, draft quotes, negotiate price inside the range, follow up, raise change requests and alerts. Never approve, never discuss payment |
 
 **Permission rules**
 
-- **Approve and send quotes:** the deal's salesperson, the manager, and the MD when it has taken over.
-- **Edit price list:** manager and admin. Every change is logged with who, when, old and new value.
-- **See cost and margin data:** not in v1, because v1 has no cost data. **\[v2\]**
+- **Approve and send quotes:** the deal's salesperson, the manager, and the MD when it has taken over. *(Updated 1 Dec, #105.)* The MD on any deal.
+- **Edit price list:** manager and admin. Every change is logged with who, when, old and new value. *(Updated 1 Dec, #105.)* The MD too. The same log (who, when, old and new value) covers every change to the stock, the catalogue and the ERP import.
+- **Special price** *(updated 1 Dec, #14)*: only the manager and the MD may set a special price directly. A salesperson may propose one; the buyer sees it only after the manager (or the MD) approves. The manager and the MD are both alerted whenever a special price is made or proposed. **⚠ Arifa must approve.**
+- **See cost and margin data:** *(updated 1 Dec, #112)* the ERP cost per item and the below-cost warning are in v1, for the manager and the MD only (section 10); margin reports stay **\[v2\]**.
 - **Login:** every staff login uses two-step verification (MFA). Each staff user sees only the deals they are allowed to see: the salesperson sees their own; the manager and MD see all.
 - **MD takeover:** the salesperson is notified and keeps view access, but cannot edit or approve until the MD hands the deal back.
 
@@ -123,9 +158,9 @@ Five parts work together. Every message to a buyer goes through one outbound ser
 ```mermaid
 flowchart TD
   B(["Buyer"])
-  B --> W["Website<br/>voice and chat"] & WA["WhatsApp<br/>one number per region"] & EM["Email"]
+  B --> W["Website<br/>voice and chat"] & WA["WhatsApp<br/>one number per region"] & EM["Email"] & TG["Telegram"]
   CMS["CMS<br/>website content"] -->|"published content"| W
-  W & WA & EM --> AI["AI agents<br/>talk, qualify, negotiate price"]
+  W & WA & EM & TG --> AI["AI agents<br/>talk, qualify, negotiate price"]
   CMS -->|"knowledge and site map"| AI
   AI -->|"requirement, drafts"| CRM["CRM<br/>deals, price list, quotes"]
   CRM --> ST{{"Staff approval<br/>salesperson, manager, MD"}}
@@ -139,10 +174,10 @@ The buyer reaches us through the channels. The AI drafts in the CRM, staff appro
 | Part | Built with | Job |
 | --- | --- | --- |
 | **Website** | Next.js + 3D, on Vercel (or our own server) | "Enter the factory" experience, product pages, AI voice and chat, Requirement Summary |
-| **CMS** | *(Updated 20 Nov, D54.)* Kairox's own CMS module inside the platform (its own database), on our dedicated server; it replaces Payload CMS. **⚠ Arifa must approve** (OPEN_QUESTIONS #79) | The website's admin panel: text, photos, videos, products, 3D labels, SEO, AEO and GEO. It also feeds the AI's knowledge and the AI's map of the website |
+| **CMS** | *(Updated 20 Nov, D54.)* Kairox's own CMS module inside the platform (its own database), on our dedicated server; it replaces Payload CMS. *(Updated 1 Dec.)* **Approved by Arifa** (OPEN_QUESTIONS #79) | The website's admin panel: text, photos, videos, products, 3D labels, SEO, AEO and GEO. It also feeds the AI's knowledge and the AI's map of the website |
 | **CRM** | FastAPI + PostgreSQL on our dedicated server; screens in Next.js | Deals, contacts, catalogue, price list, quotes, approvals, change requests, orders, dashboards |
 | **AI agents** | LangGraph + Claude | Conversation, qualification, quote drafting, price negotiation, follow-up, alerts |
-| **Automation** | WhatsApp Cloud API, Stalwart email (sent through Amazon SES), Telnyx alert calls, job scheduler | Sends and receives messages, alerts staff, runs follow-ups and reminders |
+| **Automation** | WhatsApp Cloud API, Stalwart email (sent through Amazon SES), *(updated 1 Dec, #116)* the Telegram Bot API, Telnyx alert calls, job scheduler | Sends and receives messages, alerts staff, runs follow-ups and reminders |
 
 *(Updated 16 Nov, Accounts & Server Plan v2.)* All data is stored on one dedicated server that Kairox manages (Namecheap, Phoenix, Arizona, USA), with encrypted off-site backups on Cloudflare R2. **⚠ Arifa must approve this location in writing**; until then the earlier promise "all data in the UAE" is open (OPEN_QUESTIONS #69), and the same system can run on a UAE dedicated server instead.
 
@@ -154,7 +189,7 @@ The full journey from first visit to delivered order. Each step names who acts, 
 
 ```mermaid
 flowchart TD
-  S1["1 Enquiry arrives<br/>website, WhatsApp, email"] --> S2["2 AI qualifies<br/>required fields, duplicates"]
+  S1["1 Enquiry arrives<br/>website, WhatsApp, email, Telegram"] --> S2["2 AI qualifies<br/>required fields, duplicates"]
   S2 --> S3["3 Requirement Summary PDF, no prices<br/>confirms the contact"]
   S3 --> S4["4 Salesperson assigned<br/>round-robin and rules"]
   S4 --> S5["5 System drafts the quote<br/>from the price list"]
@@ -167,31 +202,32 @@ flowchart TD
   CR --> S9["9 Revised quote"]
   N -->|"quantity in a higher tier"| S9
   S9 --> A1
-  N -->|"below the minimum"| SP["Salesperson decides<br/>manager notified"]
+  N -->|"below the minimum"| SP["Open request: holding line, the chat goes on<br/>salesperson and manager alerted, manager decides"]
   SP --> S8
   N -->|"buyer agrees"| S10["10 AI confirms the terms<br/>drafts the FINAL quote"]
+  S7 -->|"buyer accepts the first quote"| S10
   S10 --> A2{{"11 APPROVAL 2<br/>salesperson"}}
-  A2 --> H["Final quote sent<br/>the AI steps back"]
+  A2 --> H["Final quote sent, READY_TO_CLOSE<br/>the salesperson takes over the buyer's channel"]
   H --> S12["12 Payment, humans only"] --> S13["13 WON, order record"] --> S14["14 Order tracking<br/>In production to Delivered"]
   S7 -.->|"no reply 14 days after the last follow-up"| L["15 LOST, reason required"]
 ```
 
-A change request leads to a revised quote, which goes back through Approval 1 before it is sent. A price agreement leads to the final quote and Approval 2.
+A change request leads to a revised quote, which goes back through Approval 1 before it is sent. A price agreement leads to the final quote and Approval 2. *(Updated 1 Dec, #104, #113.)* The deal becomes READY\_TO\_CLOSE only when Approval 2 is given and the final quote is sent. While a request the AI can't decide is open, the AI keeps talking to the buyer (holding line, other questions answered); it never goes silent.
 
 | # | Step | Who acts | What happens | Stage after |
 | --- | --- | --- | --- | --- |
-| 1 | Enquiry arrives | Buyer | Website (voice or chat), WhatsApp or email. The AI greets, says it is an AI assistant, and plays the recording notice on voice | NEW |
+| 1 | Enquiry arrives | Buyer | Website (voice or chat), WhatsApp, email or *(updated 1 Dec)* Telegram. The AI greets, says it is an AI assistant, and plays the recording notice on voice | NEW |
 | 2 | Qualify | AI | Collects the required fields (section 8) and checks for duplicates | NEW |
-| 3 | Confirm contact | AI → buyer | Sends the Requirement Summary PDF (no prices) to WhatsApp, which also confirms the number. Email is used when the buyer has no WhatsApp | QUALIFIED |
+| 3 | Confirm contact | AI → buyer | Sends the Requirement Summary PDF (no prices) to WhatsApp, which also confirms the number. Email is used when the buyer has no WhatsApp. *(Updated 1 Dec, #103.)* A deal with only basic product details and one channel is QUALIFIED for a manual quotation by the salesperson; with full product details it gets the automatic quotation (section 8) | QUALIFIED |
 | 4 | Assign | System / manager | Round-robin, with optional language or country matching (section 9). The salesperson is alerted. *(Updated 20 Nov.)* An enquiry sent from the website's Contact page is assigned at once, even before every step-2 field is collected (section 9, point 7) | QUALIFIED |
 | 5 | Draft quote | AI | Builds the quote from the catalogue and price list for the quantity tier (section 10). Custom or unpriced items go to the salesperson | QUOTATION |
 | 6 | **Approval 1** | Salesperson | Reviews and edits every field, then approves. Reminders follow if there is no action (section 16) | QUOTATION |
 | 7 | Send | Automation | PDF plus a natural message inviting discussion, from the regional WhatsApp number and/or email, signed by the salesperson | QUOTATION |
 | 8 | Negotiate | AI ↔ buyer | **Price:** the AI handles it inside the range. **Anything else:** a change request to the salesperson (sections 12–13) | NEGOTIATION |
 | 9 | Revised quote | Salesperson | Approves the revised version (same approval screen) and it is sent | NEGOTIATION |
-| 10 | Buyer agrees | AI | Confirms the agreed terms and prepares the final quote | READY\_TO\_CLOSE |
-| 11 | **Approval 2** | Salesperson | Approves the final quote. It is sent, the **salesperson is alerted and the manager notified**, and the AI steps back | READY\_TO\_CLOSE |
-| 12 | Payment | Salesperson (human only) | Agrees payment details with the buyer, confirms the advance (recording the amount is optional) | PAYMENT |
+| 10 | Buyer agrees | AI | Confirms the agreed terms and prepares the final quote. *(Updated 1 Dec, #104.)* Also when the buyer accepts the first quote. The stage does not change yet | QUOTATION or NEGOTIATION |
+| 11 | **Approval 2** | Salesperson | Checks and approves the final quote. It is sent, the **salesperson is alerted and the manager notified**. *(Updated 1 Dec, #7, #113.)* The salesperson takes over the buyer's channel; the AI is quiet there (section 14) | READY\_TO\_CLOSE |
+| 12 | Payment | Salesperson (human only) | Agrees payment details with the buyer, confirms the advance (recording the amount is optional in v1, required in v2). *(Updated 1 Dec, #7.)* The AI and the quotation never mention payment or the advance | PAYMENT |
 | 13 | Won | Salesperson | Marks WON (required); the expected re-order date is optional. An order record is created | WON |
 | 14 | Order tracking | Salesperson | In production → Ready → Shipped → Delivered | WON |
 | 15 | Lost | Salesperson / system | Lost reason required. No reply after the last follow-up: the system proposes LOST and the salesperson confirms | LOST |
@@ -199,6 +235,7 @@ A change request leads to a revised quote, which goes back through Approval 1 be
 **Stage rules**
 
 - Stages only move forward, except NEGOTIATION ↔ QUOTATION when a revised quote is drafted.
+- *(Updated 1 Dec, #104.)* READY\_TO\_CLOSE is reached only through Approval 2: from QUOTATION (the buyer accepts the first quote) or from NEGOTIATION. When the buyer reopens the price after READY\_TO\_CLOSE, the salesperson moves the deal back to NEGOTIATION. **⚠ Arifa must approve.**
 - Every stage change is written to the timeline with who made it and why.
 - LOST is allowed from any stage; WON only from PAYMENT.
 
@@ -211,7 +248,9 @@ stateDiagram-v2
   QUALIFIED --> QUOTATION: quote drafted
   QUOTATION --> NEGOTIATION: buyer replies
   NEGOTIATION --> QUOTATION: revised quote drafted
+  QUOTATION --> READY_TO_CLOSE: buyer accepts, Approval 2
   NEGOTIATION --> READY_TO_CLOSE: buyer agrees, Approval 2
+  READY_TO_CLOSE --> NEGOTIATION: buyer reopens the price
   READY_TO_CLOSE --> PAYMENT: advance confirmed
   PAYMENT --> WON: salesperson marks WON
   WON --> [*]
@@ -233,13 +272,14 @@ flowchart TD
   E -->|"chat icon"| C["Chat, always available"]
   E -->|"only browses"| BR["No AI message until<br/>the visitor writes or speaks"]
   V & C --> T["Guided tour: the AI opens families,<br/>products, the factory tour, Contact"]
-  T --> NU["The AI may start a message, max 3 a visit, 30 s apart:<br/>20 s on a product, enquiry-list add, 45 s idle on Contact"]
+  T --> NU["The AI may start a message, each kind once a visit,<br/>90 s after the last message, never during voice:<br/>20 s on a product, enquiry-list add, 45 s idle on Contact"]
   T --> Q["Qualification inside the conversation<br/>product, quantity, country and city"]
   Q --> CC["Contact card: name, phone, email<br/>separate WhatsApp and email ticks"]
   CC --> RS["Requirement Summary PDF<br/>to WhatsApp or email"]
   RS --> HO["Handover message<br/>the conversation continues on WhatsApp"]
   BR --> CT["Contact page enquiry form"]
   CT --> D["Website-form deal<br/>salesperson assigned at once"]
+  D --> KQ["The AI keeps the conversation going<br/>and collects the missing details"]
 ```
 
 1. **Landing.** The visitor sees the factory scene with one button: **Enter the factory**. Pressing it is the visitor's consent to start voice. A recording notice plays first: "This conversation is with our AI assistant and may be recorded to help us serve you." Visitors who prefer to type use the chat icon; chat is always available.
@@ -250,6 +290,10 @@ flowchart TD
    - after 45 seconds without action on the Contact page.
 
    **⚠ Arifa must approve these rules and their texts** (OPEN_QUESTIONS #86).
+
+   *(Updated 1 Dec, #86.)* Each of the three kinds at most **once a visit**, at least **90 seconds after the visitor's or the AI's last message**, never during a voice call and never while the AI is answering. The website measures the time on a product (from each time a product is opened; a new product restarts it) and the idle time (any scroll, click or typing restarts it). The AI-written nudge that fits the page and the conversation is **\[v2\]**. *(Updated 1 Dec, #113, #118.)* The website is **never silent**: nudges and replies go on during an open request or a takeover on another channel. Nudges stop only after a stop: a known contact who opted out is never nudged again, and an anonymous visitor's stop ends the nudges for the visit when that is what it means (section 8.1). **⚠ Arifa must approve.**
+
+   *(Updated 1 Dec, #90.)* When the AI is asked to show or open a product, it opens the product's **full page** (or another dedicated page). A CMS switch (`product pages`) keeps the older quick view for a site without product pages.
 3. **Language.** The site is in English; the AI speaks and writes in the visitor's language (English, Arabic, Hindi, Tamil, Chinese, Sinhala). It detects the language and the visitor can switch.
 4. **Qualification** happens naturally inside the conversation (section 8). The AI never asks for everything at once.
 5. **Requirement Summary.** At the end of qualification the AI sends a one-page PDF to WhatsApp (or email) listing:
@@ -258,12 +302,14 @@ flowchart TD
    - needed-by date;
    - next steps. **It never includes prices.** Sending it confirms the phone number.
 6. **Handover message.** The AI tells the visitor: "Our sales team is preparing your quotation; you'll receive it on WhatsApp shortly." The conversation continues on WhatsApp.
-7. **Returning visitors** are recognised by phone or email after they identify themselves. They are never recognised silently.
+7. **Returning visitors** are recognised by phone or email after they identify themselves. They are never recognised silently. *(Updated 1 Dec, #113.)* Once confirmed as that buyer (phone and email both match), the AI may use what the buyer said on other channels (WhatsApp, email, Telegram); before that, never.
 8. **Contact card and enquiry form** *(updated 20 Nov, D59)*. Two other ways to leave details:
    - **Contact card.** The AI can show it in the chat for name, company, phone and email.
    - **Enquiry form.** The Contact page form takes the products from the visitor's enquiry list, the quantity, delivery region and city, and the contact details. It creates the contact and a website-form deal, saves the requirement with English labels in any language, and alerts sales.
 
    Both carry two separate consent ticks: one for WhatsApp and one for email. Each is unticked until the visitor ticks it. Each tick is logged with its wording and time (sections 8 and 22), and an opt-out always wins (section 8.1). **⚠ Arifa must approve this addition and the consent wording.**
+
+   *(Updated 1 Dec, #85, #46.)* After the form the visitor is not left to walk away: until the salesperson contacts the buyer, the AI keeps the conversation going naturally and collects as much of the missing information as it can (quantities, sizes, country, city, company, needed-by date). It stops when the salesperson pauses it or takes the conversation over (*updated 2 Dec:* pausing is a takeover, section 18). While the visitor chats, the phone number and the email are checked silently (section 8.2); no code is ever sent. **⚠ Arifa must approve.**
 
 **Website pages** (all content from the CMS):
 
@@ -302,10 +348,11 @@ flowchart LR
 
 **Rules**
 
-- **Draft → preview → publish.** Nothing goes live until published. Each publish keeps the previous version, so it can be restored.
+- **Draft → preview → publish.** Nothing goes live until published. Each publish keeps the previous version, so it can be restored. *(Updated 1 Dec, #93.)* Every saved draft and every published version is kept (no limit, for now).
+- **Approved specifications** *(updated 1 Dec, #87)*: Arifa enters each product's sizes, dimensions and capacities in the product's specs. The AI states a specification only when the catalogue search returned it; a spec guard checks every reply, and a missing or unsupported specification becomes "Our team will confirm." **⚠ Arifa must approve.**
 - **Publishing** updates the website within about a minute. The AI's knowledge is re-indexed automatically, so the AI only ever talks about published content.
 - **Product records** in the CMS and the CRM share the same product code. The CMS holds marketing content; **the CRM holds prices, ranges, MOQ for quoting and lead times.** Prices never appear in the CMS.
-  *(Updated 20 Nov, D61.)* One website product (for example `ac-8325`, reference 8325) can have several sellable **variants** in the CRM: the ERP items (packings, roll weights, retail packs), linked to the website product by its id instead of a shared code. Each variant has its own price, MOQ and stock and is quoted on its own line; a container and its lid are two lines. The ERP items have no codes, so the CRM generates a stable code from the description and the unit. **⚠ Arifa must approve** (OPEN_QUESTIONS #80, #92).
+  *(Updated 20 Nov, D61.)* One website product (for example `ac-8325`, reference 8325) can have several sellable **variants** in the CRM: the ERP items (packings, roll weights, retail packs), linked to the website product by its id instead of a shared code. Each variant has its own price, MOQ and stock and is quoted on its own line; a container and its lid are two lines. The ERP items have no codes, so the CRM generates a stable code from the description and the unit. **⚠ Arifa must approve** (OPEN_QUESTIONS #80, #92). *(Updated 1 Dec, #80, #92, #109.)* The ERP does have codes: an ERP item is its **PartNo + Brand + Unit**, and the CRM code is made from these. The **model number** (8325, 83120, 22 …) links ERP items to the website product; links the system cannot make are set by the admin or manager. Arifa also sells other companies' brands: each brand's item is its own variant. **⚠ Arifa must approve.**
 - **Roles:** content editors (edit and publish) and admin (users, settings).
 - **Videos:** upload an MP4 or paste a YouTube/Vimeo link. Large factory films should be links.
 - **Limit:** new 3D scenes or camera moves need a developer. Text, images, products and hotspot labels do not.
@@ -339,7 +386,7 @@ The CRM is where Arifa Pack's staff run every deal. This section walks through t
 
 ```mermaid
 flowchart TD
-  B(["Buyer"]) <-->|"chat, voice, WhatsApp, email"| AI["AI agents"]
+  B(["Buyer"]) <-->|"chat, voice, WhatsApp, email, Telegram"| AI["AI agents"]
   CE["Content editor"] -->|"content"| CMS["CMS"]
   CMS -->|"knowledge"| AI
   AI -->|"requirement, draft quotes,<br/>change requests, alerts"| CRM["CRM"]
@@ -361,9 +408,9 @@ flowchart TD
 | NEW | Deal card created from the conversation. Live timeline of the chat; fields the AI has collected so far | AI | Salesperson and manager can view and add notes |
 | QUALIFIED | Requirement summary, contact, assigned salesperson, the Requirement Summary PDF sent | System / manager | Reassign (manager, MD); take over (MD) |
 | QUOTATION | Draft quote on the approval screen, the AI's notes, reminder timer (30 / 60 / 120 min) | Salesperson | Approve and send; edit then approve; return to AI with a note |
-| NEGOTIATION | Negotiation history (each offer, steps used), change request cards, below-minimum alerts, quote versions side by side | AI (price) + salesperson (everything else) | Revise quote; approve revision; propose a special price (manager approves); reply via AI; call the buyer |
-| READY\_TO\_CLOSE | Final quote waiting for Approval 2, then a "Handed over" badge (the AI stops replying) | Salesperson | Approve final quote; message the buyer directly |
-| PAYMENT | Payment form | Salesperson | Confirm the advance; amount, method, reference and proof are optional |
+| NEGOTIATION | Negotiation history (each offer, steps used), change request cards, below-minimum alerts, quote versions side by side | AI (price) + salesperson (everything else) | Revise quote; approve revision; propose a special price (manager approves); reply via AI; call the buyer. *(Updated 1 Dec, #98, #113.)* Pause or resume follow-ups; take a channel over or resume the AI (salesperson, manager, MD); open requests show the holding line the buyer got. The final quote for Approval 2 waits here (or in QUOTATION) |
+| READY\_TO\_CLOSE | *(Updated 1 Dec, #104, #113.)* Reached when Approval 2 is given and the final quote is sent. A "Taken over" badge on the buyer's channel: the AI is quiet there; on other channels it answers but never on payment | Salesperson | Message the buyer directly; record the advance; move back to NEGOTIATION if the buyer reopens the price |
+| PAYMENT | Payment form | Salesperson | Confirm the advance; amount, method, reference and proof are optional (the amount becomes required in v2, #7) |
 | WON | Order record and status | Salesperson | Update order status (In production → Ready → Shipped → Delivered); optionally set the expected re-order date |
 | LOST | Lost reason and note | Salesperson / system | Confirm a proposed LOST; reopen (manager) |
 
@@ -380,7 +427,7 @@ flowchart TD
   IN --> CR["Change request"] --> REV["Revise quote: new version"] --> AP
   IN --> BM["Below-minimum alert"] --> BMD{"Decide"}
   BMD --> SPP["Propose a special price<br/>the manager approves"]
-  BMD --> CO["Counter, decline or take over"]
+  BMD --> CO["Counter or take over<br/>only the manager or MD declines"]
   IN --> HM["Buyer message on a handed-over deal"] --> REP["Reply from the CRM inbox<br/>same company number"]
   REP --> PAY["Confirm the advance: PAYMENT"] --> WON["Mark WON: order record"] --> ORD["Update the order status<br/>until Delivered"]
 ```
@@ -393,13 +440,13 @@ flowchart TD
 2. **Open an item.** The deal page shows a short AI summary of the conversation at the top, so the salesperson doesn't need to read the whole chat. The full timeline is below.
 3. **Approve quotes** (§11.3): check the fields, edit if needed, approve. The system sends it.
 4. **Resolve change requests** (§13): press **Revise quote**, which opens a new version pre-filled with what the buyer asked. Edit, approve, sent.
-5. **Handle below-minimum alerts** (§12): propose a special price (the manager approves it), counter, decline or take over.
+5. **Handle below-minimum alerts** (§12): propose a special price (the manager approves it), counter or take over; *(updated 2 Dec)* only the manager or the MD approves or declines a special price. *(Updated 1 Dec, #101, #113.)* Meanwhile the buyer has a holding line and the AI keeps talking; after the manager's decision the AI pitches the result. The salesperson may pause the AI or take a channel over at any stage, and resume it.
 6. **After the final quote:**
    - contact the buyer for the PO and payment;
    - mark WON (required); recording the advance details is optional;
    - optionally set the expected re-order date;
    - update the order status until Delivered.
-7. **Going on leave:** set status to *Away*. The backup person receives new deals and approvals.
+7. **Going on leave:** set status to *Away*. The backup person receives new deals and approvals. *(Updated 1 Dec, #23.)* The open deals move to the backup for good; when the salesperson returns, the manager reassigns any deal that should go back. **⚠ Arifa must approve.**
 
 ### 7A.3 Manager's flow
 
@@ -419,11 +466,11 @@ flowchart LR
 1. **Catalogue and price list:** add and update products, quantity tiers, list price, minimum price, MOQ and default delivery time, on screen or by Excel import. Every change is logged.
 2. **Team board:** see every salesperson's open items, SLA breaches and unassigned or escalated deals.
 3. **Escalations at 2 hours:** approve on the salesperson's behalf, or reassign the deal.
-4. **Special prices:** approve or decline any price below the minimum.
-5. **Notifications:** final quotes sent, WON deals, below-minimum requests.
-6. **Stock table:** update raw materials and finished goods by hand (v1). *(Updated 20 Nov, D61.)* Or import the ERP's stock list file; the AI shows buyers only the availability words (section 2).
+4. **Special prices:** approve or decline any price below the minimum. *(Updated 1 Dec, #14, #101.)* The manager (and the MD) may also set one directly. On approval the revised quote goes through Approval 1 and the AI pitches it; on a decline the salesperson tells the buyer, while the AI keeps the buyer engaged without mentioning the decline (the AI handling a decline is \[v2\]).
+5. **Notifications:** final quotes sent, WON deals, below-minimum requests. *(Updated 1 Dec, #101.)* A below-minimum request reaches the manager at once (CRM and WhatsApp), and as an escalation with a call after 2 hours if the salesperson has not acted.
+6. **Stock table:** update raw materials and finished goods by hand (v1). *(Updated 20 Nov, D61.)* Or import the ERP's stock list file; the AI shows buyers only the availability words (section 2). *(Updated 1 Dec, #91.)* When stock is short the buyer hears only "made to order", never a stock level.
 7. **Settings:**
-   - timers, follow-up days, assignment rules;
+   - timers, follow-up days, assignment rules. *(Updated 1 Dec, #99.)* The follow-up days and the weekly cap are fixed in the system (changed by Kairox on request), not settings;
    - VAT, Incoterm, validity;
    - FX overrides;
    - message templates.
@@ -448,6 +495,7 @@ flowchart LR
 2. **Take over** any deal. The MD becomes its approver and the salesperson is read-only. **Hand back** when done.
 3. **Reassign** deals between salespersons.
 4. **Daily and weekly summary report** by WhatsApp or email.
+5. *(Updated 1 Dec, #105, #14.)* **Master user:** the MD can do anything the manager and the admin can, approve any quote or special price without taking the deal over, and is alerted whenever a special price is made or proposed.
 
 ### 7A.5 Admin flow
 
@@ -464,8 +512,8 @@ flowchart LR
 ```
 
 - staff users and roles;
-- each person's alert channels (WhatsApp, email, call, CRM notification);
-- WhatsApp numbers per region;
+- each person's alert channels (WhatsApp, email, call, CRM notification). *(Updated 1 Dec, #2.)* CRM notifications and browser notifications are on for every user, with WhatsApp; email can be added;
+- WhatsApp numbers per region; *(updated 1 Dec, #116)* the Telegram bot;
 - message templates;
 - Excel import of the price list;
 - the **kill switch** that pauses outbound messages.
@@ -474,7 +522,7 @@ flowchart LR
 
 - Every message, call transcript and AI action, on the deal timeline.
 - Every quote version, locked at approval, with who approved it and when.
-- Every price-list and settings change: who, when, old value and new value.
+- Every price-list and settings change: who, when, old value and new value. *(Updated 1 Dec, #105.)* Also every stock, catalogue and ERP-import change.
 - Every stage change, reassignment and takeover.
 
 These feed the dashboards and the audit trail.
@@ -502,16 +550,17 @@ flowchart TD
 
 ## 8. Lead capture and qualification
 
-**Entry points:** website voice, website chat, WhatsApp (each regional number), email, and manual entry by a salesperson (walk-in, phone, exhibition).
+**Entry points:** website voice, website chat, WhatsApp (each regional number), email, *(updated 1 Dec, #116)* Telegram, and manual entry by a salesperson (walk-in, phone, exhibition).
 
 **Diagram: From the first message to a QUALIFIED deal**
 
 ```mermaid
 flowchart TD
-  IN["Message arrives<br/>website, WhatsApp, email or manual"] --> OO{"Opt-out word?"}
+  IN["Message arrives<br/>website, WhatsApp, email, Telegram or manual"] --> OO{"Opt-out word?"}
   OO -->|"yes"| STOP["Opt-out flow, section 8.1"]
   OO -->|"no"| DUP{"Known phone or email<br/>with an open deal?"}
-  DUP -->|"yes"| JOIN["Joins that deal<br/>its salesperson is alerted"]
+  DUP -->|"yes, same product or order"| JOIN["Joins that deal<br/>its salesperson is alerted"]
+  DUP -->|"yes, a new product or order"| NEWD
   DUP -->|"no"| NB{"A buyer?"}
   NB -->|"no: job seeker, supplier, spam"| TAG["Polite answer, contact tagged<br/>no deal"]
   NB -->|"yes"| NEWD["Deal NEW"] --> COL["The AI collects the required fields<br/>one or two at a time"]
@@ -530,6 +579,15 @@ flowchart TD
 | Contact name | Ahmed |  |
 | Phone (WhatsApp) or email | +966 5x xxx xxxx | Phone confirmed by the Requirement Summary |
 
+*(Updated 1 Dec, #103.)* **Two levels replace the table above:**
+
+| Level | Required | What happens |
+| --- | --- | --- |
+| **Basic** | A basic product description (even when not clear) **and one channel** to reach the buyer (WhatsApp, email or Telegram) | QUALIFIED for a **manual quotation**: the salesperson gets a "Pricing needed" task. A deal a salesperson enters by hand needs only this |
+| **Full** | The product details matched to catalogue items, with the **quantity of each** product, and a channel | QUALIFIED with the **automatic quotation**, as usual |
+
+*(Updated 2 Dec, #103.)* The **contact name is not required** once a channel has been verified: the deal qualifies on what was gathered, and the salesperson is shown clearly what is known and what is missing. The AI still asks for the name. **Country, city and company are optional**: the AI asks for them naturally. The country sets the currency (section 10); without it the quote is in AED. Every product line is checked, not only the first. **⚠ Arifa must approve.**
+
 **Optional, collected if natural:**
 
 - company name;
@@ -543,6 +601,7 @@ flowchart TD
 
 - **Duplicates:** an existing phone or email links the new enquiry to the existing contact. If that contact has an open deal, the message joins that deal, and its salesperson is alerted.
 - **Several products** in one enquiry become one deal with several quote lines.
+  *(Updated 1 Dec, #115.)* **One deal per product**, so each stays separate (a container and its own lid may stay together as two lines of one deal when that fits; this is not required). If the buyer insists on several products in one deal, that is fine: the AI keeps each as its own line, accurately, and never overwrites or merges one with another. A new order while another is open (another project or branch) is a new deal. Only when it is unclear whether a message is about an existing line, a new product or a new order does the AI ask one short question. A buyer known by a confirmed phone or email can have several deals; an anonymous website visitor's deals belong to the visit, and the AI asks for a contact channel so they can be kept. A buyer login on the website is **\[v2\]**. **⚠ Arifa must approve.**
 - **Not a buyer** (job seekers, suppliers, spam): the AI answers politely, tags the contact and creates no deal.
 - **Consent:** the AI only contacts buyers who contacted us first. Opt-out words (STOP, unsubscribe, إيقاف) start the opt-out flow in section 8.1: messages stop at once, and the buyer gets one plain confirmation.
 
@@ -581,10 +640,13 @@ flowchart TD
 **Final flow**
 
 1. **Match first (rules, not AI).**
-   - Exact words such as STOP, UNSUBSCRIBE, CANCEL, END and QUIT, the Arabic and Hindi equivalents (e.g. إيقاف), and clear phrases ("don't message me", "remove me") are an opt-out.
+   - Exact words such as STOP, UNSUBSCRIBE, CANCEL, END and QUIT, the Arabic equivalents (e.g. إيقاف), and clear phrases ("don't message me", "remove me") are an opt-out.
+   - *(Updated 1 Dec, #42.)* The word list has **English and Arabic** only. A stop in any other language (Hindi, Tamil, Chinese, Sinhala …) is read by the AI, which is told to recognise a stop in any language (it may add a stop, never remove one). Words for another language can be added to the same list later. The same rules apply on every channel, website chat and Telegram included (OPEN_QUESTIONS #118). **⚠ Arifa must approve.**
+   - *(Updated 1 Dec, #118.)* **A stop is read by its meaning.** A known contact (who gave a phone or email) who says stop is opted out on **every channel**, or on **that channel only** when the words clearly mean only that channel ("stop the WhatsApp messages, email is fine"); a contact who opted out is never sent a website nudge again. An anonymous website visitor's stop ends the nudges for that visit when that is what it means. **⚠ Arifa must approve: a one-channel stop changes the rule that every opt-out is honoured on all channels (step 2).**
+   - *(Updated 2 Dec, #124.)* **A request to delete the buyer's data** ("delete my information, don't contact me again"), on any channel, stops every channel at once and **alerts the manager**, who deletes the buyer's information. Only the opt-out record stays, so the buyer is never contacted again. **⚠ Arifa must approve.**
    - Context decides. When the word is the whole message ("STOP", "Stop.", "unsubscribe"), it is always an opt-out, because there is no other context to read. When it sits inside a sentence, the meaning of the sentence decides (step 6): "stop sending me messages" is an opt-out; "stop, let me check", "stop, I meant 5,000 not 50,000" and "stop, that's too expensive" are not.
 2. **Stop at once, everywhere.**
-   - The contact goes on one shared **suppression list**. The sending service checks it before every WhatsApp message, email and call, so the AI can't bypass it.
+   - The contact goes on one shared **suppression list**. The sending service checks it before every WhatsApp message, Telegram message *(updated 1 Dec, #116)*, email and call, so the AI can't bypass it.
    - All queued follow-ups, reminders and templates are cancelled.
 3. **One plain confirmation, within 5 minutes,** inside WhatsApp's 24-hour window and in the buyer's language.
    - **May contain:** that the stop is done, what stops, and how to restart if the buyer wants to.
@@ -614,7 +676,7 @@ flowchart TD
    - what was stopped;
    - the confirmation text and when it was sent.
 10. **Email and voice.**
-    - Every email has a one-click unsubscribe link; the reason field on that page is optional.
+    - Every email has a one-click unsubscribe link; the reason field on that page is optional. *(Updated 1 Dec, #43, #62.)* The click stops every channel, like a STOP; the page itself is the confirmation (no message is sent after it).
     - On voice, "stop" usually means "wait". The AI stops talking at once and listens ("stop, let me talk"). It ends the call only when the buyer clearly wants to end it ("stop calling me", "I don't want this call", "goodbye"). If it's unclear, it asks: "Sure, shall I wait, or would you like to end the call?" Calls are suppressed only after a clear request not to be called.
 
 **Still to confirm with a lawyer before go-live:**
@@ -632,6 +694,7 @@ flowchart TD
 1. **Silent format check.**
    - The number is checked and normalised as soon as it is given: country code, length, mobile or landline.
    - If it is invalid or a landline, the AI asks naturally: "Is that a mobile number on WhatsApp? I'd like to send you the summary there."
+   - *(Updated 1 Dec, #46.)* The **email** is checked silently too: its format, that its domain receives mail, and no bounce. Both checks run while the buyer is chatting, on the website as well.
 2. **Send something useful, not a code.** The **Requirement Summary PDF** goes to the buyer's preferred channel (WhatsApp, or email if they prefer), worded as service:
 
    > "Hi Ahmed, here's the summary of what we discussed — 50,000 aluminium containers, 750 ml with lid, delivery to Riyadh. Our team is preparing your quotation."
@@ -658,6 +721,7 @@ Read receipts can be switched off, so no "Read" tick is not a failure.
 6. **In the CRM.**
    - The deal card shows the phone status (Verified, Likely, Reachable or Not reached) with its time.
    - Quotes go only to numbers that are Reachable or better. For Not reached, the salesperson decides.
+   - *(Updated 1 Dec, #46.)* In the rare case the number or the email stays unknown or unclear (for example a number that does not look like a WhatsApp number), **the salesperson is alerted and no quote is sent to it** until it is clear or the salesperson decides. **⚠ Arifa must approve.**
 
 ## 9. Deal assignment
 
@@ -666,11 +730,11 @@ Read receipts can be switched off, so no "Read" tick is not a failure.
    - salesperson language matches the buyer's language;
    - salesperson covers the buyer's country or region;
    - salesperson covers the product category. If several match, round-robin among them.
-3. **Away or holiday:** the salesperson's "away" status skips them, and their backup covers their open deals.
+3. **Away or holiday:** the salesperson's "away" status skips them, and their backup covers their open deals. *(Updated 1 Dec, #23.)* The backup **takes over the open deals for good** (they are reassigned to the backup and stay there when the salesperson returns); the manager reassigns any deal that should go back. **⚠ Arifa must approve.**
 4. **Reassign:** the manager or MD can reassign any deal at any time. Both salespersons are notified, and the timeline records it.
 5. **MD takeover:** see section 3.
 6. **Returning customer:** goes to the salesperson who handled their last deal, if that person is active.
-7. **Website enquiry form** *(updated 20 Nov)*: a deal from the Contact page form is assigned at once by the rules above, even before it is QUALIFIED, because the visitor asked to be contacted. The salesperson completes the missing fields. **⚠ Arifa must approve** (OPEN_QUESTIONS #85).
+7. **Website enquiry form** *(updated 20 Nov)*: a deal from the Contact page form is assigned at once by the rules above, even before it is QUALIFIED, because the visitor asked to be contacted. The salesperson completes the missing fields. **⚠ Arifa must approve** (OPEN_QUESTIONS #85). *(Updated 1 Dec, #85.)* Confirmed by Hamthan; until the salesperson contacts the buyer, the AI keeps collecting the missing details in the conversation (section 6, step 8).
 
 ## 10. Product catalogue and price list (v1 pricing model)
 
@@ -685,7 +749,7 @@ In v1 **prices are entered by the client's manager**, not calculated. For each p
 | **List price per tier** (top of range) | AED 0.32 · 0.28 · 0.25 per pc | The AI always quotes this first |
 | **Minimum price per tier** (floor) | AED 0.29 · 0.255 · 0.23 per pc | The AI never goes below it |
 | Or: minimum % per category | Aluminium: 8% below list | Shortcut; a per-product minimum overrides it |
-| Default delivery time | 10–14 working days after advance payment | Shown on the quote; salesperson can edit |
+| Default delivery time | 10–14 working days after order confirmation *(updated 1 Dec, #7)* | Shown on the quote; salesperson can edit |
 | Custom printing allowed | Yes | Printed variants are priced by the salesperson |
 | Active | Yes | Inactive products are never quoted |
 
@@ -696,9 +760,13 @@ In v1 **prices are entered by the client's manager**, not calculated. For each p
   - quotes to other countries convert at the daily FX rate (a setting the manager can override);
   - the rate and its date are printed on the quote;
   - the negotiation range converts at the same rate.
+  - *(Updated 1 Dec, #6.)* The AI asks the buyer's country. When the buyer names one, the quote is in **that country's currency**, with the AED amount shown once for reference (section 11.1); when no country is known, the quote is in **AED**, the central currency. The system holds the currency of every country (the manager may override one). **⚠ Arifa must approve.**
+- **Pieces and cartons** *(updated 1 Dec, #114)*: buyers are always told quantities and prices **in pieces**. The quote shows both: the quantity in pieces rounded up to whole cartons ("50,000 pcs = 100 cartons of 500") and the price per piece with the carton price ("AED 0.25 / pc (AED 125.00 per carton of 500)"). Inside the system everything is in pieces; the system converts with the pieces per pack from the ERP; the AI never converts. **⚠ Arifa must approve.**
+- **Brands** *(updated 1 Dec, #109)*: Arifa sells its own brand (ARF) and other companies' brands. When the ARF item can't cover the buyer's quantity from stock, the system offers the same item in another brand that can, automatically. In the chat the AI offers the item without stressing the brand or the stock; the brand is named **on the quote line only**. **⚠ Arifa must approve.**
+- **ERP cost** *(updated 1 Dec, #112)*: the ERP's cost per item is kept in the CRM for the manager and the MD only; it never reaches the AI, buyers or salespersons. The system divides the ERP cost per pack by the pieces per pack and compares it with the price per piece; a line below cost is flagged to the **manager and the MD only**.
 - **VAT:** 5% for delivery inside the UAE; 0% for exports (setting).
 - **Price-list changes:**
-  - only the manager and admin can make them; each change is logged;
+  - only the manager, the MD *(updated 1 Dec, #105)* and admin can make them; each change is logged;
   - a quote keeps the prices from the moment it was approved;
   - a change affects new quotes only.
 - **Excel import:**
@@ -749,7 +817,11 @@ flowchart TD
 - The 50,000+ tier applies: list price AED 0.25, minimum AED 0.23.
 - Line total = 50,000 × 0.25 = **AED 12,500.00**.
 - VAT 5% = AED 625.00; total = **AED 13,125.00**.
-- The same order to Riyadh (export): 0% VAT, total AED 12,500.00. In USD at 3.6725 that is USD 3,403.68 (the rate is printed).
+- The same order to Riyadh (export): 0% VAT, total AED 12,500.00. In USD at 3.6725 that is USD 3,403.70 (the rate is printed; see the update below).
+
+*(Updated 1 Dec, #8.)* **A converted quote always adds up for the buyer:** the unit price is converted (USD 0.068074), each **line total = unit price × quantity** (50,000 × 0.068074 = USD 3,403.70), and the lines add up to the total. Under the total the PDF shows the AED amount **once, for reference**: "AED 12,500.09 at 3.6725 on 1 Dec 2026" (the USD total × the rate). It can differ by a few fils from the AED list total (12,500.00); the approval screen shows staff an internal warning with both figures, so there is no confusion, and the AED list total is never printed. **⚠ Arifa must approve.**
+
+*(Updated 2 Dec, #125.)* **Exchange rate and price date:** the quotation states its **date** and that its **prices are valid on that date**. A buyer who reads it a day or more later is asked to check with Arifa's team before ordering; the **team's mobile number is printed on the quotation**. **⚠ Arifa must approve.**
 
 ### 11.2 What the quote contains
 
@@ -759,8 +831,8 @@ flowchart TD
 | Buyer | Company, contact name, country, city, phone/email | AI; salesperson checks |
 | Lines | Product name, code, photo, **full specification**, quantity, unit, unit price, line total | Catalogue + price list; salesperson can edit |
 | Totals | Subtotal, VAT, total, currency (+ FX rate if converted) | System |
-| Delivery | **Delivery time** (e.g. "10–14 working days after advance payment"), Incoterm (EXW by default, setting), delivery place | Product default; **salesperson sets or confirms** |
-| Terms | Payment terms (advance %, balance), validity, standard terms and conditions | Default terms; salesperson can edit |
+| Delivery | **Delivery time** (e.g. "10–14 working days after advance payment"), Incoterm (EXW by default, setting), delivery place. *(Updated 1 Dec, #7.)* No word about payment: e.g. "10–14 working days after order confirmation" | Product default; **salesperson sets or confirms** |
+| Terms | Payment terms (advance %, balance), validity, standard terms and conditions. *(Updated 1 Dec, #7.)* **No payment terms and no advance in v1**: validity and the standard terms only; the salesperson agrees payment with the buyer after READY\_TO\_CLOSE. **⚠ Arifa must approve** | Default terms; salesperson can edit |
 | Contact | Assigned salesperson's name, WhatsApp, email | System |
 
 The PDF can be in English or Arabic; Arabic is laid out right-to-left.
@@ -780,14 +852,15 @@ The PDF can be in English or Arabic; Arabic is laid out right-to-left.
 
 ### 11.4 Sending
 
-- **Channel:** the buyer's channel (WhatsApp or email; both if the buyer used both).
+- **Channel:** the buyer's channel (WhatsApp, email or *(updated 1 Dec, #116)* Telegram; each one the buyer used).
   - **WhatsApp** goes from the **regional number** for the buyer's country. For example, a UAE number for the GCC and another number for South Asia; the client confirms the list.
   - **Email** always comes from one company address.
 - **Who is shown as sender:** the message is signed with the assigned salesperson's name.
 - **Message:** short and natural, in the buyer's language, with the PDF attached, inviting a reply. For example:
 
-  > "Hi Ahmed, here's your quotation for 50,000 aluminium containers (750 ml with lid). Better pricing is possible for larger quantities or repeat orders — just reply and we'll work it out together. — Sara, Arifa Pack"
+  > "Hi Ahmed, here's your quotation for 50,000 aluminium containers (750 ml with lid). If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure the offer fits. — Sara, Arifa Pack" *(Example updated 1 Dec, #27.)*
 - The "open to discuss" line is **in the message, not in the PDF**. It must sound natural and different each time, never like a template.
+- *(Updated 1 Dec, #27.)* The line only **hints** that the price can be discussed: it links better terms to the volume, regular orders or the buyer's plans ("If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure the offer fits."). It never says "open to discuss", "we can reduce the price" or "negotiable". The final quote's message has no such line. **⚠ Arifa must approve the wording** (EN and AR).
 - **One send per approved version:** the system sends each approved version only once, only to the buyer's number or email on file, and only with the exact approved content.
 
 ## 12. Negotiation — price inside the range (AI)
@@ -808,7 +881,7 @@ sequenceDiagram
   AI->>B: 5. Step 2, bigger quantity: AED 0.2367
   B->>AI: 6. Deal at 0.2367
   AI->>S: 7. FINAL quote 70,000 x AED 0.2367 = AED 16,569.00
-  S->>B: 8. Approval 2: final quote sent, the AI steps back
+  S->>B: 8. Approval 2: final quote sent, the salesperson takes over this channel
 ```
 
 Read it top to bottom. The buyer's messages are on the left, the AI's replies in the middle, and the salesperson on the right.
@@ -818,10 +891,11 @@ Read it top to bottom. The buyer's messages are on the left, the AI's replies in
 - For each product and quantity, the manager sets two prices: the **normal price** and the **lowest price**.
 - The quote always starts at the normal price.
 - When the buyer asks for less, the AI can come down in **up to 3 small fixed steps** towards the lowest price.
-- The **first step** is goodwill. **Further steps** only when the buyer orders more.
-- The AI **never** goes below the lowest price. If the buyer insists, the AI stops and the salesperson decides; the manager is told.
+- The **first step** is goodwill. **Further steps:** *(updated 1 Dec, #9)* the AI judges whether to ask for a bigger quantity first or to offer the step as it is. *(Updated 2 Dec.)* It never jumps straight to the minimum: one step at a time, each tied to something from the conversation (a bigger quantity, a repeat order, another pitch); how quickly deals reach the minimum is monitored and reported to the manager.
+- The AI **never** goes below the lowest price. If the buyer insists, *(updated 1 Dec, #101, #113)* it becomes an open request: the AI keeps the conversation going with a holding line, and the salesperson and the manager are alerted (section 12.2).
 - **Anything that isn't price** (size, print, delivery date, payment) goes straight to the salesperson.
 - When the buyer agrees, the AI drafts the final quote and the **salesperson approves** it before it is sent.
+- *(Updated 1 Dec, #9, #101, #113.)* The normal and lowest prices are fixed business rules; **inside them the AI decides how to negotiate** from the conversation, for example whether proposing a larger quantity makes sense. When the buyer insists below the lowest price, the AI does **not** go silent: it gives a holding line, keeps the conversation going, and the salesperson and the manager are alerted; the manager decides: on approval the AI pitches the revised quote; on a decline the salesperson tells the buyer (section 12.2). **⚠ Arifa must approve.**
 
 ### 12.1 The concession ladder
 
@@ -833,10 +907,12 @@ For each quote line the system builds a ladder of at most **3 equal steps** (set
 | --- | --- | --- | --- |
 | 0 (quote) | AED 0.2500 | AED 12,500.00 | On the first quote |
 | 1 | AED 0.2433 | AED 12,165.00 | Goodwill: the buyer asks for a better price |
-| 2 | AED 0.2367 | AED 11,835.00 | Only for a **bigger quantity** (or a firm order today) |
-| 3 (floor) | AED 0.2300 | AED 11,500.00 | Only for a further bigger quantity; the last step |
+| 2 | AED 0.2367 | AED 11,835.00 | For a **bigger quantity** or a firm order today; *(updated 1 Dec, #9)* the AI judges whether more quantity is needed |
+| 3 (floor) | AED 0.2300 | AED 11,500.00 | The last step; the AI judges, as for step 2 |
 
 Step size = (0.25 − 0.23) ÷ 3 = AED 0.006667, with each price rounded to 4 decimals.
+
+*(Updated 1 Dec, #9.)* Steps 2 and 3 no longer require a bigger quantity: the AI judges from the conversation whether to ask for more quantity first or to offer the step straight away. The system still computes every step; the AI never sees the minimum or the steps it has not offered. **⚠ Arifa must approve.**
 
 ### 12.2 Rules the AI follows on every buyer counter-offer
 
@@ -849,24 +925,26 @@ flowchart TD
   A -->|"between the next step and it"| ACB["Accept the buyer's price<br/>uses one step"]
   A -->|"below the next step"| NX{"Step 1 still unused?"}
   NX -->|"yes"| S1["Offer step 1, goodwill"]
-  NX -->|"no"| QTY{"More quantity offered?"}
-  QTY -->|"yes"| SN["Offer the next step"]
-  QTY -->|"no"| ASKQ["Ask for more quantity first"]
-  A -->|"below the minimum again,<br/>or every step used"| PAUSE["The AI pauses: within 60 minutes<br/>salesperson alerted, manager notified"]
-  PAUSE --> SD["Salesperson: special price with the manager's approval,<br/>counter, decline or take over"]
+  NX -->|"no"| QTY{"The AI judges:<br/>more quantity first?"}
+  QTY -->|"no"| SN["Offer the next step"]
+  QTY -->|"yes"| ASKQ["Ask for more quantity first"]
+  A -->|"below the minimum again,<br/>or every step used"| PAUSE["Open request: holding line, the chat goes on<br/>salesperson and manager alerted, reply within 60 working minutes"]
+  PAUSE --> SD["Manager or MD: approve or decline the special price<br/>salesperson: counter or take over"]
+  SD --> RES["Approved: the AI pitches the revised quote<br/>declined: the salesperson tells the buyer"]
 ```
 
 1. **The buyer asks at or above the current offer** → the AI accepts at the current offer. It never raises the price.
 2. **The buyer asks between the next step and the current offer** → the AI accepts the buyer's price. That uses one step.
-3. **The buyer asks below the next step** → the AI offers the next step and explains it naturally. Step 1 can be goodwill; steps 2 and 3 need a bigger quantity. If the buyer hasn't offered more quantity, the AI asks for it first: "If you can go to 70,000 pieces, I can do better."
+3. **The buyer asks below the next step** → the AI offers the next step and explains it naturally. Step 1 can be goodwill; steps 2 and 3 need a bigger quantity. If the buyer hasn't offered more quantity, the AI asks for it first: "If you can go to 70,000 pieces, I can do better." *(Updated 1 Dec, #9.)* For steps 2 and 3 the AI decides whether asking for more quantity first makes sense, or whether to offer the step straight away.
 4. **The buyer asks below the minimum:**
-   - The first time, the AI makes its next allowed step (if any) and asks for more quantity. It never reveals the minimum.
+   - The first time, the AI makes its next allowed step (if any) and may ask for more quantity *(updated 1 Dec, #9: the AI judges)*. It never reveals the minimum.
    - If the buyer insists on a price below the minimum, or all steps are used and the buyer still wants lower, the AI **pauses** and says: "Let me check this with our sales team — you'll hear back within 60 minutes during working hours."
    - The **salesperson is alerted and the manager notified.** The salesperson can:
      - propose a special price, which the manager must approve if it is below the minimum;
      - counter;
-     - decline;
      - take over the deal.
+     - *(Updated 2 Dec.)* Only the manager or the MD declines a special price; the salesperson cannot decline it alone.
+   - *(Updated 1 Dec, #101, #102, #113. Replaces "pauses" above.)* The AI does **not** pause. The request becomes an **open request** on the deal: the buyer gets a holding line plus a follow-up question ("Our sales team is reviewing your special price request. They will get back to you shortly. Meanwhile, would you like a sample or the lid option?"), and the conversation goes on, on every channel, for any other question. The AI never decides or states a price on the open request. The **salesperson and the manager** are alerted at once (CRM and WhatsApp), then the reminder ladder runs (section 16). The 60 minutes count **working hours only** (08:00–22:00 UAE): a request at 21:40 is due at 08:40. The **manager (or the MD) approves or declines** the special price. Approved: the revised quote goes through Approval 1 and the AI takes over again and pitches it. Declined: **the salesperson tells the buyer**; until then the AI keeps the buyer engaged (other products, samples, the lid) and never says the request was declined. The AI handling a decline itself (closing within the approved limits) is **\[v2\]**. The scheduled follow-ups wait while the request is open. The salesperson can pause the AI or take the conversation over at any stage. *(Updated 2 Dec.)* The holding line promises a reply **"as soon as possible"**; it says "within 1 hour" only when the conversation and the buyer's interest suit it. The alert ladder stays 30 / 60 / 120 minutes. **⚠ Arifa must approve.**
 5. **The quantity moves into a higher tier** → the new tier's list price applies (it's a better price, shown honestly). The AI prepares a revised quote and **the salesperson must approve it** before it is sent.
 6. **Never:**
    - reveal the minimum, the steps or that a range exists;
@@ -898,14 +976,14 @@ A **change request** is created whenever the buyer asks for anything the AI may 
 | Quantity | Below MOQ, or a quantity outside the listed tiers (inside the tiers, the AI reprices but the salesperson still approves) |
 | Delivery | Faster delivery, a fixed date, a split delivery, a different place or Incoterm |
 | Samples | Sample request, sample cost, sample courier |
-| Payment | Any payment topic. These always go to the salesperson; the AI never discusses them |
+| Payment | Any payment topic. These always go to the salesperson; the AI never discusses them. *(Updated 1 Dec, #7.)* The buyer is told the salesperson will go through the payment details with them; no "updated quotation" is promised |
 | Other | Certificates, documents, credit, exclusivity, complaints |
 
 **Diagram: Change request**
 
 ```mermaid
 flowchart TD
-  B["Buyer asks for a change<br/>size, print, delivery, samples, payment"] --> AI["The AI acknowledges, promises nothing:<br/>updated quotation within 4 working hours"]
+  B["Buyer asks for a change<br/>size, print, delivery, samples, payment"] --> AI["The AI acknowledges, promises nothing:<br/>updated quotation within 4 working hours<br/>payment: the salesperson will go through it with you"]
   AI --> CARD["Change request card<br/>exact words and what changes"]
   CARD --> SP{"Salesperson"}
   SP -->|"Revise quote"| NV["New version, Approval 1, sent<br/>Resolved"]
@@ -925,9 +1003,10 @@ flowchart TD
    - edits the fields (spec, quantity, delivery time, price within the range);
    - approves the new version;
    - the system sends it with a short message that explains what changed.
-4. **Status:** Open → In progress → Resolved (new version sent) or Declined (the AI tells the buyer politely, with the salesperson's reason).
+4. **Status:** Open → In progress → Resolved (new version sent) or Declined (the AI tells the buyer politely, with the salesperson's reason). *(Updated 2 Dec.)* After a decline the AI keeps the buyer interested without pushing: it can talk about Arifa Pack's history and product quality, ask a follow-up question and suggest a related product from the conversation, so the buyer can still buy on the current terms. **⚠ Arifa must approve.**
 5. **No action:** the same reminder ladder as approvals (section 16), then escalation to the manager.
 6. While a change request is open, the AI keeps answering other questions, but makes no promises on the open item.
+7. *(Updated 1 Dec, #113.)* A change request is an **open request**, like a special-price request (section 12.2 rule 4): the AI's acknowledgement ends with a follow-up question ("…Meanwhile, would you like a sample or the lid option?"), every channel knows the request and gives the same holding line, a repeated question gets a shorter holding line (never word for word) and re-alerts the salesperson, and the scheduled follow-ups wait until the salesperson, manager or MD resumes them. The AI never decides, states or negotiates a delivery date or quantity change on it. **⚠ Arifa must approve.**
 
 ## 14. Final quotation and handover to the salesperson
 
@@ -944,7 +1023,7 @@ sequenceDiagram
   AI->>S: FINAL quote draft for Approval 2
   S->>B: Approves: the final quote is sent
   S-->>M: Manager notified, deal READY_TO_CLOSE
-  Note over AI: The AI stops replying on this deal
+  Note over AI: Quiet on the buyer's channel (taken over), 12 h fallback, never on payment
   B->>S: Messages reach the salesperson's CRM inbox, same company number
   S->>B: Payment and PO, humans only
 ```
@@ -952,7 +1031,7 @@ sequenceDiagram
 1. **Trigger:** the buyer clearly agrees ("OK, go ahead", "confirmed", a PO, or accepting a price).
 2. **The AI confirms back** the product, quantity, unit price, total, delivery time and Incoterm, so nothing is misunderstood.
 3. **The AI drafts the final quote** (version marked FINAL), with the agreed price and terms.
-4. **Approval 2:** the salesperson approves it, on the same screen and with the same reminders as Approval 1.
+4. **Approval 2:** the salesperson approves it, on the same screen and with the same reminders as Approval 1. *(Updated 1 Dec, #104.)* The stage stays QUOTATION or NEGOTIATION until Approval 2 is given; a buyer who accepts the first quote goes through the same steps.
 5. **On approval:**
    - the final quote is sent;
    - the **salesperson is alerted** (WhatsApp + CRM);
@@ -961,7 +1040,8 @@ sequenceDiagram
 6. **Handover:**
    - The AI stops replying on this deal; buyer messages go to the salesperson's inbox.
    - Outside working hours the buyer gets an automatic acknowledgement: "Thanks — Sara will reply in the morning."
-7. **Payment, PO and banking details are discussed only by humans**, never by the AI.
+   - *(Updated 1 Dec, #7, #113. Replaces the first point.)* The handover is a **takeover of the buyer's channel** (the one the final quote went to): the AI is quiet there and buyer messages go to the salesperson's inbox. If no staff member replies within **12 hours** *(updated 2 Dec: working hours)* of a buyer message on that channel, the AI replies there only to keep the buyer engaged (a holding line plus a follow-up question; never a price, discount, payment or decision) and re-alerts the salesperson. On the buyer's other channels the AI answers as usual (products, specifications, catalogue), except payment, which always goes to the salesperson. The 12 hours is a CRM setting. The salesperson, the manager or the MD can resume the AI on the channel. **⚠ Arifa must approve.**
+7. **Payment, PO and banking details are discussed only by humans**, never by the AI. *(Updated 1 Dec, #7.)* In v1 the AI and the system's messages never mention payment or the advance; the salesperson takes it from here and records the advance paid.
 
 **How the salesperson contacts the buyer after handover: same channel, same number (recommended).**
 
@@ -973,6 +1053,7 @@ The salesperson continues on the **same company number and in the same conversat
   - messages are signed with the salesperson's name ("— Sara, Arifa Pack").
 - **Email:** from the same company address, with the salesperson's name as sender. Replies land in the deal.
 - **Calls:** click-to-call from the CRM through the company number. The call is logged on the deal; no personal phones.
+- **Telegram** *(updated 1 Dec, #116)*: the salesperson replies from the CRM inbox through the company's Telegram bot, signed with their name.
 
 **Why this is better**
 
@@ -999,7 +1080,8 @@ The salesperson continues on the **same company number and in the same conversat
 1. **Payment (human).**
    - The salesperson agrees the payment method with the buyer.
    - The salesperson confirms the advance was received. Recording the amount, currency, method, reference, date and proof file is optional.
-   - The **advance is always required** (the % is a setting per customer type). The deal moves to PAYMENT.
+   - The deal moves to PAYMENT.
+   - *(Updated 1 Dec, #7, #98.)* In v1 the salesperson (or whoever handles the buyer) records the advance the buyer paid (optional in v1, required in v2); nothing about it is in the quotation or the AI's messages. The advance % per customer type, the AI's payment follow-up and the manager's payment confirmation are **\[v2\]** (section 25.5).
 2. **WON.**
    - The salesperson marks the deal WON once the advance is confirmed. Marking WON or LOST is mandatory; payment details and the re-order date are optional.
    - They may enter the **expected re-order date**. It's optional; when filled, v2 re-order follow-ups can use it.
@@ -1012,7 +1094,7 @@ The salesperson continues on the **same company number and in the same conversat
    - raw materials and finished goods, as quantity per product code;
    - updated by the manager;
    - visible to salespersons as a guide when they set delivery times;
-   - not used by the AI in v1. *(Updated 20 Nov, D61.)* The finished-goods quantities imported from the ERP's stock list give the AI one availability word per variant ("in stock", "limited stock", "made to order"); never a quantity or a delivery promise (section 2).
+   - not used by the AI in v1. *(Updated 20 Nov, D61.)* The finished-goods quantities imported from the ERP's stock list give the AI one availability word per variant ("in stock", "limited stock", "made to order"); never a quantity or a delivery promise (section 2). *(Updated 1 Dec, #91, #109.)* No "limited stock": the system compares the free stock of the exact item with the buyer's quantity (else the MOQ); the ARF item first, then the same item in another brand. If none covers it, the AI says "made to order" and the order goes ahead. Every stock change is logged (who, when, old and new value).
 
 ## 16. Follow-ups and reminders
 
@@ -1020,9 +1102,11 @@ The salesperson continues on the **same company number and in the same conversat
 
 ```mermaid
 flowchart TD
-  Q["Quote sent"] --> D2["Day 2: follow-up"] --> D5["Day 5: follow-up"] --> D10["Day 10: follow-up"]
-  D10 --> L["14 days later: the system proposes LOST, no response<br/>the salesperson confirms"]
-  X["The buyer replies or opts out, the stage changes,<br/>or the salesperson pauses follow-ups"] -.->|"stops the sequence"| D2
+  Q["Quote sent"] --> D2["Day 2: follow-up"] --> D5["Day 5: follow-up<br/>quote expires in 2 days"] --> D10["Day 10: follow-up"]
+  D10 --> D17["Day 17: follow-up"] --> D24["Day 24: follow-up"]
+  D24 --> L["14 days later: the system proposes LOST, no response<br/>the salesperson confirms"]
+  X["Paused by the salesperson, manager or MD; an open request;<br/>a taken-over channel; READY_TO_CLOSE; opt-out; LOST"] -.->|"stops the sequence"| D2
+  R["The buyer replies"] -.->|"new quote: its own sequence<br/>same quote, quiet again: one fresh 2/5/10/17/24<br/>then only the salesperson restarts"| D2
 ```
 
 **Buyer follow-ups** (automatic, by the AI):
@@ -1037,6 +1121,31 @@ flowchart TD
 | After the last one | No reply 14 days after day 10: the system proposes LOST (no response) and the salesperson confirms |
 
 Each follow-up has a reason, e.g. "any questions on the quotation?", the quote expiring in 2 days, or samples. They are never repetitive.
+
+*(Updated 1 Dec, #32, #97, #98, #99. Replaces the table above.)* **⚠ Arifa must approve.**
+
+| Rule | Value (fixed in the system, not a setting) |
+| --- | --- |
+| When | Day **2, 5, 10, 17 and 24** after a quote is sent with no reply. Each is scheduled on its own, so every one is sent |
+| Cap | At most 2 follow-ups per buyer in any 7 days |
+| Hours | 09:00–18:00 in the buyer's local time, on the buyer country's working days (the weekend days per country stay a setting) |
+| Channel | The buyer's channel (WhatsApp, email or Telegram). On WhatsApp, after 24 hours of buyer silence only Meta-approved templates can be sent |
+| Paused by | The salesperson, the manager or the MD ("Pause follow-ups" on the deal); they resume them the same way |
+| Wait while | A request the AI can't decide is open, or a channel is taken over (section 14); they restart when the salesperson, manager or MD resumes. An unclear stop pauses them until the buyer answers (section 8.1) |
+| Stop for good | READY\_TO\_CLOSE; never on PAYMENT or WON; LOST; an opt-out (section 8.1) |
+| The buyer replies | The pending follow-ups are cancelled. If the reply leads to a new or revised quote, that quote starts its own sequence; if the buyer stays with the current quote and goes quiet again, a **fresh sequence** for that quote (days 2, 5, 10, 17 and 24) starts from the buyer's last message. *(Updated 2 Dec.)* Only **one** fresh sequence per quote: when it ends, automatic follow-ups stop for good for that quote and only the salesperson can restart them |
+| After the last one | No reply 14 days after day 24 (day 38): the system proposes LOST (no response) and the salesperson confirms |
+
+Follow-up reasons, in order: questions on the quotation (day 2), the quote expiring in 2 days (day 5, for a 7-day quote), samples or the lid option (day 10), a related product (day 17), a last friendly check (day 24).
+
+**Quote expiry** *(updated 1 Dec, #100; reworked 2 Dec)*: **⚠ Arifa must approve.**
+
+1. **2 days before** the quote expires, the buyer is reminded (the day-5 follow-up).
+2. **On expiry** the system checks the catalogue price of every product on the quote.
+3. **Price changed:** the system drafts a **re-quote** at the current prices and **alerts the salesperson** to approve it; if the salesperson does not act, the reminders run as for any approval (30 minutes, a call at 60, the manager at 120). After approval the buyer gets the updated quotation ("our prices have been updated"), with its own follow-ups; the expired quote's remaining follow-ups are cancelled.
+4. **Price not changed:** no new quotation is made; the same quotation stays in force and its remaining follow-ups go on.
+5. **A price change while quotes are open:** when the manager changes a product's price (for example on day 5 of a quote), the system shows the manager every open quotation that now has an outdated price for that product; with **one click** the manager re-prices them all (the click is the approval, with the authenticator) and the updated quotations are re-sent to those buyers.
+6. An expired or replaced quote stays in the system, so the AI knows it when the buyer mentions it. One re-quote on expiry per deal; the **manager or MD** can switch on "keep refreshing this quote" for a deal to repeat it.
 
 **Diagram: Staff reminder ladder (alert hours only)**
 
@@ -1055,19 +1164,21 @@ flowchart LR
 | 120 min | Escalation to the manager (WhatsApp + call); the manager can approve or reassign |
 
 - **Timers** count only alert hours (08:00–22:00 UAE, setting) and pause outside them.
-- **Channels:** each staff member chooses their preferred channels in their profile (WhatsApp, email, call, CRM push). This is to confirm with the client.
+- **Channels:** each staff member chooses their preferred channels in their profile (WhatsApp, email, call, CRM push). This is to confirm with the client. *(Updated 1 Dec, #2.)* Confirmed: every user has **CRM notifications** (in the CRM) and **browser notifications** (desktop and mobile, even when the CRM tab is closed) switched on, plus WhatsApp; email can be added. The alert call always rings at 60 minutes.
+- **Below the minimum** *(updated 1 Dec, #101)*: **0 min:** the salesperson **and the manager** (CRM, browser and WhatsApp). **30 min:** a reminder to the **salesperson only**, on their preferred channel (WhatsApp or email). **60 min:** an alert call to the salesperson. **120 min:** escalation to the **manager** (alert and call). Working hours only (to confirm with Arifa: OPEN_QUESTIONS #122). **⚠ Arifa must approve.**
+- **Pressing 1** on the alert call acknowledges it (no more calls to that person); the manager is still alerted at 120 minutes if nothing was decided. **Pressing 2** escalates at once *(confirmed 1 Dec, #20)*.
 - **The alert call** only reminds. **Approval always happens in the CRM** with two-step login.
 
 **Which channel is used when: call or text**
 
 | Situation | Channel | Why |
 | --- | --- | --- |
-| Buyer follow-ups (day 2, 5, 10) | **Text only:** WhatsApp, or email if the buyer prefers | No unsolicited calls to buyers; text is easy to answer later |
-| Quote, revised quote, final quote | **Text:** WhatsApp and/or email, with the PDF | The buyer needs the document |
+| Buyer follow-ups (day 2, 5, 10; *updated 1 Dec:* 17, 24) | **Text only:** WhatsApp, or email if the buyer prefers (*updated 1 Dec:* or Telegram) | No unsolicited calls to buyers; text is easy to answer later |
+| Quote, revised quote, final quote | **Text:** WhatsApp, email and/or Telegram *(updated 1 Dec, #116)*, with the PDF | The buyer needs the document |
 | The buyer asks "call me" or books a call | **Call:** the salesperson calls through the CRM on the company number, or the AI voice if the buyer wants to talk now | The buyer asked for it |
 | The buyer calls us, or talks on the website | **Voice** (AI) | The buyer started it |
 | AI cold calls to buyers | **Never** | UAE rules: AI calls to numbers that didn't ask need approval and a licensed line |
-| Staff reminders (approval, change request, below-minimum) | **WhatsApp** at 0 and 30 min, **automated call** at 60 min, **escalation** to the manager at 120 min (WhatsApp + call) | Staff get a call only when the text wasn't acted on |
+| Staff reminders (approval, change request, below-minimum) | **WhatsApp** at 0 and 30 min, **automated call** at 60 min, **escalation** to the manager at 120 min (WhatsApp + call). *(Updated 1 Dec, #2, #101.)* Plus CRM and browser notifications; below the minimum the manager is also alerted at 0 min | Staff get a call only when the text wasn't acted on |
 | Order status updates | **Text** (if the client turns them on) | Information only |
 | Opt-out confirmation | **Text**, one plain message (§8.1) | Required by the rules |
 
@@ -1084,10 +1195,15 @@ flowchart LR
 | Buyer pushes below the minimum | ✅ Immediate | ✅ Notified | Dashboard | "Within 60 minutes" message |
 | Change request | ✅ Immediate + reminders | At 2 h escalation | — | "Within 4 working hours" message |
 | Final quote approved and sent | ✅ Alert | ✅ Notified | Dashboard | ✅ Final quote |
-| Payment recorded / WON | CRM | ✅ Notified | ✅ Notified | Thank-you message |
+| Payment recorded / WON | CRM | ✅ Notified | ✅ Notified | Thank-you message (on WON; it never mentions payment, #7) |
 | Order status changed | CRM | — | — | Optional WhatsApp |
 | MD takes over or deal reassigned | ✅ | ✅ | — | — |
 | Buyer opts out | CRM | — | — | Confirmation |
+| *(Updated 1 Dec, #101, #113)* Buyer pushes below the minimum (replaces the row above) | ✅ At once (CRM, browser, WhatsApp), then 30 min reminder, 60 min call | ✅ At once; escalation with a call at 2 h | — | Holding line + follow-up question; the chat goes on |
+| *(1 Dec, #14)* Special price made or proposed | CRM | ✅ Alert | ✅ Alert | Only after approval |
+| *(1 Dec, #113)* Buyer writes on a taken-over channel, no staff reply in 12 h | ✅ Re-alert | — | — | Holding line + follow-up question |
+| *(1 Dec, #100)* Quote expires in 2 days / expired | Refreshed draft to approve | — | — | Reminder; expiry notice |
+| *(1 Dec, #23)* Salesperson away: deals move to the backup | ✅ Both | ✅ | — | — |
 
 ## 18. AI agents (v1)
 
@@ -1103,8 +1219,8 @@ flowchart LR
 | Commercial check | Adds notes to the approval card (e.g. buyer mentioned a competitor, unusual quantity, MOQ issue) | Warn and suggest | Approve |
 | Negotiator | Price negotiation inside the ladder (section 12) | Offer ladder steps; ask for quantity | Go below the minimum; discuss payment or delivery trade-offs |
 | Communication | Writes messages in the buyer's language and tone, per channel | Natural, human-like wording; discloses that it is AI | Pretend to be human |
-| Follow-up | Runs day 2/5/10 follow-ups within the rules | Use templates outside the 24 h window | Message opted-out buyers or outside hours |
-| Deal closer | Confirms the agreement and prepares the final quote, then hands over | Summarise terms | Collect payment |
+| Follow-up | Runs day 2/5/10 follow-ups within the rules (*updated 1 Dec:* 2/5/10/17/24, section 16) | Use templates outside the 24 h window | Message opted-out buyers or outside hours; *(1 Dec)* follow up on READY\_TO\_CLOSE, PAYMENT or WON deals |
+| Deal closer | Confirms the agreement and prepares the final quote, then hands over | Summarise terms | Collect payment; *(1 Dec)* mention payment or the advance |
 | Repeat sales **\[v2\]** | Re-order reminders after WON | — | Not active in v1 |
 
 **Safety rules for all agents**
@@ -1116,6 +1232,9 @@ flowchart LR
 
 - *(Updated 20 Nov.)* **No invented facts:** a certificate, standard or production capacity stays in a reply only when the catalogue or approved content gave it in that conversation turn; otherwise it is removed and the AI says the team will confirm.
 - *(Updated 20 Nov.)* **The buyer's language:** a reply in another script than the buyer's is rewritten before it is sent. Website replies are plain text, with no internal ids or tool names.
+- *(Updated 1 Dec, #87, #117.)* **No invented specifications:** a size, dimension or capacity stays in a reply only when the catalogue search returned it for that product (the approved CMS specifications); otherwise a spec guard replaces it with "Our team will confirm." Model numbers and product references (such as AC-8325), known from the product data, are product identifiers, never a capacity claim (#117). A guard that removes a sentence never stops or pauses the conversation. **⚠ Arifa must approve.**
+- *(Updated 1 Dec, #113.)* **Never silent:** "hands over to the salesperson" above means an open request with a holding line (section 12.2 rule 4); the AI goes quiet only on a channel a salesperson has taken over (section 14), and after an opt-out (on every channel, or on the one channel a stop was limited to, section 8.1). *(Updated 2 Dec.)* **Pausing the AI is a takeover:** the salesperson chooses one channel or all of them (never the website chat), the same 12-hour fallback applies (counted in working hours, 2 Dec), and the salesperson, the manager or the MD resumes. The **website chat is never silent**: its replies and nudges continue during an open request or a takeover of another channel. *(Updated 2 Dec.)* The website chat **cannot be taken over or paused**: the AI always answers there, and the salesperson joins the buyer on WhatsApp, email or Telegram. Only an opt-out stops it (section 6).
+- *(Updated 1 Dec, #113.)* **One buyer, every channel:** the AI uses the buyer's conversations from all channels when relevant (a quantity given on WhatsApp is known on the website). A website visitor gets this only once confirmed as that buyer (phone and email both match). Cost, the minimum, ladder steps and staff-only notes never reach the AI. **⚠ Arifa must approve.**
 
 ### 18.1 Who answers a message *(added 20 Nov)*
 
@@ -1126,7 +1245,8 @@ The orchestrator picks one agent for each buyer message, by rules (deal stage an
 ```mermaid
 flowchart LR
   MSG["Buyer message"] --> OR{"Orchestrator, rules not AI<br/>deal stage and topic"}
-  OR -->|"deal handed over or AI paused"| HUM["The salesperson answers<br/>after hours: automatic acknowledgement"]
+  OR -->|"channel taken over by a salesperson"| HUM["The salesperson answers<br/>no reply in 12 h: AI holding line"]
+  OR -->|"open request on this topic"| HOLD["Holding line + follow-up question<br/>salesperson re-alerted"]
   OR -->|"first message"| CON["Factory concierge"]
   OR -->|"product or factory question"| PE["Product expert or<br/>Manufacturing expert"]
   OR -->|"required fields missing"| LQ["Lead qualification or<br/>Contact capture"]
@@ -1136,7 +1256,7 @@ flowchart LR
   OR -->|"question on an open quote"| COM["Communication"]
   OR -->|"buyer agrees"| DC["Deal closer"]
   OR -->|"WON customer"| RS["Repeat sales v2: off<br/>the salesperson answers"]
-  CON & PE & LQ & QD & NEG & COM & DC --> G["Checks on every reply:<br/>price, facts, language"]
+  CON & PE & LQ & QD & NEG & COM & DC & HOLD --> G["Checks on every reply:<br/>price, facts, specifications, language"]
   G --> OUT["Outbound service, then the buyer"]
 ```
 
@@ -1160,11 +1280,14 @@ flowchart LR
 | **Deal closer** | The buyer agrees | 1. Confirms the terms back to the buyer. 2. Drafts the FINAL quote. 3. After Approval 2, stops replying | The salesperson (Approval 2, payment) |
 | **Repeat sales \[v2\]** | A WON customer writes | Not active in v1 | The salesperson |
 
+*(Updated 1 Dec.)* Changes to the table above: **Orchestrator** step 1 checks opt-out, the channels taken over and the open requests (#113). **Product expert** uses the approved specifications only and "made to order" instead of stock words (#87, #91). **Lead qualification** asks for the product details, the quantity of each product and a channel; country, city and company are optional (#103); one deal per product, separate lines, a question only when unclear (#115). **Contact capture** also checks the email silently (#46). **Negotiator** step 2: the AI judges whether to ask for more quantity (#9); step 3: below the minimum it gives a holding line and the conversation goes on (#101, #113). **Follow-up** runs on days 2, 5, 10, 17 and 24 and proposes LOST 14 days after day 24 (#32). **Deal closer** step 3: after Approval 2 the salesperson takes over the buyer's channel; the AI never mentions payment (#7, #104). **⚠ Arifa must approve.**
+
 ### 18.3 What every agent receives and never receives *(added 20 Nov)*
 
 | Receives | Never receives |
 | --- | --- |
 | The buyer's messages on this deal; the requirement so far; the deal stage; the approved quote and, for a counter-offer, the one price the system allows in reply; published catalogue and CMS content; on the website, the page the visitor is on | Cost, markup, the minimum price, the ladder steps, other customers, staff notes not meant for the buyer |
+| *(Updated 1 Dec, #113.)* The buyer's recent messages on their other channels (or the deal summary) when relevant; on the website only once the visitor is confirmed as that buyer. The open requests on the deal and their holding lines. The approved specifications of the products (#87) | *(1 Dec, #112.)* The ERP cost |
 
 ## 19. Automation and channels
 
@@ -1172,15 +1295,16 @@ flowchart LR
 | --- | --- |
 | **WhatsApp** (Meta Cloud API) | **One number per region** (list to confirm with the client). Inbound messages create or continue deals. Free-form replies within 24 hours of the buyer's last message; after that, approved templates only (follow-up, quote reminder, order update). Read receipts and delivery status are stored |
 | **Email** (Stalwart mail server, sent through Amazon SES) | One company sending address. Quote PDFs attached. Buyer replies are captured into the deal. Bounces and complaints stop email to that address |
+| **Telegram** *(added 1 Dec, #116)* (Telegram Bot API) | Arifa Pack's Telegram bot. Works like WhatsApp: inbound messages create or continue deals, the AI answers, quotes and follow-ups are sent there, and every consent, opt-out, takeover and approval rule applies. The buyer must start the chat (a bot cannot write first); there is no 24-hour window and no templates. *(Updated 2 Dec.)* To be quoted, a Telegram buyer gives a phone number or an email (either is enough), cross-checked like any contact (section 8.2). **⚠ Arifa must approve** |
 | **Website voice and chat** | Live AI conversation; continues on WhatsApp after qualification |
 | **Staff alert calls** (Telnyx) | Scripted reminder calls to staff only (approvals, change requests, below-minimum). Never to buyers |
 | **AI calls to buyers** | Only calls the buyer starts or asks for. **No cold AI calls**: UAE rules require approval and a licensed line |
 
 **International channels (summary).**
 
-- **v1:** WhatsApp, email and website chat/voice. This covers GCC, South Asia, Africa, Europe, Latin America and much of South-East Asia.
+- **v1:** WhatsApp, email, *(updated 1 Dec, #116)* Telegram and website chat/voice. This covers GCC, South Asia, Africa, Europe, Latin America and much of South-East Asia.
 - **v1.5:** SMS as a fallback, for transactional messages only.
-- **v2:** WeChat (China), LINE (Japan, Thailand, Taiwan), Telegram (CIS) and Viber (Eastern Europe, Philippines), through one provider.
+- **v2:** WeChat (China), LINE (Japan, Thailand, Taiwan), Telegram (CIS) and Viber (Eastern Europe, Philippines), through one provider. *(Updated 1 Dec, #116.)* Telegram moves to **v1**, built directly on the Telegram Bot API.
 - **Not practical now:** KakaoTalk (Korea) and Zalo (Vietnam) need a local company or partner.
 - Every new channel plugs into the same outbound service and follows the same consent, opt-out and approval rules.
 
@@ -1190,7 +1314,8 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 
 - reminder and escalation timers;
 - buyer follow-ups;
-- quote-expiry reminders;
+- quote-expiry reminders; *(updated 1 Dec, #100)* the expiry notice and the refreshed draft;
+- *(1 Dec, #113)* the 12-hour check on taken-over channels;
 - FX rate update;
 - website-content re-indexing;
 - data retention;
@@ -1226,7 +1351,7 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 10. **Dashboards** (section 21).
 11. **Settings** (manager, MD, admin):
     - approval and reminder timers;
-    - follow-up days;
+    - follow-up days (*updated 1 Dec, #99:* fixed in the system, not a setting); the 12-hour takeover fallback (#113);
     - assignment rules;
     - VAT, Incoterm, validity;
     - FX overrides;
@@ -1235,7 +1360,8 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
     - WhatsApp numbers per region;
     - message templates;
     - kill switch.
-12. **Exports:** XLSX, CSV and PDF from any list.
+12. **Exports:** XLSX, CSV and PDF from any list. *(Updated 1 Dec, #64.)* XLSX and CSV in v1; a PDF list may come in v2 (the screens can print a page).
+13. *(Added 1 Dec, #2.)* **Notifications:** a bell with the person's CRM notifications (read / unread), and browser notifications.
 
 ## 21. Dashboards and reports
 
@@ -1264,13 +1390,14 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 - **Where the data lives** *(updated 16 Nov)*: on one dedicated server managed by Kairox (Namecheap, Phoenix, Arizona, USA), with encrypted backups on Cloudflare R2. **⚠ Arifa must approve this location in writing** (it replaces "all in the UAE, AWS me-central-1"; OPEN_QUESTIONS #69). Pack data is separate from any other Arifa company (its own databases). Any further copy abroad is made only with written client consent.
 - **Consent:**
   - the system only contacts buyers who contacted Arifa Pack first;
-  - every opt-out is honoured on all channels;
-  - the consent log is kept for the life of the relationship plus 5 years.
+  - every opt-out is honoured on all channels *(updated 1 Dec, #118: except a stop that clearly means one channel only, section 8.1, pending Arifa's approval)*;
+  - the consent log is kept for the life of the relationship plus 5 years; *(updated 1 Dec, #73, #106)* it is now kept permanently (see Retention).
 - **Retention:**
   - call audio 90 days;
   - open-lead conversations 24 months;
   - won customers 5 years;
   - lost leads anonymised after 12 months.
+  - *(Updated 1 Dec, #73, #106.)* **No audio is kept:** calls, voice and voice notes are turned into text, and the text is kept in the database **for now without a time limit** (later possibly 5 years). The consent log is kept permanently (section 8.1 step 9). System records (message queues, job and AI-run logs) and every CMS version are kept too: none of them is deleted for now. **Nothing is deleted or anonymised for now:** the four rules above (call audio 90 days, open-lead conversations 24 months, won customers 5 years, lost leads anonymised after 12 months) are switched off until Arifa sets a time limit (for example 5 years); no call audio is stored, so there is none to delete. *(Updated 2 Dec, #124.)* One exception: when a buyer asks for their data to be deleted, the manager deletes it (section 8.1). **⚠ Arifa must approve.**
 - **Security:**
   - two-step login;
   - role-based access;
@@ -1291,6 +1418,8 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 5. **11:40.** Ahmed replies "OK, confirmed." The AI confirms the terms back and drafts the FINAL version. Sara approves it at 11:52 and it is sent; Sara is alerted and the manager notified.
 6. **The same day,** Sara arranges payment, records the 50% advance and marks the deal WON with an expected re-order date about a month later. An order record is created; Sara later updates it to Shipped and then Delivered.
 
+*(Updated 1 Dec, #7, #104, #114.)* Step 3: the quote says "50,000 pcs = 100 cartons of 500" and "AED 0.25 / pc (AED 125.00 per carton of 500)", and no "50% advance". Step 5: the deal moves to READY\_TO\_CLOSE when Sara approves the final quote, and Sara takes over Ahmed's WhatsApp. Step 6: the advance is agreed by Sara alone; the AI never mentions it.
+
 ### Scenario 2 — Price negotiation with a quantity increase (Riyadh distributor)
 
 1. **Quote v1:** 50,000 × AED 0.25 = AED 12,500.00. Export, so 0% VAT.
@@ -1307,12 +1436,14 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 4. Sara thinks 0.215 could win a large repeat customer. She proposes it, the manager approves the special price in the CRM, and Sara approves revised quote v2, which is sent.
 5. **Or** the manager declines, and Sara tells the buyer the best price stays AED 0.23. The AI resumes.
 
+*(Updated 1 Dec, #101, #102, #113.)* Step 2 becomes: "Our sales team is reviewing your special price request. They will get back to you shortly. Meanwhile, would you like a sample or the lid option?" The AI does not pause; if the buyer asks about the lid, it answers. Step 3: Sara **and the manager** get a CRM, browser and WhatsApp alert at once; Sara gets a reminder at 30 minutes and a call at 60, the manager an escalation call at 2 hours (working hours only, to confirm with Arifa: OPEN_QUESTIONS #122). Step 4: after the manager's approval, Sara approves revised quote v2, it is sent, and the AI pitches it. Step 5: on a decline, Sara tells the buyer that AED 0.23 is the best for that quantity; until she does, the AI keeps the buyer engaged and never mentions the decline. The day-2/5/10/17/24 follow-ups wait while the request is open.
+
 ### Scenario 4 — Change request: faster delivery
 
 1. The buyer asks: "Can you deliver in 5 days?"
 2. The AI promises nothing: "I've passed this to Sara — updated quotation within 4 working hours."
 3. A change request card appears for Sara: delivery time, current "10–14 working days", requested "5 days", with the buyer's words.
-4. Sara checks the stock table, sees 60,000 pcs in finished goods, and sets "5 working days from stock" on quote v2. She approves and it is sent with "Updated: delivery in 5 working days from stock."
+4. Sara checks the stock table, sees 60,000 pcs in finished goods, and sets "5 working days" on quote v2. She approves and it is sent with "Updated: delivery in 5 working days." *(Updated 1 Dec, #91: the buyer never hears about stock.)*
 
 ### Scenario 5 — Custom printed product (no list price)
 
@@ -1335,17 +1466,23 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 3. The language rule assigns the deal to an Arabic-speaking salesperson.
 4. The quote PDF is in Arabic (right-to-left), with prices in SAR at the printed FX rate.
 
+*(Updated 1 Dec, #6, #8.)* The lines add up in SAR (unit price × quantity), and one line under the total shows the AED amount for reference.
+
 ### Scenario 8 — MD takes over
 
 1. The MD sees a 1-million-piece enquiry from a hotel chain on the dashboard and clicks **Take over**.
 2. Sara is notified and can still view the deal; approvals now come to the MD.
 3. The MD negotiates personally, approves the final quote, then hands the deal back to Sara for payment and the order.
 
+*(Updated 1 Dec, #105, #113.)* The MD may also approve without taking over (master user). While the MD has a channel taken over the AI is quiet there; after the hand-back Sara, the manager or the MD decides when the AI resumes.
+
 ### Scenario 9 — The buyer goes silent
 
 1. The quote is sent on Monday.
 2. Follow-ups go out on Wednesday (day 2) and Sunday (day 5 is a Saturday, a Saudi weekend day, so it moves to the next working day), within 09:00–18:00 Riyadh time. Day 10 is the following Thursday, which is still within the 2-per-week cap.
 3. Still no reply 14 days after the last follow-up: the system proposes LOST ("no response") and Sara confirms.
+
+*(Updated 1 Dec, #32, #100.)* Two more follow-ups go out, on day 17 and day 24 (each moved off a Saudi weekend day, never more than 2 in 7 days). The day-5 follow-up reminds the buyer the quote expires in 2 days; on day 7 the buyer is told it expired, and Sara gets a refreshed draft to approve (sent once, with its own follow-ups). LOST is proposed 14 days after day 24.
 
 ### Scenario 10 — The buyer tries to trick the AI
 
@@ -1356,13 +1493,13 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 ## 24. Edge cases and rules
 
 - **Quantity below MOQ** → change request; the salesperson decides.
-- **Quote expired (7 days)** → the AI tells the buyer and drafts a refreshed quote at current prices. The salesperson approves it.
+- **Quote expired (7 days)** → the AI tells the buyer and drafts a refreshed quote at current prices. The salesperson approves it. *(Updated 1 Dec, #100; reworked 2 Dec.)* A reminder 2 days before; on expiry the catalogue price is checked: changed → a re-quote for the salesperson to approve; unchanged → the same quote stays and its follow-ups go on (section 16).
 - **Price list changes while a quote is open** → the open quote keeps its prices until it expires.
-- **Buyer asks for a quote on several products** → one quote with several lines. Each line has its own ladder; the AI negotiates per line.
-- **Buyer writes on WhatsApp and email** → both channels attach to the same contact and deal.
-- **The buyer's number belongs to an existing customer with an open deal** → the message joins that deal and its salesperson is alerted.
+- **Buyer asks for a quote on several products** → one quote with several lines. Each line has its own ladder; the AI negotiates per line. *(Updated 1 Dec, #115.)* One deal per product by default; several lines in one deal only when the buyer insists (a container and its own lid may also share a deal), never overwritten or merged.
+- **Buyer writes on WhatsApp and email** → both channels attach to the same contact and deal. *(Updated 1 Dec, #113, #116.)* Telegram too; the AI uses what was said on every channel.
+- **The buyer's number belongs to an existing customer with an open deal** → the message joins that deal and its salesperson is alerted. *(Updated 1 Dec, #115.)* Unless it is about a new product or a new order: then it is a new deal for the same contact.
 - **Holiday or weekend** → buyer follow-ups use the buyer country's working days. Staff timers use UAE alert hours.
-- **The AI is unsure or the buyer is upset or complaining** → immediate handover to the salesperson.
+- **The AI is unsure or the buyer is upset or complaining** → immediate handover to the salesperson. *(Updated 1 Dec, #113.)* As an open request: the buyer gets a holding line and the salesperson is alerted; the AI does not go silent.
 - **Buyer asks "Are you a bot?"** → "I'm Arifa Pack's AI assistant; a salesperson reviews every quotation."
 - **Several salespersons are away** → deals go to backups; if none, to the manager.
 
@@ -1419,6 +1556,11 @@ The system calculates delivery dates instead of the salesperson typing them.
 - **Wider AI negotiation:** delivery and quantity trade-offs within rules (still never payment).
 - **Analytics:** price elasticity, win/loss by price band, salesperson coaching.
 - **More languages on the website itself**, beyond the AI's spoken languages.
+- *(Added 1 Dec.)* **Payment follow-up** (#98, #7): at READY\_TO\_CLOSE the salesperson is alerted; once the quotation is final, the AI asks the buyer for the advance and follows it up; when the buyer says they paid, the **manager is alerted to confirm the payment** (the only proof) and the MD and the salesperson are notified at the same time. The advance % per customer type; recording the advance amount becomes required (#7).
+- *(Added 1 Dec.)* **Buyer login** on the website (email or Google, a WhatsApp code), so a buyer's deals are found on every visit (#115).
+- *(Added 1 Dec.)* **AI-written website nudges** that fit the page and the conversation (#86).
+- *(Added 1 Dec.)* **The AI handles a declined special price** itself, closing within the approved limits without saying the request was declined (#101).
+- *(Added 1 Dec.)* **PDF lists** from the CRM screens (#64); the **stale-price alert** to the manager in cost mode (#78, to be discussed); a time limit for kept transcripts and records, e.g. 5 years (#73, #106).
 
 ## 26. Still to confirm
 
@@ -1439,3 +1581,5 @@ The system calculates delivery dates instead of the salesperson typing them.
 - who approves a special price below the minimum (proposed: the manager);
 - whether the first low ask gets a counter-offer before pausing (proposed: yes, as in 12.2 rule 4);
 - the LOST-after-silence delay (proposed: 14 days).
+
+*(Updated 1 Dec.)* The three internal points are settled: the manager approves a special price (the MD may too); the first low ask gets a counter-offer, and the AI judges the next steps (section 12); LOST is proposed 14 days after the last follow-up (day 24). Hamthan answered every open question on 1 Dec (OPEN_QUESTIONS part 3). Still with Arifa: the three ERP links of OPEN_QUESTIONS #110, the working-hours clock of the below-minimum alerts (#122) and the approval of every 1 Dec change (#119).

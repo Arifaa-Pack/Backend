@@ -75,7 +75,7 @@ async def entry(ctx: Any) -> None:
         s = app_settings()
         slots = VoiceSlots(c.redis, c.core.company_code, s.voice_max_concurrent_free)
         w = c.website_deps  # WP-C5: a call is the visit's own turn (page actions, captions, typed text)
-        visit = WebsiteTurns(w.databases, w.service, w.gateway, w.site_manifest, w.clock)
+        visit = WebsiteTurns(w.databases, w.service, w.gateway, w.site_manifest, w.clock, company=w.company)
         _STATE.update(
             stack=stack,
             fn=make_livekit_entrypoint(

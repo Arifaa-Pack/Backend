@@ -67,8 +67,8 @@ def resolve_action(
             prod = next((p for p in manifest.products if p.id == action.product_id), None)
             if prod is None:
                 return _drop(action, "unknown product")
-            if action.view == "page" and not manifest.product_pages:
-                action.view = "quick"  # PG-03 is not live on the site yet: the quick view shows it
+            # #90 (1 Dec): the CMS switch decides: product pages live -> the full page, else the quick view
+            action.view = "page" if manifest.product_pages else "quick"
             action.resolved = Resolved(path_en=prod.path_en, path_ar=prod.path_ar)
         case Navigate():
             page = pages.get(action.page)

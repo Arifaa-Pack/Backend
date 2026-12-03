@@ -12,6 +12,7 @@ from functools import cached_property, lru_cache
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from kx.core.followups import DEFAULT_TEMPLATES
 from kx.core.timewindow import Window, valid_timezone
 
 
@@ -29,6 +30,25 @@ class WhatsAppSettings(_Group):
     template_language: str = "en"
     quote_delivery_minutes: int = 10  # D32: not delivered by then -> the same quote by email
     session_hours: int = 24  # Meta customer-service window: free-form messages only inside it
+
+
+class TelegramSettings(_Group):
+    """#116 (1 Dec): Arifa Pack's Telegram bot, a buyer channel like WhatsApp (Bot API: free, no templates, no
+    24-hour window; the buyer starts the chat). An empty token = Telegram not configured."""
+
+    api_base_url: str = "https://api.telegram.org"
+    bot_token: SecretStr = SecretStr("")  # from @BotFather: "<bot id>:<secret>" (GO_LIVE_CHECKLIST A13)
+    webhook_secret: SecretStr = SecretStr("")  # setWebhook secret_token: Telegram echoes it on every update
+    bot_username: str = ""  # the bot's @name, shown to staff
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.bot_token.get_secret_value())
+
+    @property
+    def bot_id(self) -> str:
+        """The bot's numeric id: the part of the token before ':' (public, unlike the rest)."""
+        return self.bot_token.get_secret_value().partition(":")[0]
 
 
 class SesSettings(_Group):
@@ -104,21 +124,17 @@ class AlertSettings(_Group):
 
 
 class FollowUpSettings(_Group):
-    """Buyer follow-ups: 09:00-18:00 buyer local time, at most `max_per_week` in any rolling 7 days."""
+    """Buyer follow-ups go 09:00-18:00 buyer local time. The days, the 2-in-7-days cap and the LOST delay are
+    constants in `kx.core.followups` (D62, #99), not settings. `templates` maps a reason to its approved
+    WhatsApp template; a reason missing here falls back to the core default."""
 
     window_start: str = "09:00"
     window_end: str = "18:00"
-    max_per_week: int = Field(default=2, ge=1)
     default_timezone: str = "Asia/Dubai"
-    templates: dict[str, str] = Field(
-        default_factory=lambda: {
-            "followup_d2": "followup_1",
-            "followup_d5": "followup_2",
-            "followup_d10": "followup_3",
-            "reorder": "reorder_reminder",
-            "custom": "followup_1",
-        }
-    )
+    templates: dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_TEMPLATES))
+
+    def template_for(self, reason: str) -> str:
+        return self.templates.get(reason) or DEFAULT_TEMPLATES.get(reason) or DEFAULT_TEMPLATES["custom"]
 
 
 class OptOutSettings(_Group):
@@ -159,6 +175,7 @@ class AutomationSettings(BaseSettings):
     )
 
     whatsapp: WhatsAppSettings = WhatsAppSettings()
+    telegram: TelegramSettings = TelegramSettings()
     ses: SesSettings = SesSettings()
     stalwart: StalwartSettings = StalwartSettings()
     telnyx: TelnyxSettings = TelnyxSettings()

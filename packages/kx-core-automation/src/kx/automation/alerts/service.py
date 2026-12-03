@@ -307,19 +307,23 @@ class ApprovalLadder:
         acknowledged = Digit.ACKNOWLEDGE.value in digits
         a = self._settings.alerts
         match step:
+            case 1 if ticket.kind == "below_range":  # #101 at 0 min (the manager was notified already)
+                await self._message(
+                    ticket, ticket.approver, a.negotiation_paused_template, (self._by(ticket),), "alert"
+                )
             case 1:
                 template = (
                     a.approval_request_template if ticket.kind == "approval" else a.change_request_template
                 )
                 await self._message(ticket, ticket.approver, template, (ticket.title,), "alert")
-            case 2 if not acknowledged:
-                await self._message(
-                    ticket, ticket.approver, a.approval_reminder_template, (ticket.title,), "remind"
-                )
+            case 2 if not acknowledged:  # D66: the reminder goes to the person's preferred channel
+                await self._remind(ticket)
             case 3 if not acknowledged and ticket.approver.phone:
                 script = (
                     approval_alert_script(ticket.title)
                     if ticket.kind == "approval"
+                    else negotiation_paused_script(self._by(ticket))
+                    if ticket.kind == "below_range"
                     else change_request_script(ticket.title)
                 )
                 await self._voice.call(
@@ -344,6 +348,36 @@ class ApprovalLadder:
             params,
             key=f"ladder:{ticket.ref}:{tag}:{to.user_ref}",
             deal_ref=ticket.deal_ref,
+        )
+
+    def _by(self, ticket: LadderTicket) -> str:
+        at = ticket.respond_by or ticket.escalate_at
+        return at.astimezone(ZoneInfo(self._settings.alerts.timezone)).strftime("%H:%M")
+
+    async def _remind(self, ticket: LadderTicket) -> None:
+        """The 30-minute reminder: by email when the person chose email (#101), else WhatsApp. A refused or
+        failed email falls back to WhatsApp, so the reminder is never lost."""
+        to = ticket.approver
+        if to.preferred == "email" and to.email:
+            try:
+                await self._sender.send(
+                    OutboundRequest(
+                        channel="email",
+                        to_address=to.email,
+                        kind=OutboundKind.MD_NOTICE,
+                        subject=f"Reminder: {ticket.title}",
+                        body=f"Reminder: {ticket.title} is waiting for you in the CRM.",
+                        deal_ref=ticket.deal_ref,
+                        requested_by=_REQUESTED_BY,
+                        idempotency_key=f"ladder:{ticket.ref}:remind:{to.user_ref}:email",
+                    )
+                )
+            except Exception:
+                log.warning("ladder.email_reminder_failed", ref=str(ticket.ref), exc_info=True)
+            else:
+                return
+        await self._message(
+            ticket, to, self._settings.alerts.approval_reminder_template, (ticket.title,), "remind"
         )
 
     async def _digits(self, ref: uuid.UUID) -> set[str]:
@@ -403,8 +437,8 @@ class PauseAlerts:
                 key=f"paused:{paused.deal_ref}:{_stamp(paused.respond_by)}:{contact.user_ref}",
                 deal_ref=paused.deal_ref,
             )
-            if contact.phone:
-                await self._voice.call(
+            if contact.phone and paused.reason in ("below_range", "concessions_exhausted"):
+                await self._voice.call(  # a review request (#113) is a message only, no call
                     purpose="below_range_alert",
                     to=contact.phone,
                     attempt_no=1,
@@ -446,7 +480,10 @@ async def _notify(
     deal_ref: uuid.UUID | None,
     not_before: datetime | None = None,
 ) -> None:
-    """WhatsApp to a staff member who chose WhatsApp (D4: `StaffContact.whatsapp` is set only then)."""
+    """WhatsApp to a staff member who chose WhatsApp (D4: `StaffContact.whatsapp` is set only then), and an
+    email too when the person added email to their alert channels (D71, #2: every channel they have)."""
+    if contact.email_alerts and contact.email:
+        await _email(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
     to = contact.whatsapp
     if to is None:
         return
@@ -466,6 +503,35 @@ async def _notify(
         )
     except RuleViolation as exc:  # the call still goes out; a refused WhatsApp must not stop it
         log.warning("alerts.whatsapp_refused", reason=exc.extra.get("reason"), user_ref=str(contact.user_ref))
+
+
+async def _email(
+    sender: MessageSender,
+    contact: StaffContact,
+    params: tuple[str, ...],
+    *,
+    key: str,
+    deal_ref: uuid.UUID | None,
+    not_before: datetime | None,
+) -> None:
+    assert contact.email is not None
+    text = " — ".join(p for p in params if p)
+    try:
+        await sender.send(
+            OutboundRequest(
+                channel="email",
+                to_address=contact.email,
+                kind=OutboundKind.MD_NOTICE,
+                subject=f"CRM alert: {text[:80]}",
+                body=text + "\n\nOpen the CRM for the details.",
+                deal_ref=deal_ref,
+                not_before=not_before,
+                requested_by=_REQUESTED_BY,
+                idempotency_key=f"{key}:email",
+            )
+        )
+    except Exception:  # the WhatsApp and the call still go; a refused email must not stop them
+        log.warning("alerts.email_refused", user_ref=str(contact.user_ref), exc_info=True)
 
 
 def _stamp(at: datetime) -> str:

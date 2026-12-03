@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
 from kx.core.contracts import DealStage
+from kx.core.errors import Forbidden
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
@@ -24,14 +25,19 @@ from kx.crm._shared.schemas import (
     DealDetail,
     DealSummary,
     ManagerOfferIn,
+    ManualDealIn,
     QuoteEditsIn,
+    QuoteRefreshIn,
     QuoteVersionOut,
+    SpecialPriceDeclineIn,
     StageMoveIn,
+    TakeoverIn,
     TimelineOut,
 )
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.change_requests import api as change_requests
+from kx.crm.deals import followups, takeover
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals.views import deal_detail, visible_to
 from kx.crm.models import (
@@ -120,9 +126,9 @@ def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
     return stmt
 
 
-def router(ctx: ApiContext) -> APIRouter:
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per deal action
     r = APIRouter(prefix="/deals", tags=["deals"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     detail = deal_detail
@@ -142,6 +148,34 @@ def router(ctx: ApiContext) -> APIRouter:
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), f.limit, lambda d: (d.updated_at, d.id))
         return Page(items=[DealSummary.model_validate(d) for d in rows], next_cursor=nxt)
+
+    @r.post("", response_model=DealDetail, status_code=201)
+    async def create_deal(body: ManualDealIn, s: Session, p: Staff) -> DealDetail:
+        """#103: a salesperson (or the manager / MD) enters a deal by hand: a product description and a phone
+        or email are enough. It is QUALIFIED at once (basic: the salesperson prices it; full: the automatic
+        quotation) and belongs to the salesperson who made it (the manager's goes to the usual assignment)."""
+        if p.role is Role.ADMIN:
+            raise Forbidden("Admin / IT accounts can view deals but not work on them")
+        actor = Actor.user(p)
+        deal, _ = await deal_svc.create_manual_deal(
+            s,
+            product_text=body.product_text,
+            phone=body.phone,
+            email=body.email,
+            name=body.name,
+            company=body.company,
+            product_sku=body.product_sku,
+            quantity=body.quantity,
+            delivery_country=body.delivery_country,
+            delivery_city=body.delivery_city,
+            actor=actor,
+            now=deps.now(),
+        )
+        if p.role is Role.SALES and deal.owner_user_id is None:
+            deal.owner_user_id = p.user_id
+        if DealStage(deal.stage) is DealStage.QUALIFIED and deal.owner_user_id is None:
+            await assignment.assign(s, deps, deal, actor)
+        return await detail(s, deal)
 
     @r.get("/{deal_id}", response_model=DealDetail)
     async def get_deal(deal_id: uuid.UUID, s: Session, p: Staff) -> DealDetail:
@@ -216,17 +250,71 @@ def router(ctx: ApiContext) -> APIRouter:
         )
 
     @r.post("/{deal_id}/ai", response_model=DealDetail)
-    async def toggle_ai(deal_id: uuid.UUID, body: AiToggleIn, s: Session, p: Manager) -> DealDetail:
-        """Manager/MD takes over (AI off) or hands the conversation back (AI on)."""
+    async def toggle_ai(deal_id: uuid.UUID, body: AiToggleIn, s: Session, p: Staff) -> DealDetail:
+        """D65 (#113): pausing the AI is a takeover of every buyer channel (never the website chat);
+        resuming hands every channel back and closes a review request. The salesperson, manager or MD."""
         deal = await deal_svc.get_deal(s, deal_id, lock=True)
-        if body.enabled and not deal.ai_enabled:
-            await negotiation.resume_ai(s, deal, Actor.user(p))
-        elif not body.enabled and deal.ai_enabled:
-            reason = "md_takeover" if p.role is Role.MD and body.reason == "human_takeover" else body.reason
-            await negotiation.pause_ai(
-                s, deps, deal, reason=reason, event_reason="manual", actor=Actor.user(p)
-            )
+        await access.check_edit(s, p, deal)
+        if body.enabled:
+            await negotiation.resume_ai(s, deps, deal, Actor.user(p))
+        else:
+            reason: takeover.TakeoverReason = "md_takeover" if p.role is Role.MD else "manual"
+            await takeover.take_over(s, deal, None, Actor.user(p), reason, now=deps.now())
         return await detail(s, deal)
+
+    @r.post("/{deal_id}/channels/takeover", response_model=DealDetail)
+    async def take_over_channels(deal_id: uuid.UUID, body: TakeoverIn, s: Session, p: Staff) -> DealDetail:
+        """D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is quiet there only; on
+        the buyer's other channels it answers as usual. 422 for the website chat (it is never taken over)."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        await takeover.take_over(s, deal, body.channels, Actor.user(p), "manual", now=deps.now())
+        return await detail(s, deal)
+
+    @r.post("/{deal_id}/channels/release", response_model=DealDetail)
+    async def release_channels(deal_id: uuid.UUID, body: TakeoverIn, s: Session, p: Staff) -> DealDetail:
+        """D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI on these channels
+        (all when None); the follow-ups start again once no channel is taken over. 422 after an opt-out."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        s_ = await deps.settings.get(s)
+        await takeover.release(s, s_, deal, body.channels, Actor.user(p), now=deps.now())
+        return await detail(s, deal)
+
+    @r.post("/{deal_id}/followups/pause", response_model=DealDetail)
+    async def pause_followups(deal_id: uuid.UUID, s: Session, p: Staff) -> DealDetail:
+        """D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal (every queued one
+        is cancelled). Idempotent. Only "Resume follow-ups" starts them again."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        await followups.pause(s, deal, Actor.user(p), deps.now())
+        return await detail(s, deal)
+
+    @r.post("/{deal_id}/followups/resume", response_model=DealDetail)
+    async def resume_followups(deal_id: uuid.UUID, s: Session, p: Staff) -> DealDetail:
+        """D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for the sent quote
+        (also after the buyer's one fresh sequence was used up). 422 when no sent quote waits for the buyer
+        or the buyer opted out."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        await followups.resume(s, await deps.settings.get(s), deal, Actor.user(p), deps.now())
+        return await detail(s, deal)
+
+    @r.put("/{deal_id}/quote-refresh", response_model=DealDetail)
+    async def quote_refresh(deal_id: uuid.UUID, body: QuoteRefreshIn, s: Session, p: Manager) -> DealDetail:
+        """D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry per deal. On: every
+        expiry with changed catalogue prices drafts a re-quote again. Manager or MD."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await quotes.set_auto_refresh(s, deal, body.enabled, Actor.user(p))
+        return await detail(s, deal)
+
+    @r.post("/{deal_id}/offer/decline", status_code=204)
+    async def decline_offer(
+        deal_id: uuid.UUID, body: SpecialPriceDeclineIn, s: Session, p: HumanManager
+    ) -> None:
+        """#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a
+        task to tell the buyer with this reason; the AI keeps the buyer engaged and never says "declined"."""
+        await negotiation.decline_special_price(s, deps, deal_id, body.note, actor=Actor.user(p))
 
     @r.post("/{deal_id}/offer", status_code=204)
     async def manager_offer(deal_id: uuid.UUID, body: ManagerOfferIn, s: Session, p: HumanManager) -> None:

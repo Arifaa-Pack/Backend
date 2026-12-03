@@ -1,7 +1,7 @@
 # ADR-0003: The CMS is a platform package (`kx.cms`), not Payload
 
-- **Status:** accepted by Kairox (19 Nov 2026); the change to SRS §4 and the server plan v2 awaits Arifa's and
-  Arifa IT's approval (OPEN_QUESTIONS #79)
+- **Status:** accepted by Kairox (19 Nov 2026); the change to SRS §4 and the server plan v2 was approved by Arifa
+  on 1 Dec (OPEN_QUESTIONS #79); the Payload removal is WP-D16
 - **Date:** 2026-11-19
 - **Deciders:** Kairox engineering lead (Hamthan)
 - **References:** SRS §3, §4, §6, §7; D54, D55, D61; WP-C1, WP-C2; design doc v4 (Rizwan, 18 Nov) §7;
@@ -45,7 +45,7 @@ roles, and the platform would still have to keep a webhook, a reader and a write
    `kx.core.contracts`) and to the website (`/v1/content/manifest`).
 7. **Products (D61)**: a CMS product is the website's marketing record (key = the site id, e.g. `ac-8325`). The
    sellable variants (ERP items) are CRM products linked to it; prices and stock stay in the CRM.
-8. Payload's webhook stays until the SRS change is approved, then it and the `cms` service in
+8. Payload's webhook stays until the SRS change is approved (approved 1 Dec, #79; WP-D16), then it and the `cms` service in
    `infra/server/stacks/compose.app.yml` are removed.
 
 ## Consequences

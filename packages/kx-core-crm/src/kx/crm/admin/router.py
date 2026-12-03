@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
@@ -20,6 +20,7 @@ from kx.crm._shared.schemas import (
     AvailabilityIn,
     DashboardSummary,
     FlagIn,
+    FlagOut,
     FreshnessOut,
     RateDecisionIn,
     RateOut,
@@ -29,7 +30,17 @@ from kx.crm._shared.schemas import (
 )
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
-from kx.crm.models import Approval, Deal, MaterialRate, Quote, QuoteVersion, Setting, Task
+from kx.crm.models import (
+    Approval,
+    ChannelTakeover,
+    Deal,
+    FeatureFlag,
+    MaterialRate,
+    Quote,
+    QuoteVersion,
+    Setting,
+    Task,
+)
 from kx.crm.pricing import api as price_proposals
 from kx.crm.rules import OPEN_STAGES
 
@@ -40,7 +51,7 @@ SettingsWriter = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(tags=["admin"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     # ------------------------------------------------------------ price proposals
@@ -109,6 +120,13 @@ def router(ctx: ApiContext) -> APIRouter:
         row = await s.get(Setting, key, populate_existing=True)
         return SettingOut.model_validate(row)
 
+    @r.get("/feature-flags", response_model=list[FlagOut], tags=["settings"])
+    async def list_flags(s: Session, _: SettingsReader) -> list[FlagOut]:
+        """§20.11 the feature switches and whether each is on (API test 2 Dec: the screen could switch one
+        but not show its state)."""
+        rows = (await s.execute(select(FeatureFlag).order_by(FeatureFlag.key))).scalars()
+        return [FlagOut.model_validate(x) for x in rows]
+
     @r.put("/feature-flags/{key}", status_code=204, tags=["settings"])
     async def put_flag(key: str, body: FlagIn, s: Session, p: SettingsWriter) -> None:
         """Manager / admin (MFA): switch a feature on or off (v2 features stay off in v1, D14)."""
@@ -155,7 +173,13 @@ def router(ctx: ApiContext) -> APIRouter:
             approvals_overdue=appr.get("overdue", 0),
             open_tasks=await s.scalar(select(func.count()).where(Task.status == "open")) or 0,
             ai_paused_deals=await s.scalar(
-                select(func.count()).where(Deal.stage.in_(open_stages), Deal.ai_enabled.is_(False))
+                select(func.count()).where(  # D65: opted out, or a channel a person took over
+                    Deal.stage.in_(open_stages),
+                    or_(
+                        Deal.ai_enabled.is_(False),
+                        exists().where(ChannelTakeover.deal_id == Deal.id),
+                    ),
+                )
             )
             or 0,
             materials=await _freshness(s),

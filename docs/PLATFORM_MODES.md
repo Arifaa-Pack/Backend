@@ -41,6 +41,11 @@ A vendor whose key or URL is missing is left out of the order (for example, paid
 
 `order()` covers the six fields of `kx.core.platform.Field` (llm, stt, tts, calls, whatsapp, email). `embeddings` and `ai_trace` are single choices (`KX_PLATFORM__EMBEDDINGS`, `KX_PLATFORM__AI_TRACE`), not a vendor order.
 
+**Planned (1 Dec, not built yet): `telegram`.** Telegram became a v1 buyer channel (OPEN_QUESTIONS #116; server plan v2
+§2 updated 1 Dec). It is free, so paid = free = `telegram` (the Telegram Bot API); the last resort is the buyer's
+other channel (WhatsApp, then email) with the salesperson told. Field, adapter and settings come with WP-D16
+(`docs/V1_CHANGE_PLAN.md`).
+
 Fields that are not in the code, only in the server stacks (`infra/server/`):
 
 | Field | Paid version | Free version | Where it is chosen |

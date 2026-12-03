@@ -31,7 +31,7 @@ website ──GET /v1/content/... (tags)──► fresh content          AI: sit
 1. The editor saves a **draft** (`PUT /v1/cms/collections/{collection}/{key}`), previews it on the website
    (§5), and **publishes** it (`POST .../publish`).
 2. In the same transaction the CMS records the events above. Every published version is kept and can be
-   restored.
+   restored. Show who changed what and when (each version records its `actor`; #105).
 3. Within seconds the platform calls the website: **`POST {KX_APP_WEBSITE_URL}/api/revalidate`** (§4). The site
    re-renders the affected pages. **The change is live in about a minute** (SRS §7).
 4. Fallback: give every content fetch `next: { revalidate: 60, tags: [...] }`, so a missed call still heals
@@ -42,8 +42,8 @@ website ──GET /v1/content/... (tags)──► fresh content          AI: sit
 
 **Prices never appear in content** (SRS §7, D22): a field named like a price, or a text stating an amount of
 money (`AED 1.20`, `3.5 dirhams`, `$2`), is refused on save with `422 rule_violation` (`reason: cms_price`).
-Percentages ("80 % recycled aluminium") are fine. Prices live only in the CRM and reach a buyer only inside a
-manager-approved quotation.
+Percentages ("80 % recycled aluminium") are fine. Prices live only in the CRM and reach a buyer only inside an
+approved quotation.
 
 ---
 
@@ -65,7 +65,7 @@ for each type without a code change):
 
 | Collection | Key | What it holds |
 |---|---|---|
-| `site` | `site` (one document) | Company name, phones, emails, addresses, hours, social links, announcement bar, **theme colours and fonts**, the assistant's fixed texts (greeting, recording notice, hand-over, busy, offline), `product_pages` (PG-03 live?) |
+| `site` | `site` (one document) | Company name, phones, emails, addresses, hours, social links, announcement bar, **theme colours and fonts**, the assistant's fixed texts (greeting, recording notice, hand-over, busy, offline), `product_pages` (on: the AI opens the full product page `/products/<id>`; off: the quick view `/products?p=<id>`; Arifa's will be **on**, 1 Dec #90) |
 | `pages` | `home`, `products`, `about`, `quality`, `clients`, `contact`, `privacy`, … | Title, path, SEO / AEO / GEO, FAQs, and an ordered list of **blocks**: one per section, keyed by `section_id` |
 | `families` | `containers`, `foil`, `platters`, `cups-trays`, `pots`, `microwave`, `cutlery`, `cling-film` | Name, short name, blurb, clip, hero media, accent colour, **synonyms per language** (what visitors call it; the AI uses them), SEO |
 | `products` | the site's id (`ac-8325`, `sr-con-8342`, `foil-45-blue` …) | `family`, `ref` (8325), `code` (AC-1), `name`, `qty` (packing), `range` (trade / self), descriptions, specs, oven / microwave / freezer, applications, photos, video, datasheet, 3D model, FAQs, `legacy_paths` (old-site addresses), `erp_match` (ERP description words that link its variants, D61), SEO |
@@ -110,8 +110,21 @@ holds anything else a section needs. `keywords` are the words that lead the AI t
 A website product (`ac-8325`) is the **marketing record**. What Arifa actually sells, prices and stocks are its
 **variants** in the CRM: the ERP items (8325 container 1*1000, 1*400; 45 cm foil in about 20 roll weights; retail
 packs). Each variant is linked to its website product by the product's id. The website shows the product; the
-assistant explains the variants (packing, availability as "in stock" / "limited" / "made to order", quantity
+assistant explains the variants (packing, availability as "we can supply it" / "made to order" (never stock, a stock level or "limited", #91), quantity
 breaks) and the quotation carries the exact variant. **No variant data and no price is in this API.**
+
+### Product pages and specifications (1 Dec)
+
+**`site.product_pages`** (OPEN_QUESTIONS #90) decides where the assistant opens a product: **on** → the full
+product page `/products/<id>` (PG-03) or another dedicated page; **off** → the quick view `/products?p=<id>`.
+Arifa's site has product pages, so the switch is **on** in Arifa's seed (go-live checklist E). The assistant
+takes the view from the switch (WP-D14, built 2 Dec).
+
+**Each product's approved `specs`** (OPEN_QUESTIONS #87, #88): `material`, `capacity`, `dimensions`,
+`thickness`, `colours`, `lid_options`, `pieces_per_carton`. Editors fill them in for every product, from
+Arifa's approved figures. The assistant states only the specifications returned from these fields (the site map
+carries them), and a spec guard replaces any other size, dimension or capacity in a reply with "Our team will
+confirm." and logs a knowledge gap (WP-D13, built 2 Dec). An empty field means the assistant says that line.
 
 ### Media
 

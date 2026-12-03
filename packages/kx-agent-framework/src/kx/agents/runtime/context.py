@@ -50,15 +50,20 @@ class RunLog:
     cached_tokens: int = 0
     regenerations: int = 0  # the price guard regenerates at most once per run
     handoff: bool = False
+    stopped: bool = False  # #42 / #118: the AI recorded the buyer's stop: no reply after it
+    stop_scope: str | None = None  # "all" or the one channel stopped (the website confirms a full stop)
     cost_usd: Decimal = Decimal(0)  # D34: summed per model call from the official price table
     site_actions: list[SiteAction] = field(default_factory=list)  # D55: what the website was asked to show
+    # #115 (D6b): the AI moved the conversation to another of the buyer's deals (open_new_deal / switch_deal);
+    # the reply goes with that deal, so the buyer's thread follows it
+    moved_to: uuid.UUID | None = None
 
     @property
     def blocked(self) -> bool:
         return any(g.action == "blocked" for g in self.guard_events)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)  # not frozen: open_new_deal / switch_deal move `deal` during the turn (#115, D6b)
 class AgentContext:
     deal: DealContext
     spec: AgentSpec
@@ -70,6 +75,7 @@ class AgentContext:
     knowledge: KnowledgeSearch | None = None
     conversation_id: uuid.UUID | None = None
     summary: str | None = None  # rolling summary of turns older than the window
+    other_channels: str | None = None  # #113 rule 7: the buyer's latest turns on the deal's other channels
     # M7 layer 3: the FAST-model second opinion on a reply the deterministic guard found clean (None = off)
     price_check: PriceCheck | None = None
     # D55 website turns: where the visitor is, what the site has, and where to send an action at once (the

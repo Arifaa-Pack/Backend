@@ -1,7 +1,7 @@
 # The `docs/` folder: what each document is for
 
 Every document in this folder, grouped by the question it answers, with who reads it and when. Superseded documents
-are in `archive/` (kept for history, not for review). Updated 21 Nov 2026.
+are in `archive/` (kept for history, not for review). Updated 21 Nov 2026; plans and decisions 1 Dec.
 
 ## The two documents people confuse: the SRS and the architecture guide
 
@@ -12,13 +12,13 @@ are in `archive/` (kept for history, not for review). Updated 21 Nov 2026.
 | Owner | Arifa (the client) with Kairox; Arifa signs it off | Kairox (the engineering team) |
 | Changes when | The business changes its mind (and Arifa approves) | The code changes |
 | Example | "A price below the minimum needs the manager's approval" (§11) | "`require_human_mfa` + a `special_price` approval in `kx.crm.approvals`; the price guard fails closed" |
-| In this repo | **Read-only**: changed only with the owner's explicit permission, each change dated and flagged "⚠ Arifa must approve" (16 Nov, 20 Nov) | Updated with every work package |
+| In this repo | **Read-only**: changed only with the owner's explicit permission, each change dated and flagged "⚠ Arifa must approve" (16 Nov, 20 Nov, 1 Dec) | Updated with every work package |
 | Use it to | Check that a feature does what was agreed; write test scenarios | Understand, review or change the code; onboard a developer |
 
 When the two disagree, the SRS wins on *what* and the architecture document says *how*. A change of *what* (for
 example D54, the CMS package instead of Payload) is built and flagged in `OPEN_QUESTIONS.md`. Where the owner has
 allowed it, the SRS line is updated as well, marked *(updated …)* and **⚠ Arifa must approve**; the list "Changes
-since 5 Nov" at the top of the SRS names every such line (20 Nov: §2 ERP stock list, §4 CMS, §5 / §9 website
+since 5 Nov" at the top of the SRS names every such line (1 Dec: Hamthan's answers to every open question, in §2–§26; 20 Nov: §2 ERP stock list, §4 CMS, §5 / §9 website
 enquiries, §6 the AI's first messages, the contact card and the enquiry form, §7 product variants).
 
 ## Reading order for a review (before the code review)
@@ -42,7 +42,7 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 
 | Document | Purpose | Read it when |
 |---|---|---|
-| `Architecture-and-System-Design.docx` | **The full architecture and system design guide** (brought up to date throughout on 21 Nov: the CMS package, the website AI, the ERP variants and the feature folders in every section and figure): components, code organisation, the end-to-end flows, the AI agent system, LangGraph, data and safety, technologies, assessment, glossary. Dated update chapters at the front (20 Nov, 16 Nov) | Reviewing the system as a whole; explaining it to the client |
+| `Architecture-and-System-Design.docx` | **The full architecture and system design guide** (a 1 Dec update chapter for Hamthan's decisions, not built yet; brought up to date throughout on 21 Nov: the CMS package, the website AI, the ERP variants and the feature folders in every section and figure): components, code organisation, the end-to-end flows, the AI agent system, LangGraph, data and safety, technologies, assessment, glossary. Dated update chapters at the front (20 Nov, 16 Nov) | Reviewing the system as a whole; explaining it to the client |
 | `Architecture guide - pages changed since 18 Nov.pdf` | The 20 Nov update chapter of the guide, as a 2-page PDF | A quick read of what changed |
 | `ARCHITECTURE.md` | The design in short (one picture, layout, processes, a buyer turn, voice, the website assistant §5a, safety, observability, deployment, limits) | Day-to-day engineering; the first file a developer reads |
 | `DATABASE.md` | The four logical databases, tiers, retention, partitions, and the tables added 19–20 Nov | Schema or data questions |
@@ -64,9 +64,10 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 
 | Document | Purpose | Read it when |
 |---|---|---|
-| `V1_CHANGE_PLAN.md` | The work lists and the decisions: 5 Nov (WP1–12), 11 Nov (WP13–29, D17–D40), 16 Nov (WP-V2, D41–D53), 19 Nov (WP-C0–C9, D54–D61), with each WP's state | What was decided and why; what is next |
+| `V1_CHANGE_PLAN.md` | The work lists and the decisions: 5 Nov (WP1–12), 11 Nov (WP13–29, D17–D40), 16 Nov (WP-V2, D41–D53), 19 Nov (WP-C0–C9, D54–D61), 1 Dec (WP-D1–D16, D62–D77, not built yet), with each WP's state | What was decided and why; what is next |
+| `CLAUDE_MEMORY.md` | Working notes for Claude Code sessions: decisions and context to carry between sessions | Starting a new Claude Code session on this repo |
 | `V1_PROGRESS.md` | The work log, newest at the end: what each work package changed and how it was tested | Checking that something is done and tested |
-| `OPEN_QUESTIONS.md` | Every open question with the choice made meanwhile and where in the code (#1–#96; newest at the top) | Before a client meeting; before changing a default |
+| `OPEN_QUESTIONS.md` | The open questions (part 1), go-live tasks (part 2), and every decision with the code it still needs (part 3; Hamthan answered all open questions on 1 Dec), #1–#137 | Before a client meeting; before changing a default |
 
 ## 5. Running and shipping
 

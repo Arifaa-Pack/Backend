@@ -114,10 +114,29 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
     assert r.status_code == 422
     r = await client.put("/v1/settings/grant.ttl_hours", json={"value": 48})
     assert r.status_code == 200 and r.json()["value"] == 48
+    # API test 2 Dec: the Settings screen shows each feature switch and its state, then switches it
+    flags = {f["key"]: f["enabled"] for f in (await client.get("/v1/feature-flags")).json()}
+    assert flags["ai_enabled"] is True and flags["price_scraping"] is False
+    assert (await client.put("/v1/feature-flags/price_scraping", json={"enabled": True})).status_code == 204
+    after = {f["key"]: f["enabled"] for f in (await client.get("/v1/feature-flags")).json()}
+    assert after["price_scraping"] is True
+    await client.put("/v1/feature-flags/price_scraping", json={"enabled": False})
 
     # takeover: manager pauses the AI and hands back
     auth.as_(Role.MANAGER, MGR_ID)
     r = await client.post(f"/v1/deals/{deal_ids[0]}/ai", json={"enabled": False})
-    assert r.json()["ai_enabled"] is False and r.json()["ai_paused_reason"] == "human_takeover"
+    # D65 (#113): pausing the AI is a takeover of every buyer channel; the AI itself is never switched off
+    assert r.json()["ai_enabled"] is True and r.json()["taken_over_channels"] == [
+        "email",
+        "phone",
+        "telegram",
+        "whatsapp",
+    ]
     r = await client.post(f"/v1/deals/{deal_ids[0]}/ai", json={"enabled": True})
-    assert r.json()["ai_enabled"] is True
+    assert r.json()["ai_enabled"] is True and r.json()["taken_over_channels"] == []
+    r = await client.post(f"/v1/deals/{deal_ids[0]}/channels/takeover", json={"channels": ["whatsapp"]})
+    assert r.json()["taken_over_channels"] == ["whatsapp"]
+    r = await client.post(f"/v1/deals/{deal_ids[0]}/channels/takeover", json={"channels": ["web_chat"]})
+    assert r.status_code == 422  # the website chat is never taken over
+    r = await client.post(f"/v1/deals/{deal_ids[0]}/channels/release", json={})
+    assert r.json()["taken_over_channels"] == []

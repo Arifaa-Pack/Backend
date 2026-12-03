@@ -140,7 +140,8 @@ async def test_payment_question_becomes_a_payment_change_request_and_no_price(wo
     reply = await w.ai(
         deal, "Can we pay 30% advance and the balance on delivery?", [BuyerAsk(intent="question")]
     )
-    assert reply and "within 4 working hours" in reply
+    # #7 (1 Dec): the salesperson talks payment; no promise of an updated quotation
+    assert reply and "payment details" in reply and "quotation" not in reply
     assert await w.sql("SELECT type FROM crm.change_requests WHERE deal_id = :d", d=deal) == [("payment",)]
 
 

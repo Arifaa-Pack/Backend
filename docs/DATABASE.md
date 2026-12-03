@@ -23,8 +23,8 @@ The `pack_` prefix is the company code (`KX_COMPANY_CODE`). A second project on 
 
 | Tier | Databases | Kept | How it stays small |
 | --- | --- | --- | --- |
-| **Business** | `crm`, `cms` | forever, except the §22 retention rules (lost leads anonymised after 12 months, won customers 5 years, consent log life + 5 years) | §22 jobs; `crm.audit_events` is append-only by trigger and never partitioned |
-| **Interactions** | `agents`, `automation` | conversation data per §22 (open leads 24 months, call audio 90 days); plumbing 30 days | monthly partitions on append-only logs, nightly batched prune, archive to R2 before delete |
+| **Business** | `crm`, `cms` | forever, except the §22 retention rules (lost leads anonymised after 12 months, won customers 5 years, consent log life + 5 years). **Decided 1 Dec (#73, #106): those rules are switched off for now and the consent log is kept permanently** | §22 jobs; `crm.audit_events` is append-only by trigger and never partitioned |
+| **Interactions** | `agents`, `automation` | conversation data per §22 (open leads 24 months, call audio 90 days); plumbing 30 days. **Decided 1 Dec (#73, #106): nothing is deleted or anonymised for now and no audio is stored; see below** | monthly partitions on append-only logs, nightly batched prune, archive to R2 before delete |
 | **Telemetry** | Phoenix, SigNoz | 30–90 days (Phoenix), 15–30 days (SigNoz) | set in each tool; never mixed with business data |
 
 ### Partitioned by month
@@ -33,8 +33,8 @@ Only append-only logs with no uniqueness across rows (a primary key or unique in
 
 | Table | Partition key | Primary key | Kept hot | Then |
 | --- | --- | --- | --- | --- |
-| `agents.tool_calls` | `at` | `(id, at)` | 6 months (`KX_RETENTION__PARTITION_HOT_MONTHS`) | archived to R2, partition dropped |
-| `agents.guard_events` | `at` | `(id, at)` | 6 months | archived, dropped |
+| `agents.tool_calls` | `at` | `(id, at)` | 6 months (`KX_RETENTION__PARTITION_HOT_MONTHS`) | archived to R2, partition dropped (decided 1 Dec, #73: kept instead, WP-D15) |
+| `agents.guard_events` | `at` | `(id, at)` | 6 months | archived, dropped (decided 1 Dec, #73: kept instead) |
 
 Partitions are created two months ahead plus a `default` partition, by the nightly `retention` job (Python; no pg_partman needed).
 
@@ -49,9 +49,21 @@ Partitions are created two months ahead plus a `default` partition, by the night
 | `crm.idempotency_keys` | > 30 days | PK on the key |
 | `agents.agent_runs` | > 13 months (`KX_RETENTION__AGENT_RUNS_MONTHS`), archived first | unique `(trigger_event_id, graph)` is the run's idempotency key |
 
-Not pruned by this job: `automation.inbound_messages` / `outbound_messages` (their unique keys enforce exactly-once sending; they follow the §22 anonymise rules), and everything in the Business tier.
+Not pruned by this job: `automation.inbound_messages` / `outbound_messages` (their unique keys enforce exactly-once sending; they follow the §22 anonymise rules, switched off for now: #73, WP-D15), and everything in the Business tier.
 
-Values (OPEN #73): `KX_RETENTION__PLUMBING_DAYS=30`, `KX_RETENTION__FAILED_JOB_DAYS=90`, `KX_RETENTION__AGENT_RUNS_MONTHS=13`, `KX_RETENTION__PARTITION_HOT_MONTHS=6`, `KX_RETENTION__ARCHIVE=true`.
+Values in the code (WP-D15, 2 Dec, #73): `KX_RETENTION__PLUMBING_DAYS=0`, `KX_RETENTION__FAILED_JOB_DAYS=0`, `KX_RETENTION__AGENT_RUNS_MONTHS=0`, `KX_RETENTION__PARTITION_HOT_MONTHS=0`, `KX_RETENTION__ARCHIVE=false`: 0 = keep for ever (a day value is 0 or at least 7). The rules in the tables above are what each value would do once switched on.
+
+**Decided 1 Dec (Hamthan, OPEN #73, #106): delete nothing for now.** The plumbing rows, failed jobs, AI run logs and
+conversations above are kept: the defaults are "keep" (WP-D15, 2 Dec; the rules stay, ready to switch on later,
+e.g. 5 years), and the `cms` outbox / inbox have their rules too (#108). No audio is kept: voice is stored as text
+(`agents.turns`), and a buyer's WhatsApp voice note is transcribed through the stt field (Deepgram, then our
+faster-whisper server) and arrives as a text message marked as a voice note; only when every speech vendor fails is
+the audio stored as before, for a person to listen to. The CRM setting `retention.audio_days` is gone (crm_0027).
+Every `cms.versions` row is kept (#93). **Confirmed 1 Dec: nothing is deleted or anonymised at all for now**, so
+the §22 business rules (open-lead conversations 24 months, won customers 5 years, lost leads anonymised after 12
+months, run nightly by `kx/crm/retention/service.py` `run_retention`) are switched off too: crm_0027 sets them to
+0 (= never), and a buyer's own deletion request (#124) is the one thing that still deletes. The AI-run partitions
+are kept, not archived and dropped.
 
 ### Archive
 
@@ -86,7 +98,7 @@ With `KX_DB_PGBOUNCER=true` the app turns off server-side prepared statement cac
 
 ## 5. Growth and when to split
 
-Measured growth (bench R1 × planned usage, + 30 % indexes / WAL): ≈ 0.3 / 1.4 / 4.7 GB a month at Light / Normal / Heavy for app databases + traces; Heavy first year ≈ 56 GB. With pruning and partitions the hot app data stays well under that.
+Measured growth (bench R1 × planned usage, + 30 % indexes / WAL): ≈ 0.3 / 1.4 / 4.7 GB a month at Light / Normal / Heavy for app databases + traces; Heavy first year ≈ 56 GB. With pruning and partitions the hot app data would stay well under that; since #73 (1 Dec) nothing is pruned for now, so the figures above are the growth to plan for.
 
 Move a database to its own server when **any** of these holds for a month: the Interactions tier passes 200 GB, p95 query time on `/v1/public/*` passes 300 ms, or CPU on the server passes 60 % at peak. Steps (no code change):
 
@@ -130,11 +142,24 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 
 | Table | Database | What | Growth and retention |
 | --- | --- | --- | --- |
-| `cms.documents`, `cms.versions` | cms | one document per page, product, family …; every saved draft and publish is a version (`data` per locale) | slow; versions are kept so an editor can restore any (a clean-up rule for very old archived versions is an open question) |
+| `cms.documents`, `cms.versions` | cms | one document per page, product, family …; every saved draft and publish is a version (`data` per locale) | slow; versions are kept so an editor can restore any; every version is kept for now (decided 1 Dec, #93) |
 | `cms.media_assets` | cms | R2 keys (content-addressed), alt text EN / AR | slow |
 | `cms.outbox_events`, `cms.inbox_events`, `cms.audit_log` | cms | publish events (relayed by `relay.cms`), who changed what | audit kept; the nightly job does not prune the cms outbox / inbox yet (only crm, automation, agents) |
 | `cms.state` | cms | one row; its `revision` grows on every publish (the site map's cache key) | one row |
 | `crm.website_products` (crm_0018) | crm | the website products the CMS published (id, ref, family, range, `match_words`): what ERP items are linked to | 78 rows today |
 | `crm.products` ERP columns (crm_0018) | crm | `sellable`, `erp_category`, `erp_description`, `erp_packing`, `brand`; `cms_product_id` links a variant to its website product | one row per ERP item (every category kept) |
 | `agents.visitors` (agents_0006) | agents | `site_context`, `engaged_at`, `proactive_count`, `last_proactive_at`, `recording_notice_at` | one row per website visit; `expires_at` 90 days (existing rule) |
+
+**Planned by the 1 Dec decisions (not built yet; one CRM / automation revision per WP, `docs/V1_CHANGE_PLAN.md`):**
+
+| Change | Database | What | WP |
+| --- | --- | --- | --- |
+| ERP cost table | crm | the ERP cost per item, readable by the manager and the MD only; never in AI or buyer payloads (#112) | WP-D12 |
+| `products.erp_part_no`, `products.link_warning` | crm | the ERP PartNo (#80); a warning on an interim website link to confirm with Arifa (#110) | WP-D12 |
+| `crm.notifications`, push subscriptions | crm | in-app staff notifications and Web Push (VAPID) subscriptions (#2) | WP-D9 |
+| `deals.auto_refresh_quote`, `deals.qualification` | crm | the per-deal "keep refreshing this quote" switch (#100); the qualification level `basic` / `full` (#103) | WP-D3, WP-D6 |
+| open requests and taken-over channels | crm | replace the single `ai_enabled` flag: a deal-wide open request and the channels taken over, with the time the buyer last wrote (#113) | WP-D4 |
+| the contact's Telegram chat id; a `telegram` suppression scope | crm | Telegram as a buyer channel; a stop limited to one channel (#116, #118) | WP-D16, WP-D11 |
+| the salesperson's preferred alert channel | crm | WhatsApp or email, for the 30-minute below-minimum reminder (#101) | WP-D4 |
+| retention settings | crm, automation, agents, cms | "keep" values; the §22 rules switched off (#73, #106, #108) | done 2 Dec (WP-D15, crm_0027) |
 

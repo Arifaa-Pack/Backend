@@ -28,11 +28,13 @@ depends_on = None
 # credentials and security tokens; cost, markup and freight cost (MD only); plumbing
 DENY: tuple[str, ...] = (
     "staff_credentials",
+    "push_subscriptions",  # 2 Dec (crm_0025): browser push endpoints, not business data
     "auth_sessions",
     "auth_challenges",
     "quote_send_grants",
     "product_costings",
     "quote_line_costs",
+    "erp_costs",  # 2 Dec (crm_0026): the ERP cost per item, manager / MD only (#112)
     "margin_rules",
     "material_rates",
     "freight_lanes",
@@ -51,6 +53,7 @@ ALLOW: tuple[str, ...] = (
     "approval_events",
     "approvals",
     "change_requests",
+    "channel_takeovers",  # 2 Dec (crm_0022 grants it): which channel a person took over, no price data
     "companies",
     "consents",
     "contacts",
@@ -60,11 +63,13 @@ ALLOW: tuple[str, ...] = (
     "factory_visits",
     "message_texts",  # 18 Nov (crm_0014 grants it): wording only, no personal or price data
     "website_products",  # 19 Nov (crm_0018 grants it): website names and refs, no price or personal data
+    "erp_link_rules",  # 2 Dec (crm_0026 grants it): which ERP part number goes to which website product
     "feature_flags",
     "fx_rates",
     "lane_risk_history",
     "materials",
     "negotiation_rounds",
+    "notifications",  # 2 Dec (crm_0025 grants it): staff alerts in the CRM
     "order_status_history",
     "orders",
     "payments",

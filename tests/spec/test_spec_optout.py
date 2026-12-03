@@ -16,7 +16,8 @@ from kx.core.optout import (
 
 
 @pytest.mark.parametrize(
-    "text", ["STOP", "Stop.", "stop", "unsubscribe", "CANCEL", "End", "QUIT", "إيقاف", "रोको"]
+    "text",
+    ["STOP", "Stop.", "stop", "unsubscribe", "CANCEL", "End", "QUIT", "إيقاف"],  # EN + AR only (#42)
 )
 def test_a_stop_word_that_is_the_whole_message_is_always_an_opt_out(text: str) -> None:
     """Step 1: "When the word is the whole message ... it is always an opt-out"."""
@@ -26,7 +27,7 @@ def test_a_stop_word_that_is_the_whole_message_is_always_an_opt_out(text: str) -
 
 def test_the_stop_word_sets_the_confirmation_language() -> None:
     assert (
-        match("إيقاف").language == "ar" and match("रोको").language == "hi" and match("STOP").language == "en"
+        match("إيقاف").language == "ar" and match("STOP").language == "en"  # #42: Hindi reaches the AI
     )
 
 

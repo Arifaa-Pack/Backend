@@ -45,7 +45,7 @@ def _out(level: KillLevel) -> KillSwitchOut:
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/admin", tags=["admin"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     def ladder() -> KillSwitchLadder:

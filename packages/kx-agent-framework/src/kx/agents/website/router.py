@@ -106,6 +106,7 @@ class WebsiteDeps:
     session_hours: int = 2
     clock: Clock = field(default=lambda: datetime.now(UTC))
     site_manifest: SiteManifestSource | None = None  # D55: None = the assistant answers but cannot move pages
+    company: str = ""  # §8.1 step 3: named in the stop confirmation the chat shows
 
 
 # ---------------------------------------------------------------- request / response models
@@ -183,6 +184,8 @@ class EventOut(BaseModel):
 class EnquiryOut(BaseModel):
     ok: bool = True
     reference: str  # a short reference to show: "We have your enquiry (W-3F9A2C)"
+    # #85: with the chat open, the assistant's follow-up question (show it as an assistant message); else null
+    reply: str | None = None
 
 
 # ---------------------------------------------------------------- helpers
@@ -246,7 +249,9 @@ async def stream_turn(run: Callable[[Emit], Awaitable[object]]) -> AsyncIterator
 
 def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small handler per step
     r = APIRouter(prefix="/v1/public", tags=["website"])
-    turns = WebsiteTurns(deps.databases, deps.service, deps.gateway, deps.site_manifest, deps.clock)
+    turns = WebsiteTurns(
+        deps.databases, deps.service, deps.gateway, deps.site_manifest, deps.clock, company=deps.company
+    )
 
     async def limit(scope: PublicScope, key: str) -> None:
         if not await deps.limits.allow(scope, key):
@@ -375,6 +380,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
             metadata={"deal_ref": str(deal_id), "language": route.language, "session_id": str(session_id)},
             now=deps.clock(),
         )
+        await turns.voice_opened(session_id, expires)  # #86: no nudge during a voice session
         return VoiceOut(
             livekit_url=deps.livekit.url, token=token, room=room, language=route.language, expires_at=expires
         )
@@ -475,6 +481,15 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
             deal_id = await deps.gateway.website_enquiry(visitor_ref, to_enquiry(body, manifest))
         except ValueError as exc:
             raise RuleViolation("that phone number or email does not look right", reason="invalid") from exc
-        return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}")
+        # #85: with the chat open the assistant goes on: its follow-up question comes back with the answer.
+        # The enquiry is saved already: if the AI cannot write the question (a model outage), the answer is
+        # still 201
+        reply = None
+        if body.session_id is not None:
+            try:
+                reply = await turns.after_enquiry(body.session_id, deal_id)
+            except Exception:
+                log.warning("website.after_enquiry_failed", deal_ref=str(deal_id), exc_info=True)
+        return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}", reply=reply)
 
     return r

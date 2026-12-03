@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 
 Kind = Literal["opt_out", "channel_stop", "context", "none"]
 VoiceKind = Literal["wait", "end_call", "phone_stop", "unclear", "none"]
-Scope = Literal["all", "whatsapp", "email", "phone"]
+Scope = Literal["all", "whatsapp", "email", "phone", "telegram"]
 
 # whole-message stop words -> language (step 1: "STOP, UNSUBSCRIBE, CANCEL, END and QUIT, the Arabic and
 # Hindi equivalents (e.g. إيقاف)")
@@ -43,15 +43,9 @@ STOP_WORDS: Final[dict[str, str]] = {
     "إلغاء": "ar",
     "الغاء الاشتراك": "ar",
     "إلغاء الاشتراك": "ar",
-    "रोकें": "hi",
-    "रोको": "hi",
-    "बंद": "hi",
-    "बंद करो": "hi",
-    "बंद करें": "hi",
-    "अनसब्सक्राइब": "hi",
 }
 # words that, inside a sentence, hand the message to the AI (step 1 "context decides")
-_IN_SENTENCE: Final = ("stop", "unsubscribe", "opt out", "إيقاف", "ايقاف", "توقف", "रोको", "रोकें", "बंद")
+_IN_SENTENCE: Final = ("stop", "unsubscribe", "opt out", "إيقاف", "ايقاف", "توقف")
 # clear opt-out phrases anywhere in the message (step 1)
 OPT_OUT_PHRASES: Final[dict[str, str]] = {
     "don't message me": "en",
@@ -73,9 +67,6 @@ OPT_OUT_PHRASES: Final[dict[str, str]] = {
     "توقف عن مراسلتي": "ar",
     "أوقف الرسائل": "ar",
     "احذف رقمي": "ar",
-    "मुझे मैसेज मत करो": "hi",
-    "मैसेज मत भेजो": "hi",
-    "मुझे संदेश मत भेजो": "hi",
 }
 # step 6: one channel only
 CHANNEL_PHRASES: Final[dict[str, tuple[Scope, str]]] = {
@@ -90,7 +81,6 @@ CHANNEL_PHRASES: Final[dict[str, tuple[Scope, str]]] = {
     "no calls": ("phone", "en"),
     "no phone calls": ("phone", "en"),
     "لا تتصل بي": ("phone", "ar"),
-    "मुझे कॉल मत करो": ("phone", "hi"),
 }
 # step 10 voice: a clear wish to end the call (not a stop on messages)
 VOICE_END: Final = ("i don't want this call", "i do not want this call", "goodbye", "bye", "end the call")
@@ -143,7 +133,7 @@ def _leftover(text: str, phrase: str) -> str | None:
 
 
 def match(text: str) -> StopMatch:
-    """Rules for a written message (WhatsApp, email, website chat)."""
+    """Rules for a written message (WhatsApp, Telegram, email, website chat)."""
     t = normalise(text)
     if not t:
         return StopMatch("none")
@@ -159,6 +149,14 @@ def match(text: str) -> StopMatch:
         if _contains(t, word):
             return StopMatch("context", "all", f"in_sentence:{word}", STOP_WORDS.get(word, "en"))
     return StopMatch("none")
+
+
+def on_channel(stop: StopMatch, channel: str) -> StopMatch:
+    """Step 6 on the chat the buyer is in: "use email instead" written on Telegram stops Telegram (#116), the
+    way it stops WhatsApp when written there."""
+    if channel == "telegram" and stop.kind == "channel_stop" and stop.scope == "whatsapp":
+        return replace(stop, scope="telegram")
+    return stop
 
 
 def match_voice(text: str) -> VoiceKind:
@@ -197,3 +195,31 @@ FORBIDDEN_IN_CONFIRMATION: Final = ("sorry", "?", "discount", "offer", "pause")
 
 def confirmation_text(language: str | None, company: str) -> str:
     return CONFIRMATION.get((language or "en").split("-")[0], CONFIRMATION["en"]).format(company=company)
+
+
+# #124 (2 Dec): a request to delete the buyer's data (every channel stops; the manager deletes the data).
+# English and Arabic, like the stop words (#42); other languages reach the AI's stop tool.
+DELETION_PHRASES: Final = (
+    "delete my data",
+    "delete my information",
+    "delete my details",
+    "delete my number",
+    "remove my data",
+    "remove my information",
+    "remove my details",
+    "erase my data",
+    "erase my information",
+    "forget me",
+    "احذف بياناتي",
+    "امسح بياناتي",
+    "احذفوا بياناتي",
+    "امسحوا بياناتي",
+    "احذف معلوماتي",
+    "امسح معلوماتي",
+)
+
+
+def is_deletion_request(text: str) -> bool:
+    """A clear request to delete the buyer's data (rules first; the AI reads every other wording)."""
+    t = normalise(text)
+    return any(_contains(t, p) for p in DELETION_PHRASES)

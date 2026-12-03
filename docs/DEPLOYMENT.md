@@ -6,13 +6,13 @@ Server stacks and runbooks: `infra/server/README.md`. Platforms, paid / free ver
 
 | Runs | Compose stack | What |
 |---|---|---|
-| `api` | `compose.app.yml` | CRM API `/v1`, staff login `/v1/auth`, website API `/v1/public`, CMS `/v1/content` (public) and `/v1/cms` (editors), webhooks `/webhooks/{whatsapp,telnyx,cms}` (`cms` = the old Payload webhook until D54 is approved), `/.well-known/jwks.json`, `/healthz`, `/healthz/beat` |
+| `api` | `compose.app.yml` | CRM API `/v1`, staff login `/v1/auth`, website API `/v1/public`, CMS `/v1/content` (public) and `/v1/cms` (editors), webhooks `/webhooks/{whatsapp,telnyx,cms}` (`cms` = the old Payload webhook, to be removed: D54 was approved on 1 Dec, #79, WP-D16), `/.well-known/jwks.json`, `/healthz`, `/healthz/beat` |
 | `worker` | `compose.app.yml` | Celery worker, queue `kx` (concurrency 3): deliveries, ladder steps, follow-ups, event handlers, ingest, mail poll, retention |
 | `worker-ai` | `compose.app.yml` | Celery worker, queue `kx.ai` (threads pool, `KX_AI_WORKER_THREADS`, default 10): buyer turns that call the model, so a send never waits behind them |
 | `beat` | `compose.app.yml`, **exactly 1** | sweeps `automation.scheduled_jobs` every 30 s, relays outboxes every 5 s, periodic jobs, heartbeat to Redis |
 | `voice` | `compose.app.yml` | LiveKit agent worker (paid: Deepgram / ElevenLabs → free fallback; free: speech server) |
 | `redis` | `compose.app.yml` | Celery broker, rate limits, kill switches, spend counters (`noeviction`, AOF) |
-| `cms` | `compose.app.yml` | **Payload, to be removed once D54 is approved** (OPEN_QUESTIONS #79): since 19 Nov the CMS is the `kx.cms` package inside `api`, database `pack_cms`; the website reads `/v1/content/*` |
+| `cms` | `compose.app.yml` | **Payload, to be removed: D54 was approved on 1 Dec** (OPEN_QUESTIONS #79; removal in WP-D16): since 19 Nov the CMS is the `kx.cms` package inside `api`, database `pack_cms`; the website reads `/v1/content/*` |
 | `web`, `crm-web` | `compose.app.yml` profile `selfhost-web` | only in the free hosting version (otherwise Vercel Pro) |
 | `postgres`, `pgbouncer` | `compose.data.yml` | PostgreSQL 18 + pgvector, WAL-G to R2; PgBouncer (transaction mode) |
 | `phoenix-postgres` | `compose.obs.yml` | Phoenix's own database (Telemetry tier) |
@@ -23,7 +23,7 @@ Server stacks and runbooks: `infra/server/README.md`. Platforms, paid / free ver
 | `phoenix`, `signoz` | `compose.obs.yml` | AI audit trail; logs / metrics / traces + alerts |
 | `safeline`, `crowdsec` | `compose.edge.yml` | WAF on 80/443 in front of Coolify's proxy; IP bans |
 
-Outside the server (processors Arifa must approve): Anthropic (Claude), Meta (WhatsApp), Telnyx, Amazon SES, Cloudflare (DNS, R2, Turnstile), and in the paid version Deepgram, ElevenLabs, Vercel; Google only if Gemini standby is approved. **Server location: USA (OPEN #69).**
+Outside the server (processors Arifa must approve): Anthropic (Claude), Meta (WhatsApp), Telegram (Bot API; planned, #116), Telnyx, Amazon SES, Cloudflare (DNS, R2, Turnstile), and in the paid version Deepgram, ElevenLabs, Vercel; Google only if Gemini standby is approved. **Server location: USA (OPEN #69).**
 
 ## First deploy (once per server)
 
@@ -32,7 +32,7 @@ Outside the server (processors Arifa must approve): Anthropic (Claude), Meta (Wh
 3. Cloudflare: DNS records (`api.`, `cms.`, `voice.` **proxied** like the others: signalling goes through Cloudflare, only the media ports are direct; `mail.` + MX), origin certificate for SafeLine, Authenticated Origin Pulls; R2 buckets, an app access key, and separate backup tokens with a bucket lock (`infra/server/README.md` §7).
 4. Deploy `compose.data.yml` (needs `WALG_LIBSODIUM_KEY`: backups are encrypted; keep the key offline; and the superuser password as the root-only file `/opt/kx/secrets/postgres_password`, not an environment variable, M8); run `infra/server/postgres/db_bootstrap.sh` inside the postgres container (prefix `pack_`; the superuser logs in over the local socket only): roles, databases, extensions, per-role `search_path` / `statement_timeout`. Confirm WAL-G pushes to R2.
 5. Deploy `compose.ai.yml`, `compose.voice.yml`, `compose.mail.yml`, `compose.obs.yml`, `compose.edge.yml`. Finish Stalwart's setup wizard: domain, DKIM, SES smarthost, the sending account (`sales@`, the JMAP login of the app), sending limits.
-6. Fill the app environment (below; template `infra/server/stacks/env/pack.env.example`) into `/opt/kx/secrets/pack.env` (root, 0600; never in the Git checkout), including `KX_PLATFORM_PLAN`, and the Payload `cms` service's into `/opt/kx/secrets/pack-cms.env` (template `env/pack-cms.env.example`) while that service remains; compose variables such as `REDIS_PASSWORD` and `PHOENIX_SECRET` in Coolify as *encrypted*, plus `KX_APP_IMAGE` / `KX_CMS_IMAGE` (`…:<tag>@sha256:<digest>`, required by `compose.app.yml`).
+6. Fill the app environment (below; template `infra/server/stacks/env/pack.env.example`) into `/opt/kx/secrets/pack.env` (root, 0600; never in the Git checkout), including `KX_PLATFORM_PLAN` (the CMS is the app's own package, D54: no separate CMS service or env file since WP-D16); compose variables such as `REDIS_PASSWORD` and `PHOENIX_SECRET` in Coolify as *encrypted*, plus `KX_APP_IMAGE` (`…:<tag>@sha256:<digest>`, required by `compose.app.yml`).
 7. Deploy `compose.app.yml`: `migrate` runs first (Alembic for every DB + checkpointer tables), then api / worker / worker-ai / beat / voice, each with `KX_ENV=production` set by the compose file itself.
 8. `kx platform show` in the api terminal: check the resolved matrix.
 9. `kx first-run --md-email … --md-name … --admin-email … --admin-name …` (18 Nov): checks every database is at the code's head, creates the MD and the admin (one-time passwords printed once; each person enrols an authenticator app), shows the letterhead still missing (TRN) and the platform matrix; safe to run again. Then create the break-glass admin with `kx create-user --email … --name … --role admin --break-glass` and store its TOTP seed offline. The ordered launch list is `docs/GO_LIVE_CHECKLIST.md`.
@@ -67,7 +67,7 @@ Every key with its default and a comment is in `.env.example`. On the server the
 | Retention | `KX_RETENTION__` | `PLUMBING_DAYS`, `FAILED_JOB_DAYS`, `AGENT_RUNS_MONTHS`, `PARTITION_HOT_MONTHS`, `ARCHIVE` |
 | Staff login | `KX_` | `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_PRIVATE_KEY`, `JWT_KEY_ID`, `AUTH__ENCRYPTION_KEY`, `AUTH__*` lifetimes and lockout |
 | Channels | `KX_AUTO_` | `PUBLIC_BASE_URL`; `WHATSAPP__*`; `STALWART__*` (url, username, password, authserv_id, timeout_seconds, poll_batch); `SES__FROM_ADDRESS`, `SES__CONFIGURATION_SET` (+ `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `KX_AUTO_SES__REGION` for the SES API backup); `TELNYX__*` (api_key, account_sid, from_number, public_key, callback_secret, callback_ttl_seconds, voice, language, ring_timeout_seconds); `COMPANY_NAME`; `ALERTS__*`, `FOLLOWUP__*`, `RATE_LIMIT__*`, `OPTOUT__*` |
-| App | `KX_APP_` | `FORWARDED_ALLOW_IPS`, `CORS_ORIGINS`, `CORS_PUBLIC_ORIGINS`, `WEBSITE_URL`, `WEBSITE_REVALIDATE_SECRET`, `MEDIA_PUBLIC_URL` (below), `CMS_WEBHOOK_SECRET` (deprecated Payload webhook), `FX_RATES_AUTO`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `LLM_EFFORT_FAST` / `_SMART` / `_JUDGE`, `PRICE_SECOND_OPINION`, `REPLY_MERGE_SECONDS`, `EMBEDDING_URL`, `EMBEDDING_API_KEY`, `EMBEDDING_QUERY_TIMEOUT_SECONDS`, `EMBEDDING_INDEX_TIMEOUT_SECONDS`, `AI_TRACE_ENDPOINT`, `AI_TRACE_HEADERS`, `PHOENIX_PROJECT`, `OTLP_ENDPOINT`, `BEAT_MAX_LAG_SECONDS`, `OPS_ALERT_EMAILS`, `TURNSTILE_SECRET_KEY`, `LIVEKIT_URL` / `_API_KEY` / `_API_SECRET`, `SPEECH_URL`, `VOICE_MAX_CONCURRENT_FREE`, `VOICE_IDLE_PROCESSES`, `CELERY_BROKER_URL`, `WORKER_CONCURRENCY`, `SPEND_*`, `PUBLIC_TURNS_PER_MINUTE`, `PUBLIC_SESSIONS_PER_IP_PER_DAY`, `PDF_RENDERER`, `CHROMIUM_PATH` |
+| App | `KX_APP_` | `FORWARDED_ALLOW_IPS`, `CORS_ORIGINS`, `CORS_PUBLIC_ORIGINS`, `WEBSITE_URL`, `WEBSITE_REVALIDATE_SECRET`, `MEDIA_PUBLIC_URL` (below), `FX_RATES_AUTO`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `LLM_EFFORT_FAST` / `_SMART` / `_JUDGE`, `PRICE_SECOND_OPINION`, `REPLY_MERGE_SECONDS`, `EMBEDDING_URL`, `EMBEDDING_API_KEY`, `EMBEDDING_QUERY_TIMEOUT_SECONDS`, `EMBEDDING_INDEX_TIMEOUT_SECONDS`, `AI_TRACE_ENDPOINT`, `AI_TRACE_HEADERS`, `PHOENIX_PROJECT`, `OTLP_ENDPOINT`, `BEAT_MAX_LAG_SECONDS`, `OPS_ALERT_EMAILS`, `TURNSTILE_SECRET_KEY`, `LIVEKIT_URL` / `_API_KEY` / `_API_SECRET`, `SPEECH_URL`, `VOICE_MAX_CONCURRENT_FREE`, `VOICE_IDLE_PROCESSES`, `CELERY_BROKER_URL`, `WORKER_CONCURRENCY`, `SPEND_*`, `PUBLIC_TURNS_PER_MINUTE`, `PUBLIC_SESSIONS_PER_IP_PER_DAY`, `PDF_RENDERER`, `CHROMIUM_PATH` |
 | Voice plug-ins | (none) | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `DEEPGRAM_API_KEY`, `ELEVEN_API_KEY` (read by the LiveKit plug-ins themselves) |
 | Migrations | | `KX_MIGRATE_<DB>_DSN` (direct to Postgres :5432, not PgBouncer), `KX_DDL_DIR` (set in the image) |
 
@@ -81,7 +81,8 @@ Unchanged: changed in the CRM by the manager, MD or admin, not through env vars.
 | Quote defaults | `quote.vat_pct_domestic=5`, `quote.vat_pct_export=0`, `quote.validity_days=7`, `quote.default_incoterm=EXW`, `quote.payment_terms_text`, `quote.currency_by_country={}` |
 | Negotiation and change requests | `negotiation.max_steps=3`, `negotiation.free_samples_allowed=false`, `change_request.sla_working_hours=4` |
 | Approvals | `approval.reminder_minutes=[30,60,120]`, `approval.md_value_limit_aed=null` (off) |
-| Follow-ups and assignment | `followup.lost_after_days=14`, `followup.weekend_days_by_country`, `assignment.rules=[]` |
+| Follow-ups and assignment | `followup.lost_after_days=14`, `followup.weekend_days_by_country`, `assignment.rules=[]`. *(Decided 1 Dec, #99, WP-D1: the follow-up days, the weekly cap and the LOST delay become constants in code, so `followup.lost_after_days` goes; LOST is proposed at day 38.)* |
+| Takeover *(planned 1 Dec, #113, WP-D4)* | `takeover.ai_fallback_hours=12`: on a channel a salesperson took over (or paused), the AI sends a holding line if no staff reply within 12 working hours of the buyer's message; never on the website chat |
 | Notifications | `notifications.order_status_to_buyer=false` |
 | Opt-out (§8.1) | `optout.ask_reason=false`, `optout.live_minutes=10`, `optout.unclear_answer_hours=24` |
 | v2 features | **off in v1:** `features.scraping=false`, `features.delivery_calc=false`, `features.news_digest=false` |
@@ -96,6 +97,8 @@ Unchanged: changed in the CRM by the manager, MD or admin, not through env vars.
 - **Stalwart:** MX, SPF (`include:amazonses.com`), DKIM, DMARC, reverse DNS; sending limits raised (OPEN #71).
 - **Telnyx:** account + caller-ID number, API key, the account SID for TeXML, the public key for webhook signatures; live test calls to du and e& (OPEN #70). **TDRA:** no AI call to UAE numbers that did not ask for one.
 - **Paid version keys:** Deepgram, ElevenLabs; Vercel Pro project pointing at `https://api.<domain>`.
+- **Telegram bot** *(planned 1 Dec, #116, #120, WP-D16)*: create the bot with @BotFather, store the token, register the webhook `/webhooks/telegram` with its secret token.
+- **Web Push keys** *(planned 1 Dec, #2, #121, WP-D9)*: one VAPID key pair for the CRM's browser notifications.
 - **Retrieval test** for BGE-M3 (en / ar / hi / ta / zh / si); **Haiku 5.5** pass mark on the 50 negotiation scenarios.
 - **faster-whisper Small** measured on the server; set `KX_APP_VOICE_MAX_CONCURRENT_FREE` (OPEN #72).
 - **Backups:** WAL-G running, first restore test done (`infra/server/runbooks/restore.md`).

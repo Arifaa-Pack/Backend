@@ -384,6 +384,61 @@ async def test_pause_alerts_message_and_call_everyone(auto_db: Any, clock: Clock
     assert [c[0] for c in caller.calls] == [SALES.phone, MANAGER.phone]
 
 
+async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
+    auto_db: Any, clock: Clock
+) -> None:
+    """D66 (#101): 0 min the salesperson and the manager (WhatsApp), 30 min a reminder on the salesperson's
+    preferred channel (email here), 60 min a call, 120 min the manager. No call at once any more."""
+    sender = RecordingSender()
+    handlers, ladder, scheduler, caller = build(auto_db, clock, sender)
+    sara = SALES.model_copy(update={"email": "sara@arifa.example", "preferred": "email"})
+    paused = NegotiationPaused(
+        deal_ref=uuid.uuid4(),
+        deal_number="D-2026-0042",
+        reason="below_range",
+        alert=(sara,),
+        notify=(MANAGER,),
+        respond_by=clock.now + timedelta(minutes=60),
+        request_ref=uuid.uuid4(),
+        remind_at=(clock.now + timedelta(minutes=30), clock.now + timedelta(minutes=60)),
+        escalate_at=clock.now + timedelta(minutes=120),
+        escalate_to=MANAGER,
+    )
+    assert await handlers.dispatch(make_event(ev.NEGOTIATION_PAUSED, "deal", paused.deal_ref, paused))
+    assert [r.to_address for r in sender.requests] == [MANAGER.whatsapp]  # the manager, at once
+    assert scheduler.named("cancel_followups") == [{"deal_ref": paused.deal_ref, "cadence_only": True}]
+    (start,) = scheduler.named("ladder")
+    t = start["ticket"]
+    assert (t.kind, t.ref, t.purpose) == ("below_range", paused.request_ref, "below_range_alert")
+    await ladder.step(t, 1)
+    await ladder.step(t, 2)
+    assert caller.calls == []
+    assert [(r.channel, r.to_address) for r in sender.requests[1:]] == [
+        ("whatsapp", sara.whatsapp),  # 0 min: the negotiation_paused alert with the reply time
+        ("email", "sara@arifa.example"),  # 30 min: the preferred channel
+    ]
+    assert sender.requests[1].template_params == ("11:00",)
+    await ladder.step(t, 3)
+    assert [c[0] for c in caller.calls] == [sara.phone] and "below the approved range" in caller.calls[0][1]
+    await ladder.step(t, 4)
+    assert caller.calls[-1][0] == MANAGER.phone
+
+
+async def test_a_review_request_messages_without_calling(auto_db: Any, clock: Clock) -> None:
+    """#113: an `ai_review` (a guard block, the buyer asking for a person) alerts by message only."""
+    sender, caller = RecordingSender(), Caller()
+    alerts = PauseAlerts(SETTINGS, VoiceAlerts(auto_db, SETTINGS, caller, clock), sender)
+    await alerts.alert(
+        NegotiationPaused(
+            deal_ref=uuid.uuid4(),
+            reason="exception",
+            alert=(SALES,),
+            respond_by=clock.now + timedelta(hours=1),
+        )
+    )
+    assert [r.to_address for r in sender.requests] == [SALES.whatsapp] and caller.calls == []
+
+
 # ---------------------------------------------------------------- scraper
 SOURCE = PriceSourceConfig(
     code="lme_al",
@@ -519,6 +574,70 @@ async def test_media_ingest_then_relay_in_order(auto_db: Any) -> None:
     assert media.objects == {f"whatsapp/{inbound[0]}.ogg": b"OGG"}
     assert await jobs.relay_all(rt) == 1 and await jobs.relay_all(rt) == 0
     assert published[0].payload["media_s3_keys"] == [f"whatsapp/{inbound[0]}.ogg"]
+
+
+class Speech:
+    """The app's stt adapter (#106): a transcript, or every vendor down (None)."""
+
+    def __init__(self, transcript: str | None) -> None:
+        self.transcript = transcript
+        self.calls: list[tuple[bytes, str]] = []
+
+    async def transcribe(self, audio: bytes, mime: str, language: str | None = None) -> str:
+        self.calls.append((audio, mime))
+        if self.transcript is None:
+            raise RuntimeError("every stt vendor failed")
+        return self.transcript
+
+
+async def _voice_note(auto_db: Any, wamid: str) -> uuid.UUID:
+    (thread,) = await sql(
+        auto_db,
+        "INSERT INTO threads (channel_account_id, external_key) SELECT id, :k "
+        "FROM channel_accounts WHERE external_account_id = 'PNID1' RETURNING id",
+        k=f"+9715{uuid.uuid4().int % 10**8:08d}",
+    )
+    (inbound,) = await sql(
+        auto_db,
+        "INSERT INTO inbound_messages (thread_id, provider, provider_message_id, kind, raw) "
+        'VALUES (:t, \'meta_cloud\', :w, \'audio\', \'{"audio": {"id": "M3", "mime_type": "audio/ogg"}}\') '
+        "RETURNING id",
+        t=thread[0],
+        w=wamid,
+    )
+    inbound_id: uuid.UUID = inbound[0]
+    return inbound_id
+
+
+async def test_a_voice_note_becomes_text_and_its_audio_is_not_kept(auto_db: Any) -> None:
+    """#106 (1 Dec): no audio is stored; a buyer's WhatsApp voice note is transcribed (the stt field) and arrives
+    as a text message marked as a voice note. With every speech vendor down the audio is kept as before, so a
+    person can listen: the buyer's message is never lost."""
+    from dataclasses import replace
+
+    published: list[Event] = []
+    media = FakeMedia()
+    speech = Speech("I need 50,000 containers next month")
+    rt = replace(runtime(auto_db, published, media, FakeMedia()), speech=speech)
+    note = await _voice_note(auto_db, f"wamid.V{uuid.uuid4().hex[:8]}")
+    await jobs._ingest_media(rt, note)
+    await jobs._ingest_media(rt, note)  # a retried job: announced once
+    assert media.objects == {} and speech.calls[0] == (b"OGG", "audio/ogg")
+    assert await sql(auto_db, "SELECT text, media_s3_key FROM inbound_messages WHERE id = :i", i=note) == [
+        ("I need 50,000 containers next month", None)
+    ]
+    await jobs.relay_all(rt)
+    (event,) = [e for e in published if e.payload.get("message_ref") == str(note)]
+    assert event.payload["text"] == "I need 50,000 containers next month"
+    assert event.payload["voice_note"] is True and event.payload["media_s3_keys"] == []
+
+    down = replace(rt, speech=Speech(None))
+    kept = await _voice_note(auto_db, f"wamid.V{uuid.uuid4().hex[:8]}")
+    await jobs._ingest_media(down, kept)
+    assert media.objects == {f"whatsapp/{kept}.ogg": b"OGG"}  # the audio stays for a person
+    await jobs.relay_all(down)
+    (event,) = [e for e in published if e.payload.get("message_ref") == str(kept)]
+    assert event.payload["media_s3_keys"] == [f"whatsapp/{kept}.ogg"] and event.payload["voice_note"] is False
 
 
 async def test_email_ingest_stores_attachments_and_announces(auto_db: Any) -> None:

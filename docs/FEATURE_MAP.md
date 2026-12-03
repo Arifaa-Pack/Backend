@@ -40,7 +40,9 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.core.contracts:CrmGateway` | `kx.crm.gateway:CrmGatewayImpl` | `packages/kx-core-crm/src/kx/crm/gateway.py` |
 | `kx.core.contracts:GrantConsumer` | `kx.crm.gateway:GrantConsumerImpl` | `packages/kx-core-crm/src/kx/crm/gateway.py` |
 | `kx.core.contracts:MessageSender` | `kx.automation.outbound.service:OutboundService` | `packages/kx-core-automation/src/kx/automation/outbound/service.py` |
+| `kx.core.contracts:PushSender` | `arifaa_pack.adapters:WebPushSender` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
 | `kx.core.contracts:SiteManifestSource` | `kx.cms.manifest.service:ManifestCache` | `packages/kx-cms/src/kx/cms/manifest/service.py` |
+| `kx.core.contracts:SpeechToText` | `arifaa_pack.adapters:VoiceNoteTranscriber` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
 | `kx.core.contracts:StaffMailer` | `arifaa_pack.adapters:StaffCodeMailer` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
 
 ## Other ports (Protocols inside a package)
@@ -67,9 +69,10 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.automation.alerts.service:Caller` | `kx.automation.calls.channel:TelnyxCaller` | `packages/kx-core-automation/src/kx/automation/calls/channel.py` |
 | `kx.automation.alerts.service:KillSwitchReader` | `kx.core.killswitch:KillSwitchLadder` | `packages/kx-core-db/src/kx/core/killswitch.py` |
 | `kx.automation.email.channel:SesV2Client` | - | - |
-| `kx.automation.jobs:MediaDownloader` | `kx.automation.whatsapp.channel:WhatsAppClient` | `packages/kx-core-automation/src/kx/automation/whatsapp/channel.py` |
+| `kx.automation.jobs:MediaDownloader` | `kx.automation.telegram.channel:TelegramClient`<br>`kx.automation.whatsapp.channel:WhatsAppClient` | `packages/kx-core-automation/src/kx/automation/telegram/channel.py`<br>`packages/kx-core-automation/src/kx/automation/whatsapp/channel.py` |
 | `kx.automation.outbound.service:KillSwitchReader` | `kx.core.killswitch:KillSwitchLadder` | `packages/kx-core-db/src/kx/core/killswitch.py` |
 | `kx.automation.outbound.service:RateLimiter` | `kx.automation.outbound.ratelimit:TokenBucketLimiter` | `packages/kx-core-automation/src/kx/automation/outbound/ratelimit.py` |
+| `kx.automation.outbound.service:TelegramTransport` | `kx.automation.telegram.channel:TelegramClient` | `packages/kx-core-automation/src/kx/automation/telegram/channel.py` |
 | `kx.automation.outbound.service:TemplateSpend` | `kx.core.spend:SpendMeter` | `packages/kx-core-db/src/kx/core/spend.py` |
 | `kx.automation.outbound.service:WhatsAppTransport` | `kx.automation.whatsapp.channel:WhatsAppClient` | `packages/kx-core-automation/src/kx/automation/whatsapp/channel.py` |
 | `kx.cms.media.service:MediaStorage` | `arifaa_pack.adapters:R2MediaStorage` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
@@ -87,14 +90,15 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `approval.overdue.v1` | `kx.core.event_payloads:ApprovalOverdue` | `none, on purpose: audit: the escalation itself (SRS 16) runs from automation's quote.submitted ladder` |
 | `catalogue.product_content_changed.v1` | `kx.core.event_payloads:ProductContentChanged` | `app: arifaa_pack.container:cms_product_draft` |
 | `catalogue.product_published.v1` | `kx.core.event_payloads:ProductPublished` | `crm: kx.crm.jobs:on_product_published` |
-| `change_request.closed.v1` | `kx.core.event_payloads:ChangeRequestClosed` | `none, on purpose: audit: the SRS 16 ladder stops itself (every step first asks the CRM is_pending)` |
-| `change_request.raised.v1` | `kx.core.event_payloads:ChangeRequested` | `automation: kx.automation.handlers:EventHandlers._change_requested` |
+| `change_request.closed.v1` | `kx.core.event_payloads:ChangeRequestClosed` | `agents: kx.agents.handlers:AgentHandlers._change_closed` |
+| `change_request.raised.v1` | `kx.core.event_payloads:ChangeRequested` | `automation: kx.automation.handlers:EventHandlers._change_requested`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `consent.opted_out.v1` | `kx.core.event_payloads:OptedOut` | `automation: kx.automation.handlers:EventHandlers._opted_out`<br>`crm: kx.crm.jobs:on_opted_out` |
 | `consent.stop_unclear.v1` | `kx.core.event_payloads:StopUnclear` | `automation: kx.automation.handlers:EventHandlers._stop_unclear` |
 | `contact.anonymised.v1` | `kx.core.event_payloads:ContactAnonymised` | `agents: kx.agents.handlers:AgentHandlers._anonymise`<br>`automation: kx.automation.handlers:EventHandlers._contact_anonymised` |
 | `content.published.v1` | `kx.core.event_payloads:ContentPublished` | `app: arifaa_pack.container:cms_revalidate` |
 | `conversation.summary_updated.v1` | `kx.core.event_payloads:ConversationSummaryUpdated` | `crm: kx.crm.jobs:on_summary_updated` |
-| `deal.assigned.v1` | `kx.core.event_payloads:DealAssigned` | `automation: kx.automation.handlers:EventHandlers._deal_assigned` |
+| `deal.assigned.v1` | `kx.core.event_payloads:DealAssigned` | `automation: kx.automation.handlers:EventHandlers._deal_assigned`<br>`crm: kx.crm.jobs:on_staff_alert` |
+| `deal.followups_stopped.v1` | `kx.core.event_payloads:FollowUpsStopped` | `automation: kx.automation.handlers:EventHandlers._followups_stopped` |
 | `deal.next_action_set.v1` | `kx.core.event_payloads:DealNextActionSet` | `automation: kx.automation.handlers:EventHandlers._next_action_set` |
 | `deal.qualified.v1` | `kx.core.event_payloads:DealQualified` | `crm: kx.crm.jobs:on_deal_qualified` |
 | `deal.requirement_summary.v1` | `kx.core.event_payloads:RequirementSummary` | `automation: kx.automation.handlers:EventHandlers._requirement_summary` |
@@ -104,7 +108,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `lane.risk_assessed.v1` | `kx.core.event_payloads:LaneRiskAssessed` | `none, on purpose: v2 (D14): payload only, nothing publishes it yet (freight-lane risk)` |
 | `message.received.v1` | `kx.core.event_payloads:MessageReceived` | `agents: kx.agents.handlers:AgentHandlers._message`<br>`crm: kx.crm.jobs:on_message_received` |
 | `message.status.v1` | `kx.core.event_payloads:MessageStatus` | `crm: kx.crm.jobs:on_message_status` |
-| `negotiation.paused.v1` | `kx.core.event_payloads:NegotiationPaused` | `automation: kx.automation.handlers:EventHandlers._negotiation_paused` |
+| `negotiation.paused.v1` | `kx.core.event_payloads:NegotiationPaused` | `automation: kx.automation.handlers:EventHandlers._negotiation_paused`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `order.status_changed.v1` | `kx.core.event_payloads:OrderStatusChanged` | `automation: kx.automation.handlers:EventHandlers._order_status_changed` |
 | `price.proposed.v1` | `kx.core.event_payloads:PriceProposed` | `crm: kx.crm.jobs:on_price_proposed` |
 | `price.stale.v1` | `kx.core.event_payloads:PriceStale` | `none, on purpose: v2 (D14, cost mode only, off in v1): the manager alert is not built (OPEN_QUESTIONS #78)` |
@@ -113,9 +117,9 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `quote.not_delivered.v1` | `kx.core.event_payloads:QuoteNotDelivered` | `crm: kx.crm.jobs:on_quote_not_delivered` |
 | `quote.rejected.v1` | `kx.core.event_payloads:QuoteRejected` | `agents: kx.agents.handlers:AgentHandlers._quote` |
 | `quote.resend_requested.v1` | `kx.core.event_payloads:QuoteResendRequested` | `automation: kx.automation.handlers:EventHandlers._quote_resend` |
-| `quote.submitted.v1` | `kx.core.event_payloads:QuoteSubmitted` | `automation: kx.automation.handlers:EventHandlers._quote_submitted` |
+| `quote.submitted.v1` | `kx.core.event_payloads:QuoteSubmitted` | `automation: kx.automation.handlers:EventHandlers._quote_submitted`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `settings.changed.v1` | `kx.core.event_payloads:SettingsChanged` | `none, on purpose: audit: CRM processes re-read settings within 30 s; other packages keep no copy` |
-| `staff.notice_requested.v1` | `kx.core.event_payloads:StaffNotice` | `automation: kx.automation.handlers:EventHandlers._staff_notice` |
+| `staff.notice_requested.v1` | `kx.core.event_payloads:StaffNotice` | `automation: kx.automation.handlers:EventHandlers._staff_notice`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `texts.text_changed.v1` | `kx.core.event_payloads:MessageTextChanged` | `app: arifaa_pack.texts_sync:translate_text` |
 
 ## HTTP routes
@@ -146,8 +150,11 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/auth/refresh` | `kx.crm.auth.router:router.<locals>.refresh` | `kx.crm.auth.service:refresh` |
 | POST | `/v1/auth/totp/confirm` | `kx.crm.auth.router:router.<locals>.totp_confirm` | `kx.crm.auth.service:confirm_totp` |
 | POST | `/v1/auth/totp/enrol` | `kx.crm.auth.router:router.<locals>.totp_enrol` | `kx.crm.auth.service:begin_totp` |
+| GET | `/v1/catalogue/erp-costs` | `kx.crm.catalogue.router:router.<locals>.erp_costs` | `kx.crm.catalogue.costs:item_costs` |
 | POST | `/v1/catalogue/erp-import` | `kx.crm.catalogue.router:router.<locals>.import_erp` | `kx.crm.catalogue.erp_import:import_erp`<br>`kx.crm.catalogue.erp_import:summary` |
-| PUT | `/v1/catalogue/products/{sku}/website-link` | `kx.crm.catalogue.router:router.<locals>.set_website_link` | `kx.crm._shared.journal:record` |
+| GET | `/v1/catalogue/erp-items` | `kx.crm.catalogue.router:router.<locals>.list_erp_items` | `kx.crm.catalogue.erp_items:list_items` |
+| PUT | `/v1/catalogue/products/{sku}/for-sale` | `kx.crm.catalogue.router:router.<locals>.set_for_sale` | `kx.crm.catalogue.erp_items:list_items`<br>`kx.crm.catalogue.erp_items:set_for_sale` |
+| PUT | `/v1/catalogue/products/{sku}/website-link` | `kx.crm.catalogue.router:router.<locals>.set_website_link` | `kx.crm.catalogue.erp_items:set_link` |
 | GET | `/v1/catalogue/website-products/{cms_product_id}/variants` | `kx.crm.catalogue.router:router.<locals>.website_variants` | `kx.crm.catalogue.variants:variants_of` |
 | GET | `/v1/catalogue/workbook` | `kx.crm.catalogue.router:router.<locals>.download` | `kx.crm.catalogue.workbook:download` |
 | POST | `/v1/catalogue/workbook/apply` | `kx.crm.catalogue.router:router.<locals>.apply` | `kx.crm.catalogue.workbook:apply` |
@@ -196,16 +203,24 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/dashboards/md` | `kx.crm.reports.router:router.<locals>.md` | `kx.crm.reports.dashboards:counts` |
 | GET | `/v1/dashboards/salesperson` | `kx.crm.reports.router:router.<locals>.salesperson` | `kx.crm.reports.dashboards:salesperson_board` |
 | GET | `/v1/deals` | `kx.crm.deals.router:router.<locals>.list_deals` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
+| POST | `/v1/deals` | `kx.crm.deals.router:router.<locals>.create_deal` | `kx.crm.assignment.service:assign`<br>`kx.crm.deals.service:create_manual_deal`<br>`kx.crm.deals.views:deal_detail` |
 | PATCH | `/v1/deals/orders/{order_id}` | `kx.crm.deals.actions_router:router.<locals>.order_status` | `kx.crm._shared.access:check_edit`<br>`kx.crm.orders.service:deal_of_order`<br>`kx.crm.orders.service:update_order_status` |
 | GET | `/v1/deals/{deal_id}` | `kx.crm.deals.router:router.<locals>.get_deal` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
-| POST | `/v1/deals/{deal_id}/ai` | `kx.crm.deals.router:router.<locals>.toggle_ai` | `kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.negotiation.service:pause_ai`<br>`kx.crm.negotiation.service:resume_ai` |
+| POST | `/v1/deals/{deal_id}/ai` | `kx.crm.deals.router:router.<locals>.toggle_ai` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:take_over`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.negotiation.service:resume_ai` |
+| POST | `/v1/deals/{deal_id}/buyer/erase` | `kx.crm.deals.actions_router:router.<locals>.erase_buyer` | `kx.crm.contacts.consent:record_opt_out`<br>`kx.crm.deals.service:contact_of`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.retention.service:anonymise_contact` |
 | POST | `/v1/deals/{deal_id}/call` | `kx.crm.deals.actions_router:router.<locals>.call` | `kx.crm.deals.service:get_deal`<br>`kx.crm.handover.service:call_buyer` |
+| POST | `/v1/deals/{deal_id}/channels/release` | `kx.crm.deals.router:router.<locals>.release_channels` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:release`<br>`kx.crm.deals.views:deal_detail` |
+| POST | `/v1/deals/{deal_id}/channels/takeover` | `kx.crm.deals.router:router.<locals>.take_over_channels` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:take_over`<br>`kx.crm.deals.views:deal_detail` |
+| POST | `/v1/deals/{deal_id}/followups/pause` | `kx.crm.deals.router:router.<locals>.pause_followups` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.followups:pause`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
+| POST | `/v1/deals/{deal_id}/followups/resume` | `kx.crm.deals.router:router.<locals>.resume_followups` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.followups:resume`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/handback` | `kx.crm.assignment.router:router.<locals>.hand_back` | `kx.crm.assignment.service:hand_back`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/messages` | `kx.crm.deals.actions_router:router.<locals>.staff_message` | `kx.crm.deals.service:get_deal`<br>`kx.crm.handover.service:reply` |
 | POST | `/v1/deals/{deal_id}/offer` | `kx.crm.deals.router:router.<locals>.manager_offer` | `kx.crm.negotiation.service:manager_offer` |
+| POST | `/v1/deals/{deal_id}/offer/decline` | `kx.crm.deals.router:router.<locals>.decline_offer` | `kx.crm.negotiation.service:decline_special_price` |
 | POST | `/v1/deals/{deal_id}/opt-out` | `kx.crm.deals.actions_router:router.<locals>.opt_out` | `kx.crm._shared.access:check_edit`<br>`kx.crm.contacts.consent:record_opt_out`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/payments` | `kx.crm.deals.actions_router:router.<locals>.payment` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:record_payment` |
 | POST | `/v1/deals/{deal_id}/personal-contact-shared` | `kx.crm.deals.actions_router:router.<locals>.personal_contact_shared` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.service:personal_contact_shared`<br>`kx.crm.deals.views:deal_detail` |
+| PUT | `/v1/deals/{deal_id}/quote-refresh` | `kx.crm.deals.router:router.<locals>.quote_refresh` | `kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.quotes.expiry:set_auto_refresh` |
 | GET | `/v1/deals/{deal_id}/quotes` | `kx.crm.deals.router:router.<locals>.deal_quotes` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal` |
 | POST | `/v1/deals/{deal_id}/quotes` | `kx.crm.deals.router:router.<locals>.request_quote` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.quotes.service:request_quote` |
 | POST | `/v1/deals/{deal_id}/quotes/manual` | `kx.crm.assignment.router:router.<locals>.manual_quote` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.quotes.service:manual_quote` |
@@ -217,11 +232,14 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/deals/{deal_id}/timeline` | `kx.crm.deals.router:router.<locals>.timeline` | `kx.crm._shared.access:check_view`<br>`kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.service:get_deal` |
 | POST | `/v1/deals/{deal_id}/won` | `kx.crm.deals.actions_router:router.<locals>.won` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:mark_won` |
 | GET | `/v1/exports/{entity}` | `kx.crm.reports.router:router.<locals>.export` | `kx.crm.deals.views:visible_to` |
+| GET | `/v1/feature-flags` | `kx.crm.admin.router:router.<locals>.list_flags` | - |
 | PUT | `/v1/feature-flags/{key}` | `kx.crm.admin.router:router.<locals>.put_flag` | - |
 | GET | `/v1/fx-rates` | `kx.crm.records.router:router.<locals>.fx_rates` | - |
 | POST | `/v1/fx-rates` | `kx.crm.records.router:router.<locals>.fx_override` | `kx.crm._shared.journal:record` |
 | GET | `/v1/inbox` | `kx.crm.screens.router:router.<locals>.my_inbox` | `kx.crm.inbox.service:inbox_for` |
 | GET | `/v1/materials/freshness` | `kx.crm.admin.router:router.<locals>.freshness` | `kx.crm.pricing.proposals:material_freshness` |
+| GET | `/v1/notifications` | `kx.crm.notifications.router:router.<locals>.notifications` | `kx.crm.notifications.service:list_for` |
+| POST | `/v1/notifications/read` | `kx.crm.notifications.router:router.<locals>.read` | `kx.crm.notifications.service:mark_read` |
 | GET | `/v1/orders` | `kx.crm.records.router:router.<locals>.orders` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
 | GET | `/v1/price-list/export` | `kx.crm.screens.router:router.<locals>.export_price_list` | `kx.crm.pricing.price_list_service:export_xlsx` |
 | GET | `/v1/price-list/history` | `kx.crm.screens.router:router.<locals>.price_list_history` | - |
@@ -246,8 +264,13 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/public/sessions/{session_id}/voice` | `kx.agents.website.router:build_router.<locals>.voice` | - |
 | GET | `/v1/public/unsubscribe` | `kx.automation.optout.router:build_router.<locals>.unsubscribe_page` | - |
 | POST | `/v1/public/unsubscribe` | `kx.automation.optout.router:build_router.<locals>.unsubscribe` | `kx.automation.optout.service:apply_stop` |
+| GET | `/v1/push/public-key` | `kx.crm.notifications.router:router.<locals>.public_key` | - |
+| POST | `/v1/push/subscriptions` | `kx.crm.notifications.router:router.<locals>.subscribe` | `kx.crm.notifications.service:subscribe` |
+| POST | `/v1/push/subscriptions/remove` | `kx.crm.notifications.router:router.<locals>.unsubscribe` | `kx.crm.notifications.service:unsubscribe` |
 | GET | `/v1/quote-versions/{version_id}` | `kx.crm.quotes.router:router.<locals>.get_version` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.quotes.issuing:lines_of` |
 | GET | `/v1/quote-versions/{version_id}/costs` | `kx.crm.quotes.router:router.<locals>.get_costs` | `kx.crm.quotes.service:costs_of` |
+| GET | `/v1/quotes/outdated` | `kx.crm.quotes.router:router.<locals>.outdated` | `kx.crm.quotes.expiry:outdated_quotes` |
+| POST | `/v1/quotes/outdated/reprice` | `kx.crm.quotes.router:router.<locals>.reprice` | `kx.crm.quotes.expiry:reprice_outdated` |
 | GET | `/v1/settings` | `kx.crm.admin.router:router.<locals>.list_settings` | - |
 | PUT | `/v1/settings/{key}` | `kx.crm.admin.router:router.<locals>.put_setting` | - |
 | GET | `/v1/stock` | `kx.crm.screens.router:router.<locals>.stock` | - |
@@ -263,7 +286,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | PUT | `/v1/users/{user_id}/availability` | `kx.crm.admin.router:router.<locals>.availability` | `kx.crm.assignment.service:set_availability` |
 | POST | `/v1/users/{user_id}/reset-mfa` | `kx.crm.auth.users_router:router.<locals>.reset_mfa` | `kx.crm.auth.service:reset_mfa` |
 | POST | `/v1/users/{user_id}/unlock` | `kx.crm.auth.users_router:router.<locals>.unlock` | `kx.crm.auth.service:unlock` |
-| POST | `/webhooks/cms` | `kx.automation.cms.service:build_router.<locals>.cms_published` | `kx.automation._shared.outbox:emit`<br>`kx.automation.repo:first_receipt` |
+| POST | `/webhooks/telegram` | `kx.automation.webhooks.router:_telegram_routes.<locals>.telegram_events` | `kx.automation.inbound.service:record_telegram`<br>`kx.automation.telegram.channel:parse_update`<br>`kx.automation.telegram.channel:verify_secret` |
 | POST | `/webhooks/telnyx/gather/{attempt_id}` | `kx.automation.webhooks.router:_telnyx_routes.<locals>.telnyx_gather` | `kx.automation.calls.channel:gather_reply_texml`<br>`kx.automation.calls.channel:verify_signature` |
 | POST | `/webhooks/telnyx/status/{attempt_id}` | `kx.automation.webhooks.router:_telnyx_routes.<locals>.telnyx_status` | `kx.automation.calls.channel:verify_signature` |
 | GET | `/webhooks/whatsapp` | `kx.automation.webhooks.router:_whatsapp_routes.<locals>.whatsapp_verify` | `kx.automation.whatsapp.channel:verify_challenge` |
@@ -281,7 +304,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `automation.deliver_outbound` | `kx.automation.jobs:register_jobs.<locals>.deliver` | - |
 | `automation.handle_event` | `kx.automation.jobs:register_jobs.<locals>.event` | - |
 | `automation.ingest_inbound_email` | `kx.automation.jobs:register_jobs.<locals>.email` | `kx.automation.email.channel:parse_inbound`<br>`kx.automation.email.feedback:parse_feedback`<br>`kx.automation.inbound.service:record_email`<br>`kx.automation.inbound.service:record_mail_event` |
-| `automation.ingest_whatsapp_media` | `kx.automation.jobs:register_jobs.<locals>.media` | `kx.automation.inbound.service:attach_media`<br>`kx.automation.inbound.service:media_id_of` |
+| `automation.ingest_whatsapp_media` | `kx.automation.jobs:register_jobs.<locals>.media` | `kx.automation.inbound.service:attach_media`<br>`kx.automation.inbound.service:attach_transcript`<br>`kx.automation.inbound.service:media_id_of` |
 | `automation.optout_no_answer` | `kx.automation.jobs:register_jobs.<locals>.optout_check` | `kx.automation.handlers:stop_after_no_answer` |
 | `automation.quote_delivery_check` | `kx.automation.jobs:register_jobs.<locals>.quote_check` | - |
 | `automation.run_approval_ladder` | `kx.automation.jobs:register_jobs.<locals>.ladder` | - |
@@ -293,14 +316,14 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | Entry | Schedule | Body | Calls |
 | --- | --- | --- | --- |
 | `app.heartbeat` | 0:00:30 | `arifaa_pack.container:_periodic.<locals>.beat_heartbeat` | `arifaa_pack.telemetry:heartbeat` |
-| `app.retention` | <crontab: 11 23 * * * (m/h/dM/MY/d)> | `arifaa_pack.container:_periodic.<locals>.retention_plumbing` | `kx.agents.retention:run_retention`<br>`kx.automation.retention:plumbing_rules`<br>`kx.crm.retention.service:plumbing_rules` |
+| `app.retention` | <crontab: 11 23 * * * (m/h/dM/MY/d)> | `arifaa_pack.container:_periodic.<locals>.retention_plumbing` | `kx.agents.retention:run_retention`<br>`kx.automation.retention:plumbing_rules`<br>`kx.cms.retention:plumbing_rules`<br>`kx.crm.retention.service:plumbing_rules` |
 | `automation.mail_poll` | 0:00:30 | `kx.automation.jobs:periodic_jobs.<locals>.mail_poll` | `kx.automation.email.stalwart:raw_key` |
 | `automation.price_scrapes` | <crontab: 0 2 * * * (m/h/dM/MY/d)> | `kx.automation.jobs:periodic_jobs.<locals>.scrapes` | - |
 | `automation.requeue_outbound` | <crontab: */5 * * * * (m/h/dM/MY/d)> | `kx.automation.jobs:periodic_jobs.<locals>.requeue` | `kx.automation._shared.outbox:emit` |
 | `crm.approval_sweep` | <crontab: */5 * * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.sweep` | `kx.crm.approvals.service:sweep_overdue`<br>`kx.crm.change_requests.service:sweep_escalations` |
 | `crm.fx_rates` | <crontab: 5 2 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.fx_rates` | `kx.crm.pricing.fx:update_rates`<br>`kx.crm.pricing.fx:wanted` |
 | `crm.lost_proposals` | <crontab: 7 4 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.lost` | `kx.crm.deals.lost_proposals:propose_lost` |
-| `crm.price_staleness` | <crontab: 23 5 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.staleness` | `kx.crm.pricing.proposals:emit_stale`<br>`kx.crm.quotes.service:expire_quotes` |
+| `crm.price_staleness` | <crontab: 23 5 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.staleness` | `kx.crm.pricing.proposals:emit_stale`<br>`kx.crm.quotes.expiry:expire_quotes` |
 | `crm.retention` | <crontab: 41 23 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.retention_` | `kx.crm.retention.service:run_retention` |
 | `crm.scheduled_reports` | <crontab: */15 * * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.reports` | `kx.crm.reports.scheduled:send_due` |
 | `jobs.dispatch_due` | 0:00:30 | `arifaa_pack.container:_periodic.<locals>.dispatch_due` | - |

@@ -19,6 +19,7 @@ from kx.automation._shared.ladder import LadderTicket
 from kx.automation.jobs import DELIVER, FOLLOWUP, LADDER, JobScheduler
 from kx.core.db import Databases
 from kx.core.event_payloads import DealNextActionSet, QuoteSubmitted, StaffContact
+from kx.core.followups import FOLLOWUP_DAYS, reason_for_day
 from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kick, RetryLater, backoff
 from kx.core.settings import LogicalDb
 
@@ -167,25 +168,37 @@ async def test_scheduler_delivery_dedupes_and_orders_per_thread(
     assert jobs[0].args == {"message_id": str(message), "template_params": ["Q-1"]}
 
 
-async def test_followup_newest_replaces_pending_and_opt_out_cancels(
+async def test_every_followup_day_stays_scheduled_and_opt_out_cancels_all(
     store: tuple[JobStore, Clock, Kicks], databases: Databases
 ) -> None:
+    """#97 (1 Dec live defect): one shared key let day 5 cancel day 2, so only one follow-up was ever sent.
+    Now each day has its own key; the same day of a re-sent quote replaces the old one."""
     js, _, _ = store
     scheduler = JobScheduler(js)
-    deal = uuid.uuid4()
-    for reason, days in (("followup_d2", 2), ("followup_d5", 5)):
-        action = DealNextActionSet(
-            deal_ref=deal,
+    deal, other = uuid.uuid4(), uuid.uuid4()
+
+    def action(d: uuid.UUID, days: int) -> DealNextActionSet:
+        return DealNextActionSet(
+            deal_ref=d,
             contact_ref=uuid.uuid4(),
             due_at=NOW + timedelta(days=days),
-            reason=reason,
+            reason=reason_for_day(days),
             buyer_timezone="Asia/Dubai",
-        )  # type: ignore[arg-type]
-        await scheduler.schedule_followup(action, action.due_at)
-    pending = [j for j in await rows(databases, FOLLOWUP) if j.status == "todo"]
-    assert [j.args["action"]["reason"] for j in pending] == ["followup_d5"]
-    assert await scheduler.cancel_followups(deal) == 1  # §8.1 step 2
-    assert all(j.status == "cancelled" for j in await rows(databases, FOLLOWUP))
+        )
+
+    for days in FOLLOWUP_DAYS:
+        await scheduler.schedule_followup(action(deal, days), NOW + timedelta(days=days))
+    await scheduler.schedule_followup(action(deal, 2), NOW + timedelta(days=3))  # a re-sent quote's day 2
+    await scheduler.schedule_followup(action(other, 2), NOW + timedelta(days=2))
+    # a job written before 1 Dec under the old single key is still cancelled with the deal
+    await js.enqueue(FOLLOWUP, {"action": {}}, dedup_key=f"followup:{deal}", run_at=NOW)
+    pending = [j for j in await rows(databases, FOLLOWUP) if j.status == "todo" and str(deal) in j.dedup_key]
+    assert sorted(j.args["action"]["reason"] for j in pending if j.args["action"]) == sorted(
+        reason_for_day(d) for d in FOLLOWUP_DAYS
+    )
+    assert await scheduler.cancel_followups(deal) == 6  # §8.1 step 2: all five + the old-key job
+    left = [j for j in await rows(databases, FOLLOWUP) if j.status == "todo"]
+    assert [j.dedup_key for j in left] == [f"followup:{other}:followup_d2"]  # another deal untouched
 
 
 async def test_press_2_pulls_the_waiting_step_forward(

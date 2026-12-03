@@ -25,6 +25,7 @@ from typing import Any, Final, Protocol
 
 from sqlalchemy import func, select
 
+from kx.automation._shared.channels import ChannelError
 from kx.automation._shared.ladder import LadderTicket
 from kx.automation._shared.outbox import emit
 from kx.automation._shared.ports import MediaStore, SweepCallback, TaskScheduler
@@ -39,6 +40,9 @@ from kx.automation.inbound import service as inbound
 from kx.automation.models import SCHEMA, ChannelAccount, OutboundMessage
 from kx.automation.outbound.service import STUCK_ERROR, OutboundService, TransientDeliveryError
 from kx.automation.scraping.service import PriceScraper
+from kx.automation.telegram.channel import PROVIDER as TELEGRAM
+from kx.core import followups
+from kx.core.contracts import SpeechToText
 from kx.core.db import Databases
 from kx.core.event_payloads import DealNextActionSet, MessageStatus, NegotiationPaused, StopUnclear
 from kx.core.events import Event, Publisher, relay_once
@@ -55,7 +59,7 @@ DELIVER: Final = "automation.deliver_outbound"
 LADDER: Final = "automation.run_approval_ladder"
 FOLLOWUP: Final = "automation.send_followup"
 PAUSE_ALERT: Final = "automation.alert_negotiation_paused"
-MEDIA: Final = "automation.ingest_whatsapp_media"
+MEDIA: Final = "automation.ingest_whatsapp_media"  # WhatsApp and Telegram files (the stored name stays)
 EMAIL: Final = "automation.ingest_inbound_email"
 EVENT: Final = "automation.handle_event"
 OPTOUT_CHECK: Final = "automation.optout_no_answer"  # §8.1 step 6: the 24-hour timer
@@ -76,6 +80,8 @@ _MEDIA_EXT: Final = {
 
 
 class MediaDownloader(Protocol):
+    """A channel client that fetches a buyer's file by the provider's id (WhatsAppClient, TelegramClient)."""
+
     async def download_media(self, media_id: str) -> tuple[bytes, str]: ...
 
 
@@ -99,6 +105,8 @@ class AutomationRuntime:
     scraping_enabled: Callable[[], Awaitable[bool]] | None = None  # CRM `features.scraping` (D14)
     mail_poller: MailboxPoller | None = None  # D44 Stalwart inbox; None = email receiving not configured
     scheduler: TaskScheduler | None = None  # the poller enqueues one ingest job per message
+    speech: SpeechToText | None = None  # #106: voice notes become text (the app's stt adapter)
+    telegram_media: MediaDownloader | None = None  # #116 TelegramClient; None = Telegram not configured
 
 
 def register_jobs(runner: JobRunner, rt: AutomationRuntime) -> None:
@@ -291,15 +299,43 @@ async def expire_stuck_sending(rt: AutomationRuntime, now: datetime) -> int:
 
 
 async def _ingest_media(rt: AutomationRuntime, inbound_id: uuid.UUID) -> None:
+    """A buyer's file from WhatsApp or Telegram (#116): fetched, kept in the bucket (a voice note becomes
+    text) and only then announced, so the AI reads the voice note or sees the photo, not "a file arrived"."""
     async with rt.databases.transaction(LogicalDb.AUTOMATION) as s:
         found = await inbound.media_id_of(s, inbound_id)
     if found is None:
         return
-    data, mime = await rt.whatsapp_media.download_media(found[0])
-    key = f"whatsapp/{inbound_id}{_MEDIA_EXT.get(mime.split(';')[0], '')}"
+    chat = "telegram" if found.provider == TELEGRAM else "whatsapp"
+    data, mime = await _download(rt, found)
+    if mime.startswith("audio/") and rt.speech is not None:
+        # #106 (1 Dec): a voice note becomes text and its audio is not kept; if no speech vendor can
+        # transcribe it, the audio is stored as before so a person can listen (the vendor switch is alerted by
+        # the chain)
+        try:
+            transcript = await rt.speech.transcribe(data, mime.split(";")[0].strip())
+        except Exception:
+            log.warning(f"{chat}.voice_note_not_transcribed", inbound_id=str(inbound_id), exc_info=True)
+        else:
+            async with rt.databases.transaction(LogicalDb.AUTOMATION) as s:
+                await inbound.attach_transcript(s, inbound_id, transcript)
+            return
+    key = f"{chat}/{inbound_id}{_MEDIA_EXT.get(mime.split(';')[0], '')}"
     await rt.media.put(key, data, mime)
     async with rt.databases.transaction(LogicalDb.AUTOMATION) as s:
         await inbound.attach_media(s, inbound_id, key)
+
+
+async def _download(rt: AutomationRuntime, found: inbound.MediaRef) -> tuple[bytes, str]:
+    """WhatsApp files come from Meta's media endpoint, Telegram files through the bot (getFile, 20 MB at
+    most). Telegram's file server may answer application/octet-stream: the type the message declared wins."""
+    if found.provider != TELEGRAM:
+        return await rt.whatsapp_media.download_media(found.media_id)
+    if rt.telegram_media is None:
+        raise ChannelError(
+            TELEGRAM, "Telegram is not configured: the file cannot be fetched", retryable=False
+        )
+    data, mime = await rt.telegram_media.download_media(found.media_id)
+    return data, found.mime_type or mime
 
 
 async def _ingest_email(rt: AutomationRuntime, key: str) -> None:
@@ -358,17 +394,24 @@ class JobScheduler:
         await self.store.pull_forward(f"ladder:{ref}")
 
     async def schedule_followup(self, action: DealNextActionSet, at: datetime) -> None:
-        """The deal's newest next action replaces a still-pending one (CRM keeps one per deal)."""
+        """D62 / #97: one pending job per deal AND reason, so day 2 never cancels day 5 (before 1 Dec one
+        shared key let only one follow-up survive). A re-sent quote replaces the same day of the old one."""
         await self.store.replace(
             FOLLOWUP,
             {"action": action.model_dump(mode="json")},
-            dedup_key=f"followup:{action.deal_ref}",
+            dedup_key=followups.job_key(action.deal_ref, action.reason),
             run_at=at,
         )
 
-    async def cancel_followups(self, deal_ref: uuid.UUID) -> int:
-        """§8.1 step 2: an opt-out cancels the buyer's queued follow-ups at once."""
-        return await self.store.cancel(dedup_key=f"followup:{deal_ref}")
+    async def cancel_followups(self, deal_ref: uuid.UUID, *, cadence_only: bool = False) -> int:
+        """Every queued follow-up of the deal (§8.1 step 2 opt-out, LOST, the D63 stops). `cadence_only` keeps
+        a follow-up the buyer asked for (`custom`, `reorder`) and cancels the day 2/5/10/17/24 sequence."""
+        if not cadence_only:
+            return await self.store.cancel(dedup_prefix=followups.job_prefix(deal_ref))
+        n = await self.store.cancel(dedup_key=followups.job_prefix(deal_ref))  # a job from before 1 Dec
+        for reason in followups.CADENCE_REASONS:
+            n += await self.store.cancel(dedup_key=followups.job_key(deal_ref, reason))
+        return n
 
     async def schedule_pause_alert(self, paused: NegotiationPaused, at: datetime) -> None:
         await self.store.enqueue(

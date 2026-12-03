@@ -58,7 +58,13 @@ async def test_reopen_needs_the_manager_with_mfa(
     auth.as_(Role.MANAGER, MGR_ID)
     reopened = await client.post(f"/v1/deals/{deal_id}/reopen", json={"reason": "buyer came back"})
     assert reopened.status_code == 200
-    assert reopened.json()["stage"] != "LOST" and reopened.json()["ai_enabled"] is False
+    # #47 / D65: a reopened deal needs a person first: every buyer channel is taken over
+    assert reopened.json()["stage"] != "LOST" and reopened.json()["taken_over_channels"] == [
+        "email",
+        "phone",
+        "telegram",
+        "whatsapp",
+    ]
 
 
 async def test_personal_contact_shared_is_recorded(

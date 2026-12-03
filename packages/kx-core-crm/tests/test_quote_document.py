@@ -85,6 +85,15 @@ def test_pdf_html_prints_delivery_terms_fx_and_the_salesperson_but_not_the_cover
         assert variant not in html
 
 
+def test_a_quote_line_names_the_brand_of_the_item() -> None:
+    """#109 (1 Dec): Arifa may quote another company's brand when its own has no stock; the line says so."""
+    line = replace(DOC.lines[0], brand="NJM")
+    html = QuoteRenderer().html(replace(DOC, lines=(line,)))
+    assert "Brand: NJM" in html
+    assert "العلامة التجارية: NJM" in QuoteRenderer().html(replace(DOC, lines=(line,), language="ar"))
+    assert "Brand:" not in QuoteRenderer().html(DOC)  # no brand, no line
+
+
 def test_arabic_pdf_is_right_to_left_with_arabic_labels() -> None:
     html = QuoteRenderer().html(replace(DOC, language="ar"))
     assert 'dir="rtl"' in html and "مدة التسليم" in html and "شروط الدفع" in html and "سعر الصرف" in html

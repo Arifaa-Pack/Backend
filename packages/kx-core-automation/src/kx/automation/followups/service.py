@@ -1,5 +1,4 @@
-"""§16 follow-ups: the day 2 / 5 / 10 (or re-order) reminder (moved unchanged from
-kx/automation/handlers.py, ADR-0001)."""
+"""§16 follow-ups: the day 2 / 5 / 10 / 17 / 24 (or re-order) reminder (D62)."""
 
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ log = get_logger(__name__)
 
 
 class FollowUps:
-    """Sends the day 2/5/10 (or reorder) reminder when its job fires. The address comes from the
+    """Sends the day 2/5/10/17/24 (or reorder) reminder when its job fires. The address comes from the
     buyer's own thread (the contact record's channel), never from an agent."""
 
     def __init__(self, databases: Databases, settings: AutomationSettings, sender: MessageSender) -> None:
@@ -38,7 +37,7 @@ class FollowUps:
                 channel=action.preferred_channel,
                 to_address=address,
                 kind=kind,
-                template_name=self._settings.followup.templates[action.reason],
+                template_name=self._settings.followup.template_for(action.theme or action.reason),
                 deal_ref=action.deal_ref,
                 contact_ref=action.contact_ref,
                 buyer_timezone=action.buyer_timezone,

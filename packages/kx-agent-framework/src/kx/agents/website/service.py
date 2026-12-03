@@ -13,10 +13,16 @@ does the work:
 * **The visitor's place** (`site_context`): saved with every message and every page / product change, so a
   voice turn or a nudge knows the page even when the browser did not send it again.
 * **Nudges** (`WebsiteTurns.nudge`): the assistant speaks first only after the visitor has engaged
-  (design doc AS-01), at most `MAX_NUDGES` per visit, never twice within `NUDGE_GAP`, and only on: a product
-  open for `PRODUCT_DWELL_SECONDS`, an item added to the enquiry list, or `CONTACT_IDLE_SECONDS` idle on the
-  Contact page (user decision 19 Nov). Nudges are fixed texts (no model call, no price, nothing to guard);
-  they exist in English and Arabic, the two site languages, and are skipped in the other chat languages.
+  (design doc AS-01), and only on: a product open for `PRODUCT_DWELL_SECONDS`, an item added to the enquiry
+  list, or `CONTACT_IDLE_SECONDS` idle on the Contact page (user decision 19 Nov). #86 (1 Dec): each kind at
+  most once a visit, at least `QUIET` (90 s) after the latest visitor message or assistant reply, never while
+  a voice session may be open; the website is never taken over, so only an opted-out buyer (or the AI
+  switched off for everyone) gets none (#113 rule 4). Nudges are fixed texts (no model call, no price,
+  nothing to guard); they exist in English and Arabic, the two site languages, and are skipped in the other
+  chat languages.
+* **After the enquiry form** (#85): the assistant does not let the visitor walk away. With the chat open, the
+  form's answer carries one follow-up question for the most useful detail still missing (the salesperson
+  already has the enquiry).
 """
 
 from __future__ import annotations
@@ -32,21 +38,37 @@ from sqlalchemy import select
 
 from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Visitor
-from kx.agents.runtime.service import AgentService, InboundTurn
+from kx.agents.runtime.service import AgentService, InboundTurn, TurnResult
 from kx.agents.site.actions import resolve_action
 from kx.agents.site.models import AskContact, SiteAction, SiteContext, visit_thread
 from kx.agents.site.resolver import instant_actions
 from kx.core.contracts import AiRole, CrmGateway, SiteManifest, SiteManifestSource
 from kx.core.db import Databases
 from kx.core.logging import get_logger
+from kx.core.optout import confirmation_text
+from kx.core.optout import match as optout_match
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
 
 TRIGGER: Final = "website.message"
 MAX_ACTIONS: Final = 3
-MAX_NUDGES: Final = 3
-NUDGE_GAP: Final = timedelta(seconds=30)
+MAX_NUDGES: Final = 3  # one of each kind (#86)
+QUIET: Final = timedelta(seconds=90)  # #86: after the latest visitor message or assistant reply
+ENQUIRY_TRIGGER: Final = "website.enquiry_sent"
+# #85: the first question after the enquiry form (the lead-qualification role writes it)
+AFTER_ENQUIRY: Final = (
+    "The visitor has just sent the enquiry form on the website and our sales team already has it. Thank "
+    "them in one short sentence, then ask ONE natural question for the most useful detail still missing: "
+    "{missing}. Keep it to two sentences, never mention a price, and do not repeat what they already told us."
+)
+_OPTIONAL: Final = (
+    "the quantity of each product",
+    "the size or capacity they need",
+    "the delivery country and city",
+    "their company",
+    "when they need it",
+)
 PRODUCT_DWELL_SECONDS: Final = 20.0
 CONTACT_IDLE_SECONDS: Final = 45.0
 HANDED_OVER: Final = frozenset({"handoff", "acknowledged", "silent"})
@@ -77,6 +99,14 @@ class ActionSink:
         self.sent.append(action)
         if self._emit is not None:
             await self._emit("action", action.model_dump(mode="json"))
+
+
+def stopped_everywhere(result: TurnResult) -> bool:
+    """The turn recorded a stop on every channel: the deletion rule (#124), the stop reading (§8.1 step 6) or
+    the AI's stop tool. A one-channel stop is not confirmed this way (the conversation carries on)."""
+    if result.log.stopped:
+        return result.log.stop_scope == "all"
+    return result.status == "silent" and result.route.reason in ("deletion_request", "stop:opt_out")
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +147,7 @@ class WebsiteTurns:
     manifest_source: SiteManifestSource | None
     clock: Callable[[], datetime]
     nudges: dict[str, dict[NudgeKind, str]] = field(default_factory=lambda: NUDGES)
+    company: str = ""  # named in the stop confirmation ("You're unsubscribed from <company> messages")
 
     async def manifest(self) -> SiteManifest | None:
         """The site map, or None: the assistant still answers, it just cannot move the page."""
@@ -129,9 +160,10 @@ class WebsiteTurns:
             return None
 
     async def remember(
-        self, session_id: uuid.UUID, context: SiteContext | None, *, engaged: bool = False
+        self, session_id: uuid.UUID, context: SiteContext | None, *, engaged: bool = False, turn: bool = False
     ) -> SiteContext | None:
-        """Save the visitor's place (when sent) and return the latest one known."""
+        """Save the visitor's place (when sent) and return the latest one known. `turn`: the visitor wrote or
+        spoke (the quiet time before a nudge starts again, #86)."""
         now = self.clock()
         async with self.databases.transaction(LogicalDb.AGENTS) as s:
             visitor = await s.get(Visitor, session_id)
@@ -141,6 +173,8 @@ class WebsiteTurns:
                 visitor.site_context = context.model_dump(mode="json")
             if engaged and visitor.engaged_at is None:
                 visitor.engaged_at = now
+            if turn:
+                visitor.last_turn_at = now
             visitor.last_seen_at = now
             saved = visitor.site_context
         if context is not None or saved is None:
@@ -158,7 +192,7 @@ class WebsiteTurns:
         channel: Literal["web_chat", "web_voice"] = "web_chat",
         emit: Emit | None = None,
     ) -> WebTurn:
-        context = await self.remember(session_id, context, engaged=True)
+        context = await self.remember(session_id, context, engaged=True, turn=True)
         manifest = await self.manifest()
         sink = ActionSink(emit)
         if manifest is not None:  # layer 1: a clear request moves the page before the agent starts
@@ -173,6 +207,7 @@ class WebsiteTurns:
                 trigger_event=TRIGGER,
                 trigger_event_id=uuid.uuid7(),
                 language=language,
+                stop_word=optout_match(text).kind != "none",  # #118: the stop rules, then the meaning
                 site=context,
                 manifest=manifest,
                 on_action=sink,
@@ -184,11 +219,18 @@ class WebsiteTurns:
                 if (checked := resolve_action(action, manifest, context)) is not None:
                     await sink(checked)
         handed_over = result.status in HANDED_OVER
+        reply = result.reply
+        if reply is None and stopped_everywhere(result):
+            # §8.1 step 3 (live test 2 Dec: the visitor saw nothing): the one plain confirmation, in the chat
+            # they wrote in and in their language; automation sends none for a stop said on the website
+            reply = confirmation_text(result.language, self.company or "our")
+        if reply:
+            await self._mark_turn(session_id)  # #86: the assistant's reply restarts the quiet time
         if emit is not None:
-            for piece in sentences(result.reply or ""):
+            for piece in sentences(reply or ""):
                 await emit("delta", {"text": piece})
             await emit("done", {"language": result.language, "handed_over": handed_over})
-        return WebTurn(result.reply, result.language, handed_over, tuple(sink.sent))
+        return WebTurn(reply, result.language, handed_over, tuple(sink.sent))
 
     async def nudge(
         self,
@@ -206,16 +248,18 @@ class WebsiteTurns:
             visitor.site_context = context.model_dump(mode="json")
             visitor.last_seen_at = self.clock()
             language = visitor.language or "en"
-            allowed = kind is not None and language in self.nudges and self._allowed(visitor)
+            allowed = kind is not None and language in self.nudges and self._allowed(visitor, kind)
         if not allowed or kind is None:
             return None
         deal_id = await self.gateway.resolve_deal("web_chat", None, session_id)
         deal = await self.gateway.deal_context(deal_id)
-        if not deal.ai_enabled or deal.ai_paused_reason is not None:
-            return None  # a salesperson has the conversation: the assistant stays quiet
+        if not deal.ai_enabled:
+            return (
+                None  # #113 rule 4: the website is never silent; only an opt-out (or the AI off for all) is
+            )
         manifest = await self.manifest()
         name = _product_name(manifest, context) or ""
-        if (kind == "product" and not name) or not await self._take_nudge(session_id):
+        if (kind == "product" and not name) or not await self._take_nudge(session_id, kind):
             return None
         reply = self.nudges[language][kind].format(name=name)
         actions: tuple[SiteAction, ...] = ()
@@ -249,23 +293,71 @@ class WebsiteTurns:
             visitor.recording_notice_at = self.clock()
             return True
 
-    def _allowed(self, visitor: Visitor) -> bool:
+    async def voice_opened(self, session_id: uuid.UUID, until: datetime) -> None:
+        """#86: the site asked for a voice room: no nudge while that voice session may be open."""
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id)
+            if visitor is not None:
+                visitor.voice_until = until
+
+    async def after_enquiry(self, session_id: uuid.UUID, deal_id: uuid.UUID) -> str | None:
+        """#85 (1 Dec): after the enquiry form the assistant keeps the visitor talking: one question for the
+        most useful detail still missing, written by the lead-qualification role, saved in the visit's thread
+        (the chat goes on from it). None after an opt-out."""
+        deal = await self.gateway.deal_context(deal_id)
+        missing = ", ".join([*(f.replace("_", " ") for f in deal.missing_fields), *_OPTIONAL])
+        reply = await self.service.tell_buyer(
+            deal_id,
+            AFTER_ENQUIRY.format(missing=missing),
+            channel="web_chat",
+            trigger_event=ENQUIRY_TRIGGER,
+            trigger_event_id=uuid.uuid7(),
+            role=AiRole.LEAD_QUALIFICATION,
+        )
+        if not reply:
+            return None
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            conv = await TurnStore.open_conversation(
+                s,
+                thread_key=visit_thread(session_id),
+                channel="web_chat",
+                deal_ref=deal_id,
+                contact_ref=None,
+                language=deal.contact.language,
+            )
+            await TurnStore.append(s, conv, "ai", reply, role="after_enquiry", language=deal.contact.language)
+        await self._mark_turn(session_id)
+        return reply
+
+    async def _mark_turn(self, session_id: uuid.UUID) -> None:
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id)
+            if visitor is not None:
+                visitor.last_turn_at = self.clock()
+
+    def _allowed(self, visitor: Visitor, kind: NudgeKind) -> bool:
+        """#86: engaged (AS-01), this kind not used yet, at most one of each kind, 90 s of quiet, no voice."""
         now = self.clock()
         return (
             visitor.engaged_at is not None  # AS-01: never before the visitor has spoken
+            and kind not in (visitor.nudge_kinds or [])
             and visitor.proactive_count < MAX_NUDGES
-            and (visitor.last_proactive_at is None or now - visitor.last_proactive_at >= NUDGE_GAP)
+            and (visitor.last_turn_at is None or now - visitor.last_turn_at >= QUIET)
+            and (visitor.voice_until is None or now >= visitor.voice_until)
         )
 
-    async def _take_nudge(self, session_id: uuid.UUID) -> bool:
-        """Count the nudge under a row lock: two events at once cannot both nudge."""
+    async def _take_nudge(self, session_id: uuid.UUID, kind: NudgeKind) -> bool:
+        """Count the nudge under a row lock: two events at once cannot both nudge. A nudge is an assistant
+        message, so the quiet time starts again after it."""
         async with self.databases.transaction(LogicalDb.AGENTS) as s:
             stmt = select(Visitor).where(Visitor.id == session_id).with_for_update()
             visitor = (await s.execute(stmt)).scalar_one_or_none()
-            if visitor is None or not self._allowed(visitor):
+            if visitor is None or not self._allowed(visitor, kind):
                 return False
+            now = self.clock()
             visitor.proactive_count += 1
-            visitor.last_proactive_at = self.clock()
+            visitor.nudge_kinds = [*(visitor.nudge_kinds or []), kind]
+            visitor.last_proactive_at = visitor.last_turn_at = now
             return True
 
 

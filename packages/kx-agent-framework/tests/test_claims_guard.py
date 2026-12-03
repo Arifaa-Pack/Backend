@@ -66,6 +66,43 @@ def test_the_reply_must_be_in_the_visitors_script() -> None:
     assert not wrong_language("The 8325 is our classic container.", "en")  # Latin languages are not checked
 
 
+LIVE_2DEC = (
+    "The AC-8325 is a sturdy, food-grade container ideal for bulk storage and transport. It features a "
+    "tight-fitting lid, is stackable, and meets the standard hygiene certifications for packaging. Could you "
+    "let me know the approximate quantity you're looking to order?"
+)
+
+
+def test_a_certification_claimed_without_a_name_is_a_claim_too() -> None:
+    """Live test 2 Dec: no certificate was named, but the reply said the container is food grade and meets
+    certifications that no tool had given."""
+    assert len(unsupported(LIVE_2DEC, "")) == 2
+    text = without_claims(LIVE_2DEC, "", "en")
+    assert "food-grade" not in text and "certification" not in text.replace("certificates", "")
+    assert text.startswith("Could you let me know the approximate quantity")
+    assert unsupported("All our trays are certified for oven use.", "") == ["are certified"]
+    # the second live answer wrote it with a non-breaking hyphen (U+2011): still a claim
+    assert unsupported("The AC‑8325 is our robust, food‑grade container.", "") == ["food-grade"]
+    assert unsupported("We manufacture the AC‑8325 in Ajman.", "") == []  # a product code, not a capacity
+
+
+def test_a_question_or_an_offer_to_check_is_not_a_certification_claim() -> None:
+    for text in (
+        "Do you need food-grade containers?",
+        "Let me check whether we have the certifications you need.",
+        "The team will also be able to provide details on the machines and certifications involved.",
+        "Our factory meets international food-safety and quality standards.",  # 20 Nov: kept, as before
+    ):
+        assert unsupported(text, "") == [], text
+
+
+def test_a_certification_the_tools_or_the_buyer_gave_stands() -> None:
+    assert unsupported("Our containers are food grade.", "aluminium containers, food grade, 1000 ml") == []
+    assert unsupported("Yes, they are certified.", "[certificates] the factory is certified by sgs") == []
+    buyer = facts_of([HumanMessage("Are your containers food-grade?")])
+    assert unsupported("Yes, they are food-grade aluminium.", buyer) == []  # the buyer's own words
+
+
 def test_the_buyers_own_words_may_be_repeated() -> None:
     """Live test 20 Nov: the guard cut "...for 20,000 pieces a month..." although the buyer had said it."""
     facts = facts_of([HumanMessage("We need about 20,000 pieces a month for our restaurants in Dubai.")])

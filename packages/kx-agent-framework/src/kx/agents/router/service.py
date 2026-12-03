@@ -71,7 +71,11 @@ _AFTER_QUOTE: Final = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class Route:
-    action: Literal["reply", "silent", "acknowledge"]
+    """`hold` (D65, #113): a fixed holding line plus a follow-up question, no LLM, no price, and the
+    salesperson is re-alerted: the buyer asks about a request the AI cannot decide, or writes on a taken-over
+    channel that nobody answered within the fallback working hours."""
+
+    action: Literal["reply", "silent", "acknowledge", "hold"]
     graph: GraphName | None
     role: AiRole
     reason: str
@@ -101,21 +105,40 @@ def _qualification_role(deal: DealContext) -> AiRole:
     return AiRole.CONTACT_CAPTURE if missing else AiRole.LEAD_QUALIFICATION
 
 
+def about_open_request(text: str, deal: DealContext) -> bool:
+    """The buyer's message touches the request the AI cannot decide (#113 rule 1): a price or a counter for a
+    special price or a review; the change topic (or, once a quote is issued, a price or a counter) for a
+    change request. Before any quote, a price ask is the first quotation, another question (§13 rule 6):
+    holding it would stop the quote forever (live test 2 Dec)."""
+    if deal.open_request is None:
+        return False
+    priced = asks_price(text) or is_counter(text, deal.currency)
+    if deal.open_request == "change_request":
+        return (priced and deal.stage in _AFTER_QUOTE) or _CHANGE_TOPIC.search(text) is not None
+    return priced
+
+
 def route(
     text: str,
     deal: DealContext,
     *,
+    channel: str | None = None,
     first_turn: bool = False,
     disabled: frozenset[AiRole] = frozenset(),
     topics: TopicWords = GENERIC_TOPICS,
 ) -> Route:
+    """Step 1 (D65, #113): opt-out first (fully silent, §8.1), then the channels a person took over (quiet
+    there only; after the fallback working hours a holding line), then the open request (a holding line on
+    that topic, every other question answered as usual). The AI is never silent otherwise."""
     conv = GraphName.CONVERSATION
-    if not deal.ai_enabled:
-        # D13 / §14.6: after the final quote the salesperson owns the conversation; outside working hours
-        # the buyer gets the fixed acknowledgement only, never an AI reply
-        if deal.ai_paused_reason == "handover" and not deal.team_available:
-            return Route("acknowledge", None, AiRole.ORCHESTRATOR, "handover_after_hours")
+    if not deal.ai_enabled:  # an opt-out (or the company-wide AI switch): no reply on any channel
         return Route("silent", None, AiRole.ORCHESTRATOR, "ai_disabled")
+    if channel is not None and channel in deal.quiet_channels:
+        return Route("silent", None, AiRole.ORCHESTRATOR, "taken_over")
+    if channel is not None and channel in deal.fallback_channels:
+        return Route("hold", None, AiRole.COMMUNICATION, "takeover_fallback")
+    if about_open_request(text, deal):
+        return Route("hold", None, AiRole.COMMUNICATION, f"open_request:{deal.open_request}")
     if deal.stage is DealStage.LOST:
         return Route("reply", conv, AiRole.CONCIERGE, "lost_reengage")
     if deal.stage is DealStage.WON:

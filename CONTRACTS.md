@@ -83,6 +83,37 @@ is implemented.
 
 **Status (20 Nov):** the 5 Nov rules (WP1–WP12), the 11 Nov rules (marked **[11 Nov]**, WP13–WP29), the 16 Nov rules (marked **[16 Nov]**, WP-V2-01 … 14) and the 20 Nov rules (marked **[20 Nov]**, WP-C0 … C9) are built (`docs/V1_CHANGE_PLAN.md`). The 4 Nov cost-based pricing remains as v2 behind `pricing.mode='cost'`.
 
+**[1 Dec] Decided, not built yet** (Hamthan's answers, `docs/OPEN_QUESTIONS.md` part 3; WP-D1 … WP-D16 in
+`docs/V1_CHANGE_PLAN.md`). These change the rules below once their WP is built; until then the rules below describe
+the code:
+
+- **Approvals:** the MD is the master user and may act on any deal (#105); only the manager or the MD sets, approves
+  or declines a special price; a salesperson may propose one (#14, #101).
+- **Pricing:** inside the list price and the minimum the AI judges how to negotiate; steps 2–3 no longer require a
+  bigger quantity (#9), but it never jumps straight to the minimum. The minimum is still never crossed.
+- **Payment:** the AI, the system's messages and the quotation never mention payment or the advance; a payment
+  question gets a holding line (not a change request) and the salesperson is alerted; the advance amount is optional
+  in v1, required in v2 (#7).
+- **Opt-out:** stop words in English and Arabic only (Hindi removed; other languages read by the AI, #42); a stop in
+  the website chat counts, read by its meaning: all channels, or one channel when the words mean only that channel
+  (pending Arifa's approval, #118); a `telegram` scope joins the suppression list (#116); a buyer's request to delete their data opts them out on
+  every channel and the manager deletes the data (#124).
+- **Staff alerts:** below the minimum, 0 min salesperson and manager (CRM, browser, WhatsApp), 30 min the salesperson
+  on their preferred channel, 60 min a call, 120 min the manager (alert and call), in working hours (to confirm with
+  Arifa, #122); every user has in-app and browser notifications (#2).
+- **Buyer follow-ups:** days 2, 5, 10, 17 and 24, fixed in code with the 2-in-7-days cap (#32, #99); they stop on a
+  manual pause, an open request, a taken-over channel, READY_TO_CLOSE, PAYMENT, WON, LOST or an opt-out; a buyer reply
+  cancels them, then the new quote's sequence or one fresh one from the reply, after which only the salesperson
+  restarts them (#98).
+- **Handover:** the AI is never silent (#113). A request it cannot decide becomes an open request with a holding line;
+  READY_TO_CLOSE and a salesperson's pause are takeovers that quiet only the channels taken over, with a 12-hour
+  fallback holding line counted in working hours; the website chat is never silent and cannot be taken over; an
+  opt-out silences everything.
+- **Databases:** nothing is deleted or anonymised for now: no plumbing pruning, no archive-and-drop, the §22 rules
+  switched off; no audio is stored (#73, #106).
+- **Guards:** a claims or spec guard block replaces the sentence with "Our team will confirm." and never pauses the
+  deal; catalogue model numbers are never a capacity claim (#87, #117).
+
 - **Nothing reaching the AI may contain cost, markup, the minimum price, the ladder steps or other customers' data.** `kx.core.contracts` DTOs are the only shapes agents see.
 - **[11 Nov] The backend builds every quote** (§11.1, D17): tier, list price, FX, VAT, specs, delivery time, terms, version number and PDF come from fixed rules over the catalogue and price list. The AI collects the inputs and writes only the covering message. A line the system cannot price stays empty and becomes a Pricing-needed task.
 - **Priced messages** (`PRICED_KINDS`) leave only via `MessageSender.send`, which must call `GrantConsumer.consume_grant(...)` first; `False` means do not send. The recipient comes from the contact record, never from the AI. **[11 Nov]** A fallback to another channel (D32) needs its own grant for that channel, issued by the CRM for the same approved version.

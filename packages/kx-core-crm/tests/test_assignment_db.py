@@ -194,7 +194,11 @@ async def test_scenario_8_md_takes_over_and_hands_back(
     assert (await client.post(f"/v1/deals/{deal_id}/takeover")).status_code == 403  # MD only
     auth.as_(Role.MD, MD_ID)
     r = (await client.post(f"/v1/deals/{deal_id}/takeover")).json()
-    assert (r["taken_over_by"], r["ai_enabled"], r["ai_paused_reason"]) == (str(MD_ID), False, "md_takeover")
+    assert (r["taken_over_by"], r["ai_enabled"], r["taken_over_channels"]) == (
+        str(MD_ID),
+        True,
+        ["email", "phone", "telegram", "whatsapp"],
+    )
     assert (await open_approval(databases, deal_id)).assigned_user_id == MD_ID  # approvals come to the MD
     taken = (await outbox(databases, ev.DEAL_ASSIGNED, deal_id))[-1]
     assert taken["reason"] == "takeover" and {c["name"] for c in taken["notify"]} == {"Sara", "The Manager"}

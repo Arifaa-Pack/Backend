@@ -64,6 +64,7 @@ class CompanyProfile(BaseModel):
     address: str = Field("", max_length=400)
     trn: str = Field("", max_length=20)  # spaces allowed when typed; 15 digits after removing them
     phone: str = Field("", max_length=30)
+    team_mobile: str = Field("", max_length=30)  # #125: printed on quotes ("check with our team on ...")
     email: str = Field("", max_length=200)
     logo: str = ""  # data:image/png|jpeg;base64,... (max 200 KB)
     bank: BankDetails = BankDetails()

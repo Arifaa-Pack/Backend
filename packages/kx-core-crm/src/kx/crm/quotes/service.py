@@ -18,15 +18,18 @@ from typing import Final, Literal
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
+from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
 from kx.core.money import MONEY_PLACES, display, q
 from kx.crm._shared import staff
-from kx.crm._shared.journal import Actor, Timeline, record
+from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.approvals import api as approvals
+from kx.crm.catalogue import api as catalogue
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -62,22 +65,22 @@ from kx.crm.pricing.api import (
     vat_pct,
 )
 from kx.crm.quotes import grants
-from kx.crm.quotes.issuing import lines_of, local_today
+from kx.crm.quotes.issuing import lines_of
 from kx.crm.rules import QUOTABLE_STAGES
 
 VersionKind = Literal["initial", "revision", "counter", "final"]
 ISSUED: Final = ("approved", "sent")
 LIVE: Final = ("draft", "pending_approval", "overdue", "approved", "sent", "correction_requested")
 
+# #7 (1 Dec): no payment or advance on the quote: the salesperson discusses payment (bank details stay as
+# company information on the PDF)
 CLAUSES: Final[dict[str, tuple[str, ...]]] = {
     "en": (
-        "Advance payment is required before production starts.",
         "Prices are valid for {days} days from the quotation date.",
         "Delivery dates are estimates and are confirmed by our team when the order is placed.",
         "Ex works (EXW) factory; freight can be quoted separately.",
     ),
     "ar": (
-        "يلزم سداد دفعة مقدّمة قبل بدء الإنتاج.",
         "الأسعار صالحة لمدة {days} أيام من تاريخ عرض السعر.",
         "مواعيد التسليم تقديرية ويؤكدها فريقنا عند تأكيد الطلب.",
         "تسليم من المصنع (EXW)؛ يمكن تسعير الشحن بشكل منفصل.",
@@ -121,7 +124,7 @@ class VersionTerms:
 
 def clauses_for(language: str, validity_days: int, exw: bool) -> list[str]:
     texts = CLAUSES.get(language, CLAUSES["en"])
-    chosen = texts[:3] + (texts[3:] if exw else ())
+    chosen = texts[:2] + (texts[2:] if exw else ())  # validity, delivery estimate (+ EXW)
     return [t.format(days=validity_days) for t in chosen]
 
 
@@ -355,7 +358,64 @@ async def _insert_version(
             ref_id=str(version.id),
         ),
     )
+    await _check_erp_cost(session, quote, version, deal, drafts=drafts, actor=actor)
     return version
+
+
+async def _check_erp_cost(
+    session: AsyncSession,
+    quote: Quote,
+    version: QuoteVersion,
+    deal: Deal,
+    *,
+    drafts: Sequence[DraftLine],
+    actor: Actor,
+) -> None:
+    """#112 (27 Nov): a line priced below the item's ERP cost per piece (the cost per pack / pieces per pack)
+    alerts the manager and the MD before anyone approves it. The figures stay in their cost view: the
+    salesperson's approval card never shows a cost."""
+    fx = version.fx_rate_to_aed
+    lines = [
+        (d.priced.product_id, d.priced.unit_price * fx) for d in drafts if d.priced.product_id is not None
+    ]
+    below = set(await catalogue.below_cost(session, lines))
+    if not below:
+        return
+    numbers = [no for no, d in enumerate(drafts, start=1) if d.priced.product_id in below]
+    heads = [await staff.manager_user(session), await staff.first_active(session, "md")]
+    notify = tuple({u.id: staff.staff_contact(u) for u in heads if u is not None}.values())
+    which = ", ".join(str(n) for n in numbers)
+    await record(
+        session,
+        actor,
+        "quote.below_erp_cost",
+        "quote_version",
+        version.id,
+        after={"lines": numbers},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
+            deal.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=notify,
+                text=f"Deal {deal.number}: quote {quote.number} v{version.version_no} prices line {which} "
+                "below the ERP cost. Check it before it is approved (ERP costs).",
+                key=f"below-erp-cost:{version.id}",
+            ),
+        ),
+    )
+
+
+def _aed_warning(inputs: Sequence[ListPricingInputs], fx: Decimal, total: Decimal) -> str:
+    """#8: the approver sees both AED figures when they differ by rounding (never printed on the PDF)."""
+    if fx == 1:
+        return ""
+    listed = sum((i.line.quantity * i.tier.list_price for i in inputs), Decimal(0))
+    reference = q(total * fx, MONEY_PLACES)
+    if q(listed, MONEY_PLACES) == reference:
+        return ""
+    return f" AED reference {reference:,.2f} vs AED list {q(listed, MONEY_PLACES):,.2f} (rounding, #8)."
 
 
 def _list_summary(inputs: Sequence[ListPricingInputs], currency: str, total: Decimal) -> str:
@@ -380,9 +440,12 @@ async def _request_list_quote(
     now: datetime,
 ) -> QuoteVersion:
     """v1 (D6, §11.1): every line at its tier's list price, converted at the day's FX, VAT by country."""
-    currency = s.quote_currency(reqs[0].delivery_country, deal.currency)
+    currency = s.quote_currency(reqs[0].delivery_country, "AED")
+    try:
+        fx, fx_date = await fx_with_date(session, currency, now.date())
+    except RuleViolation:  # #6: no stored rate for that currency yet: the central currency, never a guess
+        currency, (fx, fx_date) = "AED", (Decimal(1), None)
     deal.currency = currency
-    fx, fx_date = await fx_with_date(session, currency, now.date())
     inputs = [await list_pricing_inputs(session, r, quote_fx=fx, now=now) for r in reqs]
     drafts = [
         DraftLine(
@@ -423,7 +486,7 @@ async def _request_list_quote(
         lane_id=None,
         s=s,
         language=contact.language,
-        summary=_list_summary(inputs, currency, total),
+        summary=_list_summary(inputs, currency, total) + _aed_warning(inputs, fx, total),
         estimate_id=None,
         actor=actor,
         correction_note=note,
@@ -705,8 +768,14 @@ async def manual_quote(
 async def pricing_needed(
     session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, why: str, actor: Actor
 ) -> Task:
-    """§10 / D8 / §23 scenario 5: a "Pricing needed" task for the salesperson, who prices it by hand."""
-    deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    """§10 / D8 / §23 scenario 5: a "Pricing needed" task for the salesperson, who prices it by hand. One
+    open task per deal: a buyer who asks again in a later turn adds nothing (live test 2 Dec: two tasks)."""
+    deal = await deal_svc.get_deal(session, deal_id, lock=True)  # the lock serialises two requests at once
+    open_task = select(Task).where(
+        Task.deal_id == deal.id, Task.kind == "pricing_needed", Task.status == "open"
+    )
+    if (existing := (await session.execute(open_task.limit(1))).scalar_one_or_none()) is not None:
+        return existing
     owner = await staff.approver_for(session, deal)
     s = await deps.settings.get(session)
     task = Task(
@@ -906,34 +975,12 @@ _COST_COLS: Final = (
 _TIER_COLS: Final = ("price_tier_id", "list_price", "min_price", "max_steps", "fx_rate_to_aed")
 
 
-async def expire_quotes(session: AsyncSession, deps: CrmDeps) -> int:
-    """Daily: issued versions past valid_until (7 days in the shipping crisis) expire; grants are revoked."""
-    now = deps.now()
-    s = await deps.settings.get(session)
-    today = local_today(now, s)
-    ids = list(
-        (
-            await session.execute(
-                update(QuoteVersion)
-                .where(QuoteVersion.status.in_(ISSUED), QuoteVersion.valid_until < today)
-                .values(status="expired")
-                .returning(QuoteVersion.id)
-            )
-        ).scalars()
-    )
-    await grants.revoke_open(session, ids, "expired", now)
-    for vid in ids:
-        await record(session, Actor.system("quote_expiry"), "quote.expired", "quote_version", vid)
-    return len(ids)
-
-
 __all__ = [
     "CLAUSES",
     "ISSUED",
     "DraftLine",
     "costs_of",
     "create_final_version",
-    "expire_quotes",
     "latest_version",
     "lines_of",
     "quote_for",

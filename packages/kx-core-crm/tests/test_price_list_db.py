@@ -73,11 +73,11 @@ async def test_dubai_quote_from_the_price_list(databases: Databases, deps: CrmDe
         )
         assert (v.incoterm, v.delivery_time_text, v.fx_rate, v.delivery_estimate_id) == (
             "EXW",
-            "10–14 working days after advance payment",
+            "10–14 working days after order confirmation",
             None,
             None,
         )
-        assert v.payment_terms_text == "Advance payment is required before production starts."
+        assert v.payment_terms_text is None  # #7: no payment terms on quotes in v1
         assert snap is not None and (snap.list_price, snap.min_price, snap.max_steps) == (
             D("0.25"),
             D("0.23"),
@@ -96,7 +96,8 @@ async def test_riyadh_export_in_usd_at_the_printed_rate(databases: Databases, de
         deal_id = await list_deal(gw, country="SA")
         await gw.request_quote(deal_id, AI)
         v = await _version(databases, deal_id)
-        assert (v.currency, v.vat_rate, display(v.total, "USD")) == ("USD", D(0), D("3403.68"))
+        # #8: the line is the printed unit price x quantity (0.068074 x 50,000)
+        assert (v.currency, v.vat_rate, display(v.total, "USD")) == ("USD", D(0), D("3403.70"))
         assert (v.fx_rate, v.fx_rate_to_aed, v.fx_rate_date) == (
             D("3.6725"),
             D("3.6725"),
@@ -189,9 +190,10 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
             D("16569.00"),
         )
         assert snap is not None and snap.min_price == D("0.23")
-        assert v.delivery_time_text == "10–14 working days after advance payment"
+        assert v.delivery_time_text == "10–14 working days after order confirmation"
         deal = await deals.get_deal(s, deal_id)
-        assert (deal.stage, deal.concessions_used, deal.low_ask_count) == ("READY_TO_CLOSE", 2, 1)
+        # #104: agreed in chat is not READY_TO_CLOSE; Approval 2 of the final quote moves it
+        assert (deal.stage, deal.concessions_used, deal.low_ask_count) == ("NEGOTIATION", 2, 1)
     assert (await open_approval(databases, deal_id)).kind == "final"
 
 
@@ -209,7 +211,9 @@ async def test_scenario_3_insisting_below_the_minimum_pauses_the_ai(
     assert paused["reason"] == "below_range"
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id)
-        assert (deal.ai_enabled, deal.ai_paused_reason, deal.low_ask_count) == (False, "below_range", 2)
+        # #101 / #113: an open request; the AI keeps talking (holding line), the manager decides
+        assert (deal.ai_enabled, deal.ai_paused_reason, deal.low_ask_count) == (True, None, 2)
+        assert (await gw.deal_context(deal_id)).open_request == "special_price"
 
 
 async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
@@ -230,7 +234,13 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
     assert (v.kind, v.reason, v.concessions_left) == (K.NEEDS_MANAGER, "concessions_exhausted", 0)
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id)
-        assert (deal.ai_paused_reason, deal.concessions_used) == ("concessions_exhausted", 3)
+        assert (deal.ai_enabled, deal.concessions_used) == (True, 3)
+        (task,) = (
+            await s.execute(
+                select(m.Task).where(m.Task.deal_id == deal_id, m.Task.kind == "below_range_review")
+            )
+        ).scalars()
+        assert task.payload["reason"] == "concessions_exhausted"
 
 
 async def test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval(
@@ -318,7 +328,7 @@ async def test_delivery_answer_is_the_product_default_without_calculation(
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await list_deal(gw)
     view = await gw.delivery_estimate(deal_id)
-    assert view is not None and view.lead_time_text == "10–14 working days after advance payment"
+    assert view is not None and view.lead_time_text == "10–14 working days after order confirmation"
     assert view.estimated_delivery is None  # no calculated date in v1
     async with databases.transaction(CRM) as s:
         assert await s.scalar(select(func.count()).where(m.DeliveryEstimateRow.deal_id == deal_id)) == 0

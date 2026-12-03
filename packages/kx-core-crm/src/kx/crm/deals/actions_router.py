@@ -22,6 +22,7 @@ from kx.crm._shared.schemas import (
     CallIn,
     CallOut,
     DealDetail,
+    EraseIn,
     OptOutIn,
     OrderOut,
     OrderStatusIn,
@@ -37,13 +38,14 @@ from kx.crm.deals import service as deal_svc
 from kx.crm.deals.views import deal_detail
 from kx.crm.handover import api as handover
 from kx.crm.orders import api as orders
+from kx.crm.retention import api as retention
 
 OrderStaff = Annotated[Principal, Depends(require_role(Role.SALES, *MANAGERS))]  # not Admin / IT (§3)
 
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/deals", tags=["deals"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     @r.post("/{deal_id}/reopen", response_model=DealDetail)
@@ -109,6 +111,31 @@ def router(ctx: ApiContext) -> APIRouter:
             source="salesperson",
             actor=Actor.user(p),
         )
+        return await deal_detail(s, deal)
+
+    @r.post("/{deal_id}/buyer/erase", response_model=DealDetail)
+    async def erase_buyer(deal_id: uuid.UUID, body: EraseIn, s: Session, p: HumanManager) -> DealDetail:
+        """#124 (2 Dec): "Delete this buyer's data" (manager or MD, MFA). Every channel is stopped first, then
+        the person's details and messages are removed from the CRM, automation and the AI's records
+        (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. Deals, quotes
+        and orders keep their numbers and amounts (UAE VAT records, OPEN_QUESTIONS #132)."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        contact = await deal_svc.contact_of(s, deal)
+        if contact.anonymised_at is not None:
+            return await deal_detail(s, deal)
+        if deal.opted_out_at is None:
+            await consent.record_opt_out(
+                s,
+                deps,
+                deal,
+                scope="all",
+                words=body.words,
+                reason="data deletion requested",
+                decided_by=f"manager:{p.user_id}",
+                source="salesperson",
+                actor=Actor.user(p),
+            )
+        await retention.anonymise_contact(s, contact, "buyer_request", deps.now())
         return await deal_detail(s, deal)
 
     @r.post("/{deal_id}/payments", response_model=PaymentOut, status_code=201)

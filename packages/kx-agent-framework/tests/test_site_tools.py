@@ -153,7 +153,7 @@ def test_variants_are_described_without_any_amount() -> None:
                 description="8325 ALUMINIUM CONTAINER",
                 packing="1*1000 PCS",
                 unit="pcs",
-                availability="limited",
+                availability="in_stock",
                 moq=5000,
                 quantity_breaks=(Decimal(10_000),),
             ),
@@ -167,8 +167,24 @@ def test_variants_are_described_without_any_amount() -> None:
             ),
         )
     )
-    assert "limited stock" in text and "better pricing from 10,000" in text and "minimum order 5,000" in text
+    assert "available" in text and "better pricing from 10,000" in text and "minimum order 5,000" in text
     assert "made to order" in text and "the sales team prices it" in text and "AED" not in text
+    assert "limited" not in text and "stock" not in text.replace("stock level", "")  # #91: never a level
+
+
+def test_an_item_the_erp_never_listed_is_described_without_a_stock_word() -> None:
+    """#91: "unknown" says nothing about stock (it used to raise KeyError and break the tool)."""
+    text = describe_variants(
+        (
+            VariantView(
+                sku="C", description="8342 LID", packing="1*1000 PCS", unit="pcs", availability="unknown"
+            ),
+        )
+    )
+    assert text.startswith("- 8342 LID; packing 1*1000 PCS; item code C\n")
+    assert "made to order" not in text.split("\n")[0]
+    # live test 2 Dec: the AI saves the exact item by its code (D68 full qualification), never says the code
+    assert "product_sku = its item code" in text and "never say it to the buyer" in text
 
 
 async def test_a_specialist_answers_the_assistant_from_approved_facts_only() -> None:

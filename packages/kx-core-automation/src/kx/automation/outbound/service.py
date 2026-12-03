@@ -47,11 +47,13 @@ from kx.automation.models import (
 from kx.automation.outbound.contact_hours import WEEK, next_followup_slot
 from kx.automation.outbound.ratelimit import Bucket, Decision
 from kx.automation.repo import ThreadRef, advisory_lock, channel_account, is_suppressed, upsert_thread
+from kx.automation.telegram.channel import PROVIDER as TELEGRAM_PROVIDER
 from kx.automation.whatsapp.channel import DocumentRef
 from kx.core.contracts import PRICED_KINDS, GrantConsumer, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import MessageStatus, QuoteNotDelivered
+from kx.core.followups import MAX_PER_WEEK
 from kx.core.identity import new_id, normalise_address, priced_content_sha256, recipient_hash, sha256_hex
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
@@ -70,6 +72,7 @@ _INACTIVE: Final = ("blocked", "cancelled", "failed")
 # the limit's loop protection refuses as before).
 REPLY_HOLD_MAX: Final = timedelta(minutes=5)
 _PLACEHOLDER: Final = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+TELEGRAM_CAPTION_LIMIT: Final = 1024  # Bot API: a document caption holds at most 1,024 characters
 
 
 # ---------------------------------------------------------------- ports used only here
@@ -100,6 +103,15 @@ class WhatsAppTransport(Protocol):
     ) -> str: ...
     async def send_document(self, to_e164: str, document: DocumentRef, caption: str | None = None) -> str: ...
     async def upload_media(self, data: bytes, mime_type: str, filename: str) -> str: ...
+
+
+class TelegramTransport(Protocol):
+    """#116: the bot (`kx.automation.telegram.channel.TelegramClient`); addresses are private chat ids."""
+
+    async def send_text(self, chat_id: str, text: str) -> str: ...
+    async def send_document(
+        self, chat_id: str, filename: str, data: bytes, caption: str | None = None
+    ) -> str: ...
 
 
 class TransientDeliveryError(Exception):
@@ -153,8 +165,10 @@ class OutboundService:
         clock: Clock = utc_now,
         unsubscribe_link: Callable[[str], str] | None = None,
         template_spend: TemplateSpend | None = None,
+        telegram: TelegramTransport | None = None,  # #116; None = Telegram not configured
     ) -> None:
         self._db = databases
+        self._telegram = telegram
         self._settings = settings
         self._grants = grants
         self._kill = kill_switch
@@ -183,6 +197,8 @@ class OutboundService:
         if (existing := await self._existing(request.idempotency_key)) is not None:
             return existing
         address, rhash = _recipient(request)
+        if request.channel == "telegram" and request.kind in STAFF_KINDS:  # #116: a buyer channel only
+            raise RuleViolation("staff messages never go to Telegram", reason="channel")
         held = await self._transient_checks(request.channel, rhash, request.kind)
         if request.kind in PROACTIVE_KINDS and await self._kill.engaged("marketing"):  # D35 step 1
             raise RuleViolation("marketing sends are switched off", reason="kill_switch")
@@ -305,10 +321,13 @@ class OutboundService:
     async def _template(self, s: AsyncSession, request: OutboundRequest) -> MessageTemplate | None:
         if request.template_name is None:
             return None
+        # #139 (interim): Telegram has no templates and no 24-hour window: it sends the approved WhatsApp
+        # wording as plain text (rendered by _prepare, sent by _send_telegram)
+        channel = "whatsapp" if request.channel == "telegram" else request.channel
         template = (
             await s.execute(
                 select(MessageTemplate).where(
-                    MessageTemplate.channel == request.channel,
+                    MessageTemplate.channel == channel,
                     MessageTemplate.name == request.template_name,
                     MessageTemplate.language == self._settings.whatsapp.template_language,
                     MessageTemplate.provider_status == "approved",
@@ -383,7 +402,7 @@ class OutboundService:
             now,
             await self._proactive_times(s, p.address, now),
             self._settings.followup_window(request.buyer_timezone),
-            self._settings.followup.max_per_week,
+            MAX_PER_WEEK,
         )
         return slot if slot > now else None
 
@@ -531,6 +550,8 @@ class OutboundService:
     ) -> str:
         pdf = await self._media.get(row.media_s3_key) if row.media_s3_key else None
         filename = (row.media_s3_key or "document.pdf").rsplit("/", 1)[-1]
+        if channel == "telegram":
+            return await self._send_telegram(row, pdf, filename)
         if channel == "email":
             attachment = Attachment(filename, "application/pdf", pdf) if pdf is not None else None
             link = self._unsubscribe_link
@@ -560,6 +581,19 @@ class OutboundService:
                 row.to_address, DocumentRef(filename, media_id=media_id), caption=row.body
             )
         return await self._whatsapp.send_text(row.to_address, row.body or "")
+
+    async def _send_telegram(self, row: OutboundMessage, pdf: bytes | None, filename: str) -> str:
+        """#116: plain text, or the PDF as a document with the text as its caption. A template row already
+        holds its WhatsApp wording, rendered (#139). Telegram has no delivery receipts: "sent" is final."""
+        if self._telegram is None:
+            raise ChannelError(TELEGRAM_PROVIDER, "Telegram is not configured", retryable=False)
+        body = row.body or ""
+        if pdf is None:
+            return await self._telegram.send_text(row.to_address, body)
+        if len(body) > TELEGRAM_CAPTION_LIMIT:  # a caption holds 1,024 characters: the text goes first
+            await self._telegram.send_text(row.to_address, body)
+            body = ""
+        return await self._telegram.send_document(row.to_address, filename, pdf, caption=body or None)
 
     async def check_quote_delivery(self, message_id: uuid.UUID) -> bool:
         """D32: the priced WhatsApp message has had its wait. Delivered or read: nothing to do. Otherwise

@@ -71,9 +71,12 @@ _define(
 _define(
     "ai.manager_60",
     "ai",
-    "Let me check this with our sales team — you'll hear back within 60 minutes during working hours.",
-    "The buyer insists below the minimum: the AI pauses and the team answers (§12.2 rule 4).",
-    ar="دعني أتحقق من ذلك مع فريق المبيعات — ستتلقى رداً خلال 60 دقيقة خلال ساعات العمل.",
+    "Our sales team is reviewing your special price request. They will get back to you as soon as possible. "
+    "Meanwhile, would you like a sample or the lid option?",
+    "The buyer insists below the minimum: an open request; the AI keeps the chat going (§12.2 rule 4, #101, "
+    "#113; 2 Dec: 'as soon as possible').",
+    ar="يقوم فريق المبيعات لدينا بمراجعة طلب السعر الخاص بك، وسيعودون إليك في أقرب وقت ممكن. "
+    "في هذه الأثناء، هل ترغب في عينة أو خيار الغطاء؟",
 )
 _define(
     "ai.handoff",
@@ -103,9 +106,13 @@ _define(
     "ai.change_request",
     "ai",
     "Good question — I've passed this to {name}. "
-    "You'll get an updated quotation within {hours} working hours.",
-    "A buyer asks for a change the AI may not decide. {name} = the salesperson, {hours} = the SLA.",
-    ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
+    "You'll get an updated quotation within {hours} working hours. Meanwhile, would you like a sample "
+    "or the lid option?",
+    "A buyer asks for a change the AI may not decide (an open request, #113: ends with a follow-up "
+    "question). "
+    "{name} = the salesperson, {hours} = the SLA.",
+    ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل. في هذه "
+    "الأثناء، هل ترغب في عينة أو خيار الغطاء؟",
 )
 _define(
     "ai.revised_quote",
@@ -113,6 +120,69 @@ _define(
     "Thank you — for that quantity I'm preparing a revised quotation; {name} will send it to you shortly.",
     "A quantity in another price tier: a revised quote follows. {name} = the salesperson.",
     ar="شكراً لك — أقوم بإعداد عرض أسعار محدّث لهذه الكمية، وسيرسله لك {name} قريباً.",
+)
+_define(
+    "ai.payment_to_salesperson",
+    "ai",
+    "{name} will go through the payment details with you. Meanwhile, is there anything "
+    "else about the products I can help with?",
+    "#7 (1 Dec): a buyer's payment question. Only the salesperson talks about payment; no promise of an "
+    "updated quotation. {name} = the salesperson.",
+    ar="سيتواصل معك {name} لمناقشة تفاصيل الدفع. في هذه الأثناء، هل هناك أي شيء آخر عن "
+    "المنتجات يمكنني مساعدتك به؟",
+)
+_define(
+    "ai.hold_special_price",
+    "ai",
+    "Our sales team is still reviewing your special price request and will get back to you as soon as "
+    "possible. Meanwhile, would you like a sample or the lid option?",
+    "D65 (#113): the buyer asks about an open special-price request on any channel.",
+    ar="لا يزال فريق المبيعات يراجع طلب السعر الخاص بك وسيعود إليك في أقرب وقت ممكن. في هذه الأثناء، "
+    "هل ترغب في عينة أو خيار الغطاء؟",
+)
+_define(
+    "ai.hold_change_request",
+    "ai",
+    "Our sales team is reviewing your request and will get back to you as soon as possible. "
+    "Meanwhile, would you like a sample or the lid option?",
+    "D65 (#113): the buyer asks about an open change request (delivery, quantity, print ...) on any channel.",
+    ar="يقوم فريق المبيعات لدينا بمراجعة طلبك وسيعود إليك في أقرب وقت ممكن. في هذه الأثناء، هل ترغب "
+    "في عينة أو خيار الغطاء؟",
+)
+_define(
+    "ai.hold_review",
+    "ai",
+    "Our sales team is looking into this and will get back to you as soon as possible. "
+    "Meanwhile, can I help you with product details or samples?",
+    "D65 (#113): the buyer asks about something the AI handed to the team (a review request).",
+    ar="يتابع فريق المبيعات لدينا هذا الأمر وسيعود إليك في أقرب وقت ممكن. "
+    "في هذه الأثناء، هل يمكنني مساعدتك في تفاصيل المنتج أو العينات؟",
+)
+_define(
+    "ai.hold_again",
+    "ai",
+    "{name} is still on it — you'll hear back soon. Anything else I can help with in the meantime?",
+    "D65 (#113): the same open request asked about again: a shorter line (never word for word). "
+    "{name} = the salesperson.",
+    ar="لا يزال {name} يتابع طلبك — ستتلقى رداً قريباً. هل هناك أي شيء آخر يمكنني مساعدتك به في الأثناء؟",
+)
+_define(
+    "ai.hold_again_2",
+    "ai",
+    "Thanks for your patience — our team is still on it. Is there anything else you'd like to know "
+    "meanwhile?",
+    "D65 (#113): the second variant of the shorter holding line.",
+    ar="شكراً لصبرك — لا يزال فريقنا يتابع الأمر. هل هناك أي شيء آخر تود معرفته في الأثناء؟",
+)
+_define(
+    "ai.takeover_fallback",
+    "ai",
+    "Thank you for your message. {name} will get back to you as soon as possible. "
+    "Meanwhile, can I help you with product details or samples?",
+    "D65 (#113 rule 3): a channel a salesperson took over, no staff reply within the fallback working hours: "
+    "a holding line only, never a price or decision. {name} = the salesperson.",
+    ar="شكراً لرسالتك. سيعود إليك {name} في أقرب وقت ممكن. "
+    "في هذه الأثناء، هل يمكنني مساعدتك في تفاصيل المنتج أو العينات؟",
 )
 _define(
     "ai.handover_ack",
@@ -157,11 +227,11 @@ _define(
     "buyer.quote_body",
     "buyer",
     "Hi {name},\n\nHere is your {what} {number} for {summary}: {currency} {total}, valid until "
-    "{valid_until}. Advance payment is required to start production.{extra}\n\n— {signer}",
+    "{valid_until}.{extra}\n\n— {signer}",
     "The message with the quote PDF (WhatsApp and email). {extra} = what changed + the 'open to discuss' "
     "line; {currency} {total} are filled from the approved quote.",
-    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، صالح حتى {valid_until}. "
-    "يلزم سداد دفعة مقدّمة لبدء الإنتاج.{extra}\n\n— {signer}",
+    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، صالح حتى {valid_until}."
+    "{extra}\n\n— {signer}",
 )
 _define(
     "buyer.quote_what_final",
@@ -187,24 +257,27 @@ _define(
 _define(
     "buyer.open_to_discuss_1",
     "buyer",
-    "Better pricing is possible for larger quantities or repeat orders — just reply and we'll work it out "
-    "together.",
-    "'Open to discuss' line under a quote (one of three, picked per quote; not on the final).",
-    ar="يمكن تقديم سعر أفضل للكميات الأكبر أو الطلبات المتكررة — فقط رد على هذه الرسالة وسنتفق معاً.",
+    "If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure "
+    "the offer fits.",
+    "'Open to discuss' line under a quote (one of three, picked per quote; not on the final). #27: it only "
+    "hints, linking better terms to volume, regular orders or the buyer's plans; never 'negotiable'.",
+    ar="إذا كان هذا لطلبات منتظمة أو كمية أكبر، أخبرني قليلاً عن خططك وسأحرص على أن يناسبك العرض.",
 )
 _define(
     "buyer.open_to_discuss_2",
     "buyer",
-    "If you're planning a bigger volume or regular orders, reply here and we can look at the price together.",
+    "Planning repeat orders or a larger run? Share a bit about your needs and we'll shape the offer around "
+    "them.",
     "'Open to discuss' line (second variant).",
-    ar="إذا كنت تخطط لكمية أكبر أو طلبات منتظمة، رد هنا وسننظر في السعر معاً.",
+    ar="هل تخطط لطلبات متكررة أو كمية أكبر؟ شاركنا احتياجاتك وسنُعِدّ العرض بما يناسبها.",
 )
 _define(
     "buyer.open_to_discuss_3",
     "buyer",
-    "Happy to talk it through: if the quantity grows or you order regularly, let me know and I'll see what I "
-    "can do.",
+    "Let me know how often you expect to order and in what volumes, so we can make sure this works well "
+    "for you.",
     "'Open to discuss' line (third variant).",
+    ar="أخبرني كم مرة تتوقع أن تطلب وبأي كميات، حتى نتأكد من أن العرض مناسب لك.",
 )
 _define(
     "buyer.summary_caption",

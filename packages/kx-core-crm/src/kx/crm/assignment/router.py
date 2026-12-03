@@ -21,7 +21,7 @@ from kx.crm.quotes import api as quotes
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/deals", tags=["deals"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     @r.post("/{deal_id}/reassign", response_model=DealDetail)

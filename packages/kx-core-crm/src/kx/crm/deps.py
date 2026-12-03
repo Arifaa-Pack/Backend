@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from kx.core.auth import TokenIssuer
-from kx.core.contracts import ClickToCall, MessageSender, StaffMailer
+from kx.core.contracts import ClickToCall, MessageSender, PushSender, StaffMailer
 from kx.core.killswitch import KillSwitchLadder
 from kx.core.passwords import SeedBox
 from kx.core.settings import AuthSettings
@@ -43,6 +43,7 @@ class CrmDeps:
     caller: ClickToCall | None = None  # §14 click-to-call through the company number
     fx_source: FxSource | None = None  # 18 Nov automatic daily FX rates (kx.crm.pricing.fx)
     kill_switch: KillSwitchLadder | None = None  # D35 ladder, set from the admin screen
+    push: PushSender | None = None  # D71 (#2): browser notifications for staff (None: VAPID not set)
 
     def now(self) -> datetime:
         return self.clock()

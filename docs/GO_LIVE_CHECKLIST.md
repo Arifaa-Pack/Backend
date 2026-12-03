@@ -19,8 +19,9 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
 | A8 | **Turnstile** (Cloudflare) | Site key for the website, secret for the API | `KX_APP_TURNSTILE_SECRET_KEY` |
 | A9 | **UptimeRobot** (free) | Account for outside checks | — |
 | A11 | **Media address** (Cloudflare) | a custom domain on the R2 media bucket, e.g. `media.arifapack.com` (OPEN_QUESTIONS #84) | `KX_APP_MEDIA_PUBLIC_URL` |
-| A12 | **Website hand-off** (Rizwan) | the website's address and a revalidate secret shared with it; FRONTEND_GUIDE steps 1–8 done (text box, site actions, streaming, enquiry desk, contact card, CMS content) | `KX_APP_WEBSITE_URL`, `KX_APP_WEBSITE_REVALIDATE_SECRET`, `KX_APP_CORS_PUBLIC_ORIGINS` |
-| A10 | **Arifa** | VAT **TRN** (15 digits), bank details for quotes (account name, bank, IBAN, SWIFT), logo (PNG / JPEG, < 200 KB), MD and admin names / emails / mobiles | CRM screens (section E) |
+| A12 | **Website hand-off** (Rizwan) | the website's address and a revalidate secret shared with it; FRONTEND_GUIDE steps 1–8 done (text box, site actions, streaming, enquiry desk, contact card, CMS content); since 1 Dec also the nudge timers (§5, #86), the product pages `/products/<id>` (#90) and the five missing section ids (#82) | `KX_APP_WEBSITE_URL`, `KX_APP_WEBSITE_REVALIDATE_SECRET`, `KX_APP_CORS_PUBLIC_ORIGINS` |
+| A13 | **Telegram** (free; 1 Dec, OPEN_QUESTIONS #116, #120) | create the Arifa Pack bot with @BotFather (bot name, username, photo, about text); give Kairox the bot token; then, with the env set, run `kx telegram set-webhook` (it points Telegram at `https://api.arifapack.com/webhooks/telegram` with the secret token, message updates only) and `kx telegram info` (the bot's name, the webhook and its last delivery error). No templates: the WhatsApp templates' wording is sent as plain text (#139). Built 2 Dec (WP-D16) | `KX_AUTO_TELEGRAM__BOT_TOKEN`, `KX_AUTO_TELEGRAM__WEBHOOK_SECRET`, `KX_AUTO_TELEGRAM__BOT_USERNAME` |
+| A10 | **Arifa** | VAT **TRN** (15 digits), bank details for quotes (account name, bank, IBAN, SWIFT), the sales team's mobile number printed on quotes (#125), logo (PNG / JPEG, < 200 KB), MD and admin names / emails / mobiles | CRM screens (section E) |
 
 ## B. DNS records (Cloudflare)
 
@@ -59,9 +60,12 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
    delete `KX_STALWART_RECOVERY_ADMIN` from the **mail** resource in Coolify (it and `KX_SES_SMTP_PASSWORD` are
    never in `pack.env`, M13), redeploy it, and check `docker inspect <stalwart> --format '{{.Config.Env}}'` shows
    `STALWART_RECOVERY_ADMIN=` empty and `docker inspect <api>` shows neither variable.
-6. App env from `infra/server/stacks/env/pack.env.example` into `/opt/kx/secrets/pack.env` (and
-   `pack-cms.env`), Coolify variables `REDIS_PASSWORD` (same value as in the redis URLs) and the rest marked
+6. App env from `infra/server/stacks/env/pack.env.example` into `/opt/kx/secrets/pack.env` (the CMS is the
+   app's own package, D54: no separate CMS env file since WP-D16), Coolify variables `REDIS_PASSWORD` (same value as in the redis URLs) and the rest marked
    encrypted; deploy `compose.app.yml` (migrate runs first). Every app container runs with `KX_ENV=production`.
+   **Web Push keys** (1 Dec, OPEN_QUESTIONS #2, #121): Kairox generates the VAPID key pair (no vendor account)
+   and sets it in `pack.env`; the private key only on the server. Env names set with WP-D9 (browser
+   notifications are not built yet).
 7. **`kx first-run --md-email … --md-name … --admin-email … --admin-name …`** in the api terminal: checks the
    databases are migrated, creates the MD and the admin (prints each one-time password once), shows the platform
    matrix and what is still missing.
@@ -79,8 +83,8 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
     SafeLine console only on 127.0.0.1:9443; Cloudflare Authenticated Origin Pulls on.
 11. **Live-test infra review, MEDIUM items (18 Nov)**, each checked on the server (`infra/server/README.md`):
     - [ ] M1/M2 release pipeline: Cloudflare Tunnel + Access in front of Coolify's API only (§2 step 9: without
-      the Access headers 403, the dashboard path 404); Coolify token *write + deploy*; `KX_APP_IMAGE` and
-      `KX_CMS_IMAGE` set as `…:<tag>@sha256:…` on the app resource; one tag released to staging end to end (the
+      the Access headers 403, the dashboard path 404); Coolify token *write + deploy*; `KX_APP_IMAGE`
+      set as `…:<tag>@sha256:…` on the app resource; one tag released to staging end to end (the
       workflow waits for the deployment and `/healthz`).
     - [ ] M3 GitHub: `production` environment with required reviewers and a `v*`-tags-only deployment rule;
       `staging` tags only; Dependabot enabled; workflow default permissions *read* (`docs/DEPLOYMENT.md`).
@@ -110,7 +114,10 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
 
 Buyer: `requirement_summary` (document header), `followup_1`, `followup_2`, `followup_3`, `reorder_reminder`,
 `staff_reopen` (the 24-hour re-open), `thank_you`, `order_update`.
-Staff: `approval_request`, `approval_reminder`, `approval_escalation`, `change_request`, `negotiation_paused`,
+New on 1 Dec (OPEN_QUESTIONS #36; the code sends them after WP-D1 / WP-D3 / WP-D4): `followup_4` and
+`followup_5` (days 17 and 24, #32), `quote_expiry_reminder` and `quote_expired` (#100), `takeover_holding` (the
+12-hour holding line on a taken-over channel, #113).
+Staff: `approval_request`, `approval_reminder`, `approval_escalation`, `change_request`, `negotiation_paused` (from WP-D4 a below-minimum request no longer pauses the AI: rename it then, #113),
 `staff_notice`, `final_quote_alert`.
 Record each in the CRM (Settings > WhatsApp templates) and mark it approved when Meta approves. A later edit
 creates a new version (`name_v2`) for Meta; the approved one keeps sending.
@@ -127,11 +134,29 @@ creates a new version (`name_v2`) for Meta; the approved one keeps sending.
    Apply. Editors (role `content_editor`) review the content in the CMS and publish.
 3a. **Approved facts for the AI** (OPEN_QUESTIONS #87, #88): certificates, capacity, machines, lead times and
    product specifications in the CMS (`certificates`, `faqs`, product `specs`); without them the AI answers
-   "our team will confirm".
+   "our team will confirm". (1 Dec) **Each product's approved `specs`** are filled in (material, capacity,
+   dimensions, thickness, colours, lid options, pieces per carton): after WP-D13 the AI states only these, and
+   the spec guard replaces anything else with "Our team will confirm.".
+3b. (1 Dec) **Product pages** (OPEN_QUESTIONS #90): in the CMS `site` document switch `product_pages` **on**
+   once the site renders `/products/<id>`; the AI then opens the full product page (after WP-D14; today it
+   always opens the quick view).
+3c. (1 Dec) **ERP links to confirm** (OPEN_QUESTIONS #110): Arifa confirms the three interim links (plain
+   `8389` → 8389 R; `83120 L` → 831120, AC-24; `8389 LID` → 8389 R only); the admin or manager changes any
+   that is wrong (Catalogue > Products > website link), and the warning goes away.
 4. **Message texts**: Settings > Message texts > "Translate all missing"; the reviewer checks Arabic and the
    other languages there (start from `docs/translations/Translation review 18 Nov.xlsx`).
-5. Business settings: alert hours, quote validity, spend caps (defaults kept), FX currencies if any country maps
-   to a non-AED currency.
+5. Business settings: alert hours, quote validity, spend caps (defaults kept), FX rates for every currency in the
+   country → currency list (#6: a buyer's country sets the quote currency); the 12-hour takeover fallback
+   (`takeover.ai_fallback_hours = 12`, counted in working hours, #113, after WP-D4); retention set to keep: nothing deleted or anonymised,
+   no audio stored, WhatsApp voice notes transcribed (#73, #106, after WP-D15).
+6. (1 Dec) **Browser notifications** (OPEN_QUESTIONS #2, #121): each staff member opens the CRM once in each
+   browser they use (desktop and mobile) and allows notifications (after WP-D9).
+7. (1 Dec) **Arifa's written approval of the 1 Dec SRS changes** (OPEN_QUESTIONS #119): every line marked
+   *(updated 1 Dec)* / **⚠ Arifa must approve** in the SRS, plus the nudge texts (EN/AR), the reworded "open to
+   discuss" lines, the holding lines and the day-17 and day-24 follow-up texts, and a stop limited to one
+   channel (#118). Arifa also answers #110 (the three ERP links) and #122 (do the below-minimum alert minutes
+   count working hours only?). Name + date
+   ______________________
 
 ## F. Tests before go-live (each one live, on the server)
 
@@ -147,6 +172,22 @@ creates a new version (`name_v2`) for Meta; the approved one keeps sending.
 | Website assistant | `live-test/scripts/website_live_api.py` against the server, then the six browser turns of `website_live_browser.mjs` on the real site | page moves in < 0.2 s (streamed), no price, no invented fact, Arabic answered in Arabic |
 | CMS publish | edit a product, publish | the website shows it within a minute; the AI uses the new name |
 | Enquiry desk | send the Contact page form | a `web_form` deal with its salesperson and the English note |
+| Follow-ups (1 Dec, #97, after WP-D1) | send a quote to a test buyer who does not answer; list the deal's jobs in the automation database | five follow-ups scheduled (days 2, 5, 10, 17, 24), each under its own key; none cancels another |
+| Below-minimum ladder (1 Dec, #101, after WP-D4) | as a test buyer, keep asking below the minimum | buyer gets a holding line and a follow-up question; 0 min: salesperson and manager notified (CRM, browser, WhatsApp); 30 min: reminder to the salesperson only, on their preferred channel (WhatsApp or email); 60 min: alert call to the salesperson; 120 min: manager alert and call (working hours, to confirm with Arifa, OPEN_QUESTIONS #122) |
+| Telegram (1 Dec, #116; built 2 Dec, WP-D16) | message the Arifa Pack bot; the AI replies; a quote goes out after approval | reply in the bot chat, the deal in the CRM; a webhook call without the secret token is refused |
+| STOP in website chat (1 Dec, #118, after WP-D11) | type "STOP" in the website chat, once as a known contact and once anonymous; then "stop the WhatsApp messages, email is fine" as a known contact | known contact: suppression on every channel (or on WhatsApp only for the second message), one confirmation in the chat, no nudges afterwards; anonymous: no more nudges that visit, no follow-up |
+| Buyer reply (1 Dec, #98, after WP-D2) | a test buyer replies to a quote; once with a change that leads to a new quote, once staying with the same quote and then going quiet | the pending follow-ups are cancelled at the reply; new quote: its own 2/5/10/17/24; same quote: one fresh 2/5/10/17/24 from the reply, and nothing after it ends (only the salesperson restarts) |
+| Follow-up stops (1 Dec, #98, #113, after WP-D2, WP-D4) | pause follow-ups on a deal; open a below-minimum request; take a channel over; reach READY_TO_CLOSE | no follow-up goes out in any of them; resume (salesperson, manager or MD) restarts them, except after READY_TO_CLOSE |
+| Quote expiry (1 Dec, #100, after WP-D3) | let a 7-day quote expire once with the price unchanged and once after the product's price changed; change a price on day 5 of another open quote | reminder 2 days before; unchanged: no new quote, its follow-ups go on; changed: a re-quote for the salesperson (reminders 30 / 60, the manager at 120), then sent with its own follow-ups and the old ones cancelled; day-5 change: the manager sees the outdated quotes and re-prices and re-sends them with one click |
+| Never silent (1 Dec, #113, after WP-D4) | take a buyer's WhatsApp over (or pause the AI there) and let the buyer write; wait 12 working hours with no staff reply; write on the website meanwhile; try to take the website chat over | WhatsApp quiet for 12 working hours, then one holding line with a follow-up question (no price); the website keeps answering and cannot be taken over; after an opt-out nothing on any channel |
+| Special price decision (1 Dec, #101, #14, #123, after WP-D4) | the manager approves one below-minimum request and declines another; a salesperson declines a change request | approved: revised quote through Approval 1, then the AI pitches it; declined: the salesperson tells the buyer, and the AI never says "rejected"; a salesperson cannot decline a special price; the declined change request is told by the AI with the reason, and it keeps the buyer interested |
+| Model numbers (1 Dec, #117, after WP-D13) | ask "do you make aluminium food containers like the AC-8325?" | an answer that names the AC-8325; no guard block, no pause |
+| Converted quote (1 Dec, #6, #8, #114, after WP-D10) | a buyer in Saudi Arabia asks for 50,000 pcs | the quote in SAR: each line = unit price x quantity, the lines add up, the AED amount once for reference; pieces with cartons and the carton price; the date, "prices valid on that date" and the team's mobile number (#125) |
+| No payment talk (1 Dec, #7, after WP-D7) | ask the AI about the advance and payment terms; read the quote PDF | a holding line ("the salesperson will go through the payment details"), the salesperson alerted; no advance or payment sentence in the quote or the messages |
+| Stop words (1 Dec, #42, after WP-D11) | "STOP" and "إيقاف" on WhatsApp; a Hindi or Tamil stop | the first two stop at once by the word list; the other languages are recognised by the AI |
+| Deletion request (2 Dec, #124, after WP-D11) | as a known test buyer write "please delete my information and don't contact me again" | every channel stops at once; the manager is alerted; after "Delete this buyer's data" the contact's data is gone and a new message to that number or email is refused |
+| Stock words (1 Dec, #91, after WP-D12) | ask for more than the free stock of an item | "made to order" (or the same item in another brand, named on the quote line); never "limited" or a quantity |
+| Nudges (1 Dec, #86, after WP-D14) | on the website: chat, then open a product; open it again later; start a voice call | one product nudge, only 90 s after the last message or reply; none the second time; none during the call |
 | Monitoring | stop the worker 3 minutes | UptimeRobot `/healthz/beat` alert, SigNoz shows it |
 | Backup | restore test (`infra/server/runbooks/restore.md`) | data back |
 | Switch-offs | each vendor off once (Fallback plan) | safe reply / hand-over, never silence |

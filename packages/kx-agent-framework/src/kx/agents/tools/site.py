@@ -43,7 +43,8 @@ Runtime = ToolRuntime[AgentContext]
 
 _MAX_FOUND: Final = 8
 _WORD: Final = re.compile(r"[\w؀-ۿ]+")
-_AVAILABILITY: Final = {"in_stock": "in stock", "limited": "limited stock", "made_to_order": "made to order"}
+# #91: never a stock level: "available" lets the AI say only that Arifa can supply it; "unknown" says nothing
+_AVAILABILITY: Final = {"in_stock": "available", "made_to_order": "made to order", "unknown": ""}
 
 
 async def _show(ctx: AgentContext, action: SiteAction) -> str:
@@ -144,13 +145,16 @@ def _line(p: ManifestProduct) -> str:
     if p.packing:
         bits.append(p.packing)
     bits.append("retail pack" if p.range == "self" else "trade")
+    if p.specs:  # #87: the approved specifications, the only ones the AI may state
+        bits.append("; ".join(f"{k.replace('_', ' ')} {v}" for k, v in p.specs.items()))
     return " | ".join(bits)
 
 
 @tool
 async def find_products(query: str, runtime: Runtime, family: str | None = None) -> str:
     """Search the website catalogue by the visitor's words (name, reference, size, family). Returns product
-    ids to show, with name, reference, family and packing. Never prices."""
+    ids to show, with name, reference, family, packing and the approved specifications (state no other size,
+    capacity or dimension). Never prices."""
     ctx = runtime.context
     if ctx.manifest is None:
         return "The catalogue is not available right now; use search_knowledge."
@@ -166,23 +170,33 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
         return "No packings are listed for it yet: say the sales team will confirm packing and availability."
     lines = []
     for v in variants:
-        parts = [v.description, f"packing {v.packing or v.unit}", _AVAILABILITY[v.availability]]
+        parts = [v.description, f"packing {v.packing or v.unit}"]
+        if word := _AVAILABILITY.get(v.availability, ""):
+            parts.append(word)
         if v.moq:
             parts.append(f"minimum order {v.moq:,} {v.unit}")
         if v.quantity_breaks:
             parts.append("better pricing from " + ", ".join(f"{q:,.0f}" for q in v.quantity_breaks))
         if not v.quotable:
             parts.append("the sales team prices it")
+        parts.append(f"item code {v.sku}")
         lines.append("- " + "; ".join(parts))
-    return "\n".join(lines) + "\nNever state or estimate a price; the quotation has it."
+    return "\n".join(lines) + (
+        # live test 2 Dec: without the code the AI could save only the website product, which has several
+        # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
+        "\nSave each item the buyer wants with update_requirement, product_sku = its item code (the code "
+        "is for the tool only: never say it to the buyer). Never state or estimate a price; the quotation "
+        "has it. Never mention a stock level or a brand: say only that Arifa can supply it, or that it is "
+        "made to order."
+    )
 
 
 @tool
 async def product_variants(product_id: str, runtime: Runtime) -> str:
-    """The packings / sizes Arifa sells for a website product, with availability (in stock, limited, made
-    to order) and the quantities where better pricing starts. Never amounts."""
+    """The packings / sizes Arifa sells for a website product, with availability for the buyer's quantity
+    (available, or made to order) and the quantities where better pricing starts. Never amounts."""
     ctx = runtime.context
-    return describe_variants(await ctx.gateway.product_variants(product_id))
+    return describe_variants(await ctx.gateway.product_variants(product_id, deal_id=ctx.deal_id))
 
 
 SPECIALIST_PROMPTS: Final[dict[str, str]] = {
@@ -215,7 +229,8 @@ async def _ask(ctx: AgentContext, kind: Literal["product", "manufacturing"], que
         facts += [_line(p) for p, _ in found]
         for p, _ in found[:2]:
             facts.append(
-                f"Packings of {p.id}:\n" + describe_variants(await ctx.gateway.product_variants(p.id))
+                f"Packings of {p.id}:\n"
+                + describe_variants(await ctx.gateway.product_variants(p.id, deal_id=ctx.deal_id))
             )
     if not facts:
         return "Not in our approved content: say the team will confirm."

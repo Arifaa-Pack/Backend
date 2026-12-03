@@ -36,6 +36,7 @@ from kx.crm.rules import (
     check_transition,
     missing_fields,
     pause_reason,
+    qualification_level,
     round_verdict,
     staleness,
 )
@@ -85,16 +86,57 @@ def test_won_needs_payment_and_terminal_stages() -> None:
 
 
 # ---------------------------------------------------------------- qualification
-def test_missing_fields_in_asking_order() -> None:
-    facts = QualificationFacts(
-        has_product=True,
-        has_quantity=False,
-        has_delivery_country=False,
-        has_contact_name=True,
-        has_phone_or_email=False,
+def facts(**over: bool) -> QualificationFacts:
+    base = {
+        "has_product": True,
+        "lines_matched": True,
+        "has_quantity": True,
+        "has_contact_name": True,
+        "has_phone_or_email": True,
+        "channel_verified": False,
+    }
+    return QualificationFacts(**{**base, **over})
+
+
+def test_missing_fields_in_asking_order_country_is_optional() -> None:
+    """D68 (#103): the AI asks for what the automatic quotation needs; country and city are optional."""
+    assert missing_fields(facts(has_quantity=False, has_phone_or_email=False)) == (
+        "quantity",
+        "contact_phone_or_email",
     )
-    assert missing_fields(facts) == ("quantity", "delivery_country", "contact_phone_or_email")
-    assert missing_fields(QualificationFacts(True, True, True, True, True)) == ()
+    assert missing_fields(facts(lines_matched=False)) == ("product_details",)
+    assert missing_fields(facts(has_product=False, lines_matched=False)) == ("product",)
+    assert missing_fields(facts()) == ()
+
+
+def test_the_name_is_needed_only_while_no_channel_is_verified() -> None:
+    """#103 (2 Dec): a verified channel is enough; the name is asked but not required."""
+    assert missing_fields(facts(has_contact_name=False)) == ("contact_name",)
+    assert missing_fields(facts(has_contact_name=False, channel_verified=True)) == ()
+
+
+@pytest.mark.parametrize(
+    ("over", "level"),
+    [
+        ({}, "full"),
+        ({"has_quantity": False}, "basic"),  # a product and a channel: the manual quotation
+        ({"lines_matched": False}, "basic"),  # not a catalogue item: the salesperson prices it
+        ({"has_phone_or_email": False}, None),  # no way to reach the buyer: not qualified
+        ({"has_product": False, "lines_matched": False}, None),
+        ({"has_contact_name": False}, None),  # unverified channel and no name
+        ({"has_contact_name": False, "channel_verified": True}, "full"),
+    ],
+)
+def test_qualification_levels(over: dict[str, bool], level: str | None) -> None:
+    assert qualification_level(facts(**over)) == level
+
+
+def test_ready_to_close_only_after_approval_2() -> None:
+    """#104: QUOTATION or NEGOTIATION -> READY_TO_CLOSE only once the final quote is approved."""
+    for current in (DealStage.QUOTATION, DealStage.NEGOTIATION):
+        with pytest.raises(RuleViolation, match="Approval 2"):
+            check_transition(current, DealStage.READY_TO_CLOSE, has_final_quote=False)
+        check_transition(current, DealStage.READY_TO_CLOSE, has_final_quote=True)
 
 
 # ---------------------------------------------------------------- staleness (T12)
@@ -157,7 +199,7 @@ def test_ddl_seed_settings_parse() -> None:
     assert len(raw) == 20
     s = parse_settings(raw, {"ai_enabled": True})
     assert s.approval_window_minutes == 120 and s.md_value_limit_aed is None
-    assert s.followup_cadence_days == (2, 5, 10) and s.grant_ttl_hours == 48 and s.quote_validity_days == 7
+    assert s.grant_ttl_hours == 48 and s.quote_validity_days == 7
     assert (s.stale_warn_days, s.stale_block_days) == (3, 7)
     assert s.alert_window().tz == "Asia/Dubai" and s.flag("ai_enabled") and not s.flag("missing")
     assert s.buyer_window("Asia/Colombo").start.hour == 9
@@ -167,7 +209,6 @@ def test_settings_reject_inconsistent_values() -> None:
     raw = _ddl_settings()
     for bad in (
         {"pricing.stale_block_days": 2},
-        {"followup.cadence_days": [5, 2]},
         {"quote.validity_days": 0},
         {"approval.alert_hours": {"start": "22:00", "end": "08:00"}},
     ):

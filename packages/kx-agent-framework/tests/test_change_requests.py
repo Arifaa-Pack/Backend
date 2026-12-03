@@ -9,7 +9,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
@@ -54,9 +54,13 @@ async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promi
     ((name, (kind, words, fields)),) = gw.calls
     assert (name, kind, words) == ("raise_change_request", "delivery", text)
     assert fields == (ChangeField(field="delivery_time", requested="5 days"),)
-    assert out["reply"] == (
-        "Good question — I've passed this to Sara from our sales team. "
-        "You'll get an updated quotation within 4 working hours."
+    assert (
+        out["reply"]
+        == (
+            "Good question — I've passed this to Sara from our sales team. "
+            "You'll get an updated quotation within 4 working hours."
+            " Meanwhile, would you like a sample or the lid option?"  # #113: the open request's holding line ends with a follow-up question
+        )
     )
     assert PROMISE.search(out["reply"]) is None
     assert check_prices(out["reply"], ()).ok  # no amount at all
@@ -78,7 +82,9 @@ async def test_payment_always_goes_to_the_salesperson(text: str) -> None:
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(deal, gw))
     assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "payment"
     assert "evaluate_counter" not in [c[0] for c in gw.calls]
-    assert "within 4 working hours" in out["reply"] or "4" in out["reply"]
+    # #7 (1 Dec): the salesperson talks payment; the buyer is told so, never promised an updated quotation
+    assert "payment details" in out["reply"] or "الدفع" in out["reply"]
+    assert "quotation" not in out["reply"] and "advance" not in out["reply"].lower()
 
 
 async def test_quantity_outside_the_tiers_raises_a_quantity_change_request() -> None:
@@ -158,3 +164,34 @@ async def test_conversation_agents_have_the_raise_change_request_tool() -> None:
     assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "printing"
     assert [t.status for t in ctx.log.tool_calls] == ["ok"]
     assert final_reply(out["messages"]) is not None
+
+
+async def _call_before_a_quote(stage: DealStage, type_: str, words: str) -> tuple[FakeCrmGateway, str]:
+    """One raise_change_request tool call on a deal with no quotation yet; returns the gateway and the result."""
+    deal = make_deal(stage).model_copy(update={"salesperson_name": "Sara"})
+    gw = FakeCrmGateway(deal)
+    ctx = ctx_for(deal, gw, AiRole.LEAD_QUALIFICATION)
+    call = {"type": type_, "buyer_words": words, "field": type_, "requested": words}
+    model = ScriptedChatModel(script=[tool_call("raise_change_request", call), "Noted, thank you."])
+    out = await build_conversation_agent(ModelSet(model)).ainvoke(
+        {"messages": [HumanMessage(words)]}, context=ctx
+    )
+    result = next(m.content for m in out["messages"] if isinstance(m, ToolMessage))
+    return gw, str(result)
+
+
+@pytest.mark.parametrize("stage", [DealStage.NEW, DealStage.QUALIFIED])
+async def test_a_delivery_wish_before_any_quotation_is_the_requirement_not_a_change_request(
+    stage: DealStage,
+) -> None:
+    """Live test 2 Dec (Claude): "delivery within the next two weeks" during qualification became a change
+    request, whose holding line then blocked the quotation. §13: a change request changes an issued quote."""
+    gw, result = await _call_before_a_quote(stage, "delivery", "Delivery within the next two weeks.")
+    assert "raise_change_request" not in [c[0] for c in gw.calls]
+    assert result.startswith("not raised") and "update_requirement" in result and "needed_by" in result
+
+
+async def test_samples_before_any_quotation_still_go_to_the_salesperson() -> None:
+    gw, result = await _call_before_a_quote(DealStage.NEW, "samples", "Can I get 2 samples first?")
+    assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "samples"
+    assert result.startswith("raised")

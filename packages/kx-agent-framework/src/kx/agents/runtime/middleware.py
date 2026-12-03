@@ -30,6 +30,8 @@ _CHANNEL_STYLE = {
     "web_voice": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
     "phone": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
     "whatsapp": "WhatsApp: short paragraphs, no markdown tables.",
+    # #116: sent without parse_mode, so markdown would show as stars and hashes
+    "telegram": "Telegram: short paragraphs in plain text (no markdown, bold, tables or numbered lists).",
     "email": "Email: complete, polite, structured; no subject line.",
     # live test 20 Nov: the site shows plain text, so markdown arrived as stars and numbers
     "web_chat": "Website chat: concise and friendly, plain sentences (no markdown, bold or numbered lists).",
@@ -107,6 +109,17 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         )
     if ctx.summary:
         lines.append(f"Earlier in this conversation: {ctx.summary}")
+    if ctx.other_channels:
+        lines.append(
+            "The same buyer on our other channels (use it when relevant; never ask again for what they "
+            f"already told us there): {ctx.other_channels}"
+        )
+    if (req := ctx.deal.open_request) is not None:
+        lines.append(
+            f"OPEN REQUEST ({req.replace('_', ' ')}): our sales team is deciding it. Never decide, state or "
+            "negotiate a price, discount, delivery date or quantity change on it; answer every other "
+            "question."
+        )
     lines.extend(_site_lines(ctx))
     return "\n".join(x for x in lines if x)
 

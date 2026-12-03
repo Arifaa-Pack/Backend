@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +35,7 @@ from kx.core.event_payloads import (
     DealNextActionSet,
     DealStageChanged,
     DealWon,
+    FollowUpsStopped,
     MessageStatus,
     NegotiationPaused,
     OptedOut,
@@ -56,6 +58,9 @@ from kx.core.texts import TEXTS
 log = get_logger(__name__)
 
 Handler = Callable[[AsyncSession, Event], Awaitable[None]]
+_NO_FOLLOWUP_STAGES: Final = frozenset(
+    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
+)
 
 # SQL twin of kx.core.identity.recipient_hash for addresses we store normalised (E.164 / lower-case
 # email). Kept next to its only use; tests/test_auto_db.py checks both agree.
@@ -83,6 +88,7 @@ class EventHandlers:
             ev.QUOTE_RESEND_REQUESTED: ("automation.resend_quote_by_email", self._quote_resend),
             ev.DEAL_NEXT_ACTION_SET: ("automation.schedule_followup", self._next_action_set),
             ev.DEAL_STAGE_CHANGED: ("automation.lost_stops_followups", self._stage_changed),
+            ev.DEAL_FOLLOWUPS_STOPPED: ("automation.stop_followups", self._followups_stopped),
             ev.NEGOTIATION_PAUSED: ("automation.negotiation_paused", self._negotiation_paused),
             ev.CONTACT_ANONYMISED: ("automation.anonymise_contact", self._contact_anonymised),
             ev.DEAL_ASSIGNED: ("automation.deal_assigned", self._deal_assigned),
@@ -107,11 +113,18 @@ class EventHandlers:
         return True
 
     async def _quote_submitted(self, _: AsyncSession, event: Event) -> None:
-        await self.ladder.start(LadderTicket.for_approval(parse_payload(event, QuoteSubmitted)))
+        """§16 ladder. D63: a quote waiting for approval means the buyer waits for us, so no "any update?"
+        follow-up meanwhile; the approved quote starts its own sequence when it is sent."""
+        p = parse_payload(event, QuoteSubmitted)
+        await self.scheduler.cancel_followups(p.deal_ref, cadence_only=True)
+        await self.ladder.start(LadderTicket.for_approval(p))
 
     async def _change_requested(self, _: AsyncSession, event: Event) -> None:
-        """§13.2 immediate alert to the salesperson, then the §16 ladder with the change-request script."""
-        await self.ladder.start(LadderTicket.for_change(parse_payload(event, ChangeRequested)))
+        """§13.2 immediate alert to the salesperson, then the §16 ladder with the change-request script. D63:
+        follow-ups stop while the request is open."""
+        p = parse_payload(event, ChangeRequested)
+        await self.scheduler.cancel_followups(p.deal_ref, cadence_only=True)
+        await self.ladder.start(LadderTicket.for_change(p))
 
     async def _quote_approved(self, _: AsyncSession, event: Event) -> None:
         """Send the approved quote with its single-use grant. The CRM put the recipient, exact body
@@ -196,15 +209,37 @@ class EventHandlers:
         await self.scheduler.schedule_followup(action, max(action.due_at, self.clock()))
 
     async def _stage_changed(self, _: AsyncSession, event: Event) -> None:
-        """D10: a deal closed as LOST gets no more day 2/5/10 reminders (the buyer chose a competitor, has no
-        budget ...). A reopened deal schedules its follow-ups again through the CRM."""
+        """D63 (#98): no AI follow-up once the deal reaches READY_TO_CLOSE (the salesperson has the buyer's
+        channel), PAYMENT or WON (people talk payment), or LOST (D10). A reopened deal schedules its
+        follow-ups again through the CRM."""
         p = parse_payload(event, DealStageChanged)
-        if p.to_stage is DealStage.LOST:
+        if p.to_stage in _NO_FOLLOWUP_STAGES:
             cancelled = await self.scheduler.cancel_followups(p.deal_ref)
-            log.info("followups.cancelled_on_lost", deal_ref=str(p.deal_ref), cancelled=cancelled)
+            log.info("followups.cancelled_on_stage", deal_ref=str(p.deal_ref), stage=p.to_stage, n=cancelled)
+
+    async def _followups_stopped(self, _: AsyncSession, event: Event) -> None:
+        """D63: the CRM stopped the deal's follow-ups (a manual pause, a buyer reply with no fresh sequence
+        left, a deal no longer waiting for the buyer)."""
+        p = parse_payload(event, FollowUpsStopped)
+        cancelled = await self.scheduler.cancel_followups(p.deal_ref, cadence_only=p.cadence_only)
+        log.info("followups.stopped", deal_ref=str(p.deal_ref), reason=p.reason, cancelled=cancelled)
 
     async def _negotiation_paused(self, _: AsyncSession, event: Event) -> None:
+        """§12 below the minimum: an open request (D63), so the cadence stops while the manager decides."""
         paused = parse_payload(event, NegotiationPaused)
+        await self.scheduler.cancel_followups(paused.deal_ref, cadence_only=True)
+        if paused.request_ref is not None and paused.alert:  # D66 (#101): the reminder ladder
+            await notify_staff(
+                self.sender,
+                paused.notify,
+                self.settings.alerts.negotiation_paused_template,
+                (paused.respond_by.astimezone(ZoneInfo(self.settings.alerts.timezone)).strftime("%H:%M"),),
+                key=f"below:{paused.request_ref}:notify",
+                deal_ref=paused.deal_ref,
+                not_before=self.settings.alert_window.next_open(self.clock()),
+            )
+            await self.ladder.start(LadderTicket.for_below_range(paused))
+            return
         await self.scheduler.schedule_pause_alert(paused, self.settings.alert_window.next_open(self.clock()))
 
     async def _deal_assigned(self, _: AsyncSession, event: Event) -> None:
@@ -271,7 +306,7 @@ class EventHandlers:
         await _send_or_skip(
             self.sender,
             OutboundRequest(
-                channel="whatsapp",
+                channel=p.buyer_channel,  # the buyer's chat: WhatsApp, or Telegram (#116)
                 to_address=p.buyer_address,
                 kind=OutboundKind.ORDER_UPDATE,
                 template_name=self.settings.alerts.order_update_template,
@@ -299,10 +334,9 @@ class EventHandlers:
             cancelled = await self.scheduler.cancel_followups(p.deal_ref)
             await self.scheduler.cancel_optout_check(p.deal_ref)
             await optout.note_followups_cancelled(s, log_ref, cancelled)
-        if p.source in (
-            "rule",
-            "ai",
-        ):  # the buyer just wrote: confirm on that thread (never after a link click)
+        # the buyer just wrote: confirm on that thread (never after a link click); a stop said in the website
+        # chat or call was confirmed there, in the visitor's language (live test 2 Dec: one confirmation)
+        if p.source in ("rule", "ai") and p.channel not in WEBSITE_CHANNELS:
             await self._confirm(s, p, log_ref)
 
     async def _confirm(self, s: AsyncSession, p: OptedOut, log_ref: uuid.UUID) -> None:
@@ -439,11 +473,18 @@ def _record(p: OptedOut) -> optout.StopRecord:
     )
 
 
-SendChannel = Literal["whatsapp", "email"]
+SendChannel = Literal["whatsapp", "email", "telegram"]
+_SEND_CHANNELS: Final[dict[str, SendChannel]] = {
+    "whatsapp": "whatsapp",
+    "email": "email",
+    "telegram": "telegram",
+}
+WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})  # the website shows its own stop confirmation
 
 
 async def _buyer_thread(s: AsyncSession, p: OptedOut) -> tuple[Thread, SendChannel] | None:
-    """The thread the buyer wrote on (or, for a stop decided in the CRM, their latest customer thread)."""
+    """The thread the buyer wrote on (or, for a stop decided in the CRM, their latest customer thread). A
+    /stop sent to the Telegram bot is confirmed in that chat (#116), like a WhatsApp STOP."""
     stmt = select(Thread, ChannelAccount.channel).join(
         ChannelAccount, ChannelAccount.id == Thread.channel_account_id
     )
@@ -453,14 +494,17 @@ async def _buyer_thread(s: AsyncSession, p: OptedOut) -> tuple[Thread, SendChann
         stmt = stmt.where(
             Thread.contact_ref == p.contact_ref,
             ChannelAccount.purpose == "customer",
-            ChannelAccount.channel.in_(("whatsapp", "email")),
+            ChannelAccount.channel.in_(tuple(_SEND_CHANNELS)),
         )
     else:
         return None
     row = (await s.execute(stmt.order_by(Thread.last_inbound_at.desc().nulls_last()).limit(1))).first()
-    if row is None or row[0].external_key.startswith("anon:") or row[1] not in ("whatsapp", "email"):
+    if (
+        row is None
+        or row[0].external_key.startswith("anon:")
+        or (channel := _SEND_CHANNELS.get(row[1])) is None
+    ):
         return None
-    channel: SendChannel = "email" if row[1] == "email" else "whatsapp"
     return row[0], channel
 
 

@@ -14,6 +14,7 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.quotes.allowed import allowed_prices_for
+    from kx.crm.quotes.expiry import set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
     from kx.crm.quotes.pdf import (
@@ -62,6 +63,7 @@ _EXPORTS: dict[str, str] = {
     "recipient_on": "kx.crm.quotes.grants",
     "request_quote": "kx.crm.quotes.service",
     "revise_quote": "kx.crm.quotes.service",
+    "set_auto_refresh": "kx.crm.quotes.expiry",
     "summary_caption": "kx.crm.quotes.pdf",
     "summary_key": "kx.crm.quotes.pdf",
     "summary_phrase": "kx.crm.quotes.pdf",
@@ -91,6 +93,7 @@ __all__ = [
     "recipient_on",
     "request_quote",
     "revise_quote",
+    "set_auto_refresh",
     "summary_caption",
     "summary_key",
     "summary_phrase",

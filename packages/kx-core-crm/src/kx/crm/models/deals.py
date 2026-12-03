@@ -46,6 +46,12 @@ class Deal(Base):
     next_action_kind: Mapped[str | None] = mapped_column(Text)
     next_action_reason: Mapped[str | None] = mapped_column(Text)
     opted_out_at: Mapped[datetime | None] = mapped_column(TZ)  # §8.1 step 8: the Opted out badge
+    followups_paused_at: Mapped[datetime | None] = mapped_column(TZ)  # D63: manual pause (crm_0020)
+    followups_paused_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
+    followup_fresh_at: Mapped[datetime | None] = mapped_column(TZ)  # D63: the one fresh sequence's start
+    auto_refresh_quote: Mapped[bool] = mapped_column(Boolean, default=False)  # D64 (crm_0021)
+    expiry_requoted_at: Mapped[datetime | None] = mapped_column(TZ)  # D64: one re-quote on expiry
+    qualification: Mapped[str | None] = mapped_column(Text)  # D68 (#103): basic | full (crm_0023)
     ai_summary: Mapped[str | None] = mapped_column(Text)  # §7A.2: short AI summary on the deal page
     ai_summary_at: Mapped[datetime | None] = mapped_column(TZ)
     personal_contact_shared_at: Mapped[datetime | None] = mapped_column(TZ)  # §14 practical notes
@@ -107,6 +113,20 @@ class TimelineEvent(Base):
     actor_type: Mapped[str] = mapped_column(Text)
     actor_id: Mapped[str | None] = mapped_column(Text)
     at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+
+
+class ChannelTakeover(Base):
+    """D65 (#113): a person took this buyer channel over; the AI is quiet on it only (crm_0022)."""
+
+    __tablename__ = "channel_takeovers"
+
+    deal_id: Mapped[uuid.UUID] = mapped_column(ref("deals.id", ondelete="CASCADE"), primary_key=True)
+    channel: Mapped[str] = mapped_column(Text, primary_key=True)  # whatsapp | email | phone | telegram
+    taken_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
+    taken_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+    reason: Mapped[str] = mapped_column(
+        Text
+    )  # manual | ready_to_close | md_takeover | staff_reply | reopened
 
 
 class Task(Base):

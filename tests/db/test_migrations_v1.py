@@ -156,7 +156,6 @@ def test_settings_seeded_and_existing_values_kept(upgraded: dict[str, str]) -> N
         "change_request.sla_working_hours": 4,
         "approval.reminder_minutes": [30, 60, 120],
         "approval.md_value_limit_aed": None,
-        "followup.lost_after_days": 14,
         "assignment.rules": [],
         "features.scraping": False,
         "features.delivery_calc": False,
@@ -165,6 +164,12 @@ def test_settings_seeded_and_existing_values_kept(upgraded: dict[str, str]) -> N
     for key, value in expect.items():
         assert _one(crm, "select value from crm.settings where key = %s", (key,)) == value, key
     assert _one(crm, "select value from crm.settings where key = 'quote.validity_days'") == 10
+    # D62 / #99: the follow-up days, cap and LOST delay are constants in code, not settings (crm_0019)
+    assert not _one(
+        crm,
+        "select count(*) from crm.settings where key like 'followup.%%' and key <> %s",
+        ("followup.weekend_days_by_country",),
+    )
     assert not _one(
         crm, "select bool_or(enabled) from crm.feature_flags where key in ('news_digest','price_scraping')"
     )

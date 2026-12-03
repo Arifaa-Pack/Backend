@@ -1,5 +1,5 @@
 {
- "about": "D55 / D57 site navigation vectors: the visitor's words (and where they are) -> the one action the instant resolver takes, or null (leave it to the agent). Checked against the real site by tests/integration/test_site_nav_eval.py; given to the website as docs/handoff/vectors/site-nav.json for its own optimistic resolver. `expect` omits id, layer, resolved and the default view.",
+ "about": "D55 / D57 site navigation vectors: the visitor's words (and where they are) -> the one action the instant resolver takes, or null (leave it to the agent). Checked against the real site by tests/integration/test_site_nav_eval.py; given to the website as docs/handoff/vectors/site-nav.json for its own optimistic resolver. `expect` omits id, layer, resolved and the default view; Arifa's CMS switch `site.product_pages` is on (OPEN_QUESTIONS #90), so a product opens its page (`view: page`).",
  "cases": [
   {
    "text": "show me aluminium containers",
@@ -134,7 +134,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "ac-8325"
+    "product_id": "ac-8325",
+    "view": "page"
    }
   },
   {
@@ -142,7 +143,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "ac-8325"
+    "product_id": "ac-8325",
+    "view": "page"
    }
   },
   {
@@ -150,7 +152,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "ac-8325"
+    "product_id": "ac-8325",
+    "view": "page"
    }
   },
   {
@@ -166,7 +169,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "sr-con-8342"
+    "product_id": "sr-con-8342",
+    "view": "page"
    }
   },
   {
@@ -182,7 +186,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "tray-3180"
+    "product_id": "tray-3180",
+    "view": "page"
    }
   },
   {
@@ -190,7 +195,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "cup-14082"
+    "product_id": "cup-14082",
+    "view": "page"
    }
   },
   {
@@ -198,7 +204,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "tray-5186"
+    "product_id": "tray-5186",
+    "view": "page"
    }
   },
   {
@@ -329,7 +336,8 @@
    "lang": "en",
    "expect": {
     "type": "show_product",
-    "product_id": "ac-8325"
+    "product_id": "ac-8325",
+    "view": "page"
    }
   },
   {
@@ -406,7 +414,8 @@
    "lang": "ar",
    "expect": {
     "type": "show_product",
-    "product_id": "ac-8325"
+    "product_id": "ac-8325",
+    "view": "page"
    }
   },
   {
@@ -441,7 +450,8 @@
    "lang": "ar",
    "expect": {
     "type": "show_product",
-    "product_id": "ac-8325"
+    "product_id": "ac-8325",
+    "view": "page"
    }
   },
   {

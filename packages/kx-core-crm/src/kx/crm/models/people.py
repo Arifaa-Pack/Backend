@@ -25,7 +25,12 @@ class User(Base):
     role: Mapped[str] = mapped_column(Text)  # md | manager | admin | sales
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # D4: preferred alert channels per user (CRM in-app notifications are always on, §16)
-    alert_channels: Mapped[list[str]] = mapped_column(ARRAY(Text), default=lambda: ["whatsapp"])
+    alert_channels: Mapped[list[str]] = mapped_column(
+        ARRAY(Text),
+        default=lambda: ["in_app", "browser", "whatsapp"],  # D71 (#2), crm_0025
+    )
+    # D66 (#101): where the 30-minute reminder of the below-minimum ladder goes (crm_0022)
+    preferred_alert_channel: Mapped[str] = mapped_column(Text, default="whatsapp")
     # D5 / §9 optional assignment rules: what this salesperson covers (empty = no rule match)
     languages: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     countries: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
@@ -119,3 +124,33 @@ class AuthChallenge(Base):
     created_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
     expires_at: Mapped[datetime] = mapped_column(TZ)
     consumed_at: Mapped[datetime | None] = mapped_column(TZ)
+
+
+class Notification(Base):
+    """D71 (#2): one in-app notification for a staff member (the CRM bell; the browser push wakes it)."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ref("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)  # the event it comes from, e.g. approval, below_minimum, notice
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    deal_id: Mapped[uuid.UUID | None] = mapped_column(ref("deals.id", ondelete="CASCADE"))
+    dedup_key: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+    read_at: Mapped[datetime | None] = mapped_column(TZ)
+
+
+class PushSubscription(Base):
+    """D71: a browser that allowed notifications (Web Push); deleted when the push service drops it."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ref("users.id", ondelete="CASCADE"))
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+    last_ok_at: Mapped[datetime | None] = mapped_column(TZ)
+    failures: Mapped[int] = mapped_column(Integer, default=0)

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.auth import Principal, Role
 from kx.crm._shared.schemas import ContactOut, DealDetail, DealSummary, RequirementOut
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals import takeover
 from kx.crm.models import Deal, User
 
 
@@ -31,6 +32,11 @@ async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
             "ai_summary": deal.ai_summary,
             "ai_summary_at": deal.ai_summary_at,
             "personal_contact_shared_at": deal.personal_contact_shared_at,
+            "followups_paused_at": deal.followups_paused_at,
+            "auto_refresh_quote": deal.auto_refresh_quote,
+            "taken_over_channels": [t.channel for t in await takeover.taken_over(s, deal)],
+            "open_request": await takeover.open_request(s, deal),
+            "qualification": deal.qualification,
         }
     )
 

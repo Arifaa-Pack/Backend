@@ -52,7 +52,12 @@ async def test_a_meant_opt_out_is_recorded_and_nothing_is_replied(databases: Any
     assert result.status == "silent" and sent == []  # automation sends the one confirmation
     assert (
         "record_opt_out",
-        {"scope": "all", "words": "please stop sending me offers, found cheaper", "reason": "found cheaper"},
+        {
+            "scope": "all",
+            "words": "please stop sending me offers, found cheaper",
+            "reason": "found cheaper",
+            "channel": "whatsapp",  # where the buyer said it: automation confirms there (§8.1 step 3)
+        },
     ) in gw.calls
 
 

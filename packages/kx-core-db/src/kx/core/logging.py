@@ -62,6 +62,10 @@ def _trace_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> M
 
 def configure_logging(level: str = "INFO", json: bool = True) -> None:
     logging.basicConfig(stream=sys.stdout, level=level, format="%(message)s")
+    # httpx logs every request's full URL at INFO, and some vendor URLs carry the credential itself (the
+    # Telegram Bot API puts the bot token in the path, #116): only its warnings and errors reach the logs
+    for chatty in ("httpx", "httpcore"):
+        logging.getLogger(chatty).setLevel(max(logging.WARNING, logging.getLevelName(level)))
     structlog.configure(
         processors=[
             structlog.contextvars.merge_contextvars,

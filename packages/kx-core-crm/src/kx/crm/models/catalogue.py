@@ -76,8 +76,41 @@ class Product(Base):
     erp_description: Mapped[str | None] = mapped_column(Text)
     erp_packing: Mapped[str | None] = mapped_column(Text)  # the ERP "Unit": 1*1000 PCS, 1*1.400 KG, CARTON
     brand: Mapped[str | None] = mapped_column(Text)
+    # WP-D12 (crm_0026): #80 the ERP item is PartNo + Brand + Unit (unique together); a manager's for-sale
+    # switch (None = the import's rule decides); #110 a link to confirm with the client
+    erp_part_no: Mapped[str | None] = mapped_column(Text)
+    for_sale_override: Mapped[bool | None] = mapped_column(Boolean)
+    link_warning: Mapped[str | None] = mapped_column(Text)
+    link_manual: Mapped[bool] = mapped_column(Boolean, default=False)  # a person set the link (or "no link")
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+
+class ErpCost(Base):
+    """#112 (WP-D12): the ERP's cost of an item per ERP unit (CostPrice), one row each time it changes (who
+    imported which cost when, #105). Manager / MD only: never in AI, buyer or reporting payloads."""
+
+    __tablename__ = "erp_costs"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    product_id: Mapped[uuid.UUID] = mapped_column(ref("products.id"))
+    cost_per_unit: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    erp_unit: Mapped[str] = mapped_column(Text)
+    imported_at: Mapped[datetime] = mapped_column(TZ)
+    imported_by: Mapped[str] = mapped_column(Text)  # the user id or the job that ran the import
+
+
+class ErpLinkRule(Base):
+    """#110 (WP-D12): the client's own link for an ERP part number the matcher cannot place, or places wrongly
+    (plain `8389` is the 8389 R; `83120 L` is the 831120 page). It wins over the matcher; `warning` is shown
+    in the import report and on the product until a person confirms the link."""
+
+    __tablename__ = "erp_link_rules"
+
+    part_no: Mapped[str] = mapped_column(Text, primary_key=True)
+    cms_product_id: Mapped[str] = mapped_column(Text)
+    warning: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
 
 
 class WebsiteProduct(Base):

@@ -62,6 +62,13 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "Bank",
         "fx": "Exchange rate",
         "contact": "Your contact",
+        "cartons": "cartons of",
+        "per_carton": "per carton of",
+        "brand": "Brand",
+        "aed_ref": "For reference",
+        "valid_on": "Prices are valid on {date}. Reading this later? "
+        "Please check with our team before ordering",
+        "valid_on_mobile": "on {mobile}",
     },
     "ar": {
         "title": "عرض سعر",
@@ -89,6 +96,12 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "البنك",
         "fx": "سعر الصرف",
         "contact": "جهة الاتصال",
+        "cartons": "كرتونة من",
+        "per_carton": "للكرتونة من",
+        "brand": "العلامة التجارية",
+        "aed_ref": "للمرجع",
+        "valid_on": "الأسعار صالحة بتاريخ {date}. إذا قرأت هذا العرض لاحقاً، يرجى التأكد مع فريقنا قبل الطلب",
+        "valid_on_mobile": "على الرقم {mobile}",
     },
 }
 
@@ -126,6 +139,7 @@ class Letterhead:
     bank_name: str = ""
     iban: str = ""
     swift: str = ""
+    team_mobile: str = ""  # #125: printed on the quote to check prices with the team
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +159,8 @@ class DocLine:
     unit: str
     unit_price: Decimal
     line_total: Decimal
+    carton_qty: int | None = None  # #114: pieces per carton (the quantity is in whole cartons)
+    brand: str | None = None  # #109: the item's brand (ARF is Arifa's own; NJM, NESTO ... other companies')
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +190,7 @@ class QuoteDocument:
     delivery_place: str | None = None
     payment_terms_text: str | None = None
     fx_rate: Decimal | None = None  # AED per 1 unit of `currency`, printed when converted (§10)
+    aed_reference: Decimal | None = None  # #8: the total in AED at the printed rate, once, for reference
     fx_rate_date: date | None = None
     salesperson: SalesContact | None = None
     # message only, never printed on the PDF (D9, §13.3)

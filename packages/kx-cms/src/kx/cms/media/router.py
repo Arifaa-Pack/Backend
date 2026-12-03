@@ -32,7 +32,7 @@ def _out(deps: CmsDeps, a: MediaAsset) -> MediaOut:
 
 def build_media_router(deps: CmsDeps) -> APIRouter:
     r = APIRouter(prefix="/v1/cms/media", tags=["cms"])
-    Session = Annotated[AsyncSession, Depends(deps.databases.dependency(LogicalDb.CMS))]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(deps.databases.dependency(LogicalDb.CMS), scope="function")]  # noqa: N806
     Editor = Annotated[Principal, Depends(require_role(*EDITORS))]  # noqa: N806
 
     @r.get("", response_model=list[MediaOut])

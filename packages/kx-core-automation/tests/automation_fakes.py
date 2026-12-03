@@ -98,8 +98,8 @@ class FakeScheduler:
     async def schedule_followup(self, action: DealNextActionSet, at: datetime) -> None:
         self.calls.append(("followup", {"action": action, "at": at}))
 
-    async def cancel_followups(self, deal_ref: uuid.UUID) -> int:
-        self.calls.append(("cancel_followups", {"deal_ref": deal_ref}))
+    async def cancel_followups(self, deal_ref: uuid.UUID, *, cadence_only: bool = False) -> int:
+        self.calls.append(("cancel_followups", {"deal_ref": deal_ref, "cadence_only": cadence_only}))
         return sum(1 for kw in self.named("followup") if kw["action"].deal_ref == deal_ref)
 
     async def schedule_optout_check(self, unclear: Any, at: datetime) -> None:
@@ -153,6 +153,28 @@ class FakeWhatsApp:
 
     async def upload_media(self, data: bytes, mime_type: str, filename: str) -> str:
         return "media-1"
+
+
+@dataclass
+class FakeTelegram:
+    """#116: the bot. Message ids are "<chat id>:<n>", like the real client's (ids repeat across chats)."""
+
+    sent: list[tuple[Any, ...]] = field(default_factory=list)
+    error: Exception | None = None
+
+    def _ok(self, *entry: Any) -> str:
+        if self.error is not None:
+            raise self.error
+        self.sent.append(entry)
+        return f"{entry[1]}:{len(self.sent)}"
+
+    async def send_text(self, chat_id: str, text: str) -> str:
+        return self._ok("text", chat_id, text)
+
+    async def send_document(
+        self, chat_id: str, filename: str, data: bytes, caption: str | None = None
+    ) -> str:
+        return self._ok("document", chat_id, filename, data, caption)
 
 
 @dataclass

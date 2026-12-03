@@ -51,6 +51,7 @@ from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals import takeover
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
     Approval,
@@ -62,6 +63,7 @@ from kx.crm.models import (
     Product,
     QuoteLine,
     QuoteVersion,
+    Task,
 )
 from kx.crm.negotiation import service as negotiation
 from kx.crm.pricing.service import (
@@ -162,16 +164,31 @@ class CrmGatewayImpl:
                 s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
             )
 
+    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
+        """#115 (D6b): a new deal for the same buyer, for a new product or a separate order."""
+        async with self._tx() as s:
+            from_deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            return (await deal_svc.open_deal_for_product(s, from_deal, first_line, Actor.ai(actor))).id
+
+    async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
+        """#115 (D6b): another open deal of the same buyer, by its number."""
+        async with self._tx() as s:
+            return (await deal_svc.other_open_deal(s, await deal_svc.get_deal(s, deal_id), number)).id
+
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
         async with self._tx() as s:
             await deal_svc.patch_contact(
                 s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
             )
 
-    async def try_qualify(self, deal_id: uuid.UUID, actor: AiRole) -> QualifyResult:
+    async def try_qualify(
+        self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
+    ) -> QualifyResult:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            result = await deal_svc.try_qualify(s, deal, Actor.ai(actor), self._deps.now())
+            result = await deal_svc.try_qualify(
+                s, deal, Actor.ai(actor), self._deps.now(), accept_basic=accept_basic
+            )
             if result.qualified and deal.owner_user_id is None:  # §5 step 4: assign and alert
                 await assignment.assign(s, self._deps, deal, Actor.system("assignment"))
             return result
@@ -200,7 +217,12 @@ class CrmGatewayImpl:
                 )
 
     async def evaluate_counter(
-        self, deal_id: uuid.UUID, ask_unit_price: Decimal, ask_quantity: Decimal | None, channel: Channel
+        self,
+        deal_id: uuid.UUID,
+        ask_unit_price: Decimal,
+        ask_quantity: Decimal | None,
+        channel: Channel,
+        basis: str | None = None,
     ) -> CounterVerdict:
         async with self._tx() as s:
             verdict = await negotiation.evaluate_counter(
@@ -211,6 +233,7 @@ class CrmGatewayImpl:
                 ask_quantity=ask_quantity,
                 channel=channel,
                 actor=Actor.ai(AiRole.DEAL_CLOSER),
+                basis=basis,
             )
         if verdict.kind is CounterVerdictKind.REQUOTE:
             # §12.2 rule 5: the new tier price is not approved yet, so the AI must not state it
@@ -218,9 +241,11 @@ class CrmGatewayImpl:
         return verdict
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
+        """D65 (#113): an open request on the deal (the AI is never turned off here): below the minimum ->
+        the manager decides; anything else -> a review for the salesperson. The AI keeps the buyer engaged."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            if deal.ai_enabled:
+            if deal.opted_out_at is None:
                 db_reason = pause_reason(reason)
                 await negotiation.pause_ai(
                     s,
@@ -248,14 +273,15 @@ class CrmGatewayImpl:
         async with self._tx() as s:
             return await delivery_view(s, self._deps, deal_id)
 
-    async def product_variants(self, website_product_id: str) -> tuple[VariantView, ...]:
+    async def product_variants(
+        self, website_product_id: str, *, deal_id: uuid.UUID | None = None
+    ) -> tuple[VariantView, ...]:
         """D61: what the AI may say about a website product's variants: packing, availability as a word,
-        the quantities where a better price starts. Never an amount."""
+        the quantities where a better price starts. Never an amount. #91: availability for the quantity the
+        buyer gave on the deal (else the item's MOQ)."""
         async with self._tx() as s:
-            settings = await self._deps.settings.get(s)
-            return await variants.variants_of(
-                s, website_product_id, limited_below=settings.stock_limited_below, now=self._deps.now()
-            )
+            demand = await variants.demand_for(s, deal_id, website_product_id) if deal_id else ()
+            return await variants.variants_of(s, website_product_id, demand=demand, now=self._deps.now())
 
     async def website_enquiry(self, visitor_ref: uuid.UUID, enquiry: WebEnquiry) -> uuid.UUID:
         """CT-01 (WP-C3): the enquiry desk in one transaction. A person who fills in the form asked to be
@@ -272,6 +298,14 @@ class CrmGatewayImpl:
             if deal.owner_user_id is None:
                 await assignment.assign(s, self._deps, deal, Actor.system("assignment"))
             return deal.id
+
+    async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
+        """D65 (#113): the buyer asked again about an open request, or wrote on a taken-over channel nobody
+        answered within the fallback hours: the AI gave a holding line and the salesperson is reminded (at
+        most once an hour per reason)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id)
+            await takeover.realert(s, deal, why, channel, Actor.ai(actor), now=self._deps.now())
 
     async def add_timeline(self, deal_id: uuid.UUID, kind: str, summary: str, actor: AiRole) -> None:
         async with self._tx() as s:
@@ -320,8 +354,12 @@ class CrmGatewayImpl:
         reason: str | None,
         decided_by: str,
         actor: AiRole,
+        deletion_request: bool = False,
+        channel: str = "crm",
     ) -> None:
-        """§8.1 step 6: the AI read a stop in a sentence. It may only ADD a stop."""
+        """§8.1 step 6: the AI read a stop in a sentence. It may only ADD a stop. #124: a deletion request
+        stops every channel and alerts the manager. `channel`: where the buyer said it (the website chat
+        shows its own confirmation, step 3)."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             await consent.record_opt_out(
@@ -334,6 +372,8 @@ class CrmGatewayImpl:
                 decided_by=decided_by,
                 source="ai",
                 actor=Actor.ai(actor),
+                deletion_request=deletion_request,
+                channel=channel,
             )
 
     async def flag_unclear_stop(
@@ -370,6 +410,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
     if offer is not None:
         latest_quote, prices = quote_view(offer.number, offer.version, offer.lines), offer.prices
     left = await negotiation.steps_left(s, deal, settings)
+    quiet, fallback = await takeover.channel_state(s, settings, deal, deps.now())
     estimate = await _latest_estimate(s, deal.id)
     return DealContext(
         deal_id=deal.id,
@@ -389,6 +430,10 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         change_request_hours=settings.change_request_sla_working_hours,
         ai_paused_reason=deal.ai_paused_reason,
         team_available=settings.alert_window().contains(deps.now()),
+        open_request=await takeover.open_request(s, deal),
+        quiet_channels=quiet,
+        fallback_channels=fallback,
+        other_open_deals=await deal_svc.other_open_deals(s, deal),  # #115 (D6b)
     )
 
 
@@ -475,4 +520,8 @@ class ApprovalStatusReaderImpl:
             if status is not None:
                 return status in approvals.OPEN
             card = await s.scalar(select(ChangeRequest.status).where(ChangeRequest.alert_ref == approval_ref))
-        return card in change_requests.OPEN
+            if card is not None:
+                return card in change_requests.OPEN
+            # D66: a below-minimum request (its task) waits until the manager or MD decides
+            task = await s.scalar(select(Task.status).where(Task.id == approval_ref))
+        return task == "open"

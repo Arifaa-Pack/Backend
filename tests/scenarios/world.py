@@ -38,6 +38,7 @@ from kx.core.contracts import PRICED_KINDS, AiRole, ContactPatch, OutboundReques
 from kx.core.db import Databases
 from kx.core.event_payloads import DealNextActionSet, NegotiationPaused
 from kx.core.events import Event, relay_once
+from kx.core.followups import CADENCE_REASONS
 from kx.core.identity import recipient_hash
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
@@ -126,11 +127,19 @@ class Scheduler:
         return None
 
     async def schedule_followup(self, action: DealNextActionSet, at: datetime) -> None:
+        """Like the job table: one pending follow-up per deal and reason (D62); the newest replaces it."""
+        self.followups = [
+            (a, t) for a, t in self.followups if (a.deal_ref, a.reason) != (action.deal_ref, action.reason)
+        ]
         self.followups.append((action, at))
 
-    async def cancel_followups(self, deal_ref: uuid.UUID) -> int:
+    async def cancel_followups(self, deal_ref: uuid.UUID, *, cadence_only: bool = False) -> int:
         before = len(self.followups)
-        self.followups = [(a, at) for a, at in self.followups if a.deal_ref != deal_ref]
+        self.followups = [
+            (a, at)
+            for a, at in self.followups
+            if a.deal_ref != deal_ref or (cadence_only and a.reason not in CADENCE_REASONS)
+        ]
         return before - len(self.followups)
 
     async def schedule_optout_check(self, unclear: Any, at: datetime) -> None:
@@ -262,7 +271,7 @@ class World:
     async def ai(self, deal_id: uuid.UUID, buyer: str, script: list[Any]) -> str | None:
         """One buyer message through the real router + graph with the fake model; guard-checked."""
         deal = await self.gw.deal_context(deal_id)
-        rt = route(buyer, deal, disabled=REG.disabled())
+        rt = route(buyer, deal, channel="whatsapp", disabled=REG.disabled())  # D65: a taken channel is quiet
         if rt.action != "reply":
             return None
         assert rt.graph is not None

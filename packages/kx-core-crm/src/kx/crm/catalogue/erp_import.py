@@ -1,27 +1,33 @@
-"""WP-C9 / D61: load Arifa's ERP stock list into the CRM.
+"""WP-C9 / D61, WP-D12 (#80, #109, #112): load Arifa's ERP stock list into the CRM.
 
-The file is the ERP's own export (CSV, or an .xlsx with the same columns), unchanged:
+The file is AppSoft's "Stock Status - Location" export (an .xlsx, or CSV with the same columns), unchanged:
 
-    Category | Item Description | Brand | Unit | OpnStk | In | Out | ClosStk
+    PartNo | Item Description | Brand | Unit | Quantity | CostPrice | CostValue
 
-Every row is kept, whatever its category: finished products, but also packing material (cartons, inners), raw
-material (duplex board, foil coil) and scrap, so the CRM's stock is complete. Only **sellable** items (the
-`... PRODUCT` categories, not scrap or cartons) can be quoted, linked to the website or shown to buyers.
+An ERP item is its **PartNo + Brand + Unit** (#80): PartNo + Brand repeats (`45CM` NJM in 1.500 and 2.000 KG
+rolls), the three together never do. Odd part numbers (`2` = 8389 LID, `838.9` = 8389 E) stay as they are. The
+file covers Arifa's one location; the location is never stored or shown.
 
-The ERP has no item codes, so each item's CRM code is made from its description and unit
-(`8325 ALUMINIUM CONTAINER` + `1*1000 PCS` -> `8325-ALUMINIUM-CONTAINER-1X1000-PCS`; a short hash when longer
-than 64 characters). The same file imported again updates the same items. New items are not quotable until a
-manager prices them (the product workbook); the import never touches prices. The closing stock becomes the
-item's stock (`ClosStk`, in the ERP unit); then new sellable items are linked to their website product where
-it is safe (`variants.link_unlinked`).
+Every row is kept: finished goods of every brand (ARF is Arifa's own; NJM, NESTO ... are other companies'
+products Arifa also sells, #109), and packing material, raw material and scrap, so the CRM's stock is
+complete. Only items **for sale** can be quoted, linked to the website or shown to buyers: a PartNo with PM /
+RM and the packing and raw-material words mean not for sale; a manager can switch any item on or off, and the
+switch survives later imports.
+
+A new item's CRM code is made from PartNo + Brand + Unit (`8325-01` ARF `1*1000 PCS` ->
+`8325-01-ARF-1X1000-PCS`); the same file imported again updates the same items, and an item from the old
+description-based import is re-keyed in place (its code stays, so the product workbook and old quotes still
+find it). New items are not quotable until a manager prices them (the product workbook): the import never
+touches prices. `Quantity` (in the ERP unit) becomes the item's stock, and an item no longer in the file has
+none. `CostPrice` (per ERP unit) goes to a manager / MD only table (#112), a new row whenever it changes. Then
+for-sale items are linked to their website product (`variants.link_unlinked`); every item that cannot be
+linked is named in the report, and the admin and the manager are told.
 """
 
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
-import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -32,31 +38,53 @@ from openpyxl import load_workbook  # type: ignore[import-untyped]  # types-open
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core import events as ev
 from kx.core.errors import RuleViolation
-from kx.crm._shared.journal import Actor, record
-from kx.crm.catalogue.variants import link_unlinked
-from kx.crm.models import Product, ProductCategory, StockItem
-
-COLUMNS: Final = ("Category", "Item Description", "Brand", "Unit", "OpnStk", "In", "Out", "ClosStk")
-MAX_CODE: Final = 64
-_NOT_SELLABLE_WORDS: Final = ("SCRAP", "OUTER CTN", " INNER ", "RM ")
-_MEASURES: Final = (
-    (re.compile(r"\b(PCS|PIECES|PC|NOS)\b"), "pcs"),
-    (re.compile(r"\b(KG|KILO ?GRAM|KGS)\b"), "kg"),
-    (re.compile(r"\bCARTONS?\b|\bCTN\b"), "carton"),
-    (re.compile(r"\bPACKETS?\b|\bPKT\b"), "packet"),
-    (re.compile(r"\bROLLS?\b"), "roll"),
+from kx.core.event_payloads import StaffNotice
+from kx.crm._shared import staff
+from kx.crm._shared.journal import Actor, Emit, record
+from kx.crm.catalogue.items import (
+    MAX_CODE,
+    OWN_BRAND,
+    digest,
+    for_sale,
+    item_code,
+    item_name,
+    measure,
+    norm,
+    pieces_per_pack,
 )
+from kx.crm.catalogue.variants import link_unlinked
+from kx.crm.models import ErpCost, Product, ProductCategory, StockItem, User
+
+COLUMNS: Final = ("PartNo", "Item Description", "Brand", "Unit", "Quantity", "CostPrice")
+REQUIRED: Final = ("PartNo", "Item Description", "Unit", "Quantity")
+_NOT_FOR_SALE: Final = ("ERP_NOT_FOR_SALE", "From the ERP: packing, raw material, scrap")
+_FOR_SALE: Final = ("ERP_FOR_SALE", "From the ERP: for sale (set the category in the product workbook)")
 
 
 @dataclass(frozen=True, slots=True)
 class ErpRow:
     line: int
-    category: str
+    part_no: str  # as the ERP writes it (spaces collapsed, upper case): 8325-01, 2, 838.9, 83120 L - LID
+    description: str
+    brand: str | None  # ARF, NJM, NESTO ... or a colour (BLACK, CLEAR) for cutlery
+    unit: str  # the ERP "Unit": 1*1000 PCS, 1*1.500 KG, PIECES, KILO GRAM, CARTON
+    quantity: Decimal  # in the ERP unit (packs, cartons, kg)
+    cost: Decimal | None  # CostPrice per ERP unit (#112: manager / MD only)
+
+    @property
+    def key(self) -> tuple[str, str, str]:
+        return self.part_no, self.brand or "", self.unit
+
+
+@dataclass(frozen=True, slots=True)
+class Unlinked:
+    sku: str
     description: str
     brand: str | None
-    unit: str  # the ERP "Unit": 1*1000 PCS, 1*1.400 KG, CARTON, KILO GRAM
-    closing: Decimal
+    packing: str | None
+    reason: str  # "no website product" | "two website products fit: choose one"
 
 
 @dataclass(slots=True)
@@ -64,175 +92,350 @@ class ErpReport:
     rows: int = 0
     created: int = 0
     updated: int = 0
-    sellable: int = 0
-    not_sellable: int = 0
+    rekeyed: int = 0
+    for_sale: int = 0
+    not_for_sale: int = 0
+    missing: int = 0  # ERP items of earlier imports no longer in the file: their stock is now 0
+    costs_changed: int = 0
     linked: int = 0
-    ambiguous: int = 0
+    website_known: bool = True  # False: the CMS has published no product yet (nothing to link to)
+    unlinked: list[Unlinked] = field(default_factory=list)
+    link_warnings: list[str] = field(default_factory=list)  # #110: links to confirm with the client
     errors: list[str] = field(default_factory=list)
 
 
-def item_code(description: str, unit: str) -> str:
-    """A stable CRM code for an ERP item (the ERP has none)."""
-    raw = f"{description} {unit}".upper().replace("*", "X")
-    code = re.sub(r"[^A-Z0-9.]+", "-", raw).strip("-")
-    if len(code) <= MAX_CODE:
-        return code
-    digest = hashlib.sha256(raw.encode()).hexdigest()[:8]
-    return f"{code[: MAX_CODE - 9].rstrip('-')}-{digest}"
+def _cell(value: object) -> str:
+    """One spreadsheet cell as text. Excel keeps part numbers like 2 and 838.9 as numbers: 2.0 reads as 2."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value).strip()
 
 
-def measure(unit: str) -> str:
-    """The base unit a buyer orders in (pcs, kg, carton, packet, roll); pcs when the ERP says nothing."""
-    u = unit.upper()
-    for pattern, name in _MEASURES:
-        if pattern.search(u):
-            return name
-    return "pcs"
+def _records(data: bytes) -> list[list[str]]:
+    if data[:2] == b"PK":  # an .xlsx
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        return [[_cell(c) for c in row] for ws in wb.worksheets for row in ws.iter_rows(values_only=True)]
+    text = data.decode("utf-8-sig", errors="replace")
+    dialect = csv.Sniffer().sniff(text[:4096], delimiters=",\t;") if text.strip() else csv.excel
+    return list(csv.reader(io.StringIO(text), dialect))
 
 
-def pieces_per_pack(unit: str) -> int | None:
-    """`4*50 PCS` -> 200 pieces in the ERP unit; None for weights or plain units."""
-    m = re.match(r"^\s*(\d+)\s*[*X]\s*(\d+)\s*(PCS|PIECES|PC)\b", unit.upper())
-    return int(m.group(1)) * int(m.group(2)) if m else None
-
-
-def is_sellable(category: str, description: str) -> bool:
-    """Finished goods are sellable; packing material, raw material and scrap are kept but never sold."""
-    cat, desc = category.upper().strip(), f" {description.upper()} "
-    if not cat.endswith("PRODUCT"):
-        return False
-    return not any(w in desc for w in _NOT_SELLABLE_WORDS)
-
-
-def category_code(category: str) -> str:
-    return re.sub(r"[^A-Z0-9]+", "_", category.upper()).strip("_") or "ERP_OTHER"
-
-
-def _number(text: object) -> Decimal:
-    value = str(text or "").replace(",", "").strip()
+def _number(text: str, *, optional: bool = False) -> Decimal | None:
+    value = text.replace(",", "").strip()
     if not value:
-        return Decimal(0)
+        return None if optional else Decimal(0)
     try:
         return Decimal(value)
     except InvalidOperation as exc:
         raise ValueError(f"not a number: {value!r}") from exc
 
 
-def _records(data: bytes) -> list[list[str]]:
-    if data[:2] == b"PK":  # an .xlsx
-        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-        return [
-            ["" if c is None else str(c) for c in row]
-            for ws in wb.worksheets
-            for row in ws.iter_rows(values_only=True)
-        ]
-    text = data.decode("utf-8-sig", errors="replace")
-    dialect = csv.Sniffer().sniff(text[:4096], delimiters=",\t;") if text.strip() else csv.excel
-    return list(csv.reader(io.StringIO(text), dialect))
+def _header(cells: list[str]) -> dict[str, int] | None:
+    names = {norm(c): i for i, c in enumerate(cells) if c}
+    if norm("PartNo") not in names or norm("Item Description") not in names:
+        return None
+    return {name: names[norm(name)] for name in COLUMNS if norm(name) in names}
 
 
 def parse(data: bytes) -> tuple[list[ErpRow], list[str]]:
-    """The ERP rows of the file and the problems (the header repeats on every ERP page: it is skipped)."""
+    """The ERP rows of the file and the problems (a repeated header row is skipped; a row repeating an item
+    already read is reported and skipped)."""
     rows: list[ErpRow] = []
     errors: list[str] = []
     header: dict[str, int] | None = None
+    seen: set[tuple[str, str, str]] = set()
     for n, rec in enumerate(_records(data), start=1):
         cells = [c.strip() for c in rec]
         if not any(cells):
             continue
-        if "Item Description" in cells and "Category" in cells:  # the header (repeated on every ERP page)
-            header = {name: cells.index(name) for name in COLUMNS if name in cells}
+        if (found := _header(cells)) is not None:
+            header = found
+            if missing := [c for c in REQUIRED if c not in header]:
+                errors.append(f"line {n}: the header has no column {', '.join(missing)}")
+                header = None
             continue
-        if header is None or len(cells) <= header.get("Item Description", 0):
+        if header is None:
             continue
-        cols = header
-
-        def get(name: str, cells: list[str] = cells, cols: dict[str, int] = cols) -> str:
-            i = cols.get(name)
-            return cells[i] if i is not None and i < len(cells) else ""
-
-        description, unit = get("Item Description"), get("Unit")
-        if not description:
+        row = _row(n, cells, header, errors)
+        if row is None:
             continue
-        try:
-            closing = _number(get("ClosStk"))
-        except ValueError as exc:
-            errors.append(f"line {n}: {exc}")
+        if row.key in seen:
+            errors.append(f"line {n}: {' / '.join(x for x in row.key if x)} is listed twice; kept the first")
             continue
-        category = get("Category") or "ERP OTHER"
-        rows.append(ErpRow(n, category, description, get("Brand") or None, unit or "PCS", closing))
-    if header is None:
-        errors.append("no header row: the file needs the columns " + ", ".join(COLUMNS))
+        seen.add(row.key)
+        rows.append(row)
+    if header is None and not rows:
+        errors.append(
+            "no header row: the file needs the columns " + ", ".join(REQUIRED) + " (and Brand, CostPrice)"
+        )
     return rows, errors
 
 
-async def _category(session: AsyncSession, erp_category: str) -> str:
-    code = category_code(erp_category)
-    if await session.get(ProductCategory, code) is None:
-        session.add(ProductCategory(code=code, name=erp_category.strip().title()))
-        await session.flush()
-    return code
+def _row(n: int, cells: list[str], cols: dict[str, int], errors: list[str]) -> ErpRow | None:
+    def get(name: str) -> str:
+        i = cols.get(name)
+        return cells[i] if i is not None and i < len(cells) else ""
+
+    part_no, description = norm(get("PartNo")), " ".join(get("Item Description").split())
+    if not part_no or not description:
+        return None
+    try:
+        quantity = _number(get("Quantity")) or Decimal(0)
+        cost = _number(get("CostPrice"), optional=True)
+    except ValueError as exc:
+        errors.append(f"line {n}: {exc}")
+        return None
+    if cost is not None and cost < 0:
+        errors.append(f"line {n}: a negative cost ({cost}) was not kept")
+        cost = None
+    return ErpRow(
+        n, part_no, description, norm(get("Brand")) or None, norm(get("Unit")) or "PCS", quantity, cost
+    )
 
 
 async def import_erp(session: AsyncSession, data: bytes, *, actor: Actor, now: datetime) -> ErpReport:
-    """Create or update every ERP item and its stock, then link new sellable items to the website."""
+    """Create or update every ERP item, its stock and its cost; then link the for-sale items to the website
+    and tell the admin and the manager about the ones that could not be linked."""
     rows, errors = parse(data)
     report = ErpReport(rows=len(rows), errors=errors)
     if not rows:
         problems = "; ".join(errors or ["empty file"])
         raise RuleViolation(f"the file has no ERP rows: {problems}", reason="erp_file")
     touched: list[uuid.UUID] = []
-    for row in rows:
-        code = item_code(row.description, row.unit)
-        product = (
-            await session.execute(select(Product).where(func.upper(Product.sku) == code).with_for_update())
-        ).scalar_one_or_none()
-        sellable = is_sellable(row.category, row.description)
-        if product is None:
-            product = Product(
-                sku=code,
-                name=row.description.strip(),
-                category_code=await _category(session, row.category),
-                unit=measure(row.unit),
-                carton_qty=pieces_per_pack(row.unit),
-                is_quotable=False,  # D8: no approved price yet; the manager prices it in the workbook
-                is_active=sellable,
-                spec={},
-            )
-            session.add(product)
-            report.created += 1
-        else:
-            report.updated += 1
-        product.sellable = sellable
-        product.erp_category, product.erp_description = row.category.strip(), row.description.strip()
-        product.erp_packing, product.brand = row.unit.strip(), row.brand
+    # Arifa's own rows first: an item of the old description-based import is re-keyed to the ARF row
+    for row in sorted(rows, key=lambda r: (r.brand != OWN_BRAND, r.line)):
+        product, how = await _item(session, row, report)
+        before = None if how == "created" else _erp_fields(product)
+        rule = for_sale(row.part_no, row.description)
+        product.sellable = rule if product.for_sale_override is None else product.for_sale_override
+        product.erp_part_no, product.erp_description = row.part_no, row.description
+        product.erp_packing, product.brand = row.unit, row.brand
         await session.flush()
         touched.append(product.id)
-        await _stock(session, product, row, now)
-        report.sellable += sellable
-        report.not_sellable += not sellable
-    report.linked, report.ambiguous = await link_unlinked(session, touched)
-    after = {k: v for k, v in summary(report).items() if k != "errors"}
+        if before is None:  # #105: who created which item, when, with what
+            await record(
+                session,
+                actor,
+                "catalogue.erp_item_created",
+                "product",
+                product.id,
+                after=_erp_fields(product),
+            )
+        elif before != (after := _erp_fields(product)):
+            await record(
+                session,
+                actor,
+                "catalogue.erp_item_changed",
+                "product",
+                product.id,
+                before=before,
+                after=after,
+            )
+        await _stock(session, product, row.quantity, row.unit, now=now, actor=actor)
+        report.costs_changed += await _cost(session, product, row, now, actor)
+        report.for_sale += product.sellable
+        report.not_for_sale += not product.sellable
+    report.missing = await _clear_missing(session, touched, now, actor)
+    links = await link_unlinked(session, touched, actor=actor)
+    report.linked, report.website_known = links.linked, links.website_known
+    report.unlinked = [_unlinked(p, "two website products fit: choose one") for p in links.ambiguous] + [
+        _unlinked(p, "no website product") for p in links.missing
+    ]
+    warned = await session.execute(
+        select(Product)
+        .where(
+            Product.id.in_(touched), Product.link_warning.is_not(None), Product.cms_product_id.is_not(None)
+        )
+        .order_by(Product.sku)
+    )
+    report.link_warnings = [f"{p.sku} ({p.erp_description}): {p.link_warning}" for p in warned.scalars()]
+    after = {k: v for k, v in summary(report).items() if k not in ("errors", "unlinked", "link_warnings")}
     await record(session, actor, "catalogue.erp_imported", "catalogue", "erp", after=after)
+    await _tell_admin_and_manager(session, report, actor)
     return report
 
 
-async def _stock(session: AsyncSession, product: Product, row: ErpRow, now: datetime) -> None:
+def _unlinked(p: Product, reason: str) -> Unlinked:
+    return Unlinked(p.sku, item_name(p.erp_description or p.name, p.brand), p.brand, p.erp_packing, reason)
+
+
+def _erp_fields(p: Product) -> dict[str, object]:
+    """What the import sets on an item (#105 keeps the old and the new values; never a cost)."""
+    return {
+        "sku": p.sku,
+        "erp_part_no": p.erp_part_no,
+        "brand": p.brand,
+        "erp_packing": p.erp_packing,
+        "erp_description": p.erp_description,
+        "sellable": p.sellable,
+    }
+
+
+async def _item(session: AsyncSession, row: ErpRow, report: ErpReport) -> tuple[Product, str]:
+    """The CRM product of an ERP item, and how it was found ("updated", "rekeyed", "created"): by its key;
+    else an item of the old import with the same description and unit (re-keyed, its code kept); else a new,
+    not yet quotable product."""
+    keyed = select(Product).where(
+        Product.erp_part_no == row.part_no,
+        func.coalesce(Product.brand, "") == (row.brand or ""),
+        Product.erp_packing == row.unit,
+    )
+    if (product := (await session.execute(keyed.with_for_update())).scalar_one_or_none()) is not None:
+        report.updated += 1
+        return product, "updated"
+    old = (
+        select(Product)
+        .where(
+            Product.erp_part_no.is_(None),
+            func.upper(Product.erp_description) == row.description.upper(),
+            func.upper(Product.erp_packing) == row.unit,
+        )
+        .order_by(Product.created_at, Product.id)
+        .limit(1)
+    )
+    if (product := (await session.execute(old.with_for_update())).scalar_one_or_none()) is not None:
+        report.rekeyed += 1
+        return product, "rekeyed"
+    sale = for_sale(row.part_no, row.description)
+    product = Product(
+        sku=await _free_code(session, item_code(row.part_no, row.brand, row.unit), row),
+        name=item_name(row.description, row.brand),
+        category_code=await _category(session, *(_FOR_SALE if sale else _NOT_FOR_SALE)),
+        unit=measure(row.unit),
+        carton_qty=pieces_per_pack(row.unit),
+        is_quotable=False,  # D8: no approved price yet; the manager prices it in the product workbook
+        is_active=sale,
+        sellable=sale,
+        spec={},
+    )
+    session.add(product)
+    report.created += 1
+    return product, "created"
+
+
+async def _free_code(session: AsyncSession, code: str, row: ErpRow) -> str:
+    """`8342 - 03` and `8342-03` would make the same code: the second gets a short hash of its exact key."""
+    taken = await session.scalar(select(func.count()).where(func.upper(Product.sku) == code.upper()))
+    return code if not taken else f"{code[: MAX_CODE - 9].rstrip('-')}-{digest('|'.join(row.key))}"
+
+
+async def _category(session: AsyncSession, code: str, name: str) -> str:
+    if await session.get(ProductCategory, code) is None:
+        session.add(ProductCategory(code=code, name=name))
+        await session.flush()
+    return code
+
+
+async def _stock(
+    session: AsyncSession, product: Product, quantity: Decimal, unit: str, *, now: datetime, actor: Actor
+) -> None:
+    """#105: the ERP's stock of the item (in the ERP unit); a change records who ran the import, old and
+    new."""
     item = (
         await session.execute(select(StockItem).where(StockItem.product_id == product.id).with_for_update())
     ).scalar_one_or_none()
     if item is None:
         item = StockItem(
-            item_type="finished",  # a product row (raw rows are materials in the cost model, v2)
-            product_id=product.id,
-            quantity=row.closing,
-            unit=row.unit.strip() or product.unit,
-            source="erp",
+            item_type="finished", product_id=product.id, quantity=quantity, unit=unit, source="erp"
         )
         session.add(item)
-    else:
-        item.quantity, item.source, item.updated_at = row.closing, "erp", now
-        item.unit = row.unit.strip() or item.unit
+        await session.flush()
+        await record(session, actor, "stock.erp_set", "stock_item", item.id, after={"quantity": quantity})
+        return
+    before = item.quantity
+    item.quantity, item.unit, item.source, item.updated_at = quantity, unit, "erp", now
+    if before != quantity:
+        await record(
+            session,
+            actor,
+            "stock.erp_set",
+            "stock_item",
+            item.id,
+            before={"quantity": before},
+            after={"quantity": quantity},
+        )
+
+
+async def _clear_missing(session: AsyncSession, seen: list[uuid.UUID], now: datetime, actor: Actor) -> int:
+    """An ERP item of an earlier import that the stock list no longer has: none in stock (never "can supply"
+    from a stale number, #91). That includes an item of the old file layout (before the PartNo, live test
+    2 Dec) that no row of the new list re-keyed: only the ERP import sets `erp_description`."""
+    gone = (
+        await session.execute(
+            select(Product)
+            .join(StockItem, StockItem.product_id == Product.id)
+            .where(Product.erp_description.is_not(None), Product.id.not_in(seen), StockItem.quantity != 0)
+        )
+    ).scalars()
+    count = 0
+    for product in gone:
+        await _stock(session, product, Decimal(0), product.erp_packing or product.unit, now=now, actor=actor)
+        count += 1
+    return count
+
+
+async def _cost(session: AsyncSession, product: Product, row: ErpRow, now: datetime, actor: Actor) -> int:
+    """#112: the ERP cost per ERP unit, kept for the manager and the MD only; a new row when it changes, so
+    the history says who imported which cost when (#105). The amount never goes to the audit log."""
+    if row.cost is None:
+        return 0
+    last = (
+        await session.execute(
+            select(ErpCost)
+            .where(ErpCost.product_id == product.id)
+            .order_by(ErpCost.imported_at.desc(), ErpCost.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if last is not None and last.cost_per_unit == row.cost and last.erp_unit == row.unit:
+        return 0
+    session.add(
+        ErpCost(
+            product_id=product.id,
+            cost_per_unit=row.cost,
+            erp_unit=row.unit,
+            imported_at=now,
+            imported_by=actor.id,
+        )
+    )
+    return 1
+
+
+async def _tell_admin_and_manager(session: AsyncSession, report: ErpReport, actor: Actor) -> None:
+    """#92: the for-sale items the import could not link, and the links to confirm (#110), go to the admin
+    and the manager (who set links by hand), once per distinct list."""
+    if not report.unlinked and not report.link_warnings:
+        return
+    people = [await staff.manager_user(session)]
+    admins = await session.execute(select(User).where(User.role == "admin", User.is_active).order_by(User.id))
+    people += list(admins.scalars())
+    choose = sum(u.reason.startswith("two") for u in report.unlinked)
+    text = (
+        f"ERP import: {len(report.unlinked)} for-sale items have no website link ({choose} fit two products: "
+        f"choose one); {len(report.link_warnings)} links to confirm with Arifa. See the import report."
+    )
+    listed = digest("|".join(sorted(u.sku for u in report.unlinked) + sorted(report.link_warnings)))
+    await record(
+        session,
+        actor,
+        "catalogue.erp_links_reported",
+        "catalogue",
+        "erp",
+        after={"unlinked": len(report.unlinked), "link_warnings": len(report.link_warnings)},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "catalogue",
+            "erp",
+            StaffNotice(
+                deal_ref=None,
+                notify=tuple({u.id: staff.staff_contact(u) for u in people}.values()),
+                text=text,
+                key=f"erp-links:{listed}",
+            ),
+        ),
+    )
 
 
 def summary(report: ErpReport) -> dict[str, object]:
@@ -240,9 +443,23 @@ def summary(report: ErpReport) -> dict[str, object]:
         "rows": report.rows,
         "created": report.created,
         "updated": report.updated,
-        "sellable": report.sellable,
-        "not_sellable": report.not_sellable,
+        "rekeyed": report.rekeyed,
+        "for_sale": report.for_sale,
+        "not_for_sale": report.not_for_sale,
+        "missing_now_zero": report.missing,
+        "costs_changed": report.costs_changed,
         "linked_to_website": report.linked,
-        "ambiguous_links": report.ambiguous,
+        "website_products_known": report.website_known,
+        "unlinked": [
+            {
+                "sku": u.sku,
+                "description": u.description,
+                "brand": u.brand,
+                "packing": u.packing,
+                "reason": u.reason,
+            }
+            for u in report.unlinked
+        ],
+        "link_warnings": report.link_warnings,
         "errors": report.errors,
     }

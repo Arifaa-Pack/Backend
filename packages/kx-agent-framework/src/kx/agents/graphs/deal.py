@@ -31,9 +31,16 @@ from kx.core.money import MONEY_PLACES, display, q
 from kx.core.price_guard import extract_prices
 
 _RULES = (
-    "Never offer a longer delivery time as a concession. Advance payment is always required. "
-    "Never discuss payment terms. Do not mention any other price."
+    "Never offer a longer delivery time as a concession. Never mention payment, an advance, credit or "
+    "bank details. Do not mention any other price."
 )
+# D67 (#9): how the offer names what the buyer gave for it (goodwill: nothing to name)
+_TRADE: dict[str, str] = {
+    "quantity_increase": " for the larger quantity",
+    "repeat_order": " for regular orders",
+    "firm_order": " for a firm order today",
+    "other_pitch": ", in return for the commitment the buyer offered",
+}
 # §13 "Payment: any payment topic ... always go to the salesperson". Deterministic, before the LLM.
 
 
@@ -50,6 +57,16 @@ class BuyerAsk(BaseModel):
         default=None, description="intent=change only: e.g. delivery_time, product, printing, incoterm"
     )
     requested: str | None = Field(default=None, description="intent=change only: what the buyer asked for")
+    # D67 (#9): what the buyer gives in return besides more quantity; the CRM allows a further step for it
+    basis: Literal["none", "repeat_order", "firm_order", "other_pitch"] = Field(
+        default="none",
+        description=(
+            "intent=counter only: what the buyer offers in return, besides a bigger quantity: regular or "
+            "repeat orders (repeat_order), a firm order now or today (firm_order), another concrete "
+            "commitment "
+            "such as a long-term supply or a reference (other_pitch); none when they only ask for less"
+        ),
+    )
 
 
 class DealState(TypedDict, total=False):
@@ -92,8 +109,12 @@ async def _change_request(
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, text, (ChangeField(field=field, requested=requested[:500]),), ctx.spec.role
     )
+    name = team_member(ctx.deal.salesperson_name, ctx.language)
+    if type == "payment":  # #7: the salesperson is alerted (the card); no "updated quotation" promise
+        reply = ctx.prompts.phrase(Phrase.PAYMENT_TO_SALESPERSON, ctx.language).format(name=name)
+        return {"reply": reply, "status": "ok"}
     reply = ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
-        name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
+        name=name, hours=ctx.deal.change_request_hours
     )
     return {"reply": reply, "status": "ok"}
 
@@ -140,7 +161,9 @@ def build_deal_graph(
                     "Classify the buyer's negotiation message. Extract the unit price ONLY if the buyer "
                     f"wrote one. Deal currency: {ctx.deal.currency}. Use intent=change when the buyer asks "
                     "for anything other than a price: another product or size, a specification, printing, "
-                    "a delivery time, date, place or Incoterm, samples, payment, documents or a complaint."
+                    "a delivery time, date, place or Incoterm, samples, payment, documents or a complaint. "
+                    "Set basis only when the buyer clearly commits to something in return (repeat orders, a "
+                    "firm order today, a long-term supply); otherwise basis=none."
                 ),
                 HumanMessage(state["text"]),
             ]
@@ -160,8 +183,9 @@ def build_deal_graph(
         ask = BuyerAsk.model_validate(state["ask"])
         if ask.intent not in ("counter", "accept") or ask.ask_unit_price is None:
             return {"verdict": None}
+        basis = None if ask.basis == "none" else ask.basis  # D67: the AI's judgement, the CRM's rules
         verdict = await ctx.gateway.evaluate_counter(
-            ctx.deal_id, ask.ask_unit_price, ask.ask_quantity, ctx.channel
+            ctx.deal_id, ask.ask_unit_price, ask.ask_quantity, ctx.channel, basis
         )
         return {"verdict": verdict.model_dump(mode="json")}
 
@@ -203,7 +227,7 @@ def build_deal_graph(
             how, agreed = _confirm_terms(ctx, v, ask)
             allowed: tuple[AllowedPrice, ...] = (offer, *agreed, *ctx.deal.allowed_prices)
         else:
-            trade = " for the larger quantity" if v.traded_for == "quantity_increase" else ""
+            trade = _TRADE.get(v.traded_for or "", "")
             ask_more = (
                 " Ask whether they can increase the quantity for a better price."
                 if v.reason == "ask_for_quantity"

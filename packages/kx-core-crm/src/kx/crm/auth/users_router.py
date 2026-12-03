@@ -28,7 +28,7 @@ from kx.crm.models import StaffCredential, User
 Reader = Annotated[Principal, Depends(require_role(Role.ADMIN, Role.MANAGER))]
 Admin = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role.MD))]
 StaffRole = Literal["md", "manager", "admin", "sales", "content_editor"]  # content_editor: CMS only (D54)
-AlertChannel = Literal["whatsapp", "email", "call", "in_app"]
+AlertChannel = Literal["whatsapp", "email", "call", "in_app", "browser"]  # D71: browser = Web Push
 
 
 def _md_only(p: Principal, what: str) -> None:
@@ -68,7 +68,7 @@ class UserAdminOut(StaffUserOut):
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/users", tags=["users"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     async def out(s: AsyncSession, user: User) -> UserAdminOut:

@@ -16,20 +16,32 @@ from kx.core.errors import NotFound
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, Manager, MdOnly, Staff
 from kx.crm._shared.pagination import Page, keyset, page_of
-from kx.crm._shared.schemas import ApprovalOut, DecisionIn, LineCostOut, QuoteLineOut, QuoteVersionOut
+from kx.crm._shared.schemas import (
+    ApprovalOut,
+    DecisionIn,
+    LineCostOut,
+    OutdatedQuoteOut,
+    QuoteLineOut,
+    QuoteVersionOut,
+    RepriceIn,
+    RepriceOut,
+)
 from kx.crm.approvals import api as approvals
 from kx.crm.deals import api as deal_svc
 from kx.crm.models import Approval, Quote, QuoteVersion
+from kx.crm.quotes import expiry
 from kx.crm.quotes import service as quotes
 from kx.crm.quotes.issuing import lines_of
 
 # D1: the salesperson, the manager or the MD on takeover; the service checks which deal (access.py)
 Approver = Annotated[Principal, Depends(require_human_mfa(Role.SALES, Role.MANAGER, Role.MD))]
+# D64: the one-click re-price after a price-list change approves quotes: the manager or MD, with MFA
+PriceManager = Annotated[Principal, Depends(require_human_mfa(Role.MANAGER, Role.MD))]
 
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(tags=["quotes"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
 
     async def version_or_404(s: AsyncSession, version_id: uuid.UUID) -> QuoteVersion:
         if (v := await s.get(QuoteVersion, version_id)) is None:
@@ -85,6 +97,33 @@ def router(ctx: ApiContext) -> APIRouter:
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda a: (a.submitted_at, a.id))
         return Page(items=[ApprovalOut.model_validate(a) for a in rows], next_cursor=nxt)
+
+    @r.get("/quotes/outdated", response_model=list[OutdatedQuoteOut])
+    async def outdated(s: Session, p: Manager) -> list[OutdatedQuoteOut]:
+        """D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer)
+        whose catalogue price is now different, with the lines that changed."""
+        rows = await expiry.outdated_quotes(s, ctx.deps.now())
+        return [
+            OutdatedQuoteOut(
+                deal_id=o.deal_id,
+                deal_number=o.deal_number,
+                version_id=o.version_id,
+                version_no=o.version_no,
+                changed_lines=list(o.changed_lines),
+                direction=o.direction,
+                negotiated=o.negotiated,
+            )
+            for o in rows
+        ]
+
+    @r.post("/quotes/outdated/reprice", response_model=RepriceOut)
+    async def reprice(body: RepriceIn, s: Session, p: PriceManager) -> RepriceOut:
+        """D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer
+        gets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped with
+        the reason (its salesperson handles it)."""
+        chosen = frozenset(body.deal_ids) if body.deal_ids is not None else None
+        result = await expiry.reprice_outdated(s, ctx.deps, p, chosen)
+        return RepriceOut(repriced=list(result.repriced), skipped=dict(result.skipped))
 
     @r.post("/approvals/{approval_id}/decision", response_model=ApprovalOut)
     async def decide(approval_id: uuid.UUID, body: DecisionIn, s: Session, p: Approver) -> ApprovalOut:

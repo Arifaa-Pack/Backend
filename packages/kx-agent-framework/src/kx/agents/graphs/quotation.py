@@ -24,9 +24,10 @@ from kx.core.errors import Conflict
 Outcome = Literal["approved", "rejected", "correction"]
 COVER_NOTE = (
     "Write ONE short, warm sentence for the message that will carry the buyer's quotation, in the buyer's "
-    "language, inviting them to reply and discuss: better pricing may be possible for larger quantities or "
-    "repeat orders. Sound natural and personal, never like a template. No numbers, prices or percentages. "
-    "Do not promise any discount, delivery date or payment term."
+    "language, that invites them to tell us more about their plans (regular orders, a bigger volume) so the "
+    "offer fits them. It only hints (#27): never say 'open to discuss', 'negotiable' or that the price can "
+    "come down. Sound natural and personal, never like a template. No numbers, prices or percentages. "
+    "Never mention a discount, delivery date, payment or advance."
 )
 
 

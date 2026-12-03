@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Final, Literal, get_args
+from decimal import Decimal
+from typing import Any, Final, Literal
 
 from sqlalchemy import ColumnElement, Text, cast, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -14,11 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
-from kx.core.contracts import Channel, ContactPatch, DealStage, QualifyResult, RequirementPatch
+from kx.core.contracts import Channel, ContactPatch, DealStage, OtherDeal, QualifyResult, RequirementPatch
 from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import DealNextActionSet, DealQualified, DealStageChanged
-from kx.core.identity import new_id, normalise_email, normalise_phone
+from kx.core.followups import as_reason
+from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm.catalogue import api as catalogue
 from kx.crm.models import (
     Approval,
     ChangeRequest,
@@ -35,16 +38,23 @@ from kx.crm.models import (
     StageHistory,
     WebsiteProduct,
 )
-from kx.crm.rules import OPEN_STAGES, QualificationFacts, check_transition, missing_fields
+from kx.crm.rules import (
+    OPEN_STAGES,
+    QualificationFacts,
+    check_transition,
+    missing_fields,
+    qualification_level,
+)
 
-IdentityKind = Literal["phone", "email"]
-NextActionReason = Literal["followup_d2", "followup_d5", "followup_d10", "reorder", "custom"]
+# "telegram" = the buyer's private chat id with the bot (#116): its own identity, never a phone number
+IdentityKind = Literal["phone", "email", "telegram"]
 _CONTACT_SOURCE: dict[str, str] = {
     "web_voice": "web_voice",
     "web_chat": "web_chat",
     "whatsapp": "whatsapp",
     "email": "email",
     "phone": "manual",
+    "telegram": "telegram",
 }  # DDL has no 'phone' source
 
 
@@ -76,8 +86,11 @@ async def requirements_of(session: AsyncSession, deal_id: uuid.UUID) -> list[Dea
 
 # ---------------------------------------------------------------- identity -> contact -> deal
 def parse_identity(channel: Channel, address: str) -> tuple[IdentityKind, str]:
-    """Normalise a buyer address the same way kx.core.identity.recipient_hash does."""
+    """Normalise a buyer address the same way kx.core.identity.recipient_hash does. On Telegram the address is
+    the buyer's private chat id (#116): digits that are not a phone number, so they never match one."""
     try:
+        if channel == "telegram":
+            return "telegram", normalise_telegram(address)
         if channel == "email" or "@" in address:
             return "email", normalise_email(address)
         return "phone", normalise_phone(address)
@@ -91,7 +104,8 @@ def _hash_of(namespace: str, column: Any) -> ColumnElement[str]:
 
 
 async def contact_by_recipient_hash(session: AsyncSession, recipient_hash: str) -> Contact | None:
-    """Automation only shares hashes; match them against phone, WhatsApp and email of live contacts."""
+    """Automation only shares hashes; match them against phone, WhatsApp, email and Telegram chat of live
+    contacts."""
     stmt = (
         select(Contact)
         .where(
@@ -100,6 +114,7 @@ async def contact_by_recipient_hash(session: AsyncSession, recipient_hash: str) 
                 _hash_of("phone", Contact.phone_e164) == recipient_hash,
                 _hash_of("phone", Contact.whatsapp_e164) == recipient_hash,
                 _hash_of("email", cast(Contact.email, Text)) == recipient_hash,
+                _hash_of("telegram", Contact.telegram_chat_id) == recipient_hash,
             ),
         )
         .limit(1)
@@ -114,12 +129,22 @@ async def find_contact(
         cond = or_(Contact.phone_e164 == value, Contact.whatsapp_e164 == value)
     elif kind == "email" and value:
         cond = Contact.email == value
+    elif kind == "telegram" and value:
+        cond = Contact.telegram_chat_id == value
     elif visitor_ref is not None:
         cond = Contact.visitor_ref == visitor_ref
     else:
         return None
     stmt = select(Contact).where(cond, Contact.anonymised_at.is_(None)).order_by(Contact.created_at).limit(1)
     return (await session.execute(stmt)).scalar_one_or_none()
+
+
+def first_preference(channel: Channel, kind: IdentityKind | None) -> str | None:
+    """The channel a new contact is reached on: the chat they wrote on (WhatsApp, or Telegram, which works
+    like WhatsApp, #116), else the email they wrote from. A website visitor or a typed phone has none yet."""
+    if channel in ("whatsapp", "telegram"):
+        return channel
+    return "email" if kind == "email" else None
 
 
 async def _insert_contact(
@@ -129,7 +154,8 @@ async def _insert_contact(
     value: str | None,
     visitor_ref: uuid.UUID | None,
 ) -> Contact:
-    """Insert-or-get: the partial unique indexes on phone/email make concurrent first messages safe."""
+    """Insert-or-get: the partial unique indexes on phone / email / Telegram chat make concurrent first
+    messages safe."""
     phone = value if kind == "phone" else None
     values = {
         "id": new_id(),
@@ -137,8 +163,9 @@ async def _insert_contact(
         "visitor_ref": visitor_ref,
         "phone_e164": phone,
         "email": value if kind == "email" else None,
+        "telegram_chat_id": value if kind == "telegram" else None,
         "whatsapp_e164": phone if channel == "whatsapp" else None,
-        "preferred_channel": "whatsapp" if channel == "whatsapp" else "email" if kind == "email" else None,
+        "preferred_channel": first_preference(channel, kind),
         "language": "en",
         "timezone": "Asia/Dubai",
         # §8.2: "The buyer replies from that number -> Verified": a WhatsApp first message is such a reply
@@ -240,17 +267,167 @@ async def create_deal(session: AsyncSession, contact: Contact, *, source: str, a
     return deal
 
 
+async def open_deal_for_product(
+    session: AsyncSession, from_deal: Deal, first_line: RequirementPatch, actor: Actor
+) -> Deal:
+    """#115 (D6b, decided 1 Dec): one deal per product, so each keeps its own quote, ladder and approvals. A
+    new deal for the same buyer, with the same salesperson and the channel it came from, the new product as
+    its first line; the first deal's timeline says where the product went."""
+    contact = await contact_of(session, from_deal)
+    deal = await create_deal(session, contact, source=from_deal.source, actor=actor)
+    deal.owner_user_id, deal.currency = from_deal.owner_user_id, from_deal.currency
+    line = await patch_requirement(session, deal, first_line.model_copy(update={"same_deal": True}), actor)
+    what = line.product_text or "another product"
+    await record(
+        session,
+        actor,
+        "deal.opened_for_product",
+        "deal",
+        from_deal.id,
+        after={"new_deal": str(deal.id), "product": what},
+        timeline=Timeline(
+            "deal_created",
+            f"New deal {deal.number} opened for {what} (one deal per product)",
+            from_deal.id,
+            contact.id,
+        ),
+    )
+    return deal
+
+
+async def other_open_deal(session: AsyncSession, from_deal: Deal, number: str) -> Deal:
+    """#115 (D6b): another open deal of the same buyer, by its number. Only the buyer's own deals: the AI can
+    never reach another buyer's deal by naming its number."""
+    found = (
+        await session.execute(
+            select(Deal).where(
+                Deal.primary_contact_id == from_deal.primary_contact_id,
+                Deal.number == number.strip(),
+                Deal.id != from_deal.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            )
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        raise NotFound(f"no other open deal {number!r} for this buyer")
+    return found
+
+
+async def other_open_deals(session: AsyncSession, deal: Deal) -> tuple[OtherDeal, ...]:
+    """The buyer's other open deals as the AI may see them (#115, D6b): number, stage and products, no
+    prices."""
+    rows = (
+        await session.execute(
+            select(Deal)
+            .where(
+                Deal.primary_contact_id == deal.primary_contact_id,
+                Deal.id != deal.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            )
+            .order_by(Deal.created_at)
+        )
+    ).scalars()
+    out: list[OtherDeal] = []
+    for other in rows:
+        lines = "; ".join(_line_text(r) for r in await requirements_of(session, other.id))
+        out.append(
+            OtherDeal(number=other.number, stage=DealStage(other.stage), products=lines or "no product yet")
+        )
+    return tuple(out)
+
+
+def _line_text(r: DealRequirement) -> str:
+    what = r.product_text or "a product"
+    if r.quantity is None:
+        return what
+    qty = r.quantity.to_integral_value() if r.quantity == r.quantity.to_integral_value() else r.quantity
+    return f"{what} x {qty:,} {r.unit or ''}".rstrip()
+
+
 # ---------------------------------------------------------------- requirements & contact capture
 async def patch_requirement(
     session: AsyncSession, deal: Deal, patch: RequirementPatch, actor: Actor
 ) -> DealRequirement:
-    """Merge what the buyer said into the deal's primary requirement (created on first patch)."""
+    """Merge what the buyer said into the line it is about (#115, decided 1 Dec): the line named by
+    `requirement_id`, else the line of the same product, else a new line: a different product never
+    overwrites another one. Without a product, a single line takes the patch; with several lines the
+    delivery details (country, city, port, date, Incoterm) go to every line, and anything else (a quantity,
+    a spec) must name its line, so the AI asks the buyer which product it is for instead of guessing. D6b:
+    the AI adds a second product only with `same_deal` (the buyer asked to keep it here, or it is the
+    matching lid); otherwise a different product is its own deal (`open_deal_for_product`)."""
     reqs = await requirements_of(session, deal.id)
-    req = reqs[0] if reqs else DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
-    if not reqs:
-        session.add(req)
-    before = _req_snapshot(req)
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
+    line_id = data.pop("requirement_id", None)
+    same_deal = bool(data.pop("same_deal", False))
+    req = await _line_for(session, deal, reqs, data, line_id=line_id, actor=actor, same_deal=same_deal)
+    if req is None:  # delivery details for every line of a multi-product deal
+        for line in reqs:
+            await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
+        return reqs[0]
+    return await _apply(session, deal, req, data, patch=patch, actor=actor)
+
+
+_DELIVERY: Final = frozenset({"delivery_country", "delivery_city", "delivery_port", "needed_by", "incoterm"})
+
+
+async def _line_for(
+    session: AsyncSession,
+    deal: Deal,
+    reqs: list[DealRequirement],
+    data: dict[str, Any],
+    *,
+    line_id: uuid.UUID | None,
+    actor: Actor,
+    same_deal: bool = False,
+) -> DealRequirement | None:
+    if line_id is not None:
+        for r in reqs:
+            if r.id == line_id:
+                return r
+        raise NotFound(f"requirement {line_id} is not on this deal")
+    sku, text = data.get("product_sku"), data.get("product_text")
+    if sku is not None or text is not None:
+        product = (await _product_for(session, sku))[0] if sku is not None else None
+        for r in reqs:
+            same_id = product is not None and r.product_id == product.id
+            same_text = (
+                text is not None and (r.product_text or "").strip().casefold() == text.strip().casefold()
+            )
+            if same_id or same_text:
+                return r
+        empty = [r for r in reqs if r.product_id is None and not r.product_text]
+        if empty:
+            return empty[0]
+        if actor.type == "ai" and not same_deal and any(r.product_id or r.product_text for r in reqs):
+            raise RuleViolation(  # #115 (D6b): one deal per product, each with its own quote and approvals
+                "a different product is its own deal: open a new deal for it, unless the buyer asked to "
+                "keep it here or it is the matching lid of a product on this deal",
+                reason="new_product",
+            )
+    elif len(reqs) > 1:
+        if set(data) <= _DELIVERY:
+            return None
+        raise RuleViolation(
+            "this deal has several products: say which product this is for (requirement_id)",
+            reason="which_line",
+        )
+    elif reqs:
+        return reqs[0]
+    line = DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
+    session.add(line)
+    return line
+
+
+async def _apply(
+    session: AsyncSession,
+    deal: Deal,
+    req: DealRequirement,
+    data: dict[str, Any],
+    *,
+    patch: RequirementPatch,
+    actor: Actor,
+) -> DealRequirement:
+    before = _req_snapshot(req)
     if (sku := data.pop("product_sku", None)) is not None:
         product, website = await _product_for(session, sku)
         if product is not None:
@@ -327,7 +504,11 @@ async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None
         .scalars()
         .all()
     )
-    return (variants[0], web) if len(variants) == 1 else (None, web)
+    if len(variants) == 1:
+        return variants[0], web
+    # #109: one item in several brands (ARF and NJM of the same PartNo and Unit) is still one item: Arifa's
+    # own stands for it and the quote picks the brand by stock
+    return await catalogue.one_item(session, variants), web
 
 
 def _req_snapshot(r: DealRequirement) -> dict[str, object]:
@@ -471,6 +652,7 @@ async def _merge_into(
     existing.full_name = existing.full_name or stub.full_name
     existing.visitor_ref = existing.visitor_ref or stub.visitor_ref
     existing.company_id = existing.company_id or stub.company_id
+    await _move_telegram_chat(session, stub, existing)
     deal.primary_contact_id = existing.id
     deal.company_id = deal.company_id or existing.company_id
     await record(
@@ -486,6 +668,18 @@ async def _merge_into(
     return existing
 
 
+async def _move_telegram_chat(session: AsyncSession, stub: Contact, existing: Contact) -> None:
+    """#116: a Telegram buyer who proves to be a known buyer (phone AND email match, D-4) brings the chat
+    along, so their next Telegram message and their quote reach the existing contact. A chat id the existing
+    contact already has is never replaced. The stub lets go first: one chat belongs to one contact."""
+    chat = stub.telegram_chat_id
+    if chat is None or existing.telegram_chat_id is not None:
+        return
+    stub.telegram_chat_id = None
+    await session.flush()
+    existing.telegram_chat_id = chat
+
+
 async def _set_company(session: AsyncSession, deal: Deal, contact: Contact, name: str) -> None:
     if contact.company_id is None:
         company = Company(id=new_id(), name=name)
@@ -498,34 +692,60 @@ async def _set_company(session: AsyncSession, deal: Deal, contact: Contact, name
 
 
 # ---------------------------------------------------------------- qualification
-async def missing_for(session: AsyncSession, deal: Deal) -> tuple[str, ...]:
+async def qualification_facts(session: AsyncSession, deal: Deal) -> QualificationFacts:
     contact = await contact_of(session, deal)
     reqs = await requirements_of(session, deal.id)
-    req = reqs[0] if reqs else None
-    return missing_fields(
-        QualificationFacts(
-            has_product=req is not None and (req.product_id is not None or bool(req.product_text)),
-            has_quantity=req is not None and req.quantity is not None,
-            has_delivery_country=req is not None and req.delivery_country is not None,
-            has_contact_name=bool(contact.full_name and contact.full_name.strip()),
-            has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
+    verified = (
+        contact.phone_status == "verified"
+        or contact.phone_verified_at is not None
+        or (
+            contact.source == "email"
+            and bool(contact.email)  # they wrote to us from it (M8: only verified senders)
         )
+        # #103 / #116: the Telegram chat is a verified channel (the id comes only from the buyer's own message
+        # to the bot); a quote still needs a phone or an email (#116, 2 Dec)
+        or contact.telegram_chat_id is not None
+    )
+    return QualificationFacts(
+        has_product=any(r.product_id is not None or bool(r.product_text) for r in reqs),
+        lines_matched=bool(reqs) and all(r.product_id is not None for r in reqs),
+        has_quantity=bool(reqs) and all(r.quantity is not None for r in reqs),
+        has_contact_name=bool(contact.full_name and contact.full_name.strip()),
+        has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
+        channel_verified=verified,
     )
 
 
-async def try_qualify(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) -> QualifyResult:
-    """NEW -> QUALIFIED once product, quantity, country, name and (phone or email) are known."""
-    missing = await missing_for(session, deal)
-    if missing:
-        return QualifyResult(qualified=False, missing_fields=missing)
+async def missing_for(session: AsyncSession, deal: Deal) -> tuple[str, ...]:
+    """What is still missing for the automatic quotation (shown to the AI and on the deal page)."""
+    return missing_fields(await qualification_facts(session, deal))
+
+
+async def try_qualify(
+    session: AsyncSession, deal: Deal, actor: Actor, now: datetime, *, accept_basic: bool = False
+) -> QualifyResult:
+    """D68 (#103): NEW -> QUALIFIED. FULL (every line a catalogue item with a quantity, and a channel) gives
+    the automatic quotation. BASIC (a product description and a channel) qualifies only when accepted: a
+    deal a salesperson enters by hand, or the AI judging the buyer will not give more; its quote request
+    becomes a "Pricing needed" task (the manual quotation). The level is kept on the deal."""
+    facts = await qualification_facts(session, deal)
+    level = qualification_level(facts)
+    if level is None or (level == "basic" and not accept_basic and deal.qualification != "basic"):
+        return QualifyResult(qualified=False, missing_fields=missing_fields(facts))
+    if deal.qualification != level and not (deal.qualification == "full" and level == "basic"):
+        deal.qualification = level
+        await session.flush()
     if DealStage(deal.stage) is DealStage.NEW:
-        await move_stage(session, deal, DealStage.QUALIFIED, actor, now=now, reason="requirements complete")
+        await move_stage(
+            session, deal, DealStage.QUALIFIED, actor, now=now, reason=f"requirements complete ({level})"
+        )
         await record(
             session,
             actor,
             "deal.qualified",
             "deal",
             deal.id,
+            after={"level": level},
             emit=Emit(
                 ev.DEAL_QUALIFIED,
                 "deal",
@@ -533,7 +753,52 @@ async def try_qualify(session: AsyncSession, deal: Deal, actor: Actor, now: date
                 DealQualified(deal_ref=deal.id, contact_ref=deal.primary_contact_id),
             ),
         )
-    return QualifyResult(qualified=True, missing_fields=())
+    return QualifyResult(qualified=True, missing_fields=missing_fields(facts), level=level)
+
+
+async def create_manual_deal(
+    session: AsyncSession,
+    *,
+    product_text: str,
+    phone: str | None,
+    email: str | None,
+    name: str | None,
+    company: str | None,
+    product_sku: str | None,
+    quantity: Decimal | None,
+    delivery_country: str | None,
+    delivery_city: str | None,
+    actor: Actor,
+    now: datetime,
+) -> tuple[Deal, QualifyResult]:
+    """#103: a deal a salesperson enters by hand (a walk-in, a phone call, an exhibition) needs only a product
+    description and one way to reach the buyer: it qualifies at once, BASIC (the salesperson prices it) or
+    FULL when the product is a catalogue item with its quantity. A known phone or email finds the existing
+    contact; the deal is always a new one (a buyer may have several deals, #115)."""
+    if not (phone or email):
+        raise RuleViolation("give the buyer's phone or email", reason="channel")
+    channel: Channel = "phone"  # contacts.source 'manual' (the person typed it, so it is not verified)
+    kind, value = parse_identity("email" if phone is None else "phone", phone or email or "")
+    contact = await find_contact(session, kind, value)
+    if contact is None:
+        contact = await _insert_contact(session, channel, kind, value, None)
+    deal = await create_deal(session, contact, source="manual", actor=actor)
+    await patch_contact(
+        session, deal, ContactPatch(name=name, phone=phone, email=email, company=company), actor
+    )
+    await patch_requirement(
+        session,
+        deal,
+        RequirementPatch(
+            product_sku=product_sku,
+            product_text=product_text,
+            quantity=quantity,
+            delivery_country=delivery_country,
+            delivery_city=delivery_city,
+        ),
+        actor,
+    )
+    return deal, await try_qualify(session, deal, actor, now, accept_basic=True)
 
 
 # ---------------------------------------------------------------- stage machine
@@ -553,10 +818,24 @@ async def move_stage(
     if expected_version is not None and deal.version != expected_version:
         raise Conflict("deal was changed by someone else; reload", current_version=deal.version)
     current = DealStage(deal.stage)
+    has_final = target is not DealStage.READY_TO_CLOSE or bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    QuoteVersion.quote_id == Quote.id,
+                    Quote.deal_id == deal.id,
+                    QuoteVersion.kind == "final",
+                    QuoteVersion.status.in_(("approved", "sent")),
+                )
+            )
+        )
+    )
     has_payment = target is DealStage.WON and bool(
         await session.scalar(select(exists().where(Payment.deal_id == deal.id)))
     )
-    check_transition(current, target, lost_reason=lost_reason, has_payment=has_payment)
+    check_transition(
+        current, target, lost_reason=lost_reason, has_payment=has_payment, has_final_quote=has_final
+    )
     deal.stage = target.value
     closed: dict[str, int] | None = None
     match target:
@@ -673,8 +952,6 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
     lost = {"lost_reason": deal.lost_reason, "lost_note": deal.lost_note}
     deal.stage = target.value
     deal.lost_reason = deal.lost_note = deal.lost_at = None
-    if deal.ai_enabled:
-        deal.ai_enabled, deal.ai_paused_reason, deal.ai_paused_at = False, "human_takeover", now
     try:
         await session.flush()
     except StaleDataError as exc:
@@ -689,6 +966,9 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
             reason=f"reopened: {reason}"[:500],
         )
     )
+    from kx.crm.deals import takeover  # noqa: PLC0415 - import cycle; a reopened deal needs a person (#47)
+
+    await takeover.take_over(session, deal, None, actor, "reopened", now=now)
     await record(
         session,
         actor,
@@ -736,22 +1016,33 @@ async def personal_contact_shared(session: AsyncSession, deal: Deal, actor: Acto
 
 # ---------------------------------------------------------------- handover (D13, §14.6)
 async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) -> None:
-    """The final quote is approved: the AI stops replying on this deal; buyer messages go to the
-    salesperson's inbox; payment, PO and banking are discussed by people only (§14.6-7)."""
-    if not deal.ai_enabled and deal.ai_paused_reason == "handover":
+    """The final quote is approved (READY_TO_CLOSE, §14.6, #7): the channel the final quote went to is taken
+    over, so the AI is quiet there and the buyer's messages go to the salesperson's inbox (after 12 working
+    hours without a staff reply the AI sends a holding line there, #113). On the buyer's other channels the
+    AI answers as usual; payment, PO and banking are discussed by people only (§14.7)."""
+    from kx.crm.deals import takeover  # noqa: PLC0415 - the slice's own module, imported late (cycle)
+
+    channel = await session.scalar(
+        select(QuoteSendGrant.channel)
+        .join(QuoteVersion, QuoteVersion.id == QuoteSendGrant.quote_version_id)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .where(Quote.deal_id == deal.id)
+        .order_by(QuoteSendGrant.issued_at.desc())
+        .limit(1)
+    )
+    channels = (channel,) if channel in takeover.BUYER_CHANNELS else None
+    if not await takeover.take_over(session, deal, channels, actor, "ready_to_close", now=now):
         return
-    deal.ai_enabled, deal.ai_paused_reason, deal.ai_paused_at = False, "handover", now
-    await session.flush()
     await record(
         session,
         actor,
         "deal.handed_over",
         "deal",
         deal.id,
-        after={"ai_paused_reason": "handover"},
+        after={"channels": list(channels or takeover.BUYER_CHANNELS)},
         timeline=Timeline(
             "handover",
-            "Final quote approved: the AI stepped back, the salesperson takes over",
+            "Final quote approved: the salesperson takes the buyer's channel over",
             deal.id,
             deal.primary_contact_id,
         ),
@@ -760,12 +1051,19 @@ async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: dateti
 
 # ---------------------------------------------------------------- next action (follow-ups)
 async def set_next_action(
-    session: AsyncSession, deal: Deal, due_at: datetime, reason: str, actor: Actor, *, primary: bool = True
+    session: AsyncSession,
+    deal: Deal,
+    due_at: datetime,
+    reason: str,
+    actor: Actor,
+    *,
+    primary: bool = True,
+    theme: Literal["quote_expiry"] | None = None,
 ) -> None:
-    """Tell automation about a follow-up (it enforces 2/week and buyer contact hours). `primary` also
-    records it as the deal's next action shown to the team."""
+    """Tell automation about a follow-up (it enforces the 2-in-7-days cap and buyer contact hours; one job
+    per reason, D62). `primary` also records it as the deal's next action shown to the team."""
     contact = await contact_of(session, deal)
-    kind: NextActionReason = reason if reason in get_args(NextActionReason) else "custom"  # type: ignore[assignment]
+    kind = as_reason(reason)
     if primary:
         deal.next_action_at, deal.next_action_kind, deal.next_action_reason = due_at, "followup", reason
     channel: Literal["whatsapp", "email"] = (
@@ -792,6 +1090,7 @@ async def set_next_action(
                 reason=kind,
                 buyer_timezone=contact.timezone,
                 preferred_channel=channel,
+                theme=theme,
             ),
         ),
     )

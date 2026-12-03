@@ -55,11 +55,15 @@ async def latest_code(user: str, after: float) -> str:
     async with httpx.AsyncClient(base_url=JMAP, auth=(user, pw), timeout=15, follow_redirects=True) as c:
         acct = (await c.get("/.well-known/jmap")).json()["primaryAccounts"]["urn:ietf:params:jmap:mail"]
         for _ in range(60):
-            r = await c.post("/jmap/", json={"using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
-                "methodCalls": [["Email/query", {"accountId": acct, "sort": [{"property": "receivedAt", "isAscending": False}],
-                                                 "limit": 5}, "q"],
-                                ["Email/get", {"accountId": acct, "#ids": {"resultOf": "q", "name": "Email/query", "path": "/ids"},
-                                               "properties": ["receivedAt", "subject", "preview"]}, "g"]]})
+            try:  # 2 Dec: one JMAP read took over 15 s while the stack was busy: ask again, never give up at once
+                r = await c.post("/jmap/", json={"using": ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
+                    "methodCalls": [["Email/query", {"accountId": acct, "sort": [{"property": "receivedAt", "isAscending": False}],
+                                                     "limit": 5}, "q"],
+                                    ["Email/get", {"accountId": acct, "#ids": {"resultOf": "q", "name": "Email/query", "path": "/ids"},
+                                                   "properties": ["receivedAt", "subject", "preview"]}, "g"]]})
+            except httpx.TimeoutException:
+                await asyncio.sleep(1)
+                continue
             for e in r.json()["methodResponses"][1][1]["list"]:
                 ts = time.mktime(time.strptime(e["receivedAt"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
                 m = re.search(r"\b(\d{6})\b", f"{e.get('subject', '')} {e.get('preview', '')}")

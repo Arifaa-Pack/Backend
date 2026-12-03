@@ -37,7 +37,9 @@ from arifaa_pack.adapters import (
     ThreadAddressBook,
     ThreadBurst,
     TurnstileVerifier,
+    VoiceNoteTranscriber,
     VoiceSlots,
+    WebPushSender,
 )
 from arifaa_pack.config import AppSettings, Company, app_settings, company
 from arifaa_pack.jobqueue import CeleryKicker
@@ -83,6 +85,7 @@ from kx.automation import (
     PriceScraper,
     S3MediaStore,
     StalwartSender,
+    TelegramClient,
     TelnyxCaller,
     TokenBucketLimiter,
     UnsubscribeDeps,
@@ -94,6 +97,7 @@ from kx.automation import (
 from kx.automation import jobs as auto_jobs
 from kx.automation import retention as automation_retention
 from kx.cms import CmsDeps, ContentService, ManifestCache, WebsiteRevalidator, save_product_draft
+from kx.cms import retention as cms_retention
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
 from kx.core.contracts import SiteManifestSource
@@ -197,6 +201,7 @@ def configured_vendors(
         "piper": bool(s.speech_url),
         "telnyx": auto.telnyx.enabled,
         "meta": bool(auto.whatsapp.phone_number_id),
+        "telegram": auto.telegram.enabled,  # #116: the bot token is set
         "stalwart": auto.stalwart.enabled,
         "ses": True,  # credentials come from the AWS default chain (env); a failure is a normal send error
     }
@@ -335,12 +340,14 @@ def _periodic(d: _PeriodicDeps) -> dict[str, Periodic]:
         await heartbeat(d.redis, d.company_code, await d.store.lag_seconds())
 
     async def retention_plumbing(now: datetime) -> dict[str, int]:
-        """D48 nightly: prune plumbing in every database, keep partitions ahead, archive and drop old ones."""
+        """D48 nightly: prune plumbing in every database, keep partitions ahead, archive and drop old ones.
+        #73 / #108 (1 Dec): every rule is "keep" for now (0), the cms database's included."""
         r = d.core.retention
         out: dict[str, int] = {}
         for db, rules in (
             (LogicalDb.CRM, retention_rules(r)),
             (LogicalDb.AUTOMATION, automation_retention.plumbing_rules(r)),
+            (LogicalDb.CMS, cms_retention.plumbing_rules(r)),
         ):
             for rule in rules:
                 out[f"{db.value}.{rule.table}"] = await prune_batches(d.databases, db, rule, batch=r.batch)
@@ -460,9 +467,13 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             mailer=StaffCodeMailer([email_sender]),
             auth=staff_auth(core.auth, s.cors_origins, ip_header=core.trusted_client_ip_header),
             fx_source=OpenRatesFx(http, s.fx_rates_url) if s.fx_rates_auto else None,  # 18 Nov
+            push=WebPushSender(http, s.vapid_private_key.get_secret_value(), s.vapid_subject)
+            if s.vapid_private_key is not None and s.vapid_private_key.get_secret_value().strip()
+            else None,  # D71 (#2): browser notifications
         )
         media = S3MediaStore(s3, st.bucket, prefix="media/")
         whatsapp = WhatsAppClient(http, auto_s.whatsapp)
+        telegram = TelegramClient(http, auto_s.telegram) if auto_s.telegram.enabled else None  # #116
         telnyx = TelnyxCaller(http, auto_s.telnyx)  # D43
         limiter = TokenBucketLimiter(redis, co.code)
         spend = SpendMeter(  # D34 daily caps (OPEN_QUESTIONS #52)
@@ -489,6 +500,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             email=email_sender,
             unsubscribe_link=unsubscribe_links,
             template_spend=spend,  # D34 WhatsApp-template cap
+            telegram=telegram,
         )
         # §14 (D21): staff reply from the CRM inbox and click-to-call, both through the company number
         crm_deps = replace(
@@ -605,12 +617,14 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
                 databases=dbs, http=http, sources=auto_s.price_sources, timezone=core.company_timezone
             ),
             whatsapp_media=whatsapp,
+            telegram_media=telegram,  # #116: the bot's voice notes and photos
             media=media,
             inbound_mail=S3MediaStore(s3, st.bucket),  # keys carry their `inbound-mail/` prefix
             publish=bus.publish,
             scraping_enabled=scraping_enabled,
             mail_poller=MailboxPoller(jmap, auto_s.stalwart.poll_batch) if auto_s.stalwart.enabled else None,
             scheduler=scheduler,
+            speech=_voice_notes(http, modes, configured, s, company_code=co.code, alert=ops),
         )
         auto_jobs.register_jobs(runner, auto_rt)
         webhook_deps = WebhookDeps(
@@ -658,6 +672,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
                 routes=routes,
                 slots=slots,
                 manifest=site_manifest,
+                company=co.name,
             ),
             spend=spend,
             redis=redis,
@@ -738,6 +753,7 @@ def _website(
     routes: dict[str, VoiceRoute],
     slots: VoiceSlots,
     manifest: SiteManifestSource,
+    company: str,
 ) -> WebsiteDeps:
     """§6 public website API (D53): Turnstile + per-IP/per-session limits + the daily AI spend cap; voice also
     needs the voice-minute cap, the kill switch below `text_only` and a free-version call slot (D52)."""
@@ -777,6 +793,7 @@ def _website(
         livekit=livekit,
         trusted_ip_header=core.trusted_client_ip_header,
         site_manifest=manifest,  # D55: the published site map (kx.cms), for site actions
+        company=company,  # §8.1 step 3: named in the stop confirmation shown in the chat
     )
 
 
@@ -800,6 +817,29 @@ def _email_chain(  # noqa: PLR0917 - one call site; every argument is a differen
         return email_order
 
     return EmailChain(vendors, FallbackChain("email", company_code, alert=alert), current_order)
+
+
+def _voice_notes(
+    http: httpx.AsyncClient,
+    modes: Modes,
+    configured: Collection[str],
+    s: AppSettings,
+    *,
+    company_code: str,
+    alert: Callable[[str, str, str], Awaitable[None]] | None,
+) -> VoiceNoteTranscriber | None:
+    """#106: buyers' WhatsApp voice notes become text (no audio is kept); None when no stt vendor is
+    configured (the audio is then stored as before, for a person to listen to)."""
+    vendors = order(Field.STT, modes, configured)
+    if not vendors:
+        return None
+    return VoiceNoteTranscriber(
+        http,
+        FallbackChain("stt", company_code, alert=alert),
+        vendors,
+        speech_url=s.speech_url,
+        deepgram_key=os.environ.get("DEEPGRAM_API_KEY"),
+    )
 
 
 def _pdf_renderer(s: AppSettings, company_code: str) -> QuoteRenderer:

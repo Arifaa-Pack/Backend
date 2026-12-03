@@ -20,7 +20,7 @@ from kx.core.errors import RuleViolation
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
 from kx.crm._shared.journal import Actor
-from kx.crm.deals import lost_proposals
+from kx.crm.deals import lost_proposals, takeover
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
@@ -123,7 +123,8 @@ async def test_manager_reopens_a_lost_deal_to_the_stage_it_was_lost_from(
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         await deals.reopen(s, deal, Actor.user(SARA), now=deps.now(), reason="buyer came back")
-        assert (deal.stage, deal.lost_reason, deal.ai_enabled) == (before, None, False)
+        assert (deal.stage, deal.lost_reason, deal.ai_enabled) == (before, None, True)
+        assert len(await takeover.taken_over(s, deal)) == 4  # #47 / D65: a person first, on every channel
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         with pytest.raises(RuleViolation, match="only a LOST deal"):
@@ -228,9 +229,9 @@ async def test_lost_with_a_new_reason_and_a_note(databases: Databases, deps: Crm
         assert (deal.lost_reason, deal.lost_note) == ("budget", "next year")
 
 
-def test_scenario_9_lost_is_proposed_14_days_after_day_10() -> None:
+def test_scenario_9_lost_is_proposed_14_days_after_the_last_follow_up() -> None:
     monday = datetime(2026, 11, 9, 8, 0, tzinfo=UTC)
-    assert lost_proposal_due(monday, (2, 5, 10), 14) == monday + timedelta(days=24)
+    assert lost_proposal_due(monday) == monday + timedelta(days=38)  # D62: day 24 + 14
 
 
 async def test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost(
@@ -238,9 +239,11 @@ async def test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost(
 ) -> None:
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
-    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=25))
+    day_37 = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=37))
+    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=39))  # D62: day 24 + 14
     async with databases.transaction(CRM) as s:
         await lost_proposals.propose_lost(s, deps)  # not due yet for this deal
+        await lost_proposals.propose_lost(s, day_37)
         assert not await _proposals(s, deal_id)
         await lost_proposals.propose_lost(s, later)
         (task,) = await _proposals(s, deal_id)
@@ -263,7 +266,7 @@ async def test_a_reply_stops_the_lost_proposal(databases: Databases, deps: CrmDe
                 at=datetime.now(UTC) + timedelta(minutes=1),
             )
         )
-    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=30))
+    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=40))
     async with databases.transaction(CRM) as s:
         await lost_proposals.propose_lost(s, later)
         assert not await _proposals(s, deal_id)

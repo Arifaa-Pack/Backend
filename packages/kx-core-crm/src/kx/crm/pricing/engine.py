@@ -289,12 +289,18 @@ def _verdict(
     )
 
 
+# D67 (#9): what a concession beyond the first may be tied to, besides a bigger quantity (the AI judges it
+# from the conversation; it is recorded on the round as `traded_for`)
+CONCESSION_BASES: Final = frozenset({"repeat_order", "firm_order", "other_pitch"})
+
+
 def evaluate_ladder_counter(
     state: LadderState,
     ask_unit_price: Decimal,
     ask_quantity: Decimal | None,
     *,
     tiers: Sequence[PriceTier] = (),
+    basis: str | None = None,
 ) -> CounterVerdict:
     """Answer one buyer counter-offer by the §12.2 rules (D7). ``tiers`` are the line's price-list tiers in
     the quote currency; without them the tier checks are skipped. ``reason`` never names the minimum.
@@ -304,9 +310,12 @@ def evaluate_ladder_counter(
     1. ask >= current offer -> ACCEPT at the current offer (never raise the price).
     4. ask below the minimum: steps all used, or the buyer insists (2nd low ask) -> NEEDS_MANAGER (the AI
        pauses); the first time, the next allowed step plus a request for more quantity.
-    3. steps 2 and 3 only for a bigger quantity: without one, ask for it first (step 1 may be goodwill).
+    3. D67 (#9, 1-2 Dec): steps 2 and 3 are tied to something from the conversation: a bigger quantity, or a
+       `basis` the AI judged (a repeat order, a firm order today, another pitch). Without one the answer is
+       the current offer plus the suggestion to ask for more quantity (step 1 may be goodwill).
     2. ask between the next step and the current offer -> ACCEPT the ask (uses one step).
-    3. ask below the next step -> COUNTER with the next step."""
+    3. ask below the next step -> COUNTER with the next step. One step at a time: never a jump to the
+       minimum, whatever the buyer asks."""
     ladder = state.ladder
     last = len(ladder) - 1
     used = min(state.steps_used, last)
@@ -333,9 +342,10 @@ def evaluate_ladder_counter(
 
     nxt = used + 1
     qty_up = ask_quantity is not None and ask_quantity > state.base_quantity
-    if nxt >= 2 and not qty_up:  # rule 3: "If you can go to 70,000 pieces, I can do better."
+    judged = basis if basis in CONCESSION_BASES else None
+    if nxt >= 2 and not (qty_up or judged):  # "If you can go to 70,000 pieces, I can do better."
         return _verdict(_COUNTER, current, state, left, reason="ask_for_quantity")
-    trade = "quantity_increase" if qty_up else "goodwill"
+    trade = "quantity_increase" if qty_up else judged or "goodwill"
     step = ladder[nxt]
     if below_minimum:  # rule 4, first time: the next allowed step, and ask for more quantity
         return _verdict(_COUNTER, step, state, left - 1, traded_for=trade, reason="ask_for_quantity")

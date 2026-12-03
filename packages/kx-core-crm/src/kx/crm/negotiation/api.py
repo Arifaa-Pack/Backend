@@ -13,16 +13,23 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.negotiation.service import manager_offer, pause_ai, resume_ai
+    from kx.crm.negotiation.service import (
+        decline_special_price,
+        manager_offer,
+        pause_ai,
+        resume_ai,
+    )
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "manager_offer": "kx.crm.negotiation.service",
+    "decline_special_price": "kx.crm.negotiation.service",
     "pause_ai": "kx.crm.negotiation.service",
     "resume_ai": "kx.crm.negotiation.service",
 }
 
 __all__ = [
+    "decline_special_price",
     "manager_offer",
     "pause_ai",
     "resume_ai",

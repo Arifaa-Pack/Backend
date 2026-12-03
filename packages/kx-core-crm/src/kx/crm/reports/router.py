@@ -157,7 +157,7 @@ _EXPORTS: dict[str, tuple[Any, tuple[str, ...]]] = {
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(tags=["dashboards"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     async def tz(s: AsyncSession) -> str:

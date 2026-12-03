@@ -1314,3 +1314,417 @@ statement was fixed in place.
     as history;
   - the generated pack regenerates with no change;
   - `kx map --check` passes.
+
+## 1 Dec: Hamthan's answers to every open question; the documents updated (no code changed)
+
+Hamthan answered every open question of `OPEN_QUESTIONS.md` part 1 (#2–#110), added decisions (#113 the AI never
+silent, #114 pieces and cartons, #115 several products / several deals, #116 Telegram), and gave a one-time
+permission to update the SRS. A few points his answers left open were asked and answered the same day: follow-ups
+on days 2, 5, 10, 17, 24; a buyer reply cancels the pending follow-ups, then the new quote's sequence or the rest of
+the current one (superseded the same evening: a fresh 2/5/10/17/24 sequence, see below); the 2-in-7-days cap stays as a fixed rule; the expiry "keep refreshing" switch is per deal;
+READY_TO_CLOSE is a takeover of the buyer's channel; the AI judges ladder steps 2–3; the below-minimum ladder
+(0 salesperson + manager, 30 salesperson on the preferred channel, 60 call, 120 manager); qualification in two levels
+(basic → manual quote, full → automatic quote; country, city, company optional); Telegram as a buyer channel like
+WhatsApp; the AED reference line on converted quotes; 83120 L = 831120 and 8389 LID = 8389 R, each with a warning for
+Arifa; other brands named on the quote line only; stop words English + Arabic only (Hindi removed).
+
+* **Checked live first** (`live-test/TEST_REPORT.md` §17): the `kxlive` image rebuilt from the current code and
+  restarted. #97 confirmed on live data (each quote send scheduled day 2/5/10 under one key; only one survived; on
+  19 Nov the day-5 job was sent and the others cancelled). Website nudges behave as today's rules say. Two new
+  findings: a claims-guard false positive ("manufacture … 8325" read as a capacity) paused a deal and silenced the
+  website (#117); STOP typed in the website chat records no opt-out (#118). 166 flow tests pass in the Linux image
+  (scenarios, automation, approvals, agents). New harness script `live-test/scripts/decisions_check_1dec.py`.
+* **`OPEN_QUESTIONS.md`:** every answered row moved to part 3 with the decision and "Code to change (not done yet)";
+  part 1 keeps only #110 (three ERP links for Arifa to confirm) and #117 / #118 (need a go-ahead; both decided the
+  same evening, see below); new go-live tasks
+  #119 (Arifa approves the 1 Dec SRS changes), #120 (Telegram bot), #121 (Web Push keys); #79 approved by Arifa.
+* **SRS:** updated in §2–§26, every changed line marked *(updated 1 Dec)* and **⚠ Arifa must approve**, listed under
+  "Changes since 5 Nov"; diagrams updated (system overview, deal flow, stages, website, negotiation, follow-ups,
+  handover, who answers). The example figure for the AED reference line is AED 12,500.09 (USD 3,403.70 × 3.6725).
+* **`V1_CHANGE_PLAN.md`:** the 1 Dec decisions plan, D62–D77 and WP-D1 … WP-D16 (all "to do").
+* **Platform documents:** Telegram added to the server plan v2 §2 table (the .docx; checked by rendering it with
+  Word), `Recommendation.md`, `Fallback plan.md`, `PLATFORM_MODES.md` (planned field).
+* **Hand-off and go-live:** FRONTEND_GUIDE §1 / §5 / §7 and the checklist (nudge timer rules, product pages, section
+  ids, empty replies), the WEBSITE_API and CMS_API heads and their generated copies (product pages, approved specs),
+  `GO_LIVE_CHECKLIST.md` (A12, A13 Telegram, C Web Push keys, D new templates, E specs / product pages / #110 / browser
+  notifications / SRS approval, F four new tests).
+* **Also:** `ARCHITECTURE.md` (known limits: the 1 Dec decisions not built yet), `DATABASE.md` (keep everything for
+  now), `CLAUDE.md` (the 1 Dec SRS permission, the plan list), `docs/README.md`, `live-test/TEST_REPORT.md` §17,
+  `docs/CLAUDE_MEMORY.md`.
+
+### 1 Dec (evening): every 1 Dec document cross-checked against Hamthan's words
+
+Three independent read-only reviews compared each changed document with Hamthan's own answers (his message and the
+four rounds of follow-up questions). They found old lines that still said the opposite of an answer, a few rules
+written that he had not said, and #117 / #118 recorded as decided while still waiting. Hamthan answered the points
+that were his to decide, and the documents were corrected (still docs only; no source code changed):
+
+* **His new answers:** #98 a buyer who stays with the old quote and goes quiet again gets a fresh 2/5/10/17/24
+  sequence from their last message; #73 nothing is deleted or anonymised (the §22 business rules are switched off
+  too); #7 the advance amount is optional in v1, required in v2; #101 the 30/60/120 ladder counts working hours (to
+  confirm with Arifa: new OPEN_QUESTIONS #122), and a declined special price is told by the salesperson while the AI
+  keeps the buyer engaged (the AI handling it is v2); #100 the expired quote's follow-ups are cancelled and the quote
+  is kept as AI context; the contact name is required; a container and its lid may share a deal (not required);
+  #117 model numbers from the catalogue are never a capacity claim; #118 a stop is read by its meaning (all channels
+  or one; no nudges after an opt-out; a one-channel stop changes SRS §8.1, so Arifa must approve).
+* **Old text corrected:** SRS (cost data in v1, Hindi stop words, USD 3,403.70, Telegram in §11.4 / §19, the "open to
+  discuss" example, the ladder lines and the §12 diagram, the advance and "after advance payment", the unclear stop as
+  a pause, day 2/5/10 in §23, the website never silent, the brand on the quote line only); `DATABASE.md` (retention,
+  CMS versions); `CMS_API.md` ("limited"); `ARCHITECTURE.md` (Payload webhook, #117 / #118); `TEST_REPORT.md` §17.3;
+  `GO_LIVE_CHECKLIST.md` (FX rates, the preferred channel, `negotiation_paused`); `FRONTEND_GUIDE.md` (8325, v2 AI
+  nudges, no nudges after an opt-out); `WEBSITE_API.md` (website STOP); `CLAUDE_MEMORY.md`; `V1_CHANGE_PLAN.md`
+  (D63–D77, WP-D2/D3/D4/D11/D13/D15).
+
+### 2 Dec: second cross-check of every document in the repository
+
+Four read-only reviews (the SRS; the plans, memory and top-level files; the architecture, platform, server and
+deployment documents; the hand-off, test and bench documents, the last finished by hand after a usage limit) compared
+every document with Hamthan's answers. Hamthan answered three more points: only the manager or the MD declines a
+special price; a declined change request is told by the AI with the salesperson's reason while it keeps the buyer
+interested (Arifa Pack's history, product quality, a related product; OPEN_QUESTIONS #123); pausing the AI is a
+takeover (one channel or all, the 12-hour fallback). Corrected (docs only, no source code):
+
+* **SRS:** the consent log kept permanently (§22), the follow-up diagram (fresh sequence), who declines a special price
+  (§7A, §12 diagrams and list), the one-channel stop in §18 / §22, pausing = takeover, the per-piece below-cost check
+  for the manager and MD only, the §13 diagram's payment edge, the declined change request, Telegram in the suppression
+  check and the handover channels, the thank-you never mentioning payment, Scenario 4 without stock words, #122 in §26.
+* **`CONTRACTS.md`:** a "1 Dec, decided, not built yet" block over the hard rules it changes.
+* **Plans and indexes:** OPEN_QUESTIONS (#47, #103, #115, #108, #116, #36, #101, #85; new #123), the change plan
+  (D63, D65, D66, D73, D77, WP-D15, WP-D16), `README.md` (1 Dec status and plan), the root plan pointer,
+  `docs/README.md` (#1–#123, `CLAUDE_MEMORY.md` row), `CLAUDE_MEMORY.md`, this log's 1 Dec morning entry.
+* **Platform and server:** the server plan v2 (Telegram rows in both cost tables at $0, the header dated 1 Dec;
+  checked in Word), `Options by field.md`, `Official sources.md`, `Recommendation.md` (processor list),
+  `DEPLOYMENT.md` (Payload approved, follow-up settings, the 12-hour takeover setting, Telegram and Web Push go-live
+  steps), `infra/server/README.md` (Payload, `/webhooks/telegram` allow-list), ADR 0003 and the ADR index (#79
+  approved), `DATABASE.md` (retention flags, the tables the 1 Dec decisions add), `ARCHITECTURE.md`,
+  `REUSE_CATALOGUE.md`.
+* **Left as they are:** `docs/handoff/CRM_API.md` is generated from the code and still says a reopened LOST deal keeps
+  the AI paused (today's code; it changes with WP-D4); the 16 Nov "Options by field — alternatives and usage.docx"
+  still suggests a nightly prune (an option weighed then, overruled by #73); history files (archive, older log
+  entries and plans).
+
+### 2 Dec (later): hand-off, go-live, test and bench documents read line by line
+
+The review of these documents had stopped at a usage limit; it was redone by two read-only reviews (the hand-off
+pack; the go-live checklist, the test report, the tester guide, the bench documents and the Word guides). Hamthan
+also confirmed that Arifa's bank details stay on the quote PDF (company information, not payment talk). Corrected:
+
+* **CRM hand-off** (`scripts/handoff_heads/crm_head.md` and its copy in `CRM_API.md`): it carried none of the 1 Dec
+  decisions. New block "1 Dec decisions the CRM screens need" (notifications, open requests and per-channel takeover,
+  follow-up pause, expiry switch, special price, the quote approval screen, qualification, several deals, roles and
+  audit, payment, Telegram, data), and today's lines marked with their WP (push channel, cost view, MD, backup).
+* **Website / CMS hand-off and frontend guide:** the name required on the enquiry desk and contact card (#103), the
+  chat kept open after the form (#85), the website STOP sentence (#118, "when that is what it means", Arifa's
+  approval), the empty reply on a taken-over website channel, the 90 s check, "we can supply it" instead of "in
+  stock" (#91), "an approved quotation", version history with the actor (#105), the hand-off README's "WP-Dx" note.
+  The three API files still start with exactly their heads.
+* **Tester guide** (`docs/handoff/build/build_tester_guide.js` text, `TESTER_HELPER.docx` rebuilt): a section
+  "Decided on 1 Dec, not built yet" and "After WP-Dx" notes on every scenario a decision changes (S3, S5, S8, S23,
+  S25, the roles table, special price by the manager or the MD).
+* **`GO_LIVE_CHECKLIST.md`:** eleven new tests in F (buyer reply, follow-up stops, expiry, never silent, special
+  price decision, model numbers, converted quote, no payment talk, stop words, stock words, nudges); E5 the takeover
+  setting and keep-everything retention; E7 the one-channel stop and Arifa's answers to #110 and #122.
+* **Architecture guide** (`Architecture-and-System-Design.docx`): a "1 December 2026 update" chapter (decided, not
+  built yet), the three "until D54 is approved" lines corrected, the contents table refreshed in Word.
+* **Also:** `TEST_REPORT.md` header (1 Dec, §17), the bench `RESOURCE_USAGE.md` and `PLAN.md` (keep everything, no
+  audio), OPEN_QUESTIONS #7 and D69 (bank details), `docs/README.md`.
+* **Left as history:** the 20 Nov two-page PDF summary, the older live-test Word reports, past test lines in
+  `TEST_REPORT.md`.
+
+### 2 Dec (evening): Hamthan's answers to the doubts found in the cross-check
+
+Fourteen doubts were put to Hamthan; he answered eleven (docs only, no source code):
+
+* **#98:** one fresh follow-up sequence per quote; when it ends, only the salesperson restarts follow-ups.
+* **#100, reworked:** on expiry the system checks the catalogue price: changed → a re-quote for the salesperson (the
+  approval reminders 30 / 60 / 120 if nobody acts), the old follow-ups cancelled; unchanged → the same quote stays and
+  its follow-ups go on. After a price-list change the manager sees the open quotes with outdated prices and re-prices
+  and re-sends them with one click.
+* **#113:** the website chat cannot be taken over or paused (this also corrects a line of the frontend and website
+  guides that said it could); the 12-hour fallback counts working hours.
+* **#103:** a verified channel is enough to qualify; the name is asked, not required; the salesperson sees what is
+  missing (replaces "name required" of the same morning).
+* **#9:** the AI never jumps straight to the minimum, and how fast deals reach it is monitored.
+* **#101:** the holding line says "as soon as possible" ("within 1 hour" only when the conversation suits it).
+* **#124 (new):** a buyer's request to delete their data opts them out on every channel and alerts the manager, who
+  deletes it; only the opt-out record stays.
+* **#118:** the meaning of the stop decides the channels (unchanged).
+* **#116:** a Telegram buyer gives a phone number or an email before a quote.
+* **#125 (new):** the quote states its date and that prices are valid on that date; a buyer reading it later checks
+  with the team on the mobile number printed on it.
+* **Still to decide (OPEN_QUESTIONS part 1.3):** #126 other-brand items without a price row, #127 the WhatsApp cost
+  of the extra follow-ups, #128 a reminder for deals left in READY_TO_CLOSE.
+
+Updated: the SRS (change list, §8, §8.1, §11.1, §12, §12.2, §14, §16 and its diagram, §18, §19, §22, §24),
+`OPEN_QUESTIONS.md` (#9, #73, #98, #100, #103, #113, #116, new #124, #125, open #126–#128), `V1_CHANGE_PLAN.md`
+(D63, D64, D65, D67, D68, D72, D73, WP-D3, WP-D5, WP-D11), `CONTRACTS.md`, the CRM / website hand-off heads and their
+API copies, `FRONTEND_GUIDE.md`, `GO_LIVE_CHECKLIST.md` (expiry, buyer reply, never silent, deletion request tests),
+the tester guide, `DEPLOYMENT.md`, the architecture Word guide, `CLAUDE_MEMORY.md`, `docs/README.md`.
+* **Added later on 2 Dec:** the remaining doubts and suggestions went into OPEN_QUESTIONS part 1.3 as #129–#137 (an
+  expired quote that stays, one-click re-pricing of negotiated quotes, a price rise during validity, deletion against
+  VAT records, "Hi Customer" without a name; build order, Arifa's approval first, go-live blockers, committing the
+  documents). Hamthan will answer #126–#137 later.
+
+## 2 Dec: WP-D1 … WP-D5 built (follow-ups, stops, quote expiry, never silent, negotiation)
+
+Tests run in the app image (Linux, WeasyPrint, Chromium) against a throwaway `pgvector/pgvector` Postgres, one
+package suite per run (their `conftest` modules clash otherwise). Windows runs only the pure and the automation
+tests (PDF and the checkpointer pool need Linux).
+
+* **WP-D1 (D62; #32, #97, #99).** `kx/core/followups.py`: days 2/5/10/17/24, the 2-in-7-days cap and the LOST delay
+  are constants read by the CRM and automation; LOST is proposed on day 38. Each follow-up has its own job key
+  `followup:<deal>:<reason>` (the live defect #97: one shared key let only one survive); cancelling uses the
+  `followup:<deal>` prefix, so jobs written before today are cancelled too. Templates `followup_4`, `followup_5`.
+  Removed: `KX_AUTO_FOLLOWUP__MAX_PER_WEEK` and the CRM settings `followup.cadence_days`, `followup.max_per_week`,
+  `followup.lost_after_days` (crm_0019 deletes the rows). Tests: `tests/spec/test_followups_spec.py` (the cadence
+  never breaks the weekly cap; keys; hypothesis), the job-store test now proves all five stay queued.
+* **WP-D2 (D63; #98).** `kx/crm/deals/followups.py`: a sent quote starts a sequence; a buyer reply re-plans the one
+  fresh sequence from their last message (debounced 30 min in a live chat); after it ran to day 24 only the
+  salesperson restarts them. Stops: a manual pause (`POST /deals/{id}/followups/pause`, `/resume`: salesperson,
+  manager, MD), an open request, a takeover, READY_TO_CLOSE / PAYMENT / WON / LOST, opt-out. New event
+  `deal.followups_stopped.v1` (cadence only: a buyer-asked `custom` follow-up stays). crm_0020. Tests:
+  `tests/scenarios/test_followups_d2.py`.
+* **WP-D3 (D64; #100).** `kx/crm/quotes/expiry.py`: on expiry the catalogue price of every line is checked
+  (today's tier at the line's own FX rate): unchanged → the same quote, validity extended, follow-ups go on;
+  changed → expired, follow-ups cancelled, one re-quote drafted for the salesperson ("prices updated"), the approval
+  reminders run; `deals.auto_refresh_quote` (manager / MD) repeats it. The follow-up 2 days before expiry carries
+  the `quote_expiry_reminder` template. `GET /quotes/outdated` and the one-click `POST /quotes/outdated/reprice`
+  (manager or MD with MFA; the click is the approval). **Interim until Hamthan answers #129–#131 (recorded there):**
+  no "still valid" message to the buyer; the one click re-prices drops only and never a negotiated quote. crm_0021.
+  Tests: `tests/scenarios/test_quote_expiry_d3.py` (each on its own future year, so its price versions stay
+  private).
+* **WP-D4 (D65, D66; #113, #101, #102, #7, #117, #123).** The deal's "AI off" switch is now only the opt-out.
+  `kx/crm/deals/takeover.py`: open requests (a below-minimum `below_range_review`, an `ai_review`, a change request)
+  and `channel_takeovers` (crm_0022; the website chat can never be taken). The router (`channel=` added) goes
+  silent only after an opt-out or on a taken-over channel; after `takeover.ai_fallback_hours` (12) working hours
+  without a staff reply it sends a fixed holding line there; on an open request it answers that topic with a
+  holding line (full once, then two shorter variants, never word for word) and re-alerts the salesperson (at most
+  hourly), and answers every other question as usual. READY_TO_CLOSE takes over the final quote's channel; a staff
+  reply takes over its channel; the MD's takeover and a reopened deal take every buyer channel; the manual AI
+  switch is a takeover (salesperson, manager or MD may resume). The reply clock counts working hours (21:40 →
+  08:40). Below the minimum: 0 min salesperson + manager, 30 min the salesperson's `preferred_alert_channel`
+  (WhatsApp or email), 60 min a call, 120 min the manager (`LadderTicket.for_below_range`). Only the manager or
+  MD declines a special price (`POST /deals/{id}/offer/decline`): the salesperson gets a `tell_buyer_decline`
+  task. A claims-guard block no longer hands the deal over (#117). The AI uses the buyer's latest turns on the
+  deal's other channels (a website visitor has its own deal until confirmed, so the #113 safeguard holds). A
+  declined change request is told to the buyer by the AI with the salesperson's reason (#123; it had no
+  subscriber before). Inbox and dashboard follow the takeovers. Old migrated pauses are converted. Tests:
+  `tests/scenarios/test_never_silent_d4.py`, new evals s09/s11/s12, the ladder and review-alert automation tests,
+  and the older tests updated from "AI off" to takeovers / open requests.
+* **WP-D5 (D67; #9).** Steps 2–3 need a basis from the conversation (a bigger quantity, or the AI's `basis`:
+  repeat orders, a firm order today, another commitment), still one step at a time and never below the minimum
+  (hypothesis property). `negotiation.minimum_reached` is audited with rounds and hours; `ManagerBoard.minimum_reach`
+  and the daily / weekly summary report it. Tests: `tests/spec/test_spec_negotiation_d5.py`, a deal-graph test.
+
+Found and fixed on the way: a route clash (the channel takeover first used `/deals/{id}/takeover`, the MD's
+route), `CounterVerdict.traded_for` rejecting the new bases, the reporting role's classification of the new table.
+Not built (still open with Hamthan / Arifa): #127 (WhatsApp cost of five follow-ups), #128 (READY_TO_CLOSE
+reminder), #135 (Arifa's approval before #113 / #118 / #124: the user asked to build from the documents, so #113 is
+built; nothing is deployed).
+
+## 2 Dec (continued): WP-D6 … WP-D10 built (deal flow, buyer texts, roles, staff notifications, quote money)
+
+* **WP-D6 (D68; #103, #104, #115).** Two qualification levels (`rules.qualification_level`, crm_0023
+  `deals.qualification`): FULL = every line a catalogue item with its quantity and a channel (the automatic
+  quotation); BASIC = a product description and a channel, only when accepted (`try_qualify(accept_basic=True)`:
+  a deal a salesperson enters by hand, or the AI judging the buyer will not give more) and its quote request is a
+  "Pricing needed" task. Country, city and company are optional; the name is needed only while no channel is
+  verified. `POST /deals` creates a deal by hand. READY_TO_CLOSE only through Approval 2 (`mark_agreed` no
+  longer moves the stage; the approval of the final quote does; a manual move without it is refused). #115 A
+  fixed: a patch goes to its own line (`requirement_id`, or the same product) and a different product becomes a
+  new line, never overwriting; a quantity on a multi-product deal without its line is refused so the AI asks.
+  **Not built (D6b):** a separate deal per product with the AI choosing the deal a message is about; several
+  products stay separate lines of one deal (allowed by #115 when the buyer wants it).
+* **WP-D7 (D69; #7, #27, #22).** No payment or advance in the quote clauses, the quote message, the delivery
+  text ("after order confirmation") or the AI's rules; the default payment terms are cleared (crm_0024; typed
+  terms stay). A payment question gets `ai.payment_to_salesperson` ("Sara from our sales team will go through the
+  payment details with you …") and the salesperson's card, never an "updated quotation" promise. The three
+  "open to discuss" lines only hint (EN + AR for all three); the cover-note prompt follows.
+* **WP-D8 (D70; #14, #23, #105).** The MD is the master user (`Principal.has` grants every role; approvals of
+  any deal and special prices, messages, without a takeover). A special price alerts the manager and the MD (a
+  staff notice, and the below-minimum request notifies both). Going Away with a backup gives the open deals to
+  the backup for good (`reason="backup"`). ERP stock changes are audited with the old and new quantity (manual
+  stock moves already were).
+* **WP-D9 (D71; #2).** `kx/crm/notifications/` (crm_0025): the CRM bell (`GET /notifications`, `POST
+  /notifications/read`), browser subscriptions (`POST /push/subscriptions`, `/remove`, `GET /push/public-key`)
+  and payload-less Web Push (`kx.core.webpush` VAPID helpers; `WebPushSender` in the app adapters; no new
+  dependency; off until `KX_APP_VAPID_PRIVATE_KEY` is set). Staff-alert events (staff notice, approval,
+  below minimum, change request, assignment) become one notification per person; a gone browser is removed.
+  Default channels `in_app, browser, whatsapp` (existing users get the first two); a person who adds email gets
+  the WhatsApp alerts by email too. The CRM screens' service worker is the frontend developer's part.
+* **WP-D10 (D72; #6, #8, #114, #125).** `kx.core.currencies` (249 countries → their currency; the manager's map
+  still wins; AED when no country or no stored FX rate); the FX job fetches every currency in it. A line total is
+  the printed unit price × quantity in the quote currency (0.068074 × 50,000 = USD 3,403.70) and the PDF shows
+  the AED figure once, for reference (AED 12,500.09); the approver sees an internal warning when it differs
+  from the AED list total. Quantities round up to whole cartons (`cartons_up`; the ceiling bug of `-(-a // b)`
+  on Decimal caught by the check) and the PDF shows "= N cartons of M" and the price per carton. The PDF states
+  "Prices are valid on <date> … check with our team on <team mobile>" (`CompanyProfile.team_mobile`).
+* **WP-D11 (D73; #42, #46, #118, #124).** Stop words English + Arabic only (the Hindi rules came out; the
+  Hindi confirmation text stays). The AI has a `record_stop` tool for a stop in any language (every channel or
+  the one named; `delete_data` for a deletion request); after it the runtime sends no reply (automation sends
+  the one confirmation). The website chat runs the stop rules and the AI's stop reading (#118); an opted-out
+  contact gets no nudge. A deletion request (rules in EN + AR, or the AI) stops every channel and alerts the
+  manager; `POST /deals/{id}/buyer/erase` (manager / MD, MFA) anonymises the person across the three databases
+  (CONTACT_ANONYMISED) and keeps only the hashed stop; deals, quotes and orders keep their figures (#132). A quote
+  is refused for a WhatsApp number not reached or not a mobile when no email exists (#46: the salesperson is
+  told). **Not built:** the email domain (MX) check and the bounced-email hold: no DNS library is in the lock
+  file (adding one is a decision for you).
+
+## 2 Dec (night): WP-D12 built (Arifa's real ERP file, brands, stock words, website links, ERP cost)
+
+* **The import (#80).** It reads AppSoft's "Stock Status – Location" export (`PartNo, Item Description, Brand,
+  Unit, Quantity, CostPrice, CostValue`); the old Category layout is refused with a message. An ERP item is
+  **PartNo + Brand + Unit** (crm_0026: `products.erp_part_no`, unique with the brand and the packing); odd part
+  numbers stay (`2`, `838.9`: Excel's numbers are read back as written); an item of the old description-based
+  import is re-keyed in place and keeps its code. A new item gets the code `8325-01-ARF-1X1000-PCS`, is not
+  quotable until priced, and goes to the category `ERP_FOR_SALE` or `ERP_NOT_FOR_SALE`. For sale: everything except
+  a PartNo with PM / RM and the packing and raw-material words of #80, plus the word RM in the description (the
+  foil coils `3012` … `4524` and the resins carry it only there). `PUT /catalogue/products/{sku}/for-sale` is the
+  manager's switch and survives later imports. `measure()` reads `1*1.300KG` and `24*50PCS`. The quantity becomes
+  the item's stock (in the ERP unit); an item no longer in the list has none. The pure rules (pack size, pieces,
+  kg, retail, colour) are in `kx.crm.catalogue.items`.
+* **Stock and brands (#91, #109).** No "limited": the setting is deleted (crm_0026) and `Availability` is
+  `in_stock` / `made_to_order` / `unknown`. The free stock of the exact item in pieces or kg (1,441.4 cartons of
+  1,000 = 1,441,400 pieces) is compared with the buyer's quantity (the deal's line, `product_variants(...,
+  deal_id)`), else the MOQ. The AI sees one line per item, Arifa's own brand standing for the same item in other
+  brands, and says "available" or "made to order", never a stock level or a brand. The quote
+  (`list_pricing_inputs` -> `catalogue.offered_item`) takes Arifa's own item, or, when it cannot cover the
+  quantity, the same PartNo + Unit of another brand that can and has a price; the quote line names the brand
+  ("Brand: NJM", English and Arabic). A colour kept in Brand (BLACK, CLEAR, WHITE) is part of the item's name.
+* **Website links (#92, #110).** The matcher reads "500 cc" as 500ML, the colour from Brand, retail from RETAIL /
+  RET in the PartNo and (interim, to confirm) a pack of 20 pieces or fewer as a retail pack. Arifa's three #110
+  cases are seeded link rules (`erp_link_rules`, crm_0026) that win over the matcher and carry a warning until a
+  person sets the link (`PUT .../website-link`, admin or manager; an unknown website product is refused). On the
+  27 Nov file: 105 of 320 rows for sale; 91 linked (66 before), 3 for a person (the 8576/8582 lid, the spoon and
+  the fork with no colour), 11 with no website product yet (#111). The import report names every unlinked item
+  and every link to confirm; the admin and the manager get one notice per distinct list. `GET
+  /catalogue/erp-items` serves the catalogue screen.
+* **ERP cost (#112).** `erp_costs` (crm_0026, DENY for the reporting role) keeps the cost per ERP unit, one row
+  per change (who imported which cost when; the amounts never go to the audit log). `GET /catalogue/erp-costs`
+  (manager or MD, MFA) shows the cost per pack and per piece (or kg), the stock value and the lowest minimum of
+  the price list, flagged when below the cost. A quote version with a line below the ERP cost per piece alerts
+  the manager and the MD (no figure in the notice; the salesperson's approval card never shows a cost).
+* **Fixed on the way.** The AI's variant tool raised KeyError for an item the ERP never listed (`unknown`); it
+  now says nothing about stock for it.
+* **Tests.** `test_erp_variants.py` (64: the pure rules, Arifa's real file against the website catalogue, the
+  import, re-keying, the switch, links and warnings, brands and stock, the quote with another brand and the
+  below-cost alert), `test_erp_api_db.py` (guards, the cost view, the switch, links), the brand line on the PDF.
+  Linux: CRM 781, agents 198, automation + CMS 218, all passed. The hand-off pack and FEATURE_MAP are regenerated
+  (with the D11 erase route).
+* **Review (2 Dec, a review workflow over WP-D12; seven findings confirmed and fixed).** (1) The manager's one-click
+  re-price rebuilt the quote and could switch the brand at a higher price: it now keeps every line's item,
+  quantity and currency and never raises a price, else the deal is skipped with the reason (`_only_lower`). (2, 6)
+  The deal's quantity is matched per item (`demand_for`): a line for another product never counts, and a quantity
+  in pieces never decides a kg item. (3) A website product whose one item exists in two brands resolves to that item
+  (`one_item`), so its quotation is automatic. (4) A link or "no link" a person set is never undone by the matcher
+  (`products.link_manual`). (5) Another brand is offered only when its MOQ and price list cover the quantity. (7)
+  The price breaks the AI states are the current price list of the brand the quote would take.
+
+## 2 Dec (night, continued): WP-D13 and WP-D14 built (spec guard, model numbers, website nudges and enquiry)
+
+* **WP-D13 (#87, #117).** `kx.agents.guard.specs`: a product size, capacity, weight, thickness, dimension or
+  packing in a reply stands only when a tool result or the visitor's words contain it (one canonical form: 1 litre
+  = 1000 ml, 45 cm = 450 mm, 1.5 kg = 1500 g, cc = ml); otherwise the model answers once more, then the sentence
+  becomes "Our team will confirm." and a knowledge gap is logged. Recorded as a `citation` guard event (detail
+  `spec`; no agents migration), which never pauses or hands over. The website map (`ManifestProduct.specs`, from
+  the CMS `specs`) and `find_products` carry each product's approved specifications. The claims guard reads a
+  product code (AC-8325) or one of the catalogue's references (8325, 83120, 22) as a model number, not a capacity,
+  unless a quantity word follows it ("8325 containers a day" is still checked). The role prompt says the same.
+* **WP-D14 (#85, #86, #90).** Nudges (agents_0007: `visitors.nudge_kinds`, `last_turn_at`, `voice_until`): each
+  kind once a visit, at least 90 s after the latest visitor message or assistant reply (chat or voice), never
+  while a voice room the site asked for may be open; only an opt-out (or the AI off for everyone) stops them (#113
+  rule 4). The product view follows the CMS switch `site.product_pages` (on in Arifa's seed). After the enquiry
+  form with a chat open, the answer carries `reply`: one follow-up question written by the lead-qualification role
+  (`AgentService.tell_buyer(role=...)`), saved in the visit's thread; without a chat the salesperson follows up
+  (interim: a form sent without a chat has no session to continue). The frontend guide and the website, CMS and CRM
+  hand-off heads no longer say "pending" for what is built.
+* **WP-D15 (#73, #106, #108).** Nothing is deleted or anonymised for now: every retention value defaults to 0 = keep
+  for ever (`RetentionSettings`; a day value is 0 or at least 7), `prune_batches` and `drop_old_partitions` keep
+  everything at 0, the agents' run logs are neither archived nor deleted, and the `cms` outbox / inbox have their
+  rule too (`kx.cms.retention`, #108). The CRM's §22 business rules take 0 = never and crm_0027 sets all three to 0
+  (a test switches one on to prove it still works); `retention.audio_days` is gone. A buyer's WhatsApp voice note
+  is transcribed through the stt field (`kx.core.contracts.SpeechToText`, the app's `VoiceNoteTranscriber`:
+  Deepgram pre-recorded, then our faster-whisper server, which now reads OGG / Opus; a switch is logged, counted
+  and alerted) and arrives as a text message marked `voice_note` ("Voice note: ..." on the timeline); no audio is
+  stored. Interim: when every speech vendor fails, the audio is stored as before so a person can listen (the
+  buyer's message is never lost). The env examples (`.env.example`, the server stack's) say "keep".
+* **Review round 2 (2 Dec, two more review areas; six findings, all fixed).** A unit as written on a deal line
+  ("pieces", "PCS", "kgs", "kilogram") is normalised before stock is compared (`items.unit_of`; a word we do not
+  know never counts); the item the deal names decides the stock word and the price breaks (an item of another
+  brand someone chose stays); an Arifa item the manager took off sale never blocks the brand for sale; the quote's
+  brand counts even when that item is not linked to the page; the import records each item's creation and each
+  change with the old and the new value, and every automatic link (#105); a test proves the ERP cost reaches no AI
+  or buyer payload (#112). Five more review areas run when the usage limit allows.
+* **WP-D16, part 1 (#79).** The Payload webhook (`kx.automation.cms`, `POST /webhooks/cms`), its setting
+  `KX_APP_CMS_WEBHOOK_SECRET`, its test, the compose service `cms`, `env/pack-cms.env.example`, the CI step and the
+  tester pack's CMS webhook requests (S20 retired, N11 / N12 retired) are gone; deployment, go-live and server docs
+  updated. Telegram (#116) is next.
+* **Found by the whole-app test (2 Dec):** the enquiry answered 500 when the AI could not write its follow-up
+  question; the enquiry is saved before, so it now answers 201 with `reply: null` and logs the failure. The
+  site-navigation vectors (`docs/handoff/vectors/site-nav.json`) now open the product page (#90 switch on).
+
+## 2 Dec (afternoon): the live Claude run's quote stop fixed; WP-D16 Telegram built; email through Stalwart
+
+* **Live run with the real Claude API** (Haiku 5.5 on every turn; $0.005 of the $4 cap): the buyer gave the
+  product, quantity, company and a two-week delivery wish; the AI raised a *change request* for the delivery date
+  although no quote existed, and the router then answered every later "please prepare the quotation" with the
+  change request's holding line (D65), so no quote was ever made. Fixed (SRS §13: a change request changes an
+  issued quote): before the first quotation a product, specification, quantity or delivery wish is part of the
+  requirement (`needed_by` for a date) and `raise_change_request` refuses it with that instruction; printing,
+  samples and payment still go to the salesperson; before any quote an open change request holds only its own
+  topic, never the first quotation (`about_open_request`, §13 rule 6). The base prompt says the same. Tests:
+  `test_routing.py`, `test_change_requests.py`.
+* **Prompts (email live run on Gemini):** the AI asked an email buyer for "the product SKU" and for "the best email
+  address", and saved no requirement line, so the deal stayed NEW. Lead qualification now looks the product up
+  (`find_products`; a model number such as 8325 is enough, never ask for a SKU), saves it at once with
+  `update_requirement` and asks only for what is missing (a container with its lid is two lines, #115); contact
+  capture asks only for what the deal context does not have.
+* **WP-D16 Telegram (#116) built.** The bot's webhook `POST /webhooks/telegram` (the secret token compared in
+  constant time; refused when Telegram is not configured; private chats only; `/start` = "Hello", `/stop` = STOP,
+  the buyer's own shared contact = their number); messages, voice notes (transcribed like WhatsApp's, #106) and
+  photos through getFile; sending: plain text, the quote PDF as a document, a template sent as its WhatsApp
+  wording (#139), no 24-hour window, no D32 receipt check, never a staff message; the stop confirmation in the chat
+  the stop came from; order updates on the buyer's chat (`OrderStatusChanged.buyer_channel`); the CRM knows the
+  buyer by chat id (`contacts.telegram_chat_id`, the recipient hash, contact merges; anonymise also clears
+  `whatsapp_profile_name`); the agents answer in plain text on Telegram. The bot token is in every Bot API URL:
+  httpx request logs are held at WARNING platform-wide and the client raises `ChannelError` from None, so no URL
+  reaches a log or an error. Migrations automation_0011, crm_0028, agents_0008. CLI `kx telegram info` and
+  `kx telegram set-webhook`; env `KX_AUTO_TELEGRAM__*`; GO_LIVE_CHECKLIST A13. Tests: 259 unit and 205 DB tests
+  (Linux) pass; the fake Bot API in `fake_services.py` (`/telegram`) for the live stack.
+* **Email through Stalwart (live, `live-test/scripts/email_e2e_2dec.py`):** a buyer email in the company Inbox is
+  found by the platform's poller, answered by the AI by email through Stalwart, and arrives in the buyer's mailbox
+  as "Re: <subject>" in the buyer's thread (In-Reply-To), from the company address, with List-Unsubscribe, no
+  price, no cost or stock words. Found: Stalwart's spam filter files an unauthenticated sender under Junk Mail,
+  which the platform never reads (OPEN_QUESTIONS #145); an Inbox email that fails SPF / DKIM / DMARC gets no AI
+  answer and alerts the manager and the salesperson (M8, as designed).
+* **D6b (#115) built: one deal per product.** The AI adds a second product to a deal only with `same_deal` (the
+  buyer asked to keep it there, or it is the matching lid); otherwise `update_requirement` is refused
+  (`new_product`) and the AI calls `open_new_deal`: a new deal for the same buyer, with the same salesperson,
+  currency and channel, the new product as its first line, and a timeline note on the first deal. `DealContext`
+  lists the buyer's other open deals (number, stage, products; no prices) and `switch_deal` moves to one by its
+  number (only this buyer's deals). The reply goes with the deal the turn ended on, so the buyer's thread follows
+  it (`InboundTurn.retarget`). Staff add lines freely. Tests: `test_one_deal_per_product.py` (agents),
+  `test_one_deal_per_product_db.py` (CRM).
+* **Live on the stack, after the fixes:** Telegram 9 of 9 (`live-test/scripts/telegram_live_2dec.py`, the fake Bot
+  API): the secret token check; /start and the enquiry answered in the chat in plain text, no price, no stock
+  word; the CRM contact by chat id with its deal; a replayed update answered once; a group ignored; a voice note
+  fetched through getFile and kept; /stop confirmed once in the chat and logged (all, telegram); silence after.
+  Found and fixed on the way: the app's reply-address book read only WhatsApp and email threads, so every bot
+  message was skipped (`arifaa_pack.adapters.ThreadAddressBook`; regression test `tests/db/test_reply_address_db.py`);
+  Linux has no `.oga` MIME type, so Telegram file types are now mapped in the client. Claude (Haiku 5.5, $0.0063):
+  the two-week delivery wish no longer raises a change request (0), the deal reaches QUALIFIED and the Requirement
+  Summary goes out; the AI saved the matching lid with `same_deal` after D6b refused it once.
+* **Two AI gaps the live runs showed, fixed:** `product_variants` now gives each item's code, so the AI saves the
+  exact stock item and the deal can reach the full level (the automatic quotation) instead of the website product
+  with several items; and the turn that qualifies the deal now sees the new stage and requests the quotation the
+  buyer asked for (`try_qualify` refreshes the deal; `request_quote` is a tool of the two qualification roles only).
+* **Regression (Linux, whole suite):** 1,461 tests, 0 errors; the two failures found (the `.oga` type and the WP-D6
+  scenario that still expected a second product line without `same_deal`) fixed and re-run green. `make lint`
+  clean: ruff, format (559 files), mypy (355 files), import-linter (13 of 13 contracts).
+* **Last live Claude run (Haiku and Sonnet 5.5, $0.0041; all five Claude runs today $0.026 of the $4 cap):** after
+  the buyer's second message the deal was QUALIFIED, the Requirement Summary went out, the AI requested the
+  quotation and told the buyer a salesperson will send it; the 8325 items are priced by the sales team, so the
+  request became "Pricing needed" (D68 basic, by design), 0 change requests. Fixed on the way: when only the exact
+  catalogue item is missing, `try_qualify` tells the AI the item is ours to match (save the item code, or accept
+  the basic level and request the quotation), never the buyer's ("a photo or a link" was asked once); and a deal
+  keeps one open "Pricing needed" task (a second request returned two; `test_pricing_needed_once_db.py`).

@@ -61,7 +61,7 @@ async def _out(s: AsyncSession, ctx: ApiContext) -> CompanyOut:
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/company", tags=["company details"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
 
     @r.get("", response_model=CompanyOut)
     async def show(s: Session, _: Viewer) -> CompanyOut:

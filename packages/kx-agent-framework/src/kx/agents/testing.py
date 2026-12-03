@@ -42,9 +42,11 @@ from kx.core.contracts import (
     QuoteLineView,
     QuoteView,
     RequirementPatch,
+    RequirementView,
     VariantView,
     WebEnquiry,
 )
+from kx.core.errors import NotFound, RuleViolation
 
 
 class ScriptedChatModel(BaseChatModel):
@@ -183,7 +185,12 @@ class FakeCrmGateway:
         self.verdicts = list(verdicts)
         self.secret_unit_cost = Decimal("0.1234")  # never part of any DTO
         self.calls: list[tuple[str, Any]] = []
+        self.bases: list[str | None] = []  # D67: what each counter was tied to
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
+        # #115 (D6b): the buyer's other deals, opened during a test (`deal` stays the live primary deal: tests
+        # replace it to change what the AI sees)
+        self.others: dict[uuid.UUID, DealContext] = {}
+        self.refuse_update: str | None = None  # a RuleViolation reason update_requirement answers with
 
     async def resolve_deal(
         self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
@@ -191,25 +198,73 @@ class FakeCrmGateway:
         return self.deal.deal_id
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:
-        return self.deal
+        return self.others.get(deal_id, self.deal)
 
     async def update_requirement(self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
         self.calls.append(("update_requirement", patch))
+        if self.refuse_update is not None:
+            raise RuleViolation("refused by the CRM", reason=self.refuse_update)
+
+    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
+        """#115 (D6b): a NEW deal for the same buyer, its first line the new product."""
+        self.calls.append(("open_deal", first_line))
+        line = RequirementView(
+            requirement_id=uuid.uuid4(),
+            product_sku=first_line.product_sku,
+            product_text=first_line.product_text,
+            spec={},
+            quantity=first_line.quantity,
+            unit=first_line.unit or "pcs",
+            application=None,
+            delivery_country=None,
+            delivery_city=None,
+            needed_by=None,
+        )
+        new = (await self.deal_context(deal_id)).model_copy(
+            update={
+                "deal_id": uuid.uuid4(),
+                "number": f"D-NEW-{len(self.others) + 1}",
+                "stage": DealStage.NEW,
+                "requirements": (line,),
+                "latest_quote": None,
+                "allowed_prices": (),
+            }
+        )
+        self.others[new.deal_id] = new
+        return new.deal_id
+
+    async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
+        self.calls.append(("other_deal", number))
+        for d in (self.deal, *self.others.values()):
+            if d.number == number and d.deal_id != deal_id:
+                return d.deal_id
+        raise NotFound(f"no other open deal {number!r}")
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
         self.calls.append(("set_contact", patch))
 
-    async def try_qualify(self, deal_id: uuid.UUID, actor: AiRole) -> QualifyResult:
+    async def try_qualify(
+        self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
+    ) -> QualifyResult:
         self.calls.append(("try_qualify", None))
-        return QualifyResult(qualified=not self.deal.missing_fields, missing_fields=self.deal.missing_fields)
+        qualified = not self.deal.missing_fields
+        if qualified and self.deal.stage is DealStage.NEW:  # as the CRM does: NEW -> QUALIFIED
+            self.deal = self.deal.model_copy(update={"stage": DealStage.QUALIFIED})
+        return QualifyResult(qualified=qualified, missing_fields=self.deal.missing_fields)
 
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("request_quote", None))
 
     async def evaluate_counter(
-        self, deal_id: uuid.UUID, ask_unit_price: Decimal, ask_quantity: Decimal | None, channel: Channel
+        self,
+        deal_id: uuid.UUID,
+        ask_unit_price: Decimal,
+        ask_quantity: Decimal | None,
+        channel: Channel,
+        basis: str | None = None,
     ) -> CounterVerdict:
         self.calls.append(("evaluate_counter", ask_unit_price))
+        self.bases.append(basis)
         verdict = (
             self.verdicts.pop(0)
             if self.verdicts
@@ -220,13 +275,18 @@ class FakeCrmGateway:
                 concessions_left=0,
             )
         )
-        if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:
-            self.deal = self.deal.model_copy(update={"ai_enabled": False})  # as kx.crm does
+        if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:  # as kx.crm does: an open request (D65)
+            self.deal = self.deal.model_copy(update={"open_request": "special_price"})
         return verdict
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
+        """D65: an open request on the deal; the AI is never turned off here (only an opt-out does that)."""
         self.calls.append(("pause_ai", reason))
-        self.deal = self.deal.model_copy(update={"ai_enabled": False})
+        kind = "special_price" if reason == "below_range" else "review"
+        self.deal = self.deal.model_copy(update={"open_request": self.deal.open_request or kind})
+
+    async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
+        self.calls.append(("realert", why))
 
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("mark_agreed", None))
@@ -238,7 +298,9 @@ class FakeCrmGateway:
         self.calls.append(("website_enquiry", enquiry))
         return self.deal.deal_id
 
-    async def product_variants(self, website_product_id: str) -> tuple[VariantView, ...]:
+    async def product_variants(
+        self, website_product_id: str, *, deal_id: uuid.UUID | None = None
+    ) -> tuple[VariantView, ...]:
         return self.variants.get(website_product_id, ())
 
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None:
@@ -280,8 +342,12 @@ class FakeCrmGateway:
         reason: str | None,
         decided_by: str,
         actor: AiRole,
+        deletion_request: bool = False,
+        channel: str = "crm",
     ) -> None:
-        self.calls.append(("record_opt_out", {"scope": scope, "words": exact_words, "reason": reason}))
+        self.calls.append(
+            ("record_opt_out", {"scope": scope, "words": exact_words, "reason": reason, "channel": channel})
+        )
 
     async def flag_unclear_stop(
         self, deal_id: uuid.UUID, *, exact_words: str, live: bool, actor: AiRole

@@ -24,24 +24,45 @@ from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.event_payloads import ConsentScope, OptedOut, StaffNotice, StopSource, StopUnclear
 from kx.crm._shared import staff
+from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Consent, Contact, Deal, Task
 from kx.crm.rules import OPEN_STAGES
 
-# CRM consent channels per stop scope (crm.consents CHECK: whatsapp, email, call, marketing ...)
+# CRM consent channels per stop scope (crm.consents CHECK: whatsapp, email, call, marketing, telegram ...)
 _CONSENT_CHANNELS: Final[dict[str, tuple[str, ...]]] = {
-    "all": ("whatsapp", "email", "call", "marketing"),
+    "all": ("whatsapp", "email", "call", "marketing", "telegram"),
     "whatsapp": ("whatsapp",),
     "email": ("email",),
     "phone": ("call",),
+    "telegram": ("telegram",),  # #116: a stop said on Telegram stops Telegram (kx.core.optout.on_channel)
 }
 _SCOPE_TEXT: Final = {
     "all": "Buyer opted out: no more messages or calls on any channel",
     "whatsapp": "Buyer asked to stop WhatsApp (email only from now on)",
     "email": "Buyer asked to stop email",
     "phone": "Buyer asked not to be called",
+    "telegram": "Buyer asked to stop Telegram",
 }
+# step 6 ("use email instead"): after a channel stop the buyer is reached on the first of these they have
+_NEXT_CHANNEL: Final[dict[str, tuple[str, ...]]] = {
+    "whatsapp": ("email", "telegram"),
+    "telegram": ("email", "whatsapp"),
+    "email": ("whatsapp", "telegram"),
+}
+
+
+def switch_channel(contact: Contact, stopped: str) -> None:
+    """Step 6: a stop on one written channel moves the buyer's preferred channel to one that still reaches
+    them ("use email instead" on WhatsApp -> email). A preference for another written channel stays: a
+    Telegram buyer who stops email keeps Telegram (#116)."""
+    if contact.preferred_channel in _NEXT_CHANNEL and contact.preferred_channel != stopped:
+        return
+    for channel in _NEXT_CHANNEL.get(stopped, ()):
+        if address_on(contact, channel):
+            contact.preferred_channel = channel
+            return
 
 
 async def apply_opt_out(
@@ -70,10 +91,7 @@ async def apply_opt_out(
                 captured_via=channel,
             )
         )
-    if scope == "whatsapp" and contact.email:  # "use email instead": switch the channel (step 6)
-        contact.preferred_channel = "email"
-    elif scope == "email" and (contact.whatsapp_e164 or contact.phone_e164):
-        contact.preferred_channel = "whatsapp"
+    switch_channel(contact, scope)  # "use email instead": switch the channel (step 6)
     await session.flush()
     if deal is None:
         return
@@ -166,9 +184,15 @@ async def record_opt_out(
     decided_by: str,
     source: StopSource,
     actor: Actor,
+    deletion_request: bool = False,
+    channel: str = "crm",
 ) -> None:
     """A stop decided in the CRM (the AI read the meaning, step 6; or a salesperson after a conversation the
-    buyer started, step 4): apply it here and hand it to automation with every address of the person."""
+    buyer started, step 4): apply it here and hand it to automation with every address of the person.
+    #124 (2 Dec): a request to delete their data stops every channel and alerts the manager, who deletes it
+    ("Delete this buyer's data")."""
+    if deletion_request:
+        scope = "all"
     contact = await session.get(Contact, deal.primary_contact_id)
     assert contact is not None  # FK
     await apply_opt_out(
@@ -181,7 +205,7 @@ async def record_opt_out(
         words=words,
         reason=reason,
         decided_by=decided_by,
-        channel="crm",
+        channel=channel,
         actor=actor,
     )
     await record(
@@ -201,7 +225,7 @@ async def record_opt_out(
                 address_hashes=tuple(contact.recipient_hashes or ()),
                 scope=scope,
                 source=source,
-                channel="crm",
+                channel=channel,  # where the buyer said it: automation confirms there (step 3)
                 exact_words=words,
                 reason=reason,
                 language=contact.language,
@@ -211,6 +235,29 @@ async def record_opt_out(
             ),
         ),
     )
+    if deletion_request:
+        manager = await staff.manager_user(session)
+        await record(
+            session,
+            actor,
+            "contact.deletion_requested",
+            "contact",
+            contact.id,
+            after={"words": words[:500]},
+            timeline=Timeline("opt_out", "The buyer asked for their data to be deleted", deal.id, contact.id),
+            emit=Emit(
+                ev.STAFF_NOTICE,
+                "deal",
+                deal.id,
+                StaffNotice(
+                    deal_ref=deal.id,
+                    notify=(staff.staff_contact(manager),),
+                    text=f"Deal {deal.number}: the buyer asked for their data to be deleted. "
+                    'Every channel is stopped; use "Delete this buyer\'s data" on the deal.',
+                    key=f"deletion-request:{contact.id}",
+                ),
+            ),
+        )
 
 
 async def flag_unclear_stop(

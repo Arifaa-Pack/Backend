@@ -1,0 +1,79 @@
+{
+ "before_engaged_dwell": {
+  "status": 200,
+  "body": {
+   "reply": null,
+   "actions": []
+  }
+ },
+ "turn1": {
+  "status": 200,
+  "reply": "Hello!I’m Arifa Pack’s AI assistant.Yes, we produce aluminium food containers, including the 8325 model you’re viewing.Could you let me know the quantity you’re interested in?",
+  "actions": [
+   "show_family",
+   "show_product"
+  ],
+  "done_keys": [
+   "handed_over",
+   "language"
+  ]
+ },
+ "nudge_a_product_25s": {
+  "status": 200,
+  "body": {
+   "reply": "Would you like the sizes, packing and availability of the Aluminium Container & Lid? Just ask.",
+   "actions": []
+  }
+ },
+ "nudge_b_other_product_at_once": {
+  "status": 200,
+  "body": {
+   "reply": null,
+   "actions": []
+  }
+ },
+ "nudge_c_same_type_after_32s": {
+  "status": 200,
+  "body": {
+   "reply": "Would you like the sizes, packing and availability of the Aluminium Container & Lid? Just ask.",
+   "actions": []
+  }
+ },
+ "nudge_d_contact_idle": {
+  "status": 200,
+  "body": {
+   "reply": "Need a hand with the enquiry? Tell me what you need and I will fill it in for you.",
+   "actions": []
+  }
+ },
+ "nudge_e_fourth": {
+  "status": 200,
+  "body": {
+   "reply": null,
+   "actions": []
+  }
+ },
+ "stop_turn": {
+  "status": 200,
+  "reply": "I’m sorry to hear you’d like to stop.I’ll let a team member know, and they’ll get back to you shortly.",
+  "actions": [],
+  "done_keys": [
+   "handed_over",
+   "language"
+  ]
+ },
+ "after_stop_turn": {
+  "status": 200,
+  "reply": null,
+  "actions": [
+   "show_product"
+  ],
+  "done_keys": [
+   "handed_over",
+   "language"
+  ]
+ },
+ "session_id": "b70634e0-af07-4931-a32b-995a73912188",
+ "suppressions_total": "5",
+ "first_message": "Hi, do you make aluminium food containers?"
+}
