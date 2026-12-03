@@ -131,7 +131,17 @@ the Telegram stand-in's messages http://localhost:39000/_telegram.
 ## 8. The real Telegram test (3 Dec)
 
 You are the **salesperson** (Postman, your `+sales` login); a colleague is the **buyer** on his own phone, writing
-to the bot **@ArifaPackbot**. Everything runs on your stack: the real Telegram, the real Claude, the real e-mail.
+to the bot **@ArifaPackbot**. Put both mobiles in `.env`, in E.164 with the country code (read only by the live-test
+scripts, never by the platform):
+
+| Variable | Whose number | Used for |
+|---|---|---|
+| `LIVE_SALESPERSON_PHONE` | yours (the salesperson) | the test salesperson's phone: staff alerts and click-to-call |
+| `LIVE_BUYER_PHONE` | your colleague's (the buyer) | the number the buyer gives in the chat; the test checks the deal got it |
+
+On Telegram every message reaches the buyer **from the bot**, never from a personal number, and a bot can write
+to someone only after they opened it and pressed **Start** once; from then on the bot sends the quotes and the
+follow-ups and waits for the buyer's replies. Everything runs on your stack: the real Telegram, the real Claude, the real e-mail.
 Do steps 2 to 6.3 first (stack up, signed in as the salesperson with the authenticator).
 
 | Command / action | What it does |
@@ -152,9 +162,38 @@ folder 03 "My inbox"; staff WhatsApp alerts go to the stand-in until real WhatsA
 | 4 | A much lower price than offered | "My inbox" shows the special-price request; you get the e-mail alert | The buyer gets a holding line and a follow-up question; the AI keeps answering other questions (never silent). |
 | 5 | "OK, I accept" | Approval 2 of the final quote in "My inbox" → approve (MFA) | The final quote PDF in Telegram; the deal is READY_TO_CLOSE. Leave it 2 working days: "Waiting for payment" appears in your inbox (#128). |
 | 6 | On a second deal: you take the Telegram chat over first, then he writes "I agree" | "Staff make the final quote" (folder 03) | "Final quote needed" in your inbox; your final quote goes to Approval 2 like the AI's (#138). |
-| 7 | "STOP" | — | One message "You're unsubscribed from Arifa Pack messages on this channel…"; nothing more on Telegram. His e-mail (if given) still works: a stop counts only where it is said (#147). |
+| 7 | "STOP" | — | One message "You're unsubscribed from Arifaa Pack messages on this channel…"; nothing more on Telegram. His e-mail (if given) still works: a stop counts only where it is said (#147). |
 | 8 | In the website chat (http://localhost:3000), "stop" | — | The chat carries on; nothing is stopped from the website. |
 
 **Switch back** to the stand-ins: `docker @dc up -d --force-recreate api worker worker-ai beat` (without the two
-files). Then the outside e-mail test (#143): a quote to your colleague's Gmail address; his reply comes back into
-the deal.
+files). (The e-mail to outside addresses, #143, was tested earlier.)
+
+## 9. Run the backend from a terminal (Windows, without the app containers)
+
+For debugging: the API and the worker run as ordinary Windows programs from your code folder; only PostgreSQL and
+Redis run in Docker. Since 3 Dec the `kx` command reads `.env` from the folder you run it in (a variable already
+set in PowerShell wins, so `$env:KX_...` lines still work but are no longer needed), and every event loop it starts
+works on Windows (before, `kx migrate` failed with "Psycopg cannot use the 'ProactorEventLoop'").
+
+| Command | What it does |
+|---|---|
+| `winget install astral-sh.uv` | Installs uv, the Python package manager (once). |
+| `uv sync --all-packages --all-extras` | Installs Python 3.14 and every package into `.venv` (once, and again after each `git pull`). |
+| In `.env`: `KX_DEV_PG_PORT=54321` | Only if your PC already runs its own PostgreSQL on 5432: the Docker Postgres then answers on 54321. Inside the container Postgres stays on 5432, so never write `54321:54321` in `docker-compose.yml` (that maps to a port nothing listens on). `KX_DEV_REDIS_PORT` does the same for Redis. |
+| In `.env`: `KX_CRM_DSN=postgresql+asyncpg://pack_crm_app:dev@localhost:54321/pack_crm`, and the same for `KX_AUTOMATION_DSN` (`pack_automation_app` / `pack_automation`), `KX_AGENTS_DSN` (`pack_agents_app` / `pack_agents`), `KX_CMS_DSN` (`pack_cms_app` / `pack_cms`) | Where the programs find the four databases (use 5432 if you did not change the port). `.env.example` has the four lines. |
+| In `.env`: `KX_REDIS_URL=redis://localhost:6379/0` and `KX_APP_CELERY_BROKER_URL=redis://localhost:6379/8` | Redis for the API and the worker's queue. |
+| `docker compose up -d postgres redis` | Starts only the database and Redis from the root `docker-compose.yml`; the first start creates the `pack_*` databases and their logins. |
+| `uv run kx migrate` | Creates or updates every table. Prints nothing when everything is up to date; `echo $LASTEXITCODE` shows 0. |
+| `uv run kx api` | The API on http://localhost:8000 (`KX_APP_API_PORT` changes the port). Check: `curl.exe http://localhost:8000/healthz` → `{"status":"ok"}`. Ctrl+C stops it. |
+| Second window: `uv run kx worker --pool solo` | The background worker. On Windows `--pool solo` is needed (Celery's default pool does not run on Windows). |
+| Third window: `uv run kx beat` | The one scheduler (follow-ups, reminders). Only one beat per database: never while a Docker stack's beat uses the same database. |
+
+If `kx migrate` says `password authentication failed for user "crm_app"`, the DSNs were not read: run it from the
+folder that holds `.env`, and check the four `KX_..._DSN` lines (the default without them is
+`crm_app:dev@localhost:5432/crm`).
+
+Checked on 3 Dec on the developer's PC (Windows 11, against a running stack's Postgres and Redis): `kx migrate`
+exit 0 from a folder holding only `.env`; `kx api` started and served the CMS home page from the database;
+`kx worker --pool solo` connected to Redis and reported ready. Not checked from a terminal: quote PDFs (they need
+Chromium, which the Docker image has; a Windows terminal run logs "using WeasyPrint only") and the voice worker.
+For those, use the Docker stack (sections 2 to 7).

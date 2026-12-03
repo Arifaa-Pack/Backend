@@ -1790,3 +1790,31 @@ on the channel it is said on; the website chat is never stopped**). Plan first (
 
 **Tests (3 Dec, after the last change; Linux runner, production image):** `kx-core-crm` 399/399, root `tests/` 561 (560 passed, 1 skipped: needs Redis; scenarios, spec, unit, migrations up and down incl. `crm_0030`), `kx-core-automation` 281 (277 passed, 4 skipped: no local redis-server), `kx-agent-framework` 288/288, `kx-cms` 29/29: 1,558 tests, 0 failures (5 skipped). ruff, ruff format, mypy --strict (362 files) and import-linter (13 contracts): clean. Found and fixed by the run: a stop for calls was confirmed with a WhatsApp message (now only on the channel the stop was said on), the tests that still expected "every channel", and three set-up slips in the new tests. Hand-priced lines keep the 7 days like negotiated ones (found in review: their price is a person's decision, so a catalogue change would never end them). Not yet tested live: the real Telegram and outside e-mail tests (`live-test/RUN_FROM_SCRATCH.md` §8) and the SigNoz alerts on Hamthan's SigNoz.
 
+
+## 3 Dec (evening): the live Telegram test; WP-E23 and WP-E24 built
+
+**Live test, part 1** (real Telegram, a colleague the buyer on @ArifaPackbot, Claude the salesperson through the
+CRM API with real MFA, the real Claude model): welcome, no price in the chat, #126 manager notice, the special-price
+and initial approvals and the quote PDF in Telegram all worked; six defects (report
+`live-test/TELEGRAM_LIVE_TEST_3DEC.md`). **Part 2**: the whole flow with a scripted buyer through the real webhook
+(`live-test/scripts/telegram_sim_buyer.py`, the stack on the fake Bot API for an hour): range, foil, order, quote,
+ladder step, special price via the manager, accept, final quote, READY_TO_CLOSE, /stop (Telegram only). Each defect
+was fixed, deployed and the conversation run again from the start (five buyers, D-2026-00023 … 00027).
+
+* **WP-E23** (12 defects): the empty user turn Claude refused (system-started messages); foil search ranked below
+  containers; an unrequested lid; "by email" / "to your phone" promises (the AI now gets the CRM's own
+  `quote_channel`); consent recorded as "web_chat" on Telegram; no product list (the range from the CMS site map in
+  every turn); talk about searches; "Hello again" and the contact question in every reply; "AED 0.406700"
+  (`kx.core.money.plain`); "Total" without "before VAT"; and **a Telegram buyer's quote sent to WhatsApp and
+  blocked** (Telegram now before WhatsApp without a written preference, for the quote and the order update).
+* **WP-E24** (Hamthan: "my code won't load .env"): the `kx` command reads `./.env` (never over a set variable);
+  every event loop is a SelectorEventLoop on Windows (psycopg refused the Proactor loop); `KX_DEV_PG_PORT` /
+  `KX_DEV_REDIS_PORT` for the host side of the compose ports. Checked on Windows: `kx migrate` exit 0, `kx api`
+  served the CMS page from the database, `kx worker --pool solo` ready. Runbook §9.
+* New questions: #148 (quote "here and by email"), #149 (staff alerts while WhatsApp is not live), #150 (the
+  special-price holding line offers "a sample or the lid option"), #151 (four-decimal ladder steps).
+
+**Tests (3 Dec evening, after the last change; Linux runner, production image):** 1,571 tests, 0 failures,
+0 errors (5 skipped: redis-server / Redis URL). ruff, ruff format (579 files), mypy (364 files), import-linter
+(13 contracts), `kx map --check`: clean. Hand-off pack regenerated: no change from these work packages. Still to
+do: the colleague's re-test on the real bot (report part 3).
