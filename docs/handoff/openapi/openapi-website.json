@@ -35,11 +35,26 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -95,22 +110,42 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "One JSON object, or with `Accept: text/event-stream` a stream of Server-Sent Events: `action` (a site action, first, so the page moves while the reply is written), `delta` (`{\"text\"}`, a sentence of the reply), then `done` (`{\"language\", \"handed_over\"}`) or `error` (`{\"status\", \"code\", \"message\"}`, codes as in JSON).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MessageOut"
                 }
               },
-              "text/event-stream": {}
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "event: delta\ndata: {\"text\":\"Yes, we make 750 ml containers.\"}\n\nevent: done\ndata: {\"language\":\"en\",\"handed_over\":false}\n\n"
+              }
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -166,11 +201,26 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -236,11 +286,26 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -306,11 +371,26 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -376,11 +456,26 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -436,11 +531,26 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1949,6 +2059,43 @@
           "expires_at"
         ],
         "title": "VoiceOut"
+      },
+      "Problem": {
+        "title": "Problem",
+        "type": "object",
+        "description": "RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "https://errors.kairox.ai/rule_violation"
+          },
+          "title": {
+            "type": "string",
+            "example": "Business rule violated"
+          },
+          "status": {
+            "type": "integer",
+            "example": 422
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "example": "/v1/deals/0192.../final-quote"
+          },
+          "reason": {
+            "type": "string",
+            "example": "quote_not_sent"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ],
+        "additionalProperties": true
       }
     }
   }

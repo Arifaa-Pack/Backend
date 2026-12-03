@@ -566,6 +566,24 @@
       "package": "CRM"
     },
     {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Staff make the final quote (worst case, #138)",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/final-quote",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#138 (CRM-09, decided 3 Dec): the worst case only.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
       "folder": "05 Quotes, approvals and change requests",
       "name": "Manager makes a price offer (MFA)",
       "method": "POST",
@@ -820,6 +838,24 @@
     },
     {
       "folder": "05 Quotes, approvals and change requests",
+      "name": "Open the PDF sent to the buyer",
+      "method": "GET",
+      "path": "/v1/quote-versions/{version_id}/pdf",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "CRM-16: the exact PDF the buyer received for this version (the stored file, never a re-render), for staff who may see the deal.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
       "name": "Cost view of a quote version (MD only)",
       "method": "GET",
       "path": "/v1/quote-versions/{version_id}/costs",
@@ -1008,7 +1044,7 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
-      "name": "My inbox (approvals, change requests, tasks; saves approval_id / cr_id)",
+      "name": "My inbox (approvals, change requests, tasks; saves special_approval_id / task_id)",
       "method": "GET",
       "path": "/v1/inbox",
       "who": "sales, manager, md, admin",
@@ -1021,6 +1057,24 @@
       "mfa_required": false,
       "auth": "staff",
       "purpose": "§20.2: approvals, change requests, below-minimum alerts, buyer messages on handed-over deals.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Mark an inbox task done",
+      "method": "POST",
+      "path": "/v1/tasks/{task_id}/done",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "CRM-04: close an inbox task the salesperson dealt with (`ref_id` of the inbox item): buyer not reached, unclear stop reviewed, special-price decline told, LOST proposal dismissed, a buyer message after a sent quote check",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1650,7 +1704,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§20.6 one contact (a salesperson only for contacts of their own deals).",
+      "purpose": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -2264,6 +2318,21 @@
       "auth": "staff",
       "purpose": "§20.11 company WhatsApp numbers and email addresses, with the countries each number serves.",
       "expected_status": 200,
+      "package": "Automation"
+    },
+    {
+      "folder": "08 Channels admin",
+      "name": "Add a channel account (admin, MFA)",
+      "method": "POST",
+      "path": "/v1/admin/channel-accounts",
+      "who": "admin + signed in with the authenticator app (mfa=true)",
+      "roles": [
+        "admin"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "WP-E7 (API-01): add a company sending identity on a fresh install: a WhatsApp number (Meta's phone_number_id), the sales e-mail address or the Telegram bot.",
+      "expected_status": 201,
       "package": "Automation"
     },
     {

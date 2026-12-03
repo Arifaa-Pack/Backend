@@ -1456,7 +1456,12 @@
           "name": "Preview token",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{base_url}}/v1/cms/preview-token",
               "host": [
@@ -1468,7 +1473,16 @@
                 "preview-token"
               ]
             },
-            "description": "A 30-minute token that makes the website show drafts (Next.js draft mode).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+            "description": "A 30-minute token that makes the website show drafts (Next.js draft mode). Send the open document (`collection`, `key`, `locale`) and the link opens its page (`&path=`); without a body, or for a document not saved yet, it opens the home page.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"collection\": \"QA test\",\n  \"key\": \"QA test\",\n  \"locale\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {

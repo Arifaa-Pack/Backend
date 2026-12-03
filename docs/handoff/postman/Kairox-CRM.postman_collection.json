@@ -1229,7 +1229,7 @@
                 "company"
               ]
             },
-            "description": "Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15 digits, IBAN checksum, SWIFT, email, phone).\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200\n\n**Safe on staging:** it writes back the phone it has just read.",
+            "description": "Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15 digits, IBAN checksum, SWIFT, email, phone, team mobile).\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200\n\n**Safe on staging:** it writes back the phone it has just read.",
             "body": {
               "mode": "raw",
               "raw": "{{company_patch_json}}",
@@ -1837,7 +1837,7 @@
           ]
         },
         {
-          "name": "My inbox (approvals, change requests, tasks; saves approval_id / cr_id)",
+          "name": "My inbox (approvals, change requests, tasks; saves special_approval_id / task_id)",
           "request": {
             "method": "GET",
             "header": [],
@@ -1873,6 +1873,10 @@
                   "  const mine = items.filter(function (i) { return i.deal_id === pm.environment.get(\"deal_id\"); });",
                   "  const sp = mine.find(function (i) { return i.kind === \"special_price\"; });",
                   "  if (sp) { pm.environment.set(\"special_approval_id\", sp.ref_id); }",
+                  "  // 3 Dec (WP-E8): a task a person closes with 'Mark an inbox task done'",
+                  "  const closable = [\"phone_unreached\", \"optout_review\", \"tell_buyer_decline\", \"lost_proposal\", \"final_quote_needed\"];",
+                  "  const task = mine.find(function (i) { return closable.indexOf(i.kind) >= 0; });",
+                  "  pm.environment.set(\"task_id\", task ? task.ref_id : \"\");",
                   "  items.forEach(function (i) { console.log(i.kind + \" \" + i.deal_number + \": \" + i.title + (i.overdue ? \" (OVERDUE)\" : \"\")); });",
                   "}"
                 ]
@@ -2258,6 +2262,51 @@
           ]
         },
         {
+          "name": "Staff make the final quote (worst case, #138)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/final-quote",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "final-quote"
+              ]
+            },
+            "description": "#138 (CRM-09, decided 3 Dec): the worst case only. The buyer agreed where the AI could not make the final quote (on the phone, a taken-over channel, an unverified e-mail, the AI holding or handed over): the deal's salesperson, the manager or the MD makes it with the AI's own step, at the sent quote's current offer, so the final version and Approval 2 (MFA) are the same. Only after the latest version was sent, in QUOTATION or NEGOTIATION (else 422 `stage` / `quote_not_sent`). Idempotent: a final version waiting for Approval 2 is returned, never a second one. Admin / IT: 403.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200\n\n**Also accepted:** 422 `quote_not_sent` until the QA quote was approved and sent; 422 `stage` once the deal is past NEGOTIATION. A second call returns the same final version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Agreed on the phone (QA test)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is one of 200, 422\", function () { pm.expect([200, 422]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Record: salesperson shared a personal contact",
           "request": {
             "method": "POST",
@@ -2487,6 +2536,49 @@
           ]
         },
         {
+          "name": "Mark an inbox task done",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/tasks/{{task_id}}/done",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{task_id}}",
+                "done"
+              ]
+            },
+            "description": "CRM-04: close an inbox task the salesperson dealt with (`ref_id` of the inbox item): buyer not reached, unclear stop reviewed, special-price decline told, LOST proposal dismissed, a buyer message after a sent quote checked (no final quote needed, #138). The assignee (or the colleague covering them), the manager and the MD; others 403. Idempotent: a closed task comes back unchanged. 422 `closes_itself` for a kind the CRM closes when the work is done.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200\n\n**Also accepted:** 422 `closes_itself` for a task the CRM closes when the work is done (pricing needed, approvals)."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get(\"task_id\")) {",
+                  "  console.log(\"Skipped: the QA deal has no open task to close\");",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is one of 200, 422\", function () { pm.expect([200, 422]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Search contacts (by buyer_phone; saves contact_id)",
           "request": {
             "method": "GET",
@@ -2554,7 +2646,7 @@
                 "{{contact_id}}"
               ]
             },
-            "description": "§20.6 one contact (a salesperson only for contacts of their own deals).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -4989,6 +5081,37 @@
           ]
         },
         {
+          "name": "Open the PDF sent to the buyer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/quote-versions/{{version_id}}/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "quote-versions",
+                "{{version_id}}",
+                "pdf"
+              ]
+            },
+            "description": "CRM-16: the exact PDF the buyer received for this version (the stored file, never a re-render), for staff who may see the deal. 404 `not_found` while the version has no PDF (not approved and sent yet); 503 `unavailable` when the file store cannot be read back.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200\n\n**Also accepted:** 404 until the QA quote was approved and sent: the PDF is made when it is sent."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is one of 200, 404\", function () { pm.expect([200, 404]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "List change requests (saves cr_id)",
           "request": {
             "method": "GET",
@@ -5370,7 +5493,7 @@
                 "won"
               ]
             },
-            "description": "§15.2: WON (mandatory) with an optional expected re-order date; the order record is created.\n\n**Who may call it:** sales, manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 201\n\n**Also accepted:** 422 until the deal is in PAYMENT: the buyer agrees in the chat, the AI drafts the final quote, Approval 2 (READY_TO_CLOSE), then the advance is recorded (PAYMENT). Only the AI drafts a final quote today (OPEN_QUESTIONS #138).",
+            "description": "§15.2: WON (mandatory) with an optional expected re-order date; the order record is created.\n\n**Who may call it:** sales, manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 201\n\n**Also accepted:** 422 until the deal is in PAYMENT: the buyer agrees in the chat, the AI drafts the final quote, Approval 2 (READY_TO_CLOSE), then the advance is recorded (PAYMENT). When the AI could not draft it, the staff use 'Staff make the final quote' (#138).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"expected_reorder_date\": \"2027-02-15\"\n}",

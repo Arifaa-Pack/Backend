@@ -221,6 +221,7 @@ Every content type with its JSON Schema (fields, types, limits), to draw the edi
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -256,6 +257,7 @@ The documents of one content type, in display order, with their state (draft / p
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -291,7 +293,9 @@ One document: its open draft (with `revision`, needed to save) and its live vers
     "saved_at": "2026-12-15T09:00:00+04:00",
     "published_at": "2026-12-15T09:00:00+04:00",
     "published_by": "<published_by>",
-    "note": "<note>"
+    "note": "<note>",
+    "author_name": "<author_name>",
+    "published_by_name": "<published_by_name>"
   },
   "published": {
     "number": 1,
@@ -302,13 +306,16 @@ One document: its open draft (with `revision`, needed to save) and its live vers
     "saved_at": "2026-12-15T09:00:00+04:00",
     "published_at": "2026-12-15T09:00:00+04:00",
     "published_by": "<published_by>",
-    "note": "<note>"
+    "note": "<note>",
+    "author_name": "<author_name>",
+    "published_by_name": "<published_by_name>"
   }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -359,12 +366,15 @@ Save the draft (creates the document when new). Send the `revision` you loaded; 
   "saved_at": "2026-12-15T09:00:00+04:00",
   "published_at": "2026-12-15T09:00:00+04:00",
   "published_by": "<published_by>",
-  "note": "<note>"
+  "note": "<note>",
+  "author_name": "<author_name>",
+  "published_by_name": "<published_by_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -411,12 +421,15 @@ Put the draft live. The website re-renders the affected pages within about a min
   "saved_at": "2026-12-15T09:00:00+04:00",
   "published_at": "2026-12-15T09:00:00+04:00",
   "published_by": "<published_by>",
-  "note": "<note>"
+  "note": "<note>",
+  "author_name": "<author_name>",
+  "published_by_name": "<published_by_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -434,6 +447,7 @@ Take the document off the website (versions are kept; publish again to bring it 
 | `key` | path | string | yes |  |
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -451,6 +465,7 @@ Throw the open draft away (a document that was never published disappears with i
 | `key` | path | string | yes |  |
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -480,13 +495,16 @@ Every version, newest first (each publish is kept).
     "saved_at": "2026-12-15T09:00:00+04:00",
     "published_at": "2026-12-15T09:00:00+04:00",
     "published_by": "<published_by>",
-    "note": "<note>"
+    "note": "<note>",
+    "author_name": "<author_name>",
+    "published_by_name": "<published_by_name>"
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -518,20 +536,37 @@ Copy an earlier version into the draft; publish it to go live again.
   "saved_at": "2026-12-15T09:00:00+04:00",
   "published_at": "2026-12-15T09:00:00+04:00",
   "published_by": "<published_by>",
-  "note": "<note>"
+  "note": "<note>",
+  "author_name": "<author_name>",
+  "published_by_name": "<published_by_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/cms/preview-token`
 
-A 30-minute token that makes the website show drafts (Next.js draft mode).
+A 30-minute token that makes the website show drafts (Next.js draft mode). Send the open document (`collection`, `key`, `locale`) and the link opens its page (`&path=`); without a body, or for a document not saved yet, it opens the home page.
 
 **Who:** content_editor, admin, manager, md
+
+**Request body** (`application/json`): `PreviewIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "collection": "<collection>",
+  "key": "<key>",
+  "locale": "en"
+}
+```
+
+</details>
 
 **Response 200:** `PreviewOut`
 
@@ -541,12 +576,14 @@ A 30-minute token that makes the website show drafts (Next.js draft mode).
 {
   "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIuLi4ifQ.signature",
   "expires_at": "2026-12-15T09:00:00+04:00",
-  "url": "https://www.arifapack.com/products"
+  "url": "https://www.arifapack.com/products",
+  "path": "/products"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -584,6 +621,7 @@ The library, newest first (`kind` = image, video, application (PDF) or model (3D
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -633,6 +671,7 @@ Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then c
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -686,6 +725,7 @@ Step 2: the browser's PUT succeeded; the file joins the library.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -737,6 +777,7 @@ Alt text per language (accessibility and SEO).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -772,6 +813,7 @@ Site settings: company name, phones, emails, addresses, hours, social links, ann
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -799,6 +841,7 @@ D55: the site map the AI assistant uses (pages and their section ids, families w
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -833,6 +876,7 @@ One page with its section blocks (home, products, about, quality, clients, conta
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -873,6 +917,7 @@ The product families, in their display order (HM-01, HM-04, PR-02).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -916,6 +961,7 @@ The catalogue (PR-03), in catalogue order; filters as on the site: `family`, `q`
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -980,6 +1026,7 @@ PG-03: one product with its family, previous / next in the catalogue (PD-04) and
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1021,6 +1068,7 @@ Any other collection, in display order: `tour_chapters` (HM-05), `stations` (QA-
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1047,6 +1095,7 @@ Every published page, family and product, in English and Arabic, for `/sitemap.x
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1072,6 +1121,7 @@ Old-site addresses that move permanently to their new page (design doc §9): eac
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1228,6 +1278,20 @@ One section of a page. `id` is the DOM id the website scrolls to (a contract wit
 | `token` | string | yes |  |
 | `expires_at` | string (date-time) | yes |  |
 | `url` | string or null | yes |  |
+| `path` | string or null | no |  |
+
+### `Problem`
+
+RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `type` | string | yes |  |
+| `title` | string | yes |  |
+| `status` | integer | yes |  |
+| `detail` | string | yes |  |
+| `instance` | string | no |  |
+| `reason` | string | no |  |
 
 ### `ProductDetail`
 
@@ -1327,6 +1391,8 @@ D55: everything the assistant may show on the website. `revision` changes on eve
 | `published_at` | string (date-time) or null | yes |  |
 | `published_by` | string or null | yes |  |
 | `note` | string or null | yes |  |
+| `author_name` | string or null | no |  |
+| `published_by_name` | string or null | no |  |
 
 ### `VersionSummary`
 
@@ -1339,4 +1405,6 @@ D55: everything the assistant may show on the website. `revision` changes on eve
 | `published_at` | string (date-time) or null | yes |  |
 | `published_by` | string or null | yes |  |
 | `note` | string or null | yes |  |
+| `author_name` | string or null | no |  |
+| `published_by_name` | string or null | no |  |
 

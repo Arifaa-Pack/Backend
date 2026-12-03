@@ -61,8 +61,13 @@ live; section 6):
 | Website | WEB-01 keep the chat stream open while the page moves (the reply is lost today); WEB-07 the Turnstile `size` setting (check with the real site key) |
 | CMS | CMS-PREVIEW open the edited page; CMS-FIELDS synonyms and theme inputs |
 
-**Questions for Arifa:** CRM-09 (a staff path to the final quote when the AI does not act, #138), CRM-21 (should
-salespersons see the minimum price), WEB-04 ("Arifa can supply …" wording, #91).
+**Questions for Arifa:** WEB-04 ("Arifa can supply …" wording, #91). Decided by Hamthan on 3 Dec: CRM-09 (#138:
+the staff are alerted and may make the final quote, as the worst case only; built as WP-E13) and CRM-21
+(salespersons keep seeing the minimum price; no change).
+
+**Built on 3 Dec** (not yet re-checked live; the next Postman run covers them): WP-E6 … WP-E13, every backend item
+that was planned here (CRM-03, -04 rest, -07b, -09, -10, -15 … -18b, -19b, CMS-PREVIEW, CMS-AUTHOR, API-01 … API-05).
+Section 6 and `docs/V1_CHANGE_PLAN.md` list the changes and their tests.
 
 ---
 
@@ -388,20 +393,20 @@ the sales team is preparing the quotation. The run then waited for the salespers
 | WEB-05 | Blocker | **Fixed** (WP-E2) | The website AI answered 503 on quotation requests (section 4) |
 | KB-01 | Major | **Fixed** (WP-E3) | Published content never reached the AI while the embedding server was down |
 | CRM-01, CRM-14 | Major / minor | **Fixed** (WP-E4) | Price tiers added one at a time: only the last one priced; panel prices did not make an item quotable |
-| CRM-04 | Major | **Fixed** (WP-E5) | "Waiting for me" counted items the inbox does not show |
+| CRM-04 | Major | **Fixed** (WP-E5); the rest **fixed in code** (WP-E8) | "Waiting for me" counted items the inbox does not show; "buyer not reached" and "stop to review" tasks now reach the inbox and can be closed |
 | CMS-CONFLICT-01 | Major | **Fixed** (WP-E1) | A colleague's CMS draft could be overwritten (section 3) |
-| CRM-10 | Major | Planned | A manual deal with a full requirement gets no first quote until the salesperson presses "Request quote" |
-| API-01 | Major | Planned | A fresh install cannot create the company's WhatsApp numbers or sales address: no API, command or screen |
-| CRM-03, -15, -16, -17, -18b | Minor | Planned | API additions the CRM screens need (carton fields, company on the contact, the sent PDF, no payment terms, team mobile) |
-| CMS-PREVIEW, CMS-AUTHOR | Minor | Planned | Preview path from the backend; editor names in the version history |
-| CRM-07b | Minor | Planned | Reopening a lost deal takes over every channel; pausing the follow-ups is enough (#47, #113) |
-| CRM-19b | Minor | Planned | The ERP import linked a CLEAR container to a BLACK website product (colour not checked) |
-| API-02 | Minor | Planned | The Postman environment's `quote_sku` default (`ALC-750-L`) is not an Arifa product |
-| API-03 | Minor | Planned | Voice without a voice server answers 422 "not available in this language", even for English |
-| API-04 | Minor | Planned | OpenAPI: the documented 422 shape differs from the real problem+json answer; content 404s and the chat stream format are not documented |
-| API-05 | Minor | Planned | A switch from Claude to the standby model is not logged or alerted (CLAUDE.md "a switch must be logged and alerted") |
-| CRM-09 | Major | Question (#138) | No staff path to a final quote when the AI does not act; only the AI drafts it |
-| CRM-21 | Question | Question | Salespersons see the minimum price in the CRM (SRS §11.3 suggests they need it) |
+| CRM-10 | Major | **Fixed in code** (WP-E6) | A manual deal with a full requirement gets no first quote until the salesperson presses "Request quote" |
+| API-01 | Major | **Fixed in code** (WP-E7) | A fresh install cannot create the company's WhatsApp numbers or sales address: no API, command or screen |
+| CRM-03, -15, -16, -17, -18b | Minor | **Fixed in code** (WP-E9) | API additions the CRM screens need (carton fields, company on the contact, the sent PDF, no payment terms, team mobile) |
+| CMS-PREVIEW, CMS-AUTHOR | Minor | **Fixed in code** (WP-E10) | Preview path from the backend; editor names in the version history |
+| CRM-07b | Minor | **Fixed in code** (WP-E11) | Reopening a lost deal takes over every channel; pausing the follow-ups is enough (#47, #113) |
+| CRM-19b | Minor | **Fixed in code** (WP-E11) | The ERP import linked a CLEAR container to a BLACK website product (colour not checked) |
+| API-02 | Minor | **Fixed in code** (WP-E12) | The Postman environment's `quote_sku` default (`ALC-750-L`) is not an Arifa product |
+| API-03 | Minor | **Fixed in code** (WP-E12) | Voice without a voice server answers 422 "not available in this language", even for English |
+| API-04 | Minor | **Fixed in code** (WP-E12) | OpenAPI: the documented 422 shape differs from the real problem+json answer; content 404s and the chat stream format are not documented |
+| API-05 | Minor | **Fixed in code** (WP-E12) | A switch from Claude to the standby model is not logged or alerted (CLAUDE.md "a switch must be logged and alerted") |
+| CRM-09 | Major | **Fixed in code** (WP-E13, #138 decided 3 Dec) | No staff path to a final quote when the AI does not act: now the staff are alerted and may make it, as the worst case |
+| CRM-21 | Question | **Decided 3 Dec: no change** | Salespersons see the minimum price in the CRM (SRS §11.3: they need it) |
 | WEB-04 | Question | Question | "Arifa can supply …" wording (decision #91) |
 
 Details of every planned item, with the code to change: `docs/V1_CHANGE_PLAN.md`, "2 Dec end-to-end test fixes".
@@ -425,10 +430,22 @@ KB-01 were traced to their cause in the AI traces and the logs, and WEB-05 was r
 
 Also run: ruff, ruff format, mypy --strict and import-linter (13 contracts) on every changed package: clean.
 
-**Still planned** (not built in this round; each with its code change in the change plan): CRM-10 (a first quote for a
-full manual deal), API-01 (create the company's channel accounts on a fresh install), the rest of CRM-04 (show
-"buyer not reached" and "stop to review" tasks in the inbox, with a way to close them), the API additions the CRM
-screens need (CRM-03, -15, -16, -17, -18b), CMS-PREVIEW and CMS-AUTHOR, CRM-07b, CRM-19b, API-02 … API-05.
+**Built on 3 Dec, after the test** (each first written in the change plan, then coded; WP-E6 … WP-E13; not yet
+re-checked live):
+
+| WP | Finding | Change |
+|---|---|---|
+| WP-E6 | CRM-10 | A deal entered by hand gets its first quote when it qualifies: FULL drafts the quote (Approval 1 as usual), BASIC opens "Pricing needed"; the same code as the AI's quotation tool |
+| WP-E7 | API-01 | `kx channels list / add`, `kx templates import <file>` and `POST /v1/admin/channel-accounts` create the company's WhatsApp numbers, sales address, Telegram bot and templates on a fresh install |
+| WP-E8 | CRM-04 (rest) | "Buyer not reached" and "stop to review" tasks reach the inbox, one per deal; `POST /v1/tasks/{task_id}/done` closes one (assignee, manager, MD); "not sent" closes itself when the number works, "not confirmed" when the buyer answers |
+| WP-E9 | CRM-03, -15 … -18b | Quote lines carry `brand`, `carton_qty`, `cartons`, `carton_price`; the contact carries its company; `GET /v1/quote-versions/{version_id}/pdf`; no payment terms on v1 quotes (#7); `team_mobile` in `PATCH /v1/company`; production refuses to issue a quote while the letterhead has placeholders |
+| WP-E10 | CMS-PREVIEW, CMS-AUTHOR | The preview token returns the page path; editor names stored on versions (cms migration `cms_0002`) |
+| WP-E11 | CRM-07b, CRM-19b | Reopening a lost deal pauses the follow-ups (the AI keeps answering, #47 / #113); the ERP auto-link refuses a colour mismatch |
+| WP-E12 | API-02 … API-05 | `quote_sku` default `8325-01-ARF-1X1000-PCS`; "voice is not available" when no voice server is set; OpenAPI documents problem+json errors (422 and `4XX`) and the chat stream events; a switch to the standby model is logged and alerted |
+| WP-E13 | CRM-09 (#138) | `POST /v1/deals/{deal_id}/final-quote` (salesperson, manager, MD; only after a quote was sent; same final version and Approval 2); a "Final quote needed" inbox task and staff notification when the buyer writes and the AI does not answer (crm migration `crm_0029`) |
+
+Tests of the 3 Dec build (Linux, production image): 1,545 tests in every package, 0 failures; ruff, mypy --strict
+and import-linter clean. The live re-check is the next Postman run.
 
 ---
 

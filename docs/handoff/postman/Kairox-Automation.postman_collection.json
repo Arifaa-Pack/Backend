@@ -797,6 +797,50 @@
           ]
         },
         {
+          "name": "Add a channel account (admin, MFA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/channel-accounts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "channel-accounts"
+              ]
+            },
+            "description": "WP-E7 (API-01): add a company sending identity on a fresh install: a WhatsApp number (Meta's phone_number_id), the sales e-mail address or the Telegram bot. `secret_ref` names where its token is kept, never the token. The same provider account twice, or a second default for the same channel and purpose, is a 409.\n\n**Who may call it:** admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 201\n\n**Also accepted:** 409 the second time: the QA account exists already (one row per provider account).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"channel\": \"email\",\n  \"provider\": \"stalwart\",\n  \"external_account_id\": \"qa-sales@example.com\",\n  \"display_name\": \"QA test inbox\",\n  \"address\": \"qa-sales@example.com\",\n  \"secret_ref\": \"env:KX_MAIL_PASSWORD\",\n  \"status\": \"disabled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is one of 201, 409\", function () { pm.expect([201, 409]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Edit a channel account (admin, MFA)",
           "request": {
             "method": "PATCH",
@@ -818,7 +862,7 @@
                 "{{account_id}}"
               ]
             },
-            "description": "Regional routing for WhatsApp numbers: which countries a number serves, the default number.\n\n**Who may call it:** admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200\n\n**Safe on staging:** it writes back what it read.",
+            "description": "Regional routing for WhatsApp numbers: which countries a number serves, the default number. A second default for the same channel and purpose is a 409 (unset the other one first).\n\n**Who may call it:** admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200\n\n**Safe on staging:** it writes back what it read.",
             "body": {
               "mode": "raw",
               "raw": "{{account_patch_json}}",

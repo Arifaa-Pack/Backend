@@ -29,3 +29,5 @@ live-test/results/e2e/**/*.png
 # Postman's own Local Mode copies (YAML) of the handoff collections; the generated .json files are the originals
 docs/handoff/postman/.postman/
 docs/handoff/postman/postman/
+# test logins and codes for the live-test stack (postman_login_help.py); never committed
+live-test/.local/

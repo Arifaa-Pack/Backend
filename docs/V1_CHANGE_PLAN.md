@@ -55,17 +55,30 @@ the rebuilt image: the 243 failed indexing jobs re-run gave 223 documents and ch
 joined the current price list and the 20,000-pcs quote priced at 0.42 (WP-E4); "waiting for me" equalled the inbox
 (WP-E5); WP-E1 and WP-E2 in `docs/handoff/E2E_TEST_REPORT.md` section 6.
 
-**Planned next (found by the test, checked by the analyst and the reviewer, not built yet):**
+**Built 3 Dec (found by the test, checked by the analyst and the reviewer; built at Hamthan's request):**
 
 | WP | Finding | Change |
 |---|---|---|
 | WP-E6 | CRM-10: a manual deal with a FULL requirement gets no first quote (#103) | `on_deal_qualified` (automation `jobs.py`) also drafts the first quote through a shared `quotes.api.draft_first_quote` (moved from `gateway.request_quote`: `PricingNeeded` opens `pricing_needed`, `QuantityOutsideTiers` the quantity change request), inside a savepoint so the Requirement Summary still goes out |
 | WP-E7 | API-01: a fresh install has no way to create the company's WhatsApp numbers, sales address or templates | a `kx channels add` command (or an admin `POST /v1/admin/channel-accounts`) and the templates from the Meta / SES set-up; go-live checklist step |
-| WP-E8 | CRM-04 (rest): `phone_unreached` and `optout_review` tasks are never shown in the inbox | add both to the inbox kinds; one open `phone_unreached` per deal (keep the strongest reason); close it when the number becomes reachable; `POST /v1/tasks/{id}/done` for the assignee, manager and MD |
+| WP-E8 | CRM-04 (rest): `phone_unreached` and `optout_review` tasks are never shown in the inbox | add both to the inbox kinds; one open `phone_unreached` per deal (keep the strongest reason); close it when the number becomes reachable ("not confirmed": when the buyer answers); `POST /v1/tasks/{id}/done` for the assignee, manager and MD |
 | WP-E9 | CRM-03, CRM-15, CRM-16, CRM-17, CRM-18b: data the CRM screens need | quote lines with `brand`, `carton_qty`, `cartons`, `carton_price`; the company on the contact; `GET /v1/quote-versions/{id}/pdf`; no `payment_terms_text` on v1 quotes (#7); `team_mobile` in `PATCH /v1/company` (#125); refuse to issue a quote while the letterhead has placeholders in production (CRM-18) |
 | WP-E10 | CMS-PREVIEW, CMS-AUTHOR | `POST /v1/cms/preview-token` takes `{collection, key, locale}` and returns the URL with the page path; staff name as a token claim, stored as `author_name` / `published_by_name` (cms migration) |
 | WP-E11 | CRM-07b, CRM-19b | reopening a LOST deal pauses follow-ups instead of taking over every channel (update `test_srs_11nov_db.py`); the ERP auto-link refuses a colour mismatch |
 | WP-E12 | API-02 … API-05 | the Postman environment's `quote_sku` default; voice 422 text when no voice server is configured; OpenAPI: problem+json 422, content 404s, the chat stream events; log and alert a switch to the standby model |
+| WP-E13 | CRM-09 / #138 (decided 3 Dec): when the AI does not make the final quote, alert the staff; the staff then make it, as the worst case only | (1) `POST /v1/deals/{deal_id}/final-quote` `{note?}`: the deal's salesperson, the manager or the MD (admin 403); only when the latest quote version was sent and the deal is in QUOTATION or NEGOTIATION; idempotent (a pending final version is returned, not doubled); it calls the AI's own `negotiation.mark_agreed`, so the final version and Approval 2 (MFA) are the same; audit and timeline say "staff fallback". (2) The alert: when a buyer writes on a deal with a sent quote and the AI does not answer (an unverified e-mail, a taken-over channel, the AI paused or handing over), one open `final_quote_needed` task for the salesperson (in the inbox, counted in "waiting for me") and a staff notification; it closes when a final version exists. SRS §14 step 10 stays the normal path |
+
+**Verification of WP-E6 … WP-E13 (3 Dec):** Linux runner (production image), every package: `kx-core-crm` 390/390,
+`kx-core-automation` 281 (0 failed, 4 skipped: no local redis-server), `kx-cms` 29/29, `kx-agent-framework` 285/285,
+root `tests/` 560 (unit, spec, migrations up and down incl. `crm_0029` and `cms_0002`; 1 skipped: needs Redis):
+1,545 tests, 0 failures. ruff, ruff format, mypy --strict (360 files) and import-linter (13 contracts): clean.
+Found and fixed on the way: a hand-entered deal's own test sent no buyer name (#103 needs it while the phone is
+unverified: the code was right); a "not confirmed" phone task now stays open until the buyer answers (a number
+that only takes deliveries may still be someone else's), while "not sent" closes when the number works;
+`test_won_lost_db.py` expected the old reopen takeover (WP-E11 now pauses the follow-ups); a 1 Dec automation
+test drew random `+9715x` numbers, some of them invalid. Handoff pack regenerated (`make handoff`): every CRM and
+CMS operation documents its problem+json errors. Not yet re-checked live: Hamthan's Postman run
+(`live-test/RUN_FROM_SCRATCH.md` §6) covers them.
 
 ---
 

@@ -121,10 +121,21 @@ Staff: `approval_request`, `approval_reminder`, `approval_escalation`, `change_r
 `staff_notice`, `final_quote_alert`.
 Record each in the CRM (Settings > WhatsApp templates) and mark it approved when Meta approves. A later edit
 creates a new version (`name_v2`) for Meta; the approved one keeps sending.
+(3 Dec, WP-E7) The whole set can also be loaded at once from the file used for the Meta / SES submission:
+`kx templates import <file.json>` (a list of channel, name, language, category, subject, body, variables and,
+once Meta approved it, `"provider_status": "approved"`). Safe to run again; nothing is deleted.
 
 ## E. Data and settings in the CRM (Arifa staff, with Kairox on a call)
 
 1. The MD signs in, enrols the authenticator app, creates the manager and salespeople (or the admin does).
+1a. (3 Dec, WP-E7) **The company's channels**, before any buyer can write: the WhatsApp sales number, the
+   WhatsApp alerts number, the sales e-mail address (and the Telegram bot if used). On the server:
+   `kx channels add --channel whatsapp --external-id <Meta phone_number_id> --name "Arifa Sales" --address
+   +9716XXXXXXX --secret-ref env:KX_AUTO_WHATSAPP__ACCESS_TOKEN --default`, the same with `--purpose
+   internal_alerts` for the alerts number, and `--channel email --address sales@... --secret-ref env:...` for
+   the sales address (`--secret-ref` names where the token is kept, never the token itself). Or the admin, in
+   Settings > Channels (`POST /v1/admin/channel-accounts`). `kx channels list` shows them. Without them, buyer
+   WhatsApp messages are dropped.
 2. **Company details**: TRN, phone, email, address, logo, bank details (the MD and manager get an alert for the
    bank change: expected). Production will not start until the TRN is set here or in company.yaml.
 3. **Website content and products**: `kx content import-site` loads today's website into the CMS (once). Then

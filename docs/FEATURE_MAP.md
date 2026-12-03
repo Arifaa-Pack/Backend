@@ -80,6 +80,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.crm.auth.throttle:AuthThrottle` | `arifaa_pack.adapters:RedisAuthThrottle`<br>`kx.crm.auth.throttle:MemoryThrottle` | `apps/arifaa-pack/src/arifaa_pack/adapters.py`<br>`packages/kx-core-crm/src/kx/crm/auth/throttle.py` |
 | `kx.crm.pricing.fx:FxSource` | `arifaa_pack.adapters:OpenRatesFx` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
 | `kx.crm.quotes.pdf:PdfEngine` | `kx.crm.quotes.pdf:ChromiumEngine`<br>`kx.crm.quotes.pdf:WeasyPrintEngine` | `packages/kx-core-crm/src/kx/crm/quotes/pdf.py`<br>`packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
+| `kx.crm.quotes.pdf:PdfReader` | `arifaa_pack.adapters:CmsContentSource`<br>`kx.crm.quotes.pdf:S3PdfUploader` | `apps/arifaa-pack/src/arifaa_pack/adapters.py`<br>`packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
 | `kx.crm.quotes.pdf:PdfUploader` | `kx.crm.quotes.pdf:S3PdfUploader` | `packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
 
 ## Events: who reacts
@@ -129,13 +130,14 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/.well-known/jwks.json` | `arifaa_pack.api:create_app.<locals>.jwks` | - |
 | GET | `/healthz` | `arifaa_pack.api:create_app.<locals>.healthz` | - |
 | GET | `/healthz/beat` | `arifaa_pack.api:create_app.<locals>.healthz_beat` | `arifaa_pack.telemetry:beat_health` |
-| GET | `/v1/admin/channel-accounts` | `kx.automation.admin.router:build_router.<locals>.accounts` | - |
-| PATCH | `/v1/admin/channel-accounts/{account_id}` | `kx.automation.admin.router:build_router.<locals>.edit_account` | - |
+| GET | `/v1/admin/channel-accounts` | `kx.automation.admin.router:build_router.<locals>.accounts` | `kx.automation.admin.service:list_channel_accounts` |
+| POST | `/v1/admin/channel-accounts` | `kx.automation.admin.router:build_router.<locals>.add_account` | `kx.automation.admin.service:create_channel_account` |
+| PATCH | `/v1/admin/channel-accounts/{account_id}` | `kx.automation.admin.router:build_router.<locals>.edit_account` | `kx.automation.admin.service:flush_or_conflict` |
 | GET | `/v1/admin/kill-switch` | `kx.crm.operations.router:router.<locals>.get_level` | - |
 | PUT | `/v1/admin/kill-switch` | `kx.crm.operations.router:router.<locals>.set_level` | `kx.crm._shared.journal:record` |
 | GET | `/v1/admin/message-templates` | `kx.automation.admin.router:build_router.<locals>.templates` | - |
-| PUT | `/v1/admin/message-templates` | `kx.automation.admin.router:build_router.<locals>.upsert_template` | - |
-| POST | `/v1/admin/message-templates/{template_id}/status` | `kx.automation.admin.router:build_router.<locals>.template_status` | - |
+| PUT | `/v1/admin/message-templates` | `kx.automation.admin.router:build_router.<locals>.upsert_template` | `kx.automation.admin.service:default_status`<br>`kx.automation.admin.service:latest_template`<br>`kx.automation.admin.service:save_template` |
+| POST | `/v1/admin/message-templates/{template_id}/status` | `kx.automation.admin.router:build_router.<locals>.template_status` | `kx.automation.admin.service:supersede_live` |
 | GET | `/v1/approvals` | `kx.crm.quotes.router:router.<locals>.list_approvals` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of` |
 | POST | `/v1/approvals/{approval_id}/decision` | `kx.crm.quotes.router:router.<locals>.decide` | `kx.crm.approvals.service:decide` |
 | POST | `/v1/auth/login` | `kx.crm.auth.router:router.<locals>.login` | `kx.crm.auth.service:login` |
@@ -168,17 +170,17 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/cms/collections` | `kx.cms.content.admin_router:build_admin_router.<locals>.collections` | - |
 | GET | `/v1/cms/collections/{collection}` | `kx.cms.content.admin_router:build_admin_router.<locals>.list_documents` | - |
 | GET | `/v1/cms/collections/{collection}/{key}` | `kx.cms.content.admin_router:build_admin_router.<locals>.get_document` | - |
-| PUT | `/v1/cms/collections/{collection}/{key}` | `kx.cms.content.admin_router:build_admin_router.<locals>.save_draft` | `kx.cms._shared.access:actor_of` |
+| PUT | `/v1/cms/collections/{collection}/{key}` | `kx.cms.content.admin_router:build_admin_router.<locals>.save_draft` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of` |
 | DELETE | `/v1/cms/collections/{collection}/{key}/draft` | `kx.cms.content.admin_router:build_admin_router.<locals>.discard_draft` | `kx.cms._shared.access:actor_of` |
-| POST | `/v1/cms/collections/{collection}/{key}/publish` | `kx.cms.content.admin_router:build_admin_router.<locals>.publish` | `kx.cms._shared.access:actor_of`<br>`kx.cms.content.reader:site_settings` |
+| POST | `/v1/cms/collections/{collection}/{key}/publish` | `kx.cms.content.admin_router:build_admin_router.<locals>.publish` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of`<br>`kx.cms.content.reader:site_settings` |
 | POST | `/v1/cms/collections/{collection}/{key}/unpublish` | `kx.cms.content.admin_router:build_admin_router.<locals>.unpublish` | `kx.cms._shared.access:actor_of`<br>`kx.cms.content.reader:site_settings` |
 | GET | `/v1/cms/collections/{collection}/{key}/versions` | `kx.cms.content.admin_router:build_admin_router.<locals>.versions` | - |
-| POST | `/v1/cms/collections/{collection}/{key}/versions/{number}/restore` | `kx.cms.content.admin_router:build_admin_router.<locals>.restore` | `kx.cms._shared.access:actor_of` |
+| POST | `/v1/cms/collections/{collection}/{key}/versions/{number}/restore` | `kx.cms.content.admin_router:build_admin_router.<locals>.restore` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of` |
 | GET | `/v1/cms/media` | `kx.cms.media.router:build_media_router.<locals>.list_media` | `kx.cms.media.service:list_assets` |
 | POST | `/v1/cms/media/uploads` | `kx.cms.media.router:build_media_router.<locals>.start_upload` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:start_upload` |
 | PATCH | `/v1/cms/media/{asset_id}` | `kx.cms.media.router:build_media_router.<locals>.update_alt` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:update_alt` |
 | POST | `/v1/cms/media/{asset_id}/confirm` | `kx.cms.media.router:build_media_router.<locals>.confirm` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:confirm` |
-| POST | `/v1/cms/preview-token` | `kx.cms.content.admin_router:build_admin_router.<locals>.preview_token` | `kx.cms._shared.access:actor_of`<br>`kx.cms.preview.service:issue` |
+| POST | `/v1/cms/preview-token` | `kx.cms.content.admin_router:build_admin_router.<locals>.preview_token` | `kx.cms._shared.access:actor_of`<br>`kx.cms._shared.paths:preview_path`<br>`kx.cms.content.reader:site_settings`<br>`kx.cms.preview.service:issue`<br>`kx.cms.preview.service:preview_url` |
 | GET | `/v1/companies` | `kx.crm.records.router:router.<locals>.companies` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
 | POST | `/v1/companies` | `kx.crm.records.router:router.<locals>.create_company` | `kx.crm._shared.journal:record` |
 | PATCH | `/v1/companies/{company_id}` | `kx.crm.records.router:router.<locals>.edit_company` | `kx.crm._shared.journal:record`<br>`kx.crm.deals.views:visible_to` |
@@ -211,6 +213,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/deals/{deal_id}/call` | `kx.crm.deals.actions_router:router.<locals>.call` | `kx.crm.deals.service:get_deal`<br>`kx.crm.handover.service:call_buyer` |
 | POST | `/v1/deals/{deal_id}/channels/release` | `kx.crm.deals.router:router.<locals>.release_channels` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:release`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/channels/takeover` | `kx.crm.deals.router:router.<locals>.take_over_channels` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:take_over`<br>`kx.crm.deals.views:deal_detail` |
+| POST | `/v1/deals/{deal_id}/final-quote` | `kx.crm.deals.router:router.<locals>.staff_final_quote` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.negotiation.service:staff_final_quote` |
 | POST | `/v1/deals/{deal_id}/followups/pause` | `kx.crm.deals.router:router.<locals>.pause_followups` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.followups:pause`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/followups/resume` | `kx.crm.deals.router:router.<locals>.resume_followups` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.followups:resume`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/handback` | `kx.crm.assignment.router:router.<locals>.hand_back` | `kx.crm.assignment.service:hand_back`<br>`kx.crm.deals.views:deal_detail` |
@@ -267,14 +270,16 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/push/public-key` | `kx.crm.notifications.router:router.<locals>.public_key` | - |
 | POST | `/v1/push/subscriptions` | `kx.crm.notifications.router:router.<locals>.subscribe` | `kx.crm.notifications.service:subscribe` |
 | POST | `/v1/push/subscriptions/remove` | `kx.crm.notifications.router:router.<locals>.unsubscribe` | `kx.crm.notifications.service:unsubscribe` |
-| GET | `/v1/quote-versions/{version_id}` | `kx.crm.quotes.router:router.<locals>.get_version` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.quotes.issuing:lines_of` |
+| GET | `/v1/quote-versions/{version_id}` | `kx.crm.quotes.router:router.<locals>.get_version` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.quotes.issuing:line_packs`<br>`kx.crm.quotes.issuing:lines_of`<br>`kx.crm.quotes.pdf:carton_figures` |
 | GET | `/v1/quote-versions/{version_id}/costs` | `kx.crm.quotes.router:router.<locals>.get_costs` | `kx.crm.quotes.service:costs_of` |
+| GET | `/v1/quote-versions/{version_id}/pdf` | `kx.crm.quotes.router:router.<locals>.get_pdf` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal` |
 | GET | `/v1/quotes/outdated` | `kx.crm.quotes.router:router.<locals>.outdated` | `kx.crm.quotes.expiry:outdated_quotes` |
 | POST | `/v1/quotes/outdated/reprice` | `kx.crm.quotes.router:router.<locals>.reprice` | `kx.crm.quotes.expiry:reprice_outdated` |
 | GET | `/v1/settings` | `kx.crm.admin.router:router.<locals>.list_settings` | - |
 | PUT | `/v1/settings/{key}` | `kx.crm.admin.router:router.<locals>.put_setting` | - |
 | GET | `/v1/stock` | `kx.crm.screens.router:router.<locals>.stock` | - |
 | PUT | `/v1/stock` | `kx.crm.screens.router:router.<locals>.set_stock` | `kx.crm.orders.service:set_stock` |
+| POST | `/v1/tasks/{task_id}/done` | `kx.crm.screens.router:router.<locals>.task_done` | `kx.crm.inbox.tasks:mark_done` |
 | GET | `/v1/texts` | `kx.crm.texts.router:router.<locals>.list_texts` | `kx.crm.texts.service:as_dict`<br>`kx.crm.texts.service:list_texts` |
 | POST | `/v1/texts/translate-missing` | `kx.crm.texts.router:router.<locals>.translate_missing` | `kx.crm.texts.service:request_missing_translations` |
 | PUT | `/v1/texts/{key}` | `kx.crm.texts.router:router.<locals>.edit` | `kx.crm.texts.service:as_dict`<br>`kx.crm.texts.service:update_english` |

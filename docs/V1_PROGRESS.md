@@ -1728,3 +1728,33 @@ built; nothing is deployed).
   catalogue item is missing, `try_qualify` tells the AI the item is ours to match (save the item code, or accept
   the basic level and request the quotation), never the buyer's ("a photo or a link" was asked once); and a deal
   keeps one open "Pricing needed" task (a second request returned two; `test_pricing_needed_once_db.py`).
+
+## 3 Dec: WP-E6 … WP-E13 built (the rest of the 2 Dec end-to-end test findings)
+
+Hamthan asked to build every planned item ("BUILD THIS") and decided #138 (CRM-09): the staff are alerted when the
+AI does not make the final quote and may make it, as the worst case only; CRM-21 stays (salespersons see the
+minimum price). Each item was in `docs/V1_CHANGE_PLAN.md` first; the table there lists the changes.
+
+* **WP-E6** a hand-entered deal gets its first quote (`quotes.draft_first_quote`, shared with the AI's tool).
+* **WP-E7** `kx channels list / add`, `kx templates import`, `POST /v1/admin/channel-accounts` (fresh install).
+* **WP-E8** inbox tasks "buyer not reached" / "stop to review", `POST /v1/tasks/{task_id}/done`.
+* **WP-E9** carton and brand figures on quote lines, the contact's company, the sent PDF, no payment terms, the
+  team mobile, the production letterhead guard.
+* **WP-E10** CMS preview path and editor names (`cms_0002`). **WP-E11** reopen pauses follow-ups; ERP colour guard.
+* **WP-E12** `quote_sku` default, voice refusal text, OpenAPI problem+json and stream events, the standby-model
+  switch logged and alerted. **WP-E13** `POST /v1/deals/{deal_id}/final-quote` and the `final_quote_needed` task
+  (`crm_0029`).
+
+**Tests:** Linux runner (production image), every package: `kx-core-crm` 390/390,
+`kx-core-automation` 281 (0 failed, 4 skipped: no local redis-server), `kx-cms` 29/29, `kx-agent-framework` 285/285,
+root `tests/` 560 (unit, spec, migrations up and down incl. `crm_0029` and `cms_0002`; 1 skipped: needs Redis):
+1,545 tests, 0 failures. ruff, ruff format, mypy --strict (360 files) and import-linter (13 contracts): clean.
+Found and fixed on the way: a hand-entered deal's own test sent no buyer name (#103 needs it while the phone is
+unverified: the code was right); a "not confirmed" phone task now stays open until the buyer answers (a number
+that only takes deliveries may still be someone else's), while "not sent" closes when the number works;
+`test_won_lost_db.py` expected the old reopen takeover (WP-E11 now pauses the follow-ups); a 1 Dec automation
+test drew random `+9715x` numbers, some of them invalid. Handoff pack regenerated (`make handoff`): every CRM and
+CMS operation documents its problem+json errors. Not yet re-checked live: Hamthan's Postman run
+(`live-test/RUN_FROM_SCRATCH.md` §6) covers them.
+
+Hamthan runs the stack from scratch himself with `live-test/RUN_FROM_SCRATCH.md` (his own clone and stack `kxuser`).

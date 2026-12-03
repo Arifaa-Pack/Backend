@@ -406,6 +406,7 @@ Material price proposals (from the v2 scraper or staff) waiting for the manager'
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -461,6 +462,7 @@ Manager (MFA): accept a proposed material rate (may be corrected); it becomes th
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -516,6 +518,7 @@ Manager (MFA): reject a proposed material rate.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -541,6 +544,7 @@ How old each material's approved rate is (stale rates block pricing).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -567,6 +571,7 @@ How old each material's approved rate is (stale rates block pricing).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -613,6 +618,7 @@ Manager / admin (MFA): change one business setting (validated; logged).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -638,6 +644,7 @@ Manager / admin (MFA): change one business setting (validated; logged).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -670,6 +677,7 @@ Manager / admin (MFA): switch a feature on or off (v2 features stay off in v1, D
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -732,6 +740,7 @@ Manager / admin (MFA): switch a feature on or off (v2 features stay off in v1, D
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -765,6 +774,7 @@ Compact pipeline summary: deals by stage, open pipeline value, approvals pending
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -790,6 +800,7 @@ D35 kill switch: the current level and what it stops.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -831,6 +842,7 @@ Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -852,6 +864,7 @@ Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, 
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "channel": "<channel>",
     "provider": "<provider>",
+    "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "display_name": "<display_name>",
     "address": "<address>",
     "purpose": "<purpose>",
@@ -868,12 +881,86 @@ Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, 
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/admin/channel-accounts`
+
+WP-E7 (API-01): add a company sending identity on a fresh install: a WhatsApp number (Meta's phone_number_id), the sales e-mail address or the Telegram bot. `secret_ref` names where its token is kept, never the token. The same provider account twice, or a second default for the same channel and purpose, is a 409.
+
+**Who:** admin (signed in with the authenticator app: `mfa=true`)
+
+**Request body** (`application/json`): `ChannelAccountIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channel` | `whatsapp` \| `email` \| `telegram` | yes |  |
+| `provider` | `meta_cloud` \| `stalwart` \| `ses` \| `telegram_bot` | yes |  |
+| `external_account_id` | string | yes | min length 1; max length 200 |
+| `display_name` | string | yes | min length 1; max length 200 |
+| `address` | string | yes | min length 1; max length 320 |
+| `purpose` | `customer` \| `internal_alerts` | no | default `"customer"` |
+| `secret_ref` | string | yes | min length 1; max length 500 |
+| `status` | `active` \| `disabled` \| `pending_verification` | no | default `"active"` |
+| `region` | string or null | no |  |
+| `countries` | list of string | no | max items 250 |
+| `is_default` | boolean | no | default `false` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "channel": "whatsapp",
+  "provider": "meta_cloud",
+  "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "display_name": "<display_name>",
+  "address": "<address>",
+  "purpose": "customer",
+  "secret_ref": "<secret_ref>",
+  "status": "active",
+  "region": "<region>",
+  "countries": [
+    "<countries>"
+  ],
+  "is_default": false
+}
+```
+
+</details>
+
+**Response 201:** `ChannelAccountOut`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "channel": "<channel>",
+  "provider": "<provider>",
+  "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "display_name": "<display_name>",
+  "address": "<address>",
+  "purpose": "<purpose>",
+  "status": "<status>",
+  "region": "<region>",
+  "countries": [
+    "<countries>"
+  ],
+  "is_default": false,
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PATCH /v1/admin/channel-accounts/{account_id}`
 
-Regional routing for WhatsApp numbers: which countries a number serves, the default number.
+Regional routing for WhatsApp numbers: which countries a number serves, the default number. A second default for the same channel and purpose is a 409 (unset the other one first).
 
 **Who:** admin (signed in with the authenticator app: `mfa=true`)
 
@@ -918,6 +1005,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
   "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "channel": "<channel>",
   "provider": "<provider>",
+  "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "display_name": "<display_name>",
   "address": "<address>",
   "purpose": "<purpose>",
@@ -933,6 +1021,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -978,6 +1067,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1045,6 +1135,7 @@ Add or change a template. Editing the live (approved) WhatsApp version creates a
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1104,6 +1195,7 @@ Record Meta's decision on a WhatsApp template version. Approving it makes it the
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1150,6 +1242,7 @@ Step 1: email + password. Answers the second steps on offer (TOTP first; email c
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1218,6 +1311,7 @@ Step 2 with the authenticator app: `mfa=true` (needed for approvals, price edits
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1244,6 +1338,7 @@ Fallback second step: a 6-digit code to the staff member's work address (valid 1
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1312,6 +1407,7 @@ Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1380,6 +1476,7 @@ A new access token. The refresh token rotates; a reused old one ends all the use
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1396,6 +1493,7 @@ End this session: the refresh token (cookie) and the session the access token na
 | `kx_refresh` | cookie | string or null | no |  |
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1435,6 +1533,7 @@ The signed-in staff member (name, role, languages, alert channels) for the scree
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1457,6 +1556,7 @@ A new authenticator seed for the signed-in user (active only after /totp/confirm
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1483,6 +1583,7 @@ The first code from the app switches TOTP on. Sign in again to get an MFA sessio
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1511,6 +1612,7 @@ Change the password (ends every other session).
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1537,6 +1639,7 @@ Recovery: a code to the work address. Always 202 (nobody learns which addresses 
 </details>
 
 **Response 202:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1567,6 +1670,7 @@ Recovery step 2: the emailed code + a new password (min 12 characters); every se
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1578,6 +1682,7 @@ The public key that verifies staff access tokens (RS256, D26).
 
 **Response 200:** object
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1627,6 +1732,7 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1670,6 +1776,7 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1713,6 +1820,7 @@ Take the change request (starts work; the SLA keeps running).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1736,7 +1844,7 @@ Take the change request (starts work; the SLA keeps running).
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
 | `cover_note` | string or null | no |  |
@@ -1799,6 +1907,7 @@ Take the change request (starts work; the SLA keeps running).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1858,6 +1967,7 @@ Close the change request as done (a revised quote was sent or the answer given).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1917,6 +2027,7 @@ Decline the change request with a reason the buyer is told.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1942,12 +2053,13 @@ The company details printed on quotes and summaries, and what staff have set.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PATCH /v1/company`
 
-Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15 digits, IBAN checksum, SWIFT, email, phone).
+Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15 digits, IBAN checksum, SWIFT, email, phone, team mobile).
 
 **Who:** admin, md, manager (signed in with the authenticator app: `mfa=true`)
 
@@ -1959,6 +2071,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
 | `address` | string or null | no |  |
 | `trn` | string or null | no |  |
 | `phone` | string or null | no |  |
+| `team_mobile` | string or null | no |  |
 | `email` | string or null | no |  |
 | `bank` | `BankIn` or null | no |  |
 
@@ -1970,6 +2083,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
   "address": "<address>",
   "trn": "<trn>",
   "phone": "+971500000001",
+  "team_mobile": "<team_mobile>",
   "email": "qa.buyer@example.com",
   "bank": {
     "account_name": "<account_name>",
@@ -1996,6 +2110,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2019,6 +2134,7 @@ Body: the PNG or JPEG file itself (`Content-Type: image/png` or `image/jpeg`), m
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2042,6 +2158,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2079,6 +2196,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2131,6 +2249,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2172,6 +2291,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2189,6 +2309,7 @@ Remove the logo from quotes.
 | `format` | query | `csv` \| `xlsx` | no | default `"csv"` |
 
 **Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2246,6 +2367,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2319,6 +2441,10 @@ Remove the logo from quotes.
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -2352,6 +2478,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2399,6 +2526,10 @@ Remove the logo from quotes.
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -2432,6 +2563,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2473,6 +2605,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2529,6 +2662,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2583,6 +2717,7 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2654,6 +2789,10 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -2687,6 +2826,7 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2710,7 +2850,7 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
 | `cover_note` | string or null | no |  |
@@ -2773,6 +2913,7 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2838,6 +2979,10 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -2871,6 +3016,7 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2936,6 +3082,10 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -2969,6 +3119,7 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3034,6 +3185,10 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3067,6 +3222,7 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3114,6 +3270,10 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3147,6 +3307,7 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3194,6 +3355,10 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3227,6 +3392,7 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3290,6 +3456,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3323,6 +3493,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3355,6 +3526,74 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/final-quote`
+
+#138 (CRM-09, decided 3 Dec): the worst case only. The buyer agreed where the AI could not make the final quote (on the phone, a taken-over channel, an unverified e-mail, the AI holding or handed over): the deal's salesperson, the manager or the MD makes it with the AI's own step, at the sent quote's current offer, so the final version and Approval 2 (MFA) are the same. Only after the latest version was sent, in QUOTATION or NEGOTIATION (else 422 `stage` / `quote_not_sent`). Idempotent: a final version waiting for Approval 2 is returned, never a second one. Admin / IT: 403.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `FinalQuoteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "note": "<note>"
+}
+```
+
+</details>
+
+**Response 200:** `QuoteVersionOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "version_no": 1,
+  "kind": "<kind>",
+  "status": "<status>",
+  "currency": "AED",
+  "subtotal": "<subtotal>",
+  "vat_rate": "<vat_rate>",
+  "vat_amount": "<vat_amount>",
+  "total": "<total>",
+  "total_aed": "<total_aed>",
+  "incoterm": "<incoterm>",
+  "validity_days": 1,
+  "valid_until": "2026-12-15",
+  "clauses": [
+    "<clauses>"
+  ],
+  "approver_summary": "<approver_summary>",
+  "delivery_time_text": "<delivery_time_text>",
+  "delivery_place": "<delivery_place>",
+  "payment_terms_text": "<payment_terms_text>",
+  "fx_rate": "<fx_rate>",
+  "fx_rate_date": "2026-12-15",
+  "cover_note": "<cover_note>",
+  "change_summary": "<change_summary>",
+  "pdf_s3_key": "<pdf_s3_key>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "lines": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3389,6 +3628,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3452,6 +3692,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3485,6 +3729,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3532,6 +3777,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3565,6 +3814,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3614,6 +3864,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3657,6 +3908,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3724,6 +3976,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3757,6 +4013,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3820,6 +4077,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -3853,6 +4114,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3914,6 +4176,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3962,6 +4225,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4014,6 +4278,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4077,6 +4342,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -4110,6 +4379,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4157,6 +4427,10 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -4190,6 +4464,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4237,6 +4512,10 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
     "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
   },
   "requirements": [
@@ -4270,6 +4549,7 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4352,6 +4632,7 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4390,6 +4671,43 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/tasks/{task_id}/done`
+
+CRM-04: close an inbox task the salesperson dealt with (`ref_id` of the inbox item): buyer not reached, unclear stop reviewed, special-price decline told, LOST proposal dismissed, a buyer message after a sent quote checked (no final quote needed, #138). The assignee (or the colleague covering them), the manager and the MD; others 403. Idempotent: a closed task comes back unchanged. 422 `closes_itself` for a kind the CRM closes when the work is done.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `task_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `TaskOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "kind": "<kind>",
+  "status": "open",
+  "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "due_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "done_at": "2026-12-15T09:00:00+04:00",
+  "done_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4432,6 +4750,7 @@ Every editable text: the English in use, the built-in English, its placeholders 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4492,6 +4811,7 @@ Manager / MD (MFA): new English text, live within 30 seconds; buyer and AI texts
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4536,6 +4856,7 @@ Manager / MD (MFA): back to the built-in wording in every language (the history 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4571,6 +4892,7 @@ Every change of one text, newest first: who, when, old and new text (the MD's vi
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4592,6 +4914,7 @@ Manager / MD (MFA): queue AI translations for every text without one (built-in t
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4633,6 +4956,7 @@ The signed-in person's newest notifications (50 a page, `before` = the oldest on
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4661,6 +4985,7 @@ Read
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4682,6 +5007,7 @@ Public Key
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4708,6 +5034,7 @@ Subscribe
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4734,6 +5061,7 @@ Unsubscribe
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4774,6 +5102,7 @@ Unsubscribe
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4833,6 +5162,7 @@ Manager (MFA): add a quantity tier (every change is logged, §3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4890,6 +5220,7 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4906,6 +5237,7 @@ Manager (MFA): delete a tier (logged).
 | `tier_id` | path | string (uuid) | yes |  |
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4934,6 +5266,7 @@ Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, curr
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4944,6 +5277,7 @@ Download the price list as Excel (the same layout the import accepts).
 **Who:** sales, manager, admin, md
 
 **Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4981,6 +5315,7 @@ Download the price list as Excel (the same layout the import accepts).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5017,6 +5352,7 @@ Download the price list as Excel (the same layout the import accepts).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5029,6 +5365,7 @@ Download the current catalogue (products, price tiers, categories, how-to sheet)
 **Who:** manager, md, admin (signed in with the authenticator app: `mfa=true`)
 
 **Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5110,6 +5447,7 @@ Body: the .xlsx file. Saves nothing: returns every change and every error (sheet
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5141,6 +5479,7 @@ Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everyt
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5193,6 +5532,7 @@ D61 / WP-D12: body = the ERP stock list, AppSoft's "Stock Status - Location" exp
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5235,6 +5575,7 @@ WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale sta
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5289,6 +5630,7 @@ WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale sta
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5335,6 +5677,7 @@ WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale sta
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5367,6 +5710,7 @@ WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale sta
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5406,6 +5750,7 @@ The sellable variants of a website product, as the AI describes them: availabili
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5462,6 +5807,24 @@ The sellable variants of a website product, as the AI describes them: availabili
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/quote-versions/{version_id}/pdf`
+
+CRM-16: the exact PDF the buyer received for this version (the stored file, never a re-render), for staff who may see the deal. 404 `not_found` while the version has no PDF (not approved and sent yet); 503 `unavailable` when the file store cannot be read back.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `version_id` | path | string (uuid) | yes |  |
+
+**Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5501,6 +5864,7 @@ Cost build-up of each line: MD only (T3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5546,6 +5910,7 @@ Manager / MD: approvals open (with SLA deadlines, §16) or decided. Salespeople 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5577,6 +5942,7 @@ D64 (#100): after a price-list change, every sent quotation (deal still waiting 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5619,6 +5985,7 @@ D64: one click re-prices them all at today's prices; the click is the approval (
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5675,6 +6042,7 @@ Human + MFA only. Whose deal it is, takeover and special price are checked in th
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5715,7 +6083,8 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
       "phone_status": "+971500000001",
       "source": "<source>",
       "created_at": "2026-12-15T09:00:00+04:00",
-      "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+      "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "company": null
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -5724,12 +6093,13 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/contacts/{contact_id}`
 
-§20.6 one contact (a salesperson only for contacts of their own deals).
+§20.6 one contact (a salesperson only for contacts of their own deals), with its company.
 
 **Who:** sales, manager, admin, md
 
@@ -5758,12 +6128,17 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
   "phone_status": "+971500000001",
   "source": "<source>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5824,12 +6199,17 @@ Edit name, designation, company, preferred channel, language, time zone (phone /
   "phone_status": "+971500000001",
   "source": "<source>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5872,6 +6252,7 @@ Edit name, designation, company, preferred channel, language, time zone (phone /
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5929,6 +6310,7 @@ Create a company record.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5992,6 +6374,7 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6037,6 +6420,7 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6079,6 +6463,7 @@ One product with its specification (from the CMS) and CRM-owned fields.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6149,6 +6534,7 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6192,6 +6578,7 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6218,6 +6605,7 @@ The latest rate per currency (the one quotes use).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6262,6 +6650,7 @@ D38 "the manager can override": a manual rate for a day (it replaces that day's 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6293,6 +6682,7 @@ D38 "the manager can override": a manual rate for a day (it replaces that day's 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6342,6 +6732,7 @@ Manager or admin: set the quantity on hand of a product or material (logged).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6388,6 +6779,7 @@ Manager or admin: set the quantity on hand of a product or material (logged).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6454,6 +6846,7 @@ Admin (MFA): a new staff user; the one-time password in the answer is shown once
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6540,6 +6933,7 @@ Admin (MFA): role, active flag, phone, languages / countries / categories for as
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6588,6 +6982,7 @@ A lost authenticator: sessions end; the person signs in with an email code and e
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6636,6 +7031,7 @@ Admin (MFA): lift a lock-out after too many wrong passwords or codes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -6752,13 +7148,34 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `decline_reason` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
 
+### `ChannelAccountIn`
+
+A new channel account. The CHECK lists of automation.channel_accounts are checked here first, so a bad value is a 422 with the field named rather than a database error.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channel` | `whatsapp` \| `email` \| `telegram` | yes |  |
+| `provider` | `meta_cloud` \| `stalwart` \| `ses` \| `telegram_bot` | yes |  |
+| `external_account_id` | string | yes | min length 1; max length 200 |
+| `display_name` | string | yes | min length 1; max length 200 |
+| `address` | string | yes | min length 1; max length 320 |
+| `purpose` | `customer` \| `internal_alerts` | no | default `"customer"` |
+| `secret_ref` | string | yes | min length 1; max length 500 |
+| `status` | `active` \| `disabled` \| `pending_verification` | no | default `"active"` |
+| `region` | string or null | no |  |
+| `countries` | list of string | no | max items 250 |
+| `is_default` | boolean | no | default `false` |
+
 ### `ChannelAccountOut`
+
+A company sending identity as the admin sees it (never the secret, never where it is kept).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | yes |  |
 | `channel` | string | yes |  |
 | `provider` | string | yes |  |
+| `external_account_id` | string | yes |  |
 | `display_name` | string | yes |  |
 | `address` | string | yes |  |
 | `purpose` | string | yes |  |
@@ -6792,6 +7209,15 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `saved` | object | yes |  |
 | `printed` | object | yes |  |
 | `has_logo` | boolean | yes |  |
+
+### `CompanyRef`
+
+CRM-15: the buyer's company named on the deal page and the contact (SRS §20 item 4 "buyer and company"); the full record is on Contacts > Companies.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `name` | string | yes |  |
 
 ### `CompanyRow`
 
@@ -6834,6 +7260,7 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `phone_status_at` | string (date-time) or null | no |  |
 | `whatsapp_profile_name` | string or null | no |  |
 | `company_id` | string (uuid) or null | no |  |
+| `company` | `CompanyRef` or null | no |  |
 | `telegram_chat_id` | string or null | no |  |
 
 ### `ContactRow`
@@ -6854,6 +7281,7 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `source` | string | yes |  |
 | `created_at` | string (date-time) | yes |  |
 | `telegram_chat_id` | string or null | no |  |
+| `company` | `CompanyRef` or null | no |  |
 
 ### `DashboardSummary`
 
@@ -7434,6 +7862,19 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 | `list_price` | number or string or null | no |  |
 | `min_price` | number or string or null | no |  |
 
+### `Problem`
+
+RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `type` | string | yes |  |
+| `title` | string | yes |  |
+| `status` | integer | yes |  |
+| `detail` | string | yes |  |
+| `instance` | string | no |  |
+| `reason` | string | no |  |
+
 ### `ProductChangeOut`
 
 | Field | Type | Required | Notes |
@@ -7501,7 +7942,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
 | `cover_note` | string or null | no |  |
@@ -7517,6 +7958,10 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `unit` | string | yes |  |
 | `unit_price` | string | yes |  |
 | `line_total` | string | yes |  |
+| `brand` | string or null | no |  |
+| `carton_qty` | integer or null | no |  |
+| `cartons` | string or null | no |  |
+| `carton_price` | string or null | no |  |
 
 ### `QuoteRefreshIn`
 
@@ -7548,7 +7993,7 @@ D64: "keep refreshing this quote" (manager / MD).
 | `approver_summary` | string or null | yes |  |
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Always null on new v1 quotes (#7); kept for older versions and v2 |
 | `fx_rate` | string or null | no |  |
 | `fx_rate_date` | string (date) or null | no |  |
 | `cover_note` | string or null | no |  |
@@ -7783,7 +8228,25 @@ D65 (#113): pausing the AI is a takeover of one channel or all (never the websit
 |---|---|---|---|
 | `channels` | list of `whatsapp` \| `email` \| `phone` \| `telegram` or null | no | None = every buyer channel |
 
+### `TaskOut`
+
+An inbox task after "Done" (CRM-04, WP-E8).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `deal_id` | string (uuid) or null | yes |  |
+| `kind` | string | yes |  |
+| `status` | `open` \| `done` \| `cancelled` | yes |  |
+| `assigned_user_id` | string (uuid) or null | yes |  |
+| `due_at` | string (date-time) or null | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `done_at` | string (date-time) or null | yes |  |
+| `done_by` | string (uuid) or null | yes |  |
+
 ### `TemplateIn`
+
+A message template as the admin writes it (§20.11).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -7998,6 +8461,7 @@ Only the fields to change; "" clears a field (company.yaml's value is printed ag
 | `address` | string or null | no |  |
 | `trn` | string or null | no |  |
 | `phone` | string or null | no |  |
+| `team_mobile` | string or null | no |  |
 | `email` | string or null | no |  |
 | `bank` | `BankIn` or null | no |  |
 

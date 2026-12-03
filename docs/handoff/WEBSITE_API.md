@@ -294,6 +294,7 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -358,6 +359,7 @@ One chat turn (§6 steps 2-6) through the same agents, guard and router as Whats
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -389,6 +391,7 @@ A LiveKit room token for live voice (participant metadata: deal_ref, language, s
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -436,6 +439,7 @@ A LiveKit room token for live voice (participant metadata: deal_ref, language, s
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -491,6 +495,7 @@ The chat's contact card (D59): details plus the WhatsApp / email opt-ins with th
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -553,6 +558,7 @@ The visitor moved on the site. Their place is saved; the assistant may nudge (ra
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -638,6 +644,7 @@ CT-01 enquiry desk (replaces `mailto:`). With a session token the enquiry joins 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -813,6 +820,19 @@ The enquiry desk's fields (their own names), the enquiry list and the consents.
 | `type` | `navigate` | no | default `"navigate"` |
 | `page` | string | yes | pattern `^[a-z0-9][a-z0-9_-]{0,127}$` |
 | `section` | string or null | no |  |
+
+### `Problem`
+
+RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `type` | string | yes |  |
+| `title` | string | yes |  |
+| `status` | integer | yes |  |
+| `detail` | string | yes |  |
+| `instance` | string | no |  |
+| `reason` | string | no |  |
 
 ### `Resolved`
 
