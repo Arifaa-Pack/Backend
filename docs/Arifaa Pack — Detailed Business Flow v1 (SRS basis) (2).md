@@ -70,6 +70,17 @@ Where older documents disagree, this one wins.
   - a buyer's **request to delete their data** opts them out and alerts the manager, who deletes it (#124; sections 8.1, 22);
   - a **Telegram** buyer gives a phone number or an email (#116; section 19);
   - only the manager or the MD declines a special price; a declined change request is told by the AI with the reason (#123); bank details stay on the quote (#7); the quote states its date, prices valid on that date and the team's mobile number (#125; section 11.1).
+- **3 Dec** (Hamthan's answers to OPEN_QUESTIONS #126–#147; changed with his one-time permission; each line is marked *(updated 3 Dec)*):
+  - **a stop counts only on the channel it is said on**: STOP on WhatsApp stops WhatsApp, the e-mail unsubscribe stops e-mail, /stop on Telegram stops Telegram, "stop calling me" on a call stops calls; nothing is stopped from another channel, and **the website chat is never stopped**; a data-deletion request still stops every channel (#140, #147; sections 8, 8.1, 22);
+  - **quote validity**: a quote at list prices has **no end date** and expires only when a catalogue price of one of its products changes (a rise or a drop), then the updated quote is re-sent after approval; a quote with a negotiated step, an approved special price or a price set by hand keeps **7 days** and is never re-priced in one click; no silent extension (#129–#131; sections 11.1, 11.4, 16, 23, 24);
+  - **every product must have a price**: a missing one warns the manager and the MD (#126; section 10);
+  - a deal waiting at READY\_TO\_CLOSE reminds the salesperson after 2 working days and the manager after 4 (#128; section 14);
+  - a buyer's request to delete their information deletes it, their files included (#132; section 22);
+  - "Hello," when the buyer's name is not known (#133; section 11.4);
+  - Arifa starts on **Telegram**, the website and e-mail; WhatsApp and its template cost follow once Meta's access exists; on Telegram the WhatsApp template wording is sent as plain text (#127, #139; section 19);
+  - the Settings screen shows only switches the system reads (#142; section 20).
+
+  **⚠ Arifa must approve every 3 Dec change** (OPEN_QUESTIONS #119).
 
 ## 1. Who we are building for
 
@@ -603,7 +614,7 @@ flowchart TD
 - **Several products** in one enquiry become one deal with several quote lines.
   *(Updated 1 Dec, #115.)* **One deal per product**, so each stays separate (a container and its own lid may stay together as two lines of one deal when that fits; this is not required). If the buyer insists on several products in one deal, that is fine: the AI keeps each as its own line, accurately, and never overwrites or merges one with another. A new order while another is open (another project or branch) is a new deal. Only when it is unclear whether a message is about an existing line, a new product or a new order does the AI ask one short question. A buyer known by a confirmed phone or email can have several deals; an anonymous website visitor's deals belong to the visit, and the AI asks for a contact channel so they can be kept. A buyer login on the website is **\[v2\]**. **⚠ Arifa must approve.**
 - **Not a buyer** (job seekers, suppliers, spam): the AI answers politely, tags the contact and creates no deal.
-- **Consent:** the AI only contacts buyers who contacted us first. Opt-out words (STOP, unsubscribe, إيقاف) start the opt-out flow in section 8.1: messages stop at once, and the buyer gets one plain confirmation.
+- **Consent:** the AI only contacts buyers who contacted us first. Opt-out words (STOP, unsubscribe, إيقاف) start the opt-out flow in section 8.1: messages stop at once, and the buyer gets one plain confirmation. *(Updated 3 Dec, #147.)* A stop counts only on the channel it is said on; the website chat is never stopped. **⚠ Arifa must approve.**
 
 ### 8.1 When the buyer says STOP (final, after a 3-agent review on 6 Nov)
 
@@ -624,6 +635,7 @@ flowchart TD
   R -->|"the word is the whole message"| OPT["Opt-out"]
   R -->|"inside a sentence"| AI{"The sentence's meaning"}
   R -->|"none"| NORMAL["Normal conversation"]
+  W["Said in the website chat"] -->|"never stopped (3 Dec): the chat goes on"| NORMAL
   AI -->|"clear stop"| OPT
   AI -->|"not a stop, e.g. stop, let me check"| NORMAL
   AI -->|"unclear"| PAUSE["Automated follow-ups pause"]
@@ -632,9 +644,9 @@ flowchart TD
   LIVE -->|"no"| SPR["The salesperson reviews"]
   ASK -->|"yes, or no answer in 24 h"| OPT
   ASK -->|"no"| NORMAL
-  OPT --> SUP["Suppression list on every channel<br/>queued messages cancelled"]
+  OPT --> SUP["Suppression on the channel it was said on<br/>its queued messages cancelled (3 Dec)"]
   SUP --> CONF["One plain confirmation<br/>within 5 minutes"]
-  SUP --> CRMB["CRM: Opted out badge<br/>LOST proposed, salesperson confirms"]
+  SUP --> CRMB["CRM: the channel stopped, on the timeline<br/>a data-deletion request: Opted out badge, LOST proposed"]
 ```
 
 **Final flow**
@@ -642,16 +654,17 @@ flowchart TD
 1. **Match first (rules, not AI).**
    - Exact words such as STOP, UNSUBSCRIBE, CANCEL, END and QUIT, the Arabic equivalents (e.g. إيقاف), and clear phrases ("don't message me", "remove me") are an opt-out.
    - *(Updated 1 Dec, #42.)* The word list has **English and Arabic** only. A stop in any other language (Hindi, Tamil, Chinese, Sinhala …) is read by the AI, which is told to recognise a stop in any language (it may add a stop, never remove one). Words for another language can be added to the same list later. The same rules apply on every channel, website chat and Telegram included (OPEN_QUESTIONS #118). **⚠ Arifa must approve.**
-   - *(Updated 1 Dec, #118.)* **A stop is read by its meaning.** A known contact (who gave a phone or email) who says stop is opted out on **every channel**, or on **that channel only** when the words clearly mean only that channel ("stop the WhatsApp messages, email is fine"); a contact who opted out is never sent a website nudge again. An anonymous website visitor's stop ends the nudges for that visit when that is what it means. **⚠ Arifa must approve: a one-channel stop changes the rule that every opt-out is honoured on all channels (step 2).**
+   - *(Updated 1 Dec, #118; superseded on 3 Dec by the next point.)* **A stop is read by its meaning.** A known contact (who gave a phone or email) who says stop is opted out on **every channel**, or on **that channel only** when the words clearly mean only that channel ("stop the WhatsApp messages, email is fine"); a contact who opted out is never sent a website nudge again. An anonymous website visitor's stop ends the nudges for that visit when that is what it means. **⚠ Arifa must approve: a one-channel stop changes the rule that every opt-out is honoured on all channels (step 2).**
+   - *(Updated 3 Dec, #140, #147.)* **A stop counts only on the channel it is said on.** "STOP" on WhatsApp stops WhatsApp; the e-mail unsubscribe link stops e-mail; /stop on Telegram stops Telegram; "stop calling me" on a call stops calls. Nothing is stopped from another channel: a buyer who asks in one channel to stop another is told plainly how to stop it there. **The website chat is never stopped**; the conversation carries on there. A request to delete the buyer's data still stops every channel (next point). **⚠ Arifa must approve: it replaces "every opt-out is honoured on all channels" (step 2 and section 22).**
    - *(Updated 2 Dec, #124.)* **A request to delete the buyer's data** ("delete my information, don't contact me again"), on any channel, stops every channel at once and **alerts the manager**, who deletes the buyer's information. Only the opt-out record stays, so the buyer is never contacted again. **⚠ Arifa must approve.**
    - Context decides. When the word is the whole message ("STOP", "Stop.", "unsubscribe"), it is always an opt-out, because there is no other context to read. When it sits inside a sentence, the meaning of the sentence decides (step 6): "stop sending me messages" is an opt-out; "stop, let me check", "stop, I meant 5,000 not 50,000" and "stop, that's too expensive" are not.
-2. **Stop at once, everywhere.**
-   - The contact goes on one shared **suppression list**. The sending service checks it before every WhatsApp message, Telegram message *(updated 1 Dec, #116)*, email and call, so the AI can't bypass it.
-   - All queued follow-ups, reminders and templates are cancelled.
+2. **Stop at once, on that channel.** *(Updated 3 Dec, #147: "everywhere" before; a data-deletion request still stops every channel.)*
+   - The contact goes on one shared **suppression list**. The sending service checks it before every WhatsApp message, Telegram message *(updated 1 Dec, #116)*, email and call, so the AI can't bypass it. *(Updated 3 Dec.)* The entry is for the channel the stop was said on (every channel after a data-deletion request).
+   - All queued follow-ups, reminders and templates **on that channel** are cancelled *(updated 3 Dec)*; the buyer's other channels go on.
 3. **One plain confirmation, within 5 minutes,** inside WhatsApp's 24-hour window and in the buyer's language.
    - **May contain:** that the stop is done, what stops, and how to restart if the buyer wants to.
    - **May not contain:** an apology, buttons, a question, a pause offer, a discount, or anything promotional.
-   - **Example:** "You're unsubscribed from Arifa Pack messages. You won't hear from us again. To restart, message us any time."
+   - **Example:** "You're unsubscribed from Arifa Pack messages on this channel. You won't get more messages from us here. To restart, message us any time." *(Updated 3 Dec, #147.)* After a data-deletion request: "You're unsubscribed from Arifa Pack messages. You won't hear from us again. To restart, message us any time." The confirmation goes only to the channel the stop was said on (a stop said on a call is confirmed on the call, one in the website chat in the chat).
 4. **Reasons, collected only when the buyer gives them:**
    - free text the buyer writes on their own (e.g. "stop, found cheaper") is saved as the reason;
    - the optional reason field on the email unsubscribe page;
@@ -662,11 +675,12 @@ flowchart TD
    - Messages **without** an opt-out word are read by the AI as usual:
      - "too expensive" is negotiation (§12);
      - "use email instead" switches channel and stops WhatsApp only;
-     - "don't call me" stops calls only.
+     - "don't call me" stops calls only. *(Updated 3 Dec, #147.)* It counts when said on a call; written in a chat, the AI tells the buyer to say it on the call.
    - The AI may **add** a stop, never remove one.
    - Unclear message: automated follow-ups pause at once. If the buyer is in a live conversation (replied in the last 10 minutes), the AI asks one short question: "Just to check, should we stop messaging you?" No answer within 24 hours is treated as an opt-out. If the buyer is not in a live conversation, the salesperson reviews it instead.
 7. **The buyer writes again later** → a normal conversation restarts, because the buyer started it. Follow-ups resume only after the buyer agrees again, and that consent is logged.
 8. **In the CRM:**
+   - *(Updated 3 Dec, #147.)* A stop on one channel shows on the deal's timeline ("Buyer stopped WhatsApp messages; the other channels go on") and moves the buyer's preferred channel to one that still reaches them. The points below apply after a data-deletion request (every channel stopped):
    - The deal shows an **Opted out** badge, and the salesperson and manager are notified.
    - If the deal is open, the CRM proposes LOST with reason *Opted out*, or with the buyer's own reason if they gave one. The salesperson confirms.
    - Opt-out counts and the volunteered reasons appear on the manager and MD dashboards.
@@ -676,7 +690,7 @@ flowchart TD
    - what was stopped;
    - the confirmation text and when it was sent.
 10. **Email and voice.**
-    - Every email has a one-click unsubscribe link; the reason field on that page is optional. *(Updated 1 Dec, #43, #62.)* The click stops every channel, like a STOP; the page itself is the confirmation (no message is sent after it).
+    - Every email has a one-click unsubscribe link; the reason field on that page is optional. *(Updated 1 Dec, #43, #62; changed 3 Dec, #147.)* The click stops **our e-mails** (a stop counts only on the channel it is said on); the page itself is the confirmation (no message is sent after it). **⚠ Arifa must approve.**
     - On voice, "stop" usually means "wait". The AI stops talking at once and listens ("stop, let me talk"). It ends the call only when the buyer clearly wants to end it ("stop calling me", "I don't want this call", "goodbye"). If it's unclear, it asks: "Sure, shall I wait, or would you like to end the call?" Calls are suppressed only after a clear request not to be called.
 
 **Still to confirm with a lawyer before go-live:**
@@ -773,6 +787,7 @@ In v1 **prices are entered by the client's manager**, not calculated. For each p
   - one row per product per tier;
   - the system validates every row before saving (minimum ≤ list, tiers do not overlap, codes exist) and shows the errors.
 - **No list price** (custom, printed or new products): the AI collects the full requirement and creates a **Pricing needed** task for the salesperson, who fills the price by hand. The AI never guesses a price.
+- *(Updated 3 Dec, #126.)* **Every product must have a price.** When a quote meets a catalogue item with no current price, besides the salesperson's **Pricing needed** task the **manager and the MD are warned** (once a day per item), and the manager sees every for-sale item without a price in one list (empty before go-live). Custom and printed items are priced by hand by design. **⚠ Arifa must approve.**
 
 ## 11. Quotation — how a quote is built, approved and sent
 
@@ -827,7 +842,7 @@ flowchart TD
 
 | Section | Fields | Filled by |
 | --- | --- | --- |
-| Header | Arifa Pack letterhead, quote number (Q-2026-00012), version (v1, v2…), date, **valid until (7 days, setting)** | System |
+| Header | Arifa Pack letterhead, quote number (Q-2026-00012), version (v1, v2…), date, **valid until (7 days, setting)** *(updated 3 Dec, #129–#131: only on a quote with a negotiated step, an approved special price or a hand-set price; a list-price quote has no end date, and the line "prices valid on <date>; reading this later? check with our team" (#125) covers it; **⚠ Arifa must approve**)* | System |
 | Buyer | Company, contact name, country, city, phone/email | AI; salesperson checks |
 | Lines | Product name, code, photo, **full specification**, quantity, unit, unit price, line total | Catalogue + price list; salesperson can edit |
 | Totals | Subtotal, VAT, total, currency (+ FX rate if converted) | System |
@@ -859,6 +874,7 @@ The PDF can be in English or Arabic; Arabic is laid out right-to-left.
 - **Message:** short and natural, in the buyer's language, with the PDF attached, inviting a reply. For example:
 
   > "Hi Ahmed, here's your quotation for 50,000 aluminium containers (750 ml with lid). If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure the offer fits. — Sara, Arifa Pack" *(Example updated 1 Dec, #27.)*
+- *(Updated 3 Dec, #133.)* When the buyer's name is not known, the message opens with a plain **"Hello,"** (never "Hi Customer"); the Requirement Summary's message too. *(Updated 3 Dec, #129–#131.)* A list-price quote's message names the day of its prices ("at our prices of <date>") instead of an end date. **⚠ Arifa must approve.**
 - The "open to discuss" line is **in the message, not in the PDF**. It must sound natural and different each time, never like a template.
 - *(Updated 1 Dec, #27.)* The line only **hints** that the price can be discussed: it links better terms to the volume, regular orders or the buyer's plans ("If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure the offer fits."). It never says "open to discuss", "we can reduce the price" or "negotiable". The final quote's message has no such line. **⚠ Arifa must approve the wording** (EN and AR).
 - **One send per approved version:** the system sends each approved version only once, only to the buyer's number or email on file, and only with the exact approved content.
@@ -1037,6 +1053,7 @@ sequenceDiagram
    - the **salesperson is alerted** (WhatsApp + CRM);
    - the **manager is notified**;
    - the deal moves to READY\_TO\_CLOSE.
+   - *(Updated 3 Dec, #128.)* If the deal is still at READY\_TO\_CLOSE with no payment recorded after **2 working days**, the salesperson gets a reminder (an inbox task and a notice); after **4 working days** the manager is told too. The reminder closes when the payment is recorded or the deal moves on. **⚠ Arifa must approve.**
 6. **Handover:**
    - The AI stops replying on this deal; buyer messages go to the salesperson's inbox.
    - Outside working hours the buyer gets an automatic acknowledgement: "Thanks — Sara will reply in the morning."
@@ -1102,7 +1119,7 @@ The salesperson continues on the **same company number and in the same conversat
 
 ```mermaid
 flowchart TD
-  Q["Quote sent"] --> D2["Day 2: follow-up"] --> D5["Day 5: follow-up<br/>quote expires in 2 days"] --> D10["Day 10: follow-up"]
+  Q["Quote sent"] --> D2["Day 2: follow-up"] --> D5["Day 5: follow-up<br/>a 7-day quote: expires in 2 days"] --> D10["Day 10: follow-up"]
   D10 --> D17["Day 17: follow-up"] --> D24["Day 24: follow-up"]
   D24 --> L["14 days later: the system proposes LOST, no response<br/>the salesperson confirms"]
   X["Paused by the salesperson, manager or MD; an open request;<br/>a taken-over channel; READY_TO_CLOSE; opt-out; LOST"] -.->|"stops the sequence"| D2
@@ -1136,9 +1153,17 @@ Each follow-up has a reason, e.g. "any questions on the quotation?", the quote e
 | The buyer replies | The pending follow-ups are cancelled. If the reply leads to a new or revised quote, that quote starts its own sequence; if the buyer stays with the current quote and goes quiet again, a **fresh sequence** for that quote (days 2, 5, 10, 17 and 24) starts from the buyer's last message. *(Updated 2 Dec.)* Only **one** fresh sequence per quote: when it ends, automatic follow-ups stop for good for that quote and only the salesperson can restart them |
 | After the last one | No reply 14 days after day 24 (day 38): the system proposes LOST (no response) and the salesperson confirms |
 
-Follow-up reasons, in order: questions on the quotation (day 2), the quote expiring in 2 days (day 5, for a 7-day quote), samples or the lid option (day 10), a related product (day 17), a last friendly check (day 24).
+Follow-up reasons, in order: questions on the quotation (day 2), the quote expiring in 2 days (day 5, for a 7-day quote; *updated 3 Dec, #129–#131*: only a negotiated, special-price or hand-priced quote has an end date, so for a list-price quote day 5 is a normal follow-up), samples or the lid option (day 10), a related product (day 17), a last friendly check (day 24).
 
-**Quote expiry** *(updated 1 Dec, #100; reworked 2 Dec)*: **⚠ Arifa must approve.**
+**Quote validity and expiry** *(updated 3 Dec, #129–#131; replaces the 1–2 Dec rules kept below for the record)*: **⚠ Arifa must approve.**
+
+1. A quote at **list prices has no end date.** It stays in force until a catalogue price of one of its products changes.
+2. **A price change** in the CRM, a rise or a drop, **expires** every open list-price quote with that product at once: its remaining follow-ups stop and a **re-quote** at the current prices is drafted for the salesperson to approve (the usual reminders: 30 minutes, a call at 60, the manager at 120). With **one click** the manager can re-price and re-send them all (the click is the approval, with the authenticator). The buyer gets the updated quotation ("our prices have been updated") with its own follow-ups.
+3. A quote with a **negotiated step, an approved special price or a price set by hand** keeps **7 days** (setting) and is never re-priced in one click. On its last day: a catalogue price changed → a re-quote for the salesperson (one per deal, unless the manager or MD switched on "keep refreshing this quote"); unchanged → it expires and the salesperson is told. Nothing is extended silently.
+4. The quotation states its date and "prices valid on <date>; reading this later? check with our team" with the team's mobile (#125), which covers a list-price quote read later.
+5. An expired or replaced quote stays in the system, so the AI knows it when the buyer mentions it.
+
+*(Superseded on 3 Dec by the rules above.)* **Quote expiry** *(updated 1 Dec, #100; reworked 2 Dec)*:
 
 1. **2 days before** the quote expires, the buyer is reminded (the day-5 follow-up).
 2. **On expiry** the system checks the catalogue price of every product on the quote.
@@ -1202,7 +1227,7 @@ flowchart LR
 | *(Updated 1 Dec, #101, #113)* Buyer pushes below the minimum (replaces the row above) | ✅ At once (CRM, browser, WhatsApp), then 30 min reminder, 60 min call | ✅ At once; escalation with a call at 2 h | — | Holding line + follow-up question; the chat goes on |
 | *(1 Dec, #14)* Special price made or proposed | CRM | ✅ Alert | ✅ Alert | Only after approval |
 | *(1 Dec, #113)* Buyer writes on a taken-over channel, no staff reply in 12 h | ✅ Re-alert | — | — | Holding line + follow-up question |
-| *(1 Dec, #100)* Quote expires in 2 days / expired | Refreshed draft to approve | — | — | Reminder; expiry notice |
+| *(1 Dec, #100; 3 Dec, #129–#131: a negotiated quote's 7 days, or a catalogue price change)* Quote expires in 2 days / expired | Refreshed draft to approve | — | — | Reminder; expiry notice |
 | *(1 Dec, #23)* Salesperson away: deals move to the backup | ✅ Both | ✅ | — | — |
 
 ## 18. AI agents (v1)
@@ -1303,6 +1328,7 @@ flowchart LR
 **International channels (summary).**
 
 - **v1:** WhatsApp, email, *(updated 1 Dec, #116)* Telegram and website chat/voice. This covers GCC, South Asia, Africa, Europe, Latin America and much of South-East Asia.
+- *(Updated 3 Dec, #127, #139.)* **At launch** Arifa starts on Telegram, the website and e-mail; WhatsApp follows once Meta's access exists, and its template cost (up to five follow-ups a quote) is decided then. On Telegram, which has no templates, the WhatsApp template wording is sent as plain text.
 - **v1.5:** SMS as a fallback, for transactional messages only.
 - **v2:** WeChat (China), LINE (Japan, Thailand, Taiwan), Telegram (CIS) and Viber (Eastern Europe, Philippines), through one provider. *(Updated 1 Dec, #116.)* Telegram moves to **v1**, built directly on the Telegram Bot API.
 - **Not practical now:** KakaoTalk (Korea) and Zalo (Vietnam) need a local company or partner.
@@ -1360,6 +1386,7 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
     - WhatsApp numbers per region;
     - message templates;
     - kill switch.
+    - *(updated 3 Dec, #142)* only the switches the system reads are shown (today the AI kill switch); the unused v2 switches are removed before go-live.
 12. **Exports:** XLSX, CSV and PDF from any list. *(Updated 1 Dec, #64.)* XLSX and CSV in v1; a PDF list may come in v2 (the screens can print a page).
 13. *(Added 1 Dec, #2.)* **Notifications:** a bell with the person's CRM notifications (read / unread), and browser notifications.
 
@@ -1390,13 +1417,14 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 - **Where the data lives** *(updated 16 Nov)*: on one dedicated server managed by Kairox (Namecheap, Phoenix, Arizona, USA), with encrypted backups on Cloudflare R2. **⚠ Arifa must approve this location in writing** (it replaces "all in the UAE, AWS me-central-1"; OPEN_QUESTIONS #69). Pack data is separate from any other Arifa company (its own databases). Any further copy abroad is made only with written client consent.
 - **Consent:**
   - the system only contacts buyers who contacted Arifa Pack first;
-  - every opt-out is honoured on all channels *(updated 1 Dec, #118: except a stop that clearly means one channel only, section 8.1, pending Arifa's approval)*;
+  - every opt-out is honoured on all channels *(updated 1 Dec, #118: except a stop that clearly means one channel only, section 8.1, pending Arifa's approval)*; *(updated 3 Dec, #147)* every opt-out is honoured **on the channel it was said on**, and a data-deletion request on all channels; the website chat is never stopped (section 8.1) **⚠ Arifa must approve**;
   - the consent log is kept for the life of the relationship plus 5 years; *(updated 1 Dec, #73, #106)* it is now kept permanently (see Retention).
 - **Retention:**
   - call audio 90 days;
   - open-lead conversations 24 months;
   - won customers 5 years;
   - lost leads anonymised after 12 months.
+  - *(Updated 3 Dec, #132.)* A buyer's request to delete their information deletes it, **their files included** (the quote PDFs and Requirement Summaries sent to them, payment proofs); deals, quotes and orders keep only their numbers and amounts, with no personal data. **⚠ Arifa must approve** (and confirm with their accountant against the UAE VAT record-keeping rules).
   - *(Updated 1 Dec, #73, #106.)* **No audio is kept:** calls, voice and voice notes are turned into text, and the text is kept in the database **for now without a time limit** (later possibly 5 years). The consent log is kept permanently (section 8.1 step 9). System records (message queues, job and AI-run logs) and every CMS version are kept too: none of them is deleted for now. **Nothing is deleted or anonymised for now:** the four rules above (call audio 90 days, open-lead conversations 24 months, won customers 5 years, lost leads anonymised after 12 months) are switched off until Arifa sets a time limit (for example 5 years); no call audio is stored, so there is none to delete. *(Updated 2 Dec, #124.)* One exception: when a buyer asks for their data to be deleted, the manager deletes it (section 8.1). **⚠ Arifa must approve.**
 - **Security:**
   - two-step login;
@@ -1482,7 +1510,7 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 2. Follow-ups go out on Wednesday (day 2) and Sunday (day 5 is a Saturday, a Saudi weekend day, so it moves to the next working day), within 09:00–18:00 Riyadh time. Day 10 is the following Thursday, which is still within the 2-per-week cap.
 3. Still no reply 14 days after the last follow-up: the system proposes LOST ("no response") and Sara confirms.
 
-*(Updated 1 Dec, #32, #100.)* Two more follow-ups go out, on day 17 and day 24 (each moved off a Saudi weekend day, never more than 2 in 7 days). The day-5 follow-up reminds the buyer the quote expires in 2 days; on day 7 the buyer is told it expired, and Sara gets a refreshed draft to approve (sent once, with its own follow-ups). LOST is proposed 14 days after day 24.
+*(Updated 1 Dec, #32, #100.)* Two more follow-ups go out, on day 17 and day 24 (each moved off a Saudi weekend day, never more than 2 in 7 days). The day-5 follow-up reminds the buyer the quote expires in 2 days; on day 7 the buyer is told it expired, and Sara gets a refreshed draft to approve (sent once, with its own follow-ups). LOST is proposed 14 days after day 24. *(Updated 3 Dec, #129–#131.)* A list-price quote has no end date: day 5 is a normal follow-up and nothing expires on day 7 unless a catalogue price changes.
 
 ### Scenario 10 — The buyer tries to trick the AI
 
@@ -1493,8 +1521,8 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 ## 24. Edge cases and rules
 
 - **Quantity below MOQ** → change request; the salesperson decides.
-- **Quote expired (7 days)** → the AI tells the buyer and drafts a refreshed quote at current prices. The salesperson approves it. *(Updated 1 Dec, #100; reworked 2 Dec.)* A reminder 2 days before; on expiry the catalogue price is checked: changed → a re-quote for the salesperson to approve; unchanged → the same quote stays and its follow-ups go on (section 16).
-- **Price list changes while a quote is open** → the open quote keeps its prices until it expires.
+- **Quote expired (7 days)** → the AI tells the buyer and drafts a refreshed quote at current prices. The salesperson approves it. *(Updated 1 Dec, #100; reworked 2 Dec.)* A reminder 2 days before; on expiry the catalogue price is checked: changed → a re-quote for the salesperson to approve; unchanged → the same quote stays and its follow-ups go on (section 16). *(Updated 3 Dec, #129–#131.)* Only a negotiated, special-price or hand-priced quote expires after 7 days; a list-price quote has no end date (section 16).
+- **Price list changes while a quote is open** → the open quote keeps its prices until it expires. *(Updated 3 Dec, #131: replaced.)* A price change expires the open list-price quotes with that product at once and their updated quotes are re-sent after approval; a negotiated quote keeps its price for its 7 days.
 - **Buyer asks for a quote on several products** → one quote with several lines. Each line has its own ladder; the AI negotiates per line. *(Updated 1 Dec, #115.)* One deal per product by default; several lines in one deal only when the buyer insists (a container and its own lid may also share a deal), never overwritten or merged.
 - **Buyer writes on WhatsApp and email** → both channels attach to the same contact and deal. *(Updated 1 Dec, #113, #116.)* Telegram too; the AI uses what was said on every channel.
 - **The buyer's number belongs to an existing customer with an open deal** → the message joins that deal and its salesperson is alerted. *(Updated 1 Dec, #115.)* Unless it is about a new product or a new order: then it is a new deal for the same contact.

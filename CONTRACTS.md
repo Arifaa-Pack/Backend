@@ -94,10 +94,11 @@ the code:
 - **Payment:** the AI, the system's messages and the quotation never mention payment or the advance; a payment
   question gets a holding line (not a change request) and the salesperson is alerted; the advance amount is optional
   in v1, required in v2 (#7).
-- **Opt-out:** stop words in English and Arabic only (Hindi removed; other languages read by the AI, #42); a stop in
-  the website chat counts, read by its meaning: all channels, or one channel when the words mean only that channel
-  (pending Arifa's approval, #118); a `telegram` scope joins the suppression list (#116); a buyer's request to delete their data opts them out on
-  every channel and the manager deletes the data (#124).
+- **Opt-out:** stop words in English and Arabic only (Hindi removed; other languages read by the AI, #42). **A stop
+  counts only on the channel it is said on** (3 Dec, #147, replacing #118's "all channels"): `kx.core.optout.where_said`
+  scopes every rule and AI reading to that channel (`whatsapp`, `email`, `telegram`, `phone`); the website chat is
+  never stopped; the one confirmation goes only to that channel (pending Arifa's approval). A buyer's request to delete
+  their data opts them out on every channel and the manager deletes the data, files included (#124, #132).
 - **Staff alerts:** below the minimum, 0 min salesperson and manager (CRM, browser, WhatsApp), 30 min the salesperson
   on their preferred channel, 60 min a call, 120 min the manager (alert and call), in working hours (to confirm with
   Arifa, #122); every user has in-app and browser notifications (#2).

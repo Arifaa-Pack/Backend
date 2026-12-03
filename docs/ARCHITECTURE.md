@@ -176,4 +176,4 @@ id). The live test of 20 Nov ran the current website against this flow with the 
   Telegram as a fourth buyer channel in `kx.automation` (#116); staff notifications (in-app table, Web Push, #2); a
   spec guard next to the claims guard (#87); website nudges once a kind, 90 s after the latest message, none during voice or after an opt-out (#86); follow-ups on days 2/5/10/17/24 (#32); nothing deleted or anonymised for now and no audio kept, WhatsApp voice notes transcribed (#73, #106); no "limited" stock word (#91); a manager/MD-only ERP cost table (#112). Found live on 1 Dec and decided the same day: a claims-guard false positive on a
   model number pauses the deal (#117: model numbers from the catalogue are never a capacity claim, and a guard block
-  never pauses), and STOP in the website chat is not an opt-out (#118: read by its meaning, all channels or one).
+  never pauses), and a stop counts only on the channel it is said on and the website chat is never stopped (#147, 3 Dec, replacing #118).

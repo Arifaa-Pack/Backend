@@ -322,7 +322,8 @@ class EventHandlers:
 
     # ------------------------------------------------------------ §8.1 STOP
     async def _opted_out(self, s: AsyncSession, event: Event) -> None:
-        """Step 2 everywhere at once; step 3 one plain confirmation within 5 minutes. A stop the CRM decided
+        """Step 2 at once, on the channel the stop was said on (every channel for a data-deletion request,
+        3 Dec, #147); step 3 one plain confirmation within 5 minutes, on that channel. A stop the CRM decided
         (the AI's tool, a salesperson) is applied here; a rule stop was applied by the webhook already."""
         p = parse_payload(event, OptedOut)
         log_ref = p.log_ref

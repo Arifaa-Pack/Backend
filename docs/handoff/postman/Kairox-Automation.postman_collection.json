@@ -1222,7 +1222,7 @@
           ]
         },
         {
-          "name": "Press Unsubscribe (stops every channel)",
+          "name": "Press Unsubscribe (stops our e-mails only, #147)",
           "request": {
             "method": "POST",
             "header": [

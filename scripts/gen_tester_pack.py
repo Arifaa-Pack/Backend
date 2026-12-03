@@ -309,7 +309,7 @@ NAMES: dict[tuple[str, str], str] = {
     ("GET", "/webhooks/whatsapp"): "Meta webhook verification (hub.challenge)",
     ("POST", "/webhooks/whatsapp"): "Buyer sends a WhatsApp message (signed)",
     ("GET", "/v1/public/unsubscribe"): "Open the unsubscribe page (changes nothing)",
-    ("POST", "/v1/public/unsubscribe"): "Press Unsubscribe (stops every channel)",
+    ("POST", "/v1/public/unsubscribe"): "Press Unsubscribe (stops our e-mails only, #147)",
     ("POST", "/webhooks/telnyx/gather/{attempt_id}"): "Alert call - staff pressed a key (signed URL)",
     ("POST", "/webhooks/telnyx/status/{attempt_id}"): "Alert call - status update (signed URL)",
     ("POST", "/v1/public/sessions"): "1. Start a website chat session",

@@ -101,8 +101,8 @@ class ActionSink:
 
 
 def stopped_everywhere(result: TurnResult) -> bool:
-    """The turn recorded a stop on every channel: the deletion rule (#124), the stop reading (§8.1 step 6) or
-    the AI's stop tool. A one-channel stop is not confirmed this way (the conversation carries on)."""
+    """The turn recorded a stop on every channel: a data-deletion request (#124), by the rule or the AI's
+    stop tool. Since 3 Dec (#147) nothing else is stopped from the website chat, which carries on."""
     if result.log.stopped:
         return result.log.stop_scope == "all"
     return result.status == "silent" and result.route.reason in ("deletion_request", "stop:opt_out")

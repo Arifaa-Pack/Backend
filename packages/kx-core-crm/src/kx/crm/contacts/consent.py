@@ -38,12 +38,13 @@ _CONSENT_CHANNELS: Final[dict[str, tuple[str, ...]]] = {
     "phone": ("call",),
     "telegram": ("telegram",),  # #116: a stop said on Telegram stops Telegram (kx.core.optout.where_said)
 }
+# 3 Dec (#147): a stop counts only on the channel it is said on, so the timeline names that channel only
 _SCOPE_TEXT: Final = {
     "all": "Buyer opted out: no more messages or calls on any channel",
-    "whatsapp": "Buyer asked to stop WhatsApp (email only from now on)",
-    "email": "Buyer asked to stop email",
-    "phone": "Buyer asked not to be called",
-    "telegram": "Buyer asked to stop Telegram",
+    "whatsapp": "Buyer stopped WhatsApp messages (the other channels go on)",
+    "email": "Buyer stopped our e-mails (the other channels go on)",
+    "phone": "Buyer asked not to be called (the other channels go on)",
+    "telegram": "Buyer stopped Telegram messages (the other channels go on)",
 }
 # step 6 ("use email instead"): after a channel stop the buyer is reached on the first of these they have
 _NEXT_CHANNEL: Final[dict[str, tuple[str, ...]]] = {

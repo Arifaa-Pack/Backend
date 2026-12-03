@@ -187,10 +187,11 @@ room until its token expires); a visitor who opted out gets none (#86, built 2 D
 When the visitor says "stop" in voice, the agent stops talking and listens (§8.1: on voice "stop" means
 "wait"); nothing for the site to do.
 
-*(Decided 1 Dec, #118; built 2 Dec, WP-D11.)* A "stop" typed in the chat is read by its meaning: a
-known contact is opted out on every channel, or on that channel only when that is what the words mean (a
-one-channel stop still needs Arifa's approval), and is never nudged again; an anonymous visitor's stop ends the
-nudges for the visit when that is what it means. The server does this; nothing for the site to do either.
+*(Decided 3 Dec, #140, #147; built WP-E19; replaces #118.)* **The website chat is never stopped.** A stop
+counts only on the channel it is said on, so "stop" typed in the chat records nothing and the chat carries on;
+a buyer who wants another channel stopped is told plainly how to stop it there (STOP on WhatsApp, /stop on
+Telegram, the unsubscribe link in our e-mails). Only a request to delete their data stops every channel; the
+chat then shows the one plain confirmation (the `reply`). The server does this; nothing for the site to do.
 
 ---
 

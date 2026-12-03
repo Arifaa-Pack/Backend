@@ -78,7 +78,7 @@ Unchanged: changed in the CRM by the manager, MD or admin, not through env vars.
 | Group | Keys and defaults |
 |---|---|
 | Pricing | `pricing.mode=price_list` |
-| Quote defaults | `quote.vat_pct_domestic=5`, `quote.vat_pct_export=0`, `quote.validity_days=7`, `quote.default_incoterm=EXW`, `quote.payment_terms_text`, `quote.currency_by_country={}` |
+| Quote defaults | `quote.vat_pct_domestic=5`, `quote.vat_pct_export=0`, `quote.validity_days=7` (only negotiated, special-price and hand-priced quotes; a list-price quote has no end date, #129–#131), `quote.default_incoterm=EXW`, `quote.payment_terms_text`, `quote.currency_by_country={}` |
 | Negotiation and change requests | `negotiation.max_steps=3`, `negotiation.free_samples_allowed=false`, `change_request.sla_working_hours=4` |
 | Approvals | `approval.reminder_minutes=[30,60,120]`, `approval.md_value_limit_aed=null` (off) |
 | Follow-ups and assignment | `followup.lost_after_days=14`, `followup.weekend_days_by_country`, `assignment.rules=[]`. *(Decided 1 Dec, #99, WP-D1: the follow-up days, the weekly cap and the LOST delay become constants in code, so `followup.lost_after_days` goes; LOST is proposed at day 38.)* |
