@@ -897,7 +897,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed.",
+      "purpose": "D64 (#100): every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -913,7 +913,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer gets the updated quotation with its own follow-ups.",
+      "purpose": "D64 / #131 (3 Dec): one click and every buyer gets the updated quotation now: each outdated list-price quotation is re-priced at today's prices (a rise like a drop) and the re-quotes a price change drafted are approved; ",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1800,6 +1800,22 @@
     },
     {
       "folder": "04 Products, stock and price list",
+      "name": "Products without a price (manager, #126: empty before go-live)",
+      "method": "GET",
+      "path": "/v1/products/unpriced",
+      "who": "manager, md",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#126 (decided 3 Dec): every product must have a price.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
       "name": "Get product",
       "method": "GET",
       "path": "/v1/products/{product_id}",
@@ -2208,7 +2224,7 @@
       "roles": [],
       "mfa_required": false,
       "auth": "none",
-      "purpose": "Stops every channel at once (§8.1 step 2) and records the optional reason (step 4).",
+      "purpose": "Stops our e-mails at once (§8.1 step 2; e-mail only since 3 Dec) and records the optional reason (step 4).",
       "expected_status": 200,
       "package": "Automation"
     },

@@ -1125,7 +1125,7 @@
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "if (pm.response.code === 200) {",
                   "  const flags = pm.response.json();",
-                  "  const key = pm.environment.get(\"flag_key\") || \"price_scraping\";",
+                  "  const key = pm.environment.get(\"flag_key\") || \"ai_enabled\";",
                   "  const row = flags.find(function (f) { return f.key === key; });",
                   "  pm.environment.set(\"flag_key\", key);",
                   "  if (row) { pm.environment.set(\"flag_enabled_json\", JSON.stringify(row.enabled)); }",
@@ -3242,7 +3242,7 @@
                 "erase"
               ]
             },
-            "description": "#124 (2 Dec): \"Delete this buyer's data\" (manager or MD, MFA). Every channel is stopped first, then the person's details and messages are removed from the CRM, automation and the AI's records (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. Deals, quotes and orders keep their numbers and amounts (UAE VAT records, OPEN_QUESTIONS #132).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "description": "#124 (2 Dec): \"Delete this buyer's data\" (manager or MD, MFA). Every channel is stopped first, then the person's details and messages are removed from the CRM, automation and the AI's records (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. #132 (decided 3 Dec): their files go too (sent quote and summary PDFs, payment proofs; payment references and notes cleared); deals, quotes and orders keep only their numbers and amounts, with no personal data.\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"words\": \"QA test\"\n}",
@@ -4414,6 +4414,36 @@
           ]
         },
         {
+          "name": "Products without a price (manager, #126: empty before go-live)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/products/unpriced",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "products",
+                "unpriced"
+              ]
+            },
+            "description": "#126 (decided 3 Dec): every product must have a price. The for-sale, active catalogue items that have no current price tier or are switched off for quoting (custom-printing items are priced by hand by design and not listed). Manager / MD; a quote that meets one also warns them.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Get product",
           "request": {
             "method": "GET",
@@ -4955,7 +4985,7 @@
                 "outdated"
               ]
             },
-            "description": "D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+            "description": "D64 (#100): every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed. Since 3 Dec (#131) a price change expires the list-price ones at once and drafts their re-quotes, so this list mostly shows the negotiated ones (`negotiated`: they keep their own 7 days, #130) and prices scheduled to start later.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -4991,7 +5021,7 @@
                 "reprice"
               ]
             },
-            "description": "D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer gets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped with the reason (its salesperson handles it).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "description": "D64 / #131 (3 Dec): one click and every buyer gets the updated quotation now: each outdated list-price quotation is re-priced at today's prices (a rise like a drop) and the re-quotes a price change drafted are approved; the click is the approval (MFA). Never a negotiated quote (#130) and never another item; a deal that cannot be re-priced is skipped with the reason (its salesperson handles it).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"deal_ids\": [\n    \"{{deal_id}}\"\n  ]\n}",

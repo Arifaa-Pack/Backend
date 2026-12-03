@@ -79,6 +79,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.core.jobs:Kicker` | `arifaa_pack.jobqueue:CeleryKicker` | `apps/arifaa-pack/src/arifaa_pack/jobqueue.py` |
 | `kx.crm.auth.throttle:AuthThrottle` | `arifaa_pack.adapters:RedisAuthThrottle`<br>`kx.crm.auth.throttle:MemoryThrottle` | `apps/arifaa-pack/src/arifaa_pack/adapters.py`<br>`packages/kx-core-crm/src/kx/crm/auth/throttle.py` |
 | `kx.crm.pricing.fx:FxSource` | `arifaa_pack.adapters:OpenRatesFx` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
+| `kx.crm.quotes.pdf:FileRemover` | `kx.crm.quotes.pdf:S3PdfUploader` | `packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
 | `kx.crm.quotes.pdf:PdfEngine` | `kx.crm.quotes.pdf:ChromiumEngine`<br>`kx.crm.quotes.pdf:WeasyPrintEngine` | `packages/kx-core-crm/src/kx/crm/quotes/pdf.py`<br>`packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
 | `kx.crm.quotes.pdf:PdfReader` | `arifaa_pack.adapters:CmsContentSource`<br>`kx.crm.quotes.pdf:S3PdfUploader` | `apps/arifaa-pack/src/arifaa_pack/adapters.py`<br>`packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
 | `kx.crm.quotes.pdf:PdfUploader` | `kx.crm.quotes.pdf:S3PdfUploader` | `packages/kx-core-crm/src/kx/crm/quotes/pdf.py` |
@@ -89,6 +90,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | --- | --- | --- |
 | `agent.run_completed.v1` | `kx.core.event_payloads:AgentRunCompleted` | `none, on purpose: AI audit record (D46): the run row and its trace are the record; nothing reacts` |
 | `approval.overdue.v1` | `kx.core.event_payloads:ApprovalOverdue` | `none, on purpose: audit: the escalation itself (SRS 16) runs from automation's quote.submitted ladder` |
+| `catalogue.price_list_changed.v1` | `kx.core.event_payloads:PriceListChanged` | `crm: kx.crm.jobs:on_price_list_changed` |
 | `catalogue.product_content_changed.v1` | `kx.core.event_payloads:ProductContentChanged` | `app: arifaa_pack.container:cms_product_draft` |
 | `catalogue.product_published.v1` | `kx.core.event_payloads:ProductPublished` | `crm: kx.crm.jobs:on_product_published` |
 | `change_request.closed.v1` | `kx.core.event_payloads:ChangeRequestClosed` | `agents: kx.agents.handlers:AgentHandlers._change_closed` |
@@ -209,7 +211,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | PATCH | `/v1/deals/orders/{order_id}` | `kx.crm.deals.actions_router:router.<locals>.order_status` | `kx.crm._shared.access:check_edit`<br>`kx.crm.orders.service:deal_of_order`<br>`kx.crm.orders.service:update_order_status` |
 | GET | `/v1/deals/{deal_id}` | `kx.crm.deals.router:router.<locals>.get_deal` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/ai` | `kx.crm.deals.router:router.<locals>.toggle_ai` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:take_over`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.negotiation.service:resume_ai` |
-| POST | `/v1/deals/{deal_id}/buyer/erase` | `kx.crm.deals.actions_router:router.<locals>.erase_buyer` | `kx.crm.contacts.consent:record_opt_out`<br>`kx.crm.deals.service:contact_of`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.retention.service:anonymise_contact` |
+| POST | `/v1/deals/{deal_id}/buyer/erase` | `kx.crm.deals.actions_router:router.<locals>.erase_buyer` | `kx.crm.contacts.consent:record_opt_out`<br>`kx.crm.deals.service:contact_of`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.retention.service:anonymise_contact`<br>`kx.crm.retention.service:erase_files` |
 | POST | `/v1/deals/{deal_id}/call` | `kx.crm.deals.actions_router:router.<locals>.call` | `kx.crm.deals.service:get_deal`<br>`kx.crm.handover.service:call_buyer` |
 | POST | `/v1/deals/{deal_id}/channels/release` | `kx.crm.deals.router:router.<locals>.release_channels` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:release`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/channels/takeover` | `kx.crm.deals.router:router.<locals>.take_over_channels` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:take_over`<br>`kx.crm.deals.views:deal_detail` |
@@ -253,6 +255,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | DELETE | `/v1/price-tiers/{tier_id}` | `kx.crm.screens.router:router.<locals>.remove_tier` | `kx.crm.pricing.price_list_service:delete_tier` |
 | PATCH | `/v1/price-tiers/{tier_id}` | `kx.crm.screens.router:router.<locals>.edit_tier` | `kx.crm.pricing.price_list_service:update_tier` |
 | GET | `/v1/products` | `kx.crm.records.router:router.<locals>.products` | - |
+| GET | `/v1/products/unpriced` | `kx.crm.records.router:router.<locals>.unpriced` | `kx.crm.pricing.service:current_tiers_many` |
 | GET | `/v1/products/{product_id}` | `kx.crm.records.router:router.<locals>.product` | - |
 | PATCH | `/v1/products/{product_id}` | `kx.crm.records.router:router.<locals>.edit_product` | `kx.crm._shared.journal:record` |
 | GET | `/v1/products/{product_id}/history` | `kx.crm.screens.router:router.<locals>.product_history` | - |
@@ -326,6 +329,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `automation.price_scrapes` | <crontab: 0 2 * * * (m/h/dM/MY/d)> | `kx.automation.jobs:periodic_jobs.<locals>.scrapes` | - |
 | `automation.requeue_outbound` | <crontab: */5 * * * * (m/h/dM/MY/d)> | `kx.automation.jobs:periodic_jobs.<locals>.requeue` | `kx.automation._shared.outbox:emit` |
 | `crm.approval_sweep` | <crontab: */5 * * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.sweep` | `kx.crm.approvals.service:sweep_overdue`<br>`kx.crm.change_requests.service:sweep_escalations` |
+| `crm.closing_reminders` | <crontab: 9 4 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.closing_` | `kx.crm.deals.closing:remind_closing` |
 | `crm.fx_rates` | <crontab: 5 2 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.fx_rates` | `kx.crm.pricing.fx:update_rates`<br>`kx.crm.pricing.fx:wanted` |
 | `crm.lost_proposals` | <crontab: 7 4 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.lost` | `kx.crm.deals.lost_proposals:propose_lost` |
 | `crm.price_staleness` | <crontab: 23 5 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.staleness` | `kx.crm.pricing.proposals:emit_stale`<br>`kx.crm.quotes.expiry:expire_quotes` |

@@ -156,6 +156,22 @@ Internet ─► :25 Stalwart (MX)          Internet ─► server IP: LiveKit me
     - *Other containers' logs* (Postgres, Stalwart, LiveKit, ClickHouse, …) from their json-file logs, named by compose service (`labels` logging option, set in every stack). App containers carry the label `kx.logs=otlp` and are skipped there, so their lines are not stored twice.
   - Metric names arrive **lowercase** (`vendorswitch`, `spendcap`, `queuelagseconds`).
   - Volume measured idle: ≈ 35 Celery spans a minute from Beat's relay / sweep jobs (≈ 50,000 a day, small in ClickHouse).
+- **Silence alerts: monitoring that stops must alert (OPEN_QUESTIONS #141, decided 3 Dec).** From 19 Nov to
+  2 Dec SigNoz received nothing (the collector started no pipeline) and nobody noticed. Create these two alerts
+  right after the admin account (SigNoz UI → Alerts → New Alert), both on the ops e-mail channel, severity
+  `critical`:
+  1. **"kx-worker silent"** (Traces-based alert): filter `service.name = kx-worker` and `service.namespace =
+     <company prefix, e.g. pack>`, aggregate **Count**, no group-by; condition **below 1**, evaluated over the
+     **last 15 minutes**, checked every minute; switch on **"Notify if data is missing" for 15 minutes**. Beat
+     runs the worker's relay and sweeps every minute (≈ 35 spans a minute measured idle), so 15 minutes of no
+     spans means the worker, Beat or the collector stopped.
+  2. **"kx logs silent"** (Logs-based alert): filter `service.namespace = <company prefix>`, aggregate
+     **Count**; condition **below 1** over the **last 30 minutes**; "Notify if data is missing" for 30 minutes.
+     It fires when the collector's log pipeline stops while traces still arrive (the 19 Nov failure mode).
+  **Test (go-live, GO_LIVE_CHECKLIST F):** `docker stop` the worker and Beat for 16 minutes: alert 1 fires
+  and the e-mail arrives; start them again: it resolves. Then stop the collector for 31 minutes: both fire.
+  Not done here (proposal (b) of #141, after go-live): host and container metrics in a second collector, so a
+  metrics problem can never stop the app's logs and traces.
 - **UptimeRobot** (free, outside): `https://api.<domain>/healthz` and `/healthz/beat` every 5 minutes; alerts by email / app.
 - **Database backups and the disk (M10).** Everything runs on this one server, so a failing WAL archive (R2 down, key wrong) fills `pg_wal` until the disk is full and every tier stops. `backup/pg-health-check.sh` runs from root's cron every 10 minutes (cron line and variables in its header; env in `/opt/kx/secrets/pg-health.env`) and pings a **Healthchecks.io** check (free; period 10 min, grace 10 min) on success, or `/fail` with the reason when: archiving failed after its last success (`pg_stat_archiver`), more than 20 segments wait in `pg_wal/archive_status`, the newest WAL-G base backup is older than 26 h, or `/var/lib/docker` is over 80 % full. A stopped cron or a dead server is a missed ping, so it alerts too. Also add a SigNoz alert on the host metrics already collected: `system.filesystem.utilization > 0.8` for `/hostfs` (or `/hostfs/var/lib/docker` if it is a separate mount).
   - **RPO / RTO (record in the go-live sign-off, docs/GO_LIVE_CHECKLIST.md C11).** RPO ≈ 5 minutes (`archive_timeout = 300`: at most the last unarchived segment is lost if the server dies). RTO after losing the server ≈ order + provision a new one (Namecheap: hours to a day) + `README §2–§3` + `wal-g backup-fetch` (≈ 30–60 minutes for the current database size; measure it in the monthly restore test). Both are acceptable for v1 only if the client agrees in writing.

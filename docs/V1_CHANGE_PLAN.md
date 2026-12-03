@@ -3,10 +3,10 @@
 Six plans live in this file:
 
 0. **2 Dec end-to-end test fixes:** backend defects found by the live test of the CRM, CMS and website frontends
-   against the backend (report: `docs/handoff/E2E_TEST_REPORT.md`). Work packages WP-E1 …, below, first.
-1. **1 Dec decisions plan (current, in progress: WP-D1 … WP-D15 done 2 Dec):** the code changes for Hamthan's answers to every open question
-   (OPEN_QUESTIONS part 3, 1 Dec) and the 1 Dec live check. Work packages WP-D1 … WP-D16, decisions D62–D77. Below,
-   first. Nothing is built yet.
+   against the backend (report: `docs/handoff/E2E_TEST_REPORT.md`), then Hamthan's 3 Dec answers. Work packages
+   WP-E1 … WP-E13 (built 2-3 Dec) and WP-E14 … WP-E22 (built 3 Dec), below, first.
+1. **1 Dec decisions plan (done 2 Dec: WP-D1 … WP-D16, commit `7592d84`):** the code changes for Hamthan's answers
+   to every open question (OPEN_QUESTIONS part 3, 1 Dec) and the 1 Dec live check. Decisions D62–D77.
 2. **19 Nov website AI + CMS plan (done 20 Nov):** the AI drives the website, a CMS package, voice = chat, one hand-off
    pack. Work packages WP-C0 … WP-C9, decisions D54–D61.
 3. **16 Nov v2 platform plan (done 16 Nov):** move the platform to the *Accounts & Server Plan v2* (one dedicated server, a free/paid switch per field, database tiers). Work packages WP-V2-01 … WP-V2-14, decisions D41–D53.
@@ -80,6 +80,25 @@ test drew random `+9715x` numbers, some of them invalid. Handoff pack regenerate
 CMS operation documents its problem+json errors. Not yet re-checked live: Hamthan's Postman run
 (`live-test/RUN_FROM_SCRATCH.md` §6) covers them.
 
+
+**3 Dec answers (Hamthan) and what Claude missed: WP-E14 … WP-E22.** The answers to OPEN_QUESTIONS #126 … #142
+(recorded in OPEN_QUESTIONS part 3, 3 Dec) and two clarifications asked the same day. Built in this order; each
+with unit or DB tests; then the live tests on the real platforms (Telegram first, then e-mail to outside addresses).
+
+| WP | Decision | Change |
+|---|---|---|
+| WP-E14 | #133: no buyer name → a plain general greeting | `kx/crm/quotes/pdf.py`: when the name is empty the greeting becomes the editable text `buyer.greeting_nameless` ("Hello" / "مرحباً") for the quote message **and** the Requirement Summary caption (which said "Hi , here's …") |
+| WP-E15 | #142: the four switches no code reads are commented out now, deleted before go-live | `kx/crm/admin/router.py` and `_shared/settings.py`: `price_scraping`, `news_digest`, `indicative_price_range`, `ai_outbound_calls_uae` are left out of the Settings screen and refused by PATCH (`RETIRED_FLAGS`, marked "delete before go-live"); the rows stay until the go-live migration (GO_LIVE_CHECKLIST) |
+| WP-E16 | #126: every product must have a price; a missing one warns the manager | when a quote cannot be priced because a catalogue item has no price (no tier, not quotable, no list price; not a printed or custom request), the manager and the MD get a staff notice (once per product a day) besides the salesperson's "Pricing needed" task; `GET /v1/catalogue/unpriced` lists every sellable item without a current price (manager / MD) |
+| WP-E17 | #128: a deal sitting at READY_TO_CLOSE is reminded | entering READY_TO_CLOSE schedules (job table) a reminder to the salesperson after 2 working days and to the manager after 4, each only if the deal is still READY_TO_CLOSE with no payment recorded; a new notice key per step so a replay sends once |
+| WP-E18 | #129, #130, #131 (rule A, confirmed 3 Dec): a list-price quote has **no end date**; it expires only when a CRM price of one of its products changes, and the updated quote is re-sent. A quote with a negotiated step or an approved special price expires after 7 days (validity) and is left out of the re-price. The PDF's "prices valid on <date>, check with our team" line stays | `issuing.py`: `valid_until` only for a negotiated / special-price version; the PDF's "Valid until" row and the message's "valid until" only when set (new text `buyer.quote_body_open`); no expiry reminder (day 5 is a normal follow-up) without an end date. `expiry.py`: no silent extension; a CRM price change (event `price_list.changed` from tier create / update / delete and the price-list import) expires every open list-price quote whose price changed, stops its follow-ups and drafts the re-quote at today's prices for approval (the usual approval 1 and reminders, the manager notified); the manager's one click re-prices rises as well as drops (still never a negotiated one, never another item); a negotiated quote at its 7-day end expires (re-quote when the price changed; otherwise the salesperson is told) |
+| WP-E19 | #140 and the 3 Dec stop rule: **a stop counts only on the channel it is said on** (WhatsApp STOP stops WhatsApp, an e-mail unsubscribe stops e-mail, Telegram /stop stops Telegram, "stop calling me" on a call stops calls). **The website chat is never stopped** and carries on; nothing is stopped from it or from another channel. A deletion request (#124, #132) still stops everything | `kx/core/optout.py` `where_said(stop, channel)` replaces `on_channel` (website → no stop; a phrase naming another channel → no stop there); WhatsApp / e-mail / Telegram inbound, the e-mail unsubscribe link and header, the AI's stop reading and its `record_stop` tool use it (no "all" scope from a buyer's words); the confirmation says the stop is for this channel; the AI's prompt tells a buyer how to stop another channel there; website turns record no stop |
+| WP-E20 | #132: a buyer's deletion request deletes their information | `retention.anonymise_contact` also deletes the buyer's stored files (sent quote PDFs, payment proofs) and clears payment references and notes; numbers and amounts stay without any personal data |
+| WP-E21 | #141: monitoring that stops must alert | `infra/server/signoz/alerts/kx-api-no-logs.json` (no `kx-api` log for 15 minutes → alert) with the import command in `infra/server/README.md`; created and tested on the local SigNoz |
+| WP-E22 | #127 (Telegram first; the WhatsApp template cost is discussed once real WhatsApp access exists), #136 (go-live blockers, decided by Claude from the business flow), #139 (Telegram sends the WhatsApp wording as plain text: confirmed), the stale lines found on 3 Dec | OPEN_QUESTIONS, this plan's header, GO_LIVE_CHECKLIST ("Blocks go-live" / "After go-live"), V1_PROGRESS, the hand-off pack |
+
+**Verification of WP-E14 … WP-E22 (3 Dec):** `kx-core-crm` 399/399, root `tests/` 561 (560 passed, 1 skipped: needs Redis; scenarios, spec, unit, migrations up and down incl. `crm_0030`), `kx-core-automation` 281 (277 passed, 4 skipped: no local redis-server), `kx-agent-framework` 288/288, `kx-cms` 29/29: 1,558 tests, 0 failures (5 skipped). ruff, ruff format, mypy --strict (362 files) and import-linter (13 contracts): clean. Found and fixed by the run: a stop for calls was confirmed with a WhatsApp message (now only on the channel the stop was said on), the tests that still expected "every channel", and three set-up slips in the new tests. Hand-priced lines keep the 7 days like negotiated ones (found in review: their price is a person's decision, so a catalogue change would never end them). Not yet tested live: the real Telegram and outside e-mail tests (`live-test/RUN_FROM_SCRATCH.md` §8) and the SigNoz alerts on Hamthan's SigNoz.
+
 ---
 
 ## 1 Dec decisions plan
@@ -89,8 +108,9 @@ CMS operation documents its problem+json errors. Not yet re-checked live: Hamtha
 On 1 Dec Hamthan answered every open question (OPEN_QUESTIONS #2–#116) and the SRS was updated with his one-time
 permission (every line marked *(updated 1 Dec)*, waiting for Arifa's written approval, #119). Many answers change
 what the code does. The live check of the same day (`live-test/TEST_REPORT.md` §17) confirmed the follow-up
-defect (#97) on live data and found two more (#117, #118). **Nothing below is built yet**; each OPEN_QUESTIONS row
-names the exact code ("Code to change (not done yet)"). *(2 Dec: WP-D1 … WP-D5 built and tested; see `V1_PROGRESS.md`.)*
+defect (#97) on live data and found two more (#117, #118). Each OPEN_QUESTIONS row names the exact code. *(Built
+2 Dec: WP-D1 … WP-D16, see `V1_PROGRESS.md`. 3 Dec: #118's "every channel" was replaced by "a stop counts only where
+it is said", #147, WP-E19; the quote expiry of WP-D3 by rule A, #129-#131, WP-E18.)*
 
 ### Decisions
 

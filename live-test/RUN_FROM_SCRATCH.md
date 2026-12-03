@@ -127,3 +127,34 @@ delivering them.
 Other addresses while it runs: Phoenix (AI traces) http://localhost:36006, MinIO console http://localhost:39501
 (user `kxlive`), how many messages each stand-in (WhatsApp, Telnyx, SES) received http://localhost:39000/_stats,
 the Telegram stand-in's messages http://localhost:39000/_telegram.
+
+## 8. The real Telegram test (3 Dec)
+
+You are the **salesperson** (Postman, your `+sales` login); a colleague is the **buyer** on his own phone, writing
+to the bot **@ArifaPackbot**. Everything runs on your stack: the real Telegram, the real Claude, the real e-mail.
+Do steps 2 to 6.3 first (stack up, signed in as the salesperson with the authenticator).
+
+| Command / action | What it does |
+|---|---|
+| `docker @dc -f live-test/compose/claude.yml -f live-test/compose/telegram.yml up -d --force-recreate api worker worker-ai beat` | Points the app at the real Claude (spend cap 4 USD a day) and the real Telegram bot from `.env` instead of the stand-ins. |
+| `docker exec kxuser-api-1 kx telegram info` | Shows the bot's name and "webhook: (none)". A webhook must not be set for the next step. |
+| Second PowerShell window, in the same folder: `py live-test\scripts\telegram_forward.py` | Telegram cannot reach this PC, so this window collects the bot's new messages and hands each one to your stack, exactly as Telegram would. It prints one line per message (no text). Keep it open during the test; Ctrl+C stops it. |
+| Your colleague: Telegram → search `@ArifaPackbot` → **Start** | Opens the chat with the bot. |
+
+Then the scenarios, in order. Your alerts as salesperson come by **e-mail** (your `+sales` Gmail) and in Postman
+folder 03 "My inbox"; staff WhatsApp alerts go to the stand-in until real WhatsApp exists.
+
+| # | The buyer writes in Telegram | You do (Postman) | Expected |
+|---|---|---|---|
+| 1 | "Hi, I need 750 ml aluminium containers with lids, 20,000 pcs, delivery Dubai", then his name and a phone number when asked | — | Plain-text answers, no price, no stock words; the Requirement Summary PDF arrives in Telegram (no prices). A quote needs a phone or e-mail (#116). |
+| 2 | — | "My inbox" → the approval → approve (folder 05, MFA) | The quote PDF arrives in Telegram; the message says "at our prices of <date>" and has **no** "valid until" (rule A). |
+| 3 | "Can you do a better price?" | — | An in-range step if the price list has one, otherwise a holding line; never below the minimum. |
+| 4 | A much lower price than offered | "My inbox" shows the special-price request; you get the e-mail alert | The buyer gets a holding line and a follow-up question; the AI keeps answering other questions (never silent). |
+| 5 | "OK, I accept" | Approval 2 of the final quote in "My inbox" → approve (MFA) | The final quote PDF in Telegram; the deal is READY_TO_CLOSE. Leave it 2 working days: "Waiting for payment" appears in your inbox (#128). |
+| 6 | On a second deal: you take the Telegram chat over first, then he writes "I agree" | "Staff make the final quote" (folder 03) | "Final quote needed" in your inbox; your final quote goes to Approval 2 like the AI's (#138). |
+| 7 | "STOP" | — | One message "You're unsubscribed from Arifa Pack messages on this channel…"; nothing more on Telegram. His e-mail (if given) still works: a stop counts only where it is said (#147). |
+| 8 | In the website chat (http://localhost:3000), "stop" | — | The chat carries on; nothing is stopped from the website. |
+
+**Switch back** to the stand-ins: `docker @dc up -d --force-recreate api worker worker-ai beat` (without the two
+files). Then the outside e-mail test (#143): a quote to your colleague's Gmail address; his reply comes back into
+the deal.

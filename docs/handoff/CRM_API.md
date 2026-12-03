@@ -4019,7 +4019,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 #### `POST /v1/deals/{deal_id}/buyer/erase`
 
-#124 (2 Dec): "Delete this buyer's data" (manager or MD, MFA). Every channel is stopped first, then the person's details and messages are removed from the CRM, automation and the AI's records (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. Deals, quotes and orders keep their numbers and amounts (UAE VAT records, OPEN_QUESTIONS #132).
+#124 (2 Dec): "Delete this buyer's data" (manager or MD, MFA). Every channel is stopped first, then the person's details and messages are removed from the CRM, automation and the AI's records (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. #132 (decided 3 Dec): their files go too (sent quote and summary PDFs, payment proofs; payment references and notes cleared); deals, quotes and orders keep only their numbers and amounts, with no personal data.
 
 **Who:** manager, md (signed in with the authenticator app: `mfa=true`)
 
@@ -5916,7 +5916,7 @@ Manager / MD: approvals open (with SLA deadlines, §16) or decided. Salespeople 
 
 #### `GET /v1/quotes/outdated`
 
-D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed.
+D64 (#100): every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed. Since 3 Dec (#131) a price change expires the list-price ones at once and drafts their re-quotes, so this list mostly shows the negotiated ones (`negotiated`: they keep their own 7 days, #130) and prices scheduled to start later.
 
 **Who:** manager, md
 
@@ -5948,7 +5948,7 @@ D64 (#100): after a price-list change, every sent quotation (deal still waiting 
 
 #### `POST /v1/quotes/outdated/reprice`
 
-D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer gets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped with the reason (its salesperson handles it).
+D64 / #131 (3 Dec): one click and every buyer gets the updated quotation now: each outdated list-price quotation is re-priced at today's prices (a rise like a drop) and the re-quotes a price change drafted are approved; the click is the approval (MFA). Never a negotiated quote (#130) and never another item; a deal that cannot be re-priced is skipped with the reason (its salesperson handles it).
 
 **Who:** manager, md (signed in with the authenticator app: `mfa=true`)
 
@@ -6414,6 +6414,34 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
     "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "cms_published": false,
     "cms_synced_at": "2026-12-15T09:00:00+04:00"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/products/unpriced`
+
+#126 (decided 3 Dec): every product must have a price. The for-sale, active catalogue items that have no current price tier or are switched off for quoting (custom-printing items are priced by hand by design and not listed). Manager / MD; a quote that meets one also warns them.
+
+**Who:** manager, md
+
+**Response 200:** list of `UnpricedOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "sku": "<sku>",
+    "name": "Aisha Khan",
+    "brand": "<brand>",
+    "why": "no_price_tiers"
   }
 ]
 ```
@@ -8361,6 +8389,18 @@ A message template as the admin writes it (§20.11).
 | `brand` | string or null | yes |  |
 | `packing` | string or null | yes |  |
 | `reason` | string | yes |  |
+
+### `UnpricedOut`
+
+#126: a for-sale catalogue item without a current price.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `sku` | string | yes |  |
+| `name` | string | yes |  |
+| `brand` | string or null | yes |  |
+| `why` | `no_price_tiers` \| `not_quotable` | yes |  |
 
 ### `UserAdminOut`
 

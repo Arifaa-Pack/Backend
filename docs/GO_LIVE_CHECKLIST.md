@@ -5,6 +5,23 @@ service later), USA dedicated server accepted, domain **arifapack.com**, Telnyx 
 Flash as the Claude standby, MD and admin created at launch (the admin adds everyone else). Technical detail:
 `docs/DEPLOYMENT.md` and `infra/server/README.md`. Tick each line; nothing later works without the line above.
 
+## What blocks go-live, and what can follow (OPEN_QUESTIONS #136, decided 3 Dec from the business flow)
+
+**Blocks go-live:** everything a buyer meets from the first message to WON, on the channels Arifa starts with.
+
+| # | Item | Why it blocks |
+|---|---|---|
+| 1 | The server, DNS, backups (WAL-G to R2, one restore test) and monitoring (SigNoz with the two silence alerts of #141, UptimeRobot, Healthchecks) | nothing runs or is safe without them; a silent monitor hid 13 days of missing logs |
+| 2 | The buyer channels Arifa starts with: the **Telegram** bot (#127: Telegram first), the **website** chat and enquiry form, **e-mail** (SES through Stalwart, SPF / DKIM / DMARC) | the enquiry, the quote and the follow-ups travel on them |
+| 3 | Company details on the letterhead (TRN, phone, e-mail, team mobile, bank) | production refuses to issue a quote with a placeholder (CRM-18) |
+| 4 | The catalogue: website import, ERP import, **every for-sale item priced** (`GET /v1/products/unpriced` empty, #126), the approved facts and specs for the AI (#87, #88) | an unpriced item cannot be quoted automatically; the AI answers only from approved facts |
+| 5 | Staff logins with the authenticator (MFA) for every approver | approvals, payments and prices refuse an e-mail-code login |
+| 6 | The live flow on the server (section F): enquiry → Requirement Summary → quote (Approval 1) → negotiation in range and below the minimum → acceptance → final quote (Approval 2) → payment → WON; the staff final quote (#138); stops per channel (#147); a deletion request (#132); a price change re-sending a quote (#131); the READY_TO_CLOSE reminder (#128) | each step is the business flow itself |
+| 7 | Arifa's written approval of the SRS changes (#119), including those of 3 Dec: a stop counts only where it is said (#147), list-price quotes without an end date (#129-#131), deletion of a buyer's data (#132) | the SRS is the contract |
+| 8 | The retired switches deleted by a CRM revision (#142) and the AI spend cap and Claude key set; the Gemini standby answering | no switch on the Settings screen that does nothing; the AI must have its standby |
+
+**After go-live** (in this order): WhatsApp Business (Meta account and template approval; then the template cost, #127, and staff WhatsApp alerts; until then staff are alerted by e-mail and in the CRM); browser notifications (VAPID key, CRM-20) in the first week; calls (Telnyx: click-to-call, approval escalation calls); website voice (LiveKit and the speech server); the minimum-price monitoring report (#9); host metrics in a second collector (#141 b); the open questions #144 (e-mail MX check) and #145 (e-mails filed as junk); the v2 features (scraping, delivery cost, news digest).
+
 ## A. Accounts to get (owner: you / Arifa)
 
 | # | Account | What exactly | Goes into |
@@ -128,6 +145,9 @@ once Meta approved it, `"provider_status": "approved"`). Safe to run again; noth
 ## E. Data and settings in the CRM (Arifa staff, with Kairox on a call)
 
 1. The MD signs in, enrols the authenticator app, creates the manager and salespeople (or the admin does).
+1b. (3 Dec, #142) **Delete the switches no code reads** (`price_scraping`, `news_digest`,
+   `indicative_price_range`, `ai_outbound_calls_uae`; hidden since WP-E15) with a CRM revision, so the
+   Settings screen keeps only `ai_enabled`.
 1a. (3 Dec, WP-E7) **The company's channels**, before any buyer can write: the WhatsApp sales number, the
    WhatsApp alerts number, the sales e-mail address (and the Telegram bot if used). On the server:
    `kx channels add --channel whatsapp --external-id <Meta phone_number_id> --name "Arifa Sales" --address
@@ -186,10 +206,10 @@ once Meta approved it, `"provider_status": "approved"`). Safe to run again; noth
 | Follow-ups (1 Dec, #97, after WP-D1) | send a quote to a test buyer who does not answer; list the deal's jobs in the automation database | five follow-ups scheduled (days 2, 5, 10, 17, 24), each under its own key; none cancels another |
 | Below-minimum ladder (1 Dec, #101, after WP-D4) | as a test buyer, keep asking below the minimum | buyer gets a holding line and a follow-up question; 0 min: salesperson and manager notified (CRM, browser, WhatsApp); 30 min: reminder to the salesperson only, on their preferred channel (WhatsApp or email); 60 min: alert call to the salesperson; 120 min: manager alert and call (working hours, to confirm with Arifa, OPEN_QUESTIONS #122) |
 | Telegram (1 Dec, #116; built 2 Dec, WP-D16) | message the Arifa Pack bot; the AI replies; a quote goes out after approval | reply in the bot chat, the deal in the CRM; a webhook call without the secret token is refused |
-| STOP in website chat (1 Dec, #118, after WP-D11) | type "STOP" in the website chat, once as a known contact and once anonymous; then "stop the WhatsApp messages, email is fine" as a known contact | known contact: suppression on every channel (or on WhatsApp only for the second message), one confirmation in the chat, no nudges afterwards; anonymous: no more nudges that visit, no follow-up |
+| Stops per channel (3 Dec, #147, WP-E19) | "STOP" on Telegram (and WhatsApp once live); the unsubscribe link in a quote e-mail; "stop" in the website chat; "don't call me" written on Telegram | Telegram stops Telegram only, with one "unsubscribed … on this channel" confirmation; the link stops e-mail only; the website chat carries on and nothing is stopped; the AI tells the buyer to say it on a call |
 | Buyer reply (1 Dec, #98, after WP-D2) | a test buyer replies to a quote; once with a change that leads to a new quote, once staying with the same quote and then going quiet | the pending follow-ups are cancelled at the reply; new quote: its own 2/5/10/17/24; same quote: one fresh 2/5/10/17/24 from the reply, and nothing after it ends (only the salesperson restarts) |
 | Follow-up stops (1 Dec, #98, #113, after WP-D2, WP-D4) | pause follow-ups on a deal; open a below-minimum request; take a channel over; reach READY_TO_CLOSE | no follow-up goes out in any of them; resume (salesperson, manager or MD) restarts them, except after READY_TO_CLOSE |
-| Quote expiry (1 Dec, #100, after WP-D3) | let a 7-day quote expire once with the price unchanged and once after the product's price changed; change a price on day 5 of another open quote | reminder 2 days before; unchanged: no new quote, its follow-ups go on; changed: a re-quote for the salesperson (reminders 30 / 60, the manager at 120), then sent with its own follow-ups and the old ones cancelled; day-5 change: the manager sees the outdated quotes and re-prices and re-sends them with one click |
+| Quote expiry (3 Dec, #129-#131, WP-E18) | send a list-price quote; change that product's price (up) in the CRM; send a negotiated quote and wait 7 days | the list-price quote shows no end date; the price change expires it at once and drafts the re-quote for approval (the manager's one click sends it); the negotiated one expires after 7 days and the salesperson is told |
 | Never silent (1 Dec, #113, after WP-D4) | take a buyer's WhatsApp over (or pause the AI there) and let the buyer write; wait 12 working hours with no staff reply; write on the website meanwhile; try to take the website chat over | WhatsApp quiet for 12 working hours, then one holding line with a follow-up question (no price); the website keeps answering and cannot be taken over; after an opt-out nothing on any channel |
 | Special price decision (1 Dec, #101, #14, #123, after WP-D4) | the manager approves one below-minimum request and declines another; a salesperson declines a change request | approved: revised quote through Approval 1, then the AI pitches it; declined: the salesperson tells the buyer, and the AI never says "rejected"; a salesperson cannot decline a special price; the declined change request is told by the AI with the reason, and it keeps the buyer interested |
 | Model numbers (1 Dec, #117, after WP-D13) | ask "do you make aluminium food containers like the AC-8325?" | an answer that names the AC-8325; no guard block, no pause |
@@ -199,7 +219,9 @@ once Meta approved it, `"provider_status": "approved"`). Safe to run again; noth
 | Deletion request (2 Dec, #124, after WP-D11) | as a known test buyer write "please delete my information and don't contact me again" | every channel stops at once; the manager is alerted; after "Delete this buyer's data" the contact's data is gone and a new message to that number or email is refused |
 | Stock words (1 Dec, #91, after WP-D12) | ask for more than the free stock of an item | "made to order" (or the same item in another brand, named on the quote line); never "limited" or a quantity |
 | Nudges (1 Dec, #86, after WP-D14) | on the website: chat, then open a product; open it again later; start a voice call | one product nudge, only 90 s after the last message or reply; none the second time; none during the call |
-| Monitoring | stop the worker 3 minutes | UptimeRobot `/healthz/beat` alert, SigNoz shows it |
+| READY_TO_CLOSE reminder (3 Dec, #128, WP-E17) | leave a deal at READY_TO_CLOSE with no payment for 2 working days, then 4 | the salesperson's inbox shows "Waiting for payment" and a notice; at 4 days the manager is told; recording the payment closes it |
+| Unpriced items (3 Dec, #126, WP-E16) | `GET /v1/products/unpriced`; then ask the AI for a quote of an item without a price | the list is empty before go-live; an unpriced item gives "Pricing needed" and a manager / MD warning |
+| Monitoring | stop the worker 3 minutes; then the worker and Beat 16 minutes; then the collector 31 minutes (#141) | UptimeRobot `/healthz/beat` alert, SigNoz shows it; "kx-worker silent" fires then resolves; "kx logs silent" fires |
 | Backup | restore test (`infra/server/runbooks/restore.md`) | data back |
 | Switch-offs | each vendor off once (Fallback plan) | safe reply / hand-over, never silence |
 

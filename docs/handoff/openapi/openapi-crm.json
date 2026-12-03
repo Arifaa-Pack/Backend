@@ -3109,7 +3109,7 @@
           "deals"
         ],
         "summary": "Erase Buyer",
-        "description": "#124 (2 Dec): \"Delete this buyer's data\" (manager or MD, MFA). Every channel is stopped first, then\nthe person's details and messages are removed from the CRM, automation and the AI's records\n(CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. Deals, quotes\nand orders keep their numbers and amounts (UAE VAT records, OPEN_QUESTIONS #132).",
+        "description": "#124 (2 Dec): \"Delete this buyer's data\" (manager or MD, MFA). Every channel is stopped first, then\nthe person's details and messages are removed from the CRM, automation and the AI's records\n(CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. #132 (decided\n3 Dec): their files go too (sent quote and summary PDFs, payment proofs; payment references and notes\ncleared); deals, quotes and orders keep only their numbers and amounts, with no personal data.",
         "operationId": "erase_buyer_v1_deals__deal_id__buyer_erase_post",
         "parameters": [
           {
@@ -4101,7 +4101,7 @@
           "quotes"
         ],
         "summary": "Outdated",
-        "description": "D64 (#100): after a price-list change, every sent quotation (deal still waiting for the buyer)\nwhose catalogue price is now different, with the lines that changed.",
+        "description": "D64 (#100): every sent quotation (deal still waiting for the buyer) whose catalogue price is now\ndifferent, with the lines that changed. Since 3 Dec (#131) a price change expires the list-price ones\nat once and drafts their re-quotes, so this list mostly shows the negotiated ones (`negotiated`: they\nkeep their own 7 days, #130) and prices scheduled to start later.",
         "operationId": "outdated_v1_quotes_outdated_get",
         "parameters": [
           {
@@ -4170,7 +4170,7 @@
           "quotes"
         ],
         "summary": "Reprice",
-        "description": "D64: one click re-prices them all at today's prices; the click is the approval (MFA), so each buyer\ngets the updated quotation with its own follow-ups. A deal that cannot be re-priced is skipped with\nthe reason (its salesperson handles it).",
+        "description": "D64 / #131 (3 Dec): one click and every buyer gets the updated quotation now: each outdated\nlist-price quotation is re-priced at today's prices (a rise like a drop) and the re-quotes a price\nchange drafted are approved; the click is the approval (MFA). Never a negotiated quote (#130) and\nnever another item; a deal that cannot be re-priced is skipped with the reason (its salesperson\nhandles it).",
         "operationId": "reprice_v1_quotes_outdated_reprice_post",
         "parameters": [
           {
@@ -8300,6 +8300,75 @@
                     "$ref": "#/components/schemas/ProductRow"
                   },
                   "title": "Response Products V1 Products Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/products/unpriced": {
+      "get": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Unpriced",
+        "description": "#126 (decided 3 Dec): every product must have a price. The for-sale, active catalogue items that\nhave no current price tier or are switched off for quoting (custom-printing items are priced by hand\nby design and not listed). Manager / MD; a quote that meets one also warns them.",
+        "operationId": "unpriced_v1_products_unpriced_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UnpricedOut"
+                  },
+                  "title": "Response Unpriced V1 Products Unpriced Get"
                 }
               }
             }
@@ -16824,6 +16893,52 @@
           "reason"
         ],
         "title": "UnlinkedOut"
+      },
+      "UnpricedOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "why": {
+            "type": "string",
+            "enum": [
+              "no_price_tiers",
+              "not_quotable"
+            ],
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "brand",
+          "why"
+        ],
+        "title": "UnpricedOut",
+        "description": "#126: a for-sale catalogue item without a current price."
       },
       "UserAdminOut": {
         "properties": {

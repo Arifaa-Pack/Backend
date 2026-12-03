@@ -1249,7 +1249,7 @@
                 }
               ]
             },
-            "description": "Stops every channel at once (§8.1 step 2) and records the optional reason (step 4).\n\n**Who may call it:** The buyer (anyone holding the signed link from an email)\n\n**Expected on success:** HTTP 200\n\n**How to use:** copy the `t=` value from the unsubscribe link in a buyer email into `unsubscribe_token`.",
+            "description": "Stops our e-mails at once (§8.1 step 2; e-mail only since 3 Dec) and records the optional reason (step 4).\n\n**Who may call it:** The buyer (anyone holding the signed link from an email)\n\n**Expected on success:** HTTP 200\n\n**How to use:** copy the `t=` value from the unsubscribe link in a buyer email into `unsubscribe_token`.",
             "body": {
               "mode": "urlencoded",
               "urlencoded": [

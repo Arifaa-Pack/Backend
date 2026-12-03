@@ -1758,3 +1758,35 @@ CMS operation documents its problem+json errors. Not yet re-checked live: Hamtha
 (`live-test/RUN_FROM_SCRATCH.md` §6) covers them.
 
 Hamthan runs the stack from scratch himself with `live-test/RUN_FROM_SCRATCH.md` (his own clone and stack `kxuser`).
+
+## 3 Dec (afternoon): WP-E14 … WP-E22 built (Hamthan's answers to #126 … #142, and what was missed)
+
+Hamthan answered the open questions of 2 Dec and asked for everything missed to be fixed and tested, then a live
+test on the real platforms (Telegram first, with him as the salesperson and a colleague as the buyer, then
+e-mail to outside addresses). Two answers were read two ways and were asked back the same day: the quote expiry
+(**rule A**: a list-price quote has no end date, it expires only when a CRM price of one of its products
+changes; negotiated, special-price and hand-priced quotes keep 7 days) and the website stop (**a stop counts only
+on the channel it is said on; the website chat is never stopped**). Plan first (`V1_CHANGE_PLAN.md`), then code:
+
+* **WP-E14 (#133)** "Hello," when the buyer's name is not known (quote message and the summary caption, which
+  said "Hi , here's").
+* **WP-E15 (#142)** the four switches no code reads are hidden and refused; deleted before go-live.
+* **WP-E16 (#126)** a product without a price warns the manager and the MD (once a day per product);
+  `GET /v1/products/unpriced`.
+* **WP-E17 (#128)** READY_TO_CLOSE reminders: salesperson at 2 working days, manager at 4 (`crm_0030`).
+* **WP-E18 (#129-#131)** rule A: no end date on list-price quotes; the `price_list.changed` event expires the
+  outdated ones at once and drafts the re-quotes; the one click re-prices rises too and approves those drafts;
+  no silent extension any more.
+* **WP-E19 (#140, #147)** `kx.core.optout.where_said` everywhere (WhatsApp, e-mail and its unsubscribe link,
+  Telegram, voice notes, calls, the AI's reading and tool); the confirmation says "on this channel" and goes
+  only to the channel the stop was said on (found by the tests: a calls stop was confirmed on WhatsApp);
+  the website chat records no stop.
+* **WP-E20 (#132)** a deletion request also deletes the buyer's stored files.
+* **WP-E21 (#141)** two SigNoz silence alerts in `infra/server/README.md` §5.
+* **WP-E22** OPEN_QUESTIONS (every 3 Dec answer), GO_LIVE_CHECKLIST ("Blocks go-live / After go-live", #136),
+  the stale lines of this plan, the hand-off pack, `live-test/RUN_FROM_SCRATCH.md` §8 (the real Telegram test:
+  `live-test/compose/telegram.yml` and `live-test/scripts/telegram_forward.py`, which hands the bot's messages to
+  the local stack because Telegram cannot reach a PC without a public address).
+
+**Tests (3 Dec, after the last change; Linux runner, production image):** `kx-core-crm` 399/399, root `tests/` 561 (560 passed, 1 skipped: needs Redis; scenarios, spec, unit, migrations up and down incl. `crm_0030`), `kx-core-automation` 281 (277 passed, 4 skipped: no local redis-server), `kx-agent-framework` 288/288, `kx-cms` 29/29: 1,558 tests, 0 failures (5 skipped). ruff, ruff format, mypy --strict (362 files) and import-linter (13 contracts): clean. Found and fixed by the run: a stop for calls was confirmed with a WhatsApp message (now only on the channel the stop was said on), the tests that still expected "every channel", and three set-up slips in the new tests. Hand-priced lines keep the 7 days like negotiated ones (found in review: their price is a person's decision, so a catalogue change would never end them). Not yet tested live: the real Telegram and outside e-mail tests (`live-test/RUN_FROM_SCRATCH.md` §8) and the SigNoz alerts on Hamthan's SigNoz.
+
