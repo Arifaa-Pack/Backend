@@ -12,11 +12,11 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from kx.cms import CmsDeps, ContentService, ManifestCache, build_public_router, import_site, plain_document
-from kx.cms.content.drafts import save_product_draft
+from kx.cms.content.drafts import save_erp_packings, save_product_draft
 from kx.cms.preview.service import issue
 from kx.core.db import Databases
 from kx.core.errors import Conflict, RuleViolation, install_problem_handlers
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -354,3 +354,25 @@ async def test_import_site_is_idempotent(dbs: Databases) -> None:
         ).scalar_one()
     assert row["en"]["legacy_paths"] == ["/8325.php"]
     assert row["en"]["photos"][0]["url"].endswith("/ac-8325.webp")
+
+
+async def test_the_erp_import_updates_the_products_packing_as_a_draft(dbs: Databases) -> None:
+    """4 Dec: the CRM's ERP import reaches the CMS: the packing text of the linked website product as a draft
+    (live until a manager publishes); nothing when it is the same; an unknown product is never created."""
+    await publish(dbs, "families", "containers", FAMILY)
+    await publish(dbs, "products", "ac-8342", product("8342"))
+    svc = ContentService()
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        same = ErpPackingsChanged(cms_product_id="ac-8342", packings=["1*1000 PCS"])
+        assert await save_erp_packings(s, same, svc) is None  # "1 x 1000 pcs" already
+        both = ErpPackingsChanged(cms_product_id="ac-8342", packings=["1*1000 PCS", "1*500 PCS"])
+        assert await save_erp_packings(s, both, svc) == "ac-8342"
+        assert (
+            await save_erp_packings(
+                s, ErpPackingsChanged(cms_product_id="ac-9999", packings=["1*5 PCS"]), svc
+            )
+            is None
+        )
+        doc = await svc.get(s, "products", "ac-8342")
+    assert doc.draft is not None and doc.draft.data["en"]["qty"] == "1 x 1000 pcs / 1 x 500 pcs"
+    assert doc.published is not None and doc.published.data["en"]["qty"] == "1 x 1000 pcs"

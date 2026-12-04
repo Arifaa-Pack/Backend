@@ -350,6 +350,15 @@ class ProductContentChanged(EventPayload):
     cms_product_id: str | None = None  # D61: the website product this CRM variant belongs to (ac-8325)
 
 
+class ErpPackingsChanged(EventPayload):
+    """4 Dec (the owner: "after the ERP import in the CRM the CMS is not updated"): the packings the ERP lists
+    for one website product's sellable items (`1*1000 PCS`, `1*1.400 KG`), after an ERP import. The CMS puts
+    them in the product's packing text as a DRAFT (a manager publishes it). Never a price, cost or stock."""
+
+    cms_product_id: str
+    packings: list[str]
+
+
 class MessageTextChanged(EventPayload):
     """18 Nov: the English text of `key` (kx.core.texts) is now `english` (edit number `en_version`); the
     translation job writes the other languages from it. `english` is None after a reset to the built-in
@@ -540,6 +549,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.CATALOGUE_PRODUCT_PUBLISHED: ProductPublished,
     ev.PRICE_LIST_CHANGED: PriceListChanged,
     ev.CATALOGUE_PRODUCT_CONTENT: ProductContentChanged,
+    ev.ERP_PACKINGS_CHANGED: ErpPackingsChanged,
     ev.MESSAGE_TEXT_CHANGED: MessageTextChanged,
     ev.CONVERSATION_SUMMARY_UPDATED: ConversationSummaryUpdated,
     ev.QUOTE_NOT_DELIVERED: QuoteNotDelivered,

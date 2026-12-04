@@ -943,3 +943,28 @@ async def test_the_ai_may_name_the_website_product_or_the_buyers_reference(datab
         lines = await deal_svc.requirements_of(s, deal.id)
         assert [r.product_text for r in lines][1] == "Aluminium Container & Lid (8325)"
         assert lines[0].product_id == one.product_id
+
+
+@pytest.mark.db
+async def test_the_erp_import_sends_each_website_products_packings_to_the_cms(databases: Any) -> None:
+    """4 Dec (the owner: "after the ERP import the CMS is not updated"): one event per linked website product,
+    with its sellable packings and nothing else (no price, cost or stock)."""
+    await _clean(databases)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        for p in WEBSITE:
+            await remember_website_product(s, p)
+    report = await _import(databases)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        rows = (
+            (
+                await s.execute(
+                    select(OutboxEvent.payload).where(OutboxEvent.event_type == ev.ERP_PACKINGS_CHANGED)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    sent = {r["cms_product_id"]: r["packings"] for r in rows}
+    assert report.cms_products == len(sent) > 0
+    assert "1*1000 PCS" in sent.get("ac-8325", [])
+    assert all(set(r) == {"cms_product_id", "packings"} for r in rows)

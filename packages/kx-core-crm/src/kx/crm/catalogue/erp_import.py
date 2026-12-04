@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.errors import RuleViolation
-from kx.core.event_payloads import StaffNotice
+from kx.core.event_payloads import ErpPackingsChanged, StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.catalogue.items import (
@@ -102,6 +102,7 @@ class ErpReport:
     unlinked: list[Unlinked] = field(default_factory=list)
     link_warnings: list[str] = field(default_factory=list)  # #110: links to confirm with the client
     errors: list[str] = field(default_factory=list)
+    cms_products: int = 0  # 4 Dec: website products whose packings went to the CMS (as drafts)
 
 
 def _cell(value: object) -> str:
@@ -253,8 +254,41 @@ async def import_erp(session: AsyncSession, data: bytes, *, actor: Actor, now: d
     report.link_warnings = [f"{p.sku} ({p.erp_description}): {p.link_warning}" for p in warned.scalars()]
     after = {k: v for k, v in summary(report).items() if k not in ("errors", "unlinked", "link_warnings")}
     await record(session, actor, "catalogue.erp_imported", "catalogue", "erp", after=after)
+    report.cms_products = await _send_packings_to_cms(session, touched, actor)
     await _tell_admin_and_manager(session, report, actor)
     return report
+
+
+async def _send_packings_to_cms(session: AsyncSession, touched: list[uuid.UUID], actor: Actor) -> int:
+    """4 Dec (the owner): the ERP import also updates the CMS. Each website product an imported item is
+    linked to gets its sellable packings sent to the CMS (`catalogue.erp_packings_changed.v1`), which saves
+    them as a draft of that product. Descriptive only: no price, cost or stock leaves the CRM."""
+    rows = await session.execute(
+        select(Product.cms_product_id, Product.erp_packing)
+        .where(Product.id.in_(touched), Product.cms_product_id.is_not(None))
+        .where(Product.sellable, Product.is_active, Product.erp_packing.is_not(None))
+        .order_by(Product.cms_product_id, Product.erp_packing)
+    )
+    packings: dict[str, list[str]] = {}
+    for cms_id, packing in rows.tuples():
+        if cms_id and packing and packing not in packings.setdefault(cms_id, []):
+            packings[cms_id].append(packing)
+    for cms_id, packs in packings.items():
+        await record(
+            session,
+            actor,
+            "catalogue.erp_packings_sent",
+            "website_product",
+            cms_id,
+            after={"packings": packs},
+            emit=Emit(
+                ev.ERP_PACKINGS_CHANGED,
+                "website_product",
+                cms_id,
+                ErpPackingsChanged(cms_product_id=cms_id, packings=packs),
+            ),
+        )
+    return len(packings)
 
 
 def _unlinked(p: Product, reason: str) -> Unlinked:
@@ -450,6 +484,7 @@ def summary(report: ErpReport) -> dict[str, object]:
         "costs_changed": report.costs_changed,
         "linked_to_website": report.linked,
         "website_products_known": report.website_known,
+        "cms_products_updated": report.cms_products,
         "unlinked": [
             {
                 "sku": u.sku,

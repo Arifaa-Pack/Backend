@@ -17,7 +17,7 @@ Like every package, kx.cms imports only kx.core and owns its own database (`cms`
 from __future__ import annotations
 
 from kx.cms.content.admin_router import build_admin_router
-from kx.cms.content.drafts import save_product_draft
+from kx.cms.content.drafts import save_erp_packings, save_product_draft
 from kx.cms.content.public_router import build_public_router
 from kx.cms.content.reader import PlainDocument, plain_document
 from kx.cms.content.schemas import COLLECTIONS, KB_COLLECTIONS
@@ -47,5 +47,6 @@ __all__ = [
     "build_public_router",
     "import_site",
     "plain_document",
+    "save_erp_packings",
     "save_product_draft",
 ]

@@ -96,13 +96,20 @@ from kx.automation import (
 )
 from kx.automation import jobs as auto_jobs
 from kx.automation import retention as automation_retention
-from kx.cms import CmsDeps, ContentService, ManifestCache, WebsiteRevalidator, save_product_draft
+from kx.cms import (
+    CmsDeps,
+    ContentService,
+    ManifestCache,
+    WebsiteRevalidator,
+    save_erp_packings,
+    save_product_draft,
+)
 from kx.cms import retention as cms_retention
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
 from kx.core.contracts import SiteManifestSource
 from kx.core.db import Databases
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.events import Event, relay_once
 from kx.core.fallback import Alert, FallbackChain
 from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker
@@ -134,6 +141,7 @@ CRM_EVENT: Final = "crm.handle_event"
 log = get_logger(__name__)
 AGENTS_EVENT: Final = "agents.handle_event"
 CMS_PRODUCT_DRAFT: Final = "app.cms_product_draft"  # 18 Nov product workbook -> CMS draft
+CMS_ERP_PACKINGS: Final = "app.cms_erp_packings"  # 4 Dec ERP import -> the website products' packings (draft)
 CMS_REVALIDATE: Final = "app.cms_revalidate"  # D54 a publish -> the website re-renders its pages
 TRANSLATE_TEXT: Final = "app.translate_text"  # 18 Nov edited English message text -> other languages
 
@@ -307,6 +315,14 @@ async def cms_product_draft(service: ContentService, dbs: Databases, job: Job) -
         log.info("cms.product_draft_skipped", code=content.code, reason="not linked to a website product")
         return
     log.info("cms.product_draft_saved", code=content.code, cms_id=saved[0], created=saved[1])
+
+
+async def cms_erp_packings(service: ContentService, dbs: Databases, job: Job) -> None:
+    """4 Dec: an ERP import in the CRM -> the linked website product's packing text, saved as a CMS draft."""
+    content = ErpPackingsChanged.model_validate(Event.model_validate(job.args["event"]).payload)
+    async with dbs.transaction(LogicalDb.CMS) as session:
+        saved = await save_erp_packings(session, content, service)
+    log.info("cms.erp_packings", cms_id=content.cms_product_id, draft=saved is not None)
 
 
 async def cms_revalidate(revalidator: WebsiteRevalidator, job: Job) -> None:
@@ -605,6 +621,8 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         )
         runner.register(CMS_PRODUCT_DRAFT, JobSpec(partial(cms_product_draft, cms_deps.service, dbs)))
         bus.route(ev.CATALOGUE_PRODUCT_CONTENT, CMS_PRODUCT_DRAFT)
+        runner.register(CMS_ERP_PACKINGS, JobSpec(partial(cms_erp_packings, cms_deps.service, dbs)))
+        bus.route(ev.ERP_PACKINGS_CHANGED, CMS_ERP_PACKINGS)
         revalidator = WebsiteRevalidator(
             http,
             s.website_url,

@@ -169,6 +169,7 @@ class ErpImportOut(BaseModel):
     link_warnings: list[str]  # links to confirm with the client (#110)
     errors: list[str]
     saved: bool
+    cms_products_updated: int = 0  # 4 Dec: website products whose packings went to the CMS as drafts
 
 
 class WebsiteLinkIn(BaseModel):
