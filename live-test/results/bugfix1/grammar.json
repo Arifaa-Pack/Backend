@@ -1,0 +1,55 @@
+{
+  "scenario": "grammar",
+  "failures": [],
+  "passed": [
+    "no glued sentences: \"Hello, and welcome to Arifa Pack. I'm the company's AI assis\"",
+    "no price before a quote: \"Hello, and welcome to Arifa Pack. I'm the company's AI assis\"",
+    "answered: 'hi'",
+    "no glued sentences: 'Our range covers Aluminium Containers, Aluminium Foil, Alumi'",
+    "no price before a quote: 'Our range covers Aluminium Containers, Aluminium Foil, Alumi'",
+    "answered: 'what products u have'",
+    "no glued sentences: \"I can't yet say which container fits 1 kg of rice, because I\"",
+    "no price before a quote: \"I can't yet say which container fits 1 kg of rice, because I\"",
+    "answered: 'which container good for 1 kg rice'",
+    "no glued sentences: \"Our approved information doesn't confirm either point yet, s\"",
+    "no price before a quote: \"Our approved information doesn't confirm either point yet, s\"",
+    "answered: 'are they food safe and do you have ISO c'",
+    "no glued sentences: \"I can't state prices here, but a salesperson will include th\"",
+    "no price before a quote: \"I can't state prices here, but a salesperson will include th\"",
+    "answered: 'ok thanks, what is the price'"
+  ],
+  "turns": [
+    {
+      "buyer": "hi",
+      "ai": "Hello, and welcome to Arifa Pack. I'm the company's AI assistant, and a salesperson reviews every quotation. We make aluminium containers, foil, platters, cups and trays, pots, microwave products, cutlery and cling film. What are you looking for today?",
+      "error": null
+    },
+    {
+      "buyer": "what products u have",
+      "ai": "Our range covers Aluminium Containers, Aluminium Foil, Aluminium Platters, Cups & Trays, Aluminium Pots, Microwave Products, Cutlery and Cling Film. Which of these interests you, and roughly how many units would you need?",
+      "error": null
+    },
+    {
+      "buyer": "which container good for 1 kg rice",
+      "ai": "I can't yet say which container fits 1 kg of rice, because I don't have approved capacity details for that. Our aluminium containers come in several sizes, and the range is shown on your screen now. Do you know the size or capacity you have in mind, or would you like a salesperson to advise you?",
+      "error": null
+    },
+    {
+      "buyer": "are they food safe and do you have ISO certificate",
+      "ai": "Our approved information doesn't confirm either point yet, so I don't want to guess. Our quality section mentions certificates and test reports, but I can't name which ones we hold. A salesperson can confirm the food safety status and send the exact certificates for the containers you're considering. Would you like me to pass that request on, and what is your phone number or email so they can reach you?",
+      "error": null
+    },
+    {
+      "buyer": "ok thanks, what is the price",
+      "ai": "I can't state prices here, but a salesperson will include them in the quotation. To prepare one, could you tell me which container and how many units you need? Then I can pass your details on so the team can reach you.",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00036",
+      "stage": "NEW",
+      "lines": []
+    }
+  ]
+}

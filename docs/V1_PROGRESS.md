@@ -1881,3 +1881,36 @@ format, mypy (364 files), import-linter (13 contracts): clean. `kx map` regenera
 `kx-cms` 29, `kx-agent-framework` 307, `kx-core-automation` 282 (4 skipped: redis-server), root `tests/` 574
 (1 skipped: Redis): 1,630 tests, 0 failures. ruff, ruff format, mypy (364 files), import-linter (13 contracts):
 clean. Hand-off pack and `FEATURE_MAP.md` regenerated.
+
+
+## 4-5 Dec (night): the 4 Dec bug report (branch `Bug_Fix_1`, WP-F1 … WP-F11)
+
+Hamthan's report (4 Dec, 23:13) and his four answers before the run (soft delete + deleted view; Telegram deep link;
+live test from the Desktop repo, test contacts only; frontend repos `Arifaa-Pack/CRM`, `/CMS`, `/Website`). Plan
+and root causes: `V1_CHANGE_PLAN.md` "4 Dec bug report fixes". Questions for later: `OPEN_QUESTIONS.md` #158–#172.
+
+* **Code** (each WP its own commit on `Bug_Fix_1`): WP-F1 the second product never replaces the first (website
+  conversation keeps its deal; ProductKey; no duplicate deal; line ids and other deals in every turn); WP-F2 no
+  glued sentences; WP-F3/F4 quantities in the ERP unit, shipping cartons suggested and confirmed; WP-F5 staff pick a
+  line's catalogue item (`line_not_matched`); WP-F6 exactly one MD; WP-F7 soft delete, deleted-items lists and
+  restore (CRM + CMS; crm_0031, cms_0003); WP-F8 ERP import -> CMS packing drafts; WP-F9 Telegram deep link;
+  WP-F10 one website visit keeps its deals (renew, merge); WP-F11 guard and prompt clarity.
+* **Docs**: SRS lines *(updated 5 Dec)* (one-time permission; ⚠ Arifa must approve), the frontend hand-off
+  `docs/handoff/BUGFIX1_FRONTEND_CHANGES.md`, API docs / OpenAPI / Postman / FEATURE_MAP regenerated, RUN_FROM_SCRATCH.
+* **Live test** (stack `kxlive` from the Desktop repo, image `kxlive/app:bugfix1`, real Claude, fake Telegram Bot
+  API, test staff; Claude as the buyer): `live-test/scripts/bugfix1_live.py` (every scenario checks its result and
+  fails loudly); results `live-test/results/bugfix1/*.json`.
+
+  Final run (5 Dec, after the last change): two_products 23/23, units_talk 12/12, grammar 15/15,
+  quote_and_approve 12/12 (the AI-quoted 8342 container, 6 units = 6,000 pcs, approved by the salesperson: 200),
+  telegram_link 11/11 (the t.me link joins the chat to the website buyer; the next Telegram message updates the
+  same deal), deleted_items 7/7 (delete with reason, the deleted list with who / when / why, restore; a salesperson
+  is refused; the MD is never deleted), three_products_and_lid 16/17 (the "45 cm cling film" exists only as an ERP
+  item with no website product, so the AI could not find it: OPEN_QUESTIONS #173). The live runs also found three
+  defects, fixed the same night: an explicit `units` field (the AI re-saved "6" as pieces), a pack written as the
+  unit, and the same product named differently treated as another product.
+
+**Tests (5 Dec, after the last change; Linux runner, production image, real Postgres):** `kx-core-crm` 456 (+ 98
+re-run after the last two fixes), `tests/db` 36 (migrations up and down, crm_0031, cms_0003), `kx-cms` 32,
+`kx-agent-framework` 318, `kx-core-automation` 282, root `tests/unit` 168, `tests/spec` 293: 0 failures. ruff,
+ruff format, mypy --strict, import-linter (13 contracts): clean. Hand-off pack and `FEATURE_MAP.md` regenerated.

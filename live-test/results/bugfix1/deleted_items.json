@@ -1,0 +1,34 @@
+{
+  "scenario": "deleted_items",
+  "failures": [],
+  "passed": [
+    "manager deletes the deal (200 {\"kind\":\"deal\",\"id\":\"01a24294-19dd-76ed-8c38-1137648b0f6d\",\"deleted\":true})",
+    "the deleted deal left the deal list",
+    "the deleted list shows who, when and why",
+    "restore (200)",
+    "the restored deal is back in the list",
+    "a salesperson cannot delete a deal (403)",
+    "the MD is never deleted"
+  ],
+  "turns": [
+    {
+      "buyer": "Hello, I need cling film 45 cm, 10 units",
+      "ai": "Our cling film is only made in 30 cm width, so 45 cm isn't available. The 30 cm film is sold by the kilogram, so could you tell me how many kilograms you need?",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00039",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "Cling film 45 cm",
+          "sku": "",
+          "qty": "10.00",
+          "unit": "pcs"
+        }
+      ]
+    }
+  ]
+}
