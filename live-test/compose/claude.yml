@@ -7,7 +7,7 @@
 x-claude: &claude
   ANTHROPIC_BASE_URL: https://api.anthropic.com
   KX_APP_ANTHROPIC_API_KEY: ${KX_APP_ANTHROPIC_API_KEY}
-  KX_APP_SPEND_AI_USD_PER_DAY: "4"
+  KX_APP_SPEND_AI_USD_PER_DAY: ${KX_LIVE_AI_CAP:-4}
 
 services:
   api: { environment: *claude }

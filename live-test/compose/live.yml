@@ -78,7 +78,7 @@ x-env: &env
   KX_APP_WEBSITE_REVALIDATE_SECRET: live-test-revalidate-secret
 
 x-app: &app
-  image: kxlive/app:local
+  image: ${KX_APP_IMAGE:-kxlive/app:local}
   read_only: true
   tmpfs: [/tmp]
   restart: "no"
@@ -118,7 +118,7 @@ services:
       retries: 20
 
   fakes:
-    image: kxlive/app:local
+    image: ${KX_APP_IMAGE:-kxlive/app:local}
     entrypoint: ["python", "/bench/fake_services.py"]
     environment:
       FAKE_DATA_DIR: /data
@@ -131,7 +131,7 @@ services:
     healthcheck: { disable: true }  # the app image's check probes the API port; this container serves 9000
 
   llmproxy:
-    image: kxlive/app:local
+    image: ${KX_APP_IMAGE:-kxlive/app:local}
     entrypoint: ["python", "/live/llm_proxy.py"]
     environment:
       GROQ_API_KEY: ${GROQ_API_KEY}
