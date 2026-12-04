@@ -962,6 +962,96 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete User",
+        "description": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never\ndeletes the admin's account. The person can no longer sign in; restore lets them back.",
+        "operationId": "delete_user_v1_users__user_id__delete",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/users/{user_id}/reset-mfa": {
@@ -1523,6 +1613,96 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete Deal",
+        "description": "Soft delete a deal (manager / MD, MFA). 409 `has_order` when it has an order or a payment.",
+        "operationId": "delete_deal_v1_deals__deal_id__delete",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/deals/{deal_id}/timeline": {
@@ -1833,6 +2013,286 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/requirements": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Add Line",
+        "description": "4 Dec (CRUD): staff add a product line to a deal (a product and its details). Staff may keep\nseveral products on one deal (the one-deal-per-product rule is the AI's). `product_sku` is a\ncatalogue item code (or a website product id / reference); with `unit` \"units\" the quantity is in\nthe item's unit.",
+        "operationId": "add_line_v1_deals__deal_id__requirements_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/requirements/{requirement_id}": {
+      "patch": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Edit Line",
+        "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line,\nincluding picking its exact catalogue item when the AI only knew the website product (422\n`line_not_matched` on a quote lists the candidates). Only the fields sent change.",
+        "operationId": "edit_line_v1_deals__deal_id__requirements__requirement_id__patch",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "requirement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Requirement Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete Line",
+        "description": "Soft delete one product line of a deal (whoever may edit the deal).",
+        "operationId": "delete_line_v1_deals__deal_id__requirements__requirement_id__delete",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "requirement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Requirement Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
                 }
               }
             }
@@ -7962,6 +8422,96 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete Contact",
+        "description": "Soft delete a contact (manager / MD, MFA). 409 `has_deals` while they have open deals. The legal\nerase of a buyer's data is `POST /v1/deals/{id}/buyer/erase` (irreversible, \u00a722).",
+        "operationId": "delete_contact_v1_contacts__contact_id__delete",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/companies": {
@@ -8199,6 +8749,96 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CompanyRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete Company",
+        "description": "Soft delete a company (manager / MD, MFA).",
+        "operationId": "delete_company_v1_companies__company_id__delete",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Company Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
                 }
               }
             }
@@ -8527,6 +9167,96 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProductRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete Product",
+        "description": "Soft delete a catalogue item (manager / MD, MFA): switched off for the AI and quoting too.",
+        "operationId": "delete_product_v1_products__product_id__delete",
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Product Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
                 }
               }
             }
@@ -9928,6 +10658,394 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}": {
+      "delete": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Delete Task",
+        "description": "Soft delete a task (manager / MD, MFA).",
+        "operationId": "delete_task_v1_tasks__task_id__delete",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deleted": {
+      "get": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "List Deleted",
+        "description": "Manager / MD: everything deleted, newest first, with who deleted it, when, why and how.",
+        "operationId": "list_deleted_v1_deleted_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "deal",
+                    "requirement",
+                    "contact",
+                    "company",
+                    "product",
+                    "task",
+                    "user"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedOut"
+                  },
+                  "title": "Response List Deleted V1 Deleted Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deleted/{kind}/{row_id}/history": {
+      "get": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Deleted History",
+        "description": "Manager / MD: every delete and restore of one item (from the audit trail).",
+        "operationId": "deleted_history_v1_deleted__kind___row_id__history_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "deal",
+                "requirement",
+                "contact",
+                "company",
+                "product",
+                "task",
+                "user"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryOut"
+                  },
+                  "title": "Response Deleted History V1 Deleted  Kind   Row Id  History Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deleted/{kind}/{row_id}/restore": {
+      "post": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Restore",
+        "description": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's\nAI is on again, its follow-ups stay paused until the salesperson resumes them).",
+        "operationId": "restore_v1_deleted__kind___row_id__restore_post",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "deal",
+                "requirement",
+                "contact",
+                "company",
+                "product",
+                "task",
+                "user"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
           },
           "422": {
             "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
@@ -12224,6 +13342,137 @@
         ],
         "title": "DeclineIn"
       },
+      "DeleteIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "DeleteIn"
+      },
+      "DeletedOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deal",
+              "requirement",
+              "contact",
+              "company",
+              "product",
+              "task",
+              "user"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          },
+          "deleted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By"
+          },
+          "deleted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "how": {
+            "type": "string",
+            "title": "How"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "deleted_at",
+          "deleted_by",
+          "deleted_by_name",
+          "reason",
+          "how"
+        ],
+        "title": "DeletedOut"
+      },
+      "DeletedResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deal",
+              "requirement",
+              "contact",
+              "company",
+              "product",
+              "task",
+              "user"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "deleted"
+        ],
+        "title": "DeletedResult"
+      },
       "EraseIn": {
         "properties": {
           "words": {
@@ -12432,6 +13681,11 @@
           "saved": {
             "type": "boolean",
             "title": "Saved"
+          },
+          "cms_products_updated": {
+            "type": "integer",
+            "title": "Cms Products Updated",
+            "default": 0
           }
         },
         "type": "object",
@@ -12777,6 +14031,56 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistoryOut": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "at",
+          "actor",
+          "before",
+          "after"
+        ],
+        "title": "HistoryOut"
       },
       "ImportOut": {
         "properties": {
@@ -15572,6 +16876,113 @@
           "skipped"
         ],
         "title": "RepriceOut"
+      },
+      "RequirementIn": {
+        "properties": {
+          "product_sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Sku"
+          },
+          "product_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Text"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "application": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application"
+          },
+          "delivery_country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Country"
+          },
+          "delivery_city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery City"
+          },
+          "needed_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needed By"
+          }
+        },
+        "type": "object",
+        "title": "RequirementIn",
+        "description": "4 Dec (CRUD): a deal line as staff enter or correct it."
       },
       "RequirementOut": {
         "properties": {

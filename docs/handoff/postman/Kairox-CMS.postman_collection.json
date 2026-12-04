@@ -1453,6 +1453,115 @@
           ]
         },
         {
+          "name": "Delete document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/collections/{{collection}}/{{key}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "collections",
+                "{{collection}}",
+                "{{key}}"
+              ]
+            },
+            "description": "4 Dec: SOFT delete. A live document first comes off the website; every version is kept; the manager or the MD restores it from `GET /v1/cms/deleted` (as a draft).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 204",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/deleted",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "deleted"
+              ]
+            },
+            "description": "4 Dec, manager / MD: every deleted document, newest first: what, who, when, why.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Undelete",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/deleted/{{collection}}/{{key}}/restore",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "deleted",
+                "{{collection}}",
+                "{{key}}",
+                "restore"
+              ]
+            },
+            "description": "4 Dec, manager / MD: bring a deleted document back as a DRAFT (publish it to go live again).\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Preview token",
           "request": {
             "method": "POST",
@@ -1665,6 +1774,77 @@
                 }
               }
             }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete media",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/{{asset_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "{{asset_id}}"
+              ],
+              "query": [
+                {
+                  "key": "reason",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "4 Dec: SOFT delete: off the library list; pages that use the file keep it; the manager or the MD restores it (`POST /v1/cms/media/{id}/restore`).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore media",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/{{asset_id}}/restore",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "{{asset_id}}",
+                "restore"
+              ]
+            },
+            "description": "4 Dec, manager / MD: bring a deleted file back to the library.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {

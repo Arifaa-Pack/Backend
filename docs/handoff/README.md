@@ -10,7 +10,9 @@ Do not edit generated files by hand: change the code or the hand-written heads i
 |---|---|---|
 | **Website developer** (Arifa Pack site, Next.js) | `FRONTEND_GUIDE.md` (or `.docx`) | `CMS_API.md` (content), `WEBSITE_API.md` (the AI assistant, enquiries), `postman/Kairox-CMS` and `postman/Kairox-Website` |
 | **CRM screens developer** | `CRM_API.md` | `postman/Kairox-CRM` (or the hand-made `Kairox-CRM-quickstart`) |
-| **QA tester** | `TESTER_HELPER.docx` | `postman/Kairox.postman_collection.json` (end-to-end, in test order) or one collection per package |
+| **QA tester** | `BUGFIX1_FRONTEND_CHANGES.md` | The frontend changes for the 4 Dec fixes (CRM, CMS, website), with endpoints, bodies and `reason` codes | hand-written |
+| `TESTER_HELPER.docx` | `postman/Kairox.postman_collection.json` (end-to-end, in test order) or one collection per package |
+| **Any of the above, after 4 Dec** | `BUGFIX1_FRONTEND_CHANGES.md`: what each frontend must change for the 4 Dec fixes (branch `Bug_Fix_1`): deal lines, item picker, one MD, soft delete and the deleted-items page, CMS delete / restore, website sessions, Telegram links | the API document it points to |
 | **Any of the above** | `E2E_TEST_REPORT.md`: the live test of 2 Dec of the three frontends against the backend, with the findings for each frontend | Its section for your frontend, then the API document it points to |
 
 ## What is in the pack

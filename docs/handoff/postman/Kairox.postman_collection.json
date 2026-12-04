@@ -779,7 +779,7 @@
                 "users"
               ]
             },
-            "description": "Admin (MFA): a new staff user; the one-time password in the answer is shown once.\n\n**Who may call it:** md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 201",
+            "description": "Admin (MFA): a new staff user; the one-time password in the answer is shown once.\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{new_user_email}}\",\n  \"full_name\": \"QA Test Salesperson\",\n  \"role\": \"sales\",\n  \"phone_e164\": \"+971500000101\",\n  \"break_glass\": false\n}",
@@ -824,7 +824,7 @@
                 "reset-mfa"
               ]
             },
-            "description": "A lost authenticator: sessions end; the person signs in with an email code and enrols again.\n\n**Who may call it:** md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200"
+            "description": "A lost authenticator: sessions end; the person signs in with an email code and enrols again.\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -867,7 +867,7 @@
                 "unlock"
               ]
             },
-            "description": "Admin (MFA): lift a lock-out after too many wrong passwords or codes.\n\n**Who may call it:** md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200"
+            "description": "Admin (MFA): lift a lock-out after too many wrong passwords or codes.\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -971,7 +971,7 @@
                 "{{user_id}}"
               ]
             },
-            "description": "Admin (MFA): role, active flag, phone, languages / countries / categories for assignment (§9), alert channels.\n\n**Who may call it:** md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "description": "Admin (MFA): role, active flag, phone, languages / countries / categories for assignment (§9), alert channels.\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"languages\": [\n    \"en\",\n    \"ar\"\n  ],\n  \"countries\": [\n    \"AE\",\n    \"SA\"\n  ],\n  \"alert_channels\": [\n    \"email\",\n    \"in_app\"\n  ],\n  \"is_active\": false\n}",
@@ -995,6 +995,50 @@
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete user",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/users/{{user_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "{{user_id}}"
+              ]
+            },
+            "description": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never deletes the admin's account. The person can no longer sign in; restore lets them back.\n\n**Who may call it:** manager, md, admin + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
             {
               "listen": "test",
               "script": {
@@ -1970,6 +2014,187 @@
           ]
         },
         {
+          "name": "Delete deal",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}"
+              ]
+            },
+            "description": "Soft delete a deal (manager / MD, MFA). 409 `has_order` when it has an order or a payment.\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add line",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/requirements",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "requirements"
+              ]
+            },
+            "description": "4 Dec (CRUD): staff add a product line to a deal (a product and its details). Staff may keep several products on one deal (the one-deal-per-product rule is the AI's). `product_sku` is a catalogue item code (or a website product id / reference); with `unit` \"units\" the quantity is in the item's unit.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit line",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/requirements/{{requirement_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "requirements",
+                "{{requirement_id}}"
+              ]
+            },
+            "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete line",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/requirements/{{requirement_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "requirements",
+                "{{requirement_id}}"
+              ]
+            },
+            "description": "Soft delete one product line of a deal (whoever may edit the deal).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Switch the AI on / off for a deal",
           "request": {
             "method": "POST",
@@ -2705,6 +2930,50 @@
           ]
         },
         {
+          "name": "Delete contact",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/contacts/{{contact_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "contacts",
+                "{{contact_id}}"
+              ]
+            },
+            "description": "Soft delete a contact (manager / MD, MFA). 409 `has_deals` while they have open deals. The legal erase of a buyer's data is `POST /v1/deals/{id}/buyer/erase` (irreversible, §22).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "List buyer companies",
           "request": {
             "method": "GET",
@@ -2821,6 +3090,50 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"QA Test Restaurants LLC\",\n  \"city\": \"Abu Dhabi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete company",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/companies/{{company_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "companies",
+                "{{company_id}}"
+              ]
+            },
+            "description": "Soft delete a company (manager / MD, MFA).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3057,6 +3370,156 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete task",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tasks/{{task_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "{{task_id}}"
+              ]
+            },
+            "description": "Soft delete a task (manager / MD, MFA).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List deleted",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/deleted?limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deleted"
+              ],
+              "query": [
+                {
+                  "key": "kind",
+                  "value": "deal",
+                  "description": "one of: deal, requirement, contact, company, product, task, user; optional",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "optional"
+                }
+              ]
+            },
+            "description": "Manager / MD: everything deleted, newest first, with who deleted it, when, why and how.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/deleted/{{kind}}/{{row_id}}/history",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deleted",
+                "{{kind}}",
+                "{{row_id}}",
+                "history"
+              ]
+            },
+            "description": "Manager / MD: every delete and restore of one item (from the audit trail).\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/deleted/{{kind}}/{{row_id}}/restore",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deleted",
+                "{{kind}}",
+                "{{row_id}}",
+                "restore"
+              ]
+            },
+            "description": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them).\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
             }
@@ -4557,6 +5020,50 @@
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete product",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/products/{{product_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "products",
+                "{{product_id}}"
+              ]
+            },
+            "description": "Soft delete a catalogue item (manager / MD, MFA): switched off for the AI and quoting too.\n\n**Who may call it:** manager, md + signed in with the authenticator app (mfa=true)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
             {
               "listen": "test",
               "script": {
@@ -6706,6 +7213,62 @@
               }
             }
           ]
+        },
+        {
+          "name": "Renew",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/public/sessions/{{session_id}}/renew",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "public",
+                "sessions",
+                "{{session_id}}",
+                "renew"
+              ]
+            },
+            "description": "4 Dec (the owner: \"in the same visit the second product replaced the first\"): a new token for the SAME session, so the visit keeps its contact, deals and chat. Use it instead of `POST /sessions` when the token expired (up to 24 h after) or when the visitor turns voice on (`voice_consent: true`). A new session is a new visitor, with new deals and an empty conversation.\n\n**Who may call it:** A website visitor: header Authorization: Bearer <session_token>\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"voice_consent\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{session_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -8556,6 +9119,115 @@
           ]
         },
         {
+          "name": "Delete document",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/collections/{{collection}}/{{key}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "collections",
+                "{{collection}}",
+                "{{key}}"
+              ]
+            },
+            "description": "4 Dec: SOFT delete. A live document first comes off the website; every version is kept; the manager or the MD restores it from `GET /v1/cms/deleted` (as a draft).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 204",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/deleted",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "deleted"
+              ]
+            },
+            "description": "4 Dec, manager / MD: every deleted document, newest first: what, who, when, why.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Undelete",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/deleted/{{collection}}/{{key}}/restore",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "deleted",
+                "{{collection}}",
+                "{{key}}",
+                "restore"
+              ]
+            },
+            "description": "4 Dec, manager / MD: bring a deleted document back as a DRAFT (publish it to go live again).\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 204"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Preview token",
           "request": {
             "method": "POST",
@@ -8768,6 +9440,77 @@
                 }
               }
             }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete media",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/{{asset_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "{{asset_id}}"
+              ],
+              "query": [
+                {
+                  "key": "reason",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "4 Dec: SOFT delete: off the library list; pages that use the file keep it; the manager or the MD restores it (`POST /v1/cms/media/{id}/restore`).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restore media",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/{{asset_id}}/restore",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "{{asset_id}}",
+                "restore"
+              ]
+            },
+            "description": "4 Dec, manager / MD: bring a deleted file back to the library.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {

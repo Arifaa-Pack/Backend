@@ -32,6 +32,7 @@ stand-ins ("fakes") for WhatsApp, Telnyx calls, SES and Telegram, so nothing rea
 | `cd F:\arifaPack\Backend` | Your code folder (any clone of the branch works the same, for example `F:\kairox-user`). Every later command runs from this folder. First time on a PC: `git clone -b Hamthan_Dev https://github.com/Arifaa-Pack/Backend.git F:\arifaPack\Backend`. |
 | `git status` | Shows your own changes. If `docker-compose.yml` is listed (your `54321:54321` port edit), undo it with `git checkout -- docker-compose.yml`: the port is now a setting (`KX_DEV_PG_PORT`, section 9). |
 | `git checkout Hamthan_Dev` then `git pull` | Takes the newest code of `Hamthan_Dev`. |
+| `git fetch origin` then `git checkout Bug_Fix_1` then `git pull` | **The 4 Dec fixes (5 Dec):** the branch with the fixes for your 4 Dec report (WP-F1 … F11 in `docs/V1_CHANGE_PLAN.md`). Rebuild the images (section 2); the `migrate` step adds `crm_0031` and `cms_0003` (soft delete, one MD). What the frontends must change: `docs/handoff/BUGFIX1_FRONTEND_CHANGES.md`. New Postman requests: CRM "Deleted items", deal requirements (add / edit / delete); CMS delete / deleted / restore; Website "renew". |
 | `Copy-Item "C:\Users\head user\Desktop\Hamthan\Clinets\client-4-aluminium-coil\kairox-platform-v1\kairox-platform\.env" .env` | Copies your settings file with the keys the stack needs: `GEMINI_API_KEY`, `GROQ_API_KEY` (AI replies), `KX_MAIL_USER`, `KX_MAIL_PASSWORD` (the Hostinger mailbox that sends real e-mail). Starting from `.env.example` instead works too; then add those four lines yourself. `.env` is never committed. |
 
 ## 2. Build every image and start
@@ -84,8 +85,9 @@ banned already (log lines "Banned due to scan" / "Blocked IP address"):
 | `Get-Content live-test\scripts\e2e_seed_channels.sql \| docker exec -i kxuser-postgres-1 psql -U postgres -d pack_automation` | Adds the company's channel accounts for this test stack in one step: the WhatsApp number of the stand-in, the alerts number, the sales e-mail address and the message templates. Without them, buyer WhatsApp messages are dropped. (A real install uses `kx channels add` and `kx templates import` instead, or `POST /v1/admin/channel-accounts`: `docs/GO_LIVE_CHECKLIST.md`.) |
 | `docker exec kxuser-api-1 kx channels list` | Shows the channel accounts the platform now has (channel, purpose, address, status). Expected: the WhatsApp sales and alerts numbers and the sales e-mail. |
 | `docker exec kxuser-api-1 kx content import-site` | Loads the current website into the CMS and CRM: the product catalogue, pages, chapters and Arabic text (from the copy inside the image). |
+| `powershell -ExecutionPolicy Bypass -File data\load_data.ps1` | **Or all of this section in one step (4 Dec):** the website content into the CMS (this also fills the AI's site map and knowledge base, which the chat needs to move the pages), Arifa's ERP stock list, **test** prices for every for-sale item, and the test channels and templates. Safe to run again. What each file is: `data\README.md`. |
 
-The ERP stock list and the prices are loaded through Postman in section 6.7, with a manager or MD login.
+The ERP stock list and the prices are loaded through Postman in section 6.7, with a manager or MD login (or by `data\load_data.ps1` above, with test prices).
 
 ## 5. Staff logins: there is no sign-up page
 

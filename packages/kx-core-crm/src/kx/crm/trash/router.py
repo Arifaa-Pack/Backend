@@ -103,7 +103,7 @@ def router(ctx: ApiContext) -> APIRouter:
         contact_id: uuid.UUID, s: Session, p: HumanManager, body: DeleteIn | None = None
     ) -> DeletedResult:
         """Soft delete a contact (manager / MD, MFA). 409 `has_deals` while they have open deals. The legal
-        erase of a buyer's data is `POST /v1/deals/{id}/erase` (irreversible, §22)."""
+        erase of a buyer's data is `POST /v1/deals/{id}/buyer/erase` (irreversible, §22)."""
         await drop(s, "contact", contact_id, p, body)
         return done("contact", contact_id)
 

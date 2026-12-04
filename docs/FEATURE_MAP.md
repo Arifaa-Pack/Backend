@@ -90,6 +90,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | --- | --- | --- |
 | `agent.run_completed.v1` | `kx.core.event_payloads:AgentRunCompleted` | `none, on purpose: AI audit record (D46): the run row and its trace are the record; nothing reacts` |
 | `approval.overdue.v1` | `kx.core.event_payloads:ApprovalOverdue` | `none, on purpose: audit: the escalation itself (SRS 16) runs from automation's quote.submitted ladder` |
+| `catalogue.erp_packings_changed.v1` | `kx.core.event_payloads:ErpPackingsChanged` | `app: arifaa_pack.container:cms_erp_packings` |
 | `catalogue.price_list_changed.v1` | `kx.core.event_payloads:PriceListChanged` | `crm: kx.crm.jobs:on_price_list_changed` |
 | `catalogue.product_content_changed.v1` | `kx.core.event_payloads:ProductContentChanged` | `app: arifaa_pack.container:cms_product_draft` |
 | `catalogue.product_published.v1` | `kx.core.event_payloads:ProductPublished` | `crm: kx.crm.jobs:on_product_published` |
@@ -172,6 +173,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/change-requests/{cr_id}/start` | `kx.crm.change_requests.router:router.<locals>.start` | `kx.crm.change_requests.service:start` |
 | GET | `/v1/cms/collections` | `kx.cms.content.admin_router:build_admin_router.<locals>.collections` | - |
 | GET | `/v1/cms/collections/{collection}` | `kx.cms.content.admin_router:build_admin_router.<locals>.list_documents` | - |
+| DELETE | `/v1/cms/collections/{collection}/{key}` | `kx.cms.content.admin_router:build_admin_router.<locals>.delete_document` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of`<br>`kx.cms.content.reader:site_settings` |
 | GET | `/v1/cms/collections/{collection}/{key}` | `kx.cms.content.admin_router:build_admin_router.<locals>.get_document` | - |
 | PUT | `/v1/cms/collections/{collection}/{key}` | `kx.cms.content.admin_router:build_admin_router.<locals>.save_draft` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of` |
 | DELETE | `/v1/cms/collections/{collection}/{key}/draft` | `kx.cms.content.admin_router:build_admin_router.<locals>.discard_draft` | `kx.cms._shared.access:actor_of` |
@@ -179,19 +181,25 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/cms/collections/{collection}/{key}/unpublish` | `kx.cms.content.admin_router:build_admin_router.<locals>.unpublish` | `kx.cms._shared.access:actor_of`<br>`kx.cms.content.reader:site_settings` |
 | GET | `/v1/cms/collections/{collection}/{key}/versions` | `kx.cms.content.admin_router:build_admin_router.<locals>.versions` | - |
 | POST | `/v1/cms/collections/{collection}/{key}/versions/{number}/restore` | `kx.cms.content.admin_router:build_admin_router.<locals>.restore` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of` |
+| GET | `/v1/cms/deleted` | `kx.cms.content.admin_router:build_admin_router.<locals>.deleted` | - |
+| POST | `/v1/cms/deleted/{collection}/{key}/restore` | `kx.cms.content.admin_router:build_admin_router.<locals>.undelete` | `kx.cms._shared.access:actor_of` |
 | GET | `/v1/cms/media` | `kx.cms.media.router:build_media_router.<locals>.list_media` | `kx.cms.media.service:list_assets` |
 | POST | `/v1/cms/media/uploads` | `kx.cms.media.router:build_media_router.<locals>.start_upload` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:start_upload` |
+| DELETE | `/v1/cms/media/{asset_id}` | `kx.cms.media.router:build_media_router.<locals>.delete_media` | `kx.cms._shared.access:actor_name_of`<br>`kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:soft_delete` |
 | PATCH | `/v1/cms/media/{asset_id}` | `kx.cms.media.router:build_media_router.<locals>.update_alt` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:update_alt` |
 | POST | `/v1/cms/media/{asset_id}/confirm` | `kx.cms.media.router:build_media_router.<locals>.confirm` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:confirm` |
+| POST | `/v1/cms/media/{asset_id}/restore` | `kx.cms.media.router:build_media_router.<locals>.restore_media` | `kx.cms._shared.access:actor_of`<br>`kx.cms.media.service:restore` |
 | POST | `/v1/cms/preview-token` | `kx.cms.content.admin_router:build_admin_router.<locals>.preview_token` | `kx.cms._shared.access:actor_of`<br>`kx.cms._shared.paths:preview_path`<br>`kx.cms.content.reader:site_settings`<br>`kx.cms.preview.service:issue`<br>`kx.cms.preview.service:preview_url` |
 | GET | `/v1/companies` | `kx.crm.records.router:router.<locals>.companies` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
 | POST | `/v1/companies` | `kx.crm.records.router:router.<locals>.create_company` | `kx.crm._shared.journal:record` |
+| DELETE | `/v1/companies/{company_id}` | `kx.crm.trash.router:router.<locals>.delete_company` | `kx.crm.trash.service:delete` |
 | PATCH | `/v1/companies/{company_id}` | `kx.crm.records.router:router.<locals>.edit_company` | `kx.crm._shared.journal:record`<br>`kx.crm.deals.views:visible_to` |
 | GET | `/v1/company` | `kx.crm.company.router:router.<locals>.show` | `kx.crm.company.service:letterhead` |
 | PATCH | `/v1/company` | `kx.crm.company.router:router.<locals>.edit` | `kx.crm.company.service:letterhead`<br>`kx.crm.company.service:update` |
 | DELETE | `/v1/company/logo` | `kx.crm.company.router:router.<locals>.remove_logo` | `kx.crm.company.service:letterhead`<br>`kx.crm.company.service:update` |
 | PUT | `/v1/company/logo` | `kx.crm.company.router:router.<locals>.upload_logo` | `kx.crm.company.service:letterhead`<br>`kx.crm.company.service:logo_data_uri`<br>`kx.crm.company.service:update` |
 | GET | `/v1/contacts` | `kx.crm.records.router:router.<locals>.contacts` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
+| DELETE | `/v1/contacts/{contact_id}` | `kx.crm.trash.router:router.<locals>.delete_contact` | `kx.crm.trash.service:delete` |
 | GET | `/v1/contacts/{contact_id}` | `kx.crm.records.router:router.<locals>.contact` | `kx.crm.deals.views:visible_to` |
 | PATCH | `/v1/contacts/{contact_id}` | `kx.crm.records.router:router.<locals>.edit_contact` | `kx.crm._shared.journal:record`<br>`kx.crm.deals.views:visible_to` |
 | GET | `/v1/content/collections/{collection}` | `kx.cms.content.public_router:build_public_router.<locals>.collection` | `kx.cms.content.reader:published_list`<br>`kx.cms.content.reader:revision`<br>`kx.cms.preview.service:valid` |
@@ -210,6 +218,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/deals` | `kx.crm.deals.router:router.<locals>.list_deals` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
 | POST | `/v1/deals` | `kx.crm.deals.router:router.<locals>.create_deal` | `kx.crm.assignment.service:assign`<br>`kx.crm.deals.service:create_manual_deal`<br>`kx.crm.deals.views:deal_detail` |
 | PATCH | `/v1/deals/orders/{order_id}` | `kx.crm.deals.actions_router:router.<locals>.order_status` | `kx.crm._shared.access:check_edit`<br>`kx.crm.orders.service:deal_of_order`<br>`kx.crm.orders.service:update_order_status` |
+| DELETE | `/v1/deals/{deal_id}` | `kx.crm.trash.router:router.<locals>.delete_deal` | `kx.crm.trash.service:delete` |
 | GET | `/v1/deals/{deal_id}` | `kx.crm.deals.router:router.<locals>.get_deal` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/ai` | `kx.crm.deals.router:router.<locals>.toggle_ai` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.takeover:take_over`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.negotiation.service:resume_ai` |
 | POST | `/v1/deals/{deal_id}/buyer/erase` | `kx.crm.deals.actions_router:router.<locals>.erase_buyer` | `kx.crm.contacts.consent:record_opt_out`<br>`kx.crm.deals.service:contact_of`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail`<br>`kx.crm.retention.service:anonymise_contact`<br>`kx.crm.retention.service:erase_files` |
@@ -233,10 +242,16 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/deals/{deal_id}/quotes/revise` | `kx.crm.deals.router:router.<locals>.revise_quote` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.quotes.service:revise_quote` |
 | POST | `/v1/deals/{deal_id}/reassign` | `kx.crm.assignment.router:router.<locals>.reassign` | `kx.crm.assignment.service:reassign`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/reopen` | `kx.crm.deals.actions_router:router.<locals>.reopen` | `kx.crm.deals.service:get_deal`<br>`kx.crm.deals.service:reopen`<br>`kx.crm.deals.views:deal_detail` |
+| POST | `/v1/deals/{deal_id}/requirements` | `kx.crm.deals.router:router.<locals>.add_line` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:add_line`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.views:deal_detail` |
+| DELETE | `/v1/deals/{deal_id}/requirements/{requirement_id}` | `kx.crm.trash.router:router.<locals>.delete_line` | `kx.crm._shared.access:check_edit`<br>`kx.crm.trash.service:delete` |
+| PATCH | `/v1/deals/{deal_id}/requirements/{requirement_id}` | `kx.crm.deals.router:router.<locals>.edit_line` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.service:patch_requirement`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/stage` | `kx.crm.deals.router:router.<locals>.move` | `kx.crm._shared.access:check_edit`<br>`kx.crm.assignment.service:assign`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.service:missing_for_basic`<br>`kx.crm.deals.service:move_stage`<br>`kx.crm.deals.service:try_qualify`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/takeover` | `kx.crm.assignment.router:router.<locals>.take_over` | `kx.crm.assignment.service:take_over`<br>`kx.crm.deals.views:deal_detail` |
 | GET | `/v1/deals/{deal_id}/timeline` | `kx.crm.deals.router:router.<locals>.timeline` | `kx.crm._shared.access:check_view`<br>`kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.service:get_deal` |
 | POST | `/v1/deals/{deal_id}/won` | `kx.crm.deals.actions_router:router.<locals>.won` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:mark_won` |
+| GET | `/v1/deleted` | `kx.crm.trash.router:router.<locals>.list_deleted` | `kx.crm.trash.service:deleted_items` |
+| GET | `/v1/deleted/{kind}/{row_id}/history` | `kx.crm.trash.router:router.<locals>.deleted_history` | `kx.crm.trash.service:history` |
+| POST | `/v1/deleted/{kind}/{row_id}/restore` | `kx.crm.trash.router:router.<locals>.restore` | `kx.crm.trash.service:restore` |
 | GET | `/v1/exports/{entity}` | `kx.crm.reports.router:router.<locals>.export` | `kx.crm.deals.views:visible_to` |
 | GET | `/v1/feature-flags` | `kx.crm.admin.router:router.<locals>.list_flags` | - |
 | PUT | `/v1/feature-flags/{key}` | `kx.crm.admin.router:router.<locals>.put_flag` | - |
@@ -257,6 +272,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | PATCH | `/v1/price-tiers/{tier_id}` | `kx.crm.screens.router:router.<locals>.edit_tier` | `kx.crm.pricing.price_list_service:update_tier` |
 | GET | `/v1/products` | `kx.crm.records.router:router.<locals>.products` | - |
 | GET | `/v1/products/unpriced` | `kx.crm.records.router:router.<locals>.unpriced` | `kx.crm.pricing.service:current_tiers_many` |
+| DELETE | `/v1/products/{product_id}` | `kx.crm.trash.router:router.<locals>.delete_product` | `kx.crm.trash.service:delete` |
 | GET | `/v1/products/{product_id}` | `kx.crm.records.router:router.<locals>.product` | - |
 | PATCH | `/v1/products/{product_id}` | `kx.crm.records.router:router.<locals>.edit_product` | `kx.crm._shared.journal:record` |
 | GET | `/v1/products/{product_id}/history` | `kx.crm.screens.router:router.<locals>.product_history` | - |
@@ -268,6 +284,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/public/sessions/{session_id}/events` | `kx.agents.website.router:build_router.<locals>.event` | - |
 | POST | `/v1/public/sessions/{session_id}/identify` | `kx.agents.website.router:build_router.<locals>.identify` | - |
 | POST | `/v1/public/sessions/{session_id}/messages` | `kx.agents.website.router:build_router.<locals>.message` | - |
+| POST | `/v1/public/sessions/{session_id}/renew` | `kx.agents.website.router:build_router.<locals>.renew` | - |
 | POST | `/v1/public/sessions/{session_id}/voice` | `kx.agents.website.router:build_router.<locals>.voice` | - |
 | GET | `/v1/public/unsubscribe` | `kx.automation.optout.router:build_router.<locals>.unsubscribe_page` | - |
 | POST | `/v1/public/unsubscribe` | `kx.automation.optout.router:build_router.<locals>.unsubscribe` | `kx.automation.optout.service:apply_stop` |
@@ -283,6 +300,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | PUT | `/v1/settings/{key}` | `kx.crm.admin.router:router.<locals>.put_setting` | - |
 | GET | `/v1/stock` | `kx.crm.screens.router:router.<locals>.stock` | - |
 | PUT | `/v1/stock` | `kx.crm.screens.router:router.<locals>.set_stock` | `kx.crm.orders.service:set_stock` |
+| DELETE | `/v1/tasks/{task_id}` | `kx.crm.trash.router:router.<locals>.delete_task` | `kx.crm.trash.service:delete` |
 | POST | `/v1/tasks/{task_id}/done` | `kx.crm.screens.router:router.<locals>.task_done` | `kx.crm.inbox.tasks:mark_done` |
 | GET | `/v1/texts` | `kx.crm.texts.router:router.<locals>.list_texts` | `kx.crm.texts.service:as_dict`<br>`kx.crm.texts.service:list_texts` |
 | POST | `/v1/texts/translate-missing` | `kx.crm.texts.router:router.<locals>.translate_missing` | `kx.crm.texts.service:request_missing_translations` |
@@ -291,6 +309,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/texts/{key}/reset` | `kx.crm.texts.router:router.<locals>.reset` | `kx.crm.texts.service:as_dict`<br>`kx.crm.texts.service:reset` |
 | GET | `/v1/users` | `kx.crm.auth.users_router:router.<locals>.list_users` | - |
 | POST | `/v1/users` | `kx.crm.auth.users_router:router.<locals>.create` | `kx.crm.auth.service:create_user` |
+| DELETE | `/v1/users/{user_id}` | `kx.crm.trash.router:router.<locals>.delete_user` | `kx.crm.trash.service:delete` |
 | PATCH | `/v1/users/{user_id}` | `kx.crm.auth.users_router:router.<locals>.patch` | `kx.crm._shared.journal:record` |
 | PUT | `/v1/users/{user_id}/availability` | `kx.crm.admin.router:router.<locals>.availability` | `kx.crm.assignment.service:set_availability` |
 | POST | `/v1/users/{user_id}/reset-mfa` | `kx.crm.auth.users_router:router.<locals>.reset_mfa` | `kx.crm.auth.service:reset_mfa` |
@@ -306,6 +325,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | Task | Handler | Calls |
 | --- | --- | --- |
 | `agents.handle_event` | `arifaa_pack.container:_wire_events.<locals>.agents_event` | `kx.agents.handlers:AgentHandlers.last_resort` |
+| `app.cms_erp_packings` | `arifaa_pack.container:cms_erp_packings` | `kx.cms.content.drafts:save_erp_packings` |
 | `app.cms_product_draft` | `arifaa_pack.container:cms_product_draft` | `kx.cms.content.drafts:save_product_draft` |
 | `app.cms_revalidate` | `arifaa_pack.container:cms_revalidate` | - |
 | `app.translate_text` | `arifaa_pack.texts_sync:translate_text` | `kx.crm.texts.service:load_edits`<br>`kx.crm.texts.service:save_translation` |

@@ -12,6 +12,8 @@ Companion files in this folder:
 
 ---
 
+> **4 Dec fixes (branch `Bug_Fix_1`):** deal lines (add / edit / delete, item picker on `line_not_matched`), exactly one MD (`md_exists`, `md_protected`), soft delete with the deleted-items page (`GET /v1/deleted`, restore), ERP import `cms_products_updated`: see `BUGFIX1_FRONTEND_CHANGES.md` §1.
+
 ## 1. Working against a mock
 
 ```bash

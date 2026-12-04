@@ -12,6 +12,8 @@ Companion files in this folder:
 
 ---
 
+> **4 Dec fixes (branch `Bug_Fix_1`):** deal lines (add / edit / delete, item picker on `line_not_matched`), exactly one MD (`md_exists`, `md_protected`), soft delete with the deleted-items page (`GET /v1/deleted`, restore), ERP import `cms_products_updated`: see `BUGFIX1_FRONTEND_CHANGES.md` §1.
+
 ## 1. Working against a mock
 
 ```bash
@@ -2844,6 +2846,239 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 
 ---
 
+#### `POST /v1/deals/{deal_id}/requirements`
+
+4 Dec (CRUD): staff add a product line to a deal (a product and its details). Staff may keep several products on one deal (the one-deal-per-product rule is the AI's). `product_sku` is a catalogue item code (or a website product id / reference); with `unit` "units" the quantity is in the item's unit.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `RequirementIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_sku` | string or null | no |  |
+| `product_text` | string or null | no |  |
+| `quantity` | number or string or null | no |  |
+| `unit` | string or null | no |  |
+| `application` | string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+| `needed_by` | string (date) or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "product_sku": "<product_sku>",
+  "product_text": "<product_text>",
+  "quantity": 50000,
+  "unit": "<unit>",
+  "application": "<application>",
+  "delivery_country": "AE",
+  "delivery_city": "<delivery_city>",
+  "needed_by": "2026-12-15"
+}
+```
+
+</details>
+
+**Response 201:** `DealDetail`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `PATCH /v1/deals/{deal_id}/requirements/{requirement_id}`
+
+4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+| `requirement_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `RequirementIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_sku` | string or null | no |  |
+| `product_text` | string or null | no |  |
+| `quantity` | number or string or null | no |  |
+| `unit` | string or null | no |  |
+| `application` | string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+| `needed_by` | string (date) or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "product_sku": "<product_sku>",
+  "product_text": "<product_text>",
+  "quantity": 50000,
+  "unit": "<unit>",
+  "application": "<application>",
+  "delivery_country": "AE",
+  "delivery_city": "<delivery_city>",
+  "needed_by": "2026-12-15"
+}
+```
+
+</details>
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
 #### `POST /v1/deals/{deal_id}/quotes/revise`
 
 §11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3).
@@ -4663,6 +4898,407 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
 
 ---
 
+### deleted items
+
+#### `DELETE /v1/users/{user_id}`
+
+Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never deletes the admin's account. The person can no longer sign in; restore lets them back.
+
+**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `user_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/deals/{deal_id}`
+
+Soft delete a deal (manager / MD, MFA). 409 `has_order` when it has an order or a payment.
+
+**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/deals/{deal_id}/requirements/{requirement_id}`
+
+Soft delete one product line of a deal (whoever may edit the deal).
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+| `requirement_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/contacts/{contact_id}`
+
+Soft delete a contact (manager / MD, MFA). 409 `has_deals` while they have open deals. The legal erase of a buyer's data is `POST /v1/deals/{id}/buyer/erase` (irreversible, §22).
+
+**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `contact_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/companies/{company_id}`
+
+Soft delete a company (manager / MD, MFA).
+
+**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `company_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/products/{product_id}`
+
+Soft delete a catalogue item (manager / MD, MFA): switched off for the AI and quoting too.
+
+**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `product_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/tasks/{task_id}`
+
+Soft delete a task (manager / MD, MFA).
+
+**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `task_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deleted`
+
+Manager / MD: everything deleted, newest first, with who deleted it, when, why and how.
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | query | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` or null | no |  |
+| `limit` | query | integer | no | ≥ 1; ≤ 500; default `200` |
+
+**Response 200:** list of `DeletedOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "kind": "deal",
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "label": "<label>",
+    "deleted_at": "2026-12-15T09:00:00+04:00",
+    "deleted_by": "<deleted_by>",
+    "deleted_by_name": "<deleted_by_name>",
+    "reason": "<reason>",
+    "how": "<how>"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deleted/{kind}/{row_id}/history`
+
+Manager / MD: every delete and restore of one item (from the audit trail).
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | path | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `row_id` | path | string (uuid) | yes |  |
+
+**Response 200:** list of `HistoryOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "action": "<action>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "actor": "<actor>",
+    "before": {},
+    "after": {}
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deleted/{kind}/{row_id}/restore`
+
+Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them).
+
+**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | path | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `row_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
 ### inbox
 
 #### `GET /v1/inbox`
@@ -5553,7 +6189,8 @@ D61 / WP-D12: body = the ERP stock list, AppSoft's "Stock Status - Location" exp
   "errors": [
     "<errors>"
   ],
-  "saved": false
+  "saved": false,
+  "cms_products_updated": 0
 }
 ```
 
@@ -6842,7 +7479,7 @@ Manager or admin: set the quantity on hand of a product or material (logged).
 
 Admin (MFA): a new staff user; the one-time password in the answer is shown once.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
 
 **Request body** (`application/json`): `UserCreateIn`
 
@@ -6909,7 +7546,7 @@ Admin (MFA): a new staff user; the one-time password in the answer is shown once
 
 Admin (MFA): role, active flag, phone, languages / countries / categories for assignment (§9), alert channels.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
 
 **Parameters**
 
@@ -6996,7 +7633,7 @@ Admin (MFA): role, active flag, phone, languages / countries / categories for as
 
 A lost authenticator: sessions end; the person signs in with an email code and enrols again.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
 
 **Parameters**
 
@@ -7045,7 +7682,7 @@ A lost authenticator: sessions end; the person signs in with an email code and e
 
 Admin (MFA): lift a lock-out after too many wrong passwords or codes.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
 
 **Parameters**
 
@@ -7417,6 +8054,27 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 |---|---|---|---|
 | `reason` | string | yes | min length 1; max length 1000 |
 
+### `DeletedOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `id` | string (uuid) | yes |  |
+| `label` | string | yes |  |
+| `deleted_at` | string (date-time) | yes |  |
+| `deleted_by` | string or null | yes |  |
+| `deleted_by_name` | string or null | yes |  |
+| `reason` | string or null | yes |  |
+| `how` | string | yes |  |
+
+### `DeletedResult`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `id` | string (uuid) | yes |  |
+| `deleted` | boolean | yes |  |
+
 ### `EraseIn`
 
 #124: what the buyer said when asking for their data to be deleted (kept with the stop record).
@@ -7470,6 +8128,7 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `link_warnings` | list of string | yes |  |
 | `errors` | list of string | yes |  |
 | `saved` | boolean | yes |  |
+| `cms_products_updated` | integer | no | default `0` |
 
 ### `ErpItemOut`
 
@@ -7542,6 +8201,16 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `rate_to_aed` | string | yes |  |
 | `as_of` | string (date) | yes |  |
 | `source` | string | yes |  |
+
+### `HistoryOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | string | yes |  |
+| `at` | string (date-time) | yes |  |
+| `actor` | string | yes |  |
+| `before` | object or null | yes |  |
+| `after` | object or null | yes |  |
 
 ### `ImportOut`
 
@@ -8115,6 +8784,21 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 |---|---|---|---|
 | `repriced` | list of string (uuid) | yes |  |
 | `skipped` | map of string | yes |  |
+
+### `RequirementIn`
+
+4 Dec (CRUD): a deal line as staff enter or correct it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_sku` | string or null | no |  |
+| `product_text` | string or null | no |  |
+| `quantity` | number or string or null | no |  |
+| `unit` | string or null | no |  |
+| `application` | string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+| `needed_by` | string (date) or null | no |  |
 
 ### `RequirementOut`
 

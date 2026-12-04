@@ -10,6 +10,8 @@ comes from), `CRM_API.md` (staff app).
 
 ---
 
+> **4 Dec fixes (branch `Bug_Fix_1`):** renew the SAME session (`POST /v1/public/sessions/{id}/renew`) instead of starting a new visitor; deltas carry their own spacing; Telegram links in replies: see `BUGFIX1_FRONTEND_CHANGES.md` §3.
+
 ## 1. Working against a mock
 
 ```bash
@@ -282,6 +284,54 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
 **Response 201:** `SessionOut`
 
 <details><summary>Example response 201</summary>
+
+```json
+{
+  "session_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "session_token": "eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOiIuLi4ifQ.signature",
+  "expires_at": "2026-12-15T09:00:00+04:00",
+  "language": "en",
+  "voice_available": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/public/sessions/{session_id}/renew`
+
+4 Dec (the owner: "in the same visit the second product replaced the first"): a new token for the SAME session, so the visit keeps its contact, deals and chat. Use it instead of `POST /sessions` when the token expired (up to 24 h after) or when the visitor turns voice on (`voice_consent: true`). A new session is a new visitor, with new deals and an empty conversation.
+
+**Who:** the website session: header `Authorization: Bearer <session_token>`
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `session_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `RenewIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `voice_consent` | boolean | no | default `false` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "voice_consent": false
+}
+```
+
+</details>
+
+**Response 200:** `SessionOut`
+
+<details><summary>Example response 200</summary>
 
 ```json
 {
@@ -834,6 +884,12 @@ RFC 9457 problem details. A refused business rule (422) also carries `reason` (a
 | `detail` | string | yes |  |
 | `instance` | string | no |  |
 | `reason` | string | no |  |
+
+### `RenewIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `voice_consent` | boolean | no | default `false` |
 
 ### `Resolved`
 

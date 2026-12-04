@@ -10,6 +10,8 @@ comes from), `CRM_API.md` (staff app).
 
 ---
 
+> **4 Dec fixes (branch `Bug_Fix_1`):** renew the SAME session (`POST /v1/public/sessions/{id}/renew`) instead of starting a new visitor; deltas carry their own spacing; Telegram links in replies: see `BUGFIX1_FRONTEND_CHANGES.md` §3.
+
 ## 1. Working against a mock
 
 ```bash

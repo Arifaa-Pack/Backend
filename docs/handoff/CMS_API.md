@@ -17,6 +17,8 @@ npx @stoplight/prism-cli mock docs/handoff/openapi/openapi-cms.json --port 4012
 
 ---
 
+> **4 Dec fixes (branch `Bug_Fix_1`):** soft delete of documents and media, the deleted documents page and restore (manager / MD), `cms_deleted`, ERP packing drafts: see `BUGFIX1_FRONTEND_CHANGES.md` §2.
+
 ## 1. How a change reaches the website (and the AI, and the CRM)
 
 ```
@@ -378,6 +380,36 @@ Save the draft (creates the document when new). Send the `revision` you loaded; 
 
 ---
 
+#### `DELETE /v1/cms/collections/{collection}/{key}`
+
+4 Dec: SOFT delete. A live document first comes off the website; every version is kept; the manager or the MD restores it from `GET /v1/cms/deleted` (as a draft).
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `collection` | path | string | yes |  |
+| `key` | path | string | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 204:** (no body)
+**Response 4XX:** `Problem`
+
+---
+
 #### `POST /v1/cms/collections/{collection}/{key}/publish`
 
 Put the draft live. The website re-renders the affected pages within about a minute; the AI's knowledge and the CRM product record follow automatically.
@@ -456,6 +488,53 @@ Take the document off the website (versions are kept; publish again to bring it 
 Throw the open draft away (a document that was never published disappears with it).
 
 **Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `collection` | path | string | yes |  |
+| `key` | path | string | yes |  |
+
+**Response 204:** (no body)
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/cms/deleted`
+
+4 Dec, manager / MD: every deleted document, newest first: what, who, when, why.
+
+**Who:** manager, md
+
+**Response 200:** list of `DeletedDocumentOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "collection": "<collection>",
+    "key": "<key>",
+    "deleted_at": "2026-12-15T09:00:00+04:00",
+    "deleted_by": "<deleted_by>",
+    "deleted_by_name": "<deleted_by_name>",
+    "delete_reason": "<delete_reason>"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/cms/deleted/{collection}/{key}/restore`
+
+4 Dec, manager / MD: bring a deleted document back as a DRAFT (publish it to go live again).
+
+**Who:** manager, md
 
 **Parameters**
 
@@ -756,6 +835,79 @@ Alt text per language (accessibility and SEO).
 ```
 
 </details>
+
+**Response 200:** `MediaOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "<id>",
+  "src": "<src>",
+  "filename": "<filename>",
+  "content_type": "<content_type>",
+  "size_bytes": 1,
+  "width": 1,
+  "height": 1,
+  "alt": {},
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/cms/media/{asset_id}`
+
+4 Dec: SOFT delete: off the library list; pages that use the file keep it; the manager or the MD restores it (`POST /v1/cms/media/{id}/restore`).
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `asset_id` | path | string | yes |  |
+| `reason` | query | string or null | no |  |
+
+**Response 200:** `MediaOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "<id>",
+  "src": "<src>",
+  "filename": "<filename>",
+  "content_type": "<content_type>",
+  "size_bytes": 1,
+  "width": 1,
+  "height": 1,
+  "alt": {},
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/cms/media/{asset_id}/restore`
+
+4 Dec, manager / MD: bring a deleted file back to the library.
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `asset_id` | path | string | yes |  |
 
 **Response 200:** `MediaOut`
 
@@ -1170,6 +1322,17 @@ One published document in one language. `data` follows the collection's schema (
 | `locale` | `en` \| `ar` | yes |  |
 | `revision` | integer | yes |  |
 | `items` | list of `ContentDoc` | yes |  |
+
+### `DeletedDocumentOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `collection` | string | yes |  |
+| `key` | string | yes |  |
+| `deleted_at` | string (date-time) | yes |  |
+| `deleted_by` | string or null | yes |  |
+| `deleted_by_name` | string or null | yes |  |
+| `delete_reason` | string or null | yes |  |
 
 ### `DocumentOut`
 

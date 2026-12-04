@@ -139,6 +139,15 @@ Buyers typically order in thousands to hundreds of thousands of pieces. They com
 
 All of these are **\[v2\]** or human tasks.
 
+- **5 Dec** (Hamthan's 4 Dec bug report; changed with his one-time permission; each line is marked *(updated 5 Dec)*):
+  - **one deal per product, kept apart**: a product never replaces another one on a deal; the conversation stays on the deal it is about, on the website too; a visit keeps one conversation (sections 6, 8);
+  - **quantities in the item's unit** (the ERP's unit: 1 unit = 1*1000 PCS); **shipping cartons** only after the units are agreed, suggested by the AI and confirmed or chosen by the buyer (section 10);
+  - the website buyer can **continue on Telegram** through a link (section 6);
+  - an **ERP import updates the CMS** (the website products' packings, as a draft) (section 7);
+  - **every delete is a soft delete**; the manager and the MD see what was deleted (by whom, when, why) and restore it; **exactly one MD**, never deleted (sections 3, 7, 22).
+
+  **⚠ Arifa must approve every 5 Dec change** (OPEN_QUESTIONS #119).
+
 ## 3. Users, roles and permissions
 
 | Role | Who | Main jobs in v1 |
@@ -159,6 +168,8 @@ All of these are **\[v2\]** or human tasks.
 - **See cost and margin data:** *(updated 1 Dec, #112)* the ERP cost per item and the below-cost warning are in v1, for the manager and the MD only (section 10); margin reports stay **\[v2\]**.
 - **Login:** every staff login uses two-step verification (MFA). Each staff user sees only the deals they are allowed to see: the salesperson sees their own; the manager and MD see all.
 - **MD takeover:** the salesperson is notified and keeps view access, but cannot edit or approve until the MD hands the deal back.
+
+- **One MD; deletes are soft** *(updated 5 Dec)*: there is exactly **one MD**, the master user. Nobody, the MD included, deletes, deactivates or demotes the MD, and only the MD edits the MD's own account. The manager manages the other staff accounts too (except the admin's and the MD's). **Every delete is a soft delete**: the item disappears from every list and from the AI but stays in the system; the manager and the MD see a **Deleted items** list (what, who deleted it, when, why) in the CRM and in the CMS and can restore anything from it. A deal with an order or a payment, a contact with open deals and your own account are never deleted. A buyer's legal deletion request (section 22) is separate and cannot be undone. ⚠ Arifa must approve.
 
 ## 4. System overview
 
@@ -332,6 +343,8 @@ flowchart TD
 - about, contact, FAQ;
 - privacy policy and terms.
 
+**One visit, one conversation; Telegram from the website** *(updated 5 Dec)*: a visit keeps one conversation, the same deals and the same history when the visitor turns on voice, opens another tab or comes back within a day. When the buyer talks about several products, each has its own deal (section 8) and the chat stays on the deal the buyer is talking about. A buyer who prefers **Telegram** gets a link from the assistant; tapping it opens Arifa's Telegram bot and continues the same conversation there, with the same deals (a bot cannot write to a phone number first). The link works for 24 hours. ⚠ Arifa must approve.
+
 ## 7. CMS flow (website admin panel)
 
 The CMS is where the client team changes the website, without a developer.
@@ -388,6 +401,8 @@ flowchart LR
 - **Which system is the master copy:**
   - **CMS** for descriptive content;
   - **CRM** for prices, MOQ and the default delivery time.
+
+**ERP import and deletes** *(updated 5 Dec)*: when the manager imports the ERP stock list in the CRM, each website product linked to an imported item gets its packings (for example "1 x 1000 pcs") in the CMS **as a draft**, which the manager reviews and publishes; no price, cost or stock reaches the CMS. Deleting a page or a product in the CMS first takes it off the website; it stays in the CMS's **Deleted** list, where the manager or the MD restores it as a draft. ⚠ Arifa must approve.
 
 ## 7A. CRM flow (how the client team works in the CRM)
 
@@ -737,6 +752,8 @@ Read receipts can be switched off, so no "Read" tick is not a failure.
    - Quotes go only to numbers that are Reachable or better. For Not reached, the salesperson decides.
    - *(Updated 1 Dec, #46.)* In the rare case the number or the email stays unknown or unclear (for example a number that does not look like a WhatsApp number), **the salesperson is alerted and no quote is sent to it** until it is clear or the salesperson decides. **⚠ Arifa must approve.**
 
+**One deal per product, kept apart** *(updated 5 Dec)*: a new product never replaces the product of a deal: it gets its own deal (a container and its own lid may share one). A product the buyer already has a deal for goes back to that deal, never a second one. When a buyer with several open deals gives a quantity or a detail, it is saved on the product it is about; when that is not clear, the AI asks one short question. Staff can add, correct and remove a deal's product lines, and pick the exact catalogue item when the AI knew only the website product. ⚠ Arifa must approve.
+
 ## 9. Deal assignment
 
 1. **Default:** round-robin across active salespersons.
@@ -788,6 +805,8 @@ In v1 **prices are entered by the client's manager**, not calculated. For each p
   - the system validates every row before saving (minimum ≤ list, tiers do not overlap, codes exist) and shows the errors.
 - **No list price** (custom, printed or new products): the AI collects the full requirement and creates a **Pricing needed** task for the salesperson, who fills the price by hand. The AI never guesses a price.
 - *(Updated 3 Dec, #126.)* **Every product must have a price.** When a quote meets a catalogue item with no current price, besides the salesperson's **Pricing needed** task the **manager and the MD are warned** (once a day per item), and the manager sees every for-sale item without a price in one list (empty before go-live). Custom and printed items are priced by hand by design. **⚠ Arifa must approve.**
+
+**Quantities in units; shipping cartons** *(updated 5 Dec; replaces "talk in pieces" of #114)*: every quantity is talked in the item's own unit, the ERP's "Unit" (for example `1*1000 PCS` = one unit of 1,000 pieces; `KILO GRAM` = kg): "how many units do you need? 1 unit is 1,000 pieces". The price list still prices per piece and the quote shows both (for example "6,000 pcs = 6 units of 1000"). **Cartons come only when the goods are packed for shipping**, after the units are agreed: the AI suggests how many pieces go in one carton (Arifa's own figure for the product when there is one, else a sensible suggestion it says is a suggestion), the buyer confirms it or chooses another (for example 100 pieces a carton: 2 units of 1*1000 = 2,000 pieces = 20 cartons). The system counts the cartons (whole cartons, rounded up); the salesperson sees the plan on the deal. ⚠ Arifa must approve.
 
 ## 11. Quotation — how a quote is built, approved and sent
 
@@ -1432,6 +1451,8 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
   - every change audited (who, when, old and new value);
   - web firewall; encryption at rest and in transit;
   - personal data masked in logs.
+
+- **Soft delete** *(updated 5 Dec)*: deleting a record (a deal, a product line, a contact, a company, a product, a task, a staff account, a CMS page or file) hides it everywhere and keeps it, with who deleted it, when and why, until the manager or the MD restores it. This is separate from a buyer's legal request to delete their data (#124, #132), which is final. ⚠ Arifa must approve.
 
 ## 23. Scenarios, step by step (illustrative numbers)
 

@@ -1,7 +1,10 @@
 # v1 change plan
 
-Six plans live in this file:
+Seven plans live in this file:
 
+* **4 Dec bug report fixes (branch `Bug_Fix_1`, built 4-5 Dec):** Hamthan's 4 Dec report: website deals replaced,
+  "no such product" at approval, units and cartons, grammar, Telegram from the website, the ERP import not reaching
+  the CMS, CRUD and soft delete, one MD. Work packages WP-F1 ... WP-F11, below, first.
 0. **2 Dec end-to-end test fixes:** backend defects found by the live test of the CRM, CMS and website frontends
    against the backend (report: `docs/handoff/E2E_TEST_REPORT.md`), then Hamthan's 3 Dec answers. Work packages
    WP-E1 … WP-E13 (built 2-3 Dec), WP-E14 … WP-E22 (built 3 Dec), WP-E23 (the live Telegram test fixes) and
@@ -30,6 +33,43 @@ Keep the rules in `CONTRACTS.md`: packages never import each other; shared helpe
 The 11 Nov and 5 Nov sections keep the file paths of their day (`kx/crm/services/*`, `services/…`, `docs/frontend/…`).
 Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.md`,
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
+
+---
+
+## 4 Dec bug report fixes (branch `Bug_Fix_1`)
+
+### Why
+
+Hamthan's report of 4 Dec (23:13), tested in Chrome against the CRM frontend (`vercel_version1`) and on a colleague's
+stack: (1) on the website, a second product in the same visit replaced the first deal's product; (2) approving the
+AI's quotation for a catalogue item said the product was not in the catalogue; (3) quantities must be talked in the
+item's ERP unit (column D of the stock list), cartons only at packing, suggested by the AI and confirmed by the
+buyer; (4) the AI's answers read as grammatically bad; (5) Telegram is not connected from the website and the
+context must be one across channels; (6) an ERP import in the CRM does not update the CMS; (7) CRUD for all data,
+every delete soft, a deleted-items view for the manager and the MD, exactly one MD who is never deleted. Decisions he
+gave before the run (4 Dec, 23:13): soft delete + deleted view; Telegram by deep link; live test from the Desktop
+repo with test contacts only; doubts go to OPEN_QUESTIONS (part 1.7).
+
+Each finding was reproduced or traced in the code first. The live test (Claude as the buyer, real Claude model,
+`live-test/scripts/bugfix1_live.py`) checks every scenario and fails loudly; results in `live-test/results/bugfix1/`.
+
+### Work packages
+
+| WP | Finding | Root cause (checked) | Change | State |
+|---|---|---|---|---|
+| WP-F1 | (1) The second product replaced the first (#115 rule, decided 1 Dec, built WP-D6) | a. Every website message went to the visitor's NEWEST open deal: after the AI moved back to the first product's deal, the next message landed on the second deal. b. A line was matched by its words even when the item code named another product ("aluminium container" for both); a named line (`requirement_id`) took any other product. c. A product already on another deal opened a duplicate deal. d. A bare "make it 8" went to the current deal's line even when the buyer meant another deal. e. The AI never saw the line ids or the other deals in its turn. | `resolve_deal(current=)`; the conversation keeps the deal it moved to (`TurnStore.set_deal`, website `current_deal`, written channels too); `ProductKey` (item, website product, model numbers): a line never changes product, a product on another deal sends the AI there (`other_deal`), no duplicate deal; with several deals a quantity must name its line (`which_line` + `requirement_id`); line ids and other deals in every turn. | **done 4 Dec** (`15cb0cb`); live: two products = two deals, "back to the 8325, make it 8" updates deal 1 only |
+| WP-F2 | (4) Grammar: "Arifa Pack.Yes, we make ..." on every website reply | `website/service.sentences()` dropped the space between sentences; the widget joins the SSE deltas | pieces keep their separator (`"".join(pieces) == reply`, hypothesis test) | **done** (`ac44539`); live: no glued sentence in any scenario |
+| WP-F3 | (3) Quantities in units | the ERP unit (`1*1000 PCS`) was shown to the AI as "packing" and called a carton; "8 units" was saved as 8 with the unit "units", which the quote reads as 8 pieces (not 8,000) | the AI talks and saves quantities in the item's unit ("sold by the unit: 1 unit = 1*1000 PCS"); the line keeps pieces for pricing plus `spec.erp_units`; units given before the item is matched are converted once it is; the quote PDF says "units of 1000" instead of "cartons of 1000" (#114 wording) | **done** (`cc5e56c`); live: "1 unit is 1,000 pieces", 4 units saved as 4,000 pcs |
+| WP-F4 | (3) Shipping cartons | no such step | `shipping_cartons` tool: the AI suggests a size (the product's `spec.shipping_carton_pcs`, else its own packaging knowledge, said as a suggestion), the buyer confirms or chooses; the backend counts whole cartons (rounded up) and keeps the plan on the line (`carton_pcs`, `cartons`, `carton_plan`); the AI sees it in the deal facts | **done** (`cc5e56c`); live: cartons only at the packing question |
+| WP-F5 | (2) "No such product in the catalogue" at approval | the deal line named the website product ("Container & Lid (8342)": several ERP items) but no catalogue item; pricing refused with "requirement needs a matched catalogue product" and staff had no way to pick the item (lines were AI-only). The stock list has no 8345: the report is taken as the 8342 (OPEN_QUESTIONS #158) | 422 `line_not_matched` names the line (`requirement_id`) and the candidate items; `POST /v1/deals/{id}/requirements` and `PATCH .../requirements/{line}` for staff | **done** (`c5c6c2b`); live: the AI-quoted 8342 container approved by the salesperson (200) |
+| WP-F6 | (7) One MD, never removed; the manager near-MD | unlimited MDs (an MD could create MDs); an MD could deactivate itself or demote another; an admin could edit the MD's details | `create_user` refuses a second MD (`md_exists`; API, CLI, first-run); the MD row: no role change, no deactivation, no delete, edited by the MD only (`md_protected`); the manager manages users (not the admin's or the MD's account); `users_one_md` index (crm_0031, guarded) | **done** (`027cbec`, `45753fd`) |
+| WP-F7 | (7) CRUD, soft delete, deleted-items view | no delete routes; the few deletes were hard (CMS drafts, never-published documents) | crm_0031 / cms_0003 columns; CRM `DELETE` deals, lines, contacts, companies, products, tasks, users; `GET /v1/deleted` (what, who, when, why, how), history, restore (manager / MD, MFA); CMS `DELETE` document (unpublished first), media soft delete, `GET /v1/cms/deleted`, restore as a draft; deleted rows leave every list, the AI's lookups and deal edits. Never deleted: a deal with an order or payment, a contact with open deals, the MD, your own account | **done** (`45753fd`); gaps listed in OPEN_QUESTIONS #166 |
+| WP-F8 | (6) ERP import does not reach the CMS | only the product workbook sent content to the CMS | `catalogue.erp_packings_changed.v1` per linked website product (packings only; no price, cost or stock); the CMS saves the packing text (`qty`) as a draft; nothing created, no draft when unchanged; `cms_products_updated` in the import's answer | **done** (`59eb6e6`) |
+| WP-F9 | (5) Telegram from the website | a bot cannot message a phone number first; `/start <payload>` was turned into "Hello" and dropped | `offer_telegram_link` (website): a t.me link with a signed 24 h token (`kx.core.signed.link_token`, nothing stored); `/start <token>` joins the chat to the same contact and deal (`link_telegram`), the conversation continues there with the website chat as context; the payload is never stored | **done** (`40e19fe`) |
+| WP-F10 | (1) A visit opened new deals | every new website session is a new visitor (a mic tap after typing, an expired token, a new tab); after a D-4 merge the empty stub kept the visit, so the next message opened a new empty deal | `POST /v1/public/sessions/{id}/renew` (same session; voice consent; up to 24 h after expiry); the merge moves the visit to the matched buyer | **done** (`fa38562`); the widget change is in the hand-off |
+| WP-F11 | (4) Grammar: odd replies | the claims / spec guards glued lists into one line and each added its own "Our team will confirm" line; no clarity rule; "so the quotation can reach them there as well" contradicted one-channel quotes | one confirm line in all, before the closing question, line breaks kept (`guard/text.py`); the prompt asks for complete sentences, no internal words, at most three sentences and one question | **done** (`5a67b7e`) |
+
+The frontend changes these need are in `docs/handoff/BUGFIX1_FRONTEND_CHANGES.md` (CRM, CMS, website).
 
 ---
 
