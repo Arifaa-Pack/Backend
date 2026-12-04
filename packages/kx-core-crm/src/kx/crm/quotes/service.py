@@ -75,6 +75,8 @@ from kx.crm.rules import QUOTABLE_STAGES
 VersionKind = Literal["initial", "revision", "counter", "final"]
 ISSUED: Final = ("approved", "sent")
 LIVE: Final = ("draft", "pending_approval", "overdue", "approved", "sent", "correction_requested")
+_BEFORE_APPROVAL: Final = ("draft", "pending_approval", "overdue", "correction_requested")
+_REVISABLE: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION})  # WP-E28: never after the final
 
 # #7 (1 Dec): no payment or advance on the quote: the salesperson discusses payment (bank details stay as
 # company information on the PDF)
@@ -919,6 +921,21 @@ async def _tier_snapshot(
     )
 
 
+def _ensure_revisable(stage: DealStage) -> None:
+    """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+    while it is being discussed; after the final quote the buyer first reopens the price (back to
+    NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+    if stage is DealStage.LOST:
+        raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+    if stage not in _REVISABLE:
+        hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+            stage is DealStage.READY_TO_CLOSE
+        )
+        raise RuleViolation(
+            f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+        )
+
+
 async def revise_quote(
     session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, edits: QuoteEdits, actor: Actor
 ) -> QuoteVersion:
@@ -927,8 +944,7 @@ async def revise_quote(
     price below the minimum first goes to the manager as a special price (§11.3, §12.2 rule 4, D3)."""
     now = deps.now()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    if DealStage(deal.stage) is DealStage.LOST:  # D10: a closed deal gets no new priced version
-        raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+    _ensure_revisable(DealStage(deal.stage))
     s = await deps.settings.get(session)
     base = await latest_version(session, deal.id, (*LIVE, "expired"))
     if base is None:
@@ -985,7 +1001,10 @@ async def revise_quote(
         session,
         quote=quote,
         deal=deal,
-        kind="final" if base.kind == "final" else "revision",
+        # §14 "edit then approve" keeps a final quote that still waits for Approval 2 final; a final quote
+        # already sent, which the buyer reopened (READY_TO_CLOSE -> NEGOTIATION), is revised like any other
+        # quote: Approval 1, and the final quote comes again only when the buyer agrees (§5 step 9, §14.1)
+        kind="final" if base.kind == "final" and base.status in _BEFORE_APPROVAL else "revision",
         currency=currency,
         fx=fx,
         drafts=drafts,

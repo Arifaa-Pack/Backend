@@ -72,7 +72,9 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/{cr_id}/resolve", response_model=ChangeRequestOut)
     async def resolve(cr_id: uuid.UUID, body: ResolveIn, s: Session, p: Staff) -> ChangeRequestOut:
-        """Close the change request as done (a revised quote was sent or the answer given)."""
+        """Close the change request as done: §13.4 "Resolved (new version sent)", so `version_id` is a version
+        approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with
+        "Revise quote" resolves the card by itself; a request answered without a new quote is declined."""
         return ChangeRequestOut.model_validate(
             await change_requests.resolve(s, deps, cr_id, body.version_id, p)
         )

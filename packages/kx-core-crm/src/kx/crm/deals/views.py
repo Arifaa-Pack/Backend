@@ -41,6 +41,7 @@ async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
             "taken_over_channels": [t.channel for t in await takeover.taken_over(s, deal)],
             "open_request": await takeover.open_request(s, deal),
             "qualification": deal.qualification,
+            "next_stages": await deal_svc.next_stages_of(s, deal),
         }
     )
 

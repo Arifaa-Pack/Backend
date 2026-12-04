@@ -121,7 +121,9 @@ async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
         )
     for status in ("ready", "shipped", "delivered"):
         async with w.dbs.transaction(CRM) as s:
-            await orders.update_order_status(s, w.deps, order.id, status, Actor.user(SARA))
+            await orders.update_order_status(
+                s, w.deps, order.id, status, Actor.user(SARA), tracking_ref="BL-1"
+            )
     await w.pump()
     assert {("staff_notice", MGR_WA), ("staff_notice", MD_WA)} <= set(w.staff_messages())  # WON: manager + MD
     assert w.buyer_messages()[-1].template_name == "thank_you"

@@ -64,18 +64,24 @@ async def record_payment(
     proof_s3_key: str | None = None,
 ) -> Payment:
     """§15.1: the salesperson confirms the advance received outside the system: READY_TO_CLOSE -> PAYMENT.
-    Every detail is optional (D20); an amount without a currency is refused (it could not be read back)."""
+    Every detail is optional (D20); an amount without a currency is refused (it could not be read back).
+    WP-E28: only once the final quote is out (READY_TO_CLOSE, or PAYMENT for a second record); the payment row
+    is written first, because the stage machine moves to PAYMENT only with the advance recorded."""
     if actor.user_id is None:
         raise RuleViolation("a payment is confirmed by a CRM user")
     if amount is not None and not currency:
         raise RuleViolation("give the currency of the advance amount (or leave the amount empty)")
     now = deps.now()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    stage = DealStage(deal.stage)
+    if stage not in (DealStage.READY_TO_CLOSE, DealStage.PAYMENT):
+        raise RuleViolation(
+            f"the advance is confirmed after the final quote is sent (READY_TO_CLOSE); the deal is {stage}",
+            reason="stage",
+        )
     final = await latest_version(session, deal.id, ISSUED)
     if final is None:
         raise RuleViolation("no approved quote for this deal")
-    if DealStage(deal.stage) is DealStage.READY_TO_CLOSE:
-        await deal_svc.move_stage(session, deal, DealStage.PAYMENT, actor, now=now, reason="advance invoiced")
     payment = Payment(
         deal_id=deal.id,
         confirmed_by=actor.user_id,
@@ -89,6 +95,8 @@ async def record_payment(
     )
     session.add(payment)
     await session.flush()
+    if stage is DealStage.READY_TO_CLOSE:
+        await deal_svc.move_stage(session, deal, DealStage.PAYMENT, actor, now=now, reason="advance invoiced")
     await record(
         session,
         actor,
@@ -169,10 +177,20 @@ async def update_order_status(
     on_date: date | None = None,
     tracking_ref: str | None = None,
 ) -> Order:
+    """§15.3: In production -> Ready -> Shipped (with tracking number or documents) -> Delivered, by hand.
+    WP-E28: Shipped needs its tracking number or document reference, and no status is dated in the future."""
     order = await get_or_404(session, Order, order_id, f"order {order_id} not found", lock=True)
     if status not in ORDER_FLOW.get(order.status, frozenset()):
         raise RuleViolation(f"order cannot move from {order.status} to {status}")
-    day = on_date or deps.now().date()
+    tracking_ref = (tracking_ref or "").strip() or None
+    if status == "shipped" and not (tracking_ref or order.tracking_ref):
+        raise RuleViolation(
+            "Shipped needs the tracking number or the shipping document's reference", reason="tracking_ref"
+        )
+    today = deps.now().date()
+    if on_date is not None and on_date > today:
+        raise RuleViolation("an order status cannot be dated in the future", reason="on_date")
+    day = on_date or today
     order.status = status
     if field := _DATE_FIELD.get(status):
         setattr(order, field, day)

@@ -87,6 +87,8 @@ class DealDetail(DealSummary):
     taken_over_channels: list[str] = []  # D65 (#113): the AI is quiet on these channels only
     open_request: Literal["special_price", "change_request", "review"] | None = None  # D65: AI holds
     qualification: Literal["basic", "full"] | None = None  # D68 (#103): manual or automatic quotation
+    # WP-E28: the stage moves that will work right now (POST /stage); PAYMENT and WON have their own actions
+    next_stages: list[DealStage] = []
 
 
 class StaffMessageIn(BaseModel):

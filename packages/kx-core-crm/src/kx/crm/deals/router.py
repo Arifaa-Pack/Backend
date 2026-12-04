@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
 from kx.core.contracts import DealStage
-from kx.core.errors import Forbidden
+from kx.core.errors import Conflict, Forbidden, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
@@ -53,6 +53,7 @@ from kx.crm.models import (
 )
 from kx.crm.negotiation import api as negotiation
 from kx.crm.quotes import api as quotes
+from kx.crm.rules import OWN_ACTION_STAGES, STAGE_GATES
 
 
 class DealFilters(BaseModel):
@@ -215,23 +216,48 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/{deal_id}/stage", response_model=DealDetail)
     async def move(deal_id: uuid.UUID, body: StageMoveIn, s: Session, p: Staff) -> DealDetail:
-        """Move the deal to another stage (rules in §5; LOST needs a reason). `expected_version` guards
-        against overwriting a newer change (409)."""
+        """Move the deal to another stage (rules in §5). A stage needs what it stands for, whoever moves it
+        (WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a
+        drafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`),
+        READY_TO_CLOSE the final quote approved (`needs_final_quote`); LOST needs a reason. PAYMENT and WON
+        have their own actions (`POST /payments`, `POST /won`): here 422 `own_action`. The deal page lists
+        the moves that will work in `next_stages`. `expected_version` guards against overwriting a newer
+        change (409)."""
         deal = await deal_svc.get_deal(s, deal_id, lock=True)
         await access.check_edit(s, p, deal)
-        await deal_svc.move_stage(
-            s,
-            deal,
-            body.to,
-            Actor.user(p),
-            now=deps.now(),
-            reason=body.reason,
-            lost_reason=body.lost_reason,
-            lost_note=body.lost_note,
-            expected_version=body.expected_version,
-        )
+        if body.to in OWN_ACTION_STAGES:
+            action = (
+                "the payment form (POST /payments)"
+                if body.to is DealStage.PAYMENT
+                else "Mark WON (POST /won)"
+            )
+            raise RuleViolation(f"{body.to} is reached through {action}", reason="own_action")
+        if deal.version != body.expected_version:
+            raise Conflict("deal was changed by someone else; reload", current_version=deal.version)
+        actor, now = Actor.user(p), deps.now()
+        if body.to is DealStage.QUALIFIED and DealStage(deal.stage) is DealStage.NEW:
+            # the same step as the AI's and a hand-entered deal's (#103: a person's judgement accepts BASIC):
+            # the level is kept, the Requirement Summary goes to the buyer, `deal.qualified` is announced
+            result = await deal_svc.try_qualify(s, deal, actor, now, accept_basic=True)
+            if not result.qualified:
+                raise RuleViolation(
+                    STAGE_GATES[DealStage.QUALIFIED][1],
+                    reason="needs_qualified",
+                    fields=await deal_svc.missing_for_basic(s, deal),
+                )
+        else:
+            await deal_svc.move_stage(
+                s,
+                deal,
+                body.to,
+                actor,
+                now=now,
+                reason=body.reason,
+                lost_reason=body.lost_reason,
+                lost_note=body.lost_note,
+            )
         if body.to is DealStage.QUALIFIED and deal.owner_user_id is None:  # §5 step 4
-            await assignment.assign(s, deps, deal, Actor.user(p))
+            await assignment.assign(s, deps, deal, actor)
         return await detail(s, deal)
 
     @r.post("/{deal_id}/quotes", response_model=QuoteVersionOut, status_code=201)

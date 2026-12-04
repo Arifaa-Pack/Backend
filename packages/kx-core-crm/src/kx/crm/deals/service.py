@@ -40,11 +40,16 @@ from kx.crm.models import (
 )
 from kx.crm.rules import (
     OPEN_STAGES,
+    STAGE_GATES,
+    TRANSITIONS,
     QualificationFacts,
+    StageFacts,
     check_transition,
     missing_fields,
     qualification_level,
 )
+from kx.crm.rules import missing_for_basic as _missing_for_basic
+from kx.crm.rules import next_stages as allowed_next_stages
 
 # "telegram" = the buyer's private chat id with the bot (#116): its own identity, never a phone number
 IdentityKind = Literal["phone", "email", "telegram"]
@@ -721,6 +726,11 @@ async def missing_for(session: AsyncSession, deal: Deal) -> tuple[str, ...]:
     return missing_fields(await qualification_facts(session, deal))
 
 
+async def missing_for_basic(session: AsyncSession, deal: Deal) -> list[str]:
+    """WP-E28: what a person must still add before the deal may be QUALIFIED (the BASIC level)."""
+    return list(_missing_for_basic(await qualification_facts(session, deal)))
+
+
 async def try_qualify(
     session: AsyncSession, deal: Deal, actor: Actor, now: datetime, *, accept_basic: bool = False
 ) -> QualifyResult:
@@ -802,6 +812,53 @@ async def create_manual_deal(
 
 
 # ---------------------------------------------------------------- stage machine
+_WAITING_APPROVAL_1: Final = ("draft", "pending_approval", "overdue")  # drafted, Approval 1 not given yet
+_ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (the quotes slice imports this one)
+
+
+async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStage, ...]) -> StageFacts:
+    """WP-E28: what the deal can prove for the given target stages (`rules.STAGE_GATES`), read from the
+    database. Only the facts those stages need are looked up (one small query each)."""
+    needed = {STAGE_GATES[t][0] for t in targets if t in STAGE_GATES}
+    of_deal = (QuoteVersion.quote_id == Quote.id, Quote.deal_id == deal.id)
+    found: dict[str, bool] = {}
+    if "qualified" in needed:
+        found["qualified"] = qualification_level(await qualification_facts(session, deal)) is not None
+    if "quote_waiting" in needed:  # §5 step 5: the quote (or its revision) drafted, Approval 1 to come
+        found["quote_waiting"] = bool(
+            await session.scalar(
+                select(
+                    exists().where(
+                        *of_deal, QuoteVersion.kind != "final", QuoteVersion.status.in_(_WAITING_APPROVAL_1)
+                    )
+                )
+            )
+        )
+    if "quote_issued" in needed:  # §5 step 8: the buyer can only reply to a quote that left
+        found["quote_issued"] = bool(
+            await session.scalar(select(exists().where(*of_deal, QuoteVersion.status.in_(_ISSUED))))
+        )
+    if "final_quote" in needed:  # #104: the LATEST version is the final, approved (a newer one replaces it)
+        latest = await session.scalar(
+            select(QuoteVersion)
+            .join(Quote, Quote.id == QuoteVersion.quote_id)
+            .where(Quote.deal_id == deal.id)
+            .order_by(QuoteVersion.version_no.desc())
+            .limit(1)
+        )
+        found["final_quote"] = latest is not None and latest.kind == "final" and latest.status in _ISSUED
+    if "payment" in needed:  # §15.1: the advance recorded on the payment form
+        found["payment"] = bool(await session.scalar(select(exists().where(Payment.deal_id == deal.id))))
+    return StageFacts(**found)
+
+
+async def next_stages_of(session: AsyncSession, deal: Deal) -> list[DealStage]:
+    """WP-E28: the stage moves the deal page may offer right now (the same check `move_stage` makes)."""
+    current = DealStage(deal.stage)
+    targets = tuple(TRANSITIONS[current])
+    return allowed_next_stages(current, await stage_facts(session, deal, targets))
+
+
 async def move_stage(
     session: AsyncSession,
     deal: Deal,
@@ -814,28 +871,18 @@ async def move_stage(
     lost_note: str | None = None,
     expected_version: int | None = None,
 ) -> Deal:
-    """The only way a deal changes stage: rule check, optimistic lock, history, timeline, event."""
+    """The only way a deal changes stage: rule check (the stage map and what the target stage needs, from the
+    database, never from the caller), optimistic lock, history, timeline, event."""
     if expected_version is not None and deal.version != expected_version:
         raise Conflict("deal was changed by someone else; reload", current_version=deal.version)
     current = DealStage(deal.stage)
-    has_final = target is not DealStage.READY_TO_CLOSE or bool(
-        await session.scalar(
-            select(
-                exists().where(
-                    QuoteVersion.quote_id == Quote.id,
-                    Quote.deal_id == deal.id,
-                    QuoteVersion.kind == "final",
-                    QuoteVersion.status.in_(("approved", "sent")),
-                )
-            )
-        )
-    )
-    has_payment = target is DealStage.WON and bool(
-        await session.scalar(select(exists().where(Payment.deal_id == deal.id)))
-    )
-    check_transition(
-        current, target, lost_reason=lost_reason, has_payment=has_payment, has_final_quote=has_final
-    )
+    facts = await stage_facts(session, deal, (target,))
+    try:
+        check_transition(current, target, facts, lost_reason=lost_reason)
+    except RuleViolation as exc:
+        if exc.extra.get("reason") == "needs_qualified":  # the screen shows what is still missing
+            exc.extra["fields"] = await missing_for_basic(session, deal)
+        raise
     deal.stage = target.value
     closed: dict[str, int] | None = None
     match target:

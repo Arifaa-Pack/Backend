@@ -31,10 +31,15 @@ from kx.crm.quotes.pdf import (
 )
 from kx.crm.rules import (
     OPEN_STAGES,
+    OWN_ACTION_STAGES,
+    STAGE_GATES,
     TRANSITIONS,
     QualificationFacts,
+    StageFacts,
     check_transition,
     missing_fields,
+    missing_for_basic,
+    next_stages,
     pause_reason,
     qualification_level,
     round_verdict,
@@ -47,11 +52,77 @@ DDL = pathlib.Path(__file__).resolve().parents[3] / "db" / "ddl" / "01_crm.sql"
 
 
 # ---------------------------------------------------------------- stage machine
-def test_happy_path_is_allowed() -> None:
-    path = [S.NEW, S.QUALIFIED, S.QUOTATION, S.NEGOTIATION, S.READY_TO_CLOSE, S.PAYMENT]
+ALL_FACTS = StageFacts(qualified=True, quote_waiting=True, quote_issued=True, final_quote=True, payment=True)
+
+
+def test_happy_path_is_allowed_when_each_stage_is_earned() -> None:
+    path = [S.NEW, S.QUALIFIED, S.QUOTATION, S.NEGOTIATION, S.READY_TO_CLOSE, S.PAYMENT, S.WON]
     for a, b in pairwise(path):
-        check_transition(a, b)
-    check_transition(S.PAYMENT, S.WON, has_payment=True)
+        check_transition(a, b, ALL_FACTS)
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "fact"),
+    [
+        (S.NEW, S.QUALIFIED, "qualified"),
+        (S.QUALIFIED, S.QUOTATION, "quote_waiting"),
+        (S.NEGOTIATION, S.QUOTATION, "quote_waiting"),
+        (S.QUOTATION, S.NEGOTIATION, "quote_issued"),
+        (S.READY_TO_CLOSE, S.NEGOTIATION, "quote_issued"),
+        (S.QUOTATION, S.READY_TO_CLOSE, "final_quote"),
+        (S.NEGOTIATION, S.READY_TO_CLOSE, "final_quote"),
+        (S.READY_TO_CLOSE, S.PAYMENT, "payment"),
+        (S.PAYMENT, S.WON, "payment"),
+    ],
+)
+def test_wp_e25_a_stage_needs_what_it_stands_for(a: DealStage, b: DealStage, fact: str) -> None:
+    """4 Dec live test: a deal with no product, no contact and no quote was moved NEW -> QUALIFIED ->
+    QUOTATION -> NEGOTIATION by hand. Each move now needs its own fact, and only that fact unlocks it."""
+    with pytest.raises(RuleViolation) as refused:
+        check_transition(a, b)  # nothing proven: fail closed
+    assert refused.value.extra["reason"] == f"needs_{fact}"
+    others = StageFacts(**{f: True for f in StageFacts.__slots__ if f != fact})
+    with pytest.raises(RuleViolation):
+        check_transition(a, b, others)  # every OTHER fact does not help
+    check_transition(a, b, StageFacts(**{fact: True}))
+
+
+def test_every_reachable_stage_has_a_gate_and_facts_fail_closed() -> None:
+    """The guard against this bug coming back: a stage added to the map without a gate fails here, and a
+    StageFacts built with no arguments proves nothing."""
+    targets = {t for nxt in TRANSITIONS.values() for t in nxt}
+    assert targets - {S.LOST} == set(STAGE_GATES), "every stage a deal can move to needs a STAGE_GATES entry"
+    assert {fact for fact, _ in STAGE_GATES.values()} <= set(StageFacts.__slots__)
+    assert not any(getattr(StageFacts(), f) for f in StageFacts.__slots__)
+
+
+@given(
+    st.sampled_from(list(S)),
+    st.sampled_from(list(S)),
+    st.builds(StageFacts, *(st.booleans() for _ in StageFacts.__slots__)),
+)
+def test_a_move_passes_only_on_the_map_and_with_its_fact(a: DealStage, b: DealStage, f: StageFacts) -> None:
+    try:
+        check_transition(a, b, f, lost_reason="budget")
+    except RuleViolation:
+        allowed = False
+    else:
+        allowed = True
+    expected = b in TRANSITIONS[a] and (b is S.LOST or bool(getattr(f, STAGE_GATES[b][0])))
+    assert allowed == expected
+    if b in next_stages(a, f):  # the deal page offers only moves that will work
+        assert allowed and b not in OWN_ACTION_STAGES
+
+
+def test_next_stages_offers_only_earned_moves() -> None:
+    assert next_stages(S.NEW, StageFacts()) == [S.LOST]
+    assert next_stages(S.NEW, StageFacts(qualified=True)) == [S.QUALIFIED, S.LOST]
+    assert next_stages(S.QUALIFIED, StageFacts()) == [S.LOST]  # QUOTATION comes with the quote
+    assert next_stages(S.QUOTATION, StageFacts(quote_issued=True)) == [S.NEGOTIATION, S.LOST]
+    # the buyer reopens the price; PAYMENT is the payment form's, never a stage button
+    assert next_stages(S.READY_TO_CLOSE, ALL_FACTS) == [S.NEGOTIATION, S.LOST]
+    assert next_stages(S.PAYMENT, ALL_FACTS) == [S.LOST]  # WON is "Mark WON"
+    assert next_stages(S.WON, ALL_FACTS) == next_stages(S.LOST, ALL_FACTS) == []
 
 
 @pytest.mark.parametrize(
@@ -67,7 +138,7 @@ def test_happy_path_is_allowed() -> None:
 )
 def test_illegal_moves_refused(a: DealStage, b: DealStage) -> None:
     with pytest.raises(RuleViolation):
-        check_transition(a, b, lost_reason="price_too_high", has_payment=True)
+        check_transition(a, b, ALL_FACTS, lost_reason="price_too_high")
 
 
 @given(st.sampled_from(sorted(OPEN_STAGES)))
@@ -131,12 +202,26 @@ def test_qualification_levels(over: dict[str, bool], level: str | None) -> None:
     assert qualification_level(facts(**over)) == level
 
 
+def test_missing_for_basic_lists_only_what_basic_needs() -> None:
+    """WP-E28: the 422 of a refused move to QUALIFIED names what a person must add, never the quantity or the
+    catalogue match (those are FULL, the automatic quotation)."""
+    empty = QualificationFacts(False, False, False, False, False)
+    assert missing_for_basic(empty) == ("product", "contact_phone_or_email", "contact_name")
+    assert missing_for_basic(facts(lines_matched=False, has_quantity=False)) == ()
+    assert missing_for_basic(facts(has_contact_name=False, channel_verified=True)) == ()
+
+
+@given(st.builds(QualificationFacts, *(st.booleans() for _ in range(6))))
+def test_basic_is_reached_exactly_when_nothing_is_missing_for_it(f: QualificationFacts) -> None:
+    assert (qualification_level(f) is not None) == (missing_for_basic(f) == ())
+
+
 def test_ready_to_close_only_after_approval_2() -> None:
     """#104: QUOTATION or NEGOTIATION -> READY_TO_CLOSE only once the final quote is approved."""
     for current in (DealStage.QUOTATION, DealStage.NEGOTIATION):
         with pytest.raises(RuleViolation, match="Approval 2"):
-            check_transition(current, DealStage.READY_TO_CLOSE, has_final_quote=False)
-        check_transition(current, DealStage.READY_TO_CLOSE, has_final_quote=True)
+            check_transition(current, DealStage.READY_TO_CLOSE, StageFacts(final_quote=False))
+        check_transition(current, DealStage.READY_TO_CLOSE, StageFacts(final_quote=True))
 
 
 # ---------------------------------------------------------------- staleness (T12)

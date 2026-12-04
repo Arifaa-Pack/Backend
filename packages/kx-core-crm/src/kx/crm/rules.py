@@ -50,24 +50,69 @@ LostReason = Literal[
 LOST_REASONS: Final[frozenset[str]] = frozenset(get_args(LostReason))
 
 
+@dataclass(frozen=True, slots=True)
+class StageFacts:
+    """What the deal can prove when it changes stage (§5 stage rules, §7A.1). Every fact starts False, so a
+    caller that forgets one is refused (fail closed): the stage button, the AI and the jobs all pass the same
+    check, and nobody moves a deal to a stage it has not earned (WP-E28, 4 Dec)."""
+
+    qualified: bool = False  # §8 (#103): at least the BASIC level (a product and one channel)
+    quote_waiting: bool = False  # §5 step 5: a quote drafted and waiting for Approval 1
+    quote_issued: bool = False  # §5 step 8: a quote approved and sent, so the buyer can reply to it
+    final_quote: bool = False  # #104: the latest version is the final quote, approved by Approval 2
+    payment: bool = False  # §15.1: the advance is recorded
+
+
+# What each stage needs (fact, refusal). Every stage a deal can move to has a gate here; LOST is gated by
+# its reason (below). A test pins that no stage is ever added to TRANSITIONS without one.
+STAGE_GATES: Final[Mapping[DealStage, tuple[str, str]]] = {
+    S.QUALIFIED: (
+        "qualified",
+        "QUALIFIED needs the product and one way to reach the buyer (WhatsApp, email or Telegram) (§8)",
+    ),
+    S.QUOTATION: ("quote_waiting", "QUOTATION needs a drafted quote: request a quote and the stage follows"),
+    S.NEGOTIATION: ("quote_issued", "NEGOTIATION needs a quote approved and sent to the buyer first"),
+    S.READY_TO_CLOSE: ("final_quote", "READY_TO_CLOSE needs the final quote approved (Approval 2)"),
+    S.PAYMENT: ("payment", "PAYMENT needs the advance confirmed on the payment form"),
+    S.WON: ("payment", "WON needs a confirmed advance payment"),
+}
+NOTHING_PROVEN: Final = StageFacts()
+# PAYMENT and WON have their own actions (the payment form records the advance; "Mark WON" creates the
+# order), so the generic stage move never offers or makes them: it would skip that record.
+OWN_ACTION_STAGES: Final = frozenset({S.PAYMENT, S.WON})
+
+
 def check_transition(
     current: DealStage,
     target: DealStage,
+    facts: StageFacts = NOTHING_PROVEN,
     *,
     lost_reason: str | None = None,
-    has_payment: bool = False,
-    has_final_quote: bool = True,
 ) -> None:
-    """Raise RuleViolation unless `current -> target` is allowed with the given facts. #104 (1 Dec):
-    READY_TO_CLOSE only once Approval 2 approved the final quote."""
+    """Raise RuleViolation unless `current -> target` is on the stage map AND the deal proves what the target
+    stage needs (`STAGE_GATES`). #104 (1 Dec): READY_TO_CLOSE only once Approval 2 approved the final quote;
+    WP-E28 (4 Dec): the same for QUALIFIED, QUOTATION, NEGOTIATION and PAYMENT."""
     if target not in TRANSITIONS[current]:
         raise RuleViolation(f"deal cannot move from {current} to {target}", current=current, target=target)
-    if target is S.LOST and lost_reason not in LOST_REASONS:
-        raise RuleViolation("LOST needs a lost_reason", allowed=sorted(LOST_REASONS))
-    if target is S.WON and not has_payment:
-        raise RuleViolation("WON needs a confirmed advance payment")
-    if target is S.READY_TO_CLOSE and not has_final_quote:
-        raise RuleViolation("READY_TO_CLOSE needs the final quote approved (Approval 2)")
+    if target is S.LOST:
+        if lost_reason not in LOST_REASONS:
+            raise RuleViolation("LOST needs a lost_reason", allowed=sorted(LOST_REASONS))
+        return
+    fact, refusal = STAGE_GATES[target]
+    if not getattr(facts, fact):
+        raise RuleViolation(refusal, reason=f"needs_{fact}", current=current, target=target)
+
+
+def next_stages(current: DealStage, facts: StageFacts) -> list[DealStage]:
+    """The moves the deal page may offer now (WP-E28): on the stage map, earned, and not one of the stages
+    that have their own action. LOST is always offered on an open deal (the reason is asked on the move)."""
+    out: list[DealStage] = []
+    for target in sorted(TRANSITIONS[current], key=list(S).index):
+        if target in OWN_ACTION_STAGES:
+            continue
+        if target is S.LOST or getattr(facts, STAGE_GATES[target][0]):
+            out.append(target)
+    return out
 
 
 # ---------------------------------------------------------------- qualification
@@ -98,6 +143,19 @@ def missing_fields(facts: QualificationFacts) -> tuple[str, ...]:
         out.append("product_details")  # match each product to a catalogue item
     if not facts.has_quantity:
         out.append("quantity")
+    if not facts.has_phone_or_email:
+        out.append("contact_phone_or_email")
+    if not facts.has_contact_name and not facts.channel_verified:
+        out.append("contact_name")
+    return tuple(out)
+
+
+def missing_for_basic(facts: QualificationFacts) -> tuple[str, ...]:
+    """WP-E28: what still keeps the deal below the BASIC level (what a person must add before moving it to
+    QUALIFIED): the product, a channel, and the name while no channel is verified. Empty = BASIC reached."""
+    out: list[str] = []
+    if not facts.has_product:
+        out.append("product")
     if not facts.has_phone_or_email:
         out.append("contact_phone_or_email")
     if not facts.has_contact_name and not facts.channel_verified:

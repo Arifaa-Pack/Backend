@@ -578,13 +578,24 @@ async def manager_offer(
     resume: bool = True,
 ) -> None:
     """T6: the manager sets an approved price (may be below range) and hands back to the AI.
-    Recorded as an 'exception' round so the price becomes an allowed price the AI may say."""
+    Recorded as an 'exception' round so the price becomes an allowed price the AI may say. WP-E28: only
+    while the quote is discussed (QUOTATION or NEGOTIATION), and never above the current offer: a special
+    price lowers the price, it never raises what the buyer was offered (§12.2 rule 1)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    if (stage := DealStage(deal.stage)) not in FALLBACK_STAGES:
+        raise RuleViolation(
+            f"a special price is set while the quote is discussed; the deal is {stage}", reason="stage"
+        )
     s = await deps.settings.get(session)
     terms = await agreed_terms(session, deal, s)
     if terms is None:
         raise RuleViolation("no approved quote to negotiate on")
-    issued = terms[0]
+    issued, offer = terms[0], terms[1]
+    if unit_price > offer:
+        raise RuleViolation(
+            f"a special price may not be above the current offer ({issued.currency} {offer}/pc)",
+            reason="above_offer",
+        )
     session.add(
         NegotiationRound(
             deal_id=deal.id,

@@ -42,7 +42,7 @@ from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Approval, ApprovalEvent, Deal, Quote, QuoteVersion
+from kx.crm.models import Approval, ApprovalEvent, Deal, Quote, QuoteVersion, Task
 from kx.crm.quotes.api import GrantPolicy, issue_to_buyer
 
 ApprovalKind = Literal["initial", "revision", "counter", "final", "special_price"]
@@ -290,6 +290,8 @@ async def decide(
                     ),
                 ),
             )
+            if approval.kind == "special_price":
+                await _special_price_rejected(session, s, deal, note=note or "", actor=actor, now=now)
         case _:
             version.status = "correction_requested"
             await record(
@@ -309,6 +311,31 @@ async def decide(
             )
     await session.flush()
     return approval
+
+
+async def _special_price_rejected(
+    session: AsyncSession, s: BusinessSettings, deal: Deal, *, note: str, actor: Actor, now: datetime
+) -> None:
+    """WP-E28 (#101, §12.2 rule 4): a special price the manager rejects on the approval screen is a decline,
+    as with the "Decline special price" button: the buyer's open below-minimum request is closed (the AI no
+    longer holds it) and the deal's salesperson gets the task to tell the buyer, with the reason. Before, the
+    request stayed open, so the AI kept its holding line for ever and nobody was asked to tell the buyer."""
+    if not await deal_svc.close_open_requests(
+        session, deal, actor, now, ("below_range_review",), outcome="declined"
+    ):
+        return  # the salesperson proposed it unasked: the rejection on their screen is the answer
+    owner = await staff.approver_for(session, deal)
+    session.add(
+        Task(
+            deal_id=deal.id,
+            kind="tell_buyer_decline",
+            assigned_user_id=owner.id,
+            due_at=s.alert_window().add_open_minutes(now, s.below_range_reply_minutes),
+            payload={"reason": note.strip()[:1000]},
+        )
+    )
+    await session.flush()
+    await deal_svc.restart_if_waiting(session, s, deal, actor, now)
 
 
 async def reroute_open(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> int:
