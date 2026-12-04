@@ -46,6 +46,11 @@ class Document(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # cms_0003 (4 Dec): soft delete; the manager and the MD see and restore deleted items
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    deleted_by: Mapped[str | None] = mapped_column(String(200), default=None)
+    deleted_by_name: Mapped[str | None] = mapped_column(String(200), default=None)
+    delete_reason: Mapped[str | None] = mapped_column(String(500), default=None)
 
 
 class Version(Base):
@@ -83,6 +88,11 @@ class MediaAsset(Base):
     alt: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)  # language -> alt text
     confirmed: Mapped[bool] = mapped_column(default=False)  # the file is in R2
     created_by: Mapped[str] = mapped_column(String(200))
+    # cms_0003 (4 Dec): soft delete; the manager and the MD see and restore deleted items
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    deleted_by: Mapped[str | None] = mapped_column(String(200), default=None)
+    deleted_by_name: Mapped[str | None] = mapped_column(String(200), default=None)
+    delete_reason: Mapped[str | None] = mapped_column(String(500), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

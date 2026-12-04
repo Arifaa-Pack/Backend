@@ -130,11 +130,13 @@ class ContentService:
         self._clock = clock
 
     # ------------------------------------------------------------------ reads (editors)
-    async def _document(self, s: AsyncSession, collection: str, key: str, *, lock: bool = False) -> Document:
+    async def _document(
+        self, s: AsyncSession, collection: str, key: str, *, lock: bool = False, deleted: bool = False
+    ) -> Document:
         check_collection(collection)
         q = select(Document).where(Document.collection == collection, Document.key == key)
         doc = (await s.execute(q.with_for_update() if lock else q)).scalar_one_or_none()
-        if doc is None:
+        if doc is None or (doc.deleted_at is not None and not deleted):
             raise NotFound(f"{collection}/{key} not found")
         return doc
 
@@ -162,7 +164,7 @@ class ContentService:
             (
                 await s.execute(
                     select(Document)
-                    .where(Document.collection == collection)
+                    .where(Document.collection == collection, Document.deleted_at.is_(None))
                     .order_by(Document.sort_order, Document.key)
                 )
             )
@@ -233,6 +235,10 @@ class ContentService:
                 .with_for_update()
             )
         ).scalar_one_or_none()
+        if doc is not None and doc.deleted_at is not None:  # 4 Dec: soft delete keeps the key
+            raise Conflict(
+                f"{collection}/{key} was deleted: a manager or the MD restores it first", reason="cms_deleted"
+            )
         if doc is None:
             doc = Document(
                 id=new_id(), collection=collection, key=key, sort_order=sort_order or 0, updated_at=now
@@ -292,15 +298,67 @@ class ContentService:
         draft = await self._version(s, doc, doc.draft_version)
         if draft is None:
             raise NotFound(f"{collection}/{key} has no open draft")
-        await s.delete(draft)
+        draft.status = "archived"  # 4 Dec: kept (soft), as every published version is
         doc.draft_version = None
-        doc.updated_at = self._clock()
+        doc.updated_at = now = self._clock()
         await record(
             s, actor=actor, action="draft_discarded", collection=collection, key=key, version=draft.number
         )
-        if doc.published_version is None:  # a document that never went live disappears with its draft
-            await s.flush()
-            await s.delete(doc)
+        if doc.published_version is None:  # a document that never went live is deleted with its draft (soft)
+            doc.deleted_at, doc.deleted_by, doc.delete_reason = now, actor, "draft discarded, never published"
+
+    async def delete(
+        self,
+        s: AsyncSession,
+        collection: str,
+        key: str,
+        *,
+        actor: str,
+        actor_name: str | None = None,
+        reason: str | None = None,
+        product_pages: bool = False,
+    ) -> None:
+        """4 Dec (the owner): a SOFT delete. A live document first comes off the website (as unpublish: the
+        website, the AI's knowledge and the CRM's product mirror drop it); every version is kept and the
+        manager or the MD can restore it (as a draft)."""
+        doc = await self._document(s, collection, key, lock=True)
+        if collection == "site":
+            raise RuleViolation("the site settings are never deleted", reason="cms_key")
+        if doc.published_version is not None:
+            await self.unpublish(s, collection, key, actor=actor, product_pages=product_pages)
+        draft = await self._version(s, doc, doc.draft_version)
+        if draft is not None:
+            draft.status = "archived"
+            doc.draft_version = None
+        doc.deleted_at, doc.deleted_by, doc.delete_reason = self._clock(), actor, reason
+        doc.deleted_by_name = display_name(actor, actor_name)
+        await record(
+            s, actor=actor, action="deleted", collection=collection, key=key, detail={"reason": reason}
+        )
+
+    async def deleted(self, s: AsyncSession) -> list[Document]:
+        """Every deleted document, newest first (the manager's and the MD's deleted-items list)."""
+        rows = await s.execute(
+            select(Document).where(Document.deleted_at.is_not(None)).order_by(Document.deleted_at.desc())
+        )
+        return list(rows.scalars())
+
+    async def undelete(self, s: AsyncSession, collection: str, key: str, *, actor: str) -> VersionView | None:
+        """Bring a deleted document back: its latest content as a DRAFT (publish it to go live again)."""
+        doc = await self._document(s, collection, key, lock=True, deleted=True)
+        if doc.deleted_at is None:
+            raise Conflict(f"{collection}/{key} is not deleted", reason="cms_not_deleted")
+        doc.deleted_at = doc.deleted_by = doc.deleted_by_name = doc.delete_reason = None
+        await record(s, actor=actor, action="undeleted", collection=collection, key=key)
+        latest = (
+            await s.execute(
+                select(Version).where(Version.document_id == doc.id).order_by(Version.number.desc()).limit(1)
+            )
+        ).scalar_one_or_none()
+        if latest is None:
+            return None
+        await s.flush()
+        return await self.save_draft(s, collection, key, latest.data, actor=actor)
 
     async def restore(
         self,

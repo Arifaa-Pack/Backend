@@ -2,17 +2,18 @@
 
 # No `from __future__ import annotations` here: FastAPI resolves the dependencies' annotations at runtime.
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.cms._shared.access import EDITORS, actor_of
+from kx.cms._shared.access import EDITORS, actor_name_of, actor_of
 from kx.cms.content.schemas_api import AltIn, ConfirmIn, MediaOut, UploadIn, UploadOut
 from kx.cms.deps import CmsDeps
 from kx.cms.media import service
 from kx.cms.models import MediaAsset
-from kx.core.auth import Principal, require_role
+from kx.core.auth import Principal, Role, require_role
 from kx.core.settings import LogicalDb
 
 
@@ -34,6 +35,7 @@ def build_media_router(deps: CmsDeps) -> APIRouter:
     r = APIRouter(prefix="/v1/cms/media", tags=["cms"])
     Session = Annotated[AsyncSession, Depends(deps.databases.dependency(LogicalDb.CMS), scope="function")]  # noqa: N806
     Editor = Annotated[Principal, Depends(require_role(*EDITORS))]  # noqa: N806
+    Manager = Annotated[Principal, Depends(require_role(Role.MANAGER))]  # noqa: N806 - the MD passes too
 
     @r.get("", response_model=list[MediaOut])
     async def list_media(
@@ -78,5 +80,19 @@ def build_media_router(deps: CmsDeps) -> APIRouter:
     async def update_alt(asset_id: str, body: AltIn, s: Session, p: Editor) -> MediaOut:
         """Alt text per language (accessibility and SEO)."""
         return _out(deps, await service.update_alt(s, asset_id, body.alt, actor=actor_of(p)))
+
+    @r.delete("/{asset_id}", response_model=MediaOut)
+    async def delete_media(asset_id: str, s: Session, p: Editor, reason: str | None = None) -> MediaOut:
+        """4 Dec: SOFT delete: off the library list; pages that use the file keep it; the manager or the MD
+        restores it (`POST /v1/cms/media/{id}/restore`)."""
+        asset = await service.soft_delete(
+            s, asset_id, actor=actor_of(p), actor_name=actor_name_of(p), reason=reason, now=datetime.now(UTC)
+        )
+        return _out(deps, asset)
+
+    @r.post("/{asset_id}/restore", response_model=MediaOut)
+    async def restore_media(asset_id: str, s: Session, p: Manager) -> MediaOut:
+        """4 Dec, manager / MD: bring a deleted file back to the library."""
+        return _out(deps, await service.restore(s, asset_id, actor=actor_of(p)))
 
     return r

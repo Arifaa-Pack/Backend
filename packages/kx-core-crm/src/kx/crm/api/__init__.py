@@ -31,6 +31,7 @@ from kx.crm.records import router as records
 from kx.crm.reports import router as reports
 from kx.crm.screens import router as screens
 from kx.crm.texts import router as texts
+from kx.crm.trash import router as trash
 
 
 def build_router(databases: Databases, deps: CrmDeps) -> APIRouter:
@@ -54,6 +55,7 @@ def build_router(databases: Databases, deps: CrmDeps) -> APIRouter:
         reports,
         texts,
         notifications,
+        trash,
     ):
         root.include_router(module.router(ctx))
     return root

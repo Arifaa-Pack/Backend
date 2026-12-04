@@ -459,7 +459,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
             await s.execute(
                 select(DealRequirement, Product.sku, Product.erp_packing)
                 .outerjoin(Product, Product.id == DealRequirement.product_id)
-                .where(DealRequirement.deal_id == deal.id)
+                .where(DealRequirement.deal_id == deal.id, DealRequirement.deleted_at.is_(None))
                 .order_by(DealRequirement.created_at)
             )
         )

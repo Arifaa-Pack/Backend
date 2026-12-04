@@ -231,7 +231,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         s: Session, p: Staff, q: str | None = None, cursor: str | None = None, limit: Limit = 50
     ) -> Page[ContactRow]:
         """Search by name, email or phone digits. A salesperson sees the contacts of their own deals."""
-        stmt = _own_contacts(select(Contact).where(Contact.anonymised_at.is_(None)), p)
+        stmt = _own_contacts(
+            select(Contact).where(Contact.anonymised_at.is_(None), Contact.deleted_at.is_(None)), p
+        )
         if q:
             like = f"%{q.strip()}%"
             stmt = stmt.where(
@@ -284,7 +286,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     ) -> Page[CompanyRow]:
         """§20.6 companies: search by name, newest first. A salesperson sees the companies of their own deals'
         contacts and companies nobody is linked to yet (L3)."""
-        stmt = _own_companies(select(Company).where(Company.anonymised_at.is_(None)), p)
+        stmt = _own_companies(
+            select(Company).where(Company.anonymised_at.is_(None), Company.deleted_at.is_(None)), p
+        )
         if q:
             stmt = stmt.where(Company.name.ilike(f"%{q.strip()}%"))
         stmt = keyset(
@@ -320,7 +324,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         s: Session, _: Staff, category: str | None = None, quotable: bool | None = None
     ) -> list[ProductRow]:
         """§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state."""
-        stmt = select(Product).order_by(Product.category_code, Product.sku)
+        stmt = (
+            select(Product).where(Product.deleted_at.is_(None)).order_by(Product.category_code, Product.sku)
+        )
         if category:
             stmt = stmt.where(Product.category_code == category)
         if quotable is not None:

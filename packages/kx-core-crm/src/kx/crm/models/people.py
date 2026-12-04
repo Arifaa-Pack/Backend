@@ -10,10 +10,20 @@ from sqlalchemy import ARRAY, CHAR, BigInteger, Boolean, Integer, Text
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from kx.crm.models.base import DB_DEFAULT, TOUCHED, TZ, Base, created_at, ref, updated_at, uuid_pk
+from kx.crm.models.base import (
+    DB_DEFAULT,
+    TOUCHED,
+    TZ,
+    Base,
+    SoftDeleted,
+    created_at,
+    ref,
+    updated_at,
+    uuid_pk,
+)
 
 
-class User(Base):
+class User(SoftDeleted, Base):
     __tablename__ = "users"
     __mapper_args__ = TOUCHED
 

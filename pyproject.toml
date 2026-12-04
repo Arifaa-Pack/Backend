@@ -142,6 +142,7 @@ forbidden_modules = [
     "kx.crm.retention",
     "kx.crm.screens",
     "kx.crm.texts",
+    "kx.crm.trash",
     "kx.crm._shared",
     "kx.crm.api",
     "kx.crm.gateway",
@@ -176,6 +177,7 @@ forbidden_modules = [
     "kx.crm.retention",
     "kx.crm.screens",
     "kx.crm.texts",
+    "kx.crm.trash",
     "kx.crm.api",
     "kx.crm.gateway",
     "kx.crm.jobs",
@@ -201,6 +203,7 @@ containers = [
     "kx.crm.reports",
     "kx.crm.screens",
     "kx.crm.texts",
+    "kx.crm.trash",
 ]
 layers = [
     "(router) : (actions_router) : (users_router)",
@@ -233,6 +236,7 @@ modules = [
     "kx.crm.retention",
     "kx.crm.screens",
     "kx.crm.texts",
+    "kx.crm.trash",
 ]
 # A slice (or deps) reaches another slice only through that slice's api.py, its declared interface; the
 # 74-line baseline of 19 Nov is gone. A chain through deps is a chain through api.py too.

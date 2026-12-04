@@ -8,9 +8,11 @@ a form for each collection without a code change when a field is added.
 
 # No `from __future__ import annotations` here: FastAPI resolves the dependencies' annotations at runtime.
 
+from datetime import datetime
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.cms._shared.access import EDITORS, actor_name_of, actor_of
@@ -32,7 +34,7 @@ from kx.cms.content.schemas_api import (
 from kx.cms.content.service import DocumentView, VersionView
 from kx.cms.deps import CmsDeps
 from kx.cms.preview import service as preview
-from kx.core.auth import Principal, require_role
+from kx.core.auth import Principal, Role, require_role
 from kx.core.errors import NotFound
 from kx.core.settings import LogicalDb
 
@@ -83,11 +85,25 @@ def _summary(d: DocumentView) -> DocumentSummary:
     )
 
 
-def build_admin_router(deps: CmsDeps) -> APIRouter:
+class DeleteIn(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class DeletedDocumentOut(BaseModel):
+    collection: str
+    key: str
+    deleted_at: datetime
+    deleted_by: str | None
+    deleted_by_name: str | None
+    delete_reason: str | None
+
+
+def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small handler per route
     r = APIRouter(prefix="/v1/cms", tags=["cms"])
     session = deps.databases.dependency(LogicalDb.CMS)
     Session = Annotated[AsyncSession, Depends(session, scope="function")]  # noqa: N806 - a type alias
     Editor = Annotated[Principal, Depends(require_role(*EDITORS))]  # noqa: N806
+    Manager = Annotated[Principal, Depends(require_role(Role.MANAGER))]  # noqa: N806 - the MD passes too
     svc = deps.service
 
     async def product_pages(s: AsyncSession) -> bool:
@@ -155,6 +171,34 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:
     async def discard_draft(collection: str, key: str, s: Session, p: Editor) -> Response:
         """Throw the open draft away (a document that was never published disappears with it)."""
         await svc.discard_draft(s, collection, key, actor=actor_of(p))
+        return Response(status_code=204)
+
+    @r.delete("/collections/{collection}/{key}", status_code=204)
+    async def delete_document(
+        collection: str, key: str, s: Session, p: Editor, body: DeleteIn | None = None
+    ) -> Response:
+        """4 Dec: SOFT delete. A live document first comes off the website; every version is kept; the
+        manager or the MD restores it from `GET /v1/cms/deleted` (as a draft)."""
+        await svc.delete(
+            s,
+            collection,
+            key,
+            actor=actor_of(p),
+            actor_name=actor_name_of(p),
+            reason=body.reason if body else None,
+            product_pages=await product_pages(s),
+        )
+        return Response(status_code=204)
+
+    @r.get("/deleted", response_model=list[DeletedDocumentOut])
+    async def deleted(s: Session, _: Manager) -> list[DeletedDocumentOut]:
+        """4 Dec, manager / MD: every deleted document, newest first: what, who, when, why."""
+        return [DeletedDocumentOut.model_validate(d, from_attributes=True) for d in await svc.deleted(s)]
+
+    @r.post("/deleted/{collection}/{key}/restore", status_code=204)
+    async def undelete(collection: str, key: str, s: Session, p: Manager) -> Response:
+        """4 Dec, manager / MD: bring a deleted document back as a DRAFT (publish it to go live again)."""
+        await svc.undelete(s, collection, key, actor=actor_of(p))
         return Response(status_code=204)
 
     @r.get("/collections/{collection}/{key}/versions", response_model=list[VersionSummary])

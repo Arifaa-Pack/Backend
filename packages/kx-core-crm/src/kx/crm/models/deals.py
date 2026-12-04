@@ -11,10 +11,20 @@ from sqlalchemy import CHAR, BigInteger, Boolean, Date, Integer, Numeric, SmallI
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from kx.crm.models.base import DB_DEFAULT, TOUCHED, TZ, Base, created_at, ref, updated_at, uuid_pk
+from kx.crm.models.base import (
+    DB_DEFAULT,
+    TOUCHED,
+    TZ,
+    Base,
+    SoftDeleted,
+    created_at,
+    ref,
+    updated_at,
+    uuid_pk,
+)
 
 
-class Deal(Base):
+class Deal(SoftDeleted, Base):
     """One sales opportunity. `version` is the optimistic lock: every UPDATE bumps it and a stale
     writer gets StaleDataError (mapped to 409 Conflict by kx.crm.deals.service)."""
 
@@ -63,7 +73,7 @@ class Deal(Base):
     __mapper_args__ = {**TOUCHED, "version_id_col": version}  # noqa: RUF012 - SQLAlchemy mapper config
 
 
-class DealRequirement(Base):
+class DealRequirement(SoftDeleted, Base):
     __tablename__ = "deal_requirements"
     __mapper_args__ = TOUCHED
 
@@ -129,7 +139,7 @@ class ChannelTakeover(Base):
     )  # manual | ready_to_close | md_takeover | staff_reply | reopened
 
 
-class Task(Base):
+class Task(SoftDeleted, Base):
     __tablename__ = "tasks"
 
     id: Mapped[uuid.UUID] = uuid_pk()

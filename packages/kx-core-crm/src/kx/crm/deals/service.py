@@ -86,7 +86,7 @@ async def contact_of(session: AsyncSession, deal: Deal) -> Contact:
 async def requirements_of(session: AsyncSession, deal_id: uuid.UUID) -> list[DealRequirement]:
     stmt = (
         select(DealRequirement)
-        .where(DealRequirement.deal_id == deal_id)
+        .where(DealRequirement.deal_id == deal_id, DealRequirement.deleted_at.is_(None))  # 4 Dec: soft delete
         .order_by(DealRequirement.created_at, DealRequirement.id)
     )
     return list((await session.execute(stmt)).scalars())
@@ -143,7 +143,12 @@ async def find_contact(
         cond = Contact.visitor_ref == visitor_ref
     else:
         return None
-    stmt = select(Contact).where(cond, Contact.anonymised_at.is_(None)).order_by(Contact.created_at).limit(1)
+    stmt = (
+        select(Contact)
+        .where(cond, Contact.anonymised_at.is_(None), Contact.deleted_at.is_(None))  # 4 Dec: soft delete
+        .order_by(Contact.created_at)
+        .limit(1)
+    )
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
@@ -218,11 +223,16 @@ async def resolve_deal(
             kept is not None
             and kept.primary_contact_id == contact.id
             and DealStage(kept.stage) in OPEN_STAGES
+            and kept.deleted_at is None
         ):
             return kept
     stmt = (
         select(Deal)
-        .where(Deal.primary_contact_id == contact.id, Deal.stage.in_([s.value for s in OPEN_STAGES]))
+        .where(
+            Deal.primary_contact_id == contact.id,
+            Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            Deal.deleted_at.is_(None),
+        )
         .order_by(Deal.created_at.desc())
         .limit(1)
     )
@@ -242,7 +252,11 @@ async def open_web_enquiry(session: AsyncSession, visitor_ref: uuid.UUID, actor:
     if contact is not None:
         stmt = (
             select(Deal)
-            .where(Deal.primary_contact_id == contact.id, Deal.stage.in_([s.value for s in OPEN_STAGES]))
+            .where(
+                Deal.primary_contact_id == contact.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
+            )
             .order_by(Deal.created_at.desc())
             .limit(1)
             .with_for_update()
@@ -344,6 +358,7 @@ async def other_open_deal(session: AsyncSession, from_deal: Deal, number: str) -
                 Deal.number == number.strip(),
                 Deal.id != from_deal.id,
                 Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
             )
         )
     ).scalar_one_or_none()
@@ -362,6 +377,7 @@ async def other_open_deals(session: AsyncSession, deal: Deal) -> tuple[OtherDeal
                 Deal.primary_contact_id == deal.primary_contact_id,
                 Deal.id != deal.id,
                 Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
             )
             .order_by(Deal.created_at)
         )
@@ -500,6 +516,7 @@ async def _deal_with_product(session: AsyncSession, deal: Deal, key: ProductKey)
                 Deal.primary_contact_id == deal.primary_contact_id,
                 Deal.id != deal.id,
                 Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
             )
             .order_by(Deal.created_at)
         )
@@ -518,6 +535,7 @@ async def _has_other_open_deals(session: AsyncSession, deal: Deal) -> bool:
             Deal.primary_contact_id == deal.primary_contact_id,
             Deal.id != deal.id,
             Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            Deal.deleted_at.is_(None),
         )
         .limit(1)
     )

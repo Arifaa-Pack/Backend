@@ -10,10 +10,20 @@ from sqlalchemy import ARRAY, CHAR, Computed, Text
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from kx.crm.models.base import DB_DEFAULT, TOUCHED, TZ, Base, created_at, ref, updated_at, uuid_pk
+from kx.crm.models.base import (
+    DB_DEFAULT,
+    TOUCHED,
+    TZ,
+    Base,
+    SoftDeleted,
+    created_at,
+    ref,
+    updated_at,
+    uuid_pk,
+)
 
 
-class Company(Base):
+class Company(SoftDeleted, Base):
     __tablename__ = "companies"
     __mapper_args__ = TOUCHED
 
@@ -30,7 +40,7 @@ class Company(Base):
     updated_at: Mapped[datetime] = updated_at()
 
 
-class Contact(Base):
+class Contact(SoftDeleted, Base):
     __tablename__ = "contacts"
     __mapper_args__ = TOUCHED
 

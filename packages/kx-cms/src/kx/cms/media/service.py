@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final, Protocol, runtime_checkable
 
 from sqlalchemy import select
@@ -155,7 +156,26 @@ async def update_alt(s: AsyncSession, asset_id: str, alt: dict[str, str], *, act
 
 
 async def list_assets(s: AsyncSession, *, kind: str | None = None, limit: int = 200) -> list[MediaAsset]:
-    q = select(MediaAsset).where(MediaAsset.confirmed.is_(True))
+    q = select(MediaAsset).where(MediaAsset.confirmed.is_(True), MediaAsset.deleted_at.is_(None))
     if kind:
         q = q.where(MediaAsset.content_type.startswith(f"{kind}/"))
     return list((await s.execute(q.order_by(MediaAsset.created_at.desc()).limit(limit))).scalars().all())
+
+
+async def soft_delete(
+    s: AsyncSession, asset_id: str, *, actor: str, actor_name: str | None, reason: str | None, now: datetime
+) -> MediaAsset:
+    """4 Dec (the owner): a SOFT delete: the file leaves the library list but stays in storage and in every
+    page that already uses it; the manager or the MD can restore it."""
+    asset = await _asset(s, asset_id)
+    asset.deleted_at, asset.deleted_by, asset.delete_reason = now, actor, reason
+    asset.deleted_by_name = actor_name
+    await record(s, actor=actor, action="media_deleted", detail={"asset": asset_id, "reason": reason})
+    return asset
+
+
+async def restore(s: AsyncSession, asset_id: str, *, actor: str) -> MediaAsset:
+    asset = await _asset(s, asset_id)
+    asset.deleted_at = asset.deleted_by = asset.deleted_by_name = asset.delete_reason = None
+    await record(s, actor=actor, action="media_restored", detail={"asset": asset_id})
+    return asset

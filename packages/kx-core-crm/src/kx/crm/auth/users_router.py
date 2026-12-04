@@ -106,7 +106,8 @@ def router(ctx: ApiContext) -> APIRouter:
     @r.get("", response_model=list[UserAdminOut])
     async def list_users(s: Session, _: Reader) -> list[UserAdminOut]:
         """§20.11 users and roles: every staff member with MFA enrolment and lock state."""
-        users = (await s.execute(select(User).order_by(User.role, User.full_name))).scalars()
+        live = select(User).where(User.deleted_at.is_(None))  # 4 Dec: deleted accounts: GET /v1/deleted
+        users = (await s.execute(live.order_by(User.role, User.full_name))).scalars()
         return [await out(s, u) for u in users]
 
     @r.post("", response_model=UserCreatedOut, status_code=201)

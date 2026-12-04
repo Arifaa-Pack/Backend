@@ -376,3 +376,36 @@ async def test_the_erp_import_updates_the_products_packing_as_a_draft(dbs: Datab
         doc = await svc.get(s, "products", "ac-8342")
     assert doc.draft is not None and doc.draft.data["en"]["qty"] == "1 x 1000 pcs / 1 x 500 pcs"
     assert doc.published is not None and doc.published.data["en"]["qty"] == "1 x 1000 pcs"
+
+
+async def test_a_delete_is_soft_listed_and_restored_as_a_draft(dbs: Databases) -> None:
+    """4 Dec (the owner): a CMS delete takes the page off the website (the same events as unpublish), keeps
+    every version, shows in the manager's deleted list (who, when, why) and comes back as a DRAFT."""
+    await publish(dbs, "families", "containers", FAMILY)
+    await publish(dbs, "products", "ac-8342", product("8342"))
+    svc = ContentService()
+    before = sum(t == "content.published.v1" for t, _ in await events(dbs))
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        await svc.delete(
+            s, "products", "ac-8342", actor="user:mgr", actor_name="Manager One", reason="old model"
+        )
+    assert sum(t == "content.published.v1" for t, _ in await events(dbs)) == before + 1  # the unpublish event
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        assert "ac-8342" not in {d.key for d in await svc.list_documents(s, "products")}
+        gone = [d for d in await svc.deleted(s) if d.key == "ac-8342"]
+        assert gone and (gone[0].deleted_by_name, gone[0].delete_reason) == ("Manager One", "old model")
+        with pytest.raises(Conflict):  # the key is kept: no new document over a deleted one
+            await svc.save_draft(s, "products", "ac-8342", product("8342"), actor=ACTOR)
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        await svc.undelete(s, "products", "ac-8342", actor="user:mgr")
+        doc = await svc.get(s, "products", "ac-8342")
+    assert doc.published is None and doc.draft is not None and doc.draft.data["en"]["ref"] == "8342"
+
+
+async def test_discarding_a_never_published_draft_is_a_soft_delete(dbs: Databases) -> None:
+    await publish(dbs, "families", "containers", FAMILY)
+    svc = ContentService()
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        await svc.save_draft(s, "products", "ac-1111", product("1111"), actor=ACTOR)
+        await svc.discard_draft(s, "products", "ac-1111", actor=ACTOR)
+        assert [d.key for d in await svc.deleted(s)] == ["ac-1111"]

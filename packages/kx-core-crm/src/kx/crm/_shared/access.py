@@ -15,7 +15,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
-from kx.core.errors import Forbidden
+from kx.core.errors import Conflict, Forbidden, NotFound
 from kx.crm._shared import staff
 from kx.crm.models import Approval, Deal
 
@@ -33,6 +33,8 @@ def ensure_can_edit(p: Principal, deal: Deal, *, covering: uuid.UUID | None = No
     view a deal but never quote, move, price or record anything on one."""
     if p.role is Role.ADMIN:
         raise Forbidden("Admin / IT accounts can view deals but not work on them")
+    if deal.deleted_at is not None:  # 4 Dec: restore it first (deleted-items list)
+        raise Conflict("this deal is deleted: a manager or the MD restores it first", reason="deleted")
     if p.role is Role.SALES:
         if deal.taken_over_by is not None:
             raise Forbidden(TAKEN_OVER)
@@ -41,7 +43,10 @@ def ensure_can_edit(p: Principal, deal: Deal, *, covering: uuid.UUID | None = No
 
 
 def ensure_can_view(p: Principal, deal: Deal, *, covering: uuid.UUID | None = None) -> None:
-    """§3: the salesperson sees their own deals (also while the MD has taken one over); others see all."""
+    """§3: the salesperson sees their own deals (also while the MD has taken one over); others see all. 4 Dec:
+    a deleted deal is seen only by the manager and the MD (in the deleted-items list)."""
+    if deal.deleted_at is not None and not p.has(Role.MANAGER):
+        raise NotFound("deal not found")
     if p.role is Role.SALES and not _mine(p, deal, covering):
         raise Forbidden("this deal is assigned to another salesperson")
 

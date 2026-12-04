@@ -21,6 +21,7 @@ from kx.crm.models.base import (
     Base,
     Money,
     Pct,
+    SoftDeleted,
     UnitPrice,
     created_at,
     ref,
@@ -47,7 +48,7 @@ class Material(Base):
     currency: Mapped[str] = mapped_column(CHAR(3), default="AED")
 
 
-class Product(Base):
+class Product(SoftDeleted, Base):
     __tablename__ = "products"
     __mapper_args__ = TOUCHED
 

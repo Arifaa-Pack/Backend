@@ -1,0 +1,162 @@
+"""4 Dec (the owner): CRUD for all data, every delete a SOFT delete, a deleted-items list for the manager and
+the MD (what, who, when, why) with restore, and the MD never deleted.
+
+The per-kind rules (who may delete what is the router's):
+
+* a deal with an order or a payment is never deleted (it is part of the accounts: cancel the order instead);
+  a deleted deal stops its AI and follow-ups, and is hidden from the lists and from the AI;
+* a contact with open deals is not deleted (delete or close the deals first); a buyer's legal erase is the
+  separate, irreversible anonymise (§22, #124/#132);
+* a deleted product is switched off for the AI and quoting; restored, it is switched on again;
+* a user: never the MD, never yourself; deleting ends their sessions (inactive), restoring lets them sign in.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from kx.core.contracts import DealStage
+from kx.core.errors import Conflict, Forbidden, RuleViolation
+from kx.crm._shared import trash
+from kx.crm._shared.journal import Actor
+from kx.crm.models import AuditEvent, Deal, Order, Payment, User
+from kx.crm.rules import OPEN_STAGES
+
+
+@dataclass(frozen=True, slots=True)
+class DeletedItem:
+    kind: str
+    id: uuid.UUID
+    label: str
+    deleted_at: datetime
+    deleted_by: str | None
+    deleted_by_name: str | None
+    reason: str | None
+    how: str  # "screen" (a person) or the system job's name
+
+
+async def delete(
+    session: AsyncSession, kind: str, row_id: uuid.UUID, *, actor: Actor, reason: str | None, now: datetime
+) -> Any:
+    row = await trash.get_row(session, kind, row_id)
+    if kind == "deal":
+        if await session.scalar(select(exists().where(Order.deal_id == row.id))) or await session.scalar(
+            select(exists().where(Payment.deal_id == row.id))
+        ):
+            raise Conflict(
+                "a deal with an order or a payment is never deleted: cancel the order", reason="has_order"
+            )
+        row.ai_enabled = False
+        row.followups_paused_at = row.followups_paused_at or now
+    elif kind == "contact":
+        open_deal = await session.scalar(
+            select(Deal.id).where(
+                Deal.primary_contact_id == row.id,
+                Deal.deleted_at.is_(None),
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            )
+        )
+        if open_deal is not None:
+            raise Conflict("this contact has open deals: delete or close them first", reason="has_deals")
+    elif kind == "product":
+        row.is_active = False
+    elif kind == "user":
+        if row.role == "md":
+            raise RuleViolation("the MD account is protected: it is never deleted", reason="md_protected")
+        if str(row.id) == actor.id:
+            raise Forbidden("nobody deletes their own account")
+        row.is_active = False
+    await trash.soft_delete(session, kind, row, actor=actor, reason=reason, now=now)
+    return row
+
+
+async def restore(session: AsyncSession, kind: str, row_id: uuid.UUID, *, actor: Actor) -> Any:
+    row = await trash.get_row(session, kind, row_id)
+    await trash.restore(session, kind, row, actor=actor)
+    if kind in ("product", "user"):
+        row.is_active = True
+    if kind == "deal" and DealStage(row.stage) in OPEN_STAGES:
+        row.ai_enabled = True  # the follow-ups stay paused until the salesperson resumes them
+    return row
+
+
+async def deleted_items(session: AsyncSession, kind: str | None, limit: int) -> list[DeletedItem]:
+    """Newest first: what, who (the person's name), when, why and how."""
+    kinds = [kind] if kind else list(trash.KINDS)
+    items: list[DeletedItem] = []
+    for k in kinds:
+        model = trash.KINDS[k]
+        rows = (
+            await session.execute(
+                select(model)
+                .where(model.deleted_at.is_not(None))
+                .order_by(model.deleted_at.desc())
+                .limit(limit)
+            )
+        ).scalars()
+        for r in rows:
+            assert r.deleted_at is not None
+            items.append(
+                DeletedItem(
+                    kind=k,
+                    id=r.id,  # type: ignore[attr-defined]
+                    label=trash.label(k, r),
+                    deleted_at=r.deleted_at,
+                    deleted_by=r.deleted_by,
+                    deleted_by_name=None,
+                    reason=r.delete_reason,
+                    how="screen",
+                )
+            )
+    items.sort(key=lambda i: i.deleted_at, reverse=True)
+    items = items[:limit]
+    ids = {uuid.UUID(i.deleted_by) for i in items if i.deleted_by and _is_uuid(i.deleted_by)}
+    names = dict(
+        (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+    )
+    return [
+        DeletedItem(
+            kind=i.kind,
+            id=i.id,
+            label=i.label,
+            deleted_at=i.deleted_at,
+            deleted_by=i.deleted_by,
+            deleted_by_name=names.get(uuid.UUID(i.deleted_by))
+            if i.deleted_by and _is_uuid(i.deleted_by)
+            else None,
+            reason=i.reason,
+            how="screen" if i.deleted_by and _is_uuid(i.deleted_by) else (i.deleted_by or "system"),
+        )
+        for i in items
+    ]
+
+
+async def history(session: AsyncSession, kind: str, row_id: uuid.UUID) -> list[dict[str, Any]]:
+    """Every delete and restore of one row (the audit trail), oldest first."""
+    rows = await session.execute(
+        select(AuditEvent)
+        .where(
+            AuditEvent.entity_type == kind,
+            AuditEvent.entity_id == str(row_id),
+            AuditEvent.action.in_([f"{kind}.deleted", f"{kind}.restored"]),
+        )
+        .order_by(AuditEvent.at)
+    )
+    return [
+        {"action": a.action, "at": a.at, "actor": a.actor_id, "before": a.before, "after": a.after}
+        for a in rows.scalars()
+    ]
+
+
+def _is_uuid(text: str) -> bool:
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return False
+    return True

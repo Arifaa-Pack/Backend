@@ -49,6 +49,7 @@ async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
 def visible_to[S: Select[Any]](stmt: S, p: Principal) -> S:
     """§3 "the salesperson sees their own; the manager and MD see all": a salesperson's lists show their
     own deals plus those of an away colleague they cover as backup (§9.3)."""
+    stmt = stmt.where(Deal.deleted_at.is_(None))  # 4 Dec: a deleted deal is in the deleted-items list only
     if p.role is not Role.SALES:
         return stmt
     covered = select(User.id).where(User.is_away.is_(True), User.backup_user_id == p.user_id)
