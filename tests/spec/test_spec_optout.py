@@ -94,3 +94,39 @@ def test_unknown_language_falls_back_to_english() -> None:
 @given(st.text(max_size=80))
 def test_the_matcher_never_crashes_and_is_deterministic(text: str) -> None:
     assert match(text) == match(text)
+
+
+# ---------------------------------------------------------------- 4 Dec audit (§8.1 steps 1 and 6, #124)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "delete my information, don't contact me again",
+        "Please remove my data and don't contact me",
+        "احذف بياناتي ولا تراسلني",
+    ],
+)
+def test_a_deletion_request_is_not_a_one_channel_stop(text: str) -> None:
+    """#124: a deletion request stops every channel and alerts the manager (the conversation's deletion rule);
+    matched as "don't contact me" it stopped only the channel it was written on."""
+    from kx.core.optout import is_deletion_request, match
+
+    assert match(text).kind == "none" and is_deletion_request(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("use email instead", "channel_stop"),
+        ("email only please", "channel_stop"),
+        ("please send it by email as well", "none"),
+        ("You can contact me by email or WhatsApp", "none"),
+        ("send it by email", "none"),  # the AI reads it: a quote by email is not leaving WhatsApp
+        ("stop calling me", "channel_stop"),
+    ],
+)
+def test_a_buyer_adding_a_channel_is_not_unsubscribed(text: str, kind: str) -> None:
+    """§8.1 step 6: "use email instead" stops the chat app it is written in; a buyer who only adds email is
+    read by the AI (4 Dec audit: "send it by email as well" unsubscribed WhatsApp)."""
+    from kx.core.optout import match
+
+    assert match(text).kind == kind

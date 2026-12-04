@@ -154,19 +154,58 @@ async def is_suppressed(
     return (await session.execute(by_person.limit(1))).scalar_one_or_none() is not None
 
 
-async def suppress(session: AsyncSession, channel: str, address_hash: str, reason: str) -> None:
+async def suppressed_since(
+    session: AsyncSession, channel: str, address_hash: str, contact_ref: uuid.UUID | None = None
+) -> datetime | None:
+    """When the newest stop that blocks this scope was recorded (None = not suppressed): the same rows as
+    `is_suppressed`. §8.1 step 7 compares it with the buyer's last message on the thread."""
+    scopes = (channel, ALL_CHANNELS)
+    newest = (
+        await session.execute(
+            select(func.max(Suppression.at)).where(
+                Suppression.address_hash == address_hash, Suppression.channel.in_(scopes)
+            )
+        )
+    ).scalar_one_or_none()
+    if contact_ref is not None:
+        person = (
+            await session.execute(
+                select(func.max(ContactSuppression.at)).where(
+                    ContactSuppression.contact_ref == contact_ref, ContactSuppression.scope.in_(scopes)
+                )
+            )
+        ).scalar_one_or_none()
+        newest = max((t for t in (newest, person) if t is not None), default=None)
+    return newest
+
+
+async def suppress(
+    session: AsyncSession, channel: str, address_hash: str, reason: str, at: datetime | None = None
+) -> None:
+    """A stop on an address. `at` = when the buyer stopped; a repeated stop moves it forward, so a buyer who
+    restarted (§8.1 step 7) and then says STOP again is stopped again."""
+    ins = pg_insert(Suppression).values(
+        channel=channel, address_hash=address_hash, reason=reason, **({"at": at} if at else {})
+    )
     await session.execute(
-        pg_insert(Suppression)
-        .values(channel=channel, address_hash=address_hash, reason=reason)
-        .on_conflict_do_nothing()
+        ins.on_conflict_do_update(
+            index_elements=[Suppression.channel, Suppression.address_hash],
+            set_={"at": func.greatest(Suppression.at, ins.excluded.at), "reason": ins.excluded.reason},
+        )
     )
 
 
-async def suppress_contact(session: AsyncSession, contact_ref: uuid.UUID, scope: str, reason: str) -> None:
+async def suppress_contact(
+    session: AsyncSession, contact_ref: uuid.UUID, scope: str, reason: str, at: datetime | None = None
+) -> None:
+    ins = pg_insert(ContactSuppression).values(
+        contact_ref=contact_ref, scope=scope, reason=reason, **({"at": at} if at else {})
+    )
     await session.execute(
-        pg_insert(ContactSuppression)
-        .values(contact_ref=contact_ref, scope=scope, reason=reason)
-        .on_conflict_do_nothing()
+        ins.on_conflict_do_update(
+            index_elements=[ContactSuppression.contact_ref, ContactSuppression.scope],
+            set_={"at": func.greatest(ContactSuppression.at, ins.excluded.at), "reason": ins.excluded.reason},
+        )
     )
 
 

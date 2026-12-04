@@ -46,7 +46,7 @@ from kx.automation.models import (
 )
 from kx.automation.outbound.contact_hours import WEEK, next_followup_slot
 from kx.automation.outbound.ratelimit import Bucket, Decision
-from kx.automation.repo import ThreadRef, advisory_lock, channel_account, is_suppressed, upsert_thread
+from kx.automation.repo import ThreadRef, advisory_lock, channel_account, suppressed_since, upsert_thread
 from kx.automation.telegram.channel import PROVIDER as TELEGRAM_PROVIDER
 from kx.automation.whatsapp.channel import DocumentRef
 from kx.core.contracts import PRICED_KINDS, GrantConsumer, OutboundKind, OutboundRequest
@@ -363,8 +363,12 @@ class OutboundService:
     ) -> str | None:
         if p.text is None and request.media_s3_key is None:
             raise RuleViolation("message has no content", reason="empty")
-        suppressed = await is_suppressed(s, request.channel, p.rhash, request.contact_ref)
-        if suppressed and not self._opt_out_confirmation(request):
+        since = await suppressed_since(s, request.channel, p.rhash, request.contact_ref)
+        if (
+            since is not None
+            and not self._opt_out_confirmation(request)
+            and not _buyer_restarted(request.kind, thread, since)
+        ):
             return "opt_out"
         if request.channel == "whatsapp" and template is None and not self._session_open(thread):
             return "window_closed"
@@ -705,3 +709,26 @@ async def _email_reply_to(s: AsyncSession, thread_id: uuid.UUID) -> tuple[str | 
         return None, None
     subject, message_id = found
     return reply_subject(subject), (message_id or None)
+
+
+# §8.1 step 7: "The buyer writes again later -> a normal conversation restarts, because the buyer started it.
+# Follow-ups resume only after the buyer agrees again." The conversation's own messages may answer a buyer who
+# wrote on this thread after their stop; follow-ups, re-order reminders, order updates (step 5: a fresh
+# consent) and notifications stay blocked. Before (4 Dec audit), every reply was refused for ever, so a buyer
+# who wrote again after STOP heard nothing, although the confirmation said "To restart, message us any time".
+RESTART_KINDS: Final = frozenset(
+    {
+        OutboundKind.REPLY,
+        OutboundKind.QUOTE,
+        OutboundKind.FINAL_QUOTE,
+        OutboundKind.COUNTER_OFFER,
+        OutboundKind.SUMMARY_PDF,
+        OutboundKind.STAFF_REPLY,
+    }
+)
+
+
+def _buyer_restarted(kind: OutboundKind, thread: ThreadRef, stopped_at: datetime) -> bool:
+    return (
+        kind in RESTART_KINDS and thread.last_inbound_at is not None and thread.last_inbound_at > stopped_at
+    )

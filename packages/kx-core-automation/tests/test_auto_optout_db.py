@@ -231,3 +231,44 @@ async def test_requirement_summary_goes_as_a_whatsapp_template_with_the_pdf(
             )
         ).one()
     assert tuple(row) == ("failed", "summary_pdf", "undeliverable:template")
+
+
+def _wa_stop(env: Env, at: Any) -> optout.StopRecord:
+    return optout.StopRecord(
+        scope="whatsapp",
+        source="rule",
+        channel="whatsapp",
+        address_hashes=(recipient_hash("whatsapp", BUYER),),
+        contact_ref=None,
+        deal_ref=None,
+        thread_ref=None,
+        words="STOP",
+        reason=None,
+        decided_by="word:stop",
+        language="en",
+        at=at,
+    )
+
+
+async def test_the_buyer_writing_again_restarts_the_conversation_not_the_follow_ups(env: Env) -> None:
+    """§8.1 step 7 (4 Dec audit): "The buyer writes again later -> a normal conversation restarts, because the
+    buyer started it. Follow-ups resume only after the buyer agrees again." Before, every reply stayed blocked,
+    so a buyer who wrote after STOP heard nothing. A second STOP stops them again."""
+    await open_session(env)
+    async with env.db.transaction(LogicalDb.AUTOMATION) as s:
+        await optout.apply_stop(s, _wa_stop(env, env.clock.now), announce=False)
+    with pytest.raises(RuleViolation) as info:
+        await env.service.send(req(key="reply-after-stop"))
+    assert info.value.extra["reason"] == "opt_out"
+
+    await env.sql("UPDATE threads SET last_inbound_at = :t", t=env.clock.now + timedelta(minutes=5))
+    assert await env.service.send(req(key="reply-after-restart"))  # the buyer started it again
+    with pytest.raises(RuleViolation) as info:
+        await env.service.send(req(OutboundKind.FOLLOWUP, key="followup-after-restart"))
+    assert info.value.extra["reason"] == "opt_out"  # not until the buyer agrees again
+
+    async with env.db.transaction(LogicalDb.AUTOMATION) as s:  # STOP once more
+        await optout.apply_stop(s, _wa_stop(env, env.clock.now + timedelta(minutes=10)), announce=False)
+    with pytest.raises(RuleViolation) as info:
+        await env.service.send(req(key="reply-after-second-stop"))
+    assert info.value.extra["reason"] == "opt_out"

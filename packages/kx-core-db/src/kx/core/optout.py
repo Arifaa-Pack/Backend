@@ -78,8 +78,6 @@ OPT_OUT_PHRASES: Final[dict[str, str]] = {
 CHANNEL_PHRASES: Final[dict[str, tuple[Scope, str]]] = {
     "use email instead": ("whatsapp", "en"),
     "email me instead": ("whatsapp", "en"),
-    "send it by email": ("whatsapp", "en"),
-    "contact me by email": ("whatsapp", "en"),
     "email only": ("whatsapp", "en"),
     "don't call me": ("phone", "en"),
     "do not call me": ("phone", "en"),
@@ -88,6 +86,9 @@ CHANNEL_PHRASES: Final[dict[str, tuple[Scope, str]]] = {
     "no phone calls": ("phone", "en"),
     "لا تتصل بي": ("phone", "ar"),
 }
+# 4 Dec audit: a buyer ADDING a channel ("send it by email as well", "contact me by email or WhatsApp") is not
+# leaving this one; the AI reads such a message (step 6: messages without an opt-out word are read by the AI)
+_ADDING: Final = ("as well", "also", "too", "both", "or", "and whatsapp", "and telegram", "here and")
 # step 10 voice: a clear wish to end the call (not a stop on messages)
 VOICE_END: Final = ("i don't want this call", "i do not want this call", "goodbye", "bye", "end the call")
 VOICE_WAIT: Final = ("stop", "wait", "stop, let me talk", "hold on", "one moment")
@@ -145,8 +146,15 @@ def match(text: str) -> StopMatch:
         return StopMatch("none")
     if (lang := STOP_WORDS.get(t)) is not None:
         return StopMatch("opt_out", "all", f"word:{t}", lang)
+    if is_deletion_request(t):
+        # #124: "delete my information, don't contact me again" is a deletion request, which stops EVERY
+        # channel and alerts the manager (the conversation's deletion rule); matched here as "don't contact
+        # me" it stopped only the channel it was written on (4 Dec audit)
+        return StopMatch("none")
     for phrase, (scope, lang) in CHANNEL_PHRASES.items():
         if _contains(t, phrase):
+            if scope != "phone" and any(_contains(t, w) for w in _ADDING):
+                return StopMatch("none")
             return StopMatch("channel_stop", scope, f"channel:{phrase}", lang, _leftover(t, phrase))
     for phrase, lang in OPT_OUT_PHRASES.items():
         if _contains(t, phrase):

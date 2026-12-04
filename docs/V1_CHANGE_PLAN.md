@@ -137,6 +137,12 @@ Not decided, not built; documents only.
 |---|---|---|
 | WP-E29 | The manager's (or MD's) special price goes to the buyer straight away, no salesperson approval (#156) | `kx.core.events.SPECIAL_PRICE_SET` + `SpecialPriceSet`; `negotiation.manager_offer` emits it when the chat is handed back to the AI (`resume_ai`, the default); `kx.agents.handlers._special_price` has the AI (deal-closer role) tell the buyer once on their WhatsApp / email / Telegram chat, through the price guard (the price is an approved one); not on a taken-over channel; a website-only visitor gets it at their next message. Tests: `test_special_price_to_buyer.py`, `test_stage_gates_api_db.py` |
 
+**Built 4 Dec (full SRS-vs-backend review, every finding re-read in the code before the fix): WP-E30 onwards.**
+
+| WP | Finding (SRS) | Change |
+|---|---|---|
+| WP-E30 | §8.1 consent. (1) "delete my information, don't contact me again" matched the "don't contact me" rule and stopped only the channel it was written on; the deletion rule (every channel stops, the manager is alerted, #124) never ran. (2) Step 7 "the buyer writes again later → a normal conversation restarts": every message to a stopped address stayed blocked for ever, so the buyer who wrote after STOP heard nothing (the confirmation says "To restart, message us any time"). (3) "send it by email as well" / "contact me by email or WhatsApp" unsubscribed WhatsApp | `kx.core.optout.match`: a deletion request is left to the conversation's deletion rule; "send it by email" / "contact me by email" removed from the rule phrases, and a message that adds a channel ("as well", "also", "or" …) is read by the AI. `outbound.service`: after a stop, the conversation's own messages (reply, quote, final quote, counter-offer, summary, staff reply) go to a buyer who wrote on that thread after the stop; follow-ups, re-order, order updates and notifications stay blocked (step 5, step 7). `repo.suppress` keeps the stop's time and moves it forward on a repeated STOP. Tests: `tests/spec/test_spec_optout.py`, `test_auto_optout_db.py` |
+
 ---
 
 ## 1 Dec decisions plan
