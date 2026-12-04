@@ -722,6 +722,8 @@ class AgentService:
             raise
         status = _status(ctx.log, graph_status)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
+            if ctx.log.moved_to is not None and ctx.conversation_id is not None:
+                await TurnStore.set_deal(s, ctx.conversation_id, ctx.log.moved_to)  # #115, 4 Dec
             if reply and ctx.conversation_id is not None:
                 await TurnStore.append(
                     s, ctx.conversation_id, "ai", reply, role=ctx.spec.role.value, language=ctx.language

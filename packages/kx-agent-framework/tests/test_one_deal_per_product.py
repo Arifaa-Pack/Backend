@@ -8,6 +8,7 @@ the deal the turn ended on, so the buyer's thread follows it.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from langchain_core.messages import HumanMessage, ToolMessage
@@ -16,9 +17,10 @@ from kx.agents.graphs.conversation import build_conversation_agent
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.middleware import deal_facts
 from kx.agents.runtime.service import Deliver, _follow_moves
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
-from kx.core.contracts import AiRole, DealStage, RequirementPatch
+from kx.core.contracts import AiRole, DealStage, OtherDeal, RequirementPatch, RequirementView
 
 REG = AgentRegistry()
 PROMPTS = DefaultPromptStore()
@@ -157,3 +159,69 @@ async def test_unmatched_catalogue_items_are_ours_to_match_never_the_buyers() ->
     _, results = await _turn(gw, tool_call("try_qualify", {}), "Thank you.")
     assert "item code" in results[0] and "accept_basic=true" in results[0] and "request_quote" in results[0]
     assert "Never ask the buyer for a code, a photo or a link" in results[0]
+
+
+# ---------------------------------------------------------------- 4 Dec: the second product never replaces
+async def test_a_product_on_another_deal_tells_the_ai_to_switch_there() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    gw.refuse_update = "other_deal"
+    _, results = await _turn(
+        gw, tool_call("update_requirement", {"requirement": {"product_text": "8325 container"}}), "Sure."
+    )
+    assert results[0].startswith("not saved") and "switch_deal" in results[0]
+
+
+async def test_open_new_deal_for_a_product_already_on_this_deal_opens_nothing() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    first = gw.deal.deal_id
+
+    async def same_deal(deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
+        return deal_id
+
+    gw.open_deal = same_deal  # type: ignore[method-assign]
+    ctx, results = await _turn(
+        gw, tool_call("open_new_deal", {"requirement": {"product_text": "8325 container"}}), "Noted."
+    )
+    assert results[0].startswith("not opened") and ctx.log.moved_to is None and ctx.deal_id == first
+
+
+async def test_open_new_deal_for_a_product_with_its_own_deal_moves_there() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    film = await gw.open_deal(gw.deal.deal_id, RequirementPatch(product_text="cling film"), AiRole.CONCIERGE)
+    number = gw.others[film].number
+    gw.deal = gw.deal.model_copy(
+        update={"other_open_deals": (OtherDeal(number=number, stage=DealStage.NEW, products="cling film"),)}
+    )
+
+    async def existing(deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
+        return film
+
+    gw.open_deal = existing  # type: ignore[method-assign]
+    ctx, results = await _turn(
+        gw, tool_call("open_new_deal", {"requirement": {"product_text": "cling film"}}), "Noted."
+    )
+    assert results[0].startswith(f"this product already has its own deal {number}")
+    assert ctx.log.moved_to == film
+
+
+def test_every_turn_shows_the_line_ids_and_the_buyers_other_deals() -> None:
+    """4 Dec: the AI could only name a line (requirement_id) or see the other deals by calling
+    get_deal_context; now both are in every turn's deal facts."""
+    line = RequirementView(
+        requirement_id=uuid.uuid4(),
+        product_sku=None,
+        product_text="8325 container",
+        spec={},
+        quantity=Decimal(20000),
+        unit="PCS",
+        application=None,
+        delivery_country=None,
+        delivery_city=None,
+        needed_by=None,
+    )
+    other = OtherDeal(number="D-2026-00042", stage=DealStage.NEW, products="cling film x 50 rolls")
+    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"requirements": (line,)}))
+    gw.deal = gw.deal.model_copy(update={"other_open_deals": (other,)})
+    facts = deal_facts(ctx_for(gw))
+    assert f"Requirement line {line.requirement_id}: 8325 container, qty 20,000 PCS" in facts
+    assert "OTHER open deals" in facts and "D-2026-00042 (cling film x 50 rolls)" in facts

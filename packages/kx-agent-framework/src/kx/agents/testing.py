@@ -191,10 +191,18 @@ class FakeCrmGateway:
         # replace it to change what the AI sees)
         self.others: dict[uuid.UUID, DealContext] = {}
         self.refuse_update: str | None = None  # a RuleViolation reason update_requirement answers with
+        self.resolved_current: uuid.UUID | None = None  # the `current` deal the last resolve_deal was given
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
     ) -> uuid.UUID:
+        self.resolved_current = current
+        if current is not None and current in self.others:  # the conversation stays on the deal it moved to
+            return current
         return self.deal.deal_id
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:

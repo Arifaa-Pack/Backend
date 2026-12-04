@@ -96,6 +96,21 @@ class TurnStore:
         return (await s.execute(stmt.returning(Conversation.id))).scalar_one()
 
     @staticmethod
+    async def deal_of_thread(s: AsyncSession, thread_key: str) -> uuid.UUID | None:
+        """The deal this buyer thread is on now (#115: the AI may have moved it to another of the buyer's
+        deals); None before the first turn."""
+        stmt = select(Conversation.deal_ref).where(Conversation.langgraph_thread_id == thread_key)
+        return (await s.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    async def set_deal(s: AsyncSession, conversation_id: uuid.UUID, deal_ref: uuid.UUID) -> None:
+        """4 Dec: the conversation follows the deal the AI moved it to (`open_new_deal`, `switch_deal`), so
+        the buyer's next message lands on that deal, on the website as on the written channels."""
+        conv = await s.get(Conversation, conversation_id)
+        if conv is not None:
+            conv.deal_ref = deal_ref
+
+    @staticmethod
     async def append(
         s: AsyncSession,
         conversation_id: uuid.UUID,

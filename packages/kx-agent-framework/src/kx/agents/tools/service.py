@@ -65,12 +65,25 @@ async def update_requirement(requirement: RequirementPatch, runtime: Runtime) ->
     except RuleViolation as exc:
         reason = exc.extra.get("reason")
         if reason == "which_line":
+            if (line := exc.extra.get("requirement_id")) is not None:  # 4 Dec: several open deals
+                return (
+                    f"not saved: {exc.detail}. If the buyer means this deal's product, call "
+                    f"update_requirement again with requirement_id {line}; if they mean a product of "
+                    "another deal (other_open_deals), call switch_deal with its number first; if you "
+                    "cannot tell, ask the buyer one short question"
+                )
             return "not saved: ask the buyer which product this is for, then save it with its requirement_id"
+        if reason == "other_deal":  # 4 Dec: the product already has its own deal
+            return (
+                f"not saved: this product is already on the buyer's deal {exc.extra.get('deal_number')}. "
+                "Call switch_deal with that number, then save it there"
+            )
         if reason == "new_product":  # #115 (D6b): one deal per product
             return (
-                "not saved: a different product is its own deal. Call open_new_deal with it, unless the "
-                "buyer asked to keep it on this deal or it is the matching lid of a product here: then save "
-                "it again with same_deal true"
+                "not saved: a different product is its own deal, and a line never changes to another "
+                "product. Call open_new_deal with it, unless the buyer asked to keep it on this deal or it "
+                "is the matching lid of a product here: then save it again with same_deal true and no "
+                "requirement_id"
             )
         raise
     return "saved"
@@ -82,9 +95,20 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime) -> str:
     new order: open a new deal for it, with this product as its first line (#115: one deal per product, each
     with its own quotation). The conversation then continues on the new deal."""
     ctx = runtime.context
+    known = {d.number for d in ctx.deal.other_open_deals}
     opened = await ctx.gateway.open_deal(ctx.deal_id, requirement, ctx.spec.role)
+    if opened == ctx.deal_id:  # 4 Dec: the product is already on this deal (never a duplicate deal)
+        return (
+            "not opened: this product is already on this deal; save its details with update_requirement "
+            "and its requirement_id"
+        )
     ctx.deal = await ctx.gateway.deal_context(opened)
     ctx.log.moved_to = opened
+    if ctx.deal.number in known:
+        return (
+            f"this product already has its own deal {ctx.deal.number}: moved to it (no new deal); carry on "
+            "with its details"
+        )
     return f"opened deal {ctx.deal.number} for this product and moved to it; carry on with its details"
 
 

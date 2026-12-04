@@ -163,11 +163,15 @@ class CrmGatewayImpl:
         return self._dbs.transaction(LogicalDb.CRM)
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
     ) -> uuid.UUID:
         async with self._tx() as s:
             deal = await deal_svc.resolve_deal(
-                s, channel, address, visitor_ref, Actor.system(f"inbound:{channel}")
+                s, channel, address, visitor_ref, Actor.system(f"inbound:{channel}"), current=current
             )
             return deal.id
 

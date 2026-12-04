@@ -176,6 +176,13 @@ class AgentHandlers:
 
         return send
 
+    async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
+        """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
+        the AI may have moved it, 4 Dec), else the newest open deal."""
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            current = await TurnStore.deal_of_thread(s, thread_key)
+        return await self.service.gateway.resolve_deal(addr.channel, addr.address, None, current=current)
+
     async def _message(self, event: Event) -> None:
         m = parse_payload(event, MessageReceived)
         if not m.sender_verified:  # M8: a forged sender gets no AI answer (staff review it)
@@ -184,7 +191,7 @@ class AgentHandlers:
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
         if deal_ref is None and addr is not None:
-            deal_ref = await self.service.gateway.resolve_deal(addr.channel, addr.address, None)
+            deal_ref = await self._current_deal(f"{m.channel}:{m.thread_ref}", addr)
         if deal_ref is None or not m.text.strip():
             log.info("agents.message_skipped", message_ref=str(m.message_ref))
             return

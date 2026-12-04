@@ -314,8 +314,18 @@ class CrmGateway(Protocol):
     or puts the message in front of the salesperson."""
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
-    ) -> uuid.UUID: ...
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        """The buyer's open deal. `current`: the deal the conversation is on (the AI may have moved it to
+        another of the buyer's deals, #115); kept while it is still an open deal of the same buyer, else the
+        newest open deal (4 Dec: the website chat always fell back to the newest deal, so a buyer talking
+        about their first product after a switch had it saved on the second product's deal)."""
+        ...
+
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext: ...
     async def update_requirement(
         self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole

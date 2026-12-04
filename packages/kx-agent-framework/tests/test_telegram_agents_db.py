@@ -56,7 +56,11 @@ class LinkedGateway(FakeCrmGateway):
         self.resolved: list[tuple[str, str | None]] = []
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
     ) -> uuid.UUID:
         self.resolved.append((channel, address))
         return self.deal.deal_id

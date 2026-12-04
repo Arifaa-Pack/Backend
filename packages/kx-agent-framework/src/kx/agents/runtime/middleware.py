@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from decimal import Decimal
 from typing import Any, Final, cast
 
 from langchain.agents.middleware import AgentMiddleware, AgentState, ModelRequest, ModelResponse
@@ -82,6 +83,13 @@ def _site_lines(ctx: AgentContext) -> list[str]:
     return lines
 
 
+def _qty(quantity: Decimal | None) -> str:
+    if quantity is None:
+        return "?"
+    whole = quantity == quantity.to_integral_value()
+    return f"{quantity.to_integral_value() if whole else quantity:,}"
+
+
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
     """The per-turn, uncached part of the system prompt. `allowed` narrows the prices (deal graph)."""
     d = ctx.deal
@@ -92,11 +100,20 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     ]
     if d.missing_fields:
         lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")
+    # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had
+    # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
     lines.extend(
-        f"Requirement: {r.product_text or r.product_sku or '?'}, qty {r.quantity or '?'} {r.unit}, "
-        f"to {r.delivery_country or '?'}."
+        f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, "
+        f"qty {_qty(r.quantity)} {r.unit}, to {r.delivery_country or '?'}."
         for r in d.requirements
     )
+    if d.other_open_deals:
+        lines.append(
+            "The buyer's OTHER open deals (one deal per product; call switch_deal with the number before you "
+            "save or answer anything about one of them): "
+            + "; ".join(f"{o.number} ({o.products})" for o in d.other_open_deals)
+            + "."
+        )
     if prices:
         lines.append(
             "ALLOWED PRICES (state no other amount): "

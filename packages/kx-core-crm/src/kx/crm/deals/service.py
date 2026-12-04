@@ -4,7 +4,9 @@ the stage machine (allowed moves in kx.crm.rules.TRANSITIONS, optimistic locking
 
 from __future__ import annotations
 
+import re
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
@@ -187,9 +189,21 @@ async def _insert_contact(
 
 
 async def resolve_deal(
-    session: AsyncSession, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None, actor: Actor
+    session: AsyncSession,
+    channel: Channel,
+    address: str | None,
+    visitor_ref: uuid.UUID | None,
+    actor: Actor,
+    *,
+    current: uuid.UUID | None = None,
 ) -> Deal:
-    """The open deal for this buyer, creating contact and deal on first contact (one person = one record)."""
+    """The open deal for this buyer, creating contact and deal on first contact (one person = one record).
+
+    `current` (4 Dec, #115): the deal the conversation is on. One deal per product means a buyer can have
+    several open deals; the AI moves the conversation between them (`open_new_deal`, `switch_deal`). The
+    written channels keep that move in their thread; the website chat did not, so every website message went
+    back to the NEWEST deal, and a buyer who talked about their first product again had its quantity saved
+    on the second product's deal. The current deal is kept while it is still an open deal of this buyer."""
     kind, value = parse_identity(channel, address) if address else (None, None)
     contact = await find_contact(session, kind, value, visitor_ref)
     if contact is None and visitor_ref is not None and kind is not None:
@@ -198,6 +212,14 @@ async def resolve_deal(
         contact = await _insert_contact(session, channel, kind, value, visitor_ref)
     elif visitor_ref is not None and contact.visitor_ref is None:
         contact.visitor_ref = visitor_ref
+    if current is not None:
+        kept = await session.get(Deal, current)
+        if (
+            kept is not None
+            and kept.primary_contact_id == contact.id
+            and DealStage(kept.stage) in OPEN_STAGES
+        ):
+            return kept
     stmt = (
         select(Deal)
         .where(Deal.primary_contact_id == contact.id, Deal.stage.in_([s.value for s in OPEN_STAGES]))
@@ -278,7 +300,18 @@ async def open_deal_for_product(
 ) -> Deal:
     """#115 (D6b, decided 1 Dec): one deal per product, so each keeps its own quote, ladder and approvals. A
     new deal for the same buyer, with the same salesperson and the channel it came from, the new product as
-    its first line; the first deal's timeline says where the product went."""
+    its first line; the first deal's timeline says where the product went.
+
+    4 Dec: never a second deal for a product the buyer already has: a product already on this deal stays on
+    it, and a product on another of the buyer's open deals returns that deal (the AI moves there)."""
+    data = first_line.model_dump(exclude_unset=True, exclude_none=True)
+    if data.get("product_sku") is not None or data.get("product_text") is not None:
+        key = await _patch_key(session, data)
+        for r in await requirements_of(session, from_deal.id):
+            if key.same(await _line_key(session, r)):
+                return from_deal
+        if (existing := await _deal_with_product(session, from_deal, key)) is not None:
+            return existing
     contact = await contact_of(session, from_deal)
     deal = await create_deal(session, contact, source=from_deal.source, actor=actor)
     deal.owner_user_id, deal.currency = from_deal.owner_user_id, from_deal.currency
@@ -376,6 +409,114 @@ async def patch_requirement(
 _DELIVERY: Final = frozenset({"delivery_country", "delivery_city", "delivery_port", "needed_by", "incoterm"})
 
 
+_MODEL_NO: Final = re.compile(r"\d{3,}")  # a model / reference number: 8325, 83120, 750 (ml)
+
+
+@dataclass(frozen=True, slots=True)
+class ProductKey:
+    """What identifies a product on a requirement line or in a patch, strongest first: the CRM item, the
+    website product, the model numbers in its words (4 Dec: "8325 container" and "8345 container" are two
+    products even when the AI calls both "aluminium container")."""
+
+    product_id: uuid.UUID | None = None
+    website: str | None = None
+    numbers: frozenset[str] = frozenset()
+    text: str | None = None
+
+    @property
+    def empty(self) -> bool:
+        return self.product_id is None and self.website is None and not self.text
+
+    def conflicts(self, other: ProductKey) -> bool:
+        """True when the two keys name different products for sure."""
+        if self.product_id is not None and other.product_id is not None:
+            return self.product_id != other.product_id
+        if self.website is not None and other.website is not None:
+            return self.website != other.website
+        return bool(self.numbers and other.numbers and not self.numbers & other.numbers)
+
+    def same(self, other: ProductKey) -> bool:
+        """True when the two keys name the same product: never on a conflict, never on model numbers alone
+        (the 8325 lid shares 8325 with the 8325 container and is a separate line)."""
+        if self.empty or other.empty or self.conflicts(other):
+            return False
+        if self.product_id is not None and self.product_id == other.product_id:
+            return True
+        if self.website is not None and self.website == other.website:
+            return True
+        return self.text is not None and self.text == other.text
+
+
+def _numbers(*texts: str | None) -> frozenset[str]:
+    return frozenset(n for t in texts if t for n in _MODEL_NO.findall(t))
+
+
+def _fold(text: str | None) -> str | None:
+    return text.strip().casefold() if text and text.strip() else None
+
+
+async def _line_key(session: AsyncSession, r: DealRequirement) -> ProductKey:
+    product = await session.get(Product, r.product_id) if r.product_id else None
+    website = (r.spec or {}).get("website_product") or (product.cms_product_id if product else None)
+    return ProductKey(
+        product_id=r.product_id,
+        website=str(website).lower() if website else None,
+        numbers=_numbers(r.product_text, product.name if product else None),
+        text=_fold(r.product_text),
+    )
+
+
+async def _patch_key(session: AsyncSession, data: dict[str, Any]) -> ProductKey:
+    sku, text = data.get("product_sku"), data.get("product_text")
+    product, web = await _product_for(session, sku) if sku is not None else (None, None)
+    website = web.cms_id if web is not None else (product.cms_product_id if product else None)
+    return ProductKey(
+        product_id=product.id if product else None,
+        website=website.lower() if website else None,
+        numbers=_numbers(text, product.name if product else None, web.ref if web else None, sku),
+        text=_fold(text),
+    )
+
+
+async def _deal_with_product(session: AsyncSession, deal: Deal, key: ProductKey) -> Deal | None:
+    """Another open deal of the same buyer that already has this product on one of its lines."""
+    others = (
+        await session.execute(
+            select(Deal)
+            .where(
+                Deal.primary_contact_id == deal.primary_contact_id,
+                Deal.id != deal.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            )
+            .order_by(Deal.created_at)
+        )
+    ).scalars()
+    for other in others:
+        for r in await requirements_of(session, other.id):
+            if key.same(await _line_key(session, r)):
+                return other
+    return None
+
+
+async def _has_other_open_deals(session: AsyncSession, deal: Deal) -> bool:
+    found = await session.scalar(
+        select(Deal.id)
+        .where(
+            Deal.primary_contact_id == deal.primary_contact_id,
+            Deal.id != deal.id,
+            Deal.stage.in_([s.value for s in OPEN_STAGES]),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+_NEW_PRODUCT: Final = (
+    "a different product is its own deal: open a new deal for it, unless the buyer asked to keep it here or "
+    "it is the matching lid of a product on this deal"
+)
+
+
 async def _line_for(
     session: AsyncSession,
     deal: Deal,
@@ -386,30 +527,34 @@ async def _line_for(
     actor: Actor,
     same_deal: bool = False,
 ) -> DealRequirement | None:
+    """The line a patch is about (#115). For the AI, a product never replaces another one (4 Dec, the owner:
+    "the second product must not replace the first deal's product"): a line keeps its product, a different
+    product goes to its own deal, and a product already on another of the buyer's deals goes there."""
+    ai = actor.type == "ai"
+    names_product = data.get("product_sku") is not None or data.get("product_text") is not None
+    key = await _patch_key(session, data) if names_product else ProductKey()
     if line_id is not None:
         for r in reqs:
             if r.id == line_id:
+                if ai and names_product and key.conflicts(await _line_key(session, r)):
+                    raise RuleViolation(_NEW_PRODUCT, reason="new_product")
                 return r
         raise NotFound(f"requirement {line_id} is not on this deal")
-    sku, text = data.get("product_sku"), data.get("product_text")
-    if sku is not None or text is not None:
-        product = (await _product_for(session, sku))[0] if sku is not None else None
+    if names_product:
         for r in reqs:
-            same_id = product is not None and r.product_id == product.id
-            same_text = (
-                text is not None and (r.product_text or "").strip().casefold() == text.strip().casefold()
-            )
-            if same_id or same_text:
+            if key.same(await _line_key(session, r)):
                 return r
         empty = [r for r in reqs if r.product_id is None and not r.product_text]
         if empty:
             return empty[0]
-        if actor.type == "ai" and not same_deal and any(r.product_id or r.product_text for r in reqs):
-            raise RuleViolation(  # #115 (D6b): one deal per product, each with its own quote and approvals
-                "a different product is its own deal: open a new deal for it, unless the buyer asked to "
-                "keep it here or it is the matching lid of a product on this deal",
-                reason="new_product",
+        if ai and (other := await _deal_with_product(session, deal, key)) is not None:
+            raise RuleViolation(
+                f"this product is already on the buyer's deal {other.number}: switch to it first",
+                reason="other_deal",
+                deal_number=other.number,
             )
+        if ai and not same_deal and any(r.product_id or r.product_text for r in reqs):
+            raise RuleViolation(_NEW_PRODUCT, reason="new_product")  # #115 (D6b): one deal per product
     elif len(reqs) > 1:
         if set(data) <= _DELIVERY:
             return None
@@ -418,6 +563,16 @@ async def _line_for(
             reason="which_line",
         )
     elif reqs:
+        if ai and not set(data) <= _DELIVERY and await _has_other_open_deals(session, deal):
+            # 4 Dec: a buyer with several open deals said "make it 3,000" about their FIRST product while
+            # the chat was on the second one; the quantity replaced the second product's. With several
+            # deals the AI names the line, so a quantity can only land on the product it is about.
+            raise RuleViolation(
+                "this buyer has several open deals: save it with this line's requirement_id if it is about "
+                f"{_line_text(reqs[0])}, or switch_deal first if it is about another deal's product",
+                reason="which_line",
+                requirement_id=str(reqs[0].id),
+            )
         return reqs[0]
     line = DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
     session.add(line)

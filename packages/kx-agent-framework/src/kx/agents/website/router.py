@@ -289,8 +289,9 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         return claims
 
     async def deal_of(session_id: uuid.UUID) -> uuid.UUID:
-        """The visitor's open deal (created on first need; the CRM keys it on the visitor id)."""
-        return await deps.gateway.resolve_deal("web_chat", None, session_id)
+        """The visitor's open deal (created on first need; the CRM keys it on the visitor id): the one the
+        visit's conversation is on (4 Dec, #115), else the newest."""
+        return await turns.current_deal(session_id)
 
     async def human(token: str, ip: str) -> None:
         if deps.human_check is not None and not await deps.human_check.verify(token, ip):

@@ -148,6 +148,16 @@ class WebsiteTurns:
     nudges: dict[str, dict[NudgeKind, str]] = field(default_factory=lambda: NUDGES)
     company: str = ""  # named in the stop confirmation ("You're unsubscribed from <company> messages")
 
+    async def current_deal(self, session_id: uuid.UUID) -> uuid.UUID:
+        """The deal this visit is on. 4 Dec (#115, the owner: "the second product replaced the first deal's
+        product"): one deal per product means a visitor can have several open deals, and the AI moves the
+        chat between them. Every website message used to go to the visitor's NEWEST deal, so after the AI
+        switched back to the first product the next message was saved on the second product's deal. The
+        visit's conversation keeps the deal it is on; the CRM keeps it while it is still open."""
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            current = await TurnStore.deal_of_thread(s, visit_thread(session_id))
+        return await self.gateway.resolve_deal("web_chat", None, session_id, current=current)
+
     async def manifest(self) -> SiteManifest | None:
         """The site map, or None: the assistant still answers, it just cannot move the page."""
         if self.manifest_source is None:
@@ -250,7 +260,7 @@ class WebsiteTurns:
             allowed = kind is not None and language in self.nudges and self._allowed(visitor, kind)
         if not allowed or kind is None:
             return None
-        deal_id = await self.gateway.resolve_deal("web_chat", None, session_id)
+        deal_id = await self.current_deal(session_id)
         deal = await self.gateway.deal_context(deal_id)
         if not deal.ai_enabled:
             return (
