@@ -4,7 +4,7 @@
 # alias; PEP 649 (Python 3.14) lazy annotations resolve it, string annotations would not.
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -14,7 +14,7 @@ from sqlalchemy import Select, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
-from kx.core.contracts import DealStage
+from kx.core.contracts import DealStage, RequirementPatch
 from kx.core.errors import Conflict, Forbidden, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
@@ -54,6 +54,22 @@ from kx.crm.models import (
 from kx.crm.negotiation import api as negotiation
 from kx.crm.quotes import api as quotes
 from kx.crm.rules import OWN_ACTION_STAGES, STAGE_GATES
+
+
+class RequirementIn(BaseModel):
+    """4 Dec (CRUD): a deal line as staff enter or correct it."""
+
+    product_sku: str | None = Field(default=None, max_length=200)
+    product_text: str | None = Field(default=None, max_length=500)
+    quantity: Decimal | None = Field(default=None, gt=0)
+    unit: str | None = Field(default=None, max_length=40)  # "units" = the item's ERP unit; pcs, kg ...
+    application: str | None = Field(default=None, max_length=500)
+    delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
+    delivery_city: str | None = Field(default=None, max_length=200)
+    needed_by: date | None = None
+
+    def to_patch(self) -> RequirementPatch:
+        return RequirementPatch.model_validate(self.model_dump(exclude_unset=True))
 
 
 class DealFilters(BaseModel):
@@ -258,6 +274,34 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             )
         if body.to is DealStage.QUALIFIED and deal.owner_user_id is None:  # §5 step 4
             await assignment.assign(s, deps, deal, actor)
+        return await detail(s, deal)
+
+    @r.post("/{deal_id}/requirements", response_model=DealDetail, status_code=201)
+    async def add_line(deal_id: uuid.UUID, body: RequirementIn, s: Session, p: Staff) -> DealDetail:
+        """4 Dec (CRUD): staff add a product line to a deal (a product and its details). Staff may keep
+        several products on one deal (the one-deal-per-product rule is the AI's). `product_sku` is a
+        catalogue item code (or a website product id / reference); with `unit` "units" the quantity is in
+        the item's unit."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        if body.product_sku is None and body.product_text is None:
+            raise RuleViolation(
+                "a new line needs a product (product_sku or product_text)", reason="no_product"
+            )
+        await deal_svc.add_line(s, deal, body.to_patch(), Actor.user(p))
+        return await detail(s, deal)
+
+    @r.patch("/{deal_id}/requirements/{requirement_id}", response_model=DealDetail)
+    async def edit_line(
+        deal_id: uuid.UUID, requirement_id: uuid.UUID, body: RequirementIn, s: Session, p: Staff
+    ) -> DealDetail:
+        """4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line,
+        including picking its exact catalogue item when the AI only knew the website product (422
+        `line_not_matched` on a quote lists the candidates). Only the fields sent change."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        await access.check_edit(s, p, deal)
+        patch = body.to_patch().model_copy(update={"requirement_id": requirement_id})
+        await deal_svc.patch_requirement(s, deal, patch, Actor.user(p))
         return await detail(s, deal)
 
     @r.post("/{deal_id}/quotes", response_model=QuoteVersionOut, status_code=201)

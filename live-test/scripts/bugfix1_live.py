@@ -220,11 +220,44 @@ def grammar() -> Check:
     return c
 
 
-SCENARIOS = {f.__name__: f for f in (two_products, three_products_and_lid, units_talk, grammar)}
+def quote_and_approve() -> Check:
+    """The owner's 2nd bug: the AI's automatic quotation for a catalogue item failed at approval with "no such
+    product in the catalogue". The buyer asks for the 8342 container (the stock list has no 8345), gives
+    contact details, asks for the quotation; the deal's salesperson then approves it through the CRM API."""
+    c, v = Check("quote_and_approve"), Visit().start()
+    v.say("Hello, I need the 8342 aluminium container, 6 units, delivered to Ajman, UAE")
+    v.say("My name is Claude Tester, company Kairox Test Kitchen, email claude.buyer@example.com")
+    v.say("Yes, only the container, no lid. Please prepare the quotation now.")
+    time.sleep(8)
+    deals = v.deals()
+    number = next((d["number"] for d in deals if has(d, "8342")), None)
+    c.expect(number is not None, "a deal for the 8342 container")
+    extra: dict[str, Any] = {}
+    if number:
+        rows = sql("pack_crm", f"""select d.stage, coalesce(u.email,''), (select count(*) from crm.quotes q where q.deal_id=d.id),
+            (select string_agg(t.kind||':'||t.status, ',') from crm.tasks t where t.deal_id=d.id)
+            from crm.deals d left join crm.users u on u.id = d.owner_user_id where d.number = '{number}'""")
+        stage, owner, quotes, tasks = rows[0]
+        extra = {"stage": stage, "owner": owner, "quotes": quotes, "tasks": tasks}
+        print("deal state:", extra)
+        c.expect(int(quotes) > 0, "the AI drafted a quotation")
+        if int(quotes) and owner:
+            extra["approve"] = approve(number, owner if owner in json.loads(STAFF.read_text()) else
+                                       "e2emanager@kairoxaitech.com")
+            c.expect(all(code == 200 for code, _ in extra["approve"]), "the quotation is approved")
+    c.replies(v)
+    save(c, v, extra)
+    return c
 
 
-def approve(number: str, email: str = "e2esales@kairoxaitech.com") -> None:
+SCENARIOS = {
+    f.__name__: f for f in (two_products, three_products_and_lid, units_talk, grammar, quote_and_approve)
+}
+
+
+def approve(number: str, email: str = "e2esales@kairoxaitech.com") -> list[tuple[int, str]]:
     """The salesperson (or the given staff member) approves the open approval of this deal's latest quote."""
+    out: list[tuple[int, str]] = []
     with staff(email) as c:
         deal_id = sql("pack_crm", f"select id from crm.deals where number = '{number}'")[0][0]
         rows = sql("pack_crm", f"""select a.id from crm.approvals a join crm.quote_versions v on v.id = a.quote_version_id
@@ -233,6 +266,8 @@ def approve(number: str, email: str = "e2esales@kairoxaitech.com") -> None:
         for (aid,) in rows:
             r = c.post(f"/v1/approvals/{aid}/decision", json={"decision": "approve", "note": "live test"})
             print(r.status_code, r.text[:600])
+            out.append((r.status_code, r.text[:600]))
+    return out
 
 
 def main() -> None:

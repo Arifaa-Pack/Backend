@@ -222,7 +222,7 @@ async def pricing_inputs(
     now: datetime,
 ) -> PricingInputs:
     if req.product_id is None or req.quantity is None:
-        raise RuleViolation("requirement needs a matched product and a quantity before quoting")
+        raise await line_not_matched(session, req)
     product = await session.get(Product, req.product_id)
     assert product is not None
     costing = await current_costing(session, product.id, now)
@@ -493,12 +493,40 @@ async def category_min_pct(session: AsyncSession, category_code: str) -> Decimal
     )
 
 
+async def line_not_matched(session: AsyncSession, req: DealRequirement) -> PricingNeeded:
+    """4 Dec (the owner: "the product is in the catalogue but approving the AI's quotation says it is not"):
+    the deal line named the website product (the 8342 "Container & Lid" covers several ERP items) but no
+    exact catalogue item, so nothing could be priced, and the screen had no way to pick the item. The refusal
+    now names the line and the catalogue items to pick from (PATCH /v1/deals/{id}/requirements/{line})."""
+    website = (req.spec or {}).get("website_product")
+    candidates: list[str] = []
+    if website:
+        rows = await session.execute(
+            select(Product.sku)
+            .where(
+                func.lower(Product.cms_product_id) == str(website).lower(),
+                Product.sellable,
+                Product.is_active,
+            )
+            .order_by(Product.sku)
+        )
+        candidates = list(rows.scalars())
+    what = "a quantity" if req.product_id is not None else "the exact catalogue item"
+    return PricingNeeded(
+        f"the line '{req.product_text or website or 'product'}' needs {what} before it can be priced: "
+        "pick it on the deal (or quote it by hand)",
+        reason="line_not_matched" if req.product_id is None else "line_no_quantity",
+        requirement_id=str(req.id),
+        candidates=candidates,
+    )
+
+
 async def list_pricing_inputs(
     session: AsyncSession, req: DealRequirement, *, quote_fx: Decimal, now: datetime
 ) -> ListPricingInputs:
     """§11.1 steps 1-3 for one requirement. No staleness block in price-list mode (D14)."""
     if req.product_id is None or req.quantity is None:
-        raise PricingNeeded("requirement needs a matched catalogue product and a quantity before quoting")
+        raise await line_not_matched(session, req)
     product = await session.get(Product, req.product_id)
     assert product is not None
     # #109 (1 Dec): Arifa's own item first; when it has not enough stock for the quantity, the same item of

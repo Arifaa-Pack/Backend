@@ -406,6 +406,19 @@ async def patch_requirement(
     return await _apply(session, deal, req, data, patch=patch, actor=actor)
 
 
+async def add_line(
+    session: AsyncSession, deal: Deal, patch: RequirementPatch, actor: Actor
+) -> DealRequirement:
+    """4 Dec (CRUD): a staff member adds a product line; it never merges into a line of another product."""
+    line = DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
+    session.add(line)
+    await session.flush()
+    data = patch.model_dump(exclude_unset=True, exclude_none=True)
+    data.pop("requirement_id", None)
+    data.pop("same_deal", None)
+    return await _apply(session, deal, line, data, patch=patch, actor=actor)
+
+
 _DELIVERY: Final = frozenset({"delivery_country", "delivery_city", "delivery_port", "needed_by", "incoterm"})
 
 
