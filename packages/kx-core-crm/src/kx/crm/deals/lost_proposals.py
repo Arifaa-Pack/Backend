@@ -20,6 +20,23 @@ from kx.crm.rules import lost_proposal_due
 AWAITING = ("QUOTATION", "NEGOTIATION")
 
 
+async def _dismissed(session: AsyncSession, deal: Deal, sent_at: datetime) -> bool:
+    """4 Dec SRS review (§16): the salesperson dismissed the proposal for this silence ("the deal stays
+    open"); before, the next morning's run proposed LOST again, every day. A new quote or a buyer reply starts
+    a new silence (another `quote_sent_at`), which may be proposed again."""
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    Task.deal_id == deal.id,
+                    Task.kind == "lost_proposal",
+                    Task.payload["quote_sent_at"].astext == sent_at.isoformat(),
+                )
+            )
+        )
+    )
+
+
 async def propose_lost(session: AsyncSession, deps: CrmDeps, now: datetime | None = None) -> int:
     """Daily: one open `lost_proposal` task per silent deal (idempotent)."""
     now = now or deps.now()
@@ -52,7 +69,7 @@ async def propose_lost(session: AsyncSession, deps: CrmDeps, now: datetime | Non
     made = 0
     for deal, sent_at in list(rows):
         due = lost_proposal_due(sent_at)
-        if due > now:
+        if due > now or await _dismissed(session, deal, sent_at):
             continue
         owner = await staff.approver_for(session, deal)
         session.add(

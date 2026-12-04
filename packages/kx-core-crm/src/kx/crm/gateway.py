@@ -13,7 +13,7 @@ import uuid
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +43,7 @@ from kx.core.contracts import (
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.identity import phone_kind
+from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor
@@ -51,8 +52,8 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
+from kx.crm.deals import followups, takeover
 from kx.crm.deals import service as deal_svc
-from kx.crm.deals import takeover
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
     Approval,
@@ -142,6 +143,13 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
             for ln in lines
         ),
     )
+
+
+log = get_logger(__name__)
+# §16: no follow-up after the final quote (READY_TO_CLOSE stops them for good; none on PAYMENT, WON, LOST)
+_NO_FOLLOW_UPS: Final = frozenset(
+    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
+)
 
 
 class CrmGatewayImpl:
@@ -259,8 +267,18 @@ class CrmGatewayImpl:
             await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor))
 
     async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None:
+        """A follow-up the buyer asked for. §16 (4 Dec SRS review): never after the final quote
+        (READY_TO_CLOSE stops them for good, none on PAYMENT or WON), on a closed deal, an opted-out buyer or
+        while the team paused follow-ups; before, the AI's request went through whatever the deal's state."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            if (
+                DealStage(deal.stage) in _NO_FOLLOW_UPS
+                or deal.opted_out_at is not None
+                or deal.followups_paused_at is not None
+            ):
+                log.info("gateway.follow_up_refused", deal_ref=str(deal_id), stage=deal.stage)
+                return
             await deal_svc.set_next_action(s, deal, due_at, reason, Actor.ai(AiRole.FOLLOW_UP))
 
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None:
@@ -314,10 +332,15 @@ class CrmGatewayImpl:
         actor: AiRole,
     ) -> None:
         async with self._tx() as s:
-            deal = await deal_svc.get_deal(s, deal_id)
+            deal = await deal_svc.get_deal(s, deal_id, lock=direction == "in")
             await deal_svc.add_message(
                 s, deal, direction=direction, channel=channel, text=text, actor=Actor.ai(actor)
             )
+            if direction == "in":
+                # §16 "the buyer replies -> the pending follow-ups are cancelled" (D63), on the website chat
+                # and calls too (the written chats do it in `jobs`); before, a buyer who answered in the
+                # site chat still got the day-N follow-up (4 Dec SRS review)
+                await followups.on_buyer_message(s, await self._deps.settings.get(s), deal, self._deps.now())
 
     async def raise_change_request(
         self,

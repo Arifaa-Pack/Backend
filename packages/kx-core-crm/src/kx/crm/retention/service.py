@@ -9,7 +9,7 @@ transcripts) without the CRM ever sending them the raw address. Deal and order r
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import ColumnElement, Exists, Select, Text, and_, cast, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,18 +27,39 @@ from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
     AuditEvent,
+    ChangeRequest,
     Company,
     Contact,
     Deal,
     Payment,
     Quote,
     QuoteVersion,
+    Task,
     TimelineEvent,
 )
 from kx.crm.quotes.api import FileRemover
 from kx.crm.rules import OPEN_STAGES
 
 MESSAGE_KINDS: Final = ("message_in", "message_out", "call")
+# #132 (4 Dec SRS review): timeline lines that copy the buyer's own words or contact details (the website
+# enquiry note, the stop words, a change request, the contact capture, the AI's notes and hand-overs)
+BUYER_TEXT_KINDS: Final = (
+    "note",
+    "opt_out",
+    "change_request",
+    "final_quote_needed",
+    "open_request",
+    "contact",
+    "contact_match",
+    "contact_merged",
+    "phone",
+    "summary",
+    "ai_note",
+    "ai_handoff",
+)
+# keys of task payloads that hold the buyer's words (the stop review, a message nobody answered, a reason)
+BUYER_TEXT_KEYS: Final = ("buyer_text", "buyer_reason", "message", "ask_unit_price_words")
+REMOVED: Final = "[removed under retention policy]"
 BATCH: Final = 200
 
 
@@ -95,13 +116,15 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
         .values(summary="[removed under retention policy]")
         .execution_options(synchronize_session=False)
     )
-    # D8: the AI's summary of the conversation is a copy of what the buyer said (the transcripts are deleted)
+    # D8: the AI's summary of the conversation is a copy of what the buyer said (the transcripts are deleted);
+    # #132: the LOST note too (free text about the buyer)
     await session.execute(
         update(Deal)
         .where(Deal.primary_contact_id == contact.id)
-        .values(ai_summary=None, ai_summary_at=None)
+        .values(ai_summary=None, ai_summary_at=None, lost_note=None)
         .execution_options(synchronize_session=False)
     )
+    await _erase_buyer_text(session, contact)
     if contact.company_id is not None:
         others = await session.scalar(
             select(func.count()).where(
@@ -130,6 +153,38 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
             contact.id,
             ContactAnonymised(contact_ref=contact.id, recipient_hashes=hashes),
         ),
+    )
+
+
+async def _erase_buyer_text(session: AsyncSession, contact: Contact) -> None:
+    """#132 (decided 3 Dec; found 4 Dec in the SRS review): the buyer's words outside the message lines go
+    too: the timeline lines that copy them, the change requests' exact words (and translation) and AI notes,
+    and the buyer's text kept in task payloads. Numbers, amounts and stages stay. The audit log is
+    write-once by design (a trigger refuses updates), so its rows are not touched (OPEN_QUESTIONS #157)."""
+    deals = select(Deal.id).where(Deal.primary_contact_id == contact.id)
+    await session.execute(
+        update(TimelineEvent)
+        .where(
+            TimelineEvent.deal_id.in_(deals) | (TimelineEvent.contact_id == contact.id),
+            TimelineEvent.kind.in_(BUYER_TEXT_KINDS),
+        )
+        .values(summary=REMOVED)
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(
+        update(ChangeRequest)
+        .where(ChangeRequest.deal_id.in_(deals))
+        .values(buyer_text=REMOVED, buyer_text_en=None, ai_notes=None)
+        .execution_options(synchronize_session=False)
+    )
+    stripped: ColumnElement[Any] = Task.payload.expression
+    for key in BUYER_TEXT_KEYS:
+        stripped = stripped.op("-")(key)
+    await session.execute(
+        update(Task)
+        .where(Task.deal_id.in_(deals))
+        .values(payload=stripped)
+        .execution_options(synchronize_session=False)
     )
 
 

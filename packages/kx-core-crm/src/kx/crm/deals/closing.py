@@ -79,7 +79,7 @@ async def remind_closing(session: AsyncSession, deps: CrmDeps, now: datetime | N
     for deal, since in list(rows):
         if now < after_working_days(window, since, SALES_AFTER_DAYS):
             continue
-        task = await _open_task(session, deal)
+        task = await _task_for(session, deal, since)
         if task is None:
             await _remind_salesperson(session, deal, since, now)
             made += 1
@@ -91,10 +91,20 @@ async def remind_closing(session: AsyncSession, deps: CrmDeps, now: datetime | N
     return made
 
 
-async def _open_task(session: AsyncSession, deal: Deal) -> Task | None:
+async def _task_for(session: AsyncSession, deal: Deal, since: datetime) -> Task | None:
+    """The reminder of this READY_TO_CLOSE period, open or done. #128: the salesperson is reminded once and
+    the manager told once; before (4 Dec SRS review) a reminder marked done was made again the next day, and
+    the manager was told again with it."""
     return (
         await session.execute(
-            select(Task).where(Task.deal_id == deal.id, Task.kind == CLOSING_TASK, Task.status == "open")
+            select(Task)
+            .where(
+                Task.deal_id == deal.id,
+                Task.kind == CLOSING_TASK,
+                Task.payload["ready_since"].astext == since.isoformat(),
+            )
+            .order_by(Task.created_at.desc())
+            .limit(1)
         )
     ).scalar_one_or_none()
 

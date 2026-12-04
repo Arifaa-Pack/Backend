@@ -20,6 +20,7 @@ from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import DealNextActionSet, DealQualified, DealStageChanged
 from kx.core.followups import as_reason
 from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram
+from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.catalogue import api as catalogue
 from kx.crm.models import (
@@ -1103,6 +1104,25 @@ async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: dateti
 
 
 # ---------------------------------------------------------------- next action (follow-ups)
+_FOLLOWUP_ORDER: Final[tuple[Literal["telegram", "whatsapp", "email"], ...]] = (
+    "telegram",
+    "whatsapp",
+    "email",
+)
+
+
+def followup_channel(contact: Contact) -> Literal["whatsapp", "email", "telegram"]:
+    """§16 (1 Dec): follow-ups go on the buyer's channel (WhatsApp, email or Telegram), chosen like the
+    quote's (`quotes.grants.recipient`): the buyer's preference when the record has an address for it, else
+    Telegram, WhatsApp, email (#116, #127 Telegram first). Before (4 Dec SRS review) only WhatsApp or email:
+    a Telegram buyer got no follow-up at all."""
+    preferred = next((c for c in _FOLLOWUP_ORDER if c == contact.preferred_channel), None)
+    for channel in ((preferred,) if preferred else ()) + _FOLLOWUP_ORDER:
+        if address_on(contact, channel):
+            return channel
+    return "whatsapp"
+
+
 async def set_next_action(
     session: AsyncSession,
     deal: Deal,
@@ -1119,11 +1139,7 @@ async def set_next_action(
     kind = as_reason(reason)
     if primary:
         deal.next_action_at, deal.next_action_kind, deal.next_action_reason = due_at, "followup", reason
-    channel: Literal["whatsapp", "email"] = (
-        "email"
-        if contact.preferred_channel == "email" or not (contact.whatsapp_e164 or contact.phone_e164)
-        else "whatsapp"
-    )
+    channel = followup_channel(contact)
     await session.flush()
     await record(
         session,

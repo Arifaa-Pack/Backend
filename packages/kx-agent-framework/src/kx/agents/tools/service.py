@@ -40,6 +40,9 @@ _PRODUCT_DETAILS: Final = (
 # §13: before the first quotation these wishes are the requirement itself, not a change to a quotation
 _REQUIREMENT_TYPES: Final[frozenset[str]] = frozenset({"product", "spec", "quantity", "delivery"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
+_NO_FOLLOW_UPS: Final = frozenset(
+    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
+)
 
 
 @tool
@@ -218,6 +221,8 @@ async def schedule_follow_up(due_at: datetime, reason: str, runtime: Runtime) ->
     if not now < due <= now + _MAX_FOLLOW_UP:
         return "Choose a time within the next 30 days."
     ctx = runtime.context
+    if ctx.deal.stage in _NO_FOLLOW_UPS:  # §16: none after the final quote (the salesperson is in touch)
+        return "No automatic follow-ups at this stage: the salesperson is in touch with the buyer."
     await ctx.gateway.schedule_follow_up(ctx.deal_id, due, reason[:200])
     return "scheduled"
 

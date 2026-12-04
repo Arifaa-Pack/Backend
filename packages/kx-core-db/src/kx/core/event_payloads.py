@@ -54,7 +54,8 @@ class DealNextActionSet(EventPayload):
     due_at: datetime
     reason: FollowUpReason  # D62: followup_d2 / d5 / d10 / d17 / d24, reorder, custom
     buyer_timezone: str
-    preferred_channel: Literal["whatsapp", "email"] = "whatsapp"
+    # §16 (1 Dec) "the buyer's channel (WhatsApp, email or Telegram)": Telegram added 4 Dec (SRS review)
+    preferred_channel: Literal["whatsapp", "email", "telegram"] = "whatsapp"
     # D64 (#100): the follow-up 2 days before the quote expires carries the expiry reminder text instead
     theme: Literal["quote_expiry"] | None = None
 
