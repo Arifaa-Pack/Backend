@@ -641,9 +641,9 @@ async def _apply(
     if (country := data.pop("delivery_country", None)) is not None:
         req.delivery_country = country.upper()
     if "quantity" not in data and req.product_id and (pending := req.spec.get("units_pending")) is not None:
-        data["quantity"], data["unit"] = Decimal(str(pending)), "units"  # the item is matched now
+        data["units"] = Decimal(str(pending))  # the item is matched now
         req.spec = {k: v for k, v in req.spec.items() if k != "units_pending"}
-    if "quantity" in data or "unit" in data:
+    if "quantity" in data or "unit" in data or "units" in data:
         await _in_units(session, req, data)
     for key, value in data.items():
         setattr(req, key, value)
@@ -670,27 +670,47 @@ async def _apply(
 async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str, Any]) -> None:
     """4 Dec (the owner): the buyer orders in the item's ERP unit (column D of the stock list: `1*1000 PCS`
     means one unit = 1,000 pieces). The line keeps the pieces (or kg) that pricing and the quote work in, plus
-    the units the buyer asked for in `spec.erp_units`. A quantity written in pieces or kg stays as it is; a
-    quantity in units (or with no unit word) on an item packed in units is multiplied out. Before, "8 units"
-    of the 8325 was saved as 8 with the unit "units", which the quote read as 8 pieces instead of 8,000."""
+    the units the buyer asked for in `spec.erp_units`. Before, "8 units" of the 8325 was saved as 8 with the
+    unit "units", which the quote read as 8 pieces instead of 8,000.
+
+    * `units` (the AI's field): that many of the item's units, multiplied out (kept pending until the item is
+      matched);
+    * `quantity` with a pack as the unit ("3", "1 x 1000 pcs"): 3 units of that pack;
+    * `quantity` in pcs / kg: as written, except the number the line already holds in units written again
+      with "pcs" (live test 5 Dec: the AI re-saved "6" after 6 units = 6,000 pcs), which changes nothing;
+    * `quantity` with "units" or no unit word, on an item sold in units: units."""
     product = await session.get(Product, req.product_id) if req.product_id else None
     size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
-    quantity = data.get("quantity")
+    units = data.pop("units", None)
     written = data.pop("unit", None)
     base = catalogue.unit_of(written) if written else None
-    if product is None and quantity is not None and base not in ("pcs", "kg"):
-        # units of an item not matched yet: converted once the item is known
-        req.spec = {**req.spec, "units_pending": str(Decimal(quantity).normalize())}
-    if product is None or size == 1 or base in ("pcs", "kg"):
-        if written is not None:  # the item's base unit when it has one, else the buyer's own word
-            data["unit"] = (base or written) if product is not None else written
-        if product is not None and quantity is not None:
-            req.spec = {k: v for k, v in req.spec.items() if k != "erp_units"}
+    if units is None and written and (pack := catalogue.pack_size(written)) > 1 and "quantity" in data:
+        units, size = Decimal(data["quantity"]), pack  # "3" of "1 x 1000 pcs"
+        product_unit = base or "pcs"
+        data["quantity"], data["unit"] = units * size, product_unit
+        req.spec = {**req.spec, "erp_units": str(units.normalize())}
         return
-    if quantity is None:  # a unit word alone: nothing to convert
+    if units is None and data.get("quantity") is not None and base in ("pcs", "kg"):
+        held = req.spec.get("erp_units")
+        same = held is not None and Decimal(str(held)) == Decimal(data["quantity"])
+        if same and req.quantity is not None and req.quantity == Decimal(str(held)) * size and size > 1:
+            data.pop("quantity")  # the units number written again as pieces: nothing changes
+            return
+    if units is None and data.get("quantity") is not None and base not in ("pcs", "kg"):
+        units = Decimal(data["quantity"])  # "units" or no unit word: the item's units
+    if units is not None:
+        units = Decimal(units)
+        if product is None:  # converted once the item is matched
+            req.spec = {**req.spec, "units_pending": str(units.normalize())}
+            data["quantity"], data["unit"] = units, written or "units"
+            return
+        data["quantity"], data["unit"] = units * size, product.unit
+        req.spec = {**req.spec, "erp_units": str(units.normalize())} if size > 1 else req.spec
         return
-    data["quantity"], data["unit"] = Decimal(quantity) * size, product.unit
-    req.spec = {**req.spec, "erp_units": str(Decimal(quantity).normalize())}
+    if written is not None:  # pieces or kg as written (the buyer's own word on an unmatched line)
+        data["unit"] = (base or written) if product is not None else written
+    if product is not None and data.get("quantity") is not None:
+        req.spec = {k: v for k, v in req.spec.items() if k != "erp_units"}
 
 
 async def plan_cartons(

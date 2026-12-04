@@ -110,3 +110,29 @@ async def test_the_products_own_carton_size_is_the_first_suggestion(
         deal, (await _line(gw, deal)).requirement_id, None, confirmed=False, source="ai_suggestion", actor=AI
     )
     assert plan is not None and (plan.pieces_per_carton, plan.cartons, plan.source) == (500, 6, "product")
+
+
+async def test_the_units_field_a_pack_unit_and_a_repeated_number(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """Live test 5 Dec: the AI wrote the unit as "1 x 1000 pcs" on an unmatched line (kept as 3), then re-saved
+    "6" with pcs after 6 units = 6,000 pcs (the line became 6 pieces)."""
+    await _packed(databases, seed.product_sku, "1*1000 PCS")
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await gw.update_requirement(
+        deal, RequirementPatch(product_text="8342 container", quantity=D(3), unit="1 x 1000 pcs"), AI
+    )
+    assert (await _line(gw, deal)).quantity == D(3000)
+    deal2 = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await gw.update_requirement(deal2, RequirementPatch(product_sku=seed.product_sku, units=D(6)), AI)
+    line = await _line(gw, deal2)
+    assert (line.quantity, line.units) == (D(6000), D(6))
+    await gw.update_requirement(
+        deal2, RequirementPatch(requirement_id=line.requirement_id, quantity=D(6), unit="pcs"), AI
+    )
+    assert (await _line(gw, deal2)).quantity == D(6000)  # the same number again: unchanged
+    await gw.update_requirement(
+        deal2, RequirementPatch(requirement_id=line.requirement_id, quantity=D(2500), unit="pcs"), AI
+    )
+    assert (await _line(gw, deal2)).quantity == D(2500)  # real pieces still work

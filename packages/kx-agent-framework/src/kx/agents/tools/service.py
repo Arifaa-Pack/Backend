@@ -56,7 +56,9 @@ async def get_deal_context(runtime: Runtime) -> str:
 
 @tool
 async def update_requirement(requirement: RequirementPatch, runtime: Runtime) -> str:
-    """Save what the buyer said about product, quantity, unit, application or delivery country/city. One line
+    """Save what the buyer said about product, quantity, application or delivery country/city. A quantity in
+    the product's units goes in `units` (6 units = 6 units of 1*1000 PCS); `quantity` + `unit` only for pieces
+    or kg the buyer named. One line
     per product (#115): pass the line's requirement_id when the buyer talks about a product already on the
     deal. A different product is its own deal (open_new_deal), unless the buyer asked to keep it on this deal
     or it is the matching lid of a product here: then set same_deal."""

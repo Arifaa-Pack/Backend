@@ -227,8 +227,8 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
         "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
-        "1,000 pieces). Save it with update_requirement as quantity = the number of units and unit = 'units' "
-        "(or the pieces or kg with that unit, when the buyer gave pieces or kg). Never call a unit a carton "
+        "1,000 pieces). Save it with update_requirement units = the number of units (never quantity); use "
+        "quantity with unit pcs or kg only when the buyer gave pieces or kg. Never call a unit a carton "
         "and never bring up cartons yourself: cartons are only the shipping packing, after the units are "
         "agreed (shipping_cartons)."
         "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "

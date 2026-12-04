@@ -250,8 +250,103 @@ def quote_and_approve() -> Check:
     return c
 
 
+FAKES = os.environ.get("LIVE_FAKES", "http://localhost:39000")
+TG_SECRET = os.environ.get("LIVE_TELEGRAM_SECRET", "live-telegram-secret")  # live.yml's test-only secret
+
+
+def _tg(chat: int, text: str) -> int:
+    """One Telegram message to the stack's webhook, exactly as Telegram (the fake Bot API) delivers it."""
+    uid = int(time.time() * 1000) % 2_000_000_000
+    update = {"update_id": uid, "message": {
+        "message_id": uid, "date": int(time.time()), "chat": {"id": chat, "type": "private", "first_name": "Claude"},
+        "from": {"id": chat, "is_bot": False, "first_name": "Claude"}, "text": text}}
+    r = httpx.post(f"{API}/webhooks/telegram", json=update, headers={"X-Telegram-Bot-Api-Secret-Token": TG_SECRET},
+                   timeout=30)
+    return r.status_code
+
+
+def _bot_said(chat: int, before: int, wait: float = 120) -> list[str]:
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        calls = [c for c in httpx.get(f"{FAKES}/_telegram", timeout=10).json()["calls"]
+                 if c.get("chat_id") == str(chat) and c["method"] == "sendMessage"]
+        if len(calls) > before:
+            time.sleep(6)  # the rest of the reply
+            calls = [c for c in httpx.get(f"{FAKES}/_telegram", timeout=10).json()["calls"]
+                     if c.get("chat_id") == str(chat) and c["method"] == "sendMessage"]
+            return [str(c.get("text")) for c in calls[before:]]
+        time.sleep(2)
+    return []
+
+
+def telegram_link() -> Check:
+    """4 Dec: the website buyer continues on Telegram: the AI gives a t.me link; '/start <token>' from a new chat
+    joins the same contact and deal, and the Telegram reply knows the website conversation."""
+    c, v = Check("telegram_link"), Visit().start()
+    v.say("Hi, I need the 83120 aluminium container, 3 units, for Sharjah")
+    r = v.say("Can I continue this on Telegram instead? I prefer Telegram.")
+    m = re.search(r"https://t\.me/\w+\?start=([A-Za-z0-9_-]+)", r)
+    c.expect(m is not None, "the AI gave a t.me link")
+    extra: dict[str, Any] = {}
+    if m:
+        chat = int(time.time()) % 900_000_000 + 700_000_000
+        before = 0
+        c.expect(_tg(chat, f"/start {m.group(1)}") == 200, "the bot's webhook took /start <token>")
+        said = _bot_said(chat, before)
+        extra["bot_first"] = said
+        print("BOT:", said)
+        c.expect(bool(said), "the bot answered on Telegram")
+        rows = sql("pack_crm", f"select count(*) from crm.contacts where visitor_ref = '{v.sid}' "
+                               f"and telegram_chat_id = '{chat}'")
+        c.expect(rows[0][0] == "1", "the Telegram chat joined the website buyer's contact")
+        n = len(said)
+        _tg(chat, "Please make it 4 units instead")
+        more = _bot_said(chat, n)
+        extra["bot_second"] = more
+        print("BOT:", more)
+        deals = v.deals()
+        c.expect(len(deals) == 1 and any(ln["qty"].startswith("1600") for ln in deals[0]["lines"]),
+                 "the Telegram message updated the same deal (4 units of 1*400 = 1,600 pcs)")
+    c.replies(v)
+    save(c, v, extra)
+    return c
+
+
+def deleted_items() -> Check:
+    """4 Dec: soft delete through the real staff API: the manager deletes a deal with a reason, it leaves the deal
+    list, the deleted-items list shows who / when / why, and restore brings it back."""
+    c, v = Check("deleted_items"), Visit().start()
+    v.say("Hello, I need cling film 45 cm, 10 units")
+    number = v.deals()[0]["number"]
+    deal_id = sql("pack_crm", f"select id from crm.deals where number = '{number}'")[0][0]
+    with staff("e2emanager@kairoxaitech.com") as m:
+        r = m.request("DELETE", f"/v1/deals/{deal_id}", json={"reason": "live test: duplicate enquiry"})
+        c.expect(r.status_code == 200, f"manager deletes the deal ({r.status_code} {r.text[:120]})")
+        listed = m.get("/v1/deals", params={"limit": 100}).json()
+        c.expect(all(d["id"] != deal_id for d in listed["items"]), "the deleted deal left the deal list")
+        gone = [i for i in m.get("/v1/deleted", params={"kind": "deal"}).json() if i["id"] == deal_id]
+        c.expect(bool(gone) and gone[0]["reason"] == "live test: duplicate enquiry" and bool(gone[0]["deleted_by_name"]),
+                 "the deleted list shows who, when and why")
+        r = m.post(f"/v1/deleted/deal/{deal_id}/restore")
+        c.expect(r.status_code == 200, f"restore ({r.status_code})")
+        listed = m.get("/v1/deals", params={"limit": 100}).json()
+        c.expect(any(d["id"] == deal_id for d in listed["items"]), "the restored deal is back in the list")
+    with staff("e2esales@kairoxaitech.com") as s:
+        r = s.request("DELETE", f"/v1/deals/{deal_id}", json={})
+        c.expect(r.status_code == 403, f"a salesperson cannot delete a deal ({r.status_code})")
+        md_id = sql("pack_crm", "select id from crm.users where role = 'md' limit 1")[0][0]
+    with staff("e2emanager@kairoxaitech.com") as m:
+        r = m.request("DELETE", f"/v1/users/{md_id}", json={})
+        c.expect(r.status_code == 422 and r.json().get("reason") == "md_protected", "the MD is never deleted")
+    save(c, v)
+    return c
+
+
 SCENARIOS = {
-    f.__name__: f for f in (two_products, three_products_and_lid, units_talk, grammar, quote_and_approve)
+    f.__name__: f
+    for f in (
+        two_products, three_products_and_lid, units_talk, grammar, quote_and_approve, telegram_link, deleted_items
+    )
 }
 
 

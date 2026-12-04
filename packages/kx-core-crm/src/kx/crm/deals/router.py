@@ -62,7 +62,8 @@ class RequirementIn(BaseModel):
     product_sku: str | None = Field(default=None, max_length=200)
     product_text: str | None = Field(default=None, max_length=500)
     quantity: Decimal | None = Field(default=None, gt=0)
-    unit: str | None = Field(default=None, max_length=40)  # "units" = the item's ERP unit; pcs, kg ...
+    unit: str | None = Field(default=None, max_length=40)  # pcs, kg ... ("units" = the item's ERP unit)
+    units: Decimal | None = Field(default=None, gt=0)  # how many of the item's units (1 unit = 1*1000 PCS)
     application: str | None = Field(default=None, max_length=500)
     delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
     delivery_city: str | None = Field(default=None, max_length=200)

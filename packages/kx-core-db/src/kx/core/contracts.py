@@ -194,8 +194,10 @@ class RequirementPatch(BaseModel):
     product_sku: str | None = None
     product_text: str | None = None
     spec: dict[str, str | int | float | bool | None] | None = None
-    quantity: Decimal | None = Field(default=None, gt=0)
+    quantity: Decimal | None = Field(default=None, gt=0)  # pieces or kg (with `unit`)
     unit: str | None = None
+    # 4 Dec: how many of the item's own units the buyer wants (1 unit = 1*1000 PCS), multiplied out by the CRM
+    units: Decimal | None = Field(default=None, gt=0)
     application: str | None = None
     delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
     delivery_city: str | None = None
