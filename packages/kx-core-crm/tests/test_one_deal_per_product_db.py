@@ -210,3 +210,21 @@ async def test_the_conversation_keeps_the_deal_it_is_on(
         closed = await deals.get_deal(s, first, lock=True)
         closed.stage, closed.lost_reason = DealStage.LOST.value, "other"
     assert await gw.resolve_deal("web_chat", None, visitor, current=first) == second  # closed: the newest
+
+
+async def test_the_same_product_named_differently_is_the_same_line(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """Live test 5 Dec: "Aluminium Container 83120" was refused as another product than "83120 aluminium
+    container"; the lid of the same model is still its own product."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await gw.update_requirement(
+        deal_id, RequirementPatch(product_text="83120 aluminium container", quantity=D(800)), AI
+    )
+    await gw.update_requirement(
+        deal_id, RequirementPatch(product_text="Aluminium Container 83120", quantity=D(1200)), AI
+    )
+    assert [r.quantity for r in (await gw.deal_context(deal_id)).requirements] == [D(1200)]
+    with pytest.raises(RuleViolation):
+        await gw.update_requirement(deal_id, RequirementPatch(product_text="83120 lid", quantity=D(800)), AI)

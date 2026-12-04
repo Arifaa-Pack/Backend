@@ -451,6 +451,7 @@ class ProductKey:
     website: str | None = None
     numbers: frozenset[str] = frozenset()
     text: str | None = None
+    words: frozenset[str] = frozenset()  # the product words without numbers: {"aluminium", "container"}
 
     @property
     def empty(self) -> bool:
@@ -473,7 +474,21 @@ class ProductKey:
             return True
         if self.website is not None and self.website == other.website:
             return True
-        return self.text is not None and self.text == other.text
+        if self.text is not None and self.text == other.text:
+            return True
+        # live test 5 Dec: "Aluminium Container 83120" and "83120 aluminium container" are one product (the
+        # same model number, the same kind of item); "8325 lid" and "8325 container" are two
+        both = self.words and other.words and (self.words <= other.words or other.words <= self.words)
+        return bool(self.numbers and self.numbers == other.numbers and both)
+
+
+_NOT_PRODUCT_WORDS: Final = frozenset({"the", "and", "with", "for", "pcs", "pieces", "unit", "units", "only"})
+
+
+def _words(*texts: str | None) -> frozenset[str]:
+    return frozenset(
+        w for t in texts if t for w in re.findall(r"[a-z]{3,}", t.casefold()) if w not in _NOT_PRODUCT_WORDS
+    )
 
 
 def _numbers(*texts: str | None) -> frozenset[str]:
@@ -492,6 +507,7 @@ async def _line_key(session: AsyncSession, r: DealRequirement) -> ProductKey:
         website=str(website).lower() if website else None,
         numbers=_numbers(r.product_text, product.name if product else None),
         text=_fold(r.product_text),
+        words=_words(r.product_text),
     )
 
 
@@ -504,6 +520,7 @@ async def _patch_key(session: AsyncSession, data: dict[str, Any]) -> ProductKey:
         website=website.lower() if website else None,
         numbers=_numbers(text, product.name if product else None, web.ref if web else None, sku),
         text=_fold(text),
+        words=_words(text),
     )
 
 

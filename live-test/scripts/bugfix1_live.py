@@ -226,7 +226,8 @@ def quote_and_approve() -> Check:
     contact details, asks for the quotation; the deal's salesperson then approves it through the CRM API."""
     c, v = Check("quote_and_approve"), Visit().start()
     v.say("Hello, I need the 8342 aluminium container, 6 units, delivered to Ajman, UAE")
-    v.say("My name is Claude Tester, company Kairox Test Kitchen, email claude.buyer@example.com")
+    email = f"claude.buyer+{int(time.time())}@example.com"  # a new buyer each run (D-4: a known email is not linked)
+    v.say(f"My name is Claude Tester, company Kairox Test Kitchen, email {email}")
     v.say("Yes, only the container, no lid. Please prepare the quotation now.")
     time.sleep(8)
     deals = v.deals()
