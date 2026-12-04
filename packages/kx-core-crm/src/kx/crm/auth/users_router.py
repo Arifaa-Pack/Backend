@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.db import get_or_404
-from kx.core.errors import Forbidden
+from kx.core.errors import Forbidden, RuleViolation
 from kx.crm._shared.api_context import ApiContext
 from kx.crm._shared.journal import Actor, record
 from kx.crm.auth import service as auth_svc
@@ -26,7 +26,8 @@ from kx.crm.models import StaffCredential, User
 # an MD or reset an MD's authenticator (the MD role reads cost data); nobody changes their own role. The first
 # MD is created on the server with `kx create-user --role md`.
 Reader = Annotated[Principal, Depends(require_role(Role.ADMIN, Role.MANAGER))]
-Admin = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role.MD))]
+# 4 Dec (the owner): the manager has near-MD access, so the manager manages users too (never the MD's row)
+Admin = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role.MANAGER, Role.MD))]
 StaffRole = Literal["md", "manager", "admin", "sales", "content_editor"]  # content_editor: CMS only (D54)
 AlertChannel = Literal["whatsapp", "email", "call", "in_app", "browser"]  # D71: browser = Web Push
 
@@ -34,6 +35,25 @@ AlertChannel = Literal["whatsapp", "email", "call", "in_app", "browser"]  # D71:
 def _md_only(p: Principal, what: str) -> None:
     if p.role is not Role.MD:
         raise Forbidden(f"only the MD may {what}")
+
+
+def _md_protected(what: str) -> RuleViolation:
+    """4 Dec (the owner): the MD is the one master user: created once, never deleted, deactivated or
+    demoted by anyone (the MD included), and nobody else edits the MD's account."""
+    return RuleViolation(f"the MD account is protected: {what}", reason="md_protected")
+
+
+def _guard_md(p: Principal, user: User, changes: dict[str, object]) -> None:
+    new_role = changes.get("role", user.role)
+    if user.role == "md":
+        if p.user_id != user.id:
+            raise _md_protected("only the MD may edit the MD's own details")
+        if new_role != "md":
+            raise _md_protected("the MD role is never removed")
+        if changes.get("is_active") is False:
+            raise _md_protected("the MD is never deactivated")
+    elif new_role == "md":
+        raise _md_protected("there is exactly one MD; the role is never given by an edit")
 
 
 class UserCreateIn(BaseModel):
@@ -94,6 +114,8 @@ def router(ctx: ApiContext) -> APIRouter:
         """Admin (MFA): a new staff user; the one-time password in the answer is shown once."""
         if body.role == "md":
             _md_only(p, "create an MD account")
+        if p.role is Role.MANAGER and body.role == "admin":
+            raise Forbidden("the admin account is created by the admin or the MD")
         user, password = await auth_svc.create_user(
             s,
             deps,
@@ -112,14 +134,12 @@ def router(ctx: ApiContext) -> APIRouter:
         alert channels."""
         user = await get_or_404(s, User, user_id, "user not found", lock=True)
         changes = body.model_dump(exclude_unset=True)
+        _guard_md(p, user, changes)
         new_role = changes.get("role", user.role)
-        if new_role != user.role:
-            if user.id == p.user_id:
-                raise Forbidden("nobody may change their own role")
-            if "md" in (new_role, user.role):
-                _md_only(p, "give or remove the MD role")
-        if user.role == "md" and "is_active" in changes and changes["is_active"] != user.is_active:
-            _md_only(p, "activate or deactivate an MD")
+        if new_role != user.role and user.id == p.user_id:
+            raise Forbidden("nobody may change their own role")
+        if p.role is Role.MANAGER and "admin" in (user.role, new_role):
+            raise Forbidden("the admin account is managed by the admin or the MD")
         before = {k: getattr(user, k) for k in changes}
         for key, value in changes.items():
             setattr(user, key, value)

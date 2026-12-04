@@ -164,6 +164,10 @@ def _first_run(args: argparse.Namespace) -> None:
                     if found is not None:
                         print(f"   {role:<6} {email}: exists ({found.role}), left as it is")
                         continue
+                    md_there = await s.scalar(select(User.id).where(User.role == "md"))
+                    if role == "md" and md_there is not None:
+                        print("   md     another MD exists already (exactly one MD): left as it is")
+                        continue
                     user, password = await create_user(
                         s, c.crm_deps, email=email, full_name=name, role=role, actor=Actor.system("first_run")
                     )

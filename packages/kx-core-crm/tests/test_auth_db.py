@@ -16,13 +16,13 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Seed
+from conftest import MD_ID, Seed
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
-from kx.core.errors import install_problem_handlers
+from kx.core.errors import RuleViolation, install_problem_handlers
 from kx.core.passwords import SeedBox, totp_now
 from kx.core.settings import AuthSettings, LogicalDb, RateLimit, get_settings
 from kx.crm._shared.journal import Actor
@@ -31,7 +31,7 @@ from kx.crm.auth import service as svc
 from kx.crm.auth import session_guard
 from kx.crm.auth.throttle import MemoryThrottle, account_key
 from kx.crm.deps import CrmDeps
-from kx.crm.models import AuditEvent, OutboxEvent, StaffCredential
+from kx.crm.models import AuditEvent, OutboxEvent, StaffCredential, User
 
 pytestmark = pytest.mark.db
 
@@ -91,6 +91,8 @@ async def env(
 async def new_user(env: Env, role: str = "admin", *, break_glass: bool = False) -> tuple[str, str, uuid.UUID]:
     email = f"staff-{uuid.uuid4().hex[:10]}@test.ae"
     async with env.databases.transaction(LogicalDb.CRM) as s:
+        if role == "md":  # exactly one MD (4 Dec): the test's MD replaces the seeded one
+            await s.execute(update(User).where(User.role == "md").values(role="manager"))
         user, password = await svc.create_user(
             s,
             env.deps,
@@ -230,34 +232,55 @@ async def _mfa_session(env: Env, role: str) -> tuple[dict[str, Any], uuid.UUID]:
     return await totp_login(env, email, new_password, secret), user_id
 
 
-async def test_only_the_md_manages_md_and_nobody_changes_their_own_role(env: Env) -> None:
-    """D12(a), decided 17 Nov: the MD role reads cost data, so only an MD may create an MD, give or remove the
-    role, deactivate an MD or reset an MD's authenticator; nobody changes their own role."""
+async def test_exactly_one_md_who_is_never_removed(env: Env) -> None:
+    """4 Dec (the owner): the MD is the one master user: a second MD is refused (API and service), nobody
+    (the MD included) deactivates or demotes the MD, nobody else edits the MD's account, nobody changes their
+    own role. The manager manages the other users (never the admin's or the MD's account)."""
+    md, md_id = await _mfa_session(env, "md")
     admin, admin_id = await _mfa_session(env, "admin")
-    md, _ = await _mfa_session(env, "md")
+    manager, _ = await _mfa_session(env, "manager")
     _, _, sales_id = await new_user(env, role="sales")
-    _, _, other_md_id = await new_user(env, role="md")
-    new = {"full_name": "New MD", "role": "md"}
 
-    async def create(tokens: dict[str, Any]) -> int:
-        body = {**new, "email": f"md-{uuid.uuid4().hex[:8]}@test.ae"}
+    async def create(tokens: dict[str, Any], role: str) -> int:
+        body = {"full_name": "New", "role": role, "email": f"u-{uuid.uuid4().hex[:8]}@test.ae"}
         return (await env.client.post("/v1/users", json=body, headers=bearer(tokens))).status_code
 
-    async def patch(tokens: dict[str, Any], user_id: uuid.UUID, body: dict[str, Any]) -> int:
-        return (await env.client.patch(f"/v1/users/{user_id}", json=body, headers=bearer(tokens))).status_code
+    async def patch(tokens: dict[str, Any], user_id: uuid.UUID, body: dict[str, Any]) -> Any:
+        return await env.client.patch(f"/v1/users/{user_id}", json=body, headers=bearer(tokens))
 
-    async def reset(tokens: dict[str, Any], user_id: uuid.UUID) -> int:
-        return (await env.client.post(f"/v1/users/{user_id}/reset-mfa", headers=bearer(tokens))).status_code
+    assert await create(admin, "md") == 403
+    assert await create(md, "md") == 422  # md_exists
+    with pytest.raises(RuleViolation):
+        await new_user_raw(env, "md")
+    for tokens in (admin, manager):
+        r = await patch(tokens, md_id, {"phone_e164": "+971500000000"})
+        assert r.status_code == 422 and r.json()["reason"] == "md_protected"
+        assert (await patch(tokens, sales_id, {"role": "md"})).status_code == 422
+    assert (await patch(md, md_id, {"is_active": False})).status_code == 422  # not even the MD
+    assert (await patch(md, md_id, {"role": "manager"})).status_code == 422
+    assert (await patch(md, md_id, {"full_name": "The MD"})).status_code == 200
+    assert (
+        await patch(admin, admin_id, {"role": "manager"})
+    ).status_code == 403  # nobody changes their own role
+    assert (await patch(manager, sales_id, {"languages": ["en", "ar"]})).status_code == 200
+    assert (await patch(manager, admin_id, {"full_name": "x"})).status_code == 403
+    assert await create(manager, "sales") == 201 and await create(manager, "admin") == 403
+    async with env.databases.transaction(LogicalDb.CRM) as s:  # the seeded MD back for the other tests
+        await s.execute(update(User).where(User.id == md_id).values(role="manager", is_active=False))
+        await s.execute(update(User).where(User.id == MD_ID).values(role="md"))
 
-    assert await create(admin) == 403 and await create(md) == 201
-    assert await patch(admin, sales_id, {"role": "md"}) == 403  # an admin cannot hand out the MD role
-    assert await patch(admin, other_md_id, {"role": "sales"}) == 403  # ... or take it away
-    assert await patch(admin, other_md_id, {"is_active": False}) == 403  # ... or switch an MD off
-    assert await reset(admin, other_md_id) == 403  # ... or reset an MD's authenticator
-    assert await patch(admin, admin_id, {"role": "manager"}) == 403  # nobody changes their own role
-    assert await patch(admin, sales_id, {"role": "manager"}) == 200  # ordinary role changes still work
-    assert await patch(md, sales_id, {"role": "md"}) == 200
-    assert await reset(md, other_md_id) == 200
+
+async def new_user_raw(env: Env, role: str) -> None:
+    """create_user straight from the service (as the CLI does), without the test's MD swap."""
+    async with env.databases.transaction(LogicalDb.CRM) as s:
+        await svc.create_user(
+            s,
+            env.deps,
+            email=f"x-{uuid.uuid4().hex[:8]}@test.ae",
+            full_name="X",
+            role=role,
+            actor=Actor.system("t"),
+        )
 
 
 async def test_wrong_password_locks_after_five(env: Env) -> None:

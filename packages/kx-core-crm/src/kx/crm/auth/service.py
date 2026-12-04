@@ -662,6 +662,9 @@ async def create_user(
     address = normalise_email(email)
     if await _user_by_email(session, address) is not None:
         raise RuleViolation("a user with this email exists", reason="duplicate")
+    if role == "md" and await md_exists(session):
+        # 4 Dec (the owner): exactly one MD, the master user; the CLI, first-run and the API all come here
+        raise RuleViolation("there is already an MD: the platform has exactly one", reason="md_exists")
     user = User(id=new_id(), email=address, full_name=full_name, role=role, phone_e164=phone_e164)
     session.add(user)
     await session.flush()
@@ -674,6 +677,11 @@ async def create_user(
         session, actor, "user.created", "user", user.id, after={"role": role, "break_glass": break_glass}
     )
     return user, password
+
+
+async def md_exists(session: AsyncSession) -> bool:
+    """4 Dec (the owner): the MD is the one master user."""
+    return await session.scalar(select(User.id).where(User.role == "md").limit(1)) is not None
 
 
 async def reset_mfa(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor: Actor) -> None:
