@@ -176,6 +176,16 @@ class AgentHandlers:
 
         return send
 
+    async def _linked_deal(self, payload: str, addr: ReplyAddress) -> uuid.UUID | None:
+        """4 Dec: the deal a website t.me link names (signed, 24 h); the chat joins that buyer. None for an
+        expired or forged link: the chat then starts as a new Telegram buyer, as before."""
+        links = self.service.channel_links
+        deal = links.read(payload) if links is not None else None
+        if deal is None or addr.channel != "telegram":
+            log.info("agents.telegram_link_refused")
+            return None
+        return await self.service.gateway.link_telegram(deal, addr.address, AiRole.ORCHESTRATOR)
+
     async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
         """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
         the AI may have moved it, 4 Dec), else the newest open deal."""
@@ -192,6 +202,12 @@ class AgentHandlers:
             return
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
+        if (
+            m.start_payload
+            and addr is not None
+            and (linked := await self._linked_deal(m.start_payload, addr))
+        ):
+            deal_ref = linked  # 4 Dec: the website buyer tapped the t.me link
         if deal_ref is None and addr is not None:
             deal_ref = await self._current_deal(f"{m.channel}:{m.thread_ref}", addr)
         if deal_ref is None or not m.text.strip():

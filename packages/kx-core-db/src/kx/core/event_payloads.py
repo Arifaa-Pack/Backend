@@ -241,6 +241,9 @@ class MessageReceived(EventPayload):
     # M8: False = an email whose SPF/DKIM/DMARC did not pass. Stored and shown to staff flagged "sender not
     # verified"; the AI does not answer it, it never stops messages by rule and is not linked to a contact.
     sender_verified: bool = True
+    # 4 Dec (Telegram deep link): the payload of "/start <payload>" when the buyer tapped the website's
+    # t.me link; it joins this chat to the website buyer's contact and deal (signed, expiring, kx.core.signed)
+    start_payload: str | None = None
 
 
 ConsentScope = OptOutScope

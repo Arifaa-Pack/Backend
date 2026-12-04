@@ -88,6 +88,7 @@ _CONVERSATION_TOOLS: Final = (
     "open_new_deal",  # #115 (D6b): one deal per product
     "switch_deal",  # #115 (D6b): the buyer's other open deals
     "shipping_cartons",  # 4 Dec: cartons only at the packing step, counted by the backend
+    "offer_telegram_link",  # 4 Dec: the website buyer continues on Telegram (deep link)
     "set_contact",
     "try_qualify",
     "delivery_estimate",

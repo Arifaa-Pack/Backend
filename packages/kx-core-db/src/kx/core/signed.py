@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -43,3 +44,34 @@ def verify(
     if not isinstance(claims, dict) or int(claims.get("exp", 0)) <= int(limit.timestamp()):
         return None
     return claims
+
+
+# ---------------------------------------------------------------- channel link tokens (4 Dec)
+_LINK_TTL_S = 24 * 3600
+
+
+def link_token(secret: str, deal_id: uuid.UUID, *, now: datetime) -> str:
+    """A Telegram deep-link payload (t.me/<bot>?start=<token>) that joins the chat to this deal's buyer:
+    deal id (16 bytes) + issue time (4) + a 12-byte HMAC, base64url without padding: 43 characters, inside
+    Telegram's 64-character [A-Za-z0-9_-] limit. Valid 24 hours; nothing is stored."""
+    body = deal_id.bytes + int(now.timestamp()).to_bytes(4, "big")
+    mac = bytes.fromhex(hmac_sha256_hex(secret.encode(), b"tg-link:" + body))[:12]
+    return _b64(body + mac)
+
+
+def read_link_token(secret: str, token: str, *, now: datetime) -> uuid.UUID | None:
+    """The deal a link token names, or None when it is forged, malformed or older than 24 hours."""
+    try:
+        raw = _unb64(token)
+    except ValueError:
+        return None
+    if len(raw) != 32:
+        return None
+    body, mac = raw[:20], raw[20:]
+    good = bytes.fromhex(hmac_sha256_hex(secret.encode(), b"tg-link:" + body))[:12]
+    if not constant_time_equals(good.hex(), mac.hex()):
+        return None
+    issued = int.from_bytes(body[16:], "big")
+    if not 0 <= int(now.timestamp()) - issued <= _LINK_TTL_S:
+        return None
+    return uuid.UUID(bytes=body[:16])

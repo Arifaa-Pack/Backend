@@ -4,6 +4,7 @@ way to pick the item. Now the refusal names the line and its candidates, and sta
 
 from __future__ import annotations
 
+import uuid
 from decimal import Decimal as D
 
 import pytest
@@ -73,3 +74,18 @@ async def test_staff_add_a_line_that_never_merges(databases: Databases, seed: Se
             await s.execute(select(DealRequirement.quantity).where(DealRequirement.deal_id == deal_id))
         ).scalars()
         assert sorted(rows) == [D(50), D(80)]
+
+
+async def test_a_telegram_link_joins_the_chat_to_the_website_buyer(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """4 Dec: the website buyer taps the t.me link: their chat joins the same contact and deal; a chat another
+    contact had moves here; the next Telegram message resolves to the same deal."""
+    gw = CrmGatewayImpl(databases, deps)
+    web = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    old_chat = await gw.resolve_deal("telegram", "777001", None)  # the buyer wrote to the bot before
+    assert await gw.link_telegram(web, "777001", AiRole.ORCHESTRATOR) == web
+    assert await gw.resolve_deal("telegram", "777001", None) == web
+    ctx = await gw.deal_context(web)
+    assert ctx.contact.quote_channel == "telegram"
+    assert old_chat != web

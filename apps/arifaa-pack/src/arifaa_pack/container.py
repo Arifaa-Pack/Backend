@@ -49,6 +49,7 @@ from kx.agents import (
     AgentHandlers,
     AgentService,
     AnthropicApiProvider,
+    ChannelLinks,
     GeminiApiProvider,
     KnowledgeBase,
     KnowledgeIndexer,
@@ -583,6 +584,11 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             site_manifest=site_manifest,  # D61: find_products on every channel
             specialists=True,  # D56: product / manufacturing specialists on the fast model
             topics=ARIFA_TOPICS,
+            # 4 Dec: the website's Telegram deep link (the bot's username; none = no Telegram offered)
+            channel_links=ChannelLinks(
+                core.service_token_secret.get_secret_value(),
+                auto_s.telegram.bot_username if auto_s.telegram.enabled else None,
+            ),
         )
         indexer = KnowledgeIndexer(dbs, embedder, CmsContentSource(dbs))  # D54: the CMS's published text
         agents = AgentHandlers(

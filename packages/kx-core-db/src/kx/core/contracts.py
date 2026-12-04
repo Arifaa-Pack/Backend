@@ -358,6 +358,11 @@ class CrmGateway(Protocol):
         """#115 (D6b): the id of another open deal of the same buyer, by its number (NotFound otherwise)."""
         ...
 
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> uuid.UUID:
+        """4 Dec: the buyer tapped the website's t.me link: their Telegram chat joins this deal's contact;
+        returns the deal the Telegram conversation continues on."""
+        ...
+
     async def plan_cartons(
         self,
         deal_id: uuid.UUID,

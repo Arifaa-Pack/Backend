@@ -249,6 +249,11 @@ class FakeCrmGateway:
                 return d.deal_id
         raise NotFound(f"no other open deal {number!r}")
 
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> uuid.UUID:
+        """4 Dec: the chat joins the deal's buyer; the conversation continues on that deal."""
+        self.calls.append(("link_telegram", (deal_id, chat_id)))
+        return deal_id
+
     async def plan_cartons(
         self,
         deal_id: uuid.UUID,

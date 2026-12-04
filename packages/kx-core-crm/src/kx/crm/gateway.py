@@ -208,6 +208,11 @@ class CrmGatewayImpl:
         async with self._tx() as s:
             return (await deal_svc.other_open_deal(s, await deal_svc.get_deal(s, deal_id), number)).id
 
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> uuid.UUID:
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            return (await deal_svc.link_telegram(s, deal, chat_id, Actor.ai(actor))).id
+
     async def plan_cartons(
         self,
         deal_id: uuid.UUID,

@@ -16,6 +16,7 @@ from typing import Any, Literal
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import AgentSpec, PromptStore
+from kx.agents.runtime.links import ChannelLinks
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.core.contracts import AllowedPrice, Channel, CrmGateway, DealContext, SiteManifest
 
@@ -87,6 +88,7 @@ class AgentContext:
     on_action: Callable[[SiteAction], Awaitable[None]] | None = None
     # D56: the fast model the product / manufacturing specialists answer with (None = specialists off)
     specialist_model: ModelSet | None = None
+    channel_links: ChannelLinks | None = None  # 4 Dec: the website's Telegram link (None = no Telegram)
 
     @property
     def deal_id(self) -> uuid.UUID:

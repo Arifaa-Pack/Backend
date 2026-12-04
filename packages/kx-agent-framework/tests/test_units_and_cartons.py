@@ -63,3 +63,29 @@ async def test_the_backend_counts_the_cartons() -> None:
     results = [str(m.content) for m in out["messages"] if isinstance(m, ToolMessage)]
     assert results[0].startswith("no carton size on file")
     assert results[1].startswith("20 cartons of 100 pieces for 2,000 pieces (suggested")
+
+
+async def test_the_website_gives_a_telegram_link_that_names_this_deal() -> None:
+    from kx.agents.runtime.links import ChannelLinks
+
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    links = ChannelLinks("s3cret", "@ArifaPackbot")
+    for channel, expect in (("web_chat", "https://t.me/ArifaPackbot?start="), ("whatsapp", "not available")):
+        ctx = AgentContext(
+            deal=gw.deal,
+            spec=REG.get(AiRole.CONCIERGE),
+            channel=channel,
+            language="en",
+            gateway=gw,
+            prompts=DefaultPromptStore(),
+            channel_links=links,
+        )
+        model = ScriptedChatModel(script=[tool_call("offer_telegram_link", {}), "Here you go."])
+        out = await build_conversation_agent(ModelSet(model)).ainvoke(
+            {"messages": [HumanMessage("telegram?")]}, context=ctx
+        )
+        result = next(str(m.content) for m in out["messages"] if isinstance(m, ToolMessage))
+        assert expect in result
+        if channel == "web_chat":
+            token = result.split("start=")[1].split()[0]
+            assert links.read(token) == gw.deal.deal_id

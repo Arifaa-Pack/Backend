@@ -45,6 +45,7 @@ from kx.agents.roles.registry import (
 )
 from kx.agents.router.service import GENERIC_TOPICS, Route, TopicWords, route
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
+from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.agents.tracing.service import Tracer
@@ -259,6 +260,7 @@ class AgentService:
         site_manifest: SiteManifestSource | None = None,
         specialists: bool = False,
         topics: TopicWords = GENERIC_TOPICS,
+        channel_links: ChannelLinks | None = None,
     ) -> None:
         self.db = databases
         self.gateway = gateway
@@ -279,6 +281,7 @@ class AgentService:
         self.deal_summaries = deal_summaries  # §7A.2 deal-page summary (one fast-model call when due)
         self.runner = GraphRunner(models, self.registry, checkpointer)
         self.topics = topics  # the client's product / factory words for the router
+        self.channel_links = channel_links  # 4 Dec: website -> Telegram deep links
         self.site_manifest = site_manifest  # D55 / D61: the published site map (kx.cms), cached there
         # D56: the product / manufacturing specialists answer with the fast model (the app turns them on)
         self.specialist_model: ModelSet | None = models.for_tier(ModelTier.FAST) if specialists else None
@@ -404,6 +407,7 @@ class AgentService:
             manifest=turn.manifest or await self._manifest(),
             on_action=turn.on_action,
             specialist_model=self.specialist_model,
+            channel_links=self.channel_links,
         )
         ctx.log.site_actions.extend(turn.site_actions)
         if looks_like_injection(turn.text):

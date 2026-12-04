@@ -160,6 +160,20 @@ async def shipping_cartons(
 
 
 @tool
+async def offer_telegram_link(runtime: Runtime) -> str:
+    """Website chat only: the buyer wants to continue on Telegram (or to get the quotation there). Gives a
+    link for the buyer to tap: it opens our Telegram bot and joins their Telegram to this conversation."""
+    ctx = runtime.context
+    url = ctx.channel_links.telegram_url(ctx.deal_id) if ctx.channel_links is not None else None
+    if ctx.channel not in WEBSITE_CHANNELS or url is None:
+        return "Telegram is not available here: offer WhatsApp or email instead."
+    return (
+        f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens our "
+        "Telegram and they can carry on there, and that the link works for 24 hours. Never change the link."
+    )
+
+
+@tool
 async def switch_deal(number: str, runtime: Runtime) -> str:
     """The buyer talks about one of their other open deals (other_open_deals in get_deal_context): move to
     that deal, by its number, before answering about it. If you cannot tell which deal they mean, ask one
@@ -380,6 +394,7 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     open_new_deal,
     switch_deal,
     shipping_cartons,
+    offer_telegram_link,
     set_contact,
     try_qualify,
     search_knowledge,

@@ -133,6 +133,7 @@ async def _received(
     profile_name: str | None = None,
     sender_verified: bool = True,
     voice_note: bool = False,
+    start_payload: str | None = None,
 ) -> None:
     stop = stop or StopMatch("none")
     await emit(
@@ -156,6 +157,7 @@ async def _received(
             stop_language=stop.language if stop.kind != "none" else None,
             profile_name=profile_name,
             voice_note=voice_note,
+            start_payload=start_payload,
         ),
     )
 
@@ -298,6 +300,7 @@ async def record_telegram(s: AsyncSession, m: tg.TgInbound, settings: TelegramSe
             provider_message_id=m.provider_message_id,
             stop=stop,
             profile_name=m.profile_name,
+            start_payload=m.start_payload,
         )
     return []
 

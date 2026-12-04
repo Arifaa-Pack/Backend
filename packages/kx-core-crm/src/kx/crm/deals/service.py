@@ -941,6 +941,46 @@ async def _merge_into(
     return existing
 
 
+async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: Actor) -> Deal:
+    """4 Dec (the owner: "connect Telegram from the website; the context is one across channels"): the buyer
+    tapped the website's t.me link, a signed token only that chat could send, so the chat now belongs to the
+    deal's contact. A chat id another contact had (they wrote to the bot before) moves here; that contact's
+    deals stay where they are and its timeline says so. The Telegram conversation continues on this deal (or,
+    once it is closed, the contact's newest open deal)."""
+    chat = normalise_telegram(chat_id)
+    contact = await contact_of(session, deal)
+    if contact.telegram_chat_id != chat:
+        other = (
+            await session.execute(
+                select(Contact)
+                .where(Contact.telegram_chat_id == chat, Contact.id != contact.id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if other is not None:
+            other.telegram_chat_id = None
+            await session.flush()  # the chat id is unique: free it before it moves
+            await add_note(
+                session, deal, "channel", "This Telegram chat moved here from another contact", actor
+            )
+        contact.telegram_chat_id = chat
+        contact.preferred_channel = contact.preferred_channel or "telegram"
+        await record(
+            session,
+            actor,
+            "contact.channel_linked",
+            "contact",
+            contact.id,
+            after={"channel": "telegram", "moved_from": str(other.id) if other else None},
+            timeline=Timeline(
+                "channel_linked", "Buyer joined on Telegram from the website", deal.id, contact.id
+            ),
+        )
+    if DealStage(deal.stage) in OPEN_STAGES:
+        return deal
+    return await resolve_deal(session, "telegram", chat, None, actor)
+
+
 async def _move_telegram_chat(session: AsyncSession, stub: Contact, existing: Contact) -> None:
     """#116: a Telegram buyer who proves to be a known buyer (phone AND email match, D-4) brings the chat
     along, so their next Telegram message and their quote reach the existing contact. A chat id the existing
