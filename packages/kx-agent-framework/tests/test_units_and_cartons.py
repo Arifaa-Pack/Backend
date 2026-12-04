@@ -1,0 +1,65 @@
+"""4 Dec (the owner): the AI talks quantity in the item's ERP unit (1 unit = 1*1000 PCS), never "cartons of
+1,000"; cartons are only the shipping packing, suggested by the AI and counted by the backend."""
+
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal
+
+from langchain_core.messages import HumanMessage, ToolMessage
+
+from kx.agents.graphs.conversation import build_conversation_agent
+from kx.agents.llm.service import ModelSet
+from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
+from kx.agents.runtime.context import AgentContext
+from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
+from kx.agents.tools.site import describe_variants
+from kx.core.contracts import AiRole, DealStage, VariantView
+
+REG = AgentRegistry()
+
+
+def _variant(packing: str, size: str, unit: str = "pcs") -> VariantView:
+    return VariantView(
+        sku="8325-01-ARF-1X1000-PCS",
+        description="8325 ALUMINIUM CONTAINER",
+        packing=packing,
+        unit=unit,
+        availability="in_stock",
+        moq=5000,
+        unit_size=Decimal(size),
+    )
+
+
+def test_a_pack_is_a_unit_never_a_carton() -> None:
+    text = describe_variants((_variant("1*1000 PCS", "1000"),))
+    assert "sold by the unit: 1 unit = 1*1000 PCS (1,000 pcs)" in text
+    assert "minimum order 5,000 pcs (5 units)" in text
+    assert "Never call a unit a carton" in text and "shipping_cartons" in text
+    assert "sold by the kg" in describe_variants((_variant("KILO GRAM", "1", "kg"),))
+
+
+async def test_the_backend_counts_the_cartons() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    ctx = AgentContext(
+        deal=gw.deal,
+        spec=REG.get(AiRole.LEAD_QUALIFICATION),
+        channel="web_chat",
+        language="en",
+        gateway=gw,
+        prompts=DefaultPromptStore(),
+    )
+    line = str(uuid.uuid4())
+    model = ScriptedChatModel(
+        script=[
+            tool_call("shipping_cartons", {"requirement_id": line}),
+            tool_call("shipping_cartons", {"requirement_id": line, "pieces_per_carton": 100}),
+            "Twenty cartons.",
+        ]
+    )
+    out = await build_conversation_agent(ModelSet(model)).ainvoke(
+        {"messages": [HumanMessage("how is it packed?")]}, context=ctx
+    )
+    results = [str(m.content) for m in out["messages"] if isinstance(m, ToolMessage)]
+    assert results[0].startswith("no carton size on file")
+    assert results[1].startswith("20 cartons of 100 pieces for 2,000 pieces (suggested")

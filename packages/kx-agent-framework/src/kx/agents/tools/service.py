@@ -6,6 +6,7 @@ Every tool takes the deal from `ToolRuntime.context` (never from model arguments
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
@@ -110,6 +111,52 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime) -> str:
             "with its details"
         )
     return f"opened deal {ctx.deal.number} for this product and moved to it; carry on with its details"
+
+
+@tool
+async def shipping_cartons(
+    requirement_id: uuid.UUID,
+    runtime: Runtime,
+    pieces_per_carton: int | None = None,
+    buyer_chose: bool = False,
+    confirmed: bool = False,
+) -> str:
+    """Only after the units are agreed, or when the buyer asks how the order will be packed: the shipping
+    cartons for one requirement line. Without pieces_per_carton you get the product's usual carton size if
+    we have one. Otherwise suggest a sensible size yourself from search_knowledge, the product specialist and
+    your knowledge of aluminium packaging (always as a suggestion) and call again with it. buyer_chose=true
+    when the buyer named the size; confirmed=true once the buyer agreed. The backend counts the cartons:
+    never work them out yourself."""
+    ctx = runtime.context
+    try:
+        plan = await ctx.gateway.plan_cartons(
+            ctx.deal_id,
+            requirement_id,
+            pieces_per_carton,
+            confirmed=confirmed,
+            source="buyer" if buyer_chose else "ai_suggestion",
+            actor=ctx.spec.role,
+        )
+    except RuleViolation as exc:
+        return f"not planned: {exc.detail}"
+    except NotFound:
+        return "not planned: that requirement_id is not on this deal"
+    if plan is None:
+        return (
+            "no carton size on file for this product: suggest one (pieces per carton) from search_knowledge, "
+            "the product specialist or your packaging knowledge, say it is a suggestion, and call "
+            "shipping_cartons again with pieces_per_carton"
+        )
+    said = (
+        "confirmed"
+        if plan.status == "confirmed"
+        else "suggested; ask the buyer to confirm it or give their own"
+    )
+    return (
+        f"{plan.cartons:,} cartons of {plan.pieces_per_carton:,} pieces for {plan.pieces:,f} pieces "
+        f"({said}). "
+        "Tell the buyer these exact figures; they may ask for another carton size."
+    )
 
 
 @tool
@@ -332,6 +379,7 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     update_requirement,
     open_new_deal,
     switch_deal,
+    shipping_cartons,
     set_contact,
     try_qualify,
     search_knowledge,

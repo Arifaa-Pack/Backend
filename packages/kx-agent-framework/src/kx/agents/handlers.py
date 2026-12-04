@@ -179,8 +179,10 @@ class AgentHandlers:
     async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
         """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
         the AI may have moved it, 4 Dec), else the newest open deal."""
-        async with self.databases.transaction(LogicalDb.AGENTS) as s:
-            current = await TurnStore.deal_of_thread(s, thread_key)
+        current = None
+        if self.databases is not None:  # unit tests wire the handlers without a database
+            async with self.databases.transaction(LogicalDb.AGENTS) as s:
+                current = await TurnStore.deal_of_thread(s, thread_key)
         return await self.service.gateway.resolve_deal(addr.channel, addr.address, None, current=current)
 
     async def _message(self, event: Event) -> None:

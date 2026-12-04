@@ -26,6 +26,7 @@ from pydantic import BaseModel, PrivateAttr
 from kx.core.contracts import (
     AiRole,
     AllowedPrice,
+    CartonPlan,
     ChangeField,
     ChangeType,
     Channel,
@@ -247,6 +248,29 @@ class FakeCrmGateway:
             if d.number == number and d.deal_id != deal_id:
                 return d.deal_id
         raise NotFound(f"no other open deal {number!r}")
+
+    async def plan_cartons(
+        self,
+        deal_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        pieces_per_carton: int | None,
+        *,
+        confirmed: bool,
+        source: str,
+        actor: AiRole,
+    ) -> CartonPlan | None:
+        """4 Dec: 2,000 pieces on every line; the carton count as the CRM rounds it (up)."""
+        self.calls.append(("plan_cartons", (pieces_per_carton, confirmed, source)))
+        if pieces_per_carton is None:
+            return None
+        cartons = -(-2000 // pieces_per_carton)
+        return CartonPlan(
+            pieces=Decimal(2000),
+            pieces_per_carton=pieces_per_carton,
+            cartons=cartons,
+            source="buyer" if source == "buyer" else "ai_suggestion",
+            status="confirmed" if confirmed else "suggested",
+        )
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
         self.calls.append(("set_contact", patch))

@@ -110,6 +110,25 @@ class RequirementView(_Frozen):
     delivery_country: str | None
     delivery_city: str | None
     needed_by: date | None
+    # 4 Dec (the owner): quantities are talked in the item's ERP unit (1 unit = 1*1000 PCS); `quantity`
+    # stays in pieces / kg for pricing, `units` is what the buyer asked for and `unit_label` names one unit
+    units: Decimal | None = None
+    unit_label: str | None = None
+    # the shipping packing (cartons) once discussed: pieces per carton, cartons, suggested | confirmed
+    carton_pcs: int | None = None
+    cartons: int | None = None
+    carton_plan: str | None = None
+
+
+class CartonPlan(_Frozen):
+    """4 Dec: the shipping cartons for one requirement line, worked out by the backend (never by the AI): the
+    pieces to ship, pieces per carton, whole cartons, and where the carton size came from."""
+
+    pieces: Decimal
+    pieces_per_carton: int
+    cartons: int
+    source: Literal["product", "ai_suggestion", "buyer"]
+    status: Literal["suggested", "confirmed"]
 
 
 class QuoteLineView(_Frozen):
@@ -287,6 +306,7 @@ class VariantView(_Frozen):
     description: str  # the ERP item: 8325 ALUMINIUM CONTAINER
     packing: str | None  # 1*1000 PCS, 1*1.400 KG, CARTON
     unit: str
+    unit_size: Decimal = Decimal(1)  # 4 Dec: pieces (or kg) in ONE unit of this item: 1*1000 PCS -> 1000
     availability: Availability
     moq: int | None = None
     quantity_breaks: tuple[Decimal, ...] = ()  # e.g. (10000, 50000): better pricing starts there
@@ -336,6 +356,19 @@ class CrmGateway(Protocol):
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
         """#115 (D6b): the id of another open deal of the same buyer, by its number (NotFound otherwise)."""
+        ...
+
+    async def plan_cartons(
+        self,
+        deal_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        pieces_per_carton: int | None,
+        *,
+        confirmed: bool,
+        source: Literal["ai_suggestion", "buyer"],
+        actor: AiRole,
+    ) -> CartonPlan | None:
+        """4 Dec: the shipping cartons of a line (saved on it); None when no carton size is known yet."""
         ...
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None: ...

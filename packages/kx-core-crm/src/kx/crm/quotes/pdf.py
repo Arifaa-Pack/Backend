@@ -62,8 +62,8 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "Bank",
         "fx": "Exchange rate",
         "contact": "Your contact",
-        "cartons": "cartons of",
-        "per_carton": "per carton of",
+        "cartons": "units of",  # 4 Dec: an ERP pack is a "unit" (1 unit = 1*1000 PCS), not a carton
+        "per_carton": "per unit of",
         "brand": "Brand",
         "aed_ref": "For reference",
         "valid_on": "Prices are valid on {date}. Reading this later? "
@@ -96,8 +96,8 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "البنك",
         "fx": "سعر الصرف",
         "contact": "جهة الاتصال",
-        "cartons": "كرتونة من",
-        "per_carton": "للكرتونة من",
+        "cartons": "وحدة من",
+        "per_carton": "للوحدة من",
         "brand": "العلامة التجارية",
         "aed_ref": "للمرجع",
         "valid_on": "الأسعار صالحة بتاريخ {date}. إذا قرأت هذا العرض لاحقاً، يرجى التأكد مع فريقنا قبل الطلب",

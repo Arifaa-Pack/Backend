@@ -18,6 +18,7 @@ two specialists, all inside one turn.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Final, Literal
 
 from langchain.tools import ToolRuntime, tool
@@ -180,17 +181,42 @@ def no_match(manifest: SiteManifest) -> str:
     )
 
 
+def _num(value: Decimal) -> str:
+    whole = value == value.to_integral_value()
+    return f"{value.to_integral_value():,}" if whole else f"{value.normalize():,f}"
+
+
+_PACK: Final = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(\d+(?:\.\d+)?)\s*(PCS|PIECES|PC|KGS?)", re.I)
+
+
+def unit_size(v: VariantView) -> Decimal:
+    """Pieces (or kg) in one unit: the CRM's figure, else read from the packing text (`4*50 PCS` -> 200)."""
+    if v.unit_size > 1 or v.packing is None or (m := _PACK.match(v.packing)) is None:
+        return v.unit_size
+    return Decimal(m.group(1)) * Decimal(m.group(2))
+
+
+def _unit_words(v: VariantView) -> str:
+    """4 Dec (the owner): the item is sold in its ERP unit (column D of the stock list). `1*1000 PCS` is ONE
+    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later."""
+    if (size := unit_size(v)) > 1:
+        return f"sold by the unit: 1 unit = {v.packing} ({_num(size)} {v.unit})"
+    return f"sold by the {'kg' if v.unit == 'kg' else 'piece'} ({v.packing or v.unit})"
+
+
 def describe_variants(variants: tuple[VariantView, ...]) -> str:
     """What the AI may say about a product's sellable items (D61): never an amount."""
     if not variants:
         return "No packings are listed for it yet: say the sales team will confirm packing and availability."
     lines = []
     for v in variants:
-        parts = [v.description, f"packing {v.packing or v.unit}"]
+        parts = [v.description, _unit_words(v)]
         if word := _AVAILABILITY.get(v.availability, ""):
             parts.append(word)
         if v.moq:
-            parts.append(f"minimum order {v.moq:,} {v.unit}")
+            size = unit_size(v)
+            in_units = f" ({_num(Decimal(v.moq) / size)} units)" if size > 1 else ""
+            parts.append(f"minimum order {v.moq:,} {v.unit}{in_units}")
         if v.quantity_breaks:
             parts.append("better pricing from " + ", ".join(f"{q:,.0f}" for q in v.quantity_breaks))
         if not v.quotable:
@@ -200,6 +226,11 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
     return "\n".join(lines) + (
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
+        "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
+        "1,000 pieces). Save it with update_requirement as quantity = the number of units and unit = 'units' "
+        "(or the pieces or kg with that unit, when the buyer gave pieces or kg). Never call a unit a carton "
+        "and never bring up cartons yourself: cartons are only the shipping packing, after the units are "
+        "agreed (shipping_cartons)."
         "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "
         "is for the tool only: never say it to the buyer). Never add an item the buyer did not ask for, such "
         "as the lid: you may ask once whether they need it. Never state or estimate a price; the quotation "

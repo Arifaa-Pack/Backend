@@ -609,6 +609,11 @@ async def _apply(
         req.spec = {**req.spec, **spec}
     if (country := data.pop("delivery_country", None)) is not None:
         req.delivery_country = country.upper()
+    if "quantity" not in data and req.product_id and (pending := req.spec.get("units_pending")) is not None:
+        data["quantity"], data["unit"] = Decimal(str(pending)), "units"  # the item is matched now
+        req.spec = {k: v for k, v in req.spec.items() if k != "units_pending"}
+    if "quantity" in data or "unit" in data:
+        await _in_units(session, req, data)
     for key, value in data.items():
         setattr(req, key, value)
     req.captured_by = actor.id
@@ -629,6 +634,96 @@ async def _apply(
         ),
     )
     return req
+
+
+async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str, Any]) -> None:
+    """4 Dec (the owner): the buyer orders in the item's ERP unit (column D of the stock list: `1*1000 PCS`
+    means one unit = 1,000 pieces). The line keeps the pieces (or kg) that pricing and the quote work in, plus
+    the units the buyer asked for in `spec.erp_units`. A quantity written in pieces or kg stays as it is; a
+    quantity in units (or with no unit word) on an item packed in units is multiplied out. Before, "8 units"
+    of the 8325 was saved as 8 with the unit "units", which the quote read as 8 pieces instead of 8,000."""
+    product = await session.get(Product, req.product_id) if req.product_id else None
+    size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
+    quantity = data.get("quantity")
+    written = data.pop("unit", None)
+    base = catalogue.unit_of(written) if written else None
+    if product is None and quantity is not None and base not in ("pcs", "kg"):
+        # units of an item not matched yet: converted once the item is known
+        req.spec = {**req.spec, "units_pending": str(Decimal(quantity).normalize())}
+    if product is None or size == 1 or base in ("pcs", "kg"):
+        if written is not None:  # the item's base unit when it has one, else the buyer's own word
+            data["unit"] = (base or written) if product is not None else written
+        if product is not None and quantity is not None:
+            req.spec = {k: v for k, v in req.spec.items() if k != "erp_units"}
+        return
+    if quantity is None:  # a unit word alone: nothing to convert
+        return
+    data["quantity"], data["unit"] = Decimal(quantity) * size, product.unit
+    req.spec = {**req.spec, "erp_units": str(Decimal(quantity).normalize())}
+
+
+async def plan_cartons(
+    session: AsyncSession,
+    deal: Deal,
+    requirement_id: uuid.UUID,
+    pieces_per_carton: int | None,
+    *,
+    confirmed: bool,
+    source: Literal["ai_suggestion", "buyer"],
+    actor: Actor,
+) -> dict[str, Any] | None:
+    """4 Dec (the owner): once the units are agreed, the goods are packed in cartons for shipping. The AI
+    suggests a carton size (pieces per carton) from the product's own figure or its packaging knowledge, the
+    buyer confirms it or asks for another (e.g. 100 pieces a carton: 2 units of 1*1000 = 2,000 pieces = 20
+    cartons). The backend does the arithmetic (whole cartons, rounded up) and keeps the plan on the line for
+    the salesperson. None when no carton size is known yet (the AI then suggests one)."""
+    reqs = await requirements_of(session, deal.id)
+    req = next((r for r in reqs if r.id == requirement_id), None)
+    if req is None:
+        raise NotFound(f"requirement {requirement_id} is not on this deal")
+    if req.quantity is None:
+        raise RuleViolation("the quantity is not known yet: agree the units first", reason="no_quantity")
+    product = await session.get(Product, req.product_id) if req.product_id else None
+    hint = (product.spec or {}).get("shipping_carton_pcs") if product is not None else None
+    per, src = (pieces_per_carton, source) if pieces_per_carton else (hint, "product")
+    if not per:
+        return None
+    per = int(per)
+    if per <= 0:
+        raise RuleViolation("pieces per carton must be more than 0", reason="carton_size")
+    cartons = int((req.quantity / per).to_integral_value(rounding="ROUND_CEILING"))
+    status = "confirmed" if confirmed else "suggested"
+    before = _req_snapshot(req)
+    req.spec = {
+        **req.spec,
+        "carton_pcs": per,
+        "cartons": cartons,
+        "carton_plan": status,
+        "carton_source": src,
+    }
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "deal.cartons_planned",
+        "deal_requirement",
+        req.id,
+        before=before,
+        after={"carton_pcs": per, "cartons": cartons, "status": status, "source": src},
+        timeline=Timeline(
+            "requirement",
+            f"Shipping cartons {status}: {cartons:,} cartons of {per:,} for {_line_text(req)}",
+            deal.id,
+            deal.primary_contact_id,
+        ),
+    )
+    return {
+        "pieces": req.quantity,
+        "pieces_per_carton": per,
+        "cartons": cartons,
+        "source": src,
+        "status": status,
+    }
 
 
 async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None, WebsiteProduct | None]:

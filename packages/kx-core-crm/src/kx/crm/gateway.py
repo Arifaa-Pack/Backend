@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import (
     AiRole,
     AllowedPrice,
+    CartonPlan,
     ChangeField,
     ChangeType,
     Channel,
@@ -107,7 +108,13 @@ def _quote_channel(c: Contact) -> str | None:
         return None
 
 
-def requirement_view(r: DealRequirement, sku: str | None) -> RequirementView:
+def _int(value: object) -> int | None:
+    return int(str(value)) if value not in (None, "") else None
+
+
+def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = None) -> RequirementView:
+    spec = r.spec or {}
+    units = spec.get("erp_units")
     return RequirementView(
         requirement_id=r.id,
         product_sku=sku,
@@ -119,6 +126,11 @@ def requirement_view(r: DealRequirement, sku: str | None) -> RequirementView:
         delivery_country=r.delivery_country,
         delivery_city=r.delivery_city,
         needed_by=r.needed_by,
+        units=Decimal(str(units)) if units is not None else None,
+        unit_label=packing,
+        carton_pcs=_int(spec.get("carton_pcs")),
+        cartons=_int(spec.get("cartons")),
+        carton_plan=spec.get("carton_plan"),
     )
 
 
@@ -195,6 +207,30 @@ class CrmGatewayImpl:
         """#115 (D6b): another open deal of the same buyer, by its number."""
         async with self._tx() as s:
             return (await deal_svc.other_open_deal(s, await deal_svc.get_deal(s, deal_id), number)).id
+
+    async def plan_cartons(
+        self,
+        deal_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        pieces_per_carton: int | None,
+        *,
+        confirmed: bool,
+        source: Literal["ai_suggestion", "buyer"],
+        actor: AiRole,
+    ) -> CartonPlan | None:
+        """4 Dec: the shipping cartons of one line (the backend counts them; the AI only suggests a size)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            plan = await deal_svc.plan_cartons(
+                s,
+                deal,
+                requirement_id,
+                pieces_per_carton,
+                confirmed=confirmed,
+                source=source,
+                actor=Actor.ai(actor),
+            )
+        return CartonPlan.model_validate(plan) if plan is not None else None
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
         async with self._tx() as s:
@@ -416,7 +452,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
     req_rows = (
         (
             await s.execute(
-                select(DealRequirement, Product.sku)
+                select(DealRequirement, Product.sku, Product.erp_packing)
                 .outerjoin(Product, Product.id == DealRequirement.product_id)
                 .where(DealRequirement.deal_id == deal.id)
                 .order_by(DealRequirement.created_at)
@@ -440,7 +476,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         ai_enabled=deal.ai_enabled and settings.flag("ai_enabled", True),
         currency=deal.currency,
         contact=contact_view(contact, company),
-        requirements=tuple(requirement_view(r, sku) for r, sku in req_rows),
+        requirements=tuple(requirement_view(r, sku, packing) for r, sku, packing in req_rows),
         missing_fields=await deal_svc.missing_for(s, deal),
         latest_quote=latest_quote,
         allowed_prices=prices,

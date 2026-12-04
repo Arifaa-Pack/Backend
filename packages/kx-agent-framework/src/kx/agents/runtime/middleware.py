@@ -23,7 +23,7 @@ from langgraph.types import Command
 from kx.agents.roles.language import language_name
 from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
-from kx.core.contracts import AllowedPrice
+from kx.core.contracts import AllowedPrice, RequirementView
 from kx.core.errors import DomainError
 from kx.core.logging import mask_pii
 from kx.core.money import plain
@@ -90,6 +90,24 @@ def _qty(quantity: Decimal | None) -> str:
     return f"{quantity.to_integral_value() if whole else quantity:,}"
 
 
+def _line_fact(r: RequirementView) -> str:
+    """One requirement line as the AI sees it: in the buyer's units first (4 Dec), the pieces after, and the
+    shipping cartons once planned."""
+    if r.units is not None:
+        qty = f"{_qty(r.units)} units of {r.unit_label} ({_qty(r.quantity)} {r.unit})"
+    else:
+        qty = f"{_qty(r.quantity)} {r.unit}"
+    cartons = (
+        f" Shipping: {r.cartons:,} cartons of {r.carton_pcs:,} ({r.carton_plan})."
+        if r.cartons and r.carton_pcs
+        else ""
+    )
+    return (
+        f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, qty {qty}, "
+        f"to {r.delivery_country or '?'}.{cartons}"
+    )
+
+
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
     """The per-turn, uncached part of the system prompt. `allowed` narrows the prices (deal graph)."""
     d = ctx.deal
@@ -102,11 +120,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")
     # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had
     # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
-    lines.extend(
-        f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, "
-        f"qty {_qty(r.quantity)} {r.unit}, to {r.delivery_country or '?'}."
-        for r in d.requirements
-    )
+    lines.extend(_line_fact(r) for r in d.requirements)
     if d.other_open_deals:
         lines.append(
             "The buyer's OTHER open deals (one deal per product; call switch_deal with the number before you "

@@ -12,17 +12,19 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.catalogue.costs import below_cost
-    from kx.crm.catalogue.items import brand_label
+    from kx.crm.catalogue.items import brand_label, pack_size, unit_of
     from kx.crm.catalogue.variants import offered_item, one_item
 
 _EXPORTS: dict[str, str] = {
     "below_cost": "kx.crm.catalogue.costs",
     "brand_label": "kx.crm.catalogue.items",
+    "pack_size": "kx.crm.catalogue.items",  # 4 Dec: one ERP unit in pieces / kg (units talk)
+    "unit_of": "kx.crm.catalogue.items",
     "offered_item": "kx.crm.catalogue.variants",
     "one_item": "kx.crm.catalogue.variants",
 }
 
-__all__ = ["below_cost", "brand_label", "offered_item", "one_item"]
+__all__ = ["below_cost", "brand_label", "offered_item", "one_item", "pack_size", "unit_of"]
 
 
 def __getattr__(name: str) -> Any:

@@ -232,7 +232,7 @@ def test_an_item_the_erp_never_listed_is_described_without_a_stock_word() -> Non
             ),
         )
     )
-    assert text.startswith("- 8342 LID; packing 1*1000 PCS; item code C\n")
+    assert text.startswith("- 8342 LID; sold by the unit: 1 unit = 1*1000 PCS (1,000 pcs); item code C\n")
     assert "made to order" not in text.split("\n")[0]
     # live test 2 Dec: the AI saves the exact item by its code (D68 full qualification), never says the code
     assert "product_sku = its item code" in text and "never say it to the buyer" in text
