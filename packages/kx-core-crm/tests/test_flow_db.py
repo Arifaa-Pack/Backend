@@ -648,6 +648,12 @@ async def test_contact_merge_needs_phone_and_email(databases: Databases, seed: S
         assert a.primary_contact_id == b.primary_contact_id
         contact = await deals.contact_of(s, b)
         assert (contact.full_name, contact.email, contact.visitor_ref) == ("Real Buyer", email, visitor)
+    # 4 Dec: the visit's next message stays on the buyer's deal (it found the empty stub and opened a new one)
+    assert await gw.resolve_deal("web_chat", None, visitor, current=web) == web
+    second_visit = uuid.uuid4()  # a returning buyer whose contact already has a visit
+    again = await gw.resolve_deal("web_chat", None, second_visit)
+    await gw.set_contact(again, ContactPatch(phone=phone, email=email), AiRole.CONTACT_CAPTURE)
+    assert await gw.resolve_deal("web_chat", None, second_visit, current=again) == again
 
 
 @pytest.mark.parametrize("given", ["phone_only", "phone_and_other_email"])

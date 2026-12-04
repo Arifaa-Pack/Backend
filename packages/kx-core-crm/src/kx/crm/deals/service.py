@@ -919,7 +919,11 @@ async def _merge_into(
     session: AsyncSession, deal: Deal, stub: Contact, existing: Contact, actor: Actor
 ) -> Contact:
     existing.full_name = existing.full_name or stub.full_name
-    existing.visitor_ref = existing.visitor_ref or stub.visitor_ref
+    # 4 Dec: the visit goes with the buyer. Before, a returning buyer whose contact already had an (old)
+    # visit kept the stub on THIS visit, so their next website message found the empty stub and opened a new
+    # empty deal. The latest visit wins (an older visit's session has ended).
+    if stub.visitor_ref is not None:
+        existing.visitor_ref, stub.visitor_ref = stub.visitor_ref, None
     existing.company_id = existing.company_id or stub.company_id
     await _move_telegram_chat(session, stub, existing)
     deal.primary_contact_id = existing.id

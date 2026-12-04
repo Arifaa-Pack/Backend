@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from kx.core.identity import constant_time_equals, hmac_sha256_hex
@@ -27,8 +27,11 @@ def sign(secret: str, claims: dict[str, Any], *, expires_at: datetime) -> str:
     return f"{body}.{hmac_sha256_hex(secret.encode(), body.encode())}"
 
 
-def verify(secret: str, token: str, *, now: datetime) -> dict[str, Any] | None:
-    """The claims, or None when the token is malformed, tampered with or expired."""
+def verify(
+    secret: str, token: str, *, now: datetime, grace: timedelta | None = None
+) -> dict[str, Any] | None:
+    """The claims, or None when the token is malformed, tampered with or expired. `grace`: an expired token is
+    still accepted for that long (only to RENEW a website session, 4 Dec: the visit keeps its deals)."""
     body, _, mac = token.partition(".")
     if not body or not mac or not constant_time_equals(hmac_sha256_hex(secret.encode(), body.encode()), mac):
         return None
@@ -36,6 +39,7 @@ def verify(secret: str, token: str, *, now: datetime) -> dict[str, Any] | None:
         claims = json.loads(_unb64(body))
     except ValueError:
         return None
-    if not isinstance(claims, dict) or int(claims.get("exp", 0)) <= int(now.timestamp()):
+    limit = now - grace if grace is not None else now
+    if not isinstance(claims, dict) or int(claims.get("exp", 0)) <= int(limit.timestamp()):
         return None
     return claims

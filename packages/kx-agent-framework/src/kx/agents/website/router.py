@@ -119,6 +119,13 @@ class SessionIn(BaseModel):
     context: SiteContext | None = None  # D55: the page the visit starts on
 
 
+class RenewIn(BaseModel):
+    voice_consent: bool = False  # "Enter the factory" pressed in this visit (§6 step 1)
+
+
+RENEW_GRACE: Final = timedelta(hours=24)
+
+
 class SessionOut(BaseModel):
     session_id: uuid.UUID
     session_token: str
@@ -327,6 +334,44 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         return SessionOut(
             session_id=session_id,
             session_token=token,
+            expires_at=expires,
+            language=language,
+            voice_available=route.voice_available and deps.livekit is not None,
+        )
+
+    @r.post("/sessions/{session_id}/renew", response_model=SessionOut)
+    async def renew(
+        session_id: uuid.UUID,
+        body: RenewIn,
+        request: Request,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> SessionOut:
+        """4 Dec (the owner: "in the same visit the second product replaced the first"): a new token for the
+        SAME session, so the visit keeps its contact, deals and chat. Use it instead of `POST /sessions` when
+        the token expired (up to 24 h after) or when the visitor turns voice on (`voice_consent: true`). A
+        new session is a new visitor, with new deals and an empty conversation."""
+        token = (authorization or "").removeprefix("Bearer ").strip()
+        claims = verify(deps.secret, token, now=deps.clock(), grace=RENEW_GRACE) if token else None
+        if claims is None or claims.get("sid") != str(session_id):
+            raise Unauthorized("this session cannot be renewed; start a new one")
+        await limit("ip", _ip(request, deps.trusted_ip_header))
+        now = deps.clock()
+        expires = now + timedelta(hours=deps.session_hours)
+        voice = bool(claims.get("vc")) or body.voice_consent
+        async with deps.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id)
+            if visitor is None:
+                raise Unauthorized("this session cannot be renewed; start a new one")
+            if body.voice_consent and visitor.voice_consent_at is None:
+                visitor.voice_consent_at = now
+            visitor.expires_at = max(visitor.expires_at, now + timedelta(days=90))
+            language = visitor.language or str(claims.get("lang") or "en")
+        route = deps.voice.route(language)
+        return SessionOut(
+            session_id=session_id,
+            session_token=sign(
+                deps.secret, {"sid": str(session_id), "lang": language, "vc": voice}, expires_at=expires
+            ),
             expires_at=expires,
             language=language,
             voice_available=route.voice_available and deps.livekit is not None,
