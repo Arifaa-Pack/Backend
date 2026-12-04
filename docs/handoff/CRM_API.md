@@ -7848,7 +7848,7 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 
 ### `PaymentIn`
 
-§15.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount needs its currency.
+§15.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount needs its currency. ARIFA-004: an unknown field (e.g. `received_on` for `paid_on`) is refused, never silently dropped.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|

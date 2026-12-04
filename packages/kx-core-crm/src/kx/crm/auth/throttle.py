@@ -31,6 +31,10 @@ class AuthThrottle(Protocol):
 
     async def clear(self, key: str) -> None: ...
 
+    async def reset(self, scope: str, key: str) -> None:
+        """Refill rate bucket `scope:key` (an admin unlock: the person signs in again at once, ARIFA-011)."""
+        ...
+
     async def clear_prefix(self, prefix: str) -> None:
         """Drop every counter whose key starts with `prefix` (an admin unlock clears the account's per-IP
         lockouts, whichever IPs they came from)."""
@@ -79,6 +83,9 @@ class MemoryThrottle:
 
     async def clear(self, key: str) -> None:
         self._counters.pop(key, None)
+
+    async def reset(self, scope: str, key: str) -> None:
+        self._buckets.pop(f"{scope}:{key}", None)
 
     async def clear_prefix(self, prefix: str) -> None:
         for key in [k for k in self._counters if k.startswith(prefix)]:

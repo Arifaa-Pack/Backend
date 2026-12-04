@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from kx.core.auth import Role
-from kx.core.errors import Forbidden
+from kx.core.errors import Forbidden, RuleViolation
 from kx.crm._shared.api_context import ApiContext, Manager, Staff
 from kx.crm._shared.api_context import MdOnly as Md
 from kx.crm.deals.api import visible_to
@@ -93,6 +93,8 @@ def _period(tz: str, start: date | None, end: date | None) -> tuple[date, date, 
     today = datetime.now(ZoneInfo(tz)).date()
     start = start or today.replace(day=1)
     end = end or today
+    if end < start:  # ARIFA-009: an impossible period is refused, not answered with figures
+        raise RuleViolation("the end date must be on or after the start date", reason="period")
     zone = ZoneInfo(tz)
     return (
         start,

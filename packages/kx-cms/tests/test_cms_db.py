@@ -241,6 +241,11 @@ async def test_public_api_published_only_with_etag_and_preview(dbs: Databases) -
         assert bad.json()["product"]["data"]["name"] == "Aluminium Container & Lid"
         found = await c.get("/v1/content/products", params={"q": "8342"})
         assert [d["key"] for d in found.json()["items"]] == ["ac-8342"]
+        # ARIFA-001: Arabic or emoji search text answered 500 (it went raw into the Latin-1 ETag header)
+        arabic = await c.get("/v1/content/products", params={"q": "20%عبوة😀"})
+        assert arabic.status_code == 200 and arabic.json()["items"] == [] and arabic.headers["etag"].isascii()
+        weird = await c.get("/v1/content/products/عبوة😀")
+        assert weird.status_code == 404
         missing = await c.get("/v1/content/products/nope")
         assert missing.status_code == 404
         m = (await c.get("/v1/content/manifest")).json()

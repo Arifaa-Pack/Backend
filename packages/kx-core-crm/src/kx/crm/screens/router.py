@@ -15,10 +15,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
+from kx.core.db import get_or_404
 from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm.inbox import api as inbox
-from kx.crm.models import AuditEvent, StockItem
+from kx.crm.models import AuditEvent, Product, StockItem
 from kx.crm.orders import api as orders
 from kx.crm.pricing import api as price_lists
 from kx.crm.reports.api import PRICE_LIST_ACTIONS
@@ -159,6 +160,7 @@ def router(ctx: ApiContext) -> APIRouter:
         """§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default:
         the current version and any scheduled one (`status` says which); `history=true` adds superseded
         versions."""
+        await get_or_404(s, Product, product_id, f"product {product_id} not found")  # ARIFA-010
         return [
             PriceTierOut.model_validate(t).model_copy(update={"status": status})
             for t, status in await price_lists.tiers_for(s, product_id, deps.now(), history=history)
@@ -221,6 +223,7 @@ def router(ctx: ApiContext) -> APIRouter:
         product_id: uuid.UUID, s: Session, _: Staff, limit: Annotated[int, Query(ge=1, le=500)] = 100
     ) -> list[ChangeOut]:
         """§20.7 change history of one product: its CRM-owned fields and its price tiers, newest first."""
+        await get_or_404(s, Product, product_id, f"product {product_id} not found")  # ARIFA-010
         pid = str(product_id)
         own = (AuditEvent.entity_type == "product") & (AuditEvent.entity_id == pid)
         tier = (AuditEvent.entity_type == "price_tier") & or_(

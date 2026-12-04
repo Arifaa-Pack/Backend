@@ -171,6 +171,33 @@ async def _flush(session: AsyncSession) -> None:
         ) from exc
 
 
+async def _refuse_overlap(
+    session: AsyncSession,
+    product_id: uuid.UUID,
+    valid_from: datetime,
+    min_qty: Decimal,
+    max_qty: Decimal | None,
+    *,
+    skip: uuid.UUID | None = None,
+) -> None:
+    """§10 "tiers never overlap" (ARIFA-002): refused with the tier it overlaps, before the database's
+    exclusion constraint answers with a generic message."""
+    for old in (
+        await session.execute(
+            select(ProductPriceTier).where(
+                ProductPriceTier.product_id == product_id, ProductPriceTier.valid_from == valid_from
+            )
+        )
+    ).scalars():
+        if old.id != skip and _overlaps(old.min_qty, old.max_qty, min_qty, max_qty):
+            upper = f"{old.max_qty:,.0f}" if old.max_qty is not None else "and more"
+            raise RuleViolation(
+                f"this tier overlaps the tier {old.min_qty:,.0f} - {upper} (a product's tiers never overlap)",
+                reason="tier_overlap",
+                tier_id=str(old.id),
+            )
+
+
 async def add_tier(
     session: AsyncSession,
     product_id: uuid.UUID,
@@ -217,6 +244,7 @@ async def add_tier(
                             created_by=actor.user_id,
                         )
                     )
+    await _refuse_overlap(session, product_id, valid_from, min_qty, max_qty)
     tier = ProductPriceTier(
         product_id=product_id,
         min_qty=min_qty,

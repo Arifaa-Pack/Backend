@@ -221,7 +221,10 @@ class ManagerOfferIn(BaseModel):
 
 class PaymentIn(BaseModel):
     """§15.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount
-    needs its currency."""
+    needs its currency. ARIFA-004: an unknown field (e.g. `received_on` for `paid_on`) is refused, never
+    silently dropped."""
+
+    model_config = ConfigDict(extra="forbid")
 
     amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=4)
     currency: str | None = Field(default=None, min_length=3, max_length=3)

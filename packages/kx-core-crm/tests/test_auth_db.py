@@ -29,7 +29,7 @@ from kx.crm._shared.journal import Actor
 from kx.crm.api import build_router
 from kx.crm.auth import service as svc
 from kx.crm.auth import session_guard
-from kx.crm.auth.throttle import MemoryThrottle
+from kx.crm.auth.throttle import MemoryThrottle, account_key
 from kx.crm.deps import CrmDeps
 from kx.crm.models import AuditEvent, OutboxEvent, StaffCredential
 
@@ -446,6 +446,13 @@ async def test_wrong_passwords_lock_out_the_attacker_ip_not_the_staff_member(env
         await svc.unlock(s, env.deps, user_id, Actor.system("test"))
     again = await env.client.post("/v1/auth/login", json=right, headers=_from("203.0.113.9"))
     assert again.status_code == 200, again.text
+    # ARIFA-011: the unlock also refills the account's sign-in rate bucket (a test run that signed in many
+    # times got "too many requests" right after the unlock)
+    while await env.deps.throttle.take("login_account", account_key(email), env.deps.auth.rate_login_account):
+        pass
+    async with env.databases.transaction(LogicalDb.CRM) as s:
+        await svc.unlock(s, env.deps, user_id, Actor.system("test"))
+    assert await env.deps.throttle.take("login_account", account_key(email), env.deps.auth.rate_login_account)
     still = await env.client.post(
         "/v1/auth/login",
         json={"email": other_email, "password": other_password},

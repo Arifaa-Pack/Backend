@@ -1858,3 +1858,26 @@ no facts at all, so the test pinned the hole as correct.
 failures (10 new in `test_stage_gates_api_db.py`, the 4 Dec session replayed through the API; 7 new or rewritten in
 `test_rules.py`, two hypothesis properties); root `tests/` 565 (564 passed, 1 skipped: needs Redis). ruff, ruff
 format, mypy (364 files), import-linter (13 contracts): clean. `kx map` regenerated.
+
+
+## 4 Dec (afternoon): #155 / #156 decided, the full SRS review, the 2 Dec bug tickets (WP-E29 … WP-E33)
+
+* **Decided by Hamthan:** #155 Admin / IT, manager and MD keep stock, "away" and record edits (no change); #156
+  the manager's special price goes to the buyer straight away (**WP-E29**: `negotiation.special_price_set`, the AI
+  tells the buyer on WhatsApp / email / Telegram through the price guard).
+* **Full SRS review** (§5–§24 against the backend, three read-only reviewers; every finding re-read in the code
+  before a fix): **WP-E30** consent (a deletion request stopped one channel only; a buyer who wrote again after
+  STOP never got an answer, §8.1 step 7; "send it by email as well" unsubscribed WhatsApp); **WP-E31** pricing (the
+  AI confirmed a different quantity than the CRM drafted; the price was reopened after the final quote; a
+  quantity in a cheaper tier kept the old price); **WP-E32** follow-ups and data (none on Telegram; the AI's
+  follow-up after the final quote; site-chat replies did not cancel follow-ups; LOST proposals and closing
+  reminders repeated daily; a deletion left the buyer's words in several places). The findings not fixed yet are
+  listed in `V1_CHANGE_PLAN.md` ("Found by the 4 Dec SRS review, not fixed yet"); #157 (audit log and deletion)
+  waits for Hamthan.
+* **WP-E33**: the 2 Dec Postman run's tickets: 001, 002, 004, 006–011 fixed; 003, 012, 013 are not bugs (the SRS
+  and decisions say so). Answers per ticket for the tester: `docs/handoff/ARIFA_TICKETS_STATUS.md`.
+
+**Tests (4 Dec, after the last change; Linux runner, production image, real Postgres):** `kx-core-crm` 438,
+`kx-cms` 29, `kx-agent-framework` 307, `kx-core-automation` 282 (4 skipped: redis-server), root `tests/` 574
+(1 skipped: Redis): 1,630 tests, 0 failures. ruff, ruff format, mypy (364 files), import-linter (13 contracts):
+clean. Hand-off pack and `FEATURE_MAP.md` regenerated.

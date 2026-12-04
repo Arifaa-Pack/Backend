@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
 from kx.core.db import get_or_404
-from kx.core.errors import Forbidden, NotFound
+from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.core.timewindow import language_tag, valid_timezone
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor, record
@@ -364,6 +364,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         before = {k: getattr(found, k) for k in changes}
         for k, v in changes.items():
             setattr(found, k, v)
+        lo, hi = found.default_lead_days_min, found.default_lead_days_max
+        if lo is not None and hi is not None and lo > hi:  # ARIFA-006: a 422, not the database's 500
+            raise RuleViolation(
+                "the minimum delivery days may not exceed the maximum",
+                reason="lead_days",
+                fields=["lead_days"],
+            )
         await s.flush()
         await record(s, Actor.user(p), "product.updated", "product", found.id, before=before, after=changes)
         return ProductRow.model_validate(found)

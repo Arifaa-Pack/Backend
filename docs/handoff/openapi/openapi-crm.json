@@ -14237,9 +14237,10 @@
             "title": "Proof S3 Key"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "PaymentIn",
-        "description": "\u00a715.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount\nneeds its currency."
+        "description": "\u00a715.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount\nneeds its currency. ARIFA-004: an unknown field (e.g. `received_on` for `paid_on`) is refused, never\nsilently dropped."
       },
       "PaymentOut": {
         "properties": {

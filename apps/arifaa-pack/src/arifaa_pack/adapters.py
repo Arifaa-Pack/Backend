@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -373,7 +374,10 @@ class StaffCodeMailer:
     async def send_code(self, to_email: str, subject: str, body: str) -> None:
         for index, sender in enumerate(self._senders):
             try:
-                await sender.send(to_address=to_email, subject=subject, body=body)
+                # ARIFA-008: an unreachable mail server gives 503 in seconds, not after the client's 30 s
+                await asyncio.wait_for(
+                    sender.send(to_address=to_email, subject=subject, body=body), timeout=STAFF_CODE_TIMEOUT
+                )
             except Exception as exc:
                 log.warning("staff_code_mail_failed", vendor_index=index, error=type(exc).__name__)
                 continue
@@ -384,6 +388,7 @@ class StaffCodeMailer:
 
 
 TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+STAFF_CODE_TIMEOUT = 8.0  # seconds per mail vendor for a staff sign-in code (ARIFA-008)
 
 
 class TurnstileVerifier:
@@ -432,6 +437,7 @@ class RedisAuthThrottle:
         self._limiter = limiter
         self._redis = redis
         self._prefix = f"kx:{company}:auth"
+        self._rl = f"kx:{company}:rl"
         self._local = MemoryThrottle()
 
     async def take(self, scope: str, key: str, limit: RateLimit) -> bool:
@@ -467,6 +473,14 @@ class RedisAuthThrottle:
             await self._redis.delete(f"{self._prefix}:{key}")
         except Exception:
             log.warning("auth_throttle.redis_unavailable", op="clear")
+
+    async def reset(self, scope: str, key: str) -> None:
+        """The token bucket lives under automation's limiter key (`kx:<company>:rl:auth_<scope>:<key>`)."""
+        await self._local.reset(scope, key)
+        try:
+            await self._redis.delete(f"{self._rl}:auth_{scope}:{key}")
+        except Exception:
+            log.warning("auth_throttle.redis_unavailable", op="reset")
 
     async def clear_prefix(self, prefix: str) -> None:
         await self._local.clear_prefix(prefix)

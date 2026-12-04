@@ -690,6 +690,8 @@ async def unlock(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor
     cred.locked_until, cred.failed_attempts = None, 0
     # M3: also the per-IP lockouts (a person locked out at the office signs in again at once, not in 15 min)
     await deps.throttle.clear_prefix(f"fail:{account_key(str(user.email))}:")
+    # ARIFA-011: and the account's sign-in rate bucket: the next correct password is not "too many requests"
+    await deps.throttle.reset("login_account", account_key(str(user.email)))
     await session.flush()
     await record(session, actor, "auth.unlocked", "user", user.id)
 

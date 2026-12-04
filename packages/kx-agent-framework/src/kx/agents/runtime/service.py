@@ -649,6 +649,12 @@ class AgentService:
             else:
                 assert text is not None
                 result = await self.runner.run(rt, ctx, text, history, config)
+        except GraphRecursionError:
+            # ARIFA-007 (2 Dec Postman run): a graph that loops (the deal or quotation graph too, not only the
+            # conversation agent, WP-E2) hands over with the safe reply; never a 500
+            self.llm_breaker.release()
+            log.warning("agents.step_limit_handover", deal_ref=str(ctx.deal_id))
+            return await self._safe_handover(ctx, "GraphRecursionError")
         except Exception as exc:
             if not is_model_error(exc):
                 self.llm_breaker.release()
