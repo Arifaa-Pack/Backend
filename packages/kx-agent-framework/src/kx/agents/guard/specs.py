@@ -26,6 +26,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from kx.agents.guard.claims import facts_of
 from kx.agents.guard.service import with_note
+from kx.agents.guard.text import CONFIRM_LINES, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
 
 # the unit words, each mapped to one canonical unit (cc = ml, #92); longest first so "mm" wins over "m..."
@@ -101,6 +102,7 @@ NOTE: Final = (
     "specifications find_products or product_variants returned, or say our team will confirm."
 )
 CONFIRM: Final = {"en": "Our team will confirm.", "ar": "سيؤكد فريقنا ذلك لك."}
+CONFIRM_LINES.update(CONFIRM.values())  # 4 Dec: one confirm line per reply, whichever guard
 
 
 # one base unit per measure, so "1 litre" and "1000 ml", "45 cm" and "450 mm" are the same figure
@@ -160,9 +162,8 @@ def unsupported(text: str, facts: str) -> list[str]:
 
 def without_specs(text: str, facts: str, language: str) -> str:
     """The reply minus every sentence with an unsupported specification, then the team-will-confirm line."""
-    kept = [s for s in _SENTENCE.split(text) if s.strip() and not unsupported(s, facts)]
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return " ".join([*kept, confirm]) if kept else confirm
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts)), confirm)
 
 
 def _question(messages: Sequence[BaseMessage]) -> str:

@@ -30,6 +30,7 @@ from langchain.agents.middleware import AgentMiddleware, AgentState, ModelReques
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from kx.agents.guard.service import with_note
+from kx.agents.guard.text import CONFIRM_LINES, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
 from kx.core.contracts import SiteManifest
 
@@ -84,6 +85,7 @@ CONFIRM: Final = {
     "en": "Our team will confirm the certificates and production details for you.",
     "ar": "سيؤكد فريقنا لك الشهادات وتفاصيل الإنتاج.",
 }
+CONFIRM_LINES.update(CONFIRM.values())  # 4 Dec: one confirm line per reply, whichever guard
 
 
 def facts_of(messages: Sequence[BaseMessage]) -> str:
@@ -155,9 +157,8 @@ def _generic_certification(text: str, bare_facts: str) -> list[str]:
 
 def without_claims(text: str, facts: str, language: str, *, refs: Collection[str] = ()) -> str:
     """The reply minus every sentence with an unsupported claim, then the team-will-confirm line."""
-    kept = [s for s in _SENTENCE.split(text) if s.strip() and not unsupported(s, facts, refs=refs)]
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return " ".join([*kept, confirm]) if kept else confirm
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm)
 
 
 class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):

@@ -23,7 +23,22 @@ def test_the_live_answer_loses_every_invented_claim() -> None:
     text = without_claims(LIVE_REPLY, "", "en")
     assert "ISO" not in text and "HACCP" not in text and "2,000,000" not in text
     assert text.startswith("Our factory meets") and "Would you like our catalogue?" in text
-    assert text.endswith("Our team will confirm the certificates and production details for you.")
+    # 4 Dec: the confirm line goes before the closing question, so the reply still ends with the question
+    assert text.endswith(
+        "Our team will confirm the certificates and production details for you. Would you like our catalogue?"
+    )
+
+
+def test_one_confirm_line_whichever_guards_fire_and_lines_are_kept() -> None:
+    """4 Dec ("grammatically bad"): the claims and spec guards each appended a confirm line, and both glued a
+    list into one line. Now the reply keeps its line breaks and gets one confirm line."""
+    from kx.agents.guard.specs import without_specs
+
+    reply = "Here are two options:\nThe 8325 holds 750 ml.\nWe are ISO 9001 certified.\nWhich one suits you?"
+    once = without_claims(reply, "", "en")
+    assert "ISO" not in once and "\nThe 8325 holds 750 ml.\n" in once
+    twice = without_specs(once, "", "en")
+    assert twice.count("will confirm") == 1 and twice.endswith("Which one suits you?")
 
 
 def test_a_claim_the_tools_gave_stands() -> None:

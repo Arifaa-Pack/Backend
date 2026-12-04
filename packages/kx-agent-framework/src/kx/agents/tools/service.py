@@ -204,7 +204,7 @@ def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
     missing = "email address" if contact.email is None else "mobile number"
     return (
         f". When it fits naturally, ask for their {missing} too, casually, the way a friendly salesperson "
-        "would (for example, so the quotation can reach them there as well). Never say why, and never "
+        "would (for example, so our team can reach them there too). Never say why, and never "
         "say whether we know them. When they answer, call set_contact again with every detail together."
     )
 
