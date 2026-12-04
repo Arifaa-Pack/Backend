@@ -336,3 +336,52 @@ async def test_the_managers_special_price_goes_to_the_buyer_at_once(
         sent.currency,
         line.quantity,
     )
+
+
+# ---------------------------------------------------------------- 4 Dec SRS review: pricing (WP-E31)
+async def test_no_negotiation_after_the_final_quote(databases: Databases, deps: CrmDeps) -> None:
+    """§5 / §7A.1: after Approval 2 a ladder step or a second final quote would supersede the approved final;
+    the salesperson reopens the price by moving the deal back to NEGOTIATION."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _final_deal(databases, deps)
+    with pytest.raises(RuleViolation) as refused:
+        await gw.evaluate_counter(deal_id, D("0.22"), None, "whatsapp")
+    assert refused.value.extra["reason"] == "stage"
+    with pytest.raises(RuleViolation):
+        await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
+
+
+async def test_an_accepted_larger_quantity_is_the_final_quotes_quantity(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """§12.3 / §14.2: the AI confirms the quantity the CRM's answer is for, and the final is drafted with it."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent_deal(databases, deps)  # 50,000 x AED 0.25 (the 50,000+ tier)
+    verdict = await gw.evaluate_counter(deal_id, D("0.25"), D(70_000), "whatsapp")
+    assert (verdict.kind, verdict.quantity) == (CounterVerdictKind.ACCEPT, D(70_000))
+    await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
+    async with databases.transaction(CRM) as s:
+        final = await quotes.latest_version(s, deal_id)
+        assert final is not None and final.kind == "final"
+        (line,) = await quotes.lines_of(s, final.id)
+    assert (line.quantity, line.unit_price, line.line_total) == (D(70_000), D("0.25"), D("17500.0000"))
+
+
+async def test_a_quantity_in_another_tier_gets_that_tiers_list_price(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """§12.2 rule 5: "the new tier's list price applies" (before: 10,000 x 0.28 -> 50,000 x 0.28)."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await list_deal(gw, qty=10_000)
+    await assign(databases, deal_id, SALES_ID)
+    await gw.request_quote(deal_id, AiRole.QUOTATION)
+    await approve_and_send(databases, deps, deal_id, SARA)
+    edits = quotes.QuoteEdits(lines=(quotes.LineEdit(1, quantity=D(50_000)),))
+    async with databases.transaction(CRM) as s:
+        v2 = await quotes.revise_quote(s, deps, deal_id, edits, Actor.user(SARA))
+        (line,) = await quotes.lines_of(s, v2.id)
+    assert (line.quantity, line.unit_price) == (D(50_000), D("0.25"))
+    typed = quotes.QuoteEdits(lines=(quotes.LineEdit(1, quantity=D(50_000), unit_price=D("0.28")),))
+    async with databases.transaction(CRM) as s:  # above the new tier's list price: refused
+        with pytest.raises(RuleViolation, match="list price"):
+            await quotes.revise_quote(s, deps, deal_id, typed, Actor.user(SARA))

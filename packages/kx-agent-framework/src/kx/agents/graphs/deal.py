@@ -13,7 +13,7 @@ never a promise. Payment is never discussed by the AI (§13 "Payment", D13).
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Literal, TypedDict
+from typing import Any, Final, Literal, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
@@ -26,7 +26,14 @@ from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.router.service import PAYMENT_TOPIC
 from kx.agents.runtime.context import AgentContext
-from kx.core.contracts import AllowedPrice, ChangeField, ChangeType, CounterVerdict, CounterVerdictKind
+from kx.core.contracts import (
+    AllowedPrice,
+    ChangeField,
+    ChangeType,
+    CounterVerdict,
+    CounterVerdictKind,
+    DealStage,
+)
 from kx.core.money import MONEY_PLACES, display, plain, q
 from kx.core.price_guard import extract_prices
 
@@ -119,6 +126,9 @@ async def _change_request(
     return {"reply": reply, "status": "ok"}
 
 
+_AFTER_FINAL: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.PAYMENT})
+
+
 def _confirm_terms(
     ctx: AgentContext, v: CounterVerdict, ask: BuyerAsk
 ) -> tuple[str, tuple[AllowedPrice, ...]]:
@@ -127,7 +137,8 @@ def _confirm_terms(
     assert v.offer_unit_price is not None
     quote = ctx.deal.latest_quote
     line = quote.lines[0] if quote and quote.lines else None
-    qty = ask.ask_quantity or (line.quantity if line else None)
+    # the CRM's quantity (the final quote's), never the buyer's words alone (4 Dec audit, §12.3)
+    qty = v.quantity or ask.ask_quantity or (line.quantity if line else None)
     parts = [f"unit price {v.currency} {plain(v.offer_unit_price)}"]
     agreed: tuple[AllowedPrice, ...] = ()
     if qty is not None:
@@ -171,6 +182,17 @@ def build_deal_graph(
             ]
         )
         ask = _payment(_grounded(raw, state["text"], ctx.deal.currency), state["text"])
+        if ctx.deal.stage in _AFTER_FINAL and ask.intent in ("counter", "accept"):
+            # §5 / §7A.1 (4 Dec audit): after the final quote, reopening the price is the salesperson's move
+            # (back to NEGOTIATION); the AI no longer offers a ladder step or drafts a new final quote here
+            ask = ask.model_copy(
+                update={
+                    "intent": "change",
+                    "change_type": "other",
+                    "change_field": "price",
+                    "requested": state["text"],
+                }
+            )
         if (
             ask.intent == "accept"
             and ask.ask_unit_price is None

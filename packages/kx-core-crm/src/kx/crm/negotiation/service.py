@@ -88,10 +88,13 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
         ).scalars()
     )
     offers = [r.offered_unit_price for r in rounds if r.offered_unit_price is not None]
+    # the quantity the final quote is drafted with: the quote's, or more when the buyer traded or accepted
+    # more (an accepted larger quantity in the same tier is the buyer's order, 4 Dec audit)
     traded_qty = [
         r.buyer_ask_quantity
         for r in rounds
-        if r.traded_for == "quantity_increase" and r.buyer_ask_quantity is not None
+        if (r.traded_for == "quantity_increase" or r.verdict == "accepted")
+        and r.buyer_ask_quantity is not None
     ]
     fx = snap.fx_rate_to_aed
     tiers = tuple(
@@ -229,6 +232,17 @@ async def _next_round_no(session: AsyncSession, deal_id: uuid.UUID) -> int:
     )
 
 
+def _ensure_discussed(deal: Deal) -> None:
+    """§5 / §7A.1 (4 Dec audit): the price is negotiated and agreed only while the quote is discussed
+    (QUOTATION or NEGOTIATION). After the final quote (READY_TO_CLOSE, PAYMENT) a new ladder step or a second
+    final quote would supersede the approved final the order is made from; the salesperson reopens the price
+    by moving the deal back to NEGOTIATION."""
+    if (stage := DealStage(deal.stage)) not in FALLBACK_STAGES:
+        raise RuleViolation(
+            f"the price is discussed in QUOTATION or NEGOTIATION; the deal is {stage}", reason="stage"
+        )
+
+
 async def evaluate_counter(
     session: AsyncSession,
     deps: CrmDeps,
@@ -243,6 +257,7 @@ async def evaluate_counter(
     """Answer a buyer's counter-offer; every answer is a recorded round (the deal row is locked). `basis`
     (D67): what the AI tied a further step to (a repeat order, a firm order today, another pitch)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    _ensure_discussed(deal)
     s = await deps.settings.get(session)
     if not deal.ai_enabled or await _open_task(session, deal, "below_range_review") is not None:
         # opted out, or a special price is open (#113): the manager decides; the AI holds, never negotiates
@@ -396,6 +411,11 @@ async def _evaluate_ladder(
         )
         if ask_unit_price < neg.state.ladder[-1] and verdict.kind in (_K.COUNTER, _K.NEEDS_MANAGER):
             deal.low_ask_count += 1  # §12.2 rule 4: the second one pauses the AI
+        grows = verdict.kind is _K.ACCEPT or verdict.traded_for == "quantity_increase"
+        base = neg.state.base_quantity
+        verdict = verdict.model_copy(
+            update={"quantity": max(base, ask_quantity) if grows and ask_quantity else base}
+        )
     offered = verdict.offer_unit_price if verdict.kind in (_K.ACCEPT, _K.COUNTER) else None
     session.add(
         NegotiationRound(
@@ -690,6 +710,7 @@ async def mark_agreed(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, 
     Approval 2 (§12.2 rule 7: agreement in chat is not the final quote). #104 (1 Dec): the deal moves to
     READY_TO_CLOSE only when Approval 2 approves it (approvals.decide), not here."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    _ensure_discussed(deal)
     s = await deps.settings.get(session)
     terms = await agreed_terms(session, deal, s)
     if terms is None:

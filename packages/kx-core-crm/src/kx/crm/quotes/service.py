@@ -936,6 +936,16 @@ def _ensure_revisable(stage: DealStage) -> None:
         )
 
 
+def _tier_price(
+    old: QuoteLineTier | None, new: QuoteLineTier | None, price: Decimal, *, edited: bool
+) -> tuple[bool, Decimal]:
+    """§12.2 rule 5 (4 Dec audit): a quantity that moves the line into another tier gets that tier's list
+    price unless the salesperson typed one; before, the old price stayed (10,000 x 0.28 -> 50,000 x 0.28
+    instead of the 50,000 tier's 0.25). Returns (moved to another tier, the price)."""
+    moved = new is not None and old is not None and new.price_tier_id != old.price_tier_id
+    return moved, (new.list_price if moved and new is not None and not edited else price)
+
+
 async def revise_quote(
     session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, edits: QuoteEdits, actor: Actor
 ) -> QuoteVersion:
@@ -973,17 +983,20 @@ async def revise_quote(
         qty = line.quantity if e.quantity is None else e.quantity
         if price <= 0 or qty <= 0:
             raise RuleViolation(f"line {line.line_no}: price and quantity must be positive")
+        if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
+            # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
+            snap = await _tier_snapshot(session, line.product_id, qty, fx=fx, s=s, now=now)
+        new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
         total = (
             line.line_total
             if not rebased and (price, qty) == (line.unit_price, line.quantity)
             else q(price * qty, MONEY_PLACES)
         )
-        if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
-            # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
-            snap = await _tier_snapshot(session, line.product_id, qty, fx=fx, s=s, now=now)
         new_snap: QuoteLineTier | None = None
         if snap is not None:
-            if price > max(snap.list_price, old_price):
+            # in another tier its list price is the ceiling; in the same tier a price already above it stays
+            ceiling = snap.list_price if new_tier else max(snap.list_price, old_price)
+            if price > ceiling:
                 raise RuleViolation(f"line {line.line_no}: the unit price may not exceed the list price")
             special = special or price < snap.min_price
             new_snap = QuoteLineTier(**{c: getattr(snap, c) for c in _TIER_COLS})

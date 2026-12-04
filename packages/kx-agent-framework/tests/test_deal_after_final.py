@@ -1,0 +1,61 @@
+"""4 Dec SRS review (§5, §7A.1, §12.3, §14.2), the deal graph:
+
+* after the final quote (READY_TO_CLOSE, PAYMENT) a price counter is the salesperson's: a change request, never
+  a ladder step or a second final quote (before, the AI reopened the price on the buyer's other channels);
+* the AI confirms the quantity the CRM's answer is for (the final quote's), not the buyer's words or the
+  quote's line alone (before: "Deal at 0.2367" after trading up to 70,000 was confirmed as 50,000 pcs).
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from test_change_requests import ctx_for
+
+from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
+from kx.agents.llm.service import ModelSet
+from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
+from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage
+
+
+@pytest.mark.parametrize("stage", [DealStage.READY_TO_CLOSE, DealStage.PAYMENT])
+@pytest.mark.parametrize("intent", ["counter", "accept"])
+async def test_after_the_final_quote_a_price_talk_goes_to_the_salesperson(
+    stage: DealStage, intent: str
+) -> None:
+    deal = make_deal(stage, allowed=[("0.2367", "unit")], unit_price="0.2367").model_copy(
+        update={"salesperson_name": "Sara"}
+    )
+    gw = FakeCrmGateway(deal)
+    model = ScriptedChatModel(script=[BuyerAsk(intent=intent, ask_unit_price=Decimal("0.22"))])  # type: ignore[arg-type]
+    text = "Can you do 0.22?"
+    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(deal, gw))
+    names = [c[0] for c in gw.calls]
+    assert "evaluate_counter" not in names and "mark_agreed" not in names
+    ((name, (kind, words, fields)),) = gw.calls
+    assert (name, kind, words) == ("raise_change_request", "other", text)
+    assert fields[0].field == "price"
+    assert "Sara" in out["reply"] and "0.22" not in out["reply"]
+
+
+async def test_the_ai_confirms_the_quantity_the_crm_drafts_the_final_with() -> None:
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.2367", "unit")], unit_price="0.25")
+    accept = CounterVerdict(
+        kind=CounterVerdictKind.ACCEPT,
+        offer_unit_price=Decimal("0.2367"),
+        currency="AED",
+        concessions_left=1,
+        quantity=Decimal(70_000),
+    )
+    gw = FakeCrmGateway(deal, [accept])
+    model = ScriptedChatModel(
+        script=[
+            BuyerAsk(intent="accept", ask_unit_price=Decimal("0.2367")),
+            "Agreed: 70,000 pcs at AED 0.2367, total before VAT AED 16,569.00.",
+        ]
+    )
+    await build_deal_graph(ModelSet(model)).ainvoke({"text": "Deal at 0.2367."}, context=ctx_for(deal, gw))
+    instruction = str(model.calls[-1])
+    assert "70,000" in instruction and "16,569.00" in instruction
+    assert "50,000" not in instruction

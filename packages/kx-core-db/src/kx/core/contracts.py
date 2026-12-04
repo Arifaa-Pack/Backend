@@ -245,6 +245,9 @@ class CounterVerdict(_Frozen):
     ) = None
     reason: str = ""
     requires_approval: bool = False  # the answer needs a salesperson-approved quote version first
+    # §12.3 / §14.2 (4 Dec audit): the quantity this answer is for, the one the final quote is drafted with;
+    # the AI confirms exactly this quantity and total (before, it could confirm the buyer's or the quote's)
+    quantity: Decimal | None = None
 
 
 # §13 change request types (D12): the AI never decides these, the salesperson does
