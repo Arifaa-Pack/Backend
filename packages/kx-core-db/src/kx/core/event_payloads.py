@@ -198,6 +198,17 @@ class DealAssigned(EventPayload):
     ]
 
 
+class SpecialPriceSet(EventPayload):
+    """#156 (decided 4 Dec, Hamthan): the manager's (or MD's) special price goes to the buyer straight away,
+    with no salesperson approval: the AI tells the buyer on their chat channel (WhatsApp, email, Telegram).
+    The price is already one the AI may state (an approved round), so the price guard lets it through."""
+
+    deal_ref: uuid.UUID
+    unit_price: Decimal
+    currency: str
+    quantity: Decimal | None = None  # the quantity the offer is for (the issued quote's)
+
+
 class ChangeRequestClosed(EventPayload):
     """The salesperson resolved the card (a new version was sent) or declined it with a reason the AI
     passes on politely (§13.4)."""
@@ -518,6 +529,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.AGENT_RUN_COMPLETED: AgentRunCompleted,
     ev.CHANGE_REQUESTED: ChangeRequested,
     ev.CHANGE_REQUEST_CLOSED: ChangeRequestClosed,
+    ev.SPECIAL_PRICE_SET: SpecialPriceSet,
     ev.DEAL_ASSIGNED: DealAssigned,
     ev.DEAL_WON: DealWon,
     ev.CONSENT_OPTED_OUT: OptedOut,

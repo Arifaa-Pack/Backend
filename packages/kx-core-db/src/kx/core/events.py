@@ -67,6 +67,8 @@ CONVERSATION_SUMMARY_UPDATED: Final = "conversation.summary_updated.v1"  # §7A.
 CONTENT_PUBLISHED: Final = "content.published.v1"
 # D63 (1 Dec): the deal's queued follow-ups stop (a manual pause, a reply with no fresh sequence left ...)
 DEAL_FOLLOWUPS_STOPPED: Final = "deal.followups_stopped.v1"
+# #156 (4 Dec): the manager (or MD) set a special price: the AI tells the buyer at once on their chat channel
+SPECIAL_PRICE_SET: Final = "negotiation.special_price_set.v1"
 
 # Events written to the outbox that nothing subscribes to, on purpose, and why. A unit test keeps the list
 # true both ways (tests/unit/test_featuremap.py): an event without a handler must be listed here, and a

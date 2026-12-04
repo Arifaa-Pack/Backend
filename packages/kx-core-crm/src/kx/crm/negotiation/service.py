@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage, RequirementPatch
 from kx.core.errors import RuleViolation
-from kx.core.event_payloads import NegotiationPaused, StaffNotice
+from kx.core.event_payloads import NegotiationPaused, SpecialPriceSet, StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
@@ -580,7 +580,9 @@ async def manager_offer(
     """T6: the manager sets an approved price (may be below range) and hands back to the AI.
     Recorded as an 'exception' round so the price becomes an allowed price the AI may say. WP-E28: only
     while the quote is discussed (QUOTATION or NEGOTIATION), and never above the current offer: a special
-    price lowers the price, it never raises what the buyer was offered (§12.2 rule 1)."""
+    price lowers the price, it never raises what the buyer was offered (§12.2 rule 1). #156 (decided 4 Dec,
+    Hamthan): handed back to the AI (`resume`), the price goes to the buyer straight away, with no salesperson
+    approval: `negotiation.special_price_set` makes the AI tell the buyer on their chat channel."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     if (stage := DealStage(deal.stage)) not in FALLBACK_STAGES:
         raise RuleViolation(
@@ -590,7 +592,7 @@ async def manager_offer(
     terms = await agreed_terms(session, deal, s)
     if terms is None:
         raise RuleViolation("no approved quote to negotiate on")
-    issued, offer = terms[0], terms[1]
+    issued, offer, quantity = terms
     if unit_price > offer:
         raise RuleViolation(
             f"a special price may not be above the current offer ({issued.currency} {offer}/pc)",
@@ -616,10 +618,21 @@ async def manager_offer(
         after={"unit_price": unit_price},
         timeline=Timeline(
             "negotiation",
-            f"Manager approved {issued.currency} {unit_price}/pc",
+            f"Manager approved {issued.currency} {unit_price}/pc"
+            + (" (the AI tells the buyer now)" if resume else ""),
             deal.id,
             deal.primary_contact_id,
         ),
+        emit=Emit(
+            ev.SPECIAL_PRICE_SET,
+            "deal",
+            deal.id,
+            SpecialPriceSet(
+                deal_ref=deal.id, unit_price=unit_price, currency=issued.currency, quantity=quantity
+            ),
+        )
+        if resume
+        else (),
     )
     if resume:  # #113: the special-price button closes the open request and restarts the follow-ups
         now = deps.now()

@@ -310,3 +310,29 @@ async def test_a_special_price_rejected_on_the_approval_screen_is_a_decline(
             select(m.Task).where(m.Task.deal_id == deal_id, m.Task.kind == "tell_buyer_decline")
         )
         assert task is not None and task.payload["reason"] == "AED 0.23 is our best"
+
+
+async def test_the_managers_special_price_goes_to_the_buyer_at_once(
+    api: Api, databases: Databases, deps: CrmDeps
+) -> None:
+    """#156 (decided 4 Dec): no salesperson approval; the CRM announces the price so the AI tells the buyer on
+    their chat channel. Kept by the manager (resume_ai false), nothing is announced."""
+    client, auth = api
+    deal_id = await _sent_deal(databases, deps)
+    async with databases.transaction(CRM) as s:
+        sent = await quotes.latest_version(s, deal_id)
+        assert sent is not None
+        line = (await quotes.lines_of(s, sent.id))[0]
+    auth.as_(Role.MANAGER, uuid.uuid4())
+    kept = {"unit_price": str(line.unit_price - D("0.02")), "resume_ai": False}
+    assert (await client.post(f"/v1/deals/{deal_id}/offer", json=kept)).status_code == 204
+    assert await outbox(databases, ev.SPECIAL_PRICE_SET, deal_id) == []
+    price = line.unit_price - D("0.03")  # below the kept one: a special price only lowers the offer
+    r = await client.post(f"/v1/deals/{deal_id}/offer", json={"unit_price": str(price)})
+    assert r.status_code == 204, r.text
+    (told,) = await outbox(databases, ev.SPECIAL_PRICE_SET, deal_id)
+    assert (D(told["unit_price"]), told["currency"], D(told["quantity"])) == (
+        price,
+        sent.currency,
+        line.quantity,
+    )

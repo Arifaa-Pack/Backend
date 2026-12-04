@@ -35,10 +35,12 @@ from kx.core.event_payloads import (
     QuoteApproved,
     QuoteCorrectionRequested,
     QuoteRejected,
+    SpecialPriceSet,
     parse_payload,
 )
 from kx.core.events import Event, inbox_once
 from kx.core.logging import get_logger
+from kx.core.money import plain
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -55,12 +57,22 @@ DECLINE_INSTRUCTION = (
 )
 EventHandler = Callable[[Event], Awaitable[None]]
 
+# #156 (decided 4 Dec, Hamthan): the manager's special price goes to the buyer straight away (no salesperson
+# approval); the AI says it once, in its own words, and only that price (the price guard checks the reply)
+SPECIAL_PRICE_INSTRUCTION = (
+    "Good news for the buyer: our manager has approved a special price of {currency} {price} per "
+    "piece{quantity} for their request. Tell the buyer this price clearly and warmly, in your own words, and "
+    "ask whether they would like to go ahead with it, so that we can prepare the final quotation. State only "
+    "this price; never offer any other price, discount, delivery date or payment term."
+)
+
 HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.MESSAGE_RECEIVED: "agents.reply",
     ev.QUOTE_APPROVED: "agents.quotation_resume",
     ev.QUOTE_REJECTED: "agents.quotation_resume",
     ev.QUOTE_CORRECTION_REQUESTED: "agents.quotation_resume",
     ev.CHANGE_REQUEST_CLOSED: "agents.tell_change_declined",
+    ev.SPECIAL_PRICE_SET: "agents.tell_special_price",
     ev.CONTACT_ANONYMISED: "agents.anonymise",
     ev.KB_CONTENT_PUBLISHED: "agents.kb_reindex",
 }
@@ -115,6 +127,7 @@ class AgentHandlers:
             ev.QUOTE_REJECTED: self._quote,
             ev.QUOTE_CORRECTION_REQUESTED: self._quote,
             ev.CHANGE_REQUEST_CLOSED: self._change_closed,
+            ev.SPECIAL_PRICE_SET: self._special_price,
             ev.CONTACT_ANONYMISED: self._anonymise,
             ev.KB_CONTENT_PUBLISHED: self._kb,
         }
@@ -276,6 +289,32 @@ class AgentHandlers:
             trigger_event=event.event_type,
             trigger_event_id=event.event_id,
             deliver=self._deliver(addr, p.deal_ref, f"agent-decline:{event.event_id}"),
+        )
+
+    async def _special_price(self, event: Event) -> None:
+        """#156 (decided 4 Dec): the manager (or MD) set a special price: the AI tells the buyer at once on
+        their chat channel (WhatsApp, email or Telegram), with no salesperson approval. The price is already
+        one the AI may state (`allowed_prices`), and the price guard checks the reply like any other. Not on a
+        channel a person took over (they tell it there). A visitor known only on the website has no channel
+        to write to: the AI offers the approved price at their next message."""
+        p = parse_payload(event, SpecialPriceSet)
+        addr = await self.addresses.for_deal(p.deal_ref)
+        if addr is None:
+            return
+        deal = await self.service.gateway.deal_context(p.deal_ref)
+        if addr.channel in (*deal.quiet_channels, *deal.fallback_channels):
+            return
+        quantity = f" for {p.quantity.normalize():,f} pieces" if p.quantity else ""
+        await self.service.tell_buyer(
+            p.deal_ref,
+            SPECIAL_PRICE_INSTRUCTION.format(
+                currency=p.currency, price=plain(p.unit_price), quantity=quantity
+            ),
+            channel=addr.channel,
+            trigger_event=event.event_type,
+            trigger_event_id=event.event_id,
+            deliver=self._deliver(addr, p.deal_ref, f"agent-special-price:{event.event_id}"),
+            role=AiRole.DEAL_CLOSER,
         )
 
     async def _anonymise(self, event: Event) -> None:
