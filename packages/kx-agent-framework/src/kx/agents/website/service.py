@@ -79,8 +79,19 @@ NudgeKind = Literal["product", "enquiry", "contact"]
 
 
 def sentences(text: str) -> list[str]:
-    """The reply in sentence-sized pieces (the SSE `delta` events; voice speaks them one by one)."""
-    return [s for s in _SENTENCE.split(text.strip()) if s]
+    """The reply in sentence-sized pieces (the SSE `delta` events; voice speaks them one by one). Each piece
+    keeps the space (or line break) that follows it, so pieces joined as they arrive give back the reply
+    exactly. 4 Dec (the owner: "the AI's answers are grammatically bad"): the spaces were dropped, and the
+    website widget, which joins the deltas, showed "Arifa Pack.Yes, we make ..." on every reply."""
+    text = text.strip()
+    out: list[str] = []
+    start = 0
+    for gap in _SENTENCE.finditer(text):
+        out.append(text[start : gap.end()])
+        start = gap.end()
+    if start < len(text):
+        out.append(text[start:])
+    return out
 
 
 class ActionSink:
