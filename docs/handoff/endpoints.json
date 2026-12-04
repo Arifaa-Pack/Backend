@@ -421,7 +421,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Move the deal to another stage (rules in §5; LOST needs a reason).",
+      "purpose": "Move the deal to another stage (rules in §5).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1020,7 +1020,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Close the change request as done (a revised quote was sent or the answer given).",
+      "purpose": "Close the change request as done: §13.4 \"Resolved (new version sent)\", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise).",
       "expected_status": 200,
       "package": "CRM"
     },

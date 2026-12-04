@@ -3116,7 +3116,7 @@
                 "stage"
               ]
             },
-            "description": "Move the deal to another stage (rules in §5; LOST needs a reason). `expected_version` guards against overwriting a newer change (409).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "Move the deal to another stage (rules in §5). A stage needs what it stands for, whoever moves it (WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a drafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`), READY_TO_CLOSE the final quote approved (`needs_final_quote`); LOST needs a reason. PAYMENT and WON have their own actions (`POST /payments`, `POST /won`): here 422 `own_action`. The deal page lists the moves that will work in `next_stages`. `expected_version` guards against overwriting a newer change (409).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"to\": \"LOST\",\n  \"expected_version\": {{closing_deal_version}},\n  \"lost_reason\": \"duplicate\",\n  \"lost_note\": \"QA test deal - closed by the tester\"\n}",
@@ -5390,7 +5390,7 @@
                 "resolve"
               ]
             },
-            "description": "Close the change request as done (a revised quote was sent or the answer given).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "Close the change request as done: §13.4 \"Resolved (new version sent)\", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with \"Revise quote\" resolves the card by itself; a request answered without a new quote is declined.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"version_id\": \"{{version_id}}\"\n}",

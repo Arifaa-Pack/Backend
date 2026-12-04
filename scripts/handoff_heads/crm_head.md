@@ -76,6 +76,17 @@ Rules the screens must respect:
 * **Opted out** (`opted_out_at` set on the deal): show the badge; the API refuses messages to that buyer.
 * **Optimistic concurrency**: stage moves send the `expected_version` they displayed; `409` = someone changed
   the deal, reload it.
+* **Stage buttons (WP-E28, 4 Dec)**: show only the stages in the deal's `next_stages` (`GET /v1/deals/{id}`).
+  A stage needs what it stands for, whoever moves it, so any other move answers `422` with a `reason`:
+  `needs_qualified` (QUALIFIED needs a product and one way to reach the buyer; `fields` lists what is missing:
+  show it), `needs_quote_waiting` (QUOTATION comes by itself when a quote is requested or revised),
+  `needs_quote_issued` (NEGOTIATION needs a quote approved and sent), `needs_final_quote` (READY_TO_CLOSE comes
+  with Approval 2), `own_action` (PAYMENT is the payment form `POST /payments`, WON is "Mark WON"
+  `POST /won`). Moving to QUALIFIED by hand sends the Requirement Summary to the buyer, like the AI's step.
+* **After the final quote** the quote is not revised (`POST /quotes/revise` answers `422 reason: "stage"`)
+  until the salesperson moves the deal back to NEGOTIATION (the buyer reopened the price); the revision then
+  goes to Approval 1. A payment is recorded only in READY_TO_CLOSE or PAYMENT; an order goes to Shipped only
+  with its `tracking_ref` (a tracking number or the shipping document's reference).
 * **After hand-over (§14)** the salesperson replies from the deal page on the same company number:
   `POST /v1/deals/{id}/messages` with a `client_key` (a UUID you generate per message, so a double tap sends
   once). A `422` with `reason: "window_closed"` means WhatsApp's 24-hour window has closed: offer the button

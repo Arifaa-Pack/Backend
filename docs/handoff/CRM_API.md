@@ -76,6 +76,17 @@ Rules the screens must respect:
 * **Opted out** (`opted_out_at` set on the deal): show the badge; the API refuses messages to that buyer.
 * **Optimistic concurrency**: stage moves send the `expected_version` they displayed; `409` = someone changed
   the deal, reload it.
+* **Stage buttons (WP-E28, 4 Dec)**: show only the stages in the deal's `next_stages` (`GET /v1/deals/{id}`).
+  A stage needs what it stands for, whoever moves it, so any other move answers `422` with a `reason`:
+  `needs_qualified` (QUALIFIED needs a product and one way to reach the buyer; `fields` lists what is missing:
+  show it), `needs_quote_waiting` (QUOTATION comes by itself when a quote is requested or revised),
+  `needs_quote_issued` (NEGOTIATION needs a quote approved and sent), `needs_final_quote` (READY_TO_CLOSE comes
+  with Approval 2), `own_action` (PAYMENT is the payment form `POST /payments`, WON is "Mark WON"
+  `POST /won`). Moving to QUALIFIED by hand sends the Requirement Summary to the buyer, like the AI's step.
+* **After the final quote** the quote is not revised (`POST /quotes/revise` answers `422 reason: "stage"`)
+  until the salesperson moves the deal back to NEGOTIATION (the buyer reopened the price); the revision then
+  goes to Approval 1. A payment is recorded only in READY_TO_CLOSE or PAYMENT; an order goes to Shipped only
+  with its `tracking_ref` (a tracking number or the shipping document's reference).
 * **After hand-over (§14)** the salesperson replies from the deal page on the same company number:
   `POST /v1/deals/{id}/messages` with a `client_key` (a UUID you generate per message, so a double tap sends
   once). A `422` with `reason: "window_closed"` means WhatsApp's 24-hour window has closed: offer the button
@@ -1913,7 +1924,7 @@ Take the change request (starts work; the SLA keeps running).
 
 #### `POST /v1/change-requests/{cr_id}/resolve`
 
-Close the change request as done (a revised quote was sent or the answer given).
+Close the change request as done: §13.4 "Resolved (new version sent)", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with "Revise quote" resolves the card by itself; a request answered without a new quote is declined.
 
 **Who:** sales, manager, admin, md
 
@@ -2472,7 +2483,8 @@ Remove the logo from quotes.
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -2557,7 +2569,8 @@ Remove the logo from quotes.
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -2723,7 +2736,7 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
 
 #### `POST /v1/deals/{deal_id}/stage`
 
-Move the deal to another stage (rules in §5; LOST needs a reason). `expected_version` guards against overwriting a newer change (409).
+Move the deal to another stage (rules in §5). A stage needs what it stands for, whoever moves it (WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a drafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`), READY_TO_CLOSE the final quote approved (`needs_final_quote`); LOST needs a reason. PAYMENT and WON have their own actions (`POST /payments`, `POST /won`): here 422 `own_action`. The deal page lists the moves that will work in `next_stages`. `expected_version` guards against overwriting a newer change (409).
 
 **Who:** sales, manager, admin, md
 
@@ -2820,7 +2833,8 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3010,7 +3024,8 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3113,7 +3128,8 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3216,7 +3232,8 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3301,7 +3318,8 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3386,7 +3404,8 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3487,7 +3506,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3723,7 +3743,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -3808,7 +3829,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -4007,7 +4029,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -4108,7 +4131,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -4373,7 +4397,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -4458,7 +4483,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -4543,7 +4569,8 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "auto_refresh_quote": false,
   "taken_over_channels": [],
   "open_request": "special_price",
-  "qualification": "basic"
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
@@ -7353,6 +7380,7 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `taken_over_channels` | list of string | no | default `[]` |
 | `open_request` | `special_price` \| `change_request` \| `review` or null | no |  |
 | `qualification` | `basic` \| `full` or null | no |  |
+| `next_stages` | list of `DealStage` | no | default `[]` |
 
 ### `DealStage`
 

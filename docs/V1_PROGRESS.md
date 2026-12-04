@@ -1818,3 +1818,43 @@ was fixed, deployed and the conversation run again from the start (five buyers, 
 0 errors (5 skipped: redis-server / Redis URL). ruff, ruff format (579 files), mypy (364 files), import-linter
 (13 contracts), `kx map --check`: clean. Hand-off pack regenerated: no change from these work packages. Still to
 do: the colleague's re-test on the real bot (report part 3).
+
+
+## 4 Dec: WP-E28 built (a stage needs what it stands for; the same holes elsewhere)
+
+**Found by Hamthan's CRM test (3 days):** the stage button moved a website-chat deal with no product, no contact
+and no quote NEW → QUALIFIED → QUOTATION → NEGOTIATION, every move 200 (deal D-2026-00001, screenshots of 4 Dec).
+Why the tests missed it: `check_transition` checked only the stage map (plus LOST's reason, WON's payment and
+READY_TO_CLOSE's Approval 2), and the unit test `test_happy_path_is_allowed` asserted that every move passes with
+no facts at all, so the test pinned the hole as correct.
+
+* **The fix, in one place:** `kx/crm/rules.py` `StageFacts` (every fact False: a caller that forgets one is
+  refused) and `STAGE_GATES` (QUALIFIED = basic level §8 #103; QUOTATION = a quote waiting for Approval 1;
+  NEGOTIATION = a quote approved and sent; READY_TO_CLOSE = the latest version is the approved final; PAYMENT and
+  WON = the advance). `move_stage` reads the facts from the database (`deals.service.stage_facts`), so the button,
+  the AI and the jobs pass the same check. 422 `reason` codes: `needs_qualified` (+ `fields`),
+  `needs_quote_waiting`, `needs_quote_issued`, `needs_final_quote`, `needs_payment`, `own_action`.
+* **The button:** QUALIFIED by hand goes through `try_qualify(accept_basic=True)`: the level is kept, `deal.qualified`
+  is announced and the Requirement Summary goes to the buyer (before: none of the three). PAYMENT and WON answer
+  `own_action` (the payment form records the advance; "Mark WON" creates the order). The deal page has
+  `next_stages`: the moves that will work now.
+* **The same kind of hole elsewhere** (an audit of every CRM state change, each finding re-read in the code before
+  fixing): a payment in any stage (now READY_TO_CLOSE / PAYMENT, the row written before the stage move); quotes
+  revised after Approval 2, even on WON deals (now QUOTATION / NEGOTIATION only); a reopened final quote revised as
+  "final", so Approval 2 and READY_TO_CLOSE without the buyer agreeing (now a revision, Approval 1); a change request
+  "resolved" with the quote it asked to change (now a newer version, `no_new_version`); the manager's special price
+  on closed deals or above the offer (now QUOTATION / NEGOTIATION, not above the current offer, §12.2 rule 1);
+  Shipped without tracking and statuses dated in the future (§15.3); a special price rejected on the approval
+  screen left the buyer's below-minimum request open for ever, so the AI kept its holding line and nobody told the
+  buyer (now the same as "Decline special price", #101).
+* **So it cannot come back:** a unit test fails if a stage is added to `TRANSITIONS` without a gate; a hypothesis
+  property checks every (stage, stage, facts) against the gates and that `next_stages` offers only moves that pass.
+* **Left for Hamthan** (decisions, not changed): #155 Admin on stock, "away" and records; #156 the manager's
+  special price going live without a revised quote (T6).
+* Docs: `V1_CHANGE_PLAN.md` WP-E28, `OPEN_QUESTIONS.md` #155–#156, the CRM API head (`scripts/handoff_heads/
+  crm_head.md`: stage buttons and reason codes), hand-off pack and `FEATURE_MAP.md` regenerated.
+
+**Tests (4 Dec, after the last change; Linux runner, production image, real Postgres):** `kx-core-crm` 424, 0
+failures (10 new in `test_stage_gates_api_db.py`, the 4 Dec session replayed through the API; 7 new or rewritten in
+`test_rules.py`, two hypothesis properties); root `tests/` 565 (564 passed, 1 skipped: needs Redis). ruff, ruff
+format, mypy (364 files), import-linter (13 contracts): clean. `kx map` regenerated.

@@ -1786,7 +1786,7 @@
           "deals"
         ],
         "summary": "Move",
-        "description": "Move the deal to another stage (rules in \u00a75; LOST needs a reason). `expected_version` guards\nagainst overwriting a newer change (409).",
+        "description": "Move the deal to another stage (rules in \u00a75). A stage needs what it stands for, whoever moves it\n(WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a\ndrafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`),\nREADY_TO_CLOSE the final quote approved (`needs_final_quote`); LOST needs a reason. PAYMENT and WON\nhave their own actions (`POST /payments`, `POST /won`): here 422 `own_action`. The deal page lists\nthe moves that will work in `next_stages`. `expected_version` guards against overwriting a newer\nchange (409).",
         "operationId": "move_v1_deals__deal_id__stage_post",
         "parameters": [
           {
@@ -4677,7 +4677,7 @@
           "change-requests"
         ],
         "summary": "Resolve",
-        "description": "Close the change request as done (a revised quote was sent or the answer given).",
+        "description": "Close the change request as done: \u00a713.4 \"Resolved (new version sent)\", so `version_id` is a version\napproved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with\n\"Revise quote\" resolves the card by itself; a request answered without a new quote is declined.",
         "operationId": "resolve_v1_change_requests__cr_id__resolve_post",
         "parameters": [
           {
@@ -12023,6 +12023,14 @@
               }
             ],
             "title": "Qualification"
+          },
+          "next_stages": {
+            "items": {
+              "$ref": "#/components/schemas/DealStage"
+            },
+            "type": "array",
+            "title": "Next Stages",
+            "default": []
           }
         },
         "type": "object",
