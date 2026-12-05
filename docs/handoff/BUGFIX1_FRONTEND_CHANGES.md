@@ -8,6 +8,12 @@ endpoints, and the error `reason` codes to handle. Full schemas: `CRM_API.md`, `
 
 Before testing: pull `Bug_Fix_1`, rebuild the backend, run `kx migrate` (new revisions `crm_0031`, `cms_0003`).
 
+**Already done on branch `hamthan_fixed_bugs` (5 Dec, type-checked and linted, not yet tested in a browser):**
+CRM (`ef0a560`): no MD in the role picker and the MD's role / active flag never sent (§1.3); the manager may manage
+users and Admin / IT may not create deals (§1.3); the deal header "+ N more" and the Quantity card "N lines" (§1.1,
+partly). Website (`07fb126`, `b586aa9`): the session in `localStorage`, renewed instead of restarted (§3.1); no fixed
+"on WhatsApp" hand-over line (§3.4). Everything else on this page is still to do.
+
 Every error is `application/problem+json`; a refused business rule is **422** with a `reason` field. Show the
 `detail` text to the user, and switch on `reason` where the table says so.
 
