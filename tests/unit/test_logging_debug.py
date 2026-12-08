@@ -103,3 +103,42 @@ def test_production_refuses_the_local_only_switches(switch: str) -> None:
     check_debug_logging(CoreSettings(env=Environment.PRODUCTION, log_level="DEBUG"))  # DEBUG alone is fine
     with pytest.raises(RuntimeError, match="local testing only"):
         check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: True}))
+
+
+def test_library_records_reach_signoz_from_the_configured_level() -> None:
+    """WP-G2: KX_APP_OTLP_LIBRARY_LOG_LEVEL (WARNING on the server, INFO in local debug runs), and the forwarder
+    goes into the SAME processor list, so loggers cached before telemetry starts still reach SigNoz."""
+    import logging
+
+    from opentelemetry.sdk._logs import LoggingHandler
+    from opentelemetry.sdk.resources import Resource
+
+    from arifaa_pack.telemetry import _install_logs
+
+    configure_logging("INFO", json=True)
+    processors = structlog.get_config()["processors"]
+    count = len(processors)
+    root = logging.getLogger()
+    _install_logs("http://127.0.0.1:9", Resource.create({}), "INFO")
+    try:
+        (handler,) = [h for h in root.handlers if isinstance(h, LoggingHandler)]
+        assert handler.level == logging.INFO
+        assert structlog.get_config()["processors"] is processors and len(processors) == count + 1
+    finally:
+        for h in [h for h in root.handlers if isinstance(h, LoggingHandler)]:
+            root.removeHandler(h)
+
+
+@pytest.mark.parametrize(("level", "celery"), [("DEBUG", "INFO"), ("info", "INFO"), ("WARNING", "WARNING")])
+def test_celery_follows_the_log_level_but_never_below_info(
+    level: str, celery: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from arifaa_pack.cli import _celery_loglevel
+    from kx.core.settings import get_settings
+
+    monkeypatch.setenv("KX_LOG_LEVEL", level)
+    get_settings.cache_clear()
+    try:
+        assert _celery_loglevel() == celery
+    finally:
+        get_settings.cache_clear()

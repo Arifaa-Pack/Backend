@@ -53,6 +53,9 @@ class AppSettings(BaseSettings):
 
     # ---- monitoring (D46: OpenTelemetry -> SigNoz; the AI audit trail -> Phoenix or Langfuse)
     otlp_endpoint: str | None = None  # http://signoz-otel-collector:4318 ; None = no export
+    # WP-G2 (8 Dec): the lowest level of LIBRARY records (uvicorn, Celery, SQLAlchemy) sent to SigNoz. Our own
+    # lines always go at KX_LOG_LEVEL. WARNING on the server (volume); INFO in local debug runs (debug.yml)
+    otlp_library_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "WARNING"
     beat_max_lag_seconds: float = 300.0  # /healthz/beat is 503 above this queue lag
     ops_alert_emails: tuple[str, ...] = ()  # vendor-switch alerts (OpsNotifier, D41)
     ai_trace_endpoint: str | None = None  # http://phoenix:6006/v1/traces (or Langfuse's /api/public/otel/...)

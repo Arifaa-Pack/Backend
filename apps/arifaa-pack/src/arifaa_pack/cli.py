@@ -31,13 +31,23 @@ def _api(_: argparse.Namespace) -> None:
     )
 
 
+def _celery_loglevel() -> str:
+    """WP-G2: Celery's own records follow KX_LOG_LEVEL, but never below INFO (DEBUG means every step of OUR
+    code, not every message the broker client sends)."""
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    level = get_settings().log_level.upper()
+    return "INFO" if level == "DEBUG" else level
+
+
 def _worker(args: argparse.Namespace) -> None:
     """Celery worker (D25). One event loop + container per process, built on its first task."""
     from arifaa_pack.celery_app import app  # noqa: PLC0415
     from arifaa_pack.config import app_settings  # noqa: PLC0415
     from arifaa_pack.jobqueue import ALL_QUEUES  # noqa: PLC0415
 
-    argv = ["worker", "--loglevel=INFO", f"--concurrency={app_settings().worker_concurrency}"]
+    concurrency = app_settings().worker_concurrency
+    argv = ["worker", f"--loglevel={_celery_loglevel()}", f"--concurrency={concurrency}"]
     # every queue unless told otherwise (one worker serves all; production splits AI turns off, D-6)
     argv.append(f"--queues={','.join(args.queues or ALL_QUEUES)}")
     if args.pool:
@@ -50,7 +60,7 @@ def _beat(_: argparse.Namespace) -> None:
     waits are rows in automation.scheduled_jobs, so a Beat restart loses nothing."""
     from arifaa_pack.celery_app import app  # noqa: PLC0415
 
-    app.start(["beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"])
+    app.start(["beat", f"--loglevel={_celery_loglevel()}", "--schedule=/tmp/celerybeat-schedule"])
 
 
 def _voice(_: argparse.Namespace) -> None:

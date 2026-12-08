@@ -61,7 +61,7 @@ def init_telemetry(s: AppSettings, *, component: str, company: str, environment:
     tracer = TracerProvider(resource=resource)
     tracer.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{base}/v1/traces")))
     trace.set_tracer_provider(tracer)
-    _install_logs(base, resource)
+    _install_logs(base, resource, s.otlp_library_log_level)
     _installed["done"] = True
     log.info("telemetry.installed", component=component, endpoint=base)
     return True
@@ -119,8 +119,9 @@ def _exception_attrs(event: Any) -> dict[str, str]:
     }
 
 
-def _install_logs(base: str, resource: Any) -> None:
-    """App logs (structlog) and library warnings / errors (stdlib logging) to SigNoz over OTLP/HTTP."""
+def _install_logs(base: str, resource: Any, library_level: str = "WARNING") -> None:
+    """App logs (structlog) and library records from `library_level` up (stdlib logging; WARNING on the
+    server, INFO in local debug runs, KX_APP_OTLP_LIBRARY_LOG_LEVEL) to SigNoz over OTLP/HTTP."""
     from opentelemetry import _logs  # noqa: PLC0415
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter  # noqa: PLC0415
     from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler  # noqa: PLC0415
@@ -129,10 +130,13 @@ def _install_logs(base: str, resource: Any) -> None:
     provider = LoggerProvider(resource=resource)
     provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{base}/v1/logs")))
     _logs.set_logger_provider(provider)
-    handler = LoggingHandler(level=logging.WARNING, logger_provider=provider)
+    level = logging.getLevelNamesMapping()[library_level.upper()]
+    handler = LoggingHandler(level=level, logger_provider=provider)
     handler.addFilter(_library_record)
     logging.getLogger().addHandler(handler)
-    processors = list(structlog.get_config()["processors"])
+    # the same list object, changed in place: a logger cached before this point (cache_logger_on_first_use)
+    # holds a reference to it, and with a copy its lines would never reach SigNoz
+    processors = structlog.get_config()["processors"]
     # just before the JSON / console renderer, i.e. after the PII mask: stdout is unchanged
     processors.insert(len(processors) - 1, log_forwarder(provider.get_logger("kx")))
     structlog.configure(processors=processors)
