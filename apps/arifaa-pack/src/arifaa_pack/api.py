@@ -9,6 +9,7 @@ from typing import Any
 import orjson
 from fastapi import Depends, FastAPI, Request, Response
 
+from arifaa_pack.accesslog import AccessLog
 from arifaa_pack.bodylimit import BodyLimit
 from arifaa_pack.config import app_settings
 from arifaa_pack.container import build
@@ -78,6 +79,9 @@ def create_app() -> FastAPI:
         crm_origins=app_settings().cors_origins,
         public_origins=app_settings().cors_public_origins,
     )
+    # WP-G3 (8 Dec): outermost, so every answer is logged (also CORS refusals, 413s and 400s), with a
+    # request id that every log line of the request carries
+    app.add_middleware(AccessLog)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

@@ -6,6 +6,12 @@ from typing import Any, ClassVar, Final
 
 import orjson
 from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+
+from kx.core.logging import content, get_logger
+
+log = get_logger(__name__)
 
 
 class DomainError(Exception):
@@ -115,11 +121,38 @@ def _document_problems_on(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
+def _route(request: Request) -> str:
+    """The route template (`/v1/deals/{deal_id}`), not the raw path: ids and tokens stay out of the line."""
+    template = getattr(request.scope.get("route"), "path", None)
+    return template if isinstance(template, str) else request.url.path
+
+
+def _log_refusal(request: Request, exc: DomainError) -> None:
+    """WP-G3 (8 Dec): every business refusal was silent, so a tester saw a 409 in Postman and nothing in
+    the logs. A conflict or a rule refusal (409 / 422) is a WARNING, an auth or lookup miss (401 / 403 /
+    404) INFO; the detail text (what the caller is told) only in local debug runs (KX_LOG_CONTENT)."""
+    fields: dict[str, object] = {"status": exc.status, "code": exc.code, "route": _route(request)}
+    if (reason := exc.extra.get("reason")) is not None:
+        fields["reason"] = str(reason)
+    if exc.status in (409, 422) or exc.status >= 500:
+        log.warning("http.refused", **fields, **content(detail=exc.detail))
+    else:
+        log.info("http.refused", **fields, **content(detail=exc.detail))
+
+
 def install_problem_handlers(app: FastAPI) -> None:
     _document_problems_on(app)
 
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError) -> Response:
+        """FastAPI's own 422, unchanged; logged with the names of the bad fields only (never their values)."""
+        names = sorted({".".join(str(p) for p in e.get("loc", ())[1:]) or "body" for e in exc.errors()})
+        log.info("http.invalid", route=_route(request), fields=",".join(names)[:500])
+        return await request_validation_exception_handler(request, exc)
+
     @app.exception_handler(DomainError)
     async def _domain(request: Request, exc: DomainError) -> Response:
+        _log_refusal(request, exc)
         body = {
             "type": f"https://errors.kairox.ai/{exc.code}",
             "title": exc.title,

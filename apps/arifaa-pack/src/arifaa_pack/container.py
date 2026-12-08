@@ -113,8 +113,8 @@ from kx.core.db import Databases
 from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.events import Event, relay_once
 from kx.core.fallback import Alert, FallbackChain
-from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker
-from kx.core.logging import get_logger
+from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker, ids_of
+from kx.core.logging import bound_ids, get_logger
 from kx.core.passwords import SeedBox
 from kx.core.platform import Field, Modes, order, resolved
 from kx.core.retention import prune_batches
@@ -164,7 +164,15 @@ class EventBus:
 
     async def publish(self, event: Event) -> None:
         payload = {"event": event.model_dump(mode="json")}
-        for task in self._routes.get(event.event_type, ()):
+        tasks = self._routes.get(event.event_type, ())
+        # WP-G3 (8 Dec): which handlers an event starts (none = nobody listens: a missing wire shows here)
+        with bound_ids(**ids_of(payload)):  # the event's own type, id and deal, for this one line
+            log.info(
+                "event.published",
+                aggregate=f"{event.aggregate_type}:{event.aggregate_id}",
+                subscribers=",".join(tasks) or "none",
+            )
+        for task in tasks:
             await self._store.enqueue(task, payload, dedup_key=f"event:{event.event_id}:{task}")
 
 

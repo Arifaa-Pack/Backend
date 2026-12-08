@@ -142,9 +142,12 @@ def _ids(ids: Mapping[str, object]) -> dict[str, str]:
 
 
 def bind_ids(**ids: object) -> None:
-    """Attach ids to every later log line of this task / request (None values are skipped). Use at an entry
-    point; `bound_ids` when the ids must be removed again afterwards."""
+    """Attach ids to every later log line of this task / request. A None value REMOVES that id (a mail poll
+    handles several messages in one job: the second, from an unknown sender, must not keep the first one's
+    deal). Use at an entry point; `bound_ids` when the ids must be removed again afterwards."""
     structlog.contextvars.bind_contextvars(**_ids(ids))
+    if gone := [k for k, v in ids.items() if v is None or v == ""]:
+        structlog.contextvars.unbind_contextvars(*gone)
 
 
 @contextmanager
@@ -226,25 +229,36 @@ def configure_logging(
         logging.getLogger(chatty).setLevel(max(logging.WARNING, number))
     # SQL statements with their parameters (buyer data): only when asked for (KX_LOG_SQL, local only)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO if log_sql else max(logging.WARNING, number))
+    # the SAME list object, filled in place: a logger cached on first use (cache_logger_on_first_use) keeps a
+    # reference to the list it was built with, so a new list would leave it on the old processors
+    processors = structlog.get_config()["processors"]
+    processors[:] = [
+        structlog.contextvars.merge_contextvars,
+        structlog.processors.add_log_level,
+        _trace_processor,
+        _mask_processor,
+        # after the mask: an ISO time ("2026-11-17T13:19") looks like a phone number to it (found 17 Nov)
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        # tracebacks as data for JSON only: the console renderer formats them itself and crashed on the
+        # list (every log.exception killed the request when KX_LOG_JSON=false; found 17 Nov). Never the local
+        # variables of each frame (structlog's default, found 8 Dec): they held job args, buyer texts and the
+        # quote figures being computed, unmasked
+        *(
+            (_TRACEBACKS, structlog.processors.JSONRenderer())
+            if json
+            else (structlog.dev.ConsoleRenderer(exception_formatter=structlog.dev.plain_traceback),)
+        ),
+    ]
     structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            structlog.processors.add_log_level,
-            _trace_processor,
-            _mask_processor,
-            # after the mask: an ISO time ("2026-11-17T13:19") looks like a phone number to it (found 17 Nov)
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            # tracebacks as data for JSON only: the console renderer formats them itself and crashed on the
-            # list (every log.exception killed the request when KX_LOG_JSON=false; found 17 Nov)
-            *(
-                (structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer())
-                if json
-                else (structlog.dev.ConsoleRenderer(),)
-            ),
-        ],
+        processors=processors,
         wrapper_class=structlog.make_filtering_bound_logger(number),
         cache_logger_on_first_use=True,
     )
+
+
+_TRACEBACKS: Final = structlog.processors.ExceptionRenderer(
+    structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
+)
 
 
 def get_logger(name: str) -> structlog.typing.FilteringBoundLogger:

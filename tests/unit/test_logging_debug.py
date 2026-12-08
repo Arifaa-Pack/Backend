@@ -9,6 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 import structlog
+from pydantic import BaseModel
 
 from kx.core.logging import (
     CONTENT_MAX_CHARS,
@@ -51,6 +52,16 @@ def test_bound_ids_appear_on_every_line_and_go_away_after_the_block(
     structlog.get_logger("t").info("after")
     line = _last_line(capsys)
     assert "deal_ref" not in line and line["job_id"] == "j1"
+
+
+def test_binding_none_removes_an_id(capsys: pytest.CaptureFixture[str]) -> None:
+    """One mail poll job, two e-mails: the second (unknown sender, no deal) must not carry the first one's."""
+    configure_logging("INFO", json=True)
+    bind_ids(message_ref="m1", deal_ref="d1")
+    bind_ids(message_ref="m2", deal_ref=None)
+    structlog.get_logger("t").info("message.received")
+    line = _last_line(capsys)
+    assert line["message_ref"] == "m2" and "deal_ref" not in line
 
 
 def test_an_unknown_id_name_is_refused() -> None:
@@ -105,16 +116,19 @@ def test_production_refuses_the_local_only_switches(switch: str) -> None:
         check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: True}))
 
 
-def test_library_records_reach_signoz_from_the_configured_level() -> None:
+def test_library_records_reach_signoz_from_the_configured_level(monkeypatch: pytest.MonkeyPatch) -> None:
     """WP-G2: KX_APP_OTLP_LIBRARY_LOG_LEVEL (WARNING on the server, INFO in local debug runs), and the forwarder
     goes into the SAME processor list, so loggers cached before telemetry starts still reach SigNoz."""
     import logging
 
+    from opentelemetry.exporter.otlp.proto.http import _log_exporter
     from opentelemetry.sdk._logs import LoggingHandler
+    from opentelemetry.sdk._logs.export import InMemoryLogExporter
     from opentelemetry.sdk.resources import Resource
 
     from arifaa_pack.telemetry import _install_logs
 
+    monkeypatch.setattr(_log_exporter, "OTLPLogExporter", lambda **_: InMemoryLogExporter())
     configure_logging("INFO", json=True)
     processors = structlog.get_config()["processors"]
     count = len(processors)
@@ -142,3 +156,163 @@ def test_celery_follows_the_log_level_but_never_below_info(
         assert _celery_loglevel() == celery
     finally:
         get_settings.cache_clear()
+
+
+# ---------------------------------------------------------------- WP-G3: entry points and plumbing
+
+
+class _QuoteBody(BaseModel):
+    quantity: int
+
+
+class _Store:
+    """The three JobStore calls JobRunner makes, in memory."""
+
+    def __init__(self, job: object) -> None:
+        self.job = job
+        self.status = "running"
+
+    async def claim(self, _: object) -> object:
+        return self.job
+
+    async def fail(self, job: object, error: str, *, retry: bool, backoff_seconds: int = 6) -> str:
+        self.status = "todo" if retry and not job.final_attempt else "failed"  # type: ignore[attr-defined]
+        return self.status
+
+    async def finish(self, _: object) -> None:
+        self.status = "done"
+
+
+def _job(attempts: int = 1, max_attempts: int = 5, **args: object) -> object:
+    from datetime import UTC, datetime
+
+    from kx.core.jobs import Job
+
+    return Job(
+        uuid.uuid4(), "agents.event", dict(args), None, None, datetime.now(UTC), attempts, max_attempts
+    )
+
+
+def test_ids_of_reads_the_deal_and_message_from_args_or_the_event() -> None:
+    from kx.core.jobs import ids_of
+
+    deal, message = str(uuid.uuid4()), str(uuid.uuid4())
+    event = {
+        "event_id": "e1",
+        "event_type": "message.received.v1",
+        "aggregate_type": "thread",
+        "aggregate_id": "t1",
+        "payload": {"deal_ref": deal, "message_ref": message, "text": "hi"},
+    }
+    assert ids_of({"event": event}) == {
+        "event_type": "message.received.v1",
+        "event_id": "e1",
+        "deal_ref": deal,
+        "message_ref": message,
+    }
+    assert ids_of({"inbound_id": message, "deal_id": deal}) == {"message_ref": message, "deal_ref": deal}
+    staged = {**event, "aggregate_type": "deal", "aggregate_id": deal, "payload": {}}
+    assert ids_of({"event": staged})["deal_ref"] == deal
+    assert ids_of({"key": "mailbox"}) == {}
+
+
+@pytest.mark.parametrize(
+    ("attempts", "boom", "status", "event", "level"),
+    [
+        (1, None, "done", None, None),
+        (1, "retry", "todo", "job.retry_later", "info"),
+        (1, "crash", "todo", "job.retry", "warning"),
+        (5, "crash", "failed", "job.failed_final", "error"),
+    ],
+)
+async def test_every_job_line_carries_its_job_and_deal(
+    attempts: int, boom: str | None, status: str, event: str | None, level: str | None
+) -> None:
+    from structlog.contextvars import merge_contextvars
+    from structlog.testing import capture_logs
+
+    from kx.core.jobs import JobRunner, JobSpec, RetryLater
+
+    deal = str(uuid.uuid4())
+    job = _job(attempts, deal_ref=deal)
+
+    async def handler(_: object) -> None:
+        structlog.get_logger("h").info("inside.handler")
+        if boom == "retry":
+            raise RetryLater("buyer not matched yet")
+        if boom == "crash":
+            raise ValueError("bad row")
+
+    store = _Store(job)
+    runner = JobRunner(store)  # type: ignore[arg-type]
+    runner.register("agents.event", JobSpec(handler))
+    configure_logging("DEBUG", json=True)
+    with capture_logs(processors=[merge_contextvars]) as logs:
+        assert await runner.run(job.id) == status  # type: ignore[attr-defined]
+    inside = next(e for e in logs if e["event"] == "inside.handler")
+    assert inside["deal_ref"] == deal and inside["task"] == "agents.event"
+    outcome = [e for e in logs if e["event"].startswith("job.") and e["log_level"] != "debug"]
+    if event is None:
+        assert outcome == []  # a job that worked writes nothing above DEBUG
+    else:
+        (line,) = outcome
+        assert (line["event"], line["log_level"], line["deal_ref"]) == (event, level, deal)
+        assert "error" not in line  # the error text only with KX_LOG_CONTENT
+    with capture_logs(processors=[merge_contextvars]) as after:
+        structlog.get_logger("t").info("after")
+    assert "deal_ref" not in after[0]  # nothing leaks past the job
+
+
+def test_a_logged_exception_never_carries_the_local_variables(capsys: pytest.CaptureFixture[str]) -> None:
+    """Found 8 Dec: structlog's JSON tracebacks list every frame's locals (job args, buyer texts, quote
+    figures being computed), unmasked."""
+    configure_logging("INFO", json=True)
+    unit_cost = "4.20"  # noqa: F841 - a local that must not reach the log
+    try:
+        raise ValueError("boom")  # noqa: TRY301
+    except ValueError:
+        structlog.get_logger("t").exception("job.failed_final")
+    out = capsys.readouterr().out
+    assert "boom" in out and "unit_cost" not in out and "4.20" not in out
+
+
+async def test_api_requests_get_an_id_and_one_line_and_refusals_say_why() -> None:
+    import httpx
+    from fastapi import FastAPI
+    from structlog.contextvars import merge_contextvars
+    from structlog.testing import capture_logs
+
+    from arifaa_pack.accesslog import AccessLog
+    from kx.core.errors import Conflict, install_problem_handlers
+
+    app = FastAPI()
+    install_problem_handlers(app)
+    app.add_middleware(AccessLog)
+
+    @app.post("/v1/deals/{deal_id}/quote")
+    async def quote(deal_id: str, body: _QuoteBody) -> None:
+        structlog.get_logger("h").info("inside.route")
+        raise Conflict("needs approval 1 first", reason="approval_pending")
+
+    configure_logging("INFO", json=True, log_content=True)
+    transport = httpx.ASGITransport(app=app)
+    with capture_logs(processors=[merge_contextvars]) as logs:
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            r = await c.post("/v1/deals/d-1/quote", json={"quantity": 5})
+            bad = await c.post("/v1/deals/d-1/quote", json={"quantity": "many"})
+            await c.get("/healthz")
+    rid = r.headers["x-request-id"]
+    by_event = {(e["event"], e.get("request_id")): e for e in logs}
+    refused = by_event[("http.refused", rid)]
+    assert (refused["status"], refused["reason"], refused["log_level"]) == (
+        409,
+        "approval_pending",
+        "warning",
+    )
+    assert refused["route"] == "/v1/deals/{deal_id}/quote" and refused["detail"] == "needs approval 1 first"
+    assert ("inside.route", rid) in by_event
+    line = by_event[("http.request", rid)]
+    assert (line["status"], line["route"], line["method"]) == (409, "/v1/deals/{deal_id}/quote", "POST")
+    invalid = by_event[("http.invalid", bad.headers["x-request-id"])]
+    assert invalid["fields"] == "quantity" and bad.status_code == 422
+    assert not [e for e in logs if e.get("route") == "/healthz"]  # health checks are not logged

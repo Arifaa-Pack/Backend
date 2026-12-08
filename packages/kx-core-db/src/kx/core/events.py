@@ -19,6 +19,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.identity import new_id
+from kx.core.logging import get_logger
+
+log = get_logger(__name__)
 
 # ---- event catalogue (name.vN). Add new versions; never change an existing payload. ----------
 DEAL_QUALIFIED: Final = "deal.qualified.v1"
@@ -120,6 +123,10 @@ class Outbox:
                 "p": orjson.dumps(event.payload, default=str).decode(),
             },
         )
+        # WP-G3: the event is written with the state change; the relay publishes it after the commit
+        log.debug(
+            "event.recorded", recorded_type=event.event_type, recorded_id=str(event.event_id), schema=schema
+        )
 
 
 Publisher = Callable[[Event], Awaitable[None]]
@@ -162,6 +169,7 @@ async def relay_once(session: AsyncSession, schema: str, publish: Publisher, lim
             ),
             {"ids": [r["id"] for r in rows]},
         )
+        log.debug("event.relayed", schema=schema, count=len(rows))  # only when there was something to relay
     return len(rows)
 
 
