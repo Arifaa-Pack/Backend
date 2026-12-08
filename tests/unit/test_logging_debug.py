@@ -316,3 +316,29 @@ async def test_api_requests_get_an_id_and_one_line_and_refusals_say_why() -> Non
     invalid = by_event[("http.invalid", bad.headers["x-request-id"])]
     assert invalid["fields"] == "quantity" and bad.status_code == 422
     assert not [e for e in logs if e.get("route") == "/healthz"]  # health checks are not logged
+
+
+# ---------------------------------------------------------------- WP-G4a: automation
+
+
+async def test_vendor_calls_are_logged_without_the_telegram_token_or_the_query() -> None:
+    import httpx
+    from structlog.testing import capture_logs
+
+    from arifaa_pack.vendorlog import event_hooks
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200 if "sendMessage" in request.url.path else 403)
+
+    configure_logging("DEBUG", json=True)
+    transport = httpx.MockTransport(answer)
+    with capture_logs() as logs:
+        async with httpx.AsyncClient(transport=transport, event_hooks=event_hooks()) as c:
+            await c.post("https://api.telegram.org/bot123456:SECRET-token/sendMessage?chat_id=9")
+            await c.get("https://graph.facebook.com/v20.0/100/messages?access_token=SECRET")
+    lines = [e for e in logs if e["event"] == "vendor.http"]
+    assert [(e["log_level"], e["status"], e["path"]) for e in lines] == [
+        ("debug", 200, "/bot***/sendMessage"),
+        ("warning", 403, "/v20.0/100/messages"),
+    ]
+    assert "SECRET" not in str(logs)

@@ -194,10 +194,15 @@ async def test_idempotent_replay_returns_same_id(env: Env) -> None:
 
 
 async def test_kill_switch_refuses_without_recording(env: Env) -> None:
+    from structlog.testing import capture_logs
+
     env.kill.off.add("all")
-    with pytest.raises(RuleViolation) as info:
+    with capture_logs() as logs, pytest.raises(RuleViolation) as info:
         await env.service.send(req())
     assert info.value.extra["reason"] == "kill_switch" and await env.rows() == []
+    # WP-G4a (8 Dec): a refusal that stores nothing still leaves a line saying why
+    refused = [e for e in logs if e["event"] == "outbound.refused"]
+    assert [e["reason"] for e in refused] == ["kill_switch"]
 
 
 async def test_rate_limited_refusal_is_transient(env: Env) -> None:

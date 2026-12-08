@@ -295,12 +295,17 @@ class ApprovalLadder:
 
     async def step(self, ticket: LadderTicket, step: int) -> None:
         if not await self._approvals.is_pending(ticket.ref):
+            log.debug("alerts.ladder_done", kind=ticket.kind, step=step)  # decided: nothing left to chase
             return
         window, now = self._settings.alert_window, self._now()
         if not window.contains(now):
-            await self._scheduler.schedule_ladder_step(ticket, step, window.next_open(now))
+            opens = window.next_open(now)
+            log.info("alerts.ladder_waiting", kind=ticket.kind, step=step, until=opens.isoformat())
+            await self._scheduler.schedule_ladder_step(ticket, step, opens)
             return
         digits = await self._digits(ticket.ref)
+        pressed = ",".join(sorted(digits)) or "none"
+        log.info("alerts.ladder_step", kind=ticket.kind, step=step, replies=pressed)
         if Digit.ESCALATE.value in digits or step >= ESCALATE:
             await self._escalate(ticket)
             return

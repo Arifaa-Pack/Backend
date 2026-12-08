@@ -23,7 +23,7 @@ import httpx
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
-from arifaa_pack import texts_sync
+from arifaa_pack import texts_sync, vendorlog
 from arifaa_pack.adapters import (
     EMBEDDING_MODELS,
     CmsContentSource,
@@ -432,7 +432,10 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         dbs = Databases(core)
         stack.push_async_callback(dbs.dispose)
         http = await stack.enter_async_context(
-            httpx.AsyncClient(timeout=AutomationSettings().http_timeout_seconds)
+            httpx.AsyncClient(
+                timeout=AutomationSettings().http_timeout_seconds,
+                event_hooks=vendorlog.event_hooks(),  # WP-G4a: one vendor.http line per call
+            )
         )
         redis = Redis.from_url(str(core.redis_url))
         stack.push_async_callback(redis.aclose)

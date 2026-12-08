@@ -206,7 +206,15 @@ class EventHandlers:
 
     async def _next_action_set(self, _: AsyncSession, event: Event) -> None:
         action = parse_payload(event, DealNextActionSet)
-        await self.scheduler.schedule_followup(action, max(action.due_at, self.clock()))
+        at = max(action.due_at, self.clock())
+        await self.scheduler.schedule_followup(action, at)
+        log.info(
+            "followup.scheduled",
+            reason=action.reason,
+            run_at=at.isoformat(),
+            preferred_channel=action.preferred_channel,
+            theme=action.theme,
+        )
 
     async def _stage_changed(self, _: AsyncSession, event: Event) -> None:
         """D63 (#98): no AI follow-up once the deal reaches READY_TO_CLOSE (the salesperson has the buyer's

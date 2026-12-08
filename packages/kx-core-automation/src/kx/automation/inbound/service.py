@@ -36,7 +36,7 @@ from kx.automation.telegram import channel as tg
 from kx.automation.whatsapp import channel as wa
 from kx.core.event_payloads import MessageReceived, MessageStatus
 from kx.core.identity import recipient_hash
-from kx.core.logging import get_logger
+from kx.core.logging import bind_ids, content, get_logger
 from kx.core.optout import StopMatch, match, where_said
 
 log = get_logger(__name__)
@@ -116,7 +116,10 @@ async def _store(
         .returning(InboundMessage.id)
     )
     inserted = (await s.execute(stmt)).scalar_one_or_none()
-    return _Stored(inserted, thread) if inserted is not None else None
+    if inserted is None:  # WP-G4a: the provider sent it twice (webhook retry, mailbox re-read)
+        log.debug("message.duplicate", provider=provider, thread=str(thread.id))
+        return None
+    return _Stored(inserted, thread)
 
 
 async def _received(
@@ -136,6 +139,19 @@ async def _received(
     start_payload: str | None = None,
 ) -> None:
     stop = stop or StopMatch("none")
+    deal_ref = stored.thread.deal_ref if sender_verified else None
+    # WP-G4a (8 Dec): the start of every buyer story; the ids stay on the rest of this webhook's / job's lines
+    bind_ids(message_ref=stored.id, deal_ref=deal_ref, channel=channel)
+    log.info(
+        "message.received",
+        thread=str(stored.thread.id),
+        contact_ref=str(stored.thread.contact_ref) if sender_verified and stored.thread.contact_ref else None,
+        sender_verified=sender_verified,
+        media=len(media),
+        voice_note=voice_note,
+        stop=stop.kind,
+        **content(text=text),
+    )
     await emit(
         s,
         MessageReceived(
@@ -174,6 +190,7 @@ async def _apply_rule_stop(
 ) -> None:
     """§8.1 steps 1-2: a rule matched, so the stop happens now, inside the webhook's transaction."""
     if stop.stops:
+        log.info("optout.rule_stop", scope=stop.scope, rule=stop.rule, **content(reason=stop.reason))
         await optout.apply_stop(
             s,
             optout.StopRecord(

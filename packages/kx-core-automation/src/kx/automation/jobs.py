@@ -48,7 +48,7 @@ from kx.core.event_payloads import DealNextActionSet, MessageStatus, Negotiation
 from kx.core.events import Event, Publisher, relay_once
 from kx.core.identity import sha256_hex
 from kx.core.jobs import Job, JobRunner, JobSpec, JobStore
-from kx.core.logging import get_logger
+from kx.core.logging import content, get_logger
 from kx.core.metrics import emit_metric
 from kx.core.settings import LogicalDb
 
@@ -343,10 +343,19 @@ async def _ingest_email(rt: AutomationRuntime, key: str) -> None:
     anything else is a buyer email for the deal."""
     raw = await rt.inbound_mail.get(key)
     if (feedback := parse_feedback(raw)) is not None:
+        log.info("email.feedback", kind=feedback.kind, permanent=feedback.permanent)  # bounce / complaint
         async with rt.databases.transaction(LogicalDb.AUTOMATION) as s:
             await inbound.record_mail_event(s, feedback)
         return
     mail = parse_inbound(raw, fallback_id=key, authserv_id=rt.settings.stalwart.authserv_id)  # M8
+    # WP-G4a: an unverified sender (no DMARC / SPF+DKIM pass in Authentication-Results) gets no AI reply
+    log.info(
+        "email.parsed",
+        sender_verified=mail.sender_verified,
+        attachments=len(mail.attachments),
+        is_reply=mail.in_reply_to is not None,
+        **content(subject=mail.subject),
+    )
     folder = f"email/{sha256_hex(mail.message_id.encode())[:24]}"  # deterministic: retries overwrite
     keys: list[str] = []
     for i, attachment in enumerate(mail.attachments):
