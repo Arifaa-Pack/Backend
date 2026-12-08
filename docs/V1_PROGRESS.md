@@ -1914,3 +1914,22 @@ and root causes: `V1_CHANGE_PLAN.md` "4 Dec bug report fixes". Questions for lat
 re-run after the last two fixes), `tests/db` 36 (migrations up and down, crm_0031, cms_0003), `kx-cms` 32,
 `kx-agent-framework` 318, `kx-core-automation` 282, root `tests/unit` 168, `tests/spec` 293: 0 failures. ruff,
 ruff format, mypy --strict, import-linter (13 contracts): clean. Hand-off pack and `FEATURE_MAP.md` regenerated.
+
+## 8-9 Dec: debug logging for local end-to-end tests (branch `Debug_Logs`, WP-G1 … WP-G7)
+
+Why: a negotiation "froze" in Hamthan's e-mail test and neither SigNoz nor `docker logs` showed why (plan:
+`docs/V1_CHANGE_PLAN.md`, "8 Dec debug logging"). Built: one log line per business step in every package, each
+line carrying its request / job / deal / message ids; texts only with `KX_LOG_CONTENT` (local; production refuses
+it); `kx debug deal` with "Waiting for:"; the `debug.yml` add-on, a local SigNoz starter and a log-capture script;
+`live-test/DEBUGGING.md`.
+
+Found on the way: structlog's JSON stack traces listed every frame's local variables (job args, buyer texts, quote
+figures being computed), unmasked, in production too. They are now off (WP-G3). Loggers cached before telemetry
+started never forwarded to SigNoz (the forwarder went into a new processor list): now changed in place (WP-G2).
+
+Tests: `tests/unit/test_logging_debug.py` (ids, content switch, allow-list, production refusals, job / request /
+refusal / vendor / model / journal lines, the verdict rules), a log check in
+`test_auto_outbound_db.py` and `test_telegram_channel.py`, `tests/db/test_debug_story_db.py`. On Windows: root
+unit + spec and every package's non-DB tests pass; ruff, mypy --strict and import-linter clean. The DB tests run
+in the Linux runner (`live-test/scripts/pytest_in_linux.sh`), which needs Docker Desktop running.
+

@@ -1,7 +1,9 @@
 # v1 change plan
 
-Seven plans live in this file:
+Eight plans live in this file:
 
+* **8 Dec debug logging (branch `Debug_Logs`, built 8-9 Dec):** full step-by-step logs for Hamthan's local
+  end-to-end tests. Work packages WP-G1 ... WP-G7, below, first. How to use them: `live-test/DEBUGGING.md`.
 * **4 Dec bug report fixes (branch `Bug_Fix_1`, built 4-5 Dec):** Hamthan's 4 Dec report: website deals replaced,
   "no such product" at approval, units and cartons, grammar, Telegram from the website, the ERP import not reaching
   the CMS, CRUD and soft delete, one MD. Work packages WP-F1 ... WP-F11, below, first.
@@ -35,6 +37,34 @@ Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.m
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
 
 ---
+
+## 8 Dec debug logging (branch `Debug_Logs`, from `Bug_Fix_1`)
+
+### Why
+
+During the end-to-end test a buyer's e-mail reply in a negotiation "froze" and nothing showed why: SigNoz held only
+the API request spans and `docker logs` almost nothing. The code wrote about 90 log lines in all (none in the CRM
+services, the router, the guards or the AI graphs), no line carried a deal or message id, and most refusals were
+silent. Hamthan's decisions (8 Dec): docker logs **and** a local SigNoz; message texts and AI answers in the logs
+in local debug mode only (masked, cut at 2,000 characters, refused in production); a `kx debug deal` command; a new
+branch `Debug_Logs` from `Bug_Fix_1`.
+
+### Work packages
+
+| WP | What | Where |
+|---|---|---|
+| WP-G1 | Logging core: `bind_ids` / `bound_ids` (the ids every line carries), `content()` (texts, `KX_LOG_CONTENT`), `safe_fields()` (state allow-list: never a price, cost, markup, minimum or ladder), `KX_LOG_SQL`; production refuses the local-only switches; libraries never below INFO | `kx/core/logging.py`, `kx/core/settings.py` |
+| WP-G2 | Library logs to SigNoz from `KX_APP_OTLP_LIBRARY_LOG_LEVEL`; Celery follows `KX_LOG_LEVEL` | `arifaa_pack/telemetry.py`, `cli.py` |
+| WP-G3 | Request id + one `http.request` line; `http.refused` / `http.invalid`; jobs bind job, task, deal, message (`job.*` lines); `event.published`; no local variables in stack traces (they held job args and quote figures) | `arifaa_pack/accesslog.py`, `kx/core/errors.py`, `kx/core/jobs.py`, `container.py` |
+| WP-G4a | Automation: `message.received`, `email.parsed`, `outbound.requested / queued / refused / sent / failed`, `followup.scheduled`, approval ladder, `vendor.http` (Telegram token cut out) | `kx.automation`, `arifaa_pack/vendorlog.py` |
+| WP-G4b | AI: `turn.started / routed / handover / finished`, `llm.done` on every model, `tool.call`, `guard.price`, `deal.ask / verdict` | `kx.agents` |
+| WP-G4c | CRM / CMS: `state.changed` from `journal.record` (audit rows now keep the trace id), `deal.resolved`, `quote.needs_person`, `followup.on_hold`, `cms.changed` | `kx.crm`, `kx.cms` |
+| WP-G5 | `kx debug deal <id or number>` (`--texts`, `--since-hours`) and `kx debug recent`: one deal's rows from three databases in time order, then "Waiting for:" | `arifaa_pack/debugstory.py` |
+| WP-G6 | `live-test/compose/debug.yml`, `live-test/signoz/start.ps1` (SigNoz v0.129.0), `live-test/scripts/capture_logs.ps1` | `live-test/` |
+| WP-G7 | `live-test/DEBUGGING.md`, RUN_FROM_SCRATCH §7, this plan, the progress log, FEATURE_MAP | docs |
+
+Level rule: INFO = one line per business step, DEBUG = detail and texts, WARNING = a refusal or retry a person may
+need to see, ERROR = a step failed for good (with its stack trace).
 
 ## 4 Dec bug report fixes (branch `Bug_Fix_1`)
 

@@ -254,6 +254,9 @@ Folders 03 to 15, in order. Each request's description says who may call it and 
 | Command | What it does |
 |---|---|
 | `docker @dc logs -f api worker worker-ai` | Follows the backend's logs live (Ctrl+C to stop following). |
+| `docker @dc -f live-test/compose/debug.yml up -d --force-recreate api worker worker-ai beat` | Debug mode (8 Dec): every step of every flow in the logs, with the buyer's text and the AI's answer. Without `debug.yml` the same command switches it off. How to read it: `live-test/DEBUGGING.md`. |
+| `docker exec kxuser-api-1 kx debug deal <deal id or number> --texts` | One deal's whole story from the databases, and what it is waiting for ("why did it freeze?"). `kx debug recent` lists the latest deals. |
+| `powershell -File live-test\scripts\capture_logs.ps1 -Name <run> -Deal <deal id>` | Saves a test run's logs (all containers, in time order) to `live-test\results\logs\`, and that deal's lines on their own. |
 | `docker @dc stop` | Stops your stack; the data stays. |
 | `docker @dc start` | Starts it again as it was. |
 | `git pull` then `docker build -t kxlive/app:local .` then `docker @dc up -d` | Takes the newest code: pull, rebuild the image, recreate the app containers (the database migrates itself). |
