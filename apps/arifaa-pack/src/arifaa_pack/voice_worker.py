@@ -46,9 +46,11 @@ def prewarm(_proc: Any) -> None:
     from livekit.plugins import silero  # noqa: PLC0415 - voice process only
 
     from arifaa_pack.telemetry import init_telemetry  # noqa: PLC0415
+    from kx.core.logging import configure_from_settings  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
 
     core = get_settings()
+    configure_from_settings(core)  # WP-G1: the same KX_LOG_* switches as api and worker
     init_telemetry(app_settings(), component="voice", company=core.company_code, environment=core.env.value)
     _STATE["vad"] = silero.VAD.load()
     _preload()

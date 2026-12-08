@@ -166,8 +166,12 @@ class CoreSettings(BaseSettings):
     # through Cloudflare); unset = the direct peer (uvicorn's proxy headers handling)
     trusted_client_ip_header: str | None = None
 
-    log_level: str = "INFO"
+    log_level: str = "INFO"  # DEBUG = every step of our own code (8 Dec, WP-G1); libraries stay at INFO
     log_json: bool = True
+    # local testing only (production refuses to start with them, kx.core.logging.check_debug_logging): message
+    # texts and AI answers in the log lines (masked, cut at 2,000 characters), and SQL with its parameters
+    log_content: bool = False
+    log_sql: bool = False
 
     def modes(self) -> Modes:
         """The resolved paid / free version per field; raises PlatformConfigError on an impossible setting."""

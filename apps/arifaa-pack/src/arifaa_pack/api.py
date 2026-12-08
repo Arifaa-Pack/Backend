@@ -23,7 +23,7 @@ from kx.cms import build_admin_router as cms_admin_router
 from kx.cms import build_media_router as cms_media_router
 from kx.cms import build_public_router as content_router
 from kx.core.errors import Unavailable, install_problem_handlers
-from kx.core.logging import configure_logging
+from kx.core.logging import configure_from_settings
 from kx.core.settings import Environment, get_settings
 from kx.crm import SessionGuard
 from kx.crm import build_router as crm_router
@@ -31,7 +31,7 @@ from kx.crm import build_router as crm_router
 
 def create_app() -> FastAPI:
     core = get_settings()
-    configure_logging(core.log_level, core.log_json)
+    configure_from_settings(core)
     init_telemetry(app_settings(), component="api", company=core.company_code, environment=core.env.value)
 
     @asynccontextmanager
