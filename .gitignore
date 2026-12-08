@@ -31,3 +31,5 @@ docs/handoff/postman/.postman/
 docs/handoff/postman/postman/
 # test logins and codes for the live-test stack (postman_login_help.py); never committed
 live-test/.local/
+# saved backend logs of local test runs (capture_logs.ps1, WP-G6): they hold test buyer texts; never committed
+live-test/results/logs/
