@@ -16,9 +16,11 @@ from kx.core.contracts import AiRole
 from kx.core.errors import Forbidden
 from kx.core.event_payloads import EventPayload, make_event
 from kx.core.events import Outbox
-from kx.core.logging import trace_id_var
+from kx.core.logging import bound_ids, current_trace_id, get_logger, safe_fields
 from kx.crm.models import AuditEvent, TimelineEvent
 from kx.crm.models.base import SCHEMA
+
+log = get_logger(__name__)
 
 ActorType = Literal["user", "ai", "system"]
 
@@ -95,9 +97,11 @@ async def record(
             entity_id=str(entity_id),
             before=_jsonable(before),
             after=_jsonable(after),
-            trace_id=trace_id_var.get(),
+            # WP-G4c: the request's / job's trace, so a row in audit_events opens its trace in SigNoz
+            trace_id=current_trace_id(),
         )
     )
+    _log_change(actor, action, entity_type, entity_id, before=before, after=after, timeline=timeline)
     if timeline is not None:
         session.add(
             TimelineEvent(
@@ -121,6 +125,33 @@ async def record(
             make_event(
                 e.event_type, e.aggregate_type, e.aggregate_id, e.payload, correlation_id=e.correlation_id
             ),
+        )
+
+
+def _log_change(
+    actor: Actor,
+    action: str,
+    entity_type: str,
+    entity_id: object,
+    *,
+    before: dict[str, Any] | None,
+    after: dict[str, Any] | None,
+    timeline: Timeline | None,
+) -> None:
+    """WP-G4c (8 Dec): every CRM state change (stage, approval, grant, AI pause, takeover ...) as one
+    `state.changed` line, tagged with its deal so a staff action in the API shows in the deal's story too.
+    Only allow-listed fields (`safe_fields`): never a price, cost, markup, minimum price or ladder step."""
+    old, new = safe_fields(before), safe_fields(after)
+    changes = "; ".join(f"{k}: {old.get(k)} -> {new.get(k)}" for k in sorted(old.keys() | new.keys()))
+    deal = timeline.deal_id if timeline is not None else (entity_id if entity_type == "deal" else None)
+    with bound_ids(deal_ref=deal):
+        log.info(
+            "state.changed",
+            action=action,
+            entity=f"{entity_type}:{entity_id}",
+            actor=f"{actor.type}:{actor.id}",
+            changes=changes or None,
+            timeline=timeline.kind if timeline is not None else None,
         )
 
 

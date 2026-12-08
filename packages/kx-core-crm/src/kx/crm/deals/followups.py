@@ -27,12 +27,14 @@ from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import FollowUpsStopped
 from kx.core.followups import FOLLOWUP_DAYS, expiry_reminder_day, reason_for_day
+from kx.core.logging import get_logger
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import service as deal_svc
 from kx.crm.models import ChangeRequest, ChannelTakeover, Deal, Quote, QuoteSendGrant, QuoteVersion, Task
 from kx.crm.rules import next_working_day
 
+log = get_logger(__name__)
 StopReason = Literal[
     "paused", "buyer_replied", "sequence_used", "not_awaiting", "quote_expired", "taken_over", "open_request"
 ]
@@ -53,6 +55,7 @@ async def on_hold(session: AsyncSession, deal: Deal) -> StopReason | None:
     """#113 rules 2-3: no scheduled follow-up while a channel is taken over or a request the AI cannot decide
     is open (they start again when a person resumes or the request is decided)."""
     if await session.scalar(select(exists().where(ChannelTakeover.deal_id == deal.id))):
+        log.info("followup.on_hold", reason="taken_over")  # WP-G4c: why no follow-up is scheduled
         return "taken_over"
     request = exists().where(
         Task.deal_id == deal.id,
@@ -63,6 +66,7 @@ async def on_hold(session: AsyncSession, deal: Deal) -> StopReason | None:
         ChangeRequest.deal_id == deal.id, ChangeRequest.status.in_(("open", "in_progress"))
     )
     if await session.scalar(select(request | change)):
+        log.info("followup.on_hold", reason="open_request")
         return "open_request"
     return None
 

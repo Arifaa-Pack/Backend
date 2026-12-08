@@ -23,6 +23,7 @@ from kx.core.contracts import ChangeField, DealStage
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
+from kx.core.logging import content, get_logger
 from kx.core.money import MONEY_PLACES, display, q
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
@@ -71,6 +72,8 @@ from kx.crm.pricing.api import (
 from kx.crm.quotes import grants
 from kx.crm.quotes.issuing import lines_of
 from kx.crm.rules import QUOTABLE_STAGES
+
+log = get_logger(__name__)
 
 VersionKind = Literal["initial", "revision", "counter", "final"]
 ISSUED: Final = ("approved", "sent")
@@ -857,10 +860,13 @@ async def draft_first_quote(
         async with session.begin_nested():
             return await request_quote(session, deps, deal_id, actor)
     except PricingNeeded as exc:
+        # WP-G4c: no draft; a person prices it (the "Pricing needed" task)
+        log.info("quote.needs_person", why=type(exc).__name__, **content(detail=str(exc)))
         await pricing_needed(session, deps, deal_id, str(exc), actor)
         if isinstance(exc, PriceMissing):
             await warn_price_missing(session, deps, deal_id, exc, actor)
     except QuantityOutsideTiers as exc:
+        log.info("quote.needs_person", why="quantity_outside_tiers")  # a quantity change request instead
         reqs = await deal_svc.requirements_of(session, deal_id)
         qty = reqs[0].quantity if reqs else None
         await change_requests.raise_change_request(

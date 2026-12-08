@@ -22,6 +22,7 @@ from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import DealNextActionSet, DealQualified, DealStageChanged
 from kx.core.followups import as_reason
 from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram
+from kx.core.logging import get_logger
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.catalogue import api as catalogue
@@ -53,6 +54,8 @@ from kx.crm.rules import (
 )
 from kx.crm.rules import missing_for_basic as _missing_for_basic
 from kx.crm.rules import next_stages as allowed_next_stages
+
+log = get_logger(__name__)
 
 # "telegram" = the buyer's private chat id with the bot (#116): its own identity, never a phone number
 IdentityKind = Literal["phone", "email", "telegram"]
@@ -225,6 +228,7 @@ async def resolve_deal(
             and DealStage(kept.stage) in OPEN_STAGES
             and kept.deleted_at is None
         ):
+            log.info("deal.resolved", how="current", deal_ref=str(kept.id))
             return kept
     stmt = (
         select(Deal)
@@ -237,8 +241,12 @@ async def resolve_deal(
         .limit(1)
     )
     if (deal := (await session.execute(stmt)).scalar_one_or_none()) is not None:
+        # WP-G4c: which deal a buyer joins (kept, the newest open one, or a new one)
+        log.info("deal.resolved", how="newest_open", deal_ref=str(deal.id))
         return deal
-    return await create_deal(session, contact, source=channel, actor=actor)
+    created = await create_deal(session, contact, source=channel, actor=actor)
+    log.info("deal.resolved", how="created", deal_ref=str(created.id))
+    return created
 
 
 WEB_FORM: Final = "web_form"  # the deal source of the website's enquiry desk (CT-01)

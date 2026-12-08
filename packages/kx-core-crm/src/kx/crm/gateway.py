@@ -292,7 +292,9 @@ class CrmGatewayImpl:
         the manager decides; anything else -> a review for the salesperson. The AI keeps the buyer engaged."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            if deal.opted_out_at is None:
+            if deal.opted_out_at is not None:  # WP-G4c: the buyer stopped everything; nothing to pause
+                log.info("gateway.pause_skipped", reason=reason, why="opted_out")
+            else:
                 db_reason = pause_reason(reason)
                 await negotiation.pause_ai(
                     s,

@@ -370,3 +370,41 @@ async def test_every_model_call_writes_llm_done_with_tokens_and_the_answer_only_
         done = next(e for e in logs if e["event"] == "llm.done")
         assert (done["model"], done["tokens_in"], done["tokens_out"]) == ("claude-x", 1200, 40)
         assert ("answer" in done) is log_content
+
+
+# ---------------------------------------------------------------- WP-G4c: CRM
+
+
+async def test_every_crm_state_change_logs_its_deal_and_never_a_price() -> None:
+    """A staff approval in the API has no deal bound: the line names the deal itself (from the timeline)."""
+    from structlog.contextvars import merge_contextvars
+    from structlog.testing import capture_logs
+
+    from kx.crm._shared.journal import Actor, Timeline, record
+
+    class Session:
+        def __init__(self) -> None:
+            self.rows: list[object] = []
+
+        def add(self, row: object) -> None:
+            self.rows.append(row)
+
+    deal = uuid.uuid4()
+    session = Session()
+    configure_logging("INFO", json=True)
+    with capture_logs(processors=[merge_contextvars]) as logs:
+        await record(
+            session,  # type: ignore[arg-type]
+            Actor.system("approvals"),
+            "quote.approved",
+            "quote_version",
+            uuid.uuid4(),
+            before={"status": "pending_approval", "unit_price": "0.25", "min_price": "0.19"},
+            after={"status": "approved", "unit_price": "0.25", "cost": "0.11"},
+            timeline=Timeline(kind="approval", summary="Approval 1 given", deal_id=deal),
+        )
+    (line,) = logs
+    assert line["event"] == "state.changed" and line["deal_ref"] == str(deal)
+    assert line["changes"] == "status: pending_approval -> approved"
+    assert "0.25" not in str(line) and "0.19" not in str(line) and "0.11" not in str(line)
+    assert len(session.rows) == 2  # the audit row and the timeline row are still written
