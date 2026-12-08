@@ -32,7 +32,7 @@ from sqlalchemy import TextClause, text
 
 from kx.core.db import Databases
 from kx.core.identity import new_id
-from kx.core.logging import bound_ids, content, get_logger
+from kx.core.logging import bound_ids, get_logger
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -441,11 +441,12 @@ class JobRunner:
             ms = round((time.perf_counter() - started) * 1000)
             fields = {"tries": job.attempts, "status": status, "error_type": type(exc).__name__, "ms": ms}
             if status == "failed":  # given up: the stack trace says where (also in scheduled_jobs.last_error)
-                log.error("job.failed_final", **fields, exc_info=True)
+                log.error("job.failed_final", **fields, error=str(exc)[:1000], exc_info=True)
             elif isinstance(exc, RetryLater):
-                log.info("job.retry_later", **fields, **content(error=str(exc)))
+                log.info("job.retry_later", **fields, error=str(exc)[:1000])
             else:
-                log.warning("job.retry", **fields, **content(error=str(exc)))
+                # 9 Dec: the message and where it broke, so a retrying job is never a mystery
+                log.warning("job.retry", **fields, error=str(exc)[:1000], exc_info=True)
             return status
         await self.store.finish(job)
         log.debug("job.done", ms=round((time.perf_counter() - started) * 1000))

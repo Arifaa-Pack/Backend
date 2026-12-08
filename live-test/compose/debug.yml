@@ -5,14 +5,21 @@
 #
 #   KX_LOG_LEVEL=DEBUG     every step of our own code (libraries stay at INFO)
 #   KX_LOG_JSON=false      readable lines in `docker logs` (SigNoz gets the same fields either way)
-#   KX_LOG_CONTENT=true    the buyer's text and the AI's answer in the lines (masked, cut at 2,000 characters).
-#                          LOCAL ONLY: a production server refuses to start with it.
+#   KX_LOG_CONTENT=true    the buyer's text, the AI's answer and every field of a state change (figures too),
+#                          cut at 2,000 characters
+#   KX_LOG_MASK=false      phones and e-mails as written (no *****)
+#   KX_LOG_LOCALS=true     every variable of each function under a stack trace (where exactly it broke)
+#   These three are LOCAL ONLY: a production server refuses to start with any of them. Log lines never print
+#   tokens or API keys themselves, but with KX_LOG_LOCALS a stack trace from inside a vendor call can show a
+#   variable that holds one (e.g. the Telegram URL): never send a debug log file to anyone outside the team.
 #   KX_APP_OTLP_LIBRARY_LOG_LEVEL=INFO   uvicorn / Celery / SQLAlchemy INFO lines to SigNoz too
 #   KX_LOG_SQL is left off: every SQL statement with its parameters is very noisy (set it here by hand if needed)
 x-debug: &debug
   KX_LOG_LEVEL: DEBUG
   KX_LOG_JSON: "false"
   KX_LOG_CONTENT: "true"
+  KX_LOG_MASK: "false"
+  KX_LOG_LOCALS: "true"
   KX_APP_OTLP_LIBRARY_LOG_LEVEL: INFO
 
 services:

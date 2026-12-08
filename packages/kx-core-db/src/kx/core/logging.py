@@ -5,7 +5,12 @@ belongs to (`bind_ids` / `bound_ids`, merged by `merge_contextvars`), so a teste
 `docker logs` or SigNoz and reads its whole story. Message texts and AI answers appear only when
 `KX_LOG_CONTENT=true` (local testing; production refuses to start with it), masked and cut short (`content`).
 Business state before / after a change is logged through an allow-list (`safe_fields`): cost, markup, the
-minimum price and ladder steps never reach a log line.
+minimum price and ladder steps never reach a server log line.
+
+9 Dec (Hamthan: "no restriction in local tests; on the server only secrets are hidden"): the local switches
+KX_LOG_CONTENT (texts, every state field), KX_LOG_MASK=false (phones / e-mails as written) and KX_LOG_LOCALS
+(each frame's variables in stack traces); production refuses all of them. Library records (Celery, uvicorn,
+SQLAlchemy) print in the same shape as ours, so every error and warning shows its level, time and ids.
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ if TYPE_CHECKING:
 trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
 
 CONTENT_MAX_CHARS: Final = 2000
-_STATE: dict[str, bool] = {"content": False}
+_STATE: dict[str, bool] = {"content": False, "mask": True}
 # the ids a log line can carry; any other name passed to bind_ids is refused (a typo would split a story)
 ID_KEYS: Final = frozenset(
     {
@@ -106,6 +111,8 @@ def mask_pii(value: str) -> str:
 
 
 def _mask_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+    if not _STATE["mask"]:  # KX_LOG_MASK=false: local tests only (production refuses it)
+        return event_dict
     for key, value in list(event_dict.items()):
         if isinstance(value, str):
             event_dict[key] = mask_pii(value)
@@ -176,19 +183,22 @@ def content(**texts: object) -> dict[str, str]:
     for key, value in texts.items():
         if value is None:
             continue
-        text = mask_pii(value if isinstance(value, str) else str(value))
+        text = value if isinstance(value, str) else str(value)
+        text = mask_pii(text) if _STATE["mask"] else text
         out[key] = text if len(text) <= CONTENT_MAX_CHARS else text[:CONTENT_MAX_CHARS] + "…"
     return out
 
 
 def safe_fields(state: Mapping[str, Any] | None) -> dict[str, Any]:
-    """The allow-listed plain values of a before / after state (SAFE_STATE_KEYS), for `state.changed`."""
+    """The plain values of a before / after state, for `state.changed`. On the server only the allow-listed
+    keys (SAFE_STATE_KEYS); in a local debug run (KX_LOG_CONTENT) every field, figures included, because the
+    tester must see exactly what changed (Hamthan, 9 Dec: no restriction in local tests)."""
     if not state:
         return {}
     return {
         k: v if isinstance(v, str | int | float | bool) or v is None else str(v)
         for k, v in state.items()
-        if k in SAFE_STATE_KEYS and not isinstance(v, Mapping | list | tuple | set)
+        if (_STATE["content"] or k in SAFE_STATE_KEYS) and not isinstance(v, Mapping | list | tuple | set)
     }
 
 
@@ -200,33 +210,117 @@ def _level_no(level: str) -> int:
 
 
 def check_debug_logging(core: CoreSettings) -> None:
-    """Message texts (KX_LOG_CONTENT) and SQL with its parameters (KX_LOG_SQL) are for local testing only:
-    they hold buyer data. Production refuses to start with either, like a placeholder letterhead."""
+    """The local-test switches show buyer data in the logs: message texts (KX_LOG_CONTENT), SQL with its
+    parameters (KX_LOG_SQL), unmasked phones and e-mails (KX_LOG_MASK=false), the variables of each frame
+    of a stack trace (KX_LOG_LOCALS). Production refuses to start with any of them (like a placeholder
+    letterhead)."""
     from kx.core.settings import Environment  # noqa: PLC0415 - kx.core.settings is imported by most of kx.core
 
-    if core.env is Environment.PRODUCTION and (core.log_content or core.log_sql):
-        raise RuntimeError("KX_LOG_CONTENT / KX_LOG_SQL are for local testing only; unset them in production")
+    local_only = {
+        "KX_LOG_CONTENT": core.log_content,
+        "KX_LOG_SQL": core.log_sql,
+        "KX_LOG_MASK=false": not core.log_mask,
+        "KX_LOG_LOCALS": core.log_locals,
+    }
+    if core.env is Environment.PRODUCTION and (on := [k for k, v in local_only.items() if v]):
+        raise RuntimeError(f"{', '.join(on)}: for local testing only; unset them in production")
 
 
 def configure_from_settings(core: CoreSettings) -> None:
     """Every process (api, worker, beat, voice) sets its logging up here, from KX_LOG_* settings."""
     check_debug_logging(core)
-    configure_logging(core.log_level, core.log_json, log_content=core.log_content, log_sql=core.log_sql)
+    configure_logging(
+        core.log_level,
+        core.log_json,
+        log_content=core.log_content,
+        log_sql=core.log_sql,
+        mask=core.log_mask,
+        locals_in_traces=core.log_locals,
+    )
+
+
+class _StdlibFormatter(structlog.stdlib.ProcessorFormatter):
+    """Library records (Celery, uvicorn, SQLAlchemy, httpx ...) in the same shape as our own lines: time,
+    level, logger name, ids, stack trace (found 8 Dec: "Task kx.run_job raised unexpected" printed as a bare
+    sentence, without a level, so a crash did not look like one). Celery's copy of our own stdout
+    (`celery.redirected`) is already a finished line: it passes unchanged."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        if record.name == "celery.redirected":
+            return record.getMessage()
+        return super().format(record)
+
+
+def _traceback_with_locals(sio: Any, exc_info: Any) -> None:
+    """A plain-text stack trace with each frame's variables under it (KX_LOG_LOCALS, local tests). Python's
+    own format: no box-drawing characters, so a Windows terminal run (cp1252) can print it too."""
+    import traceback  # noqa: PLC0415
+
+    exc = exc_info[1]
+    trace_text = "".join(traceback.TracebackException.from_exception(exc, capture_locals=True).format())
+    sio.write("\n" + trace_text)
+
+
+def _renderer(json: bool, locals_in_traces: bool) -> list[Any]:
+    """The last processors: JSON (server) or readable lines (local debug). Colours only on a real terminal,
+    so `docker logs` and saved files stay plain text; the level stays readable in brackets either way."""
+    if json:
+        tracebacks = structlog.processors.ExceptionRenderer(
+            structlog.tracebacks.ExceptionDictTransformer(show_locals=locals_in_traces)
+        )
+        return [tracebacks, structlog.processors.JSONRenderer()]
+    formatter: Any = _traceback_with_locals if locals_in_traces else structlog.dev.plain_traceback
+    return [structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty(), exception_formatter=formatter)]
+
+
+def _stdout_handler(json: bool, locals_in_traces: bool, number: int) -> None:
+    """One handler on the root logger for library records (replaced, never stacked, on a second call)."""
+    root = logging.getLogger()
+    for old in [h for h in root.handlers if getattr(h, "_kx", False)]:
+        root.removeHandler(old)
+    handler = logging.StreamHandler(sys.stdout)
+    handler._kx = True  # type: ignore[attr-defined]
+    handler.setFormatter(
+        _StdlibFormatter(
+            foreign_pre_chain=[
+                structlog.contextvars.merge_contextvars,
+                structlog.stdlib.add_log_level,
+                structlog.stdlib.add_logger_name,
+                _trace_processor,
+                _mask_processor,
+                structlog.processors.TimeStamper(fmt="iso", utc=True),
+            ],
+            processors=[
+                structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+                *_renderer(json, locals_in_traces),
+            ],
+        )
+    )
+    root.addHandler(handler)
+    root.setLevel(max(logging.INFO, number))
 
 
 def configure_logging(
-    level: str = "INFO", json: bool = True, *, log_content: bool = False, log_sql: bool = False
+    level: str = "INFO",
+    json: bool = True,
+    *,
+    log_content: bool = False,
+    log_sql: bool = False,
+    mask: bool = True,
+    locals_in_traces: bool = False,
 ) -> None:
     number = _level_no(level)
     _STATE["content"] = log_content
+    _STATE["mask"] = mask
     # our own lines go through structlog at `level`; libraries (stdlib logging) never go below INFO, so DEBUG
     # means "every step of OUR code", not every socket read of every library
-    logging.basicConfig(stream=sys.stdout, level=max(logging.INFO, number), format="%(message)s")
-    logging.getLogger().setLevel(max(logging.INFO, number))
+    _stdout_handler(json, locals_in_traces, number)
     # httpx logs every request's full URL at INFO, and some vendor URLs carry the credential itself (the
     # Telegram Bot API puts the bot token in the path, #116): only its warnings and errors reach the logs
     for chatty in ("httpx", "httpcore"):
         logging.getLogger(chatty).setLevel(max(logging.WARNING, number))
+    # our own http.request line replaces uvicorn's access line (same request, without ids or route)
+    logging.getLogger("uvicorn.access").setLevel(max(logging.WARNING, number))
     # SQL statements with their parameters (buyer data): only when asked for (KX_LOG_SQL, local only)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO if log_sql else max(logging.WARNING, number))
     # the SAME list object, filled in place: a logger cached on first use (cache_logger_on_first_use) keeps a
@@ -240,25 +334,16 @@ def configure_logging(
         # after the mask: an ISO time ("2026-11-17T13:19") looks like a phone number to it (found 17 Nov)
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         # tracebacks as data for JSON only: the console renderer formats them itself and crashed on the
-        # list (every log.exception killed the request when KX_LOG_JSON=false; found 17 Nov). Never the local
-        # variables of each frame (structlog's default, found 8 Dec): they held job args, buyer texts and the
-        # quote figures being computed, unmasked
-        *(
-            (_TRACEBACKS, structlog.processors.JSONRenderer())
-            if json
-            else (structlog.dev.ConsoleRenderer(exception_formatter=structlog.dev.plain_traceback),)
-        ),
+        # list (every log.exception killed the request when KX_LOG_JSON=false; found 17 Nov). The local
+        # variables of each frame only with KX_LOG_LOCALS (local tests): they hold job args, buyer texts and
+        # the quote figures being computed (found 8 Dec: structlog shows them by default)
+        *_renderer(json, locals_in_traces),
     ]
     structlog.configure(
         processors=processors,
         wrapper_class=structlog.make_filtering_bound_logger(number),
         cache_logger_on_first_use=True,
     )
-
-
-_TRACEBACKS: Final = structlog.processors.ExceptionRenderer(
-    structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
-)
 
 
 def get_logger(name: str) -> structlog.typing.FilteringBoundLogger:

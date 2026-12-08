@@ -274,7 +274,13 @@ class LogCalls(AsyncCallbackHandler):
 
     async def on_llm_error(self, error: BaseException, *, run_id: uuid.UUID, **_: Any) -> None:
         self._started.pop(run_id, None)
-        log.warning("llm.error", tier=self._tier, provider=self._provider, error=type(error).__name__)
+        log.warning(  # the vendor's own message (rate limit, overloaded, bad request ...), never the key
+            "llm.error",
+            tier=self._tier,
+            provider=self._provider,
+            error_type=type(error).__name__,
+            error=str(error)[:1000],
+        )
 
 
 @dataclass

@@ -108,12 +108,15 @@ def test_libraries_stay_at_info_when_our_code_logs_at_debug() -> None:
         configure_logging("LOUD")
 
 
-@pytest.mark.parametrize("switch", ["log_content", "log_sql"])
-def test_production_refuses_the_local_only_switches(switch: str) -> None:
-    check_debug_logging(CoreSettings(env=Environment.LOCAL, **{switch: True}))
+@pytest.mark.parametrize(
+    ("switch", "value"),
+    [("log_content", True), ("log_sql", True), ("log_mask", False), ("log_locals", True)],
+)
+def test_production_refuses_the_local_only_switches(switch: str, value: bool) -> None:
+    check_debug_logging(CoreSettings(env=Environment.LOCAL, **{switch: value}))
     check_debug_logging(CoreSettings(env=Environment.PRODUCTION, log_level="DEBUG"))  # DEBUG alone is fine
-    with pytest.raises(RuntimeError, match="local testing only"):
-        check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: True}))
+    with pytest.raises(RuntimeError, match="for local testing only"):
+        check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: value}))
 
 
 def test_library_records_reach_signoz_from_the_configured_level(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -257,23 +260,68 @@ async def test_every_job_line_carries_its_job_and_deal(
     else:
         (line,) = outcome
         assert (line["event"], line["log_level"], line["deal_ref"]) == (event, level, deal)
-        assert "error" not in line  # the error text only with KX_LOG_CONTENT
+        assert line["error"] in ("buyer not matched yet", "bad row")  # 9 Dec: always the message
+        assert line.get("exc_info") is (None if event == "job.retry_later" else True)  # and where it broke
     with capture_logs(processors=[merge_contextvars]) as after:
         structlog.get_logger("t").info("after")
     assert "deal_ref" not in after[0]  # nothing leaks past the job
 
 
-def test_a_logged_exception_never_carries_the_local_variables(capsys: pytest.CaptureFixture[str]) -> None:
-    """Found 8 Dec: structlog's JSON tracebacks list every frame's locals (job args, buyer texts, quote
-    figures being computed), unmasked."""
-    configure_logging("INFO", json=True)
-    unit_cost = "4.20"  # noqa: F841 - a local that must not reach the log
-    try:
-        raise ValueError("boom")  # noqa: TRY301
-    except ValueError:
-        structlog.get_logger("t").exception("job.failed_final")
+@pytest.mark.parametrize("as_json", [True, False])
+def test_stack_trace_variables_only_with_the_local_switch(
+    as_json: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Found 8 Dec: structlog's JSON tracebacks listed every frame's locals (job args, buyer texts, quote
+    figures) on the server too. Now only with KX_LOG_LOCALS (local tests), in both formats."""
+
+    def price() -> None:
+        unit_cost = "4.20"  # noqa: F841 - a local the trace may show
+        raise ValueError("boom")
+
+    for show in (False, True):
+        configure_logging("INFO", json=as_json, locals_in_traces=show)
+        try:
+            price()
+        except ValueError:
+            structlog.get_logger("t").exception("job.failed_final")
+        out = capsys.readouterr().out
+        assert "boom" in out and ("unit_cost" in out) is show and ("4.20" in out) is show
+
+
+def test_library_errors_print_like_ours_with_level_source_ids_and_trace(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Found 9 Dec: Celery's "Task ... raised unexpected" printed as a bare sentence (no level, no time), so
+    a crash did not look like one. Celery's copy of our own lines (celery.redirected) passes unchanged."""
+    import logging
+
+    configure_logging("DEBUG", json=False)
+    with bound_ids(deal_ref="d-1"):
+        try:
+            raise KeyError("unit_price")  # noqa: TRY301
+        except KeyError:
+            logging.getLogger("celery.app.trace").error("Task kx.run_job raised unexpected", exc_info=True)
+    logging.getLogger("celery.redirected").warning("2026-12-09T10:00:00Z [info     ] our.line  x=1")
     out = capsys.readouterr().out
-    assert "boom" in out and "unit_cost" not in out and "4.20" not in out
+    crash, rest = out.split("Traceback", 1)
+    assert "[error" in crash and "[celery.app.trace]" in crash and "deal_ref=d-1" in crash
+    assert "KeyError: 'unit_price'" in rest
+    assert out.rstrip().endswith("2026-12-09T10:00:00Z [info     ] our.line  x=1")
+    assert "\x1b[" not in out  # no colour codes when the output is not a terminal (docker logs, files)
+
+
+def test_local_runs_can_show_everything_and_the_server_cannot(capsys: pytest.CaptureFixture[str]) -> None:
+    """Hamthan, 9 Dec: no restriction in local tests. Phones / e-mails as written (KX_LOG_MASK=false) and
+    every state field (KX_LOG_CONTENT); the server keeps the mask and the allow-list."""
+    configure_logging("INFO", json=True)
+    structlog.get_logger("t").info("x", phone="+971501234567")
+    assert _last_line(capsys)["phone"] == "+971*****67"
+    assert safe_fields({"stage": "a", "unit_price": "0.25"}) == {"stage": "a"}
+    configure_logging("INFO", json=True, log_content=True, mask=False)
+    structlog.get_logger("t").info("x", phone="+971501234567")
+    assert _last_line(capsys)["phone"] == "+971501234567"
+    assert content(text="mail a.b@x.ae") == {"text": "mail a.b@x.ae"}
+    assert safe_fields({"stage": "a", "unit_price": "0.25"}) == {"stage": "a", "unit_price": "0.25"}
 
 
 async def test_api_requests_get_an_id_and_one_line_and_refusals_say_why() -> None:

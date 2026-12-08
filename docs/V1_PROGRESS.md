@@ -1933,3 +1933,20 @@ refusal / vendor / model / journal lines, the verdict rules), a log check in
 unit + spec and every package's non-DB tests pass; ruff, mypy --strict and import-linter clean. The DB tests run
 in the Linux runner (`live-test/scripts/pytest_in_linux.sh`), which needs Docker Desktop running.
 
+
+### 9 Dec: errors and warnings made unmistakable (WP-G8, same branch)
+
+Hamthan asked whether the setup shows errors and warnings clearly, with no restriction in local tests (on the
+server only secrets hidden). Checked against the real output, it did not: library records (Celery's "Task …
+raised unexpected", uvicorn, SQLAlchemy) printed as a bare sentence with no level, time or ids; `job.retry`,
+`http.refused` and `llm.error` hid their message behind `KX_LOG_CONTENT`; a retried job had no stack trace;
+the readable renderer would write colour codes into `docker logs` files.
+
+Built: library records go through the same structlog renderer (time, level, source logger, ids, stack trace;
+Celery's copy of our own stdout passes unchanged); error and warning messages always in the line, `job.retry`
+with its stack trace, `job.failed_final` with `error=`; colours only on a terminal; local-only switches
+`KX_LOG_MASK=false` and `KX_LOG_LOCALS=true` (each frame's variables, Python's plain format so a Windows
+terminal can print it) and every state field with `KX_LOG_CONTENT`, all three refused in production and on in
+`debug.yml`; `capture_logs.ps1` keeps each container's own order, keeps a stack trace with its line, always
+writes `<run>_errors.log` and prints "ERRORS: n WARNINGS: m" with the kinds; `live-test/DEBUGGING.md` section 4
+"Errors and warnings" and section 8 (local vs server).

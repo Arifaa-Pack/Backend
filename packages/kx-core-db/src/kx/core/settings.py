@@ -172,6 +172,8 @@ class CoreSettings(BaseSettings):
     # texts and AI answers in the log lines (masked, cut at 2,000 characters), and SQL with its parameters
     log_content: bool = False
     log_sql: bool = False
+    log_mask: bool = True  # false = phones / e-mails as written (local tests only)
+    log_locals: bool = False  # true = each frame's variables in stack traces (local tests only)
 
     def modes(self) -> Modes:
         """The resolved paid / free version per field; raises PlatformConfigError on an impossible setting."""
