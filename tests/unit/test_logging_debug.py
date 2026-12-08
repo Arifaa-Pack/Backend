@@ -408,3 +408,93 @@ async def test_every_crm_state_change_logs_its_deal_and_never_a_price() -> None:
     assert line["changes"] == "status: pending_approval -> approved"
     assert "0.25" not in str(line) and "0.19" not in str(line) and "0.11" not in str(line)
     assert len(session.rows) == 2  # the audit row and the timeline row are still written
+
+
+# ---------------------------------------------------------------- WP-G5: kx debug deal
+
+
+def _facts(**kw: object) -> object:
+    from datetime import UTC, datetime
+
+    from arifaa_pack.debugstory import Facts
+
+    return Facts(now=datetime(2026, 12, 8, 12, 0, tzinfo=UTC), **kw)  # type: ignore[arg-type]
+
+
+def test_a_deal_with_nothing_open_waits_for_nothing() -> None:
+    from arifaa_pack.debugstory import verdict
+
+    assert verdict(_facts()) == []  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("facts", "says"),
+    [
+        ({"ai_paused_reason": "below_range"}, "The AI is paused (below_range)"),
+        ({"takeovers": [{"channel": "email", "taken_at": None}]}, "email is taken over by a person"),
+        (
+            {
+                "approvals": [
+                    {"kind": "initial", "required_role": "sales", "submitted_at": None, "deadline_at": None}
+                ]
+            },
+            "Approval 'initial' waits for the sales",
+        ),
+        ({"tasks": [{"kind": "below_range_review", "created_at": None}]}, "Open task 'below_range_review'"),
+        ({"ai_enabled": False}, "switched off"),
+        ({"opted_out_at": "set"}, "The buyer stopped all messages"),
+    ],
+)
+def test_each_person_rule(facts: dict[str, object], says: str) -> None:
+    from datetime import UTC, datetime
+
+    from arifaa_pack.debugstory import verdict
+
+    if facts.get("opted_out_at") == "set":
+        facts = {"opted_out_at": datetime(2026, 12, 8, 9, 0, tzinfo=UTC)}
+    (line,) = verdict(_facts(**facts))  # type: ignore[arg-type]
+    assert says in line
+
+
+def test_each_system_rule() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from arifaa_pack.debugstory import verdict
+
+    now = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+    out = {"kind": "reply", "status": "queued", "not_before": now + timedelta(hours=9), "block_reason": None}
+    blocked = {
+        "kind": "quote",
+        "status": "blocked",
+        "not_before": None,
+        "block_reason": "no_grant",
+        "error": None,
+    }
+    jobs = [
+        {"task": "agents.event", "status": "failed", "attempts": 5, "last_error": "ValueError: bad", "run_at": now},
+        {"task": "automation.deliver", "status": "todo", "attempts": 0, "last_error": None,
+         "run_at": now - timedelta(minutes=5)},
+    ]  # fmt: skip
+    lines = verdict(
+        _facts(  # type: ignore[arg-type]
+            outbound=[blocked, out],
+            jobs=jobs,
+            last_buyer_at=now - timedelta(minutes=3),
+            runs=[{"started_at": now - timedelta(hours=1), "status": "ok", "error": None}],
+        )
+    )
+    text = "\n".join(lines)
+    assert "held until" in text and "not sent: blocked (no_grant)" in text
+    assert "agents.event failed after 5 tries: ValueError: bad" in text
+    assert "automation.deliver was due" in text and "has no AI run yet" in text
+    handoff = verdict(_facts(runs=[{"started_at": now, "status": "handoff", "error": None}]))  # type: ignore[arg-type]
+    assert handoff == ["The last AI run ended 'handoff': see turn.finished."]
+
+
+def test_texts_are_refused_in_production() -> None:
+    from arifaa_pack.debugstory import check_texts_allowed
+
+    check_texts_allowed(CoreSettings(env=Environment.LOCAL), texts=True)
+    check_texts_allowed(CoreSettings(env=Environment.PRODUCTION), texts=False)
+    with pytest.raises(SystemExit, match="refused in production"):
+        check_texts_allowed(CoreSettings(env=Environment.PRODUCTION), texts=True)

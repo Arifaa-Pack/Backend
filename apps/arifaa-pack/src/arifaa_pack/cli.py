@@ -1,7 +1,7 @@
 """`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | map |
-content import-site | catalogue import-erp | channels list|add | templates import | telegram
-info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice, plus the one-off
-migrate job)."""
+debug deal|recent | content import-site | catalogue import-erp | channels list|add | templates import |
+telegram info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice,
+plus the one-off migrate job)."""
 
 from __future__ import annotations
 
@@ -480,6 +480,52 @@ def _content(args: argparse.Namespace) -> None:
     aio.run(run())
 
 
+def _debug(args: argparse.Namespace) -> None:
+    """WP-G5 (8 Dec): `kx debug deal <id or number>` prints one deal's story from the CRM, automation and
+    agents databases in time order and ends with what it is waiting for; `kx debug recent` lists the deals
+    that changed last, to find the id. Read-only."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from arifaa_pack import aio, debugstory  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    core = get_settings()
+    debugstory.check_texts_allowed(core, getattr(args, "texts", False))
+
+    async def run() -> None:
+        dbs = Databases(core, only={LogicalDb.CRM, LogicalDb.AUTOMATION, LogicalDb.AGENTS})
+        try:
+            if args.action == "recent":
+                print(
+                    debugstory.render_recent(
+                        await debugstory.recent_deals(dbs, args.limit), core.company_timezone
+                    )
+                )
+                return
+            since = timedelta(hours=args.since_hours) if args.since_hours else None
+            story = await debugstory.deal_story(dbs, args.deal, texts=args.texts, since=since)
+            if story is None:
+                raise SystemExit(f"no deal with id or number {args.deal!r} (kx debug recent lists them)")
+            print(debugstory.render(story, core.company_timezone))
+        finally:
+            await dbs.dispose()
+
+    aio.run(run())
+
+
+def _debug_parser(sub: Any) -> None:
+    dbg = sub.add_parser("debug", help="WP-G5: one deal's story and what it waits for (read-only)")
+    actions = dbg.add_subparsers(dest="action", required=True)
+    deal = actions.add_parser("deal", help="the story of one deal, by id or number")
+    deal.add_argument("deal", help="the deal id (uuid) or number, as the CRM shows it")
+    deal.add_argument("--texts", action="store_true", help="message texts too (masked; local testing only)")
+    deal.add_argument("--since-hours", type=float, default=None, help="only the last N hours")
+    recent = actions.add_parser("recent", help="the deals that changed last")
+    recent.add_argument("--limit", type=int, default=10)
+    dbg.set_defaults(fn=_debug)
+
+
 def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser per command
     p = argparse.ArgumentParser(prog="kx")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -574,6 +620,7 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     )
     out.add_argument("--check", metavar="FILE", help="exit 1 if the generated region of FILE is stale (CI)")
     mp.set_defaults(fn=_map)
+    _debug_parser(sub)
     args = p.parse_args(argv)
     args.fn(args)
 
