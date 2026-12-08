@@ -34,9 +34,11 @@ from kx.core.contracts import (
     CounterVerdictKind,
     DealStage,
 )
+from kx.core.logging import content, get_logger
 from kx.core.money import MONEY_PLACES, display, plain, q
 from kx.core.price_guard import extract_prices
 
+log = get_logger(__name__)
 _RULES = (
     "Never offer a longer delivery time as a concession. Never mention payment, an advance, credit or "
     "bank details. Do not mention any other price."
@@ -161,6 +163,19 @@ def _confirm_terms(
     return how, agreed
 
 
+def _logged(verdict: CounterVerdict) -> CounterVerdict:
+    """WP-G4b: the CRM's answer to the counter (accept / counter / requote / manager / change request);
+    the offer it allows only locally. The minimum price and the ladder never reach the AI, nor this line."""
+    log.info(
+        "deal.verdict",
+        kind=str(verdict.kind),
+        reason=verdict.reason,
+        traded_for=verdict.traded_for,
+        **content(offer_unit_price=verdict.offer_unit_price),
+    )
+    return verdict
+
+
 def build_deal_graph(
     models: ModelSet, extractor: ModelSet | None = None
 ) -> CompiledStateGraph[DealState, AgentContext, DealState, DealState]:
@@ -200,6 +215,15 @@ def build_deal_graph(
             and len(ctx.deal.latest_quote.lines) == 1
         ):
             ask = ask.model_copy(update={"ask_unit_price": ctx.deal.latest_quote.lines[0].unit_price})
+        # WP-G4b (8 Dec): what the AI read from the buyer (the price asked only locally, KX_LOG_CONTENT)
+        log.info(
+            "deal.ask",
+            intent=ask.intent,
+            quantity=str(ask.ask_quantity) if ask.ask_quantity is not None else None,
+            basis=ask.basis,
+            change_type=ask.change_type,
+            **content(ask_unit_price=ask.ask_unit_price),
+        )
         return {"ask": ask.model_dump(mode="json")}
 
     async def evaluate(state: DealState, runtime: Runtime[AgentContext]) -> DealState:
@@ -211,7 +235,7 @@ def build_deal_graph(
         verdict = await ctx.gateway.evaluate_counter(
             ctx.deal_id, ask.ask_unit_price, ask.ask_quantity, ctx.channel, basis
         )
-        return {"verdict": verdict.model_dump(mode="json")}
+        return {"verdict": _logged(verdict).model_dump(mode="json")}
 
     async def respond(state: DealState, runtime: Runtime[AgentContext]) -> DealState:
         ctx = runtime.context

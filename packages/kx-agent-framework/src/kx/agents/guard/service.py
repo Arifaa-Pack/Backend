@@ -28,12 +28,13 @@ from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.runs import UsageMeter
 from kx.core.contracts import AllowedPrice, Channel
-from kx.core.logging import get_logger
+from kx.core.logging import content, get_logger
 from kx.core.money import plain
 from kx.core.price_guard import check_prices
 from kx.core.price_words import MONEY_CUE, collapse_spaced_digits, spelled_amounts
 
 log = get_logger(__name__)
+_guard_log = log  # `enforce` has a RunLog parameter named `log`
 
 _DISCLOSURE: Final = re.compile(
     r"\b(?:mark-?ups?|margins?|floor prices?|cost prices?|our costs?|unit costs?|profit)\b"
@@ -207,10 +208,25 @@ class PriceGuard:
                 bad2, disc2 = await self.check(retry, log)
                 if not bad2 and not disc2:
                     log.guard_events.append(GuardEventRecord(_kind(bad, disclosure), "rewritten", detail))
+                    _log_guard("rewritten", bad, disclosure)
                     return retry
                 detail["after_retry"] = bad2
         log.guard_events.append(GuardEventRecord(_kind(bad, disclosure), "blocked", detail))
+        _log_guard("blocked", bad, disclosure)
         return self.fallback
+
+
+def _log_guard(action: str, bad: list[str], disclosure: bool) -> None:
+    """WP-G4b (8 Dec): the price guard changed the AI's reply. The figures it refused only locally
+    (KX_LOG_CONTENT); a block hands the deal to the salesperson (turn.handover follows)."""
+    level = _guard_log.warning if action == "blocked" else _guard_log.info
+    level(
+        "guard.price",
+        action=action,
+        kind=_kind(bad, disclosure),
+        violations=len(bad),
+        **content(refused=", ".join(bad)),
+    )
 
 
 def _kind(bad: list[str], disclosure: bool) -> Any:

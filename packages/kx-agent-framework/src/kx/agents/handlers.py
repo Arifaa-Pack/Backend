@@ -39,7 +39,7 @@ from kx.core.event_payloads import (
     parse_payload,
 )
 from kx.core.events import Event, inbox_once
-from kx.core.logging import get_logger
+from kx.core.logging import bind_ids, get_logger
 from kx.core.money import plain
 from kx.core.settings import LogicalDb
 
@@ -150,6 +150,7 @@ class AgentHandlers:
                     )
                 ).first()
             if seen is not None:
+                log.debug("agents.event_already_handled", handler=name)
                 return
             await handler(event)
             async with self.databases.transaction(LogicalDb.AGENTS) as s:
@@ -211,8 +212,10 @@ class AgentHandlers:
         if deal_ref is None and addr is not None:
             deal_ref = await self._current_deal(f"{m.channel}:{m.thread_ref}", addr)
         if deal_ref is None or not m.text.strip():
-            log.info("agents.message_skipped", message_ref=str(m.message_ref))
+            reason = "no_deal" if deal_ref is None else "empty_text"
+            log.info("agents.message_skipped", message_ref=str(m.message_ref), reason=reason)
             return
+        bind_ids(deal_ref=deal_ref)  # WP-G4b: the deal this turn runs on (resolved or linked just now)
         if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
             log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
             return
@@ -222,6 +225,7 @@ class AgentHandlers:
             # usually spent it already, so only a quiet worker waits (never longer than the window)
             age = (datetime.now(UTC) - m.received_at).total_seconds()
             if 0 <= age < self.merge_seconds:
+                log.debug("agents.merge_wait", seconds=round(self.merge_seconds - age, 1))
                 await asyncio.sleep(self.merge_seconds - age)
             texts = await self.burst.unanswered(m.thread_ref, m.message_ref)
             if texts is None:
@@ -232,6 +236,8 @@ class AgentHandlers:
                 log.info("agents.messages_merged", message_ref=str(m.message_ref), count=len(texts))
         key = f"agent-reply:{event.event_id}"
         deliver = self._deliver(addr, deal_ref, key) if addr else None
+        if deliver is None:  # the AI still answers (timeline), but nothing can be sent
+            log.warning("agents.no_reply_address", thread=str(m.thread_ref))
         await self.service.handle_turn(
             InboundTurn(
                 channel=m.channel,

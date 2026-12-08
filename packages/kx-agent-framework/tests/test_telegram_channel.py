@@ -325,3 +325,20 @@ async def test_a_taken_over_telegram_chat_hears_nothing_about_a_declined_change(
         make_event(ev.CHANGE_REQUEST_CLOSED, "change_request", payload.change_request_ref, payload)
     )
     assert told == [] and sender.sent == []
+
+
+async def test_the_price_guard_says_what_it_did_in_the_logs() -> None:
+    """WP-G4b (8 Dec): a rewrite is INFO, a block WARNING; the refused figures only with KX_LOG_CONTENT."""
+    from structlog.testing import capture_logs
+
+    from kx.core.logging import configure_logging
+
+    configure_logging("INFO", json=True)  # content off: no figures in the line
+    new = make_deal(DealStage.NEW)
+    ctx = ctx_for(new, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(new))
+    model = ScriptedChatModel(script=["It costs AED 0.15 each.", "Okay, AED 0.14 then."])
+    with capture_logs() as logs:
+        await _converse(model, ctx, "your lowest price?")
+    (line,) = [e for e in logs if e["event"] == "guard.price"]
+    assert (line["action"], line["log_level"], line["kind"]) == ("blocked", "warning", "price_number")
+    assert "refused" not in line and "0.14" not in str(logs)

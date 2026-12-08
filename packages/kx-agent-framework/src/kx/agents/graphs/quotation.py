@@ -8,7 +8,6 @@ automation with the CRM's single-use send grant; this graph never sends priced c
 
 from __future__ import annotations
 
-from contextlib import suppress
 from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -20,6 +19,7 @@ from kx.agents.graphs.compose import compose
 from kx.agents.llm.service import ModelSet
 from kx.agents.runtime.context import AgentContext
 from kx.core.errors import Conflict
+from kx.core.logging import get_logger
 
 Outcome = Literal["approved", "rejected", "correction"]
 COVER_NOTE = (
@@ -29,6 +29,8 @@ COVER_NOTE = (
     "come down. Sound natural and personal, never like a template. No numbers, prices or percentages. "
     "Never mention a discount, delivery date, payment or advance."
 )
+
+log = get_logger(__name__)
 
 
 class QuotationState(TypedDict, total=False):
@@ -54,8 +56,11 @@ def build_quotation_graph(
 
     async def request(state: QuotationState, runtime: Runtime[AgentContext]) -> QuotationState:
         ctx = runtime.context
-        with suppress(Conflict):  # already requested (redelivered message): wait for the same approval
+        try:
             await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
+            log.info("quote.requested_by_ai")
+        except Conflict as exc:  # already requested (redelivered message): wait for the same approval
+            log.info("quote.request_already_open", reason=exc.extra.get("reason"))
         # D9 / §11.4: the natural "open to discuss" line for the quote message (never the PDF). Written per
         # buyer so it varies; the guard allows no amount at all; the salesperson sees it before approving.
         cover = await compose(models, ctx, "", COVER_NOTE, ())

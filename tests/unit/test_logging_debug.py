@@ -342,3 +342,31 @@ async def test_vendor_calls_are_logged_without_the_telegram_token_or_the_query()
         ("warning", 403, "/v20.0/100/messages"),
     ]
     assert "SECRET" not in str(logs)
+
+
+# ---------------------------------------------------------------- WP-G4b: agents
+
+
+async def test_every_model_call_writes_llm_done_with_tokens_and_the_answer_only_locally() -> None:
+    from langchain_core.messages import AIMessage, HumanMessage
+    from langchain_core.outputs import ChatGeneration, LLMResult
+    from structlog.testing import capture_logs
+
+    from kx.agents.llm.service import LogCalls
+    from kx.agents.roles.registry import ModelTier
+
+    calls = LogCalls(ModelTier.SMART, "claude")
+    run = uuid.uuid4()
+    answer = AIMessage(
+        "Our price is AED 0.25 per piece.",
+        usage_metadata={"input_tokens": 1200, "output_tokens": 40, "total_tokens": 1240},
+        response_metadata={"model_name": "claude-x", "stop_reason": "end_turn"},
+    )
+    for log_content in (False, True):
+        configure_logging("DEBUG", json=True, log_content=log_content)
+        with capture_logs() as logs:
+            await calls.on_chat_model_start({}, [[HumanMessage("price for 5,000 pcs?")]], run_id=run)
+            await calls.on_llm_end(LLMResult(generations=[[ChatGeneration(message=answer)]]), run_id=run)
+        done = next(e for e in logs if e["event"] == "llm.done")
+        assert (done["model"], done["tokens_in"], done["tokens_out"]) == ("claude-x", 1200, 40)
+        assert ("answer" in done) is log_content

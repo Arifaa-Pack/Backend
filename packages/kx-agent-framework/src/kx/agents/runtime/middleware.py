@@ -25,7 +25,7 @@ from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOO
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
 from kx.core.contracts import AllowedPrice, RequirementView
 from kx.core.errors import DomainError
-from kx.core.logging import mask_pii
+from kx.core.logging import content, get_logger, mask_pii
 from kx.core.money import plain
 
 _CHANNEL_STYLE = {
@@ -39,6 +39,8 @@ _CHANNEL_STYLE = {
     "web_chat": "Website chat: concise and friendly, plain sentences (no markdown, bold or numbered lists).",
 }
 
+
+log = get_logger(__name__)
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 WEBSITE_GUIDE: Final = (
@@ -202,10 +204,16 @@ class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         started = time.perf_counter()
 
         def record(status: Any, summary: str) -> None:
-            ctx.log.tool_calls.append(
-                ToolCallRecord(
-                    name, args, status, mask_pii(summary)[:500], int((time.perf_counter() - started) * 1000)
-                )
+            ms = int((time.perf_counter() - started) * 1000)
+            ctx.log.tool_calls.append(ToolCallRecord(name, args, status, mask_pii(summary)[:500], ms))
+            # WP-G4b (8 Dec): every tool the AI used, and what came back (the result text only locally)
+            log.info(
+                "tool.call",
+                tool=name,
+                status=status,
+                ms=ms,
+                args=",".join(sorted(args)) or None,
+                **content(result=summary[:500]),
             )
 
         if name not in available_tools(ctx):

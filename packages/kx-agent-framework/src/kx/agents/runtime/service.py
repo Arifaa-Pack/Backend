@@ -60,7 +60,7 @@ from kx.core.contracts import (
 )
 from kx.core.db import Databases
 from kx.core.fallback import CircuitBreaker
-from kx.core.logging import get_logger, mask_pii
+from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
 from kx.core.metrics import emit_metric
 from kx.core.optout import StopMatch, is_deletion_request, where_said
 from kx.core.settings import LogicalDb
@@ -235,6 +235,33 @@ def _status(log_: RunLog, graph_status: RunStatus) -> RunStatus:
     return "handoff" if log_.handoff or graph_status == "handoff" else "ok"
 
 
+def _log_context(deal: DealContext) -> DealContext:
+    """What the router decides from (WP-G4b; the allowed prices as a count only, never the figures)."""
+    log.debug(
+        "turn.context",
+        stage=str(deal.stage),
+        ai_enabled=deal.ai_enabled,
+        quiet_channels=",".join(deal.quiet_channels) or None,
+        fallback_channels=",".join(deal.fallback_channels) or None,
+        open_request=deal.open_request,
+        allowed_prices=len(deal.allowed_prices),
+    )
+    return deal
+
+
+def _log_route(rt: Route, conversation_id: uuid.UUID, *, first_turn: bool) -> None:
+    """WP-G4b: the router's decision was never logged, so a held or silent turn looked like a freeze."""
+    bind_ids(conversation_id=conversation_id)
+    log.info(
+        "turn.routed",
+        action=rt.action,
+        graph=rt.graph.value if rt.graph else None,
+        role=rt.role.value,
+        reason=rt.reason,
+        first_turn=first_turn,
+    )
+
+
 class AgentService:
     def __init__(
         self,
@@ -302,7 +329,36 @@ class AgentService:
         }
 
     async def handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
-        deal = await self.gateway.deal_context(turn.deal_id)
+        """One buyer message in, at most one reply out. WP-G4b (8 Dec): `turn.started` and `turn.finished`
+        frame every turn (outcome, route, tokens, tools, guard results; the texts with KX_LOG_CONTENT), so a
+        tester sees why a buyer got an answer, a holding line, a hand-over or nothing at all."""
+        started = time.perf_counter()
+        with bound_ids(deal_ref=turn.deal_id, channel=turn.channel):
+            log.info("turn.started", trigger=turn.trigger_event, **content(text=turn.text))
+            result = await self._handle_turn(turn, deliver)
+            run = result.log
+            log.info(
+                "turn.finished",
+                outcome=result.status,
+                action=result.route.action,
+                role=result.route.role.value,
+                graph=result.route.graph.value if result.route.graph else None,
+                reason=result.route.reason,
+                ms=round((time.perf_counter() - started) * 1000),
+                tokens_in=run.input_tokens,
+                tokens_out=run.output_tokens,
+                tools=",".join(f"{t.tool}:{t.status}" for t in run.tool_calls) or None,
+                guards=",".join(f"{g.guard}:{g.action}" for g in run.guard_events) or None,
+                handoff=run.handoff,
+                stopped=run.stopped,
+                moved_to=str(run.moved_to) if run.moved_to else None,
+                run_id=str(result.run_id) if result.run_id else None,
+                **content(reply=result.reply),
+            )
+            return result
+
+    async def _handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
+        deal = _log_context(await self.gateway.deal_context(turn.deal_id))
         language = reply_language(turn.text, turn.language or deal.contact.language)
         if is_deletion_request(turn.text):  # #124: every channel stops; the manager deletes the data
             await self.gateway.record_opt_out(
@@ -341,6 +397,7 @@ class AgentService:
                 disabled=self.registry.disabled(),
                 topics=self.topics,
             )
+            _log_route(rt, conv_id, first_turn=history.turn_count == 0)
             if rt.action in ("silent", "acknowledge", "hold"):
                 await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
                 if rt.action == "hold":  # D65: the fixed holding line, varied on a repeated ask
@@ -360,7 +417,7 @@ class AgentService:
                     model=self.runner.models.for_tier(spec.tier).name,
                     prompt_version=self.prompts.system_prompt(spec, language).version,
                 )
-                if claim is None:
+                if claim is None:  # this event's turn already ran (a redelivered job)
                     return TurnResult(None, rt, "duplicate", language)
                 if claim.fresh:
                     await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
@@ -470,6 +527,7 @@ class AgentService:
         except Exception:
             log.warning("agents.stop_reading_failed", deal_ref=str(turn.deal_id), exc_info=True)
             reading = StopReading(decision="unclear")
+        log.info("turn.stop_reading", decision=reading.decision, scope=getattr(reading, "scope", None))
         if reading.decision == "not_opt_out":
             return None
         silent = Route("silent", None, AiRole.COMMUNICATION, f"stop:{reading.decision}")
@@ -679,6 +737,8 @@ class AgentService:
 
     async def _hand_over(self, ctx: AgentContext, why: str) -> None:
         ctx.log.handoff = True
+        # WP-G4b: the AI stops on this deal and the salesperson gets it (breaker open, spend cap, guard ...)
+        log.warning("turn.handover", why=why, role=ctx.spec.role.value)
         emit_metric(
             "VendorSwitch",
             1,

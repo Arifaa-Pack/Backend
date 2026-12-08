@@ -18,6 +18,8 @@ a standby model that answers is a vendor switch: logged, counted and alerted lik
 
 from __future__ import annotations
 
+import time
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -29,13 +31,13 @@ from langchain_anthropic import ChatAnthropic
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import BaseMessage
-from langchain_core.outputs import LLMResult
+from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, SecretStr
 
 from kx.agents.roles.registry import ModelTier
 from kx.core.fallback import Alert, FallbackChain
-from kx.core.logging import get_logger
+from kx.core.logging import content, get_logger
 
 log = get_logger(__name__)
 
@@ -235,6 +237,46 @@ class StandbyAnswered(AsyncCallbackHandler):
         await self._switches.switched(self._primary, self._standby)
 
 
+class LogCalls(AsyncCallbackHandler):
+    """WP-G4b (8 Dec): one `llm.done` line per model call (model, time, tokens), on every model of every
+    tier, so calls outside a run (stop reading, summaries, the price second opinion) show too. The last
+    message sent and the answer only with KX_LOG_CONTENT."""
+
+    def __init__(self, tier: ModelTier, provider: str) -> None:
+        self._tier = tier.value
+        self._provider = provider
+        self._started: dict[uuid.UUID, float] = {}
+
+    async def on_chat_model_start(
+        self, serialized: dict[str, Any], messages: list[list[BaseMessage]], *, run_id: uuid.UUID, **_: Any
+    ) -> None:
+        self._started[run_id] = time.perf_counter()
+        last = messages[-1][-1].text if messages and messages[-1] else None
+        log.debug("llm.start", tier=self._tier, provider=self._provider, **content(last_message=last))
+
+    async def on_llm_end(self, response: LLMResult, *, run_id: uuid.UUID, **_: Any) -> None:
+        started = self._started.pop(run_id, None)
+        gen = response.generations[0][0] if response.generations and response.generations[0] else None
+        msg = gen.message if isinstance(gen, ChatGeneration) else None
+        usage = getattr(msg, "usage_metadata", None) or {}
+        meta = getattr(msg, "response_metadata", None) or {}
+        log.info(
+            "llm.done",
+            tier=self._tier,
+            provider=self._provider,
+            model=str(meta.get("model_name") or meta.get("model") or ""),
+            ms=round((time.perf_counter() - started) * 1000) if started else None,
+            tokens_in=usage.get("input_tokens"),
+            tokens_out=usage.get("output_tokens"),
+            stop=str(meta.get("stop_reason") or meta.get("finish_reason") or ""),
+            **content(answer=msg.text if msg is not None else None),
+        )
+
+    async def on_llm_error(self, error: BaseException, *, run_id: uuid.UUID, **_: Any) -> None:
+        self._started.pop(run_id, None)
+        log.warning("llm.error", tier=self._tier, provider=self._provider, error=type(error).__name__)
+
+
 @dataclass
 class ModelRouter:
     """Tier -> ModelSet. The first provider is primary (the Claude API), the rest fall back. `alert` is the
@@ -252,8 +294,12 @@ class ModelRouter:
             models = [p.chat_model(tier, opts) for p in self.providers]
             switches = FallbackChain[None]("llm", self.company, alert=self.alert)
             primary = self.providers[0].name
+            models[0].callbacks = [LogCalls(tier, primary)]
             for provider, standby in zip(self.providers[1:], models[1:], strict=True):
-                standby.callbacks = [StandbyAnswered(switches, tier, primary, provider.name)]
+                standby.callbacks = [
+                    StandbyAnswered(switches, tier, primary, provider.name),
+                    LogCalls(tier, provider.name),
+                ]
             self._cache[tier] = ModelSet(models[0], tuple(models[1:]))
         return self._cache[tier]
 
