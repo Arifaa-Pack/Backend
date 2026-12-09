@@ -51,7 +51,7 @@ def _reset() -> Iterator[None]:
         ("telnyx KEY0123456789ABCDEF0123456789_AbCdEfGhIjKl x", "telnyx "),
         ("ses AKIAIOSFODNN7EXAMPLE y", "ses "),
         ("jwt eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXZhbHVl z", "jwt "),
-        ("Authorization: Bearer abc.def-ghi_jkl", "Authorization: Bearer"),
+        ("Authorization: Bearer eyJabc123.def-ghi_jkl", "Authorization: Bearer"),
         ("postgresql+asyncpg://crm_app:Sup3rS3cret@pgbouncer:6432/crm", "postgresql+asyncpg://crm_app:"),
         ("redis://:R3disPass@redis:6379/0", "redis://:"),
         (
@@ -276,25 +276,130 @@ def _collector_rules() -> list[tuple[str, str]]:
 
 def test_the_collector_hides_the_same_formats_as_the_app() -> None:
     rules = _collector_rules()
-    assert len(rules) == 24  # 12 formats, on the attributes and on the body
+    assert len(rules) == 26  # 13 formats, on the attributes and on the body
     for pipeline in ("traces", "logs", "logs/containers"):
         assert "transform/kx_secrets" in _collector()["service"]["pipelines"][pipeline]["processors"]
     samples = [
         f"POST https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
         f"key {ANTHROPIC}",
         "AIzaSyFAKEfakeFAKEfakeFAKEfakeFAKE123",
-        "Authorization: Bearer abc.def-ghi_jkl",
+        "Authorization: Bearer eyJabc123.def-ghi_jkl",
         "postgresql+asyncpg://crm_app:Sup3rS3cret@pgbouncer:6432/crm",
         "https://pack.example/u/unsubscribe?t=abc123.sigsigsig&x=1",
         "/webhooks/whatsapp?hub.verify_token=letmein123&hub.challenge=42",
         "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXZhbHVl",
     ]
     for text in samples:
-        for rule_set in (rules[:12], rules[12:]):  # the attribute rules and the body rules alike
+        for rule_set in (rules[:13], rules[13:]):  # the attribute rules and the body rules alike
             out = text
             for pattern, replacement in rule_set:
                 out = re.sub(pattern, replacement, out)
             assert "[secret]" in out, text
             for secret in ("AAHx9fake", "FAKEfake", "Sup3rS3cret", "abc123.sig", "letmein123", "c2lnbmF0"):
                 assert secret not in out, out
-    assert re.sub(rules[11][0], rules[11][1], samples[6]).endswith("&hub.challenge=42")
+    assert re.sub(rules[12][0], rules[12][1], samples[6]).endswith("&hub.challenge=42")
+    for plain in ("We need basic packaging for 5000 cartons", "Basic information about the coil"):
+        out = plain
+        for pattern, replacement in rules:
+            out = re.sub(pattern, replacement, out)
+        assert out == plain  # review 9 Dec: ordinary words after "basic" stay
+    signed = "GET /v1/content/site?locale=en&preview=eyJwIjoiZHJhZnQifQ." + "c1" * 32
+    out = signed
+    for pattern, replacement in rules[:13]:
+        out = re.sub(pattern, replacement, out)
+    assert "eyJwIjoi" not in out and "locale=en" in out
+
+
+# ---------------------------------------------------------------- review 9 Dec: the gaps three reviewers found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "LoginIn(email='a@b.c', password='hunter2xyz!')",
+        "Pair(refresh_token='opaqueRefreshTok_abcdef123', expires=3600)",
+        "{'x-api-key': 'whatsappEAAGabcdef', 'name': 'sara'}",
+        '{"client_secret": "s3cr3t-value-x", "ok": true}',
+    ],
+)
+def test_quoted_values_in_reprs_and_dicts_are_hidden(text: str) -> None:
+    out = scrub(text)
+    for secret in ("hunter2xyz", "opaqueRefreshTok", "whatsappEAAG", "s3cr3t-value"):
+        assert secret not in out
+    assert SECRET in out
+
+
+def test_a_login_body_in_a_stack_trace_keeps_the_email_and_hides_the_password(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class LoginIn(BaseModel):
+        email: str
+        password: str
+
+    def login() -> None:
+        body = LoginIn(email="a@b.c", password="hunter2xyz!")  # noqa: F841 - a local the trace shows
+        raise TimeoutError("db timeout")
+
+    configure_logging("INFO", json=True, mask=False, locals_in_traces=True)
+    try:
+        login()
+    except TimeoutError:
+        structlog.get_logger("t").exception("api.unhandled")
+    out = capsys.readouterr().out
+    assert "hunter2xyz" not in out and "a@b.c" in out
+
+
+def test_ordinary_words_and_dev_defaults_stay_readable() -> None:
+    assert scrub("We need basic packaging for 5000 cartons") == "We need basic packaging for 5000 cartons"
+    assert register_secrets(["postgres", "password"]) == 0
+    assert (
+        scrub("postgresql+asyncpg://crm_app@postgres:5432/crm")
+        == "postgresql+asyncpg://crm_app@postgres:5432/crm"
+    )
+    signed = "eyJwIjoiZHJhZnQiLCJ4IjoxfQ." + "ab" * 32
+    assert scrub(f"preview {signed}") == "preview [secret]"
+
+
+def test_library_attributes_nested_in_dicts_are_scrubbed() -> None:
+    from arifaa_pack.telemetry import _scrubbed_handler
+
+    register_secrets(["StalwartPassw0rd!xyz"])
+
+    class Base:
+        @staticmethod
+        def _get_attributes(record: logging.LogRecord) -> dict[str, Any]:
+            return dict(record.__dict__.get("extra_attrs", {}))
+
+    record = logging.LogRecord("celery.app.trace", logging.ERROR, "x.py", 1, "Task failed", None, None)
+    record.extra_attrs = {
+        "data": {"exc": "SMTPAuthError('auth failed for StalwartPassw0rd!xyz')", "args": [1]}
+    }
+    attrs = _scrubbed_handler(Base)._get_attributes(record)
+    assert "StalwartPassw0rd" not in str(attrs["data"]) and SECRET in str(attrs["data"])
+
+
+def test_celery_redirected_output_is_scrubbed(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("INFO", json=False)
+    logging.getLogger("celery.redirected").warning(f"print from a library: bot{BOT_TOKEN}")
+    out = capsys.readouterr().out
+    assert BOT_TOKEN not in out and SECRET in out
+
+
+def test_the_full_scan_marks_production_ready_only_when_every_settings_class_was_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from arifaa_pack import secrets_scan
+    from kx.core import logging as kxlog
+    from kx.core.settings import CoreSettings
+
+    secrets_scan.register_app_secrets(CoreSettings(), environ={})
+    assert kxlog._SCANNED[0]
+    forget_secrets()
+
+    class Broken:
+        def __init__(self) -> None:
+            raise ValueError("bad env")
+
+    monkeypatch.setattr("arifaa_pack.config.AppSettings", Broken)
+    secrets_scan.register_app_secrets(CoreSettings(), environ={})
+    assert not kxlog._SCANNED[0]

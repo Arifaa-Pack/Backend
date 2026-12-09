@@ -136,6 +136,19 @@ class _LibraryBody(logging.Formatter):
         return redact(record.getMessage())
 
 
+def _clean_attr(value: Any, redact: Any) -> Any:
+    """One attribute of a library record: text redacted; a nested value (Celery's `data` dict holds the
+    exception, the traceback and the task's args) scrubbed field by field, then sent as redacted text, since
+    the collector's second layer only rewrites top-level text (review 9 Dec)."""
+    from kx.core.logging import scrub_value  # noqa: PLC0415
+
+    if isinstance(value, str):
+        return redact(value)
+    if value is None or isinstance(value, bool | int | float):
+        return value
+    return redact(str(scrub_value(value)))
+
+
 def _scrubbed_handler(base: type[Any]) -> type[Any]:
     """The OpenTelemetry logging handler with every attribute of a library record (its stack trace too)
     scrubbed of secrets before it leaves the process (WP-G9)."""
@@ -145,7 +158,7 @@ def _scrubbed_handler(base: type[Any]) -> type[Any]:
         @staticmethod
         def _get_attributes(record: logging.LogRecord) -> Any:
             attrs = dict(base._get_attributes(record) or {})
-            return {k: redact(v) if isinstance(v, str) else v for k, v in attrs.items()}
+            return {k: _clean_attr(v, redact) for k, v in attrs.items()}
 
     return Scrubbed
 

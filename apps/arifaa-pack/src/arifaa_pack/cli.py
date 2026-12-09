@@ -546,7 +546,10 @@ def _log(args: argparse.Namespace) -> None:
         raise SystemExit("say what to open: --all, or --deal <id or number> (or --off / --status)")
     if not 1 <= args.minutes <= logswitch.MAX_MINUTES:
         raise SystemExit(f"--minutes must be between 1 and {logswitch.MAX_MINUTES} (4 hours)")
+    from arifaa_pack.secrets_scan import register_app_secrets  # noqa: PLC0415
+
     core = get_settings()
+    register_app_secrets(core)
     configure_from_settings(core)  # the change is announced as a log line, like the API's
     client = redis.Redis.from_url(str(core.redis_url), socket_timeout=5)
     current = logswitch.read(client, core.company_code)

@@ -115,9 +115,10 @@ processors:
           - replace_all_patterns(attributes, "value", "KEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}", "[secret]")
           - replace_all_patterns(attributes, "value", "(AKIA|ASIA)[0-9A-Z]{16}", "[secret]")
           - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "[secret]")
-          - replace_all_patterns(attributes, "value", "(?i)(bearer|basic) [A-Za-z0-9._~+/=-]{8,}", "$${1} [secret]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{10,}\\.[0-9a-f]{64}", "[secret]")
+          - replace_all_patterns(attributes, "value", "(Bearer|Basic) [A-Za-z0-9._~+/=-]{6,}[0-9][A-Za-z0-9._~+/=-]*", "$${1} [secret]")
           - replace_all_patterns(attributes, "value", "([a-z][a-z0-9+.-]*://[^:/@\\s]*:)[^@\\s/]+@", "$${1}[secret]@")
-          - replace_all_patterns(attributes, "value", "([?&](t|sig|code|key|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
+          - replace_all_patterns(attributes, "value", "([?&](t|sig|code|key|preview|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
       - context: log
         statements:
           - replace_pattern(body, "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----", "[secret]")
@@ -129,9 +130,10 @@ processors:
           - replace_pattern(body, "KEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}", "[secret]")
           - replace_pattern(body, "(AKIA|ASIA)[0-9A-Z]{16}", "[secret]")
           - replace_pattern(body, "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "[secret]")
-          - replace_pattern(body, "(?i)(bearer|basic) [A-Za-z0-9._~+/=-]{8,}", "$${1} [secret]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{10,}\\.[0-9a-f]{64}", "[secret]")
+          - replace_pattern(body, "(Bearer|Basic) [A-Za-z0-9._~+/=-]{6,}[0-9][A-Za-z0-9._~+/=-]*", "$${1} [secret]")
           - replace_pattern(body, "([a-z][a-z0-9+.-]*://[^:/@\\s]*:)[^@\\s/]+@", "$${1}[secret]@")
-          - replace_pattern(body, "([?&](t|sig|code|key|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
+          - replace_pattern(body, "([?&](t|sig|code|key|preview|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
     trace_statements:
       - context: span
         statements: *kx_secret_attributes

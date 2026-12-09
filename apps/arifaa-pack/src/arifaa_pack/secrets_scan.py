@@ -15,7 +15,7 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-from kx.core.logging import register_secrets, secret_count, secrets_of
+from kx.core.logging import mark_secrets_scanned, register_secrets, secret_count, secrets_of
 from kx.core.settings import CoreSettings
 
 _SECRET_ENV: Final = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL", re.IGNORECASE)
@@ -27,10 +27,11 @@ _NOT_SECRET_ENV: Final = re.compile(r"(KEY_ID|_PUBLIC_KEY|KEY_FILE)$", re.IGNORE
 
 def env_secrets(environ: Mapping[str, str]) -> list[str]:
     """The secret values among environment variables: by name (…_KEY, …_TOKEN, …_SECRET, …_PASSWORD), and
-    the password part of every …_DSN / …_URL."""
+    the password part of every …_DSN / …_URL. The test database's DSN is skipped (its password is a dev
+    default that would erase ordinary words)."""
     found: list[str] = []
     for name, value in environ.items():
-        if not value:
+        if not value or name.upper().startswith("KX_TEST_"):
             continue
         if _URL_ENV.search(name):
             found.extend(_DSN_PASSWORD.findall(value))
@@ -47,11 +48,14 @@ def register_app_secrets(core: CoreSettings, environ: Mapping[str, str] | None =
     from kx.automation import AutomationSettings  # noqa: PLC0415
 
     values = secrets_of(core)
+    complete = True
     for build in (AppSettings, AutomationSettings):
         try:
             values.extend(secrets_of(build()))
-        except Exception:  # noqa: S112 - the process reports a bad setting itself, with a clear message
-            continue
+        except Exception:  # the process reports a bad setting itself, with a clear message
+            complete = False
     values.extend(env_secrets(os.environ if environ is None else environ))
     register_secrets(values)
+    if complete:  # production allows the detail switches only after a full scan (check_debug_logging)
+        mark_secrets_scanned()
     return secret_count()

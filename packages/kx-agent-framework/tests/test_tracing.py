@@ -274,3 +274,44 @@ async def test_secrets_never_reach_phoenix(phoenix: tuple[Tracer, InMemorySpanEx
         await handler.on_tool_end("failed with registered-secret-value", run_id=run)
     text = str([_attrs(s) for s in exporter.get_finished_spans()])
     assert BOT_TOKEN not in text and "registered-secret-value" not in text and "[secret]" in text
+
+
+def test_exception_events_are_scrubbed_and_masked(phoenix: tuple[Tracer, InMemorySpanExporter]) -> None:
+    configure_logging("INFO", json=True)  # mask on
+    register_secrets(["registered-secret-value"])
+    tracer, exporter = phoenix
+    with pytest.raises(ValueError), tracer.turn("turn", text="hi", deal_ref="d-1"):
+        raise ValueError("call +971501234567 with registered-secret-value")
+    (root,) = exporter.get_finished_spans()
+    (event,) = [e for e in root.events if e.name == "exception"]
+    text = str(dict(event.attributes or {}))
+    assert "registered-secret-value" not in text and "+971501234567" not in text and "[secret]" in text
+
+
+def test_a_turn_is_a_root_in_phoenix_even_inside_a_signoz_span(
+    phoenix: tuple[Tracer, InMemorySpanExporter],
+) -> None:
+    from opentelemetry import trace
+
+    tracer, exporter = phoenix
+    outer = TracerProvider().get_tracer("signoz")
+    with outer.start_as_current_span("run/task"), tracer.turn("turn", text="hi", deal_ref="d-1"):
+        pass
+    (root,) = exporter.get_finished_spans()
+    assert root.parent is None
+    assert trace.get_current_span() is trace.INVALID_SPAN
+
+
+async def test_a_knowledge_search_hangs_under_the_tool_that_ran_it(
+    phoenix: tuple[Tracer, InMemorySpanExporter],
+) -> None:
+    tracer, exporter = phoenix
+    (handler,) = tracer.callbacks()
+    run = uuid.uuid4()
+    with tracer.turn("turn", text="hi", deal_ref="d-1") as trail:
+        await handler.on_tool_start({"name": "search_knowledge"}, "q", run_id=run, name="search_knowledge")
+        trail.retrieval("q", [], weak=True)
+        await handler.on_tool_end("No approved answer found.", run_id=run)
+    named = _by_name(exporter.get_finished_spans())
+    retriever, tool = named["knowledge.search"], named["search_knowledge"]
+    assert retriever.parent is not None and retriever.parent.span_id == tool.context.span_id

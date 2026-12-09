@@ -114,7 +114,7 @@ def test_libraries_stay_at_info_when_our_code_logs_at_debug() -> None:
 def test_production_allows_full_detail_once_secrets_are_registered(switch: str, value: bool) -> None:
     """WP-G10 (Hamthan, 9 Dec): the server shows what a local run shows, only secrets hidden. A broken secrets
     scan (nothing registered) must not leak: then production refuses the detail switches."""
-    from kx.core.logging import forget_secrets, register_secrets
+    from kx.core.logging import forget_secrets, mark_secrets_scanned, register_secrets
 
     forget_secrets()
     try:
@@ -124,7 +124,10 @@ def test_production_allows_full_detail_once_secrets_are_registered(switch: str, 
         )  # DEBUG alone is fine
         with pytest.raises(RuntimeError, match="no secret value was registered"):
             check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: value}))
-        register_secrets(["a-registered-secret"])
+        register_secrets(["a-registered-secret"])  # a count is not enough: the full app scan must have run
+        with pytest.raises(RuntimeError, match="no secret value was registered"):
+            check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: value}))
+        mark_secrets_scanned()
         check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: value}))
     finally:
         forget_secrets()
@@ -141,7 +144,7 @@ def test_production_still_refuses_sql_logging() -> None:
 
 
 def test_configure_from_settings_registers_the_core_secrets_before_checking() -> None:
-    from kx.core.logging import configure_from_settings, forget_secrets, scrub
+    from kx.core.logging import configure_from_settings, forget_secrets, mark_secrets_scanned, scrub
 
     forget_secrets()
     core = CoreSettings(
@@ -151,6 +154,9 @@ def test_configure_from_settings_registers_the_core_secrets_before_checking() ->
         log_locals=True,
         crm_dsn="postgresql+asyncpg://crm_app:the-db-password@h:5432/crm",
     )
+    with pytest.raises(RuntimeError, match="no secret value"):  # the app's scan did not run
+        configure_from_settings(core)
+    mark_secrets_scanned()
     configure_from_settings(core)  # the service token secret and the DSN password are registered first
     assert scrub("dsn the-db-password and dev-only-change-me") == "dsn [secret] and [secret]"
     forget_secrets()

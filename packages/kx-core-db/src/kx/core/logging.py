@@ -142,12 +142,19 @@ _FORMATS: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"\bKEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}"), SECRET),  # Telnyx API v2
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), SECRET),  # AWS access key id (SES)
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), SECRET),  # a JWT
-    (re.compile(r"(?i)\b(bearer|basic)\s+(?!\[secret\])[A-Za-z0-9._~+/=-]{8,}"), r"\1 [secret]"),
+    # the platform's own signed tokens (kx.core.signed: website sessions, CMS previews): eyJ<b64>.<64 hex>
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[0-9a-f]{64}\b"), SECRET),
+    # an Authorization header value: capitalised as in a header, 12+ characters with a digit, so a buyer's
+    # "basic packaging" stays readable (review 9 Dec)
+    (
+        re.compile(r"\b(Bearer|Basic)\s+(?=[A-Za-z0-9._~+/=-]{12,})(?=[^\s]*\d)[A-Za-z0-9._~+/=-]+"),
+        r"\1 [secret]",
+    ),
     # the password of a DSN or URL: postgresql://user:PASS@host, redis://:PASS@host
     (re.compile(r"(\b[a-z][a-z0-9+.-]*://[^:/@\s'\"]*:)(?!\[secret\]@)[^@\s/'\"]+@"), r"\1[secret]@"),
     # the signed tokens of our own links: unsubscribe and webhook callbacks (`?t=`), and short-named
     # signatures and codes in a query string (a URL in an e-mail body, a span's http.url)
-    (re.compile(r"([?&](?:t|sig|code|key)=)(?!\[secret\])[^&#\s'\"<>]+"), r"\1[secret]"),
+    (re.compile(r"([?&](?:t|sig|code|key|preview)=)(?!\[secret\])[^&#\s'\"<>]+"), r"\1[secret]"),
 )
 # names whose value is a secret: the whole name, or its last word (`bot_token`, `x-api-key`); not a bare "key"
 # or "code" (thread_key, error code) and not a count ("tokens_in")
@@ -191,6 +198,14 @@ _NAME_SPLIT: Final = re.compile(r"[^a-z0-9]+")
 # stack trace with variables
 _KV: Final = re.compile(r"([A-Za-z_][A-Za-z0-9_.-]*)=(?!\[secret\])([^&\s'\",;)]+)")
 _LOCAL_LINE: Final = re.compile(r"(?m)^(\s+)([A-Za-z_][A-Za-z0-9_]*)( = )(.*)$")
+# a quoted value in a repr: `password='x'` (a pydantic model, a dataclass), `'refresh_token': 'x'` (a dict),
+# `"api_key": "x"` (JSON text inside a value) - review 9 Dec: a login body in a stack trace kept its password
+_QUOTED_KV: Final = re.compile(
+    r"""(['"]?)([A-Za-z_][A-Za-z0-9_.-]*)\1(\s*[:=]\s*)(['"])((?:\\.|(?!\4).)*)\4"""
+)
+# values never worth hiding: test / dev defaults that are also ordinary words (a local "postgres" password
+# would erase every "postgresql://" and host name from the logs)
+_NOT_SECRETS: Final = frozenset({"postgres", "password", "changeme", "localhost", "development"})
 
 
 def is_secret_name(name: str) -> bool:
@@ -219,6 +234,8 @@ def register_secrets(values: Iterable[object]) -> int:
         text = _plain(value)
         if not text or len(text) < SECRET_MIN_CHARS or text.isdigit() or text in _SECRETS:
             continue
+        if text.lower() in _NOT_SECRETS:
+            continue
         _SECRETS.add(text)
         added += 1
         if (quoted := quote(text, safe="")) != text:  # the same value inside a URL
@@ -237,6 +254,16 @@ def forget_secrets() -> None:
     """Tests only: start again with no registered values."""
     _SECRETS.clear()
     _KNOWN[0] = None
+    _SCANNED[0] = False
+
+
+_SCANNED: list[bool] = [False]
+
+
+def mark_secrets_scanned() -> None:
+    """The app's full secrets scan ran (arifaa_pack.secrets_scan). Production allows the detail switches only
+    after it: the core settings alone always hold a value, so a count would never fail closed."""
+    _SCANNED[0] = True
 
 
 _DSN_PASSWORD: Final = re.compile(r"://[^:/@\s]*:([^@\s/]+)@")
@@ -272,6 +299,12 @@ def _local(m: re.Match[str]) -> str:
     return f"{m.group(1)}{m.group(2)}{m.group(3)}{SECRET}" if is_secret_name(m.group(2)) else m.group(0)
 
 
+def _quoted(m: re.Match[str]) -> str:
+    if not is_secret_name(m.group(2)) or m.group(5) in ("", SECRET, "**********"):
+        return m.group(0)
+    return f"{m.group(1)}{m.group(2)}{m.group(1)}{m.group(3)}{m.group(4)}{SECRET}{m.group(4)}"
+
+
 def scrub(text: str) -> str:
     """The text with every secret replaced by `[secret]` (the three layers above). Cheap enough for every
     line: one alternation of the known values, a handful of formats."""
@@ -281,6 +314,8 @@ def scrub(text: str) -> str:
         text = known.sub(SECRET, text)
     for pattern, replacement in _FORMATS:
         text = pattern.sub(replacement, text)
+    if "'" in text or '"' in text:
+        text = _QUOTED_KV.sub(_quoted, text)
     if "=" in text:
         text = _KV.sub(_kv, text)
         if "\n" in text:
@@ -467,7 +502,7 @@ def check_debug_logging(core: CoreSettings) -> None:
         "KX_LOG_MASK=false": not core.log_mask,
         "KX_LOG_LOCALS": core.log_locals,
     }
-    if (on := [k for k, v in detail.items() if v]) and not _SECRETS:
+    if (on := [k for k, v in detail.items() if v]) and not _SCANNED[0]:
         raise RuntimeError(
             f"{', '.join(on)}: no secret value was registered, so the logs could carry keys; "
             "register the settings' secrets first (arifaa_pack.secrets_scan)"
@@ -494,11 +529,12 @@ class _StdlibFormatter(structlog.stdlib.ProcessorFormatter):
     """Library records (Celery, uvicorn, SQLAlchemy, httpx ...) in the same shape as our own lines: time,
     level, logger name, ids, stack trace (found 8 Dec: "Task kx.run_job raised unexpected" printed as a bare
     sentence, without a level, so a crash did not look like one). Celery's copy of our own stdout
-    (`celery.redirected`) is already a finished line: it passes unchanged."""
+    (`celery.redirected`) is already a finished line: it passes unchanged, but scrubbed (anything else a
+    worker prints to stdout / stderr comes this way too: a library's print, a thread's traceback)."""
 
     def format(self, record: logging.LogRecord) -> str:
         if record.name == "celery.redirected":
-            return record.getMessage()
+            return scrub(record.getMessage())
         return super().format(record)
 
 

@@ -116,9 +116,19 @@ def _brief(value: Any) -> str:
 def _error_attrs(span: Any, error: BaseException) -> None:
     """A failure on a span: Phoenix's red status, the exception with its stack trace, and where it was raised
     (module:function:line, our last line when it broke inside a library)."""
+    import traceback  # noqa: PLC0415
+
     from opentelemetry.trace import Status, StatusCode  # noqa: PLC0415
 
-    span.record_exception(error)
+    # the exception event by hand: record_exception would copy the raw message and stack trace, unscrubbed
+    span.add_event(
+        "exception",
+        {
+            "exception.type": type(error).__qualname__,
+            "exception.message": _clip(str(error), 4000),
+            "exception.stacktrace": _clip("".join(traceback.format_exception(error)), MAX_CHARS),
+        },
+    )
     span.set_status(Status(StatusCode.ERROR, f"{type(error).__name__}: {redact(str(error))[:500]}"))
     span.set_attribute("kx.error.type", type(error).__name__)
     span.set_attribute("kx.error.message", _clip(str(error), 4000))
@@ -278,7 +288,7 @@ class TurnTrail:
 
     def retrieval(self, query: str, hits: Sequence[Any], *, weak: bool) -> None:
         """A knowledge search as a RETRIEVER span: the query and each passage with its title and scores."""
-        span = self.child("knowledge.search", "RETRIEVER")
+        span = self.child("knowledge.search", "RETRIEVER", _TOOL_SPAN.get())
         if span is None:
             return
         span.set_attribute("input.value", _clip(query))
@@ -303,6 +313,9 @@ class TurnTrail:
 
 
 _CURRENT: ContextVar[TurnTrail | None] = ContextVar("kx_turn_trail", default=None)
+# the TOOL span running in this task: a knowledge search inside a tool hangs under it (set by the handler,
+# which runs inline in the tool's own task)
+_TOOL_SPAN: ContextVar[Any] = ContextVar("kx_tool_span", default=None)
 _OFF: Final = TurnTrail()
 
 
@@ -323,6 +336,9 @@ def _bound_ids() -> dict[str, Any]:
 class _SpanHandler(AsyncCallbackHandler):
     """LangChain callbacks as OpenInference spans: chat models (LLM), graph nodes and runnables (CHAIN),
     tools (TOOL), parented on the LangChain run tree and, at the top, on the turn's root span."""
+
+    # inline: in the caller's own task, so the TOOL span set in on_tool_start is visible to the tool's code
+    run_inline = True
 
     def __init__(self, tracer: Any) -> None:
         self._tracer = tracer
@@ -352,8 +368,10 @@ class _SpanHandler(AsyncCallbackHandler):
             span = trail.child(name, kind, parent)
         else:
             from opentelemetry import trace  # noqa: PLC0415
+            from opentelemetry.context import Context  # noqa: PLC0415
 
-            ctx = trace.set_span_in_context(parent) if parent is not None else None
+            # a fresh context, never the SigNoz request / job span: Phoenix would show an orphan root
+            ctx = trace.set_span_in_context(parent) if parent is not None else Context()
             span = self._tracer.start_span(name, context=ctx)
             span.set_attribute("openinference.span.kind", kind)
         for key in ("deal_ref", "role", "graph", "run_id", "channel", "conversation_id"):
@@ -511,12 +529,14 @@ class _SpanHandler(AsyncCallbackHandler):
         name = str(kwargs.get("name") or serialized.get("name") or "tool")
         span = self._start(name, "TOOL", run_id, parent_run_id, metadata or {})
         span.set_attribute("tool.name", name)
+        _TOOL_SPAN.set(span)
         span.set_attribute("tool.parameters", _json(inputs if inputs is not None else input_str))
         span.set_attribute("input.value", _clip(input_str))
 
     async def on_tool_end(
         self, output: Any, *, run_id: uuid.UUID, parent_run_id: uuid.UUID | None = None, **kwargs: Any
     ) -> None:
+        _TOOL_SPAN.set(None)
         span = self._spans.get(run_id)
         if span is None:
             return
@@ -541,6 +561,7 @@ class _SpanHandler(AsyncCallbackHandler):
         parent_run_id: uuid.UUID | None = None,
         **kwargs: Any,
     ) -> None:
+        _TOOL_SPAN.set(None)
         self._end(run_id, error)
 
 
@@ -595,7 +616,11 @@ class Tracer:
         if self._tracer is None:
             yield _OFF
             return
-        root = self._tracer.start_span(name)
+        from opentelemetry.context import Context  # noqa: PLC0415
+
+        # a root in its own trace: inside a request or a Celery job the global context holds the SigNoz span,
+        # which Phoenix never receives (the turn would be an orphan there); the link is signoz_trace_id
+        root = self._tracer.start_span(name, context=Context())
         root.set_attribute("openinference.span.kind", "AGENT")
         trail = TurnTrail(self._tracer, root)
         if text is not None:
