@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from kx.core.logging import get_logger, raised_at
+from kx.core.logging import get_logger, raised_at, route_of
 
 log = get_logger(__name__)
 
@@ -123,24 +123,23 @@ def _document_problems_on(app: FastAPI) -> None:
 
 def _route(request: Request) -> str:
     """The route template (`/v1/deals/{deal_id}`), not the raw path: ids and tokens stay out of the line."""
-    template = getattr(request.scope.get("route"), "path", None)
-    return template if isinstance(template, str) else request.url.path
+    return route_of(request.scope)
 
 
 def _log_refusal(request: Request, exc: DomainError) -> None:
     """WP-G3 (8 Dec): every business refusal was silent, so a tester saw a 409 in Postman and nothing in
-    the logs. A conflict or a rule refusal (409 / 422) is a WARNING, an auth or lookup miss (401 / 403 /
-    404) INFO; with the detail text the caller was told, and (WP-G12, #153) `raised_at`: the line of the
-    `raise` that refused, not of this handler."""
+    the logs. Every refusal is a WARNING (10 Dec, Hamthan: a 401 for a wrong password is a problem to see,
+    not an INFO line), a 5xx an ERROR; with the detail text the caller was told, and (WP-G12, #153)
+    `raised_at`: the line of the `raise` that refused, not of this handler."""
     fields: dict[str, object] = {"status": exc.status, "code": exc.code, "route": _route(request)}
     if (at := raised_at(exc)) is not None:
         fields["raised_at"] = at
     if (reason := exc.extra.get("reason")) is not None:
         fields["reason"] = str(reason)
-    if exc.status in (409, 422) or exc.status >= 500:
-        log.warning("http.refused", **fields, detail=exc.detail)
+    if exc.status >= 500:
+        log.error("http.refused", **fields, detail=exc.detail)
     else:
-        log.info("http.refused", **fields, detail=exc.detail)
+        log.warning("http.refused", **fields, detail=exc.detail)
 
 
 def install_problem_handlers(app: FastAPI) -> None:
@@ -148,9 +147,9 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> Response:
-        """FastAPI's own 422, unchanged; logged with the names of the bad fields only (never their values)."""
+        """FastAPI's own 422, unchanged; a WARNING with the names of the bad fields only, never values."""
         names = sorted({".".join(str(p) for p in e.get("loc", ())[1:]) or "body" for e in exc.errors()})
-        log.info("http.invalid", route=_route(request), fields=",".join(names)[:500])
+        log.warning("http.invalid", route=_route(request), fields=",".join(names)[:500])
         return await request_validation_exception_handler(request, exc)
 
     @app.exception_handler(DomainError)

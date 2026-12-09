@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from typing import Any, Final
@@ -83,6 +84,27 @@ _SEVERITY: Final = {
 _SKIP_KEYS: Final = frozenset({"event", "level", "timestamp"})
 _EXC_KEYS: Final = frozenset({"exc_info", "exception"})
 _MAX_STACK: Final = 8000
+# not repeated in the readable body: SigNoz shows them in their own columns and links the trace with them
+_NOT_IN_BODY: Final = frozenset({"trace_id", "span_id"})
+_MAX_BODY: Final = 8000
+
+
+def _body_value(value: Any) -> str:
+    text = str(value)
+    if text == "" or any(c in text for c in ' "=\n\t'):
+        return json.dumps(text, ensure_ascii=False)
+    return text
+
+
+def body_line(event: str, attrs: dict[str, Any]) -> str:
+    """The line SigNoz lists (10 Dec, Hamthan: "like docker logs"): the event name, then every field as
+    key=value in the order it was logged, then the error type and message when there is one. Each field is
+    also an attribute, so filters (`event = 'http.refused'`, `status = 401`) still work."""
+    parts = [event]
+    parts += [f"{k}={_body_value(v)}" for k, v in attrs.items() if k not in _NOT_IN_BODY and "." not in k]
+    if (kind := attrs.get("exception.type")) is not None:
+        parts.append(f"| {kind}: {attrs.get('exception.message', '')}")
+    return " ".join(parts)[:_MAX_BODY]
 
 
 def _frame_lines(frame: dict[str, Any]) -> list[str]:
@@ -210,11 +232,12 @@ def log_forwarder(otel: Any) -> Any:
                 if k not in _SKIP_KEYS and k not in _EXC_KEYS and v is not None
             }
             attrs.update(_exception_attrs(event))
+            name = str(event.get("event", ""))
             otel.emit(
                 severity_number=_logs.SeverityNumber(_SEVERITY.get(level, 9)),
                 severity_text=level.upper(),
-                body=str(event.get("event", "")),
-                attributes=attrs,
+                body=body_line(name, attrs),
+                attributes={"event": name, **attrs},
             )
         except Exception:  # noqa: S110 - never let telemetry break a log line (and never log from here: a loop)
             pass

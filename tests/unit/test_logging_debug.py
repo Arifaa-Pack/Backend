@@ -407,9 +407,84 @@ async def test_api_requests_get_an_id_and_one_line_and_refusals_say_why() -> Non
     assert ("inside.route", rid) in by_event
     line = by_event[("http.request", rid)]
     assert (line["status"], line["route"], line["method"]) == (409, "/v1/deals/{deal_id}/quote", "POST")
+    assert line["log_level"] == "warning"  # 10 Dec: every 4xx is a WARNING
     invalid = by_event[("http.invalid", bad.headers["x-request-id"])]
-    assert invalid["fields"] == "quantity" and bad.status_code == 422
+    assert invalid["fields"] == "quantity" and bad.status_code == 422 and invalid["log_level"] == "warning"
     assert not [e for e in logs if e.get("route") == "/healthz"]  # health checks are not logged
+
+
+async def test_a_wrong_password_is_a_warning_and_the_route_keeps_its_v1_prefix() -> None:
+    """10 Dec (Hamthan): `POST /v1/auth/login` with a wrong password logged INFO, and `route=/auth/login`
+    because FastAPI drops the prefix a router is included under. Now WARNING, with the whole route."""
+    import httpx
+    from fastapi import APIRouter, FastAPI
+    from structlog.contextvars import merge_contextvars
+    from structlog.testing import capture_logs
+
+    from arifaa_pack.accesslog import AccessLog
+    from kx.core.errors import Unauthorized, install_problem_handlers
+
+    auth = APIRouter(prefix="/auth")
+
+    @auth.post("/login")
+    async def login() -> None:
+        raise Unauthorized("email or password is not correct")
+
+    @auth.get("/ok/{user_id}")
+    async def ok(user_id: str) -> dict[str, str]:
+        return {"id": user_id}
+
+    outer = APIRouter()
+    outer.include_router(auth)
+    app = FastAPI()
+    install_problem_handlers(app)
+    app.include_router(outer, prefix="/v1")
+    app.add_middleware(AccessLog)
+    configure_logging("INFO", json=True)
+    with capture_logs(processors=[merge_contextvars]) as logs:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            assert (await c.post("/v1/auth/login")).status_code == 401
+            assert (await c.get("/v1/auth/ok/u-42")).status_code == 200
+    levels = {(e["event"], e["route"]): e["log_level"] for e in logs if "route" in e}
+    assert levels == {
+        ("http.refused", "/v1/auth/login"): "warning",
+        ("http.request", "/v1/auth/login"): "warning",
+        ("http.request", "/v1/auth/ok/{user_id}"): "info",  # the template, never the id
+    }
+
+
+def test_route_of_puts_the_prefix_back_and_never_the_raw_ids() -> None:
+    from kx.core.logging import route_of
+
+    class R:
+        def __init__(self, path: str) -> None:
+            self.path = path
+
+    assert route_of({"path": "/v1/auth/login", "route": R("/auth/login")}) == "/v1/auth/login"
+    assert route_of({"path": "/v1/deals/d-9/quote", "route": R("/deals/{deal_id}/quote")}) == (
+        "/v1/deals/{deal_id}/quote"
+    )
+    assert route_of({"path": "/v1/x", "route": R("/v1/x")}) == "/v1/x"  # already whole
+    assert route_of({"path": "/v1/", "route": R("/")}) == "/v1"
+    assert route_of({"path": "/v1/files/a/b", "route": R("/files/{p:path}")}) == "/files/{p:path}"
+    assert route_of({"path": "/nowhere"}) == "/nowhere"  # no route matched (404)
+
+
+def test_the_phone_mask_never_cuts_an_id() -> None:
+    """10 Dec: `trace_id 93642a42151f07*****16bc3fca83c7` - the mask took the digit run for a phone number,
+    and SigNoz could no longer open the line's trace. Ids stay whole; a phone in the text is still masked."""
+    configure_logging("INFO", json=True, mask=True)
+    from kx.core.logging import _mask_processor
+
+    ids = {
+        "trace_id": "93642a42151f0712345616bc3fca83c7",
+        "span_id": "83d3ec71234567890c",
+        "request_id": "6dd1917654321073b708ffadf691",
+        "job_id": "01931234567890ab",
+    }
+    out = _mask_processor(None, "info", {"event": "x", "to": "+971501234567", **ids})
+    assert {k: out[k] for k in ids} == ids
+    assert out["to"] != "+971501234567"
 
 
 # ---------------------------------------------------------------- WP-G4a: automation

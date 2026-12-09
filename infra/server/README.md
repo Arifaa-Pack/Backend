@@ -158,13 +158,13 @@ Internet ─► :25 Stalwart (MX)          Internet ─► server IP: LiveKit me
   - Volume measured idle: ≈ 35 Celery spans a minute from Beat's relay / sweep jobs (≈ 50,000 a day, small in ClickHouse).
 - **Detailed logs and who reads them (WP-G14, 9 Dec).**
   - **Access:** SigNoz and Phoenix are reached only through the SSH tunnel (`ssh -L 3301:127.0.0.1:3301 -L 6006:127.0.0.1:6006 …`), with **named accounts** (no shared login): Admin for Arifa IT and Hamthan, Viewer for anyone else who must read logs. They hold buyer texts and details for 30 days (Phoenix 60): give accounts sparingly and remove them when someone leaves.
-  - **Saved views** (SigNoz → Logs → Save view), one per question:
+  - **Saved views** (SigNoz → Logs → Save view), one per question (a line's `body` is the whole readable line, as in `docker logs`; filter its kind with the `event` attribute, 10 Dec):
     1. *Errors and warnings*: `severity_text IN ('WARN', 'WARNING', 'ERROR')`.
     2. *One deal*: `deal_ref = <deal id>` (the id from `kx debug recent`); every step of that deal across api, worker and worker-ai.
-    3. *AI turns*: `body = 'turn.finished'` (outcome, tokens, tools, guards, the reply).
-    4. *Refusals*: `body = 'http.refused'` (status, reason, detail, `raised_at`, `user_id`, `user_role`).
-    5. *DEBUG windows*: `body = 'logging.debug_window'` (who opened DEBUG, for what, until when).
-  - **Alerts** (ops e-mail, besides the silence alerts below): any `body = 'job.failed_final'` or `body = 'api.unhandled'` in 5 minutes (critical); `body = 'turn.handover'` more than 10 in an hour (warning: the AI keeps handing over); `body = 'logging.debug_window_unreadable'` (Redis unreachable from a process).
+    3. *AI turns*: `event = 'turn.finished'` (outcome, tokens, tools, guards, the reply).
+    4. *Refusals*: `event = 'http.refused'` (status, reason, detail, `raised_at`, `user_id`, `user_role`).
+    5. *DEBUG windows*: `event = 'logging.debug_window'` (who opened DEBUG, for what, until when).
+  - **Alerts** (ops e-mail, besides the silence alerts below): any `event = 'job.failed_final'` or `event = 'api.unhandled'` in 5 minutes (critical); `event = 'turn.handover'` more than 10 in an hour (warning: the AI keeps handing over); `event = 'logging.debug_window_unreadable'` (Redis unreachable from a process).
   - **DEBUG at runtime** (no restart): `docker exec <api> kx log debug --deal D-2026-00042 --minutes 120` (one deal), `--all --minutes 30` (everything), `--off`, `--status`; or `POST /v1/admin/logging/debug` (admin / MD, two-step login). At most 4 hours; every process picks it up within 15 s.
   - **Disk:** at INFO with texts ≈ 30–60 MB of logs a day at the expected volume, i.e. ≈ 1–2 GB per 30 days in ClickHouse (compressed); DEBUG windows add to it while open. The 80 % disk alert covers it.
 - **Silence alerts: monitoring that stops must alert (OPEN_QUESTIONS #141, decided 3 Dec).** From 19 Nov to

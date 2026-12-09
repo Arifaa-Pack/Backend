@@ -377,13 +377,34 @@ class _Scrubbed:
         return scrub(out) if isinstance(out, str) else out
 
 
+# never masked: hex and uuid ids hold digit runs the phone mask took for numbers (10 Dec: `trace_id
+# 93642a42151f07*****16bc3fca83c7` no longer opened its trace in SigNoz); they are ids, not a buyer's details
+_UNMASKED: Final = frozenset({"trace_id", "span_id", "request_id", "job_id", "run_id", "event_id", "user_id"})
+
+
 def _mask_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     if not _STATE["mask"]:  # KX_LOG_MASK=false: local tests only (production refuses it)
         return event_dict
     for key, value in list(event_dict.items()):
-        if isinstance(value, str):
+        if isinstance(value, str) and key not in _UNMASKED:
             event_dict[key] = mask_pii(value)
     return event_dict
+
+
+def route_of(scope: Mapping[str, Any]) -> str:
+    """The route template of a request (`/v1/deals/{deal_id}`), never the raw path, so ids and tokens stay out
+    of the line. FastAPI keeps the template of the router a route was declared in (`/auth/login`) and drops
+    the prefix it was included under (`/v1`, 10 Dec): the prefix is taken back from the raw path, whose
+    segments line up one for one with the template's."""
+    path = str(scope.get("path", ""))
+    template = getattr(scope.get("route"), "path", None)
+    if not isinstance(template, str):
+        return path
+    raw, tpl = path.rstrip("/").split("/"), template.rstrip("/").split("/")
+    extra = len(raw) - len(tpl)
+    if extra <= 0 or ":path}" in template:
+        return template
+    return "/" + "/".join(raw[1 : 1 + extra]) + (template if template != "/" else "")
 
 
 def _trace_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:

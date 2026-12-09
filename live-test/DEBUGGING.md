@@ -163,7 +163,7 @@ messages that were blocked or not sent ("Jobs still open or failed", "Waiting fo
 | **ERROR** | `jobs.unknown_task`, `periodic.unknown` | A job name with no handler (a wiring mistake). |
 | **ERROR** | `… [celery.app.trace]`, `… [uvicorn.error]` | A crash a library caught (outside our job runner). |
 | WARNING | `job.retry` | A job failed and will run again: `error=` and the stack trace. |
-| WARNING | `http.refused` (409 / 422) | The API refused a business rule: `reason=`, `detail=` (what the caller was told). |
+| WARNING | `http.refused`, `http.request status=4xx` | The API refused the call (wrong password 401, not allowed 403, not found 404, business rule 409 / 422): `reason=`, `detail=` (what the caller was told), `raised_at=`. |
 | WARNING | `outbound.refused`, `outbound.blocked`, `outbound.cancelled` | A message was not sent: kill switch, opt-out, 24-hour WhatsApp window, no send grant … |
 | WARNING | `outbound.retry`, `outbound.failed` (no stack trace) | WhatsApp, Telegram or the mail server refused or timed out: `error=` is their answer. |
 | WARNING | `vendor.http status=4xx/5xx`, `vendor.retry` | An outside service answered with an error, or is retried. |
@@ -185,7 +185,12 @@ The stack already sends to it (`KX_APP_OTLP_ENDPOINT=http://host.docker.internal
 
 - **Logs** → filter `deal_ref = <deal id>`: one deal's whole story across api, worker and worker-ai.
 - **Logs** → `severity_text IN (WARNING, ERROR)`: every refusal and every failure.
-- **Logs** → `body = turn.finished`: one line per AI turn (outcome, tokens, tools, guard results).
+- **Logs** → `event = turn.finished`: one line per AI turn (outcome, tokens, tools, guard results).
+- Each line's **body** is the whole line, as in `docker logs` (10 Dec): `http.refused status=401 route=/v1/auth/login
+  detail="email or password is not correct" raised_at=… request_id=…`. Every field is also its own attribute to
+  filter on (`status = 401`, `endpoint = 'POST /v1/auth/login'`); filter the line kind with `event = …`.
+- To leave out the start-up lines (`telemetry.installed`, `platform.resolved` …): `request_id EXISTS` (API calls)
+  or `job_id EXISTS` (jobs).
 - A row of `audit_events` (or a log line) has a `trace_id`: **Traces** → paste it to see the request or job
   that made the change, step by step with timings.
 
@@ -193,9 +198,9 @@ The stack already sends to it (`KX_APP_OTLP_ENDPOINT=http://host.docker.internal
 
 | Line | Level | Means |
 |---|---|---|
-| `http.request` | info | One API call: route, status, ms. Its `request_id` is on every line the call wrote (and in the `X-Request-Id` answer header). |
-| `http.refused` | warning (409/422) / info | The API refused: `code`, `reason`, and the text the caller got (`detail`). |
-| `http.invalid` | info | 422 from bad input: the names of the bad fields. |
+| `http.request` | info (warning for 4xx, error for 5xx) | One API call: route, status, ms. Its `request_id` is on every line the call wrote (and in the `X-Request-Id` answer header). |
+| `http.refused` | warning (error for 5xx) | The API refused: `code`, `reason`, and the text the caller got (`detail`). |
+| `http.invalid` | warning | 422 from bad input: the names of the bad fields. |
 | `email.parsed` | info | An e-mail was read from the mailbox: `sender_verified` (False = no AI reply), attachments. |
 | `email.feedback` | info | A bounce or complaint report. |
 | `message.received` | info | A buyer message stored: channel, deal, verified, the text. **Start of every story.** |
@@ -276,7 +281,7 @@ ssh -L 3301:127.0.0.1:3301 -L 6006:127.0.0.1:6006 <you>@<server>
 then http://localhost:3301 (SigNoz) and http://localhost:6006 (Phoenix), each with your own account.
 
 **The same queries as locally** (saved views, `infra/server/README.md` section 5): *Errors and warnings*, *One deal*
-(`deal_ref = <id>`), *AI turns* (`body = 'turn.finished'`), *Refusals* (`body = 'http.refused'`), *DEBUG windows*.
+(`deal_ref = <id>`), *AI turns* (`event = 'turn.finished'`), *Refusals* (`event = 'http.refused'`), *DEBUG windows*.
 
 **More detail for one deal, for a while** (no restart; every process picks it up within 15 seconds):
 
@@ -341,5 +346,5 @@ when it broke inside a library); the SigNoz log lines of the same turn share the
 |---|---|---|
 | DEBUG | the fine steps; locally always, on the server only inside a DEBUG window | `job.started`, `job.done`, `turn.context`, `llm.start`, `message.duplicate`, `vendor.http` (2xx), `http.query` |
 | INFO | one line per business step | `message.received`, `turn.routed`, `llm.done`, `tool.call`, `deal.verdict`, `state.changed`, `outbound.sent`, `http.request` |
-| WARNING | refused, held, retried or handed over; the flow may go on | `turn.handover`, `outbound.refused`, `job.retry`, `http.refused` (409 / 422), `guard.price action=blocked`, `llm.error`, `logging.debug_window`, Python warnings (`py.warnings`) |
-| ERROR | a step failed for good, with its stack trace | `job.failed_final`, `api.unhandled`, `agents.all_models_failed`, `[celery.app.trace]` |
+| WARNING | refused, held, retried or handed over; the flow may go on | `turn.handover`, `outbound.refused`, `job.retry`, `http.refused` and `http.request` for any 4xx, `guard.price action=blocked`, `llm.error`, `logging.debug_window`, Python warnings (`py.warnings`) |
+| ERROR | a step failed for good, with its stack trace | `job.failed_final`, `api.unhandled`, `http.request status=5xx`, `agents.all_models_failed`, `[celery.app.trace]` |
