@@ -16,6 +16,8 @@ from arifaa_pack.container import build
 from arifaa_pack.cors import SplitCors
 from arifaa_pack.errorlog import LogUnhandled
 from arifaa_pack.inputguard import RejectNul, SecurityHeaders
+from arifaa_pack.logswitch import start_refresher
+from arifaa_pack.logswitch_api import build_router as logging_admin_router
 from arifaa_pack.secrets_scan import register_app_secrets
 from arifaa_pack.telemetry import beat_health, init_telemetry, instrument_api
 from kx.agents import website_router
@@ -35,6 +37,7 @@ def create_app() -> FastAPI:
     core = get_settings()
     register_app_secrets(core)  # WP-G9: before the first log line
     configure_from_settings(core)
+    start_refresher(core)  # WP-G11: the runtime DEBUG window, read from Redis every 15 s
     init_telemetry(app_settings(), component="api", company=core.company_code, environment=core.env.value)
 
     @asynccontextmanager
@@ -51,6 +54,10 @@ def create_app() -> FastAPI:
                 )
             app.include_router(  # §20.11 numbers and templates; staff only, so the L1 live-session guard too
                 channels_admin_router(c.databases),
+                dependencies=[Depends(SessionGuard(c.databases, c.crm_deps.now).dependency())],
+            )
+            app.include_router(  # WP-G11: the runtime DEBUG log window (admin / MD, two-step login)
+                logging_admin_router(),
                 dependencies=[Depends(SessionGuard(c.databases, c.crm_deps.now).dependency())],
             )
             app.state.container = c

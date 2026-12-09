@@ -587,3 +587,111 @@ def test_texts_follow_the_content_switch_in_production() -> None:
     check_texts_allowed(CoreSettings(env=Environment.PRODUCTION, log_content=True), texts=True)  # WP-G10
     with pytest.raises(SystemExit, match="refused in production"):
         check_texts_allowed(CoreSettings(env=Environment.PRODUCTION), texts=True)
+
+
+# ---------------------------------------------------------------- WP-G11: the runtime DEBUG window
+
+
+def test_the_debug_window_opens_debug_for_everything_or_one_deal_until_it_expires(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from kx.core.logging import set_debug_window
+
+    configure_logging("INFO", json=True)
+    log = structlog.get_logger("t")
+    try:
+        with bound_ids(deal_ref="deal-a"):
+            log.debug("turn.context")
+        assert capsys.readouterr().out == ""  # INFO server: no DEBUG line
+        soon = datetime.now(UTC) + timedelta(minutes=5)
+        set_debug_window(None, {"deal-a": soon})
+        for deal in ("deal-a", "deal-b"):
+            with bound_ids(deal_ref=deal):
+                log.debug("turn.context")
+                log.info("turn.routed")
+        lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+        assert [(x["event"], x["deal_ref"]) for x in lines] == [
+            ("turn.context", "deal-a"),
+            ("turn.routed", "deal-a"),
+            ("turn.routed", "deal-b"),  # other deals stay at INFO
+        ]
+        set_debug_window(soon, {})
+        log.debug("job.started")
+        assert "job.started" in capsys.readouterr().out
+        set_debug_window(datetime.now(UTC) - timedelta(seconds=1), {"deal-a": datetime.now(UTC)})
+        with bound_ids(deal_ref="deal-a"):
+            log.debug("turn.context")
+        assert capsys.readouterr().out == ""  # expired: closed on its own
+    finally:
+        set_debug_window(None, {})
+
+
+def test_window_rules_merge_cap_and_survive_a_broken_value() -> None:
+    import uuid
+    from datetime import UTC, datetime, timedelta
+
+    from arifaa_pack.logswitch import MAX_MINUTES, Window, closed, opened
+
+    now = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
+    deal = uuid.uuid4()
+    w = opened(Window(), deal=deal, minutes=120, who="hamthan (admin)", now=now)
+    w = opened(w, deal=None, minutes=30, who="hamthan (admin)", now=now)
+    assert w.all_until == now + timedelta(minutes=30) and w.deals == {str(deal): now + timedelta(minutes=120)}
+    assert Window.from_json(w.to_json()) == w
+    assert "everything until" in w.describe() and str(deal) in w.describe()
+    with pytest.raises(ValueError, match="4 hours"):
+        opened(w, deal=None, minutes=MAX_MINUTES + 1, who="x", now=now)
+    assert closed(w, deal=deal, who="x", now=now).deals == {}
+    assert closed(w, deal=None, who="x", now=now).empty
+    later = now + timedelta(minutes=60)
+    assert w.live(later).all_until is None and str(deal) in w.live(later).deals
+    assert Window.from_json(b"{not json").empty and Window.from_json(None).empty
+
+
+def test_writing_the_window_stores_it_with_its_expiry_and_says_who(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from datetime import UTC, datetime
+
+    from arifaa_pack.logswitch import Window, opened, read, redis_key, write
+    from kx.core.logging import debug_window, set_debug_window
+
+    class FakeRedis:
+        def __init__(self) -> None:
+            self.data: dict[str, tuple[str, int | None]] = {}
+
+        def set(self, key: str, value: str, ex: int | None = None) -> None:
+            self.data[key] = (value, ex)
+
+        def get(self, key: str) -> str | None:
+            return self.data.get(key, (None, None))[0]
+
+        def delete(self, key: str) -> None:
+            self.data.pop(key, None)
+
+    configure_logging("INFO", json=True)
+    r = FakeRedis()
+    try:
+        w = write(
+            r, "pack", opened(Window(), deal=None, minutes=60, who="sara (md)"), scope="everything for 60 min"
+        )
+        _value, ttl = r.data[redis_key("pack")]
+        assert ttl is not None and 3500 < ttl <= 3601 and read(r, "pack") == w
+        assert debug_window()[0] is not None and debug_window()[0] > datetime.now(UTC)  # this process at once
+        line = _last_line(capsys)
+        assert (line["event"], line["level"], line["who"]) == ("logging.debug_window", "warning", "sara (md)")
+        write(r, "pack", Window(set_by="sara (md)"), scope="closed everything")
+        assert redis_key("pack") not in r.data and debug_window() == (None, {})
+    finally:
+        set_debug_window(None, {})
+
+
+def test_kx_log_debug_needs_a_scope() -> None:
+    from arifaa_pack.cli import main
+
+    with pytest.raises(SystemExit, match="say what to open"):
+        main(["log", "debug"])
+    with pytest.raises(SystemExit, match="4 hours"):
+        main(["log", "debug", "--all", "--minutes", "999"])

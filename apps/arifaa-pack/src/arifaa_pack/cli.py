@@ -526,6 +526,72 @@ def _debug_parser(sub: Any) -> None:
     dbg.set_defaults(fn=_debug)
 
 
+def _log(args: argparse.Namespace) -> None:
+    """WP-G11 (9 Dec): `kx log debug` opens the DEBUG window for everything (`--all`) or one deal (`--deal`,
+    id or number), for at most 4 hours, closes it (`--off`) or shows it (`--status`). Every api, worker, beat
+    and voice process picks it up within 15 s; no restart."""
+    import getpass  # noqa: PLC0415
+    import uuid  # noqa: PLC0415
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    import redis  # noqa: PLC0415
+
+    from arifaa_pack import aio, logswitch  # noqa: PLC0415
+    from arifaa_pack.debugstory import find_deal  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.logging import configure_from_settings  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    if not (args.status or args.off or args.all or args.deal):
+        raise SystemExit("say what to open: --all, or --deal <id or number> (or --off / --status)")
+    if not 1 <= args.minutes <= logswitch.MAX_MINUTES:
+        raise SystemExit(f"--minutes must be between 1 and {logswitch.MAX_MINUTES} (4 hours)")
+    core = get_settings()
+    configure_from_settings(core)  # the change is announced as a log line, like the API's
+    client = redis.Redis.from_url(str(core.redis_url), socket_timeout=5)
+    current = logswitch.read(client, core.company_code)
+    who = f"{getpass.getuser()} (kx log debug)"
+
+    def deal_id(ref: str) -> uuid.UUID:
+        async def find() -> uuid.UUID | None:
+            dbs = Databases(core, only={LogicalDb.CRM})
+            try:
+                async with dbs.transaction(LogicalDb.CRM) as s:
+                    row = await find_deal(s, ref)
+                return uuid.UUID(str(row["id"])) if row is not None else None
+            finally:
+                await dbs.dispose()
+
+        found = aio.run(find())
+        if found is None:
+            raise SystemExit(f"no deal with id or number {ref!r} (kx debug recent lists them)")
+        return found
+
+    if args.status:
+        print(current.live(datetime.now(UTC)).describe())
+        return
+    deal = deal_id(args.deal) if args.deal else None
+    if args.off:
+        window = logswitch.closed(current, deal=deal, who=who)
+        scope = f"closed deal {deal}" if deal else "closed everything"
+    else:
+        window = logswitch.opened(current, deal=deal, minutes=args.minutes, who=who)
+        scope = f"deal {deal} for {args.minutes} min" if deal else f"everything for {args.minutes} min"
+    print(logswitch.write(client, core.company_code, window, scope=scope).describe())
+
+
+def _log_parser(sub: Any) -> None:
+    lg = sub.add_parser("log", help="WP-G11: the runtime DEBUG log window (no restart)")
+    actions = lg.add_subparsers(dest="action", required=True)
+    dbg = actions.add_parser("debug", help="open, close or show the DEBUG window (at most 4 hours)")
+    dbg.add_argument("--all", action="store_true", help="DEBUG for every line")
+    dbg.add_argument("--deal", default=None, help="DEBUG for one deal: its id or number (D-2026-00042)")
+    dbg.add_argument("--minutes", type=int, default=60, help="how long (1-240, default 60)")
+    dbg.add_argument("--off", action="store_true", help="close it (everything, or the --deal given)")
+    dbg.add_argument("--status", action="store_true", help="show what is open now")
+    lg.set_defaults(fn=_log)
+
+
 def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser per command
     p = argparse.ArgumentParser(prog="kx")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -621,6 +687,7 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     out.add_argument("--check", metavar="FILE", help="exit 1 if the generated region of FILE is stale (CI)")
     mp.set_defaults(fn=_map)
     _debug_parser(sub)
+    _log_parser(sub)
     args = p.parse_args(argv)
     args.fn(args)
 

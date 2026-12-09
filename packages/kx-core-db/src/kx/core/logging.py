@@ -26,6 +26,7 @@ import sys
 from collections.abc import Generator, Iterable, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import quote
 
@@ -554,6 +555,48 @@ def _stdout_handler(json: bool, locals_in_traces: bool, number: int) -> None:
     root.setLevel(max(logging.INFO, number))
 
 
+# ------------------------------------------------------------- WP-G11 (9 Dec): DEBUG at runtime, no restart
+# The server writes INFO (one line per business step). To see every step of one deal, or of everything, an
+# admin opens a DEBUG window for a limited time (`kx log debug`, or the admin API); the app keeps this copy in
+# step with Redis every 15 s (arifaa_pack.logswitch). Our structlog loggers always pass DEBUG on to the first
+# processors, and `_debug_gate` drops a line below the configured level unless the window covers it.
+_LEVEL: list[int] = [logging.INFO]
+_WINDOW: dict[str, Any] = {"all_until": None, "deals": {}}
+_METHOD_LEVEL: Final = {"exception": logging.ERROR, "warn": logging.WARNING, "fatal": logging.CRITICAL}
+
+
+def set_debug_window(all_until: datetime | None, deals: Mapping[str, datetime] | None = None) -> None:
+    """Open (or close, with None and no deals) the DEBUG window: for every line until `all_until`, and for the
+    lines of each deal (`deal_ref`) until its own time. Times are aware (UTC)."""
+    _WINDOW["all_until"] = all_until
+    _WINDOW["deals"] = dict(deals or {})
+
+
+def debug_window() -> tuple[datetime | None, dict[str, datetime]]:
+    return _WINDOW["all_until"], dict(_WINDOW["deals"])
+
+
+def _window_covers(event_dict: Mapping[str, Any]) -> bool:
+    all_until: datetime | None = _WINDOW["all_until"]
+    deals: dict[str, datetime] = _WINDOW["deals"]
+    if all_until is None and not deals:
+        return False
+    now = datetime.now(UTC)
+    if all_until is not None and now < all_until:
+        return True
+    until = deals.get(str(event_dict.get("deal_ref", "")))
+    return until is not None and now < until
+
+
+def _debug_gate(_: Any, method: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+    """Lines at or above the configured level pass; a DEBUG line passes only inside the DEBUG window (after
+    `merge_contextvars`, so a line knows its deal)."""
+    number = _METHOD_LEVEL.get(method) or logging.getLevelNamesMapping().get(method.upper(), logging.INFO)
+    if number >= _LEVEL[0] or (number >= logging.DEBUG and _window_covers(event_dict)):
+        return event_dict
+    raise structlog.DropEvent
+
+
 def configure_logging(
     level: str = "INFO",
     json: bool = True,
@@ -564,6 +607,7 @@ def configure_logging(
     locals_in_traces: bool = False,
 ) -> None:
     number = _level_no(level)
+    _LEVEL[0] = number
     _STATE["content"] = log_content
     _STATE["mask"] = mask
     _STATE["locals"] = locals_in_traces
@@ -583,6 +627,7 @@ def configure_logging(
     processors = structlog.get_config()["processors"]
     processors[:] = [
         structlog.contextvars.merge_contextvars,
+        _debug_gate,  # WP-G11: the configured level, or DEBUG inside the runtime window
         structlog.processors.add_log_level,
         _trace_processor,
         # WP-G9: every environment, whatever the other switches say; before the mask, which would cut a token
@@ -599,7 +644,8 @@ def configure_logging(
     ]
     structlog.configure(
         processors=processors,
-        wrapper_class=structlog.make_filtering_bound_logger(number),
+        # DEBUG always reaches `_debug_gate`, which applies the level (a cached logger keeps this wrapper)
+        wrapper_class=structlog.make_filtering_bound_logger(min(number, logging.DEBUG)),
         cache_logger_on_first_use=True,
     )
 

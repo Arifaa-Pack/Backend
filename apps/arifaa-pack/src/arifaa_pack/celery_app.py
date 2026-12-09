@@ -30,6 +30,7 @@ from celery import signals
 from arifaa_pack import aio
 from arifaa_pack.config import app_settings
 from arifaa_pack.jobqueue import RUN_JOB, celery_app
+from arifaa_pack.logswitch import start_refresher
 from arifaa_pack.schedule import PERIODIC_TASK, beat_schedule
 from arifaa_pack.secrets_scan import register_app_secrets
 from kx.core.logging import bound_ids, configure_from_settings, get_logger
@@ -128,6 +129,7 @@ def _configure(**_: Any) -> None:
         core = get_settings()
         register_app_secrets(core)  # WP-G9: before the first log line
         configure_from_settings(core)
+        start_refresher(core)  # WP-G11: the runtime DEBUG window
         from arifaa_pack.telemetry import init_telemetry, instrument_celery  # noqa: PLC0415
 
         init_telemetry(
@@ -144,6 +146,7 @@ def _configure_beat(**_: Any) -> None:
     core = get_settings()
     register_app_secrets(core)  # WP-G9
     configure_from_settings(core)
+    start_refresher(core)
     from arifaa_pack.telemetry import init_telemetry, instrument_celery  # noqa: PLC0415
 
     init_telemetry(app_settings(), component="beat", company=core.company_code, environment=core.env.value)
