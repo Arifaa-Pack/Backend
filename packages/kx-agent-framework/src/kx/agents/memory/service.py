@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -190,8 +191,15 @@ class TurnStore:
             for channel, speaker, text in reversed(rows)
         )
 
-    async def summarise(self, databases: Databases, models: ModelSet, conversation_id: uuid.UUID) -> bool:
-        """Fold turns older than the window into the rolling summary (one fast-model call per `step`)."""
+    async def summarise(
+        self,
+        databases: Databases,
+        models: ModelSet,
+        conversation_id: uuid.UUID,
+        config: RunnableConfig | None = None,
+    ) -> bool:
+        """Fold turns older than the window into the rolling summary (one fast-model call per `step`).
+        `config` traces the call in Phoenix under the turn (WP-G15)."""
         async with databases.transaction(LogicalDb.AGENTS) as s:
             raw = (
                 await s.execute(select(Conversation.summary).where(Conversation.id == conversation_id))
@@ -227,7 +235,8 @@ class TurnStore:
                     "commitments made. Never invent prices."
                 ),
                 HumanMessage(f"Summary so far: {summary or '-'}\n\nNew turns:\n{transcript}"),
-            ]
+            ],
+            config,
         )
         async with databases.transaction(LogicalDb.AGENTS) as s:
             await s.execute(
@@ -238,7 +247,13 @@ class TurnStore:
         return True
 
     async def deal_summary(
-        self, databases: Databases, models: ModelSet, conversation_id: uuid.UUID, *, handoff: bool = False
+        self,
+        databases: Databases,
+        models: ModelSet,
+        conversation_id: uuid.UUID,
+        *,
+        handoff: bool = False,
+        config: RunnableConfig | None = None,
     ) -> str | None:
         """§7A.2 (D23): the short summary at the top of the CRM deal page, published as
         `conversation.summary_updated.v1` (the CRM stores it on the deal). Returns the text, or None when
@@ -261,7 +276,8 @@ class TurnStore:
             [
                 SystemMessage(DEAL_SUMMARY_PROMPT),
                 HumanMessage(f"Earlier: {earlier or '-'}\n\nRecent turns:\n{transcript}"),
-            ]
+            ],
+            config,
         )
         text = msg.text.strip()[:DEAL_SUMMARY_CHARS]
         if not text:

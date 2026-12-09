@@ -56,7 +56,9 @@ class AccessLog:
                 message["headers"] = [*message.get("headers", []), (b"x-request-id", rid.encode())]
             await send(message)
 
-        with bound_ids(request_id=rid):
+        # WP-G15: the endpoint too (method and path), so an AI turn's Phoenix trace says which call started it
+        endpoint = f"{scope.get('method', '')} {scope.get('path', '')}"
+        with bound_ids(request_id=rid, endpoint=endpoint):
             try:
                 await self._app(scope, receive, tagged)
             finally:

@@ -32,7 +32,7 @@ from kx.agents.graphs.quotation import build_quotation_graph
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
-from kx.agents.memory.service import TurnStore
+from kx.agents.memory.service import History, TurnStore
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import (
     AgentRegistry,
@@ -48,7 +48,7 @@ from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
 from kx.agents.site.models import SiteAction, SiteContext
-from kx.agents.tracing.service import Tracer
+from kx.agents.tracing.service import Tracer, current_trail
 from kx.core.contracts import (
     AiRole,
     Channel,
@@ -236,7 +236,9 @@ def _status(log_: RunLog, graph_status: RunStatus) -> RunStatus:
 
 
 def _log_context(deal: DealContext) -> DealContext:
-    """What the router decides from (WP-G4b; the allowed prices as a count only, never the figures)."""
+    """What the router decides from (WP-G4b; the allowed prices as a count only, never the figures). The
+    deal as the AI sees it goes on the turn's Phoenix trace too (WP-G15)."""
+    current_trail().deal(deal)
     log.debug(
         "turn.context",
         stage=str(deal.stage),
@@ -249,11 +251,31 @@ def _log_context(deal: DealContext) -> DealContext:
     return deal
 
 
-def _log_route(rt: Route, conversation_id: uuid.UUID, *, first_turn: bool) -> None:
-    """WP-G4b: the router's decision was never logged, so a held or silent turn looked like a freeze."""
+def _log_route(
+    rt: Route, conversation_id: uuid.UUID, turn: InboundTurn, history: History, others: str | None
+) -> None:
+    """WP-G4b: the router's decision was never logged, so a held or silent turn looked like a freeze. WP-G15:
+    on the Phoenix trace too, with what the AI remembers (summary, recent turns, other channels)."""
+    first_turn = history.turn_count == 0
     bind_ids(conversation_id=conversation_id)
     log.info(
         "turn.routed",
+        action=rt.action,
+        graph=rt.graph.value if rt.graph else None,
+        role=rt.role.value,
+        reason=rt.reason,
+        first_turn=first_turn,
+    )
+    trail = current_trail()
+    trail.session(conversation_id, turn.contact_ref)
+    trail.memory(
+        summary=history.summary,
+        history=history.messages,
+        turn_count=history.turn_count,
+        other_channels=others,
+    )
+    trail.route(
+        text=turn.text,
         action=rt.action,
         graph=rt.graph.value if rt.graph else None,
         role=rt.role.value,
@@ -323,7 +345,12 @@ class AgentService:
             "callbacks": [UsageMeter(ctx.log), *self.tracer.callbacks()],
             "run_name": graph,
             "metadata": Tracer.metadata(
-                deal_ref=ctx.deal_id, role=ctx.spec.role.value, graph=graph, run_id=run_id
+                deal_ref=ctx.deal_id,
+                role=ctx.spec.role.value,
+                graph=graph,
+                run_id=run_id,
+                channel=ctx.channel,
+                conversation_id=ctx.conversation_id,
             ),
             "recursion_limit": RECURSION_LIMIT,
         }
@@ -333,10 +360,27 @@ class AgentService:
         frame every turn (outcome, route, tokens, tools, guard results; the texts with KX_LOG_CONTENT), so a
         tester sees why a buyer got an answer, a holding line, a hand-over or nothing at all."""
         started = time.perf_counter()
-        with bound_ids(deal_ref=turn.deal_id, channel=turn.channel):
+        with (
+            bound_ids(deal_ref=turn.deal_id, channel=turn.channel),
+            self.tracer.turn(  # WP-G15: the whole turn as one Phoenix trace
+                "turn",
+                text=turn.text,
+                deal_ref=turn.deal_id,
+                channel=turn.channel,
+                trigger=turn.trigger_event,
+                trigger_event_id=turn.trigger_event_id,
+                thread_key=turn.thread_key,
+                contact_ref=turn.contact_ref,
+                stop_word=turn.stop_word or None,
+                page=turn.site.page if turn.site is not None else None,
+            ) as trail,
+        ):
+            trail.session(None, turn.contact_ref)
             log.info("turn.started", trigger=turn.trigger_event, **content(text=turn.text))
             result = await self._handle_turn(turn, deliver)
             run = result.log
+            Tracer.finish(trail, reply=result.reply, outcome=result.status, run_log=run)
+            trail.set(run_id=str(result.run_id) if result.run_id else None, language=result.language)
             log.info(
                 "turn.finished",
                 outcome=result.status,
@@ -397,7 +441,7 @@ class AgentService:
                 disabled=self.registry.disabled(),
                 topics=self.topics,
             )
-            _log_route(rt, conv_id, first_turn=history.turn_count == 0)
+            _log_route(rt, conv_id, turn, history, others)
             if rt.action in ("silent", "acknowledge", "hold"):
                 await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
                 if rt.action == "hold":  # D65: the fixed holding line, varied on a repeated ask
@@ -522,7 +566,8 @@ class AgentService:
         fast = self.runner.models.for_tier(ModelTier.FAST)
         try:
             reading = await fast.structured(StopReading).ainvoke(
-                [SystemMessage(STOP_PROMPT), HumanMessage(turn.text)]
+                [SystemMessage(STOP_PROMPT), HumanMessage(turn.text)],
+                self.tracer.config("stop.reading", deal_ref=turn.deal_id, channel=turn.channel),
             )
         except Exception:
             log.warning("agents.stop_reading_failed", deal_ref=str(turn.deal_id), exc_info=True)
@@ -612,7 +657,18 @@ class AgentService:
             prompts=self.prompts,
             price_check=self.price_check,
         )
-        return await self._execute(ctx, rt, claim.run_id, None, (), deliver=deliver, outcome=outcome)
+        with self.tracer.turn(
+            "quotation.resume",
+            text=f"approval outcome: {outcome.get('kind')}",
+            deal_ref=deal_id,
+            channel=channel,
+            trigger=trigger_event,
+            trigger_event_id=trigger_event_id,
+        ) as trail:
+            trail.deal(deal)
+            result = await self._execute(ctx, rt, claim.run_id, None, (), deliver=deliver, outcome=outcome)
+            Tracer.finish(trail, reply=result.reply, outcome=result.status, run_log=result.log)
+            return result
 
     async def tell_buyer(
         self,
@@ -658,14 +714,30 @@ class AgentService:
             price_check=self.price_check,
         )
         started = time.perf_counter()
-        try:
-            reply = await compose(
-                self.runner.models.for_tier(spec.tier), ctx, "", instruction, deal.allowed_prices
-            )
-        except Exception as exc:
-            async with self.db.transaction(LogicalDb.AGENTS) as s:
-                await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
-            raise
+        with self.tracer.turn(  # WP-G15: a message the AI starts itself is a trace of its own
+            "tell_buyer",
+            text=instruction,
+            deal_ref=deal_id,
+            channel=channel,
+            trigger=trigger_event,
+            trigger_event_id=trigger_event_id,
+            role=role.value,
+        ) as trail:
+            trail.deal(deal)
+            try:
+                reply = await compose(
+                    self.runner.models.for_tier(spec.tier),
+                    ctx,
+                    "",
+                    instruction,
+                    deal.allowed_prices,
+                    self._config(ctx, GraphName.CONVERSATION.value, claim.run_id),
+                )
+            except Exception as exc:
+                async with self.db.transaction(LogicalDb.AGENTS) as s:
+                    await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
+                raise
+            Tracer.finish(trail, reply=reply, outcome=_status(ctx.log, "ok"), run_log=ctx.log)
         reply = clip_for_channel(reply, channel)
         if deliver is not None:
             await deliver(reply, language)
@@ -739,6 +811,7 @@ class AgentService:
         ctx.log.handoff = True
         # WP-G4b: the AI stops on this deal and the salesperson gets it (breaker open, spend cap, guard ...)
         log.warning("turn.handover", why=why, role=ctx.spec.role.value)
+        current_trail().set(handover_why=why)
         emit_metric(
             "VendorSwitch",
             1,
@@ -814,7 +887,12 @@ class AgentService:
         if ctx.conversation_id is not None:
             try:
                 await self.turns.summarise(
-                    self.db, self.runner.models.for_tier(ModelTier.FAST), ctx.conversation_id
+                    self.db,
+                    self.runner.models.for_tier(ModelTier.FAST),
+                    ctx.conversation_id,
+                    self.tracer.config(
+                        "memory.summary", conversation_id=ctx.conversation_id, deal_ref=ctx.deal_id
+                    ),
                 )
             except Exception:  # summary is an optimisation; never fail the turn for it
                 log.warning("agents.summary_failed", conversation_id=str(ctx.conversation_id), exc_info=True)
@@ -841,7 +919,13 @@ class AgentService:
             if self.budget_left is not None and not await self.budget_left():
                 return
             await self.turns.deal_summary(
-                self.db, self.runner.models.for_tier(ModelTier.FAST), conversation_id, handoff=force
+                self.db,
+                self.runner.models.for_tier(ModelTier.FAST),
+                conversation_id,
+                handoff=force,
+                config=self.tracer.config(
+                    "memory.deal_summary", conversation_id=conversation_id, deal_ref=deal_ref
+                ),
             )
         except Exception:
             log.warning("agents.deal_summary_failed", deal_ref=str(deal_ref), exc_info=True)

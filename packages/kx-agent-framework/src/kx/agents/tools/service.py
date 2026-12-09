@@ -16,6 +16,7 @@ from langchain_core.tools import BaseTool
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.tools.site import WEB_TOOLS
+from kx.agents.tracing.service import current_trail
 from kx.core.contracts import (
     ChangeField,
     ChangeType,
@@ -252,6 +253,9 @@ async def search_knowledge(query: str, runtime: Runtime) -> str:
     if ctx.knowledge is None:
         return "No approved content available; say the team will confirm."
     result = await ctx.knowledge.search(query, ctx.language)
+    current_trail().retrieval(
+        query, result.hits, weak=result.weak
+    )  # WP-G15: what the search found, in Phoenix
     if result.weak:
         await ctx.knowledge.record_gap(query, ctx.language, ctx.conversation_id)
         return "No approved answer found. Say our team will confirm this detail."

@@ -44,6 +44,7 @@ _STATE: dict[str, bool] = {"content": False, "mask": True, "locals": False}
 ID_KEYS: Final = frozenset(
     {
         "request_id",
+        "endpoint",  # WP-G15: "POST /v1/public/chat" - the API call a line (and an AI turn) came from
         "user_id",  # WP-G12: the staff member a request runs for, and their role
         "user_role",
         "job_id",
