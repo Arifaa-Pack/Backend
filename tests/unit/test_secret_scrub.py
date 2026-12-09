@@ -6,11 +6,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 import structlog
+import yaml  # type: ignore[import-untyped]
 from pydantic import BaseModel, SecretStr
 
 from kx.core.logging import (
@@ -245,3 +248,53 @@ def test_settings_secrets_are_found_in_nested_groups_dsns_and_env() -> None:
         "KX_AUTO_TELEGRAM__BOT_TOKEN": BOT_TOKEN,
     }
     assert sorted(env_secrets(env)) == sorted(["k1-value-xx", "pw-in-dsn", BOT_TOKEN])
+
+
+# ---------------------------------------------------------------- WP-G13: the SigNoz collector's second layer
+
+_COLLECTOR = Path(__file__).parents[2] / "infra/server/signoz/otel-collector-config.yaml"
+_OTTL = re.compile(r'replace_(?:all_)?patterns?\((?:attributes, "value"|body), "(.*)", "(.*)"\)')
+
+
+def _collector() -> dict[str, Any]:
+    config: dict[str, Any] = yaml.safe_load(_COLLECTOR.read_text(encoding="utf-8"))
+    return config
+
+
+def _collector_rules() -> list[tuple[str, str]]:
+    """The collector's OTTL rules as (regex, replacement), unescaped the way the collector reads them."""
+    rules = []
+    for group in _collector()["processors"]["transform/kx_secrets"]["log_statements"]:
+        for statement in group["statements"]:
+            m = _OTTL.fullmatch(statement)
+            assert m, statement
+            pattern = m.group(1).replace("\\\\", "\\")
+            replacement = m.group(2).replace("$" + "${1}", r"\1")
+            rules.append((pattern, replacement))
+    return rules
+
+
+def test_the_collector_hides_the_same_formats_as_the_app() -> None:
+    rules = _collector_rules()
+    assert len(rules) == 24  # 12 formats, on the attributes and on the body
+    for pipeline in ("traces", "logs", "logs/containers"):
+        assert "transform/kx_secrets" in _collector()["service"]["pipelines"][pipeline]["processors"]
+    samples = [
+        f"POST https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        f"key {ANTHROPIC}",
+        "AIzaSyFAKEfakeFAKEfakeFAKEfakeFAKE123",
+        "Authorization: Bearer abc.def-ghi_jkl",
+        "postgresql+asyncpg://crm_app:Sup3rS3cret@pgbouncer:6432/crm",
+        "https://pack.example/u/unsubscribe?t=abc123.sigsigsig&x=1",
+        "/webhooks/whatsapp?hub.verify_token=letmein123&hub.challenge=42",
+        "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXZhbHVl",
+    ]
+    for text in samples:
+        for rule_set in (rules[:12], rules[12:]):  # the attribute rules and the body rules alike
+            out = text
+            for pattern, replacement in rule_set:
+                out = re.sub(pattern, replacement, out)
+            assert "[secret]" in out, text
+            for secret in ("AAHx9fake", "FAKEfake", "Sup3rS3cret", "abc123.sig", "letmein123", "c2lnbmF0"):
+                assert secret not in out, out
+    assert re.sub(rules[11][0], rules[11][1], samples[6]).endswith("&hub.challenge=42")
