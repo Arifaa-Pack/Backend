@@ -143,19 +143,30 @@ Internet ─► :25 Stalwart (MX)          Internet ─► server IP: LiveKit me
 
 ## 5. Monitoring
 
-- **SigNoz:** retention 15 days logs, 30 days traces and metrics. Alert rules on the metrics `VendorSwitch`, `QueueLagSeconds`, `SpendCap` and `OutboundStuck`, which SigNoz stores lowercase: `vendorswitch > 0`, `queuelagseconds > 300`, `spendcap >= 80`, `outboundstuck > 0` (D6: a message the worker died on; the salesperson is told too), error-log rate; channel = email through Stalwart.
+- **SigNoz:** retention **30 days logs** (WP-G14, 9 Dec; was 15), 30 days traces and metrics (SigNoz UI → Settings → General → Retention; set it right after the admin account). Alert rules on the metrics `VendorSwitch`, `QueueLagSeconds`, `SpendCap` and `OutboundStuck`, which SigNoz stores lowercase: `vendorswitch > 0`, `queuelagseconds > 300`, `spendcap >= 80`, `outboundstuck > 0` (D6: a message the worker died on; the salesperson is told too), error-log rate; channel = email through Stalwart.
   - **How to install.** SigNoz dropped its Docker Compose files after **v0.129.0** (from v0.130 the supported installer is *Foundry*, `foundryctl cast`). Use the official `deploy/docker/docker-compose.yaml` of tag **v0.129.0** (SigNoz v0.129.0, otel-collector v0.144.5, ClickHouse 25.5.6, ZooKeeper 3.7.1; ≈ 0.7 GB RAM idle) **with our override**:
     `docker compose -f docker-compose.yaml -f /opt/kairox/infra/server/signoz/compose.signoz-overrides.yml up -d`
     (env `KX_SIGNOZ_CONFIG_DIR`, `KX_HOST_NAME`; the override puts the collector on the `kx-obs` network, binds OTLP 4317 / 4318 to 127.0.0.1 only, moves the SigNoz UI from `8080` on every interface to `127.0.0.1:3301` (tunnel: `ssh -L 3301:127.0.0.1:3301`; host 8080 is the Coolify proxy's), mounts `/` read-only at `/hostfs`, the Docker socket and `/var/lib/docker/containers` read-only, and runs the collector as root because those files are root-only).
   - **Create the admin account straight after the first start** (web UI, or `POST /api/v1/register`). Until an organisation exists the collector gets no configuration over OpAMP and **does not open 4317 / 4318**: the app's data is refused (connection refused, retried, then dropped).
   - **What arrives** (tested live 17 Nov, `infra/server/signoz/otel-collector-config.yaml`):
     - *App traces:* one span per API request (`/healthz*` excluded) and Celery spans for publishing and running jobs, so Beat → `apply_async` → `kx.run_job` is one trace; model calls appear as `anthropic.messages.create` spans (model, error type; no prompt text). `service.name` = `kx-api|kx-worker|kx-voice` (Beat itself sends nothing; its jobs show up as worker traces), `service.namespace` = the company code.
-    - *App logs:* every structlog line after PII masking, with the trace id of its request or job, and `exception.type / message / stacktrace` for `log.exception` (masked). Library warnings / errors (uvicorn, Celery, SQLAlchemy) too.
+    - *App logs:* every structlog line, with the trace id of its request or job, `where=` (module:function:line) and `exception.type / message / stacktrace` for `log.exception` (with each frame's variables, `raised_at=` the line of the `raise`). Library warnings / errors (uvicorn, Celery, SQLAlchemy) and Python warnings too. Since 9 Dec (WP-G9 … G12, SRS §22 changed, ⚠ Arifa must approve) the lines carry the buyer's texts, the AI's answers, phones / e-mails as written and every state field; **secrets never** (`[secret]`: scrubbed in the app, WP-G9, and again by the collector's `transform/kx_secrets`, WP-G13).
     - *Server:* `system.*` metrics every 30 s (CPU, load, memory, paging, disks, filesystems, network).
     - *Containers:* `container.*` CPU / memory / network / block I/O per container every 60 s (`docker_stats`; on Docker Desktop some one-shot stats calls are cancelled, so a few points are missing; check on the server).
     - *Other containers' logs* (Postgres, Stalwart, LiveKit, ClickHouse, …) from their json-file logs, named by compose service (`labels` logging option, set in every stack). App containers carry the label `kx.logs=otlp` and are skipped there, so their lines are not stored twice.
   - Metric names arrive **lowercase** (`vendorswitch`, `spendcap`, `queuelagseconds`).
   - Volume measured idle: ≈ 35 Celery spans a minute from Beat's relay / sweep jobs (≈ 50,000 a day, small in ClickHouse).
+- **Detailed logs and who reads them (WP-G14, 9 Dec).**
+  - **Access:** SigNoz and Phoenix are reached only through the SSH tunnel (`ssh -L 3301:127.0.0.1:3301 -L 6006:127.0.0.1:6006 …`), with **named accounts** (no shared login): Admin for Arifa IT and Hamthan, Viewer for anyone else who must read logs. They hold buyer texts and details for 30 days (Phoenix 60): give accounts sparingly and remove them when someone leaves.
+  - **Saved views** (SigNoz → Logs → Save view), one per question:
+    1. *Errors and warnings*: `severity_text IN ('WARN', 'WARNING', 'ERROR')`.
+    2. *One deal*: `deal_ref = <deal id>` (the id from `kx debug recent`); every step of that deal across api, worker and worker-ai.
+    3. *AI turns*: `body = 'turn.finished'` (outcome, tokens, tools, guards, the reply).
+    4. *Refusals*: `body = 'http.refused'` (status, reason, detail, `raised_at`, `user_id`, `user_role`).
+    5. *DEBUG windows*: `body = 'logging.debug_window'` (who opened DEBUG, for what, until when).
+  - **Alerts** (ops e-mail, besides the silence alerts below): any `body = 'job.failed_final'` or `body = 'api.unhandled'` in 5 minutes (critical); `body = 'turn.handover'` more than 10 in an hour (warning: the AI keeps handing over); `body = 'logging.debug_window_unreadable'` (Redis unreachable from a process).
+  - **DEBUG at runtime** (no restart): `docker exec <api> kx log debug --deal D-2026-00042 --minutes 120` (one deal), `--all --minutes 30` (everything), `--off`, `--status`; or `POST /v1/admin/logging/debug` (admin / MD, two-step login). At most 4 hours; every process picks it up within 15 s.
+  - **Disk:** at INFO with texts ≈ 30–60 MB of logs a day at the expected volume, i.e. ≈ 1–2 GB per 30 days in ClickHouse (compressed); DEBUG windows add to it while open. The 80 % disk alert covers it.
 - **Silence alerts: monitoring that stops must alert (OPEN_QUESTIONS #141, decided 3 Dec).** From 19 Nov to
   2 Dec SigNoz received nothing (the collector started no pipeline) and nobody noticed. Create these two alerts
   right after the admin account (SigNoz UI → Alerts → New Alert), both on the ops e-mail channel, severity

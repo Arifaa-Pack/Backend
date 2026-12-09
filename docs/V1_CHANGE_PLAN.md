@@ -1,9 +1,12 @@
 # v1 change plan
 
-Eight plans live in this file:
+Nine plans live in this file:
 
+* **9 Dec detailed server logs (branch `Debug_Logs`, built 9 Dec):** the server shows what a local debug run shows,
+  only secrets hidden; a runtime DEBUG switch; where / who on every line; the whole AI turn in Phoenix. WP-G9 ...
+  WP-G15, below, first. How to use them: `live-test/DEBUGGING.md` section 9 (the server) and 10 (Phoenix).
 * **8 Dec debug logging (branch `Debug_Logs`, built 8-9 Dec):** full step-by-step logs for Hamthan's local
-  end-to-end tests. Work packages WP-G1 ... WP-G7, below, first. How to use them: `live-test/DEBUGGING.md`.
+  end-to-end tests. Work packages WP-G1 ... WP-G8. How to use them: `live-test/DEBUGGING.md`.
 * **4 Dec bug report fixes (branch `Bug_Fix_1`, built 4-5 Dec):** Hamthan's 4 Dec report: website deals replaced,
   "no such product" at approval, units and cartons, grammar, Telegram from the website, the ERP import not reaching
   the CMS, CRUD and soft delete, one MD. Work packages WP-F1 ... WP-F11, below, first.
@@ -37,6 +40,30 @@ Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.m
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
 
 ---
+
+## 9 Dec detailed server logs (branch `Debug_Logs`)
+
+### Why
+
+After deploy Hamthan works only from SigNoz (logs, traces) and Phoenix (AI calls). The server was quieter than a
+local debug run (no texts, masked phones, allow-listed state, stack traces without variables), so a live buyer's
+problem could not be traced. Hamthan's decisions (9 Dec): full detail on the server now, only secrets hidden (SRS
+§22 changed with his one-time permission, ⚠ Arifa must approve, OPEN_QUESTIONS #174); INFO on the server plus a
+runtime DEBUG switch; stack-trace variables with secret scrubbing; SigNoz logs 30 days (was 15), traces 30, Phoenix
+60. And: Phoenix must show every detail of the AI calls (memory, history, summaries, channel, endpoint, errors and
+where).
+
+### Work packages
+
+| WP | What | Where |
+|---|---|---|
+| WP-G9 | Secret scrubber on every line, in every environment: registered secret values (`register_secrets`; `arifaa_pack.secrets_scan` walks the settings and env at start), credential formats, secret-named fields and stack-trace variables -> `[secret]`; before the PII mask; on stdout, the SigNoz forwarder, library records, FastAPI span URLs and Phoenix (`redact`) | `kx/core/logging.py`, `arifaa_pack/secrets_scan.py`, `telemetry.py`, `kx/agents/tracing` |
+| WP-G10 | Production allows `KX_LOG_CONTENT`, `KX_LOG_MASK=false`, `KX_LOG_LOCALS`; still refuses `KX_LOG_SQL` and refuses the detail switches when no secret was registered; `pack.env.example` set; JSON locals cut at 200 characters | `kx/core/logging.py`, `pack.env.example`, `debugstory.py` |
+| WP-G11 | Runtime DEBUG window (all, or one deal, at most 4 h): `_debug_gate`; Redis `kx:<company>:log_debug`, read every 15 s by each process; `kx log debug`; `GET/POST/DELETE /v1/admin/logging/debug` (admin / MD, MFA); a WARNING `logging.debug_window` line per change | `kx/core/logging.py`, `arifaa_pack/logswitch.py`, `logswitch_api.py`, `cli.py` |
+| WP-G12 | `where=module:function:line` on every line; `raised_at=` on every exception line and on `http.refused`; `(at …)` in a failed job's last_error; `user_id` / `user_role` on staff requests; Python warnings as WARNING lines (closes #153) | `kx/core/logging.py`, `errors.py`, `auth.py`, `jobs.py` |
+| WP-G13 | Second layer: `transform/kx_secrets` in the SigNoz collector (logs, traces, container logs). To check once in the local SigNoz v0.129.0 (Docker was off on 9 Dec) | `infra/server/signoz/otel-collector-config.yaml` |
+| WP-G14 | Server SigNoz / Phoenix setup (retention 30 / 30 / 60 days, accounts, tunnel, saved views, alerts), DEBUGGING.md sections 9-11, SRS §22, OPEN_QUESTIONS #174, this plan, the progress log | docs |
+| WP-G15 | Phoenix: one trace per turn (AGENT root: session = conversation, user = buyer, channel, trigger, request / job / endpoint, SigNoz trace id, deal as the AI sees it, outcome, tokens, cost, tools, guards, hand-over reason, error + where), memory and router spans, every model call as chat messages with tools and tokens, TOOL / RETRIEVER / GUARDRAIL spans, the summary calls; `endpoint` bound on every request line | `kx/agents/tracing/service.py`, `runtime/service.py`, `memory/service.py`, `tools/service.py`, `accesslog.py` |
 
 ## 8 Dec debug logging (branch `Debug_Logs`, from `Bug_Fix_1`)
 

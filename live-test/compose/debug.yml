@@ -9,9 +9,9 @@
 #                          cut at 2,000 characters
 #   KX_LOG_MASK=false      phones and e-mails as written (no *****)
 #   KX_LOG_LOCALS=true     every variable of each function under a stack trace (where exactly it broke)
-#   These three are LOCAL ONLY: a production server refuses to start with any of them. Log lines never print
-#   tokens or API keys themselves, but with KX_LOG_LOCALS a stack trace from inside a vendor call can show a
-#   variable that holds one (e.g. the Telegram URL): never send a debug log file to anyone outside the team.
+#   Since 9 Dec (WP-G10) the server uses these three too. Secrets (API keys, tokens, passwords, codes, DSN
+#   passwords) are always replaced by [secret], in stack-trace variables too (WP-G9). The files still hold the
+#   test buyer's texts: never send a debug log file to anyone outside the team.
 #   KX_APP_OTLP_LIBRARY_LOG_LEVEL=INFO   uvicorn / Celery / SQLAlchemy INFO lines to SigNoz too
 #   KX_LOG_SQL is left off: every SQL statement with its parameters is very noisy (set it here by hand if needed)
 x-debug: &debug

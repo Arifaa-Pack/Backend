@@ -52,8 +52,12 @@ What `debug.yml` switches on:
   exactly which value broke it
 - `KX_APP_OTLP_LIBRARY_LOG_LEVEL=INFO`: uvicorn / Celery / SQLAlchemy info lines reach SigNoz too
 
-`KX_LOG_CONTENT`, `KX_LOG_MASK=false` and `KX_LOG_LOCALS` are **local only**: a production server refuses to
-start with any of them. Error and warning messages are always shown in full, with or without `debug.yml`.
+Since 9 Dec (WP-G10) the server uses `KX_LOG_CONTENT`, `KX_LOG_MASK=false` and `KX_LOG_LOCALS` too (section 9);
+only `KX_LOG_SQL` stays local. **Secrets are always replaced by `[secret]`**, here and on the server (WP-G9): API
+keys, bot tokens, passwords, one-time codes, DSN passwords, the `?t=` tokens of unsubscribe and callback links.
+Error and warning messages are always shown in full, with or without `debug.yml`. Every line of ours also says
+**where** it was written (`where=module:function:line`); a line with an exception says where it was **raised**
+(`raised_at=`), and a staff request says **who** (`user_id=`, `user_role=`).
 
 ## 3. Follow one deal
 
@@ -241,17 +245,101 @@ The stack already sends to it (`KX_APP_OTLP_ENDPOINT=http://host.docker.internal
    - a reply but no `outbound.sent` → `outbound.queued send_at=<later>` (held) or `outbound.refused / blocked`.
 3. "Why did the AI say that?" → Phoenix, project `pack`, filter `kx.deal_ref`.
 
-## 8. What the logs hide: local test vs the server
+## 8. Local test vs the server (after WP-G9 … G15, 9 Dec)
 
-| | Local test with `debug.yml` | Server (production) |
+| | Local test with `debug.yml` | Server (`pack.env`) |
 |---|---|---|
-| Buyer texts, AI answers | shown in full | not shown |
-| Phones, e-mails | as written | masked (`+971*****67`) |
-| State changes (`state.changed`) | every field, figures included | allow-listed fields only: never a price, cost, markup, minimum price or ladder step |
-| Stack traces | with every function's variables | without the variables |
-| Error and warning messages | shown in full | shown in full |
-| Tokens, API keys, passwords | never printed by our lines; the Telegram bot token is cut out of vendor paths. **But** a stack trace's variables (`KX_LOG_LOCALS`) can hold one, e.g. the Telegram URL | never printed |
+| Level of our lines | DEBUG | INFO; DEBUG for everything or one deal with `kx log debug` (at most 4 h, no restart) |
+| Format of `docker logs` | readable: `time [level] event key=value` | one JSON object per line |
+| Library lines | INFO and up | WARNING and up |
+| Buyer texts, AI answers, every state field | yes | yes |
+| Phones, e-mails | as written | as written |
+| Stack traces | with every function's variables | with every function's variables (200 characters each) |
+| `where=`, `raised_at=`, `user_id=` / `user_role=` | yes | yes |
+| Secrets (keys, tokens, passwords, codes, DSN passwords) | `[secret]` | `[secret]`, in the app and again in the SigNoz collector |
+| SQL statements | optional (`KX_LOG_SQL`) | refused |
+| SigNoz | http://localhost:8080, optional, kept until you delete it | SSH tunnel, named accounts; logs and traces 30 days |
+| Phoenix | http://localhost:36006 | SSH tunnel, named accounts; 60 days |
 
-The server refuses to start with `KX_LOG_CONTENT`, `KX_LOG_MASK=false`, `KX_LOG_LOCALS` or `KX_LOG_SQL`
-(`check_debug_logging` in `packages/kx-core-db/src/kx/core/logging.py`). The saved files in
-`live-test\results\logs\` are git-ignored; never send a debug log file to anyone outside the team.
+The production server refuses to start with `KX_LOG_SQL`, and refuses the detail switches if no secret value was
+registered at start (a broken secrets scan must not leak keys). The saved files in `live-test\results\logs\` are
+git-ignored; never send a log file to anyone outside the team.
+
+## 9. On the server
+
+**Open SigNoz and Phoenix** (from your PC; nothing else can reach them):
+
+```
+ssh -L 3301:127.0.0.1:3301 -L 6006:127.0.0.1:6006 <you>@<server>
+```
+
+then http://localhost:3301 (SigNoz) and http://localhost:6006 (Phoenix), each with your own account.
+
+**The same queries as locally** (saved views, `infra/server/README.md` section 5): *Errors and warnings*, *One deal*
+(`deal_ref = <id>`), *AI turns* (`body = 'turn.finished'`), *Refusals* (`body = 'http.refused'`), *DEBUG windows*.
+
+**More detail for one deal, for a while** (no restart; every process picks it up within 15 seconds):
+
+| Command | What it does |
+|---|---|
+| `docker exec <api container> kx log debug --deal D-2026-00042 --minutes 120` | DEBUG lines (`turn.context`, `llm.start`, `job.started`, `vendor.http` …) for that deal only, 2 hours |
+| `docker exec <api container> kx log debug --all --minutes 30` | DEBUG for everything, 30 minutes (much more volume) |
+| `docker exec <api container> kx log debug --status` | What is open now |
+| `docker exec <api container> kx log debug --off` | Close it (add `--deal …` to close one deal only) |
+
+The same from the CRM API: `POST /v1/admin/logging/debug` `{"deal": "D-2026-00042", "minutes": 120}`, `DELETE` to
+close, `GET` to see it (admin or MD, two-step login). Every change writes a WARNING line `logging.debug_window`
+(who, what, until when). At most 4 hours; it closes itself.
+
+**How a server line looks** (JSON; SigNoz shows each key as a column you can filter on):
+
+```json
+{"request_id": "c7e1…", "endpoint": "POST /v1/deals/0b1c…/stage", "user_id": "19a…", "user_role": "sales",
+ "event": "http.refused", "status": 422, "code": "rule_violation", "reason": "no accepted quote",
+ "detail": "Deal cannot move to Won without an accepted quote", "raised_at": "kx.crm.deals.service:move_stage:233",
+ "where": "kx.core.errors:_log_refusal:141", "level": "warning", "trace_id": "4bf9…", "timestamp": "2026-12-09T10:02:16Z"}
+```
+
+## 10. Phoenix: everything about one AI turn
+
+Each buyer turn is **one trace** (WP-G15). Open Phoenix → project `pack`:
+
+- **Traces**: one row per turn (`turn`), also `quotation.resume` and `tell_buyer` (messages the AI starts itself).
+  Filter `metadata.deal_ref` or `kx.deal_ref`, `kx.channel`, `kx.outcome`, or the status (red = failed).
+- **Sessions**: one row per conversation (`session.id` = the conversation id): the whole chat, turn by turn.
+
+What one trace holds:
+
+```
+turn (AGENT)            in: the buyer's text   out: the reply
+│                       session.id (conversation), user.id (buyer), kx.channel, kx.trigger (message.received.v1,
+│                       web_chat …), metadata: request_id / job_id / endpoint / user, signoz_trace_id (paste it in
+│                       SigNoz → Traces), the route; kx.deal_context (the deal exactly as the AI sees it), kx.outcome,
+│                       kx.tokens_in/out, kx.cost_usd, kx.tools, kx.guards, kx.handover_why; if it failed:
+│                       kx.error.type / message / where + the stack trace (Exceptions tab)
+├─ memory               the rolling summary, the recent turns replayed to the model, the other channels' words
+├─ router               the decision: action (answer / hold / silent / acknowledge), role, graph, reason
+├─ deal | conversation  the graph, node by node (each node's input and output in brief)
+│  ├─ ChatAnthropic     LLM: the full prompt as chat messages (system prompt + deal facts, the history, the buyer),
+│  │                    the tools offered, the answer and its tool calls, model, tokens (and cache), stop reason;
+│  │                    a failed call is red with the vendor's error and where it was raised
+│  ├─ search_knowledge   TOOL: the arguments and the result (ok / error / denied)
+│  └─ knowledge.search  RETRIEVER: the query and every passage found (title, text, score)
+├─ guard.price_number   GUARDRAIL: what the price guard rewrote or blocked (and the claims / language guards)
+├─ memory.summary       the summary call (its own LLM span), when due
+└─ memory.deal_summary  the deal-page summary call, when due
+```
+
+"**Why did the AI say that?**" → open the turn, then its LLM span: the messages are exactly what the model read.
+"**Where did it break?**" → the red span; `kx.error.where` names the module, function and line (and our last line
+when it broke inside a library); the SigNoz log lines of the same turn share the `request_id` / `job_id` and the
+`signoz_trace_id`.
+
+## 11. Which level, when
+
+| Level | When it appears | Examples |
+|---|---|---|
+| DEBUG | the fine steps; locally always, on the server only inside a DEBUG window | `job.started`, `job.done`, `turn.context`, `llm.start`, `message.duplicate`, `vendor.http` (2xx), `http.query` |
+| INFO | one line per business step | `message.received`, `turn.routed`, `llm.done`, `tool.call`, `deal.verdict`, `state.changed`, `outbound.sent`, `http.request` |
+| WARNING | refused, held, retried or handed over; the flow may go on | `turn.handover`, `outbound.refused`, `job.retry`, `http.refused` (409 / 422), `guard.price action=blocked`, `llm.error`, `logging.debug_window`, Python warnings (`py.warnings`) |
+| ERROR | a step failed for good, with its stack trace | `job.failed_final`, `api.unhandled`, `agents.all_models_failed`, `[celery.app.trace]` |

@@ -70,7 +70,11 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
    (`infra/server/README.md` §7).
 3. `compose.ai.yml`, `compose.voice.yml`, `compose.edge.yml`, `compose.obs.yml`.
 4. **SigNoz**: v0.129.0 compose **with** `infra/server/signoz/compose.signoz-overrides.yml`; create the SigNoz
-   admin straight away (else it accepts no data); add the alert rules (`infra/server/README.md` §5).
+   admin straight away (else it accepts no data); add the alert rules (`infra/server/README.md` §5). WP-G14 (9 Dec):
+   logs retention **30 days** (Settings → General), traces 30; named accounts only (Admin: Arifa IT, Hamthan;
+   Viewer: others); the five saved views and the `job.failed_final` / `api.unhandled` / `turn.handover` /
+   `logging.debug_window_unreadable` alerts of §5; check one log line shows `[secret]` for a test token and that
+   `kx log debug --status` answers. Phoenix: retention 60 days (`PHOENIX_RETENTION_DAYS`), named accounts.
 5. **Stalwart v1.1.1** (`compose.mail.yml`): web wizard (hostname `mail.arifapack.com`, DKIM on, logging Console,
    DNS manual), account `sales@arifapack.com`, relay route `ses` + outbound strategy (steps in the file), raise the
    25-per-hour throttle; Stalwart's own authentication-failure ban on (CrowdSec has no Stalwart parser yet). Then

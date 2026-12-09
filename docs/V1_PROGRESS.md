@@ -1950,3 +1950,40 @@ terminal can print it) and every state field with `KX_LOG_CONTENT`, all three re
 `debug.yml`; `capture_logs.ps1` keeps each container's own order, keeps a stack trace with its line, always
 writes `<run>_errors.log` and prints "ERRORS: n WARNINGS: m" with the kinds; `live-test/DEBUGGING.md` section 4
 "Errors and warnings" and section 8 (local vs server).
+
+## 9 Dec: detailed logs on the server, the DEBUG switch, where / who, the whole AI turn in Phoenix (WP-G9 … G15)
+
+Hamthan's decisions (9 Dec): after deploy he works only from SigNoz and Phoenix, so the server must show what a
+local debug run shows, only secrets hidden (SRS §22 changed with his one-time permission, ⚠ Arifa must approve,
+OPEN_QUESTIONS #174); INFO plus a runtime DEBUG switch; stack-trace variables on the server too; SigNoz logs 30
+days. And Phoenix must show every detail of the AI calls (memory, history, summaries, channel, endpoint, errors and
+where).
+
+Built (one commit per WP on `Debug_Logs`):
+
+- **WP-G9** (21842fd) secret scrubber, always on: registered secret values (the settings' SecretStr fields, DSN
+  passwords, `*_KEY / *_TOKEN / *_SECRET / *_PASSWORD` env, `arifaa_pack.secrets_scan` at every process start),
+  credential formats (Telegram, sk-ant, sk-, gsk_, AIza, Telnyx, AKIA, JWT, Bearer, DSN, PEM, `?t=`), secret-named
+  fields and stack-trace variables -> `[secret]`; before the PII mask (which cut a bot token in two); on stdout,
+  the SigNoz forwarder, library records, FastAPI span URLs and Phoenix.
+- **WP-G10** (07f6908) production allows the three detail switches, still refuses `KX_LOG_SQL` and refuses the
+  detail switches when no secret was registered; `pack.env.example` INFO + content + unmasked + locals.
+- **WP-G11** (0fcfe58) the DEBUG window: everything or one deal, at most 4 hours, in Redis, read every 15 s by
+  each process; `kx log debug`, `GET/POST/DELETE /v1/admin/logging/debug` (admin / MD, MFA).
+- **WP-G12** (6d20fba) `where=` on every line, `raised_at=` on exceptions and refusals, `(at …)` in a failed job's
+  last_error, `user_id` / `user_role` on staff requests, Python warnings logged: #153 closed.
+- **WP-G15** (3476155) Phoenix: one trace per turn with session (conversation), buyer, channel, trigger, endpoint,
+  memory (summary, replayed turns, other channels), the router's decision, every model call as chat messages with
+  tools, tokens and stop reason, TOOL / RETRIEVER / GUARDRAIL spans, summaries, errors with where; the 128-attribute
+  span limit raised.
+- **WP-G13** (284d21a) the SigNoz collector's `transform/kx_secrets` (second layer).
+- **WP-G14** docs: SRS §22, CLAUDE.md, OPEN_QUESTIONS #174 (and #153 done), server README §5 (retention, access,
+  saved views, alerts, disk), GO_LIVE_CHECKLIST, `live-test/DEBUGGING.md` sections 8-11, `debug.yml`.
+
+Tests: `tests/unit/test_secret_scrub.py` (new), `tests/unit/test_logging_debug.py`, the agents' `test_tracing.py`;
+the Windows suites (unit, spec, every package, not DB) pass, `ruff`, `mypy --strict` (378 files) and the import
+contracts clean (the one ruff finding, S608 in crm_0031, was there before).
+
+Still to do: the DB tests in the Linux runner (Docker Desktop was off); load the collector config once in the local
+SigNoz v0.129.0 to confirm the release has the `transform` processor; the local "server rehearsal" (plan step 3:
+pack.env-like settings, a forced vendor error with a real-looking token, `kx log debug --deal`, Phoenix).

@@ -147,6 +147,8 @@ All of these are **\[v2\]** or human tasks.
   - **every delete is a soft delete**; the manager and the MD see what was deleted (by whom, when, why) and restore it; **exactly one MD**, never deleted (sections 3, 7, 22).
 
   **⚠ Arifa must approve every 5 Dec change** (OPEN_QUESTIONS #119).
+- **9 Dec** (Hamthan's server log decision; changed with his one-time permission; marked *(updated 9 Dec)*):
+  - **detailed logs on the server**: the logs show the conversation and the buyer's details (instead of "personal data masked in logs"), secrets never; kept 30 days, administrators only (section 22). **⚠ Arifa must approve** (OPEN_QUESTIONS #174).
 
 ## 3. Users, roles and permissions
 
@@ -1450,7 +1452,7 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
   - role-based access;
   - every change audited (who, when, old and new value);
   - web firewall; encryption at rest and in transit;
-  - personal data masked in logs.
+  - logs on the server show the conversation and the buyer's details so the team can trace a problem; secrets (keys, tokens, passwords, one-time codes) never appear; logs are kept 30 days and only administrators can read them (two-step login, SSH tunnel) *(updated 9 Dec)*. ⚠ Arifa must approve.
 
 - **Soft delete** *(updated 5 Dec)*: deleting a record (a deal, a product line, a contact, a company, a product, a task, a staff account, a CMS page or file) hides it everywhere and keeps it, with who deleted it, when and why, until the manager or the MD restores it. This is separate from a buyer's legal request to delete their data (#124, #132), which is final. ⚠ Arifa must approve.
 
