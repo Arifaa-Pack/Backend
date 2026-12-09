@@ -168,12 +168,12 @@ class CoreSettings(BaseSettings):
 
     log_level: str = "INFO"  # DEBUG = every step of our own code (8 Dec, WP-G1); libraries stay at INFO
     log_json: bool = True
-    # local testing only (production refuses to start with them, kx.core.logging.check_debug_logging): message
-    # texts and AI answers in the log lines (masked, cut at 2,000 characters), and SQL with its parameters
+    # WP-G10 (9 Dec): message texts, AI answers and every state field in the log lines (cut at 2,000
+    # characters); on in local debug runs and on the server (secrets are always scrubbed, kx.core.logging)
     log_content: bool = False
-    log_sql: bool = False
-    log_mask: bool = True  # false = phones / e-mails as written (local tests only)
-    log_locals: bool = False  # true = each frame's variables in stack traces (local tests only)
+    log_sql: bool = False  # SQL with its parameters: local testing only (production refuses it)
+    log_mask: bool = True  # false = phones / e-mails as written (local debug runs and the server)
+    log_locals: bool = False  # true = each frame's variables in stack traces (secrets scrubbed)
 
     def modes(self) -> Modes:
         """The resolved paid / free version per field; raises PlatformConfigError on an impossible setting."""

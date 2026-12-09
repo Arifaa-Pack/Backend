@@ -7,10 +7,15 @@ belongs to (`bind_ids` / `bound_ids`, merged by `merge_contextvars`), so a teste
 Business state before / after a change is logged through an allow-list (`safe_fields`): cost, markup, the
 minimum price and ladder steps never reach a server log line.
 
-9 Dec (Hamthan: "no restriction in local tests; on the server only secrets are hidden"): the local switches
+9 Dec (Hamthan: "no restriction in local tests; on the server only secrets are hidden"): the switches
 KX_LOG_CONTENT (texts, every state field), KX_LOG_MASK=false (phones / e-mails as written) and KX_LOG_LOCALS
-(each frame's variables in stack traces); production refuses all of them. Library records (Celery, uvicorn,
-SQLAlchemy) print in the same shape as ours, so every error and warning shows its level, time and ids.
+(each frame's variables in stack traces). Library records (Celery, uvicorn, SQLAlchemy) print in the same
+shape as ours, so every error and warning shows its level, time and ids.
+
+9 Dec, server plan (WP-G9 … G12): a secret scrubber on every line in every environment (`scrub`); the server
+may use the three switches above (KX_LOG_SQL stays local); a DEBUG window opened at runtime for everything or
+one deal (`set_debug_window`); `where=` (module:function:line) on every line of ours, and Python warnings as
+WARNING lines.
 """
 
 from __future__ import annotations
@@ -402,9 +407,9 @@ def content_enabled() -> bool:
 
 
 def content(**texts: object) -> dict[str, str]:
-    """Message texts and AI answers for a log line, only when content logging is on (local testing): masked
-    (phones, emails), cut at CONTENT_MAX_CHARS. Off (the default, and always in production) it returns {}, so
-    `log.info("x", **content(text=t))` writes no text field at all."""
+    """Message texts and AI answers for a log line, only when content logging is on (KX_LOG_CONTENT: local
+    debug runs and, since WP-G10, the server): masked when KX_LOG_MASK is on, cut at CONTENT_MAX_CHARS. Off
+    (the default) it returns {}, so `log.info("x", **content(text=t))` writes no text field at all."""
     if not _STATE["content"]:
         return {}
     out: dict[str, str] = {}
@@ -418,9 +423,10 @@ def content(**texts: object) -> dict[str, str]:
 
 
 def safe_fields(state: Mapping[str, Any] | None) -> dict[str, Any]:
-    """The plain values of a before / after state, for `state.changed`. On the server only the allow-listed
-    keys (SAFE_STATE_KEYS); in a local debug run (KX_LOG_CONTENT) every field, figures included, because the
-    tester must see exactly what changed (Hamthan, 9 Dec: no restriction in local tests)."""
+    """The plain values of a before / after state, for `state.changed`. Without KX_LOG_CONTENT only the
+    allow-listed keys (SAFE_STATE_KEYS); with it every field, figures included, because the reader must see
+    exactly what changed (Hamthan, 9 Dec: no restriction in local tests, and the server shows the same,
+    WP-G10). Logs are never AI input: the AI still never sees cost or the minimum price."""
     if not state:
         return {}
     return {
@@ -438,20 +444,30 @@ def _level_no(level: str) -> int:
 
 
 def check_debug_logging(core: CoreSettings) -> None:
-    """The local-test switches show buyer data in the logs: message texts (KX_LOG_CONTENT), SQL with its
-    parameters (KX_LOG_SQL), unmasked phones and e-mails (KX_LOG_MASK=false), the variables of each frame
-    of a stack trace (KX_LOG_LOCALS). Production refuses to start with any of them (like a placeholder
-    letterhead)."""
+    """WP-G10 (Hamthan, 9 Dec, SRS §22 changed, Arifa to approve): the server shows what a local debug run
+    shows: message texts and every state field (KX_LOG_CONTENT), phones and e-mails as written
+    (KX_LOG_MASK=false), each frame's variables in stack traces (KX_LOG_LOCALS); only secrets are hidden,
+    by the scrubber that is always on. Production still refuses KX_LOG_SQL (SQL parameters hold password
+    hashes, session and refresh-token values the scrubber cannot recognise), and refuses the detail switches
+    when no secret value was registered: a broken secrets scan must not leak keys into the logs."""
     from kx.core.settings import Environment  # noqa: PLC0415 - kx.core.settings is imported by most of kx.core
 
-    local_only = {
+    if core.env is not Environment.PRODUCTION:
+        return
+    if core.log_sql:
+        raise RuntimeError(
+            "KX_LOG_SQL: for local testing only (SQL parameters hold session values); unset it"
+        )
+    detail = {
         "KX_LOG_CONTENT": core.log_content,
-        "KX_LOG_SQL": core.log_sql,
         "KX_LOG_MASK=false": not core.log_mask,
         "KX_LOG_LOCALS": core.log_locals,
     }
-    if core.env is Environment.PRODUCTION and (on := [k for k, v in local_only.items() if v]):
-        raise RuntimeError(f"{', '.join(on)}: for local testing only; unset them in production")
+    if (on := [k for k, v in detail.items() if v]) and not _SECRETS:
+        raise RuntimeError(
+            f"{', '.join(on)}: no secret value was registered, so the logs could carry keys; "
+            "register the settings' secrets first (arifaa_pack.secrets_scan)"
+        )
 
 
 def configure_from_settings(core: CoreSettings) -> None:
@@ -496,8 +512,12 @@ def _renderer(json: bool, locals_in_traces: bool) -> list[Any]:
     """The last processors: JSON (server) or readable lines (local debug). Colours only on a real terminal,
     so `docker logs` and saved files stay plain text; the level stays readable in brackets either way."""
     if json:
+        # each variable cut at 200 characters, 20 per frame: one stack trace stays within SigNoz's attribute
+        # size, and the value that broke it is still readable
         tracebacks = structlog.processors.ExceptionRenderer(
-            structlog.tracebacks.ExceptionDictTransformer(show_locals=locals_in_traces)
+            structlog.tracebacks.ExceptionDictTransformer(
+                show_locals=locals_in_traces, locals_max_string=200, locals_max_length=20
+            )
         )
         # the frames' variables are a dict per frame: hidden by name, then the finished line once more
         return [tracebacks, _secret_processor, _Scrubbed(structlog.processors.JSONRenderer())]

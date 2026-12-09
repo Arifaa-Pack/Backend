@@ -308,8 +308,10 @@ async def recent_deals(dbs: Databases, limit: int = 10) -> list[Row]:
 
 
 def check_texts_allowed(core: CoreSettings, texts: bool) -> None:
-    if texts and core.env is Environment.PRODUCTION:
-        raise SystemExit("--texts shows buyer messages: local testing only, refused in production")
+    """WP-G10: on the server --texts follows the logs' own switch (KX_LOG_CONTENT, on by the server plan of
+    9 Dec): where the logs may show the buyer's messages, this command may too."""
+    if texts and core.env is Environment.PRODUCTION and not core.log_content:
+        raise SystemExit("--texts shows buyer messages: refused in production unless KX_LOG_CONTENT=true")
 
 
 def _local(at: datetime | None, zone: ZoneInfo) -> str:

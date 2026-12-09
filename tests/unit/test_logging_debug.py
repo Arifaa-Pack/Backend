@@ -109,14 +109,51 @@ def test_libraries_stay_at_info_when_our_code_logs_at_debug() -> None:
 
 
 @pytest.mark.parametrize(
-    ("switch", "value"),
-    [("log_content", True), ("log_sql", True), ("log_mask", False), ("log_locals", True)],
+    ("switch", "value"), [("log_content", True), ("log_mask", False), ("log_locals", True)]
 )
-def test_production_refuses_the_local_only_switches(switch: str, value: bool) -> None:
-    check_debug_logging(CoreSettings(env=Environment.LOCAL, **{switch: value}))
-    check_debug_logging(CoreSettings(env=Environment.PRODUCTION, log_level="DEBUG"))  # DEBUG alone is fine
-    with pytest.raises(RuntimeError, match="for local testing only"):
+def test_production_allows_full_detail_once_secrets_are_registered(switch: str, value: bool) -> None:
+    """WP-G10 (Hamthan, 9 Dec): the server shows what a local run shows, only secrets hidden. A broken secrets
+    scan (nothing registered) must not leak: then production refuses the detail switches."""
+    from kx.core.logging import forget_secrets, register_secrets
+
+    forget_secrets()
+    try:
+        check_debug_logging(CoreSettings(env=Environment.LOCAL, **{switch: value}))
+        check_debug_logging(
+            CoreSettings(env=Environment.PRODUCTION, log_level="DEBUG")
+        )  # DEBUG alone is fine
+        with pytest.raises(RuntimeError, match="no secret value was registered"):
+            check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: value}))
+        register_secrets(["a-registered-secret"])
         check_debug_logging(CoreSettings(env=Environment.PRODUCTION, **{switch: value}))
+    finally:
+        forget_secrets()
+
+
+def test_production_still_refuses_sql_logging() -> None:
+    """SQL parameters hold password hashes, session and refresh-token values the scrubber cannot know."""
+    from kx.core.logging import register_secrets
+
+    register_secrets(["a-registered-secret"])
+    check_debug_logging(CoreSettings(env=Environment.LOCAL, log_sql=True))
+    with pytest.raises(RuntimeError, match="KX_LOG_SQL"):
+        check_debug_logging(CoreSettings(env=Environment.PRODUCTION, log_sql=True))
+
+
+def test_configure_from_settings_registers_the_core_secrets_before_checking() -> None:
+    from kx.core.logging import configure_from_settings, forget_secrets, scrub
+
+    forget_secrets()
+    core = CoreSettings(
+        env=Environment.PRODUCTION,
+        log_content=True,
+        log_mask=False,
+        log_locals=True,
+        crm_dsn="postgresql+asyncpg://crm_app:the-db-password@h:5432/crm",
+    )
+    configure_from_settings(core)  # the service token secret and the DSN password are registered first
+    assert scrub("dsn the-db-password and dev-only-change-me") == "dsn [secret] and [secret]"
+    forget_secrets()
 
 
 def test_library_records_reach_signoz_from_the_configured_level(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -310,9 +347,12 @@ def test_library_errors_print_like_ours_with_level_source_ids_and_trace(
     assert "\x1b[" not in out  # no colour codes when the output is not a terminal (docker logs, files)
 
 
-def test_local_runs_can_show_everything_and_the_server_cannot(capsys: pytest.CaptureFixture[str]) -> None:
-    """Hamthan, 9 Dec: no restriction in local tests. Phones / e-mails as written (KX_LOG_MASK=false) and
-    every state field (KX_LOG_CONTENT); the server keeps the mask and the allow-list."""
+def test_the_detail_switches_show_everything_and_the_defaults_keep_the_mask(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Hamthan, 9 Dec: no restriction in local tests, and the server the same (WP-G10). Phones / e-mails as
+    written (KX_LOG_MASK=false) and every state field (KX_LOG_CONTENT); without the switches the mask and the
+    allow-list stay."""
     configure_logging("INFO", json=True)
     structlog.get_logger("t").info("x", phone="+971501234567")
     assert _last_line(capsys)["phone"] == "+971*****67"
@@ -539,10 +579,11 @@ def test_each_system_rule() -> None:
     assert handoff == ["The last AI run ended 'handoff': see turn.finished."]
 
 
-def test_texts_are_refused_in_production() -> None:
+def test_texts_follow_the_content_switch_in_production() -> None:
     from arifaa_pack.debugstory import check_texts_allowed
 
     check_texts_allowed(CoreSettings(env=Environment.LOCAL), texts=True)
     check_texts_allowed(CoreSettings(env=Environment.PRODUCTION), texts=False)
+    check_texts_allowed(CoreSettings(env=Environment.PRODUCTION, log_content=True), texts=True)  # WP-G10
     with pytest.raises(SystemExit, match="refused in production"):
         check_texts_allowed(CoreSettings(env=Environment.PRODUCTION), texts=True)
