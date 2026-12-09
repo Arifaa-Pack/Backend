@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, Header
 
 from kx.core.errors import Forbidden, Unauthorized
+from kx.core.logging import bind_ids
 from kx.core.settings import CoreSettings, get_settings
 
 
@@ -203,7 +204,13 @@ async def current_principal(
 ) -> Principal:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise Unauthorized("missing bearer token")
-    return verifier.verify(authorization.split(" ", 1)[1])
+    return _who(verifier.verify(authorization.split(" ", 1)[1]))
+
+
+def _who(p: Principal) -> Principal:
+    """WP-G12 (#153): every later log line of this request says who it runs for (user id and role)."""
+    bind_ids(user_id=p.user_id or p.subject, user_role=p.role.value)
+    return p
 
 
 # The process-wide verifier as a FastAPI dependency without parameters of its own, so a router-wide check
@@ -216,7 +223,7 @@ def bearer_principal(authorization: str | None, verifier: JwtVerifier) -> Princi
     required). An invalid token raises Unauthorized, as current_principal does."""
     if not authorization or not authorization.lower().startswith("bearer "):
         return None
-    return verifier.verify(authorization.split(" ", 1)[1])
+    return _who(verifier.verify(authorization.split(" ", 1)[1]))
 
 
 def require_role(*roles: Role) -> Callable[..., Awaitable[Principal]]:

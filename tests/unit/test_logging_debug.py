@@ -695,3 +695,93 @@ def test_kx_log_debug_needs_a_scope() -> None:
         main(["log", "debug"])
     with pytest.raises(SystemExit, match="4 hours"):
         main(["log", "debug", "--all", "--minutes", "999"])
+
+
+# ---------------------------------------------------------------- WP-G12 (#153): where and who on every line
+
+
+def test_every_line_of_ours_says_where_it_was_written(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("INFO", json=True)
+    structlog.get_logger("t").info("x")
+    where = str(_last_line(capsys)["where"])
+    assert where.startswith("test_logging_debug:test_every_line_of_ours_says_where_it_was_written:")
+
+
+def test_module_names_and_raised_at_point_at_the_raise_and_our_last_line() -> None:
+    from kx.core.logging import module_of, raised_at
+
+    assert (
+        module_of("/app/packages/kx-agent-framework/src/kx/agents/runtime/service.py")
+        == "kx.agents.runtime.service"
+    )
+    assert module_of(r"C:\x\apps\arifaa-pack\src\arifaa_pack\cli.py") == "arifaa_pack.cli"
+
+    def deep() -> None:
+        raise KeyError("unit_price")
+
+    try:
+        deep()
+    except KeyError as exc:
+        at = raised_at(exc)
+    assert at is not None and at.startswith("test_logging_debug:deep:")
+
+
+def test_an_error_line_carries_raised_at(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("INFO", json=True)
+
+    def handler() -> None:
+        raise ValueError("bad row")
+
+    try:
+        handler()
+    except ValueError:
+        structlog.get_logger("t").exception("job.failed_final")
+    line = _last_line(capsys)
+    assert str(line["raised_at"]).startswith("test_logging_debug:handler:")
+
+
+async def test_a_refusal_names_the_raise_and_a_staff_request_names_who() -> None:
+    import httpx
+    from fastapi import Depends, FastAPI
+    from structlog.contextvars import merge_contextvars
+    from structlog.testing import capture_logs
+
+    from kx.core.auth import Principal, Role, _who
+    from kx.core.errors import RuleViolation, install_problem_handlers
+
+    app = FastAPI()
+    install_problem_handlers(app)
+
+    async def staff() -> Principal:
+        return _who(Principal("u-sara", uuid.UUID(int=7), Role.SALES, mfa=True, is_human=True))
+
+    def refuse() -> None:
+        raise RuleViolation("no accepted quote")
+
+    @app.post("/move")
+    async def move(_: Principal = Depends(staff)) -> None:
+        refuse()
+
+    with capture_logs(processors=[merge_contextvars]) as logs:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            assert (await c.post("/move")).status_code == 422
+    (line,) = [x for x in logs if x["event"] == "http.refused"]
+    assert str(line["raised_at"]).startswith("test_logging_debug:refuse:")
+    assert line["user_id"] == str(uuid.UUID(int=7)) and line["user_role"] == "sales"
+
+
+def test_python_warnings_become_warning_lines(capsys: pytest.CaptureFixture[str]) -> None:
+    import logging
+    import warnings
+
+    # pytest puts its own warning hook back after every test; start from a clean state so ours is installed
+    logging.captureWarnings(False)
+    configure_logging("INFO", json=True)
+    try:  # the hook Python calls for a shown warning
+        warnings.showwarning("datetime.utcnow() is deprecated", DeprecationWarning, "app.py", 12)
+        line = _last_line(capsys)
+        assert (
+            line["level"] == "warning" and "utcnow" in str(line["event"]) and line["logger"] == "py.warnings"
+        )
+    finally:
+        logging.captureWarnings(False)

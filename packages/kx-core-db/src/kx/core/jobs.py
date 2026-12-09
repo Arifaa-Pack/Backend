@@ -32,7 +32,7 @@ from sqlalchemy import TextClause, text
 
 from kx.core.db import Databases
 from kx.core.identity import new_id
-from kx.core.logging import bound_ids, get_logger
+from kx.core.logging import bound_ids, get_logger, raised_at
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -435,9 +435,10 @@ class JobRunner:
             await spec.handler(job)
         except Exception as exc:
             retry = isinstance(exc, RetryLater) or spec.retry_on is None or isinstance(exc, spec.retry_on)
-            status = await self.store.fail(
-                job, f"{type(exc).__name__}: {exc}", retry=retry, backoff_seconds=spec.backoff_seconds
-            )
+            # WP-G12: where it broke goes with the error (kx debug deal shows scheduled_jobs.last_error)
+            at = raised_at(exc)
+            error = f"{type(exc).__name__}: {exc}" + (f" (at {at})" if at else "")
+            status = await self.store.fail(job, error, retry=retry, backoff_seconds=spec.backoff_seconds)
             ms = round((time.perf_counter() - started) * 1000)
             fields = {"tries": job.attempts, "status": status, "error_type": type(exc).__name__, "ms": ms}
             if status == "failed":  # given up: the stack trace says where (also in scheduled_jobs.last_error)

@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 
-from kx.core.logging import get_logger
+from kx.core.logging import get_logger, raised_at
 
 log = get_logger(__name__)
 
@@ -130,8 +130,11 @@ def _route(request: Request) -> str:
 def _log_refusal(request: Request, exc: DomainError) -> None:
     """WP-G3 (8 Dec): every business refusal was silent, so a tester saw a 409 in Postman and nothing in
     the logs. A conflict or a rule refusal (409 / 422) is a WARNING, an auth or lookup miss (401 / 403 /
-    404) INFO; with the detail text the caller was told."""
+    404) INFO; with the detail text the caller was told, and (WP-G12, #153) `raised_at`: the line of the
+    `raise` that refused, not of this handler."""
     fields: dict[str, object] = {"status": exc.status, "code": exc.code, "route": _route(request)}
+    if (at := raised_at(exc)) is not None:
+        fields["raised_at"] = at
     if (reason := exc.extra.get("reason")) is not None:
         fields["reason"] = str(reason)
     if exc.status in (409, 422) or exc.status >= 500:

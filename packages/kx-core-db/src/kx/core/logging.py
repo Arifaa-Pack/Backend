@@ -44,6 +44,8 @@ _STATE: dict[str, bool] = {"content": False, "mask": True, "locals": False}
 ID_KEYS: Final = frozenset(
     {
         "request_id",
+        "user_id",  # WP-G12: the staff member a request runs for, and their role
+        "user_role",
         "job_id",
         "task",
         "event_type",
@@ -597,6 +599,68 @@ def _debug_gate(_: Any, method: str, event_dict: MutableMapping[str, Any]) -> Mu
     raise structlog.DropEvent
 
 
+# ------------------------------------------------------- WP-G12 (9 Dec, #153): where and who on every line
+_MODULE_ROOTS: Final = ("kx", "arifaa_pack")
+_CALLSITE: Final = structlog.processors.CallsiteParameterAdder(
+    {
+        structlog.processors.CallsiteParameter.PATHNAME,
+        structlog.processors.CallsiteParameter.FUNC_NAME,
+        structlog.processors.CallsiteParameter.LINENO,
+    },
+    additional_ignores=["kx.core.logging"],
+)
+
+
+def module_of(path: str) -> str:
+    """A source file as its dotted module (".../src/kx/agents/runtime/service.py" becomes
+    kx.agents.runtime.service); a file outside our packages keeps its own name."""
+    parts = path.replace("\\", "/").split("/")
+    for i, part in enumerate(parts):
+        if part in _MODULE_ROOTS:
+            return ".".join([*parts[i:-1], parts[-1].removesuffix(".py")])
+    return parts[-1].removesuffix(".py")
+
+
+def _ours(path: str) -> bool:
+    parts = path.replace("\\", "/").split("/")
+    return any(p in _MODULE_ROOTS for p in parts) and "site-packages" not in parts
+
+
+def raised_at(exc: BaseException) -> str | None:
+    """Where an exception was raised: module:function:line of the `raise` (not of the handler that caught
+    it). When that line is inside a library (httpx, SQLAlchemy ...), the last line of our own code on the way
+    is added ("httpx._models:raise_for_status:829 via kx.automation.telegram.client:send:77")."""
+    import traceback  # noqa: PLC0415
+
+    frames = traceback.extract_tb(exc.__traceback__) if exc.__traceback__ else []
+    if not frames:
+        return None
+    last = frames[-1]
+    where = f"{module_of(last.filename)}:{last.name}:{last.lineno}"
+    if not _ours(last.filename) and (mine := [f for f in frames if _ours(f.filename)]):
+        where += f" via {module_of(mine[-1].filename)}:{mine[-1].name}:{mine[-1].lineno}"
+    return where
+
+
+def _where(logger: Any, method: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+    """`where=module:function:line` of the log call (our own lines; a library line has its logger name), and
+    `raised_at=` on a line that carries an exception."""
+    _CALLSITE(logger, method, event_dict)
+    path = event_dict.pop("pathname", None)
+    func = event_dict.pop("func_name", None)
+    line = event_dict.pop("lineno", None)
+    if path:
+        event_dict.setdefault("where", f"{module_of(str(path))}:{func}:{line}")
+    exc = event_dict.get("exc_info")
+    if exc is True:
+        exc = sys.exc_info()[1]
+    elif isinstance(exc, tuple):
+        exc = exc[1]
+    if isinstance(exc, BaseException) and (at := raised_at(exc)):
+        event_dict.setdefault("raised_at", at)
+    return event_dict
+
+
 def configure_logging(
     level: str = "INFO",
     json: bool = True,
@@ -614,6 +678,8 @@ def configure_logging(
     # our own lines go through structlog at `level`; libraries (stdlib logging) never go below INFO, so DEBUG
     # means "every step of OUR code", not every socket read of every library
     _stdout_handler(json, locals_in_traces, number)
+    # WP-G12: Python warnings (deprecations, runtime warnings) as WARNING lines from `py.warnings`
+    logging.captureWarnings(True)
     # httpx logs every request's full URL at INFO, and some vendor URLs carry the credential itself (the
     # Telegram Bot API puts the bot token in the path, #116): only its warnings and errors reach the logs
     for chatty in ("httpx", "httpcore"):
@@ -629,6 +695,7 @@ def configure_logging(
         structlog.contextvars.merge_contextvars,
         _debug_gate,  # WP-G11: the configured level, or DEBUG inside the runtime window
         structlog.processors.add_log_level,
+        _where,  # WP-G12: module:function:line, and where an exception was raised
         _trace_processor,
         # WP-G9: every environment, whatever the other switches say; before the mask, which would cut a token
         # in two (the digits of a Telegram bot id look like a phone number to it)
