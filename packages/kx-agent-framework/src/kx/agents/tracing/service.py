@@ -2,9 +2,9 @@
 
 Every model call becomes one span named after the run, with the OpenInference attribute names Phoenix
 understands (`openinference.span.kind`, `llm.model_name`, `llm.token_count.*`, `input.value`,
-`output.value`) plus the deal, role, graph and run ids. Buyer phones and emails are masked with
-`kx.core.logging.mask_pii` before a span leaves the process (UAE PDPL), even though the trail runs on our own
-server. No-op when not configured.
+`output.value`) plus the deal, role, graph and run ids. Every text is scrubbed of secrets before a span
+leaves the process (WP-G9, `kx.core.logging.redact`); buyer phones and e-mails are masked when KX_LOG_MASK is
+on (9 Dec: the server shows them, like the logs). No-op when not configured.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from langchain_core.callbacks import AsyncCallbackHandler, BaseCallbackHandler
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
-from kx.core.logging import get_logger, mask_pii
+from kx.core.logging import get_logger, redact
 
 log = get_logger(__name__)
 MAX_CHARS = 8000
@@ -25,7 +25,7 @@ MAX_CHARS = 8000
 def mask_payload(*, data: Any, **_: Any) -> Any:
     """Recursively mask strings in span inputs and outputs."""
     if isinstance(data, str):
-        return mask_pii(data)
+        return redact(data)
     if isinstance(data, dict):
         return {k: mask_payload(data=v) for k, v in data.items()}
     if isinstance(data, list | tuple):
@@ -35,7 +35,7 @@ def mask_payload(*, data: Any, **_: Any) -> Any:
 
 def _text(messages: list[list[BaseMessage]]) -> str:
     lines = [f"{m.type}: {m.text}" for batch in messages for m in batch]
-    return mask_pii("\n".join(lines))[-MAX_CHARS:]
+    return redact("\n".join(lines))[-MAX_CHARS:]
 
 
 class _SpanHandler(AsyncCallbackHandler):
@@ -72,7 +72,7 @@ class _SpanHandler(AsyncCallbackHandler):
                 msg = gen.message if isinstance(gen, ChatGeneration) else None
                 if not isinstance(msg, AIMessage):
                     continue
-                span.set_attribute("output.value", mask_pii(msg.text)[:MAX_CHARS])
+                span.set_attribute("output.value", redact(msg.text)[:MAX_CHARS])
                 model = msg.response_metadata.get("model_name") or msg.response_metadata.get("model")
                 if model:
                     span.set_attribute("llm.model_name", str(model))

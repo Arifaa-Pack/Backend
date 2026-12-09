@@ -31,6 +31,7 @@ from arifaa_pack import aio
 from arifaa_pack.config import app_settings
 from arifaa_pack.jobqueue import RUN_JOB, celery_app
 from arifaa_pack.schedule import PERIODIC_TASK, beat_schedule
+from arifaa_pack.secrets_scan import register_app_secrets
 from kx.core.logging import bound_ids, configure_from_settings, get_logger
 from kx.core.settings import get_settings
 
@@ -125,6 +126,7 @@ def _configure(**_: Any) -> None:
         if _configured.is_set():
             return
         core = get_settings()
+        register_app_secrets(core)  # WP-G9: before the first log line
         configure_from_settings(core)
         from arifaa_pack.telemetry import init_telemetry, instrument_celery  # noqa: PLC0415
 
@@ -140,6 +142,7 @@ def _configure_beat(**_: Any) -> None:
     """Beat's own logs and spans (live test 18 Nov: Beat sent nothing to SigNoz). Each `kx.periodic` it sends
     becomes a producer span, joined to the worker span that runs it."""
     core = get_settings()
+    register_app_secrets(core)  # WP-G9
     configure_from_settings(core)
     from arifaa_pack.telemetry import init_telemetry, instrument_celery  # noqa: PLC0415
 

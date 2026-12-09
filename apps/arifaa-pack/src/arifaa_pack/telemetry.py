@@ -85,14 +85,24 @@ _EXC_KEYS: Final = frozenset({"exc_info", "exception"})
 _MAX_STACK: Final = 8000
 
 
+def _frame_lines(frame: dict[str, Any]) -> list[str]:
+    lines = [f'File "{frame.get("filename")}", line {frame.get("lineno")}, in {frame.get("name")}']
+    variables = frame.get("locals")
+    if isinstance(variables, dict):
+        lines.extend(f"    {name} = {value}" for name, value in variables.items())
+    return lines
+
+
 def _exception_attrs(event: Any) -> dict[str, str]:
     """`log.exception(...)` / `exc_info=True` as the OpenTelemetry exception.* attributes, so SigNoz shows the
-    error type and stack trace (found 17 Nov: only `exc_info=True` arrived). Masked like the rest of the line.
-    Console logs carry `exc_info`; JSON logs carry the `exception` list of `dict_tracebacks`."""
+    error type and stack trace (found 17 Nov: only `exc_info=True` arrived). Masked like the rest of the line
+    (KX_LOG_MASK), with each frame's variables when KX_LOG_LOCALS is on (WP-G10), and always scrubbed of
+    secrets (WP-G9). Console logs carry `exc_info`; JSON logs carry the `exception` list of
+    `dict_tracebacks`."""
     import sys  # noqa: PLC0415
     import traceback  # noqa: PLC0415
 
-    from kx.core.logging import mask_pii  # noqa: PLC0415
+    from kx.core.logging import locals_enabled, redact  # noqa: PLC0415
 
     exc = event.get("exc_info")
     if exc is True:
@@ -100,23 +110,44 @@ def _exception_attrs(event: Any) -> dict[str, str]:
     elif isinstance(exc, tuple):
         exc = exc[1]
     if isinstance(exc, BaseException):
-        stack = "".join(traceback.format_exception(exc))
+        trace = traceback.TracebackException.from_exception(exc, capture_locals=locals_enabled())
+        stack = "".join(trace.format())
         kind, message = type(exc).__qualname__, str(exc)
     elif isinstance(dicts := event.get("exception"), list) and dicts and isinstance(dicts[-1], dict):
         last = dicts[-1]
         kind, message = str(last.get("exc_type", "")), str(last.get("exc_value", ""))
-        stack = "\n".join(
-            f'File "{f.get("filename")}", line {f.get("lineno")}, in {f.get("name")}'
-            for d in dicts
-            for f in d.get("frames", ())
-        )
+        stack = "\n".join(line for d in dicts for f in d.get("frames", ()) for line in _frame_lines(f))
     else:
         return {}
     return {
         "exception.type": kind,
-        "exception.message": mask_pii(message)[:_MAX_STACK],
-        "exception.stacktrace": mask_pii(stack)[-_MAX_STACK:],
+        "exception.message": redact(message)[:_MAX_STACK],
+        "exception.stacktrace": redact(stack)[-_MAX_STACK:],
     }
+
+
+class _LibraryBody(logging.Formatter):
+    """A library record's message for SigNoz: masked like ours (KX_LOG_MASK) and scrubbed of secrets (WP-G9);
+    the stack trace goes into the exception.* attributes, not the body."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        from kx.core.logging import redact  # noqa: PLC0415
+
+        return redact(record.getMessage())
+
+
+def _scrubbed_handler(base: type[Any]) -> type[Any]:
+    """The OpenTelemetry logging handler with every attribute of a library record (its stack trace too)
+    scrubbed of secrets before it leaves the process (WP-G9)."""
+    from kx.core.logging import redact  # noqa: PLC0415
+
+    class Scrubbed(base):  # type: ignore[misc]
+        @staticmethod
+        def _get_attributes(record: logging.LogRecord) -> Any:
+            attrs = dict(base._get_attributes(record) or {})
+            return {k: redact(v) if isinstance(v, str) else v for k, v in attrs.items()}
+
+    return Scrubbed
 
 
 def _install_logs(base: str, resource: Any, library_level: str = "WARNING") -> None:
@@ -131,7 +162,8 @@ def _install_logs(base: str, resource: Any, library_level: str = "WARNING") -> N
     provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{base}/v1/logs")))
     _logs.set_logger_provider(provider)
     level = logging.getLevelNamesMapping()[library_level.upper()]
-    handler = LoggingHandler(level=level, logger_provider=provider)
+    handler = _scrubbed_handler(LoggingHandler)(level=level, logger_provider=provider)
+    handler.setFormatter(_LibraryBody())
     handler.addFilter(_library_record)
     logging.getLogger().addHandler(handler)
     # the same list object, changed in place: a logger cached before this point (cache_logger_on_first_use)
@@ -149,15 +181,18 @@ def _library_record(record: logging.LogRecord) -> bool:
 
 
 def log_forwarder(otel: Any) -> Any:
-    """A structlog processor that also emits each (already masked) event as an OpenTelemetry log record. The
-    current span's trace id is attached by the SDK, so SigNoz links the line to its request or job."""
+    """A structlog processor that also emits each (already masked and scrubbed) event as an OpenTelemetry log
+    record. The current span's trace id is attached by the SDK, so SigNoz links the line to its request or
+    job. A value that is not plain text (an object, a list) is scrubbed again once turned into text."""
     from opentelemetry import _logs  # noqa: PLC0415
+
+    from kx.core.logging import scrub, scrub_value  # noqa: PLC0415
 
     def forward(_: Any, __: str, event: Any) -> Any:
         try:
             level = str(event.get("level", "info")).lower()
             attrs = {
-                k: v if isinstance(v, str | int | float | bool) else str(v)
+                k: v if isinstance(v, str | int | float | bool) else scrub(str(scrub_value(v)))
                 for k, v in event.items()
                 if k not in _SKIP_KEYS and k not in _EXC_KEYS and v is not None
             }
@@ -175,6 +210,23 @@ def log_forwarder(otel: Any) -> Any:
     return forward
 
 
+_URL_ATTRS: Final = ("http.url", "http.target", "url.full", "url.query", "url.path")
+
+
+def _scrub_span_urls(span: Any, _scope: Any) -> None:
+    """WP-G9: the request's URL on its SigNoz span without the signed tokens of unsubscribe links and webhook
+    callbacks (`?t=`) or any other secret (the collector removes them a second time, WP-G13)."""
+    from kx.core.logging import scrub  # noqa: PLC0415
+
+    if span is None or not span.is_recording():
+        return
+    attrs = getattr(span, "attributes", None) or {}
+    for key in _URL_ATTRS:
+        value = attrs.get(key)
+        if isinstance(value, str) and (clean := scrub(value)) != value:
+            span.set_attribute(key, clean)
+
+
 def instrument_api(app: Any) -> None:
     """HTTP server spans for the API (health checks excluded: UptimeRobot calls them every minute) and Celery
     producer spans, so a request and the job it starts share one trace."""
@@ -182,7 +234,7 @@ def instrument_api(app: Any) -> None:
         return
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # noqa: PLC0415
 
-    FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz")
+    FastAPIInstrumentor.instrument_app(app, excluded_urls="healthz", server_request_hook=_scrub_span_urls)
     instrument_celery()
 
 

@@ -18,10 +18,11 @@ from __future__ import annotations
 import logging
 import re
 import sys
-from collections.abc import Generator, Mapping, MutableMapping
+from collections.abc import Generator, Iterable, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Final
+from urllib.parse import quote
 
 import structlog
 from opentelemetry import trace
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
 trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
 
 CONTENT_MAX_CHARS: Final = 2000
-_STATE: dict[str, bool] = {"content": False, "mask": True}
+_STATE: dict[str, bool] = {"content": False, "mask": True, "locals": False}
 # the ids a log line can carry; any other name passed to bind_ids is refused (a typo would split a story)
 ID_KEYS: Final = frozenset(
     {
@@ -110,6 +111,228 @@ def mask_pii(value: str) -> str:
     return "".join(out)
 
 
+# ---------------------------------------------------------------- WP-G9 (9 Dec): secrets never in a log line
+# Hamthan, 9 Dec: the server shows everything a local debug run shows, "only secrets hidden". Three layers, on
+# every line in every environment (stdout, SigNoz, Phoenix): (1) the configured secret values themselves,
+# registered at start (`register_secrets`); (2) the formats of the credentials the platform uses, wherever
+# they appear; (3) values under a secret-sounding name (a log field, a dict key, a stack-trace variable).
+SECRET: Final = "[secret]"  # noqa: S105 - the placeholder, not a password
+SECRET_MIN_CHARS: Final = 8  # shorter values ("dev", "true") would hide ordinary words
+_SECRETS: set[str] = set()
+_KNOWN: list[re.Pattern[str] | None] = [None]
+_PEM: Final = r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"
+_FORMATS: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
+    # a PEM private key (the JWT signing key, VAPID), also when cut short by a length limit
+    (re.compile(_PEM, re.S), SECRET),
+    # Telegram bot token "<bot id>:<secret>", also glued to "bot" in the Bot API's URLs
+    (re.compile(r"(?<![0-9])\d{6,12}:[A-Za-z0-9_-]{30,}"), SECRET),
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_-]{10,}"), SECRET),  # Anthropic
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), SECRET),  # other "sk-" API keys
+    (re.compile(r"\bgsk_[A-Za-z0-9]{20,}"), SECRET),  # Groq
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), SECRET),  # Google (Gemini, embeddings)
+    (re.compile(r"\bKEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}"), SECRET),  # Telnyx API v2
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), SECRET),  # AWS access key id (SES)
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), SECRET),  # a JWT
+    (re.compile(r"(?i)\b(bearer|basic)\s+(?!\[secret\])[A-Za-z0-9._~+/=-]{8,}"), r"\1 [secret]"),
+    # the password of a DSN or URL: postgresql://user:PASS@host, redis://:PASS@host
+    (re.compile(r"(\b[a-z][a-z0-9+.-]*://[^:/@\s'\"]*:)(?!\[secret\]@)[^@\s/'\"]+@"), r"\1[secret]@"),
+    # the signed tokens of our own links: unsubscribe and webhook callbacks (`?t=`), and short-named
+    # signatures and codes in a query string (a URL in an e-mail body, a span's http.url)
+    (re.compile(r"([?&](?:t|sig|code|key)=)(?!\[secret\])[^&#\s'\"<>]+"), r"\1[secret]"),
+)
+# names whose value is a secret: the whole name, or its last word (`bot_token`, `x-api-key`); not a bare "key"
+# or "code" (thread_key, error code) and not a count ("tokens_in")
+_SECRET_NAMES: Final = frozenset(
+    {
+        "password",
+        "passwd",
+        "pwd",
+        "secret",
+        "token",
+        "apikey",
+        "authorization",
+        "cookie",
+        "cookies",
+        "otp",
+        "totp",
+        "signature",
+        "credential",
+        "credentials",
+        "session",
+        "refresh",
+    }
+)
+_SECRET_SUFFIXES: Final = (
+    "api_key",
+    "private_key",
+    "secret_key",
+    "access_key",
+    "encryption_key",
+    "signing_key",
+    "mfa_code",
+    "otp_code",
+    "totp_code",
+    "email_code",
+    "login_code",
+    "verification_code",
+    "set_cookie",
+)
+_NAME_SPLIT: Final = re.compile(r"[^a-z0-9]+")
+# `name=value` inside a text (a query string, a URL in an error message) and `    name = value` lines of a
+# stack trace with variables
+_KV: Final = re.compile(r"([A-Za-z_][A-Za-z0-9_.-]*)=(?!\[secret\])([^&\s'\",;)]+)")
+_LOCAL_LINE: Final = re.compile(r"(?m)^(\s+)([A-Za-z_][A-Za-z0-9_]*)( = )(.*)$")
+
+
+def is_secret_name(name: str) -> bool:
+    """True when a field, key or variable of this name holds a secret (password, bot_token, x-api-key ...)."""
+    n = _NAME_SPLIT.sub("_", name.lower()).strip("_")
+    if not n:
+        return False
+    return n in _SECRET_NAMES or n.rsplit("_", 1)[-1] in _SECRET_NAMES or n.endswith(_SECRET_SUFFIXES)
+
+
+def _plain(value: object) -> str | None:
+    getter = getattr(value, "get_secret_value", None)  # pydantic SecretStr / SecretBytes
+    raw = getter() if callable(getter) else value
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    return raw.strip() if isinstance(raw, str) else None
+
+
+def register_secrets(values: Iterable[object]) -> int:
+    """Remember the configured secret values (API keys, tokens, passwords, signing keys), so any line that
+    contains one prints `[secret]` instead. Values shorter than 8 characters, and plain numbers, are skipped:
+    they would hide ordinary words. Returns how many new values were added. Every process calls this at start
+    (`configure_from_settings` for the core settings, the app's `secrets_scan` for the rest)."""
+    added = 0
+    for value in values:
+        text = _plain(value)
+        if not text or len(text) < SECRET_MIN_CHARS or text.isdigit() or text in _SECRETS:
+            continue
+        _SECRETS.add(text)
+        added += 1
+        if (quoted := quote(text, safe="")) != text:  # the same value inside a URL
+            _SECRETS.add(quoted)
+    if added:
+        alternatives = sorted(_SECRETS, key=len, reverse=True)
+        _KNOWN[0] = re.compile("|".join(re.escape(v) for v in alternatives))
+    return added
+
+
+def secret_count() -> int:
+    return len(_SECRETS)
+
+
+def forget_secrets() -> None:
+    """Tests only: start again with no registered values."""
+    _SECRETS.clear()
+    _KNOWN[0] = None
+
+
+_DSN_PASSWORD: Final = re.compile(r"://[^:/@\s]*:([^@\s/]+)@")
+
+
+def secrets_of(model: object) -> list[str]:
+    """Every secret a settings object holds: SecretStr values (in nested groups too), values under a secret
+    name, and the passwords inside DSNs and URLs. The app calls it for each settings class it builds."""
+    found: list[str] = []
+    fields = getattr(type(model), "model_fields", None)
+    if not isinstance(fields, Mapping):
+        return found
+    for name in fields:
+        value = getattr(model, name, None)
+        if hasattr(value, "get_secret_value"):
+            if text := _plain(value):
+                found.append(text)
+        elif isinstance(value, str | bytes) or hasattr(value, "unicode_string"):  # pydantic URL types too
+            text = str(value)
+            if is_secret_name(name):
+                found.append(text)
+            found.extend(_DSN_PASSWORD.findall(text))
+        elif hasattr(type(value), "model_fields"):
+            found.extend(secrets_of(value))
+    return found
+
+
+def _kv(m: re.Match[str]) -> str:
+    return f"{m.group(1)}={SECRET}" if is_secret_name(m.group(1).rsplit(".", 1)[-1]) else m.group(0)
+
+
+def _local(m: re.Match[str]) -> str:
+    return f"{m.group(1)}{m.group(2)}{m.group(3)}{SECRET}" if is_secret_name(m.group(2)) else m.group(0)
+
+
+def scrub(text: str) -> str:
+    """The text with every secret replaced by `[secret]` (the three layers above). Cheap enough for every
+    line: one alternation of the known values, a handful of formats."""
+    if not text:
+        return text
+    if (known := _KNOWN[0]) is not None:
+        text = known.sub(SECRET, text)
+    for pattern, replacement in _FORMATS:
+        text = pattern.sub(replacement, text)
+    if "=" in text:
+        text = _KV.sub(_kv, text)
+        if "\n" in text:
+            text = _LOCAL_LINE.sub(_local, text)
+    return text
+
+
+def _hidden(name: str, value: object) -> bool:
+    """A value to hide for its name: any text or number (a numeric one-time code too); not None, an empty
+    text or a yes / no flag, which say nothing about the secret itself."""
+    return is_secret_name(name) and value not in (None, "") and not isinstance(value, bool)
+
+
+def scrub_value(value: Any) -> Any:
+    """`scrub` through dicts, lists and tuples; a value under a secret name becomes `[secret]` whatever it is
+    (the frames of a JSON stack trace keep each variable in a dict under its name)."""
+    if isinstance(value, str):
+        return scrub(value)
+    if isinstance(value, Mapping):
+        return {
+            k: SECRET if isinstance(k, str) and _hidden(k, v) else scrub_value(v) for k, v in value.items()
+        }
+    if isinstance(value, list | tuple):
+        return [scrub_value(v) for v in value]
+    return value
+
+
+def redact(text: str) -> str:
+    """Text for a place outside the log lines (a Phoenix span, an OpenTelemetry attribute): masked like the
+    log lines (KX_LOG_MASK) and always scrubbed of secrets."""
+    text = scrub(text)  # first: the mask would cut a token in two
+    return mask_pii(text) if _STATE["mask"] else text
+
+
+def mask_enabled() -> bool:
+    return _STATE["mask"]
+
+
+def _secret_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+    for key, value in list(event_dict.items()):
+        if key == "exc_info":  # an exception object: its text is scrubbed once rendered (`_Scrubbed`)
+            continue
+        if _hidden(key, value):
+            event_dict[key] = SECRET
+        else:
+            event_dict[key] = scrub_value(value)
+    return event_dict
+
+
+class _Scrubbed:
+    """The final renderer, then `scrub` over the finished line: covers what no field-level step can see (a
+    stack trace with its variables, the message of a library record, an exception's text)."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def __call__(self, logger: Any, name: str, event_dict: MutableMapping[str, Any]) -> Any:
+        out = self._inner(logger, name, event_dict)
+        return scrub(out) if isinstance(out, str) else out
+
+
 def _mask_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     if not _STATE["mask"]:  # KX_LOG_MASK=false: local tests only (production refuses it)
         return event_dict
@@ -167,6 +390,11 @@ def bound_ids(**ids: object) -> Generator[None]:
 def clear_ids() -> None:
     """Start a fresh story (a worker process runs many jobs one after another)."""
     structlog.contextvars.clear_contextvars()
+
+
+def locals_enabled() -> bool:
+    """KX_LOG_LOCALS: stack traces carry each frame's variables (the SigNoz forwarder follows it too)."""
+    return _STATE["locals"]
 
 
 def content_enabled() -> bool:
@@ -227,7 +455,10 @@ def check_debug_logging(core: CoreSettings) -> None:
 
 
 def configure_from_settings(core: CoreSettings) -> None:
-    """Every process (api, worker, beat, voice) sets its logging up here, from KX_LOG_* settings."""
+    """Every process (api, worker, beat, voice) sets its logging up here, from KX_LOG_* settings. The core
+    settings' own secrets (DSN passwords, signing keys) are registered first (WP-G9); the app registers the
+    rest (`arifaa_pack.secrets_scan`) before calling this."""
+    register_secrets(secrets_of(core))
     check_debug_logging(core)
     configure_logging(
         core.log_level,
@@ -268,9 +499,11 @@ def _renderer(json: bool, locals_in_traces: bool) -> list[Any]:
         tracebacks = structlog.processors.ExceptionRenderer(
             structlog.tracebacks.ExceptionDictTransformer(show_locals=locals_in_traces)
         )
-        return [tracebacks, structlog.processors.JSONRenderer()]
+        # the frames' variables are a dict per frame: hidden by name, then the finished line once more
+        return [tracebacks, _secret_processor, _Scrubbed(structlog.processors.JSONRenderer())]
     formatter: Any = _traceback_with_locals if locals_in_traces else structlog.dev.plain_traceback
-    return [structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty(), exception_formatter=formatter)]
+    console = structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty(), exception_formatter=formatter)
+    return [_Scrubbed(console)]
 
 
 def _stdout_handler(json: bool, locals_in_traces: bool, number: int) -> None:
@@ -287,6 +520,7 @@ def _stdout_handler(json: bool, locals_in_traces: bool, number: int) -> None:
                 structlog.stdlib.add_log_level,
                 structlog.stdlib.add_logger_name,
                 _trace_processor,
+                _secret_processor,  # before the mask, which would cut a token in two
                 _mask_processor,
                 structlog.processors.TimeStamper(fmt="iso", utc=True),
             ],
@@ -312,6 +546,7 @@ def configure_logging(
     number = _level_no(level)
     _STATE["content"] = log_content
     _STATE["mask"] = mask
+    _STATE["locals"] = locals_in_traces
     # our own lines go through structlog at `level`; libraries (stdlib logging) never go below INFO, so DEBUG
     # means "every step of OUR code", not every socket read of every library
     _stdout_handler(json, locals_in_traces, number)
@@ -330,6 +565,9 @@ def configure_logging(
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
         _trace_processor,
+        # WP-G9: every environment, whatever the other switches say; before the mask, which would cut a token
+        # in two (the digits of a Telegram bot id look like a phone number to it)
+        _secret_processor,
         _mask_processor,
         # after the mask: an ISO time ("2026-11-17T13:19") looks like a phone number to it (found 17 Nov)
         structlog.processors.TimeStamper(fmt="iso", utc=True),
