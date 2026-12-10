@@ -116,7 +116,10 @@ def _client(request: Request, ip_header: str | None = None) -> tuple[str | None,
 
 
 def _refuse(r: svc.Refused) -> Exception:
-    return TooManyRequests(r.detail) if r.status == 429 else Unauthorized(r.detail)
+    """The caller gets the same vague text as before; the log line gets the real cause (10 Dec)."""
+    return (
+        TooManyRequests(r.detail, cause=r.cause) if r.status == 429 else Unauthorized(r.detail, cause=r.cause)
+    )
 
 
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per auth step
@@ -128,7 +131,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         origin = request.headers.get("origin")
         allowed = deps.auth.crm_origins
         if origin is not None and allowed is not None and origin not in allowed:
-            raise Forbidden("staff sign-in is only available from the CRM")
+            raise Forbidden(
+                "staff sign-in is only available from the CRM", cause=f"wrong_origin (Origin: {origin})"
+            )
 
     r = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(crm_origin_only)])
 
@@ -221,7 +226,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """A new access token. The refresh token rotates; a reused old one ends all the user's sessions."""
         token = (body.refresh_token if body else None) or kx_refresh
         if not token:
-            raise Unauthorized("no session")
+            raise Unauthorized("no session", cause="no_refresh_token")
         ip, ua = who(request)
         async with tx() as s:
             result = await svc.refresh(s, deps, token, ip=ip, user_agent=ua)
@@ -252,7 +257,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         async with tx() as s:
             user = await s.get(User, p.user_id) if p.user_id else None
             if user is None:
-                raise Unauthorized("unknown user")
+                raise Unauthorized("unknown user", cause="token_user_gone")
             return StaffUserOut.model_validate(user)
 
     @r.post("/totp/enrol", response_model=TotpEnrolOut)
@@ -276,7 +281,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         async with tx() as s:
             ok = await svc.confirm_totp(s, deps, _uid(p), body.code)
         if not ok:
-            raise Unauthorized("the code is not correct")
+            raise Unauthorized("the code is not correct", cause="wrong_code")
 
     @r.post("/password", status_code=204)
     async def password_change(body: PasswordChangeIn, p: Signed, request: Request) -> None:
@@ -320,7 +325,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
 def _uid(p: Principal) -> uuid.UUID:
     if p.user_id is None:
-        raise Unauthorized("token has no CRM user id")
+        raise Unauthorized("token has no CRM user id", cause="token_no_user")
     return p.user_id
 
 

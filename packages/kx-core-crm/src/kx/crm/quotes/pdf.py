@@ -26,6 +26,7 @@ from typing import Any, Final, Protocol, runtime_checkable
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
+from kx.core.causes import with_why
 from kx.core.logging import get_logger
 from kx.core.metrics import emit_metric
 from kx.core.money import display
@@ -410,7 +411,7 @@ async def render_pdf(html: str, engines: Sequence[PdfEngine], company: str = "")
             data = await engine.render(html)
         except Exception as exc:
             last = exc
-            log.warning("pdf.engine_failed", engine=engine.name, error=str(exc)[:300])
+            log.warning("pdf.engine_failed", engine=engine.name, error=str(exc)[:300], **with_why({}, exc))
             continue
         if i > 0:
             emit_metric("VendorSwitch", 1, company=company or "unknown", field="pdf", vendor=engine.name)

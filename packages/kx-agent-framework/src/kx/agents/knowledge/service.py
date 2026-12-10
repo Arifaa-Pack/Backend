@@ -21,6 +21,7 @@ from sqlalchemy import bindparam, delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from kx.agents.orm import KbChunk, KbDocument, KnowledgeGap
+from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.fallback import CircuitBreaker
 from kx.core.identity import sha256_hex
@@ -174,7 +175,12 @@ class KnowledgeBase:
             raise
         except Exception as exc:
             self._breaker.failure()
-            log.warning("kb.embedding_fallback", model=self._embedder.model, error=type(exc).__name__)
+            log.warning(
+                "kb.embedding_fallback",
+                model=self._embedder.model,
+                error=type(exc).__name__,
+                **with_why({}, exc),
+            )
             return None
         self._breaker.success()
         return qv

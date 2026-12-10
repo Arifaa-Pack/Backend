@@ -17,6 +17,7 @@ from sqlalchemy import text
 from kx.agents import KbSource, PublicScope, ReplyAddress, VoiceRoute
 from kx.automation import Bucket
 from kx.cms import plain_document
+from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.errors import Unavailable
 from kx.core.fallback import FallbackChain
@@ -379,7 +380,12 @@ class StaffCodeMailer:
                     sender.send(to_address=to_email, subject=subject, body=body), timeout=STAFF_CODE_TIMEOUT
                 )
             except Exception as exc:
-                log.warning("staff_code_mail_failed", vendor_index=index, error=type(exc).__name__)
+                log.warning(
+                    "staff_code_mail_failed",
+                    vendor_index=index,
+                    error=type(exc).__name__,
+                    **with_why({}, exc),
+                )
                 continue
             if index:
                 log.warning("vendor_switch", field="email", purpose="staff_code", vendor_index=index)

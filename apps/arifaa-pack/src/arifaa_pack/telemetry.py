@@ -174,12 +174,15 @@ def _clean_attr(value: Any, redact: Any) -> Any:
 def _scrubbed_handler(base: type[Any]) -> type[Any]:
     """The OpenTelemetry logging handler with every attribute of a library record (its stack trace too)
     scrubbed of secrets before it leaves the process (WP-G9)."""
+    from kx.core.causes import with_why  # noqa: PLC0415
     from kx.core.logging import redact  # noqa: PLC0415
 
     class Scrubbed(base):  # type: ignore[misc]
         @staticmethod
         def _get_attributes(record: logging.LogRecord) -> Any:
             attrs = dict(base._get_attributes(record) or {})
+            if record.exc_info and isinstance(record.exc_info[1], BaseException):  # 10 Dec: why, and the fix
+                attrs.update(with_why({}, record.exc_info[1]))
             return {k: _clean_attr(v, redact) for k, v in attrs.items()}
 
     return Scrubbed

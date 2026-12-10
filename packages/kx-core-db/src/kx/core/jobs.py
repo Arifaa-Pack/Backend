@@ -30,6 +30,7 @@ from typing import Any, Final, Protocol
 import orjson
 from sqlalchemy import TextClause, text
 
+from kx.core.causes import explain
 from kx.core.db import Databases
 from kx.core.identity import new_id
 from kx.core.logging import bound_ids, get_logger, raised_at
@@ -437,14 +438,15 @@ class JobRunner:
             retry = isinstance(exc, RetryLater) or spec.retry_on is None or isinstance(exc, spec.retry_on)
             # WP-G12: where it broke goes with the error (kx debug deal shows scheduled_jobs.last_error)
             at = raised_at(exc)
-            error = f"{type(exc).__name__}: {exc}" + (f" (at {at})" if at else "")
+            why = explain(exc)  # 10 Dec: the cause and the fix go into scheduled_jobs.last_error too
+            error = f"{type(exc).__name__}: {exc}" + (f" (at {at})" if at else "") + f" | fix: {why.fix}"
             status = await self.store.fail(job, error, retry=retry, backoff_seconds=spec.backoff_seconds)
             ms = round((time.perf_counter() - started) * 1000)
             fields = {"tries": job.attempts, "status": status, "error_type": type(exc).__name__, "ms": ms}
             if status == "failed":  # given up: the stack trace says where (also in scheduled_jobs.last_error)
                 log.error("job.failed_final", **fields, error=str(exc)[:1000], exc_info=True)
             elif isinstance(exc, RetryLater):
-                log.info("job.retry_later", **fields, error=str(exc)[:1000])
+                log.info("job.retry_later", **fields, error=str(exc)[:1000], cause=why.cause, fix=why.fix)
             else:
                 # 9 Dec: the message and where it broke, so a retrying job is never a mystery
                 log.warning("job.retry", **fields, error=str(exc)[:1000], exc_info=True)

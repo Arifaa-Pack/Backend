@@ -36,6 +36,7 @@ from langchain_core.runnables import Runnable
 from pydantic import BaseModel, SecretStr
 
 from kx.agents.roles.registry import ModelTier
+from kx.core.causes import with_why
 from kx.core.fallback import Alert, FallbackChain
 from kx.core.logging import content, get_logger
 
@@ -280,6 +281,7 @@ class LogCalls(AsyncCallbackHandler):
             provider=self._provider,
             error_type=type(error).__name__,
             error=str(error)[:1000],
+            **with_why({}, error),
         )
 
 

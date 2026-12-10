@@ -33,6 +33,7 @@ from kx.automation.calls.channel import (
 )
 from kx.automation.models import CallAttempt, CallPurpose
 from kx.automation.repo import advisory_lock, is_suppressed
+from kx.core.causes import with_why
 from kx.core.contracts import MessageSender, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.errors import NotFound, RuleViolation
@@ -123,7 +124,9 @@ class CallBridge:
                 callback_urls(self._settings).status(attempt_id),
             )
         except ChannelError as exc:
-            log.warning("click_to_call.failed", attempt_id=str(attempt_id), error=exc.detail)
+            log.warning(
+                "click_to_call.failed", attempt_id=str(attempt_id), error=exc.detail, **with_why({}, exc)
+            )
             async with self._db.transaction(LogicalDb.AUTOMATION) as s:
                 await s.execute(
                     update(CallAttempt)
@@ -180,7 +183,7 @@ class VoiceAlerts:
         try:
             sid = await self._caller.place_call(to_e164, texml, urls.status(attempt_id))
         except ChannelError as exc:
-            log.warning("ivr.call_failed", attempt_id=str(attempt_id), error=exc.detail)
+            log.warning("ivr.call_failed", attempt_id=str(attempt_id), error=exc.detail, **with_why({}, exc))
             await self._update(attempt_id, status="failed", ended_at=self._now())
             return attempt_id
         await self._update(attempt_id, provider_call_id=sid)
@@ -507,7 +510,12 @@ async def _notify(
             )
         )
     except RuleViolation as exc:  # the call still goes out; a refused WhatsApp must not stop it
-        log.warning("alerts.whatsapp_refused", reason=exc.extra.get("reason"), user_ref=str(contact.user_ref))
+        log.warning(
+            "alerts.whatsapp_refused",
+            reason=exc.extra.get("reason"),
+            user_ref=str(contact.user_ref),
+            **with_why({}, exc),
+        )
 
 
 async def _email(

@@ -71,6 +71,7 @@ uv run pytest tests/spec -m bench --benchmark-enable   # speed checks
 - **No invented facts:** the claims guard (`kx.agents.guard.claims`) removes a certificate, standard or capacity a tool did not return; the language guard keeps the visitor's script; website replies are plain text.
 - **Website actions** (D55) are checked against the CMS site map (`kx.agents.site.actions`) before they leave the server: never a selector, a free URL or a price.
 - **Opt-out (§8.1):** one suppression list checked before every message and call; the AI may add a stop, never remove one.
+- **Errors say why (10 Dec):** every refusal and error line logs `cause=` and `fix=` (`kx.core.causes`). A refusal whose text is vague on purpose names its real cause where it is raised (`Unauthorized(GENERIC, cause="wrong_password")`) and the cause gets a `FIXES` entry; `cause` / `fix` go to the log only, never into the answer.
 - **Approvals** use `require_human_mfa` (TOTP factor; an email-code login is not enough).
 - **Vendors:** call a field's adapter (`llm`, `stt`, `tts`, `calls`, `email`, `embeddings` …), never a vendor directly. The order comes from `kx.core.platform.order()` (env `KX_PLATFORM_PLAN` + `KX_PLATFORM__<FIELD>`: paid = paid → free alternative; free = free only); a switch must be logged and alerted. Only the platforms of the server plan v2 §2 belong in the code.
 - **Databases:** each package uses only its own logical database (own DSN); no cross-database SQL. Big append-only tables need a retention rule (`docs/DATABASE.md`).

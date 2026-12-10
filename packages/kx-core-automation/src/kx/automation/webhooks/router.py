@@ -63,7 +63,12 @@ def _whatsapp_routes(router: APIRouter, deps: WebhookDeps) -> None:
             q.get("hub.challenge"),
         )
         if challenge is None:
-            raise Unauthorized("verify token mismatch")
+            raise Unauthorized(
+                "verify token mismatch",
+                cause="webhook_bad_token (WhatsApp verify token)",
+                fix="the verify token typed in Meta's webhook settings differs from "
+                "KX_AUTO_WHATSAPP__VERIFY_TOKEN",
+            )
         return Response(challenge, media_type="text/plain")
 
     @router.post("/whatsapp")
@@ -71,7 +76,13 @@ def _whatsapp_routes(router: APIRouter, deps: WebhookDeps) -> None:
         raw = await request.body()
         signature = request.headers.get(whatsapp.SIGNATURE_HEADER)
         if not whatsapp.verify_signature(wa.app_secret.get_secret_value(), raw, signature):
-            raise Unauthorized("bad signature")
+            missing = "no signature header" if not signature else "signature does not match"
+            raise Unauthorized(
+                "bad signature",
+                cause=f"webhook_bad_signature (WhatsApp: {missing})",
+                fix="KX_AUTO_WHATSAPP__APP_SECRET must be the Meta app's secret; a call without "
+                "X-Hub-Signature-256 is not from Meta",
+            )
         try:
             hook = whatsapp.parse_webhook(orjson.loads(raw))
         except (
@@ -94,7 +105,22 @@ def _telegram_routes(router: APIRouter, deps: WebhookDeps) -> None:
         """#116: one update per request. Not configured (no token or no secret) = every request refused."""
         secret = tg.webhook_secret.get_secret_value() if tg.enabled else ""
         if not telegram.verify_secret(secret, request.headers.get(telegram.SECRET_HEADER)):
-            raise Unauthorized("bad secret token")
+            sent = request.headers.get(telegram.SECRET_HEADER)
+            raise Unauthorized(
+                "bad secret token",
+                cause="webhook_bad_token (Telegram: "
+                + (
+                    "the bot is not configured"
+                    if not tg.enabled
+                    else "no secret header"
+                    if not sent
+                    else "mismatch"
+                )
+                + ")",
+                fix="set KX_AUTO_TELEGRAM__BOT_TOKEN and __WEBHOOK_SECRET, and register the webhook with "
+                "the same "
+                "secret_token (live-test/scripts/telegram_forward.py sends it for you locally)",
+            )
         raw = await request.body()
         try:
             message = telegram.parse_update(orjson.loads(raw))
@@ -117,7 +143,13 @@ def _telnyx_routes(router: APIRouter, deps: WebhookDeps) -> None:
     async def checked_form(request: Request, attempt_id: uuid.UUID) -> dict[str, str]:
         raw = await request.body()
         if not urls.verify(attempt_id, request.query_params.get("t", "")):
-            raise Unauthorized("bad callback token")
+            raise Unauthorized(
+                "bad callback token",
+                cause="webhook_bad_token (Telnyx callback ?t=)",
+                fix="the callback URL's token was signed with another KX_AUTO_TELNYX__CALLBACK_SECRET, or "
+                "the call "
+                "is not one we started",
+            )
         public_key = tx.public_key.get_secret_value()
         # L5 (security review 19 Nov): with the public key configured the Ed25519 signature is required; a
         # missing header no longer skips the check (TeXML callbacks carry telnyx-signature-ed25519)
@@ -127,7 +159,11 @@ def _telnyx_routes(router: APIRouter, deps: WebhookDeps) -> None:
             request.headers.get(calls.TIMESTAMP_HEADER),
             request.headers.get(calls.SIGNATURE_HEADER),
         ):
-            raise Unauthorized("bad signature")
+            raise Unauthorized(
+                "bad signature",
+                cause="webhook_bad_signature (Telnyx Ed25519)",
+                fix="KX_AUTO_TELNYX__PUBLIC_KEY must be the Telnyx account's public key",
+            )
         # TeXML callbacks are application/x-www-form-urlencoded; stdlib parsing avoids a multipart dependency
         return dict(parse_qsl(raw.decode(errors="replace"), keep_blank_values=True))
 

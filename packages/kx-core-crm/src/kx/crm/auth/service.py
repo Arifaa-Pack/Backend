@@ -27,6 +27,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.causes import fix_for
 from kx.core.errors import Forbidden, NotFound, RuleViolation, Unavailable
 from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id, normalise_email
@@ -65,6 +66,7 @@ _DUMMY_HASH: Final = hash_password("dummy-password-for-timing")  # same work whe
 class Refused:
     status: Literal[401, 403, 429]
     detail: str
+    cause: str | None = None  # 10 Dec: the real reason, for the log only (kx.core.causes.FIXES)
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,11 +125,14 @@ def _known_key(email: str, ip: str | None) -> str:
 
 async def _locked(
     deps: CrmDeps, cred: StaffCredential | None, email: str, ip: str | None, now: datetime
-) -> bool:
-    """M3: locked for this client IP (per account + IP failures) or, as the backstop, for every IP."""
+) -> str | None:
+    """M3: locked for this client IP (per account + IP failures) or, as the backstop, for every IP. Says which
+    (`account_locked` / `ip_locked`, 10 Dec), else None."""
     if cred is not None and cred.locked_until is not None and cred.locked_until > now:
-        return True
-    return await deps.throttle.count(_fail_key(email, ip)) >= deps.auth.max_failed_attempts
+        return "account_locked"
+    if await deps.throttle.count(_fail_key(email, ip)) >= deps.auth.max_failed_attempts:
+        return "ip_locked"
+    return None
 
 
 # ---------------------------------------------------------------- step 1: password
@@ -140,19 +145,22 @@ async def login(
     if ip is None or await deps.throttle.count(_known_key(email, ip)) == 0:
         buckets.append(("login_account", account_key(email), a.rate_login_account))
     if await _over_limit(deps, *buckets):
-        return Refused(429, BUSY)
+        return Refused(429, BUSY, "rate_limited")
     user = await _user_by_email(session, email)
     cred = await session.get(StaffCredential, user.id, with_for_update=True) if user else None
     who = str(user.email) if user else email
-    if await _locked(deps, cred, who, ip, now):  # an unknown address locks the same way (no enumeration)
-        return Refused(429, LOCKED)
+    if lock := await _locked(deps, cred, who, ip, now):  # an unknown address locks the same way
+        return Refused(429, LOCKED, lock)
     if user is None or cred is None or not user.is_active:
         verify_password(password, _DUMMY_HASH)
         await deps.throttle.bump(_fail_key(who, ip), a.lockout_minutes * 60)
-        return Refused(401, GENERIC)
+        why = (
+            "unknown_email" if user is None else "user_inactive" if not user.is_active else "no_password_set"
+        )
+        return Refused(401, GENERIC, why)
     if not verify_password(password, cred.password_hash):
         await _failed(session, deps, user, cred, now=now, what="password", ip=ip)
-        return Refused(401, GENERIC)
+        return Refused(401, GENERIC, "wrong_password")
     token = new_token()
     expires = now + timedelta(seconds=deps.auth.code_ttl_seconds)
     session.add(
@@ -230,14 +238,14 @@ async def send_email_code(
     send after commit; only the code's hash is stored. M3: limited per client IP and per account."""
     now = deps.now()
     if await _over_limit(deps, ("mfa_send_ip", ip_key(ip), deps.auth.rate_mfa_send_ip)):
-        return Refused(429, BUSY)
+        return Refused(429, BUSY, "rate_limited")
     challenge = await _open_challenge(session, token, now)
     if challenge is None:
-        return Refused(401, "the sign-in step expired; start again")
+        return Refused(401, "the sign-in step expired; start again", "challenge_expired")
     user = await session.get(User, challenge.user_id)
     assert user is not None  # FK
     if await _over_limit(deps, ("mfa_send_account", str(user.id), deps.auth.rate_mfa_send_account)):
-        return Refused(429, BUSY)
+        return Refused(429, BUSY, "rate_limited")
     code = new_numeric_code()
     challenge.code_hash, challenge.tries = token_hash(code), 0
     challenge.expires_at = now + timedelta(seconds=deps.auth.code_ttl_seconds)
@@ -258,21 +266,21 @@ async def verify_second_step(
     now = deps.now()
     challenge = await _open_challenge(session, token, now)
     if challenge is None:
-        return Refused(401, "the sign-in step expired; start again")
+        return Refused(401, "the sign-in step expired; start again", "challenge_expired")
     user = await session.get(User, challenge.user_id)
     cred = await session.get(StaffCredential, challenge.user_id, with_for_update=True)
     assert user is not None and cred is not None  # FK
-    if await _locked(deps, cred, str(user.email), ip, now):  # wrong codes count toward the lock too
-        return Refused(429, LOCKED)
+    if lock := await _locked(deps, cred, str(user.email), ip, now):  # wrong codes count toward the lock too
+        return Refused(429, LOCKED, lock)
     challenge.tries += 1
     if challenge.tries > deps.auth.code_max_tries:
         challenge.consumed_at = now
         await session.flush()
-        return Refused(429, "too many codes tried; sign in again")
+        return Refused(429, "too many codes tried; sign in again", "too_many_codes")
     ok = _check_factor(deps, cred, code=code, factor=factor, challenge=challenge, now=now)
     if not ok:
         await _failed(session, deps, user, cred, now=now, what=factor, ip=ip)
-        return Refused(401, "the code is not correct")
+        return Refused(401, "the code is not correct", "wrong_code")
     challenge.consumed_at = now
     amr = ("pwd", "otp") if factor == "totp" else ("pwd", "email")
     await deps.throttle.clear(_fail_key(str(user.email), ip))  # signed in from here: this IP starts afresh
@@ -390,17 +398,18 @@ async def refresh(
         )
     ).scalar_one_or_none()
     if row is None:
-        return Refused(401, "session expired; sign in again")
+        return Refused(401, "session expired; sign in again", "session_not_found")
     if row.revoked_at is not None:
         if row.replaced_by is not None:  # replay of a rotated token
             await _revoke_all(session, row.user_id, now)
-        return Refused(401, "session expired; sign in again")
+        return Refused(401, "session expired; sign in again", "session_revoked")
     user = await session.get(User, row.user_id)
     cred = await session.get(StaffCredential, row.user_id)
     if row.expires_at <= now or user is None or cred is None or not user.is_active:
-        return Refused(401, "session expired; sign in again")
+        gone = "session_expired" if row.expires_at <= now else "user_inactive"
+        return Refused(401, "session expired; sign in again", gone)
     if cred.locked_until is not None and cred.locked_until > now:  # L7: a locked account cannot refresh
-        return Refused(401, "session expired; sign in again")
+        return Refused(401, "session expired; sign in again", "refresh_locked")
     tokens = await _issue(
         session, deps, user, cred, tuple(row.amr), ip=ip, user_agent=user_agent, expires_at=row.expires_at
     )
@@ -506,7 +515,7 @@ async def change_password(
     user, cred = await _user_and_cred(session, user_id)
     if not verify_password(current, cred.password_hash):
         await _failed(session, deps, user, cred, now=deps.now(), what="password_change", ip=ip)
-        return Refused(401, "the current password is not correct")
+        return Refused(401, "the current password is not correct", "wrong_current_password")
     keep = await _chain_head(session, keep_session) if keep_session is not None else None
     await _set_password(session, deps, user, cred, new, must_change=False, keep=keep)
     return None
@@ -574,9 +583,14 @@ async def start_reset(
     caller, so nobody learns which addresses exist). M3: rate limited (at most `rate_reset_start_account`
     starts per account), and only the newest code is live: a new start ends the previous one."""
     if await _reset_refused(deps, email, ip, "start"):
-        return Refused(429, BUSY)
+        return Refused(429, BUSY, "rate_limited")
     user = await _user_by_email(session, email)
     if user is None or not user.is_active or await session.get(StaffCredential, user.id) is None:
+        # the caller hears "sent" either way (no enumeration); the log says why nothing was sent (10 Dec)
+        why = (
+            "unknown_email" if user is None else "user_inactive" if not user.is_active else "no_password_set"
+        )
+        log.info("auth.reset_not_sent", cause=why, fix=fix_for(why))
         return None
     await session.execute(
         update(AuthChallenge)
@@ -608,12 +622,12 @@ async def finish_reset(
     """M3: every wrong code (or unknown address) counts toward the reset lock of that address."""
     now = deps.now()
     if await _reset_refused(deps, email, ip, "finish"):
-        return Refused(429, BUSY)
+        return Refused(429, BUSY, "rate_limited")
     wrong = _reset_wrong_key(email)
     user = await _user_by_email(session, email)
     if user is None:
         await deps.throttle.bump(wrong, deps.auth.lockout_minutes * 60)
-        return Refused(401, "the code is not correct or has expired")
+        return Refused(401, "the code is not correct or has expired", "unknown_email")
     row = (
         await session.execute(
             select(AuthChallenge)
@@ -630,14 +644,15 @@ async def finish_reset(
     ).scalar_one_or_none()
     if row is None:
         await deps.throttle.bump(wrong, deps.auth.lockout_minutes * 60)
-        return Refused(401, "the code is not correct or has expired")
+        return Refused(401, "the code is not correct or has expired", "reset_code_wrong")
     row.tries += 1
     if row.tries > deps.auth.code_max_tries or row.code_hash != token_hash(code.strip()):
         if row.tries > deps.auth.code_max_tries:
             row.consumed_at = now
         await session.flush()
         await deps.throttle.bump(wrong, deps.auth.lockout_minutes * 60)
-        return Refused(401, "the code is not correct or has expired")
+        why = "too_many_codes" if row.tries > deps.auth.code_max_tries else "reset_code_wrong"
+        return Refused(401, "the code is not correct or has expired", why)
     row.consumed_at = now
     _, cred = await _user_and_cred(session, user.id)
     await _set_password(session, deps, user, cred, new, must_change=False)

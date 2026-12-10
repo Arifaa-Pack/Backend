@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+from kx.core.causes import with_why
 from kx.core.logging import get_logger, set_debug_window
 from kx.core.settings import CoreSettings
 
@@ -185,7 +186,11 @@ def start_refresher(core: CoreSettings) -> bool:
                 failing = False
             except Exception as exc:  # the logs must never stop a process
                 if not failing:
-                    log.warning("logging.debug_window_unreadable", error=f"{type(exc).__name__}: {exc}")
+                    log.warning(
+                        "logging.debug_window_unreadable",
+                        error=f"{type(exc).__name__}: {exc}",
+                        **with_why({}, exc),
+                    )
                 failing = True
             stop.wait(REFRESH_SECONDS)
 

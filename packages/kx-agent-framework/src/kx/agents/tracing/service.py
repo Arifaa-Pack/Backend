@@ -43,6 +43,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphBubbleUp
 
+from kx.core.causes import explain
 from kx.core.logging import current_trace_id, get_logger, raised_at, redact
 
 log = get_logger(__name__)
@@ -114,8 +115,8 @@ def _brief(value: Any) -> str:
 
 
 def _error_attrs(span: Any, error: BaseException) -> None:
-    """A failure on a span: Phoenix's red status, the exception with its stack trace, and where it was raised
-    (module:function:line, our last line when it broke inside a library)."""
+    """A failure on a span: Phoenix's red status, the exception with its stack trace, where it was raised
+    (module:function:line, our last line when it broke inside a library), its cause and the fix."""
     import traceback  # noqa: PLC0415
 
     from opentelemetry.trace import Status, StatusCode  # noqa: PLC0415
@@ -134,6 +135,9 @@ def _error_attrs(span: Any, error: BaseException) -> None:
     span.set_attribute("kx.error.message", _clip(str(error), 4000))
     if (at := raised_at(error)) is not None:
         span.set_attribute("kx.error.where", at)
+    why = explain(error)  # 10 Dec: why it failed and what to do, on the red span itself
+    span.set_attribute("kx.error.cause", _clip(why.cause, 1000))
+    span.set_attribute("kx.error.fix", _clip(why.fix, 1000))
 
 
 def _ok(span: Any) -> None:

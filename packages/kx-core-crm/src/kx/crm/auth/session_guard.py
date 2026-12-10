@@ -24,6 +24,7 @@ from fastapi import Depends, Request
 from sqlalchemy import text
 
 from kx.core.auth import JwtVerifier, bearer_principal, token_verifier
+from kx.core.causes import fix_for
 from kx.core.db import Databases
 from kx.core.errors import Forbidden, Unauthorized
 from kx.core.settings import LogicalDb
@@ -100,8 +101,13 @@ class SessionGuard:
                 return
             state = await self.state(p.session_id, p.user_id, cached=request.url.path != LOGOUT_PATH)
             if not state.alive or state.role != p.role.value:
-                raise Unauthorized(ENDED)
+                ended = (
+                    "session_ended"
+                    if not state.alive
+                    else f"role_changed (token says {p.role.value}, the user is now {state.role})"
+                )
+                raise Unauthorized(ENDED, cause=ended, fix=fix_for("session_ended"))
             if state.must_change and not request.url.path.startswith(AUTH_PREFIX):
-                raise Forbidden(CHANGE_FIRST)
+                raise Forbidden(CHANGE_FIRST, cause="must_change_password")
 
         return live_session

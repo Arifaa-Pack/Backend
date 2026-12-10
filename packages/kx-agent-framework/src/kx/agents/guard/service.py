@@ -27,6 +27,7 @@ from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.runs import UsageMeter
+from kx.core.causes import with_why
 from kx.core.contracts import AllowedPrice, Channel
 from kx.core.logging import content, get_logger
 from kx.core.money import plain
@@ -131,7 +132,7 @@ class PriceSecondOpinion:
                 messages, {"callbacks": [UsageMeter(run_log)], "run_name": "price_second_opinion"}
             )
         except Exception as exc:
-            log.warning("price_guard.second_opinion_failed", error=type(exc).__name__)
+            log.warning("price_guard.second_opinion_failed", error=type(exc).__name__, **with_why({}, exc))
             return True
         return bool(verdict.states_price)
 

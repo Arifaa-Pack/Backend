@@ -348,3 +348,43 @@ when it broke inside a library); the SigNoz log lines of the same turn share the
 | INFO | one line per business step | `message.received`, `turn.routed`, `llm.done`, `tool.call`, `deal.verdict`, `state.changed`, `outbound.sent`, `http.request` |
 | WARNING | refused, held, retried or handed over; the flow may go on | `turn.handover`, `outbound.refused`, `job.retry`, `http.refused` and `http.request` for any 4xx, `guard.price action=blocked`, `llm.error`, `logging.debug_window`, Python warnings (`py.warnings`) |
 | ERROR | a step failed for good, with its stack trace | `job.failed_final`, `api.unhandled`, `http.request status=5xx`, `agents.all_models_failed`, `[celery.app.trace]` |
+
+## 12. Why it failed and how to fix it: `cause=` and `fix=` (10 Dec)
+
+Every refusal and every error line, on every endpoint and in every background step, carries two more fields
+besides `where=` / `raised_at=`:
+
+- **`cause=`**: the real cause, more precise than the caller is told. A wrong password and an unknown email
+  both answer "email or password is not correct" (nobody may learn which addresses exist); the log says
+  `cause=wrong_password` or `cause=unknown_email`.
+- **`fix=`**: one line on what to do.
+
+Only the log shows them; the API's answer is unchanged. In SigNoz they are part of the line and can be
+filtered (`cause = 'wrong_password'`); in Phoenix a failed AI step shows `kx.error.cause` / `kx.error.fix`;
+`kx debug deal` shows a failed job's error ending with `| fix: …`.
+
+**Example** (a wrong password in Postman):
+
+```
+http.refused status=401 code=unauthorized route=/v1/auth/login raised_at=kx.crm.auth.router:login:168
+  detail="email or password is not correct" cause=wrong_password
+  fix="the password is wrong: try again, or reset it (POST /v1/auth/password/reset/start)"
+```
+
+**Where the cause comes from**
+
+| Kind | `cause=` | `fix=` |
+|---|---|---|
+| Sign-in and tokens | `unknown_email`, `user_inactive`, `no_password_set`, `wrong_password`, `account_locked`, `ip_locked`, `rate_limited`, `challenge_expired`, `wrong_code`, `too_many_codes`, `session_revoked`, `no_bearer_token`, `token_expired`, `token_bad_signature`, `token_malformed`, `role_not_allowed (signed in as sales, needs md)`, `mfa_required`, `session_ended`, `must_change_password` … | from the catalogue (`kx/core/causes.py`, `FIXES`) |
+| A business rule with a `reason` code | `<reason>: <the message>`, e.g. `kill_switch: outbound whatsapp is switched off` | the catalogue's fix for the reason, else the usual one for the status |
+| Any other refusal | the refusal's own words, e.g. `this deal is assigned to another salesperson` | the usual fix for the status (401 sign in again, 403 role / deal, 404 check the id, 409 reload, 422 do the step the message names, 429 wait, 503 a service is off) |
+| Bad request body (422) | each bad field and what is wrong: `quantity: Input should be a valid integer` | send the fields as documented |
+| Webhooks | `webhook_bad_signature (WhatsApp: signature does not match)`, `webhook_bad_token (Telegram: no secret header)` … | which `.env` secret must match the vendor's |
+| Database | cannot be reached / no such table or column / refused the row on `<constraint>` | `docker @dc ps postgres` and the DSNs / run the migrations / a duplicate or missing linked record |
+| Redis | cannot be reached | `docker @dc ps redis`, `KX_REDIS_URL` |
+| An outside service (`vendor.http`, with `vendor_said=` its own answer) | refused our credentials (401/403), does not know this id (404), rejected what we sent (400/422), rate-limiting (429), failing on its side (5xx), cannot be reached, took too long | renew the key in `.env` / check the id / read `vendor_said=` / wait / nothing on our side |
+| The AI vendor (`llm.error`, failed Phoenix spans) | refused our API key, no credit, rate-limiting, overloaded, cannot be reached, rejected the request | `KX_APP_ANTHROPIC_API_KEY`, top up credits, wait, standby model answers |
+| A bug in our code (KeyError, TypeError …) | `a bug in our code (KeyError: 'deal_id')` | `raised_at=` and the stack trace's variables show the bad value |
+
+A new refusal whose message is vague on purpose names its real cause where it is raised:
+`raise Unauthorized(GENERIC, cause="wrong_password")`, and the cause gets a line in `FIXES`.

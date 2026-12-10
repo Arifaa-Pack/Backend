@@ -157,8 +157,23 @@ class JwtVerifier:
                 options={"require": ["exp", "iat", "sub"]},
             )
         except jwt.PyJWTError as exc:
-            raise Unauthorized("invalid or expired token") from exc
+            raise Unauthorized("invalid or expired token", cause=_token_cause(exc)) from exc
         return principal_from_claims(claims)
+
+
+def _token_cause(exc: jwt.PyJWTError) -> str:
+    """The reason behind "invalid or expired token" (10 Dec): for the log only, never for the caller."""
+    if isinstance(exc, jwt.ExpiredSignatureError):
+        return "token_expired"
+    if isinstance(exc, jwt.InvalidSignatureError):
+        return "token_bad_signature"
+    if isinstance(exc, jwt.InvalidAudienceError | jwt.InvalidIssuerError):
+        return "token_wrong_audience"
+    if isinstance(exc, jwt.MissingRequiredClaimError):
+        return "token_missing_claim"
+    if isinstance(exc, jwt.DecodeError):  # not three base64 parts: an empty variable, quotes, `Bearer Bearer`
+        return "token_malformed"
+    return f"token_invalid ({type(exc).__name__}: {exc})"
 
 
 NAME_MAX = 200  # the CMS stores the name in a varchar(200) column
@@ -203,7 +218,7 @@ async def current_principal(
     verifier: JwtVerifier = Depends(_get_verifier),
 ) -> Principal:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise Unauthorized("missing bearer token")
+        raise Unauthorized("missing bearer token", cause="no_bearer_token")
     return _who(verifier.verify(authorization.split(" ", 1)[1]))
 
 
@@ -226,10 +241,19 @@ def bearer_principal(authorization: str | None, verifier: JwtVerifier) -> Princi
     return _who(verifier.verify(authorization.split(" ", 1)[1]))
 
 
+def _role_refused(p: Principal, roles: tuple[Role, ...]) -> Forbidden:
+    need = " or ".join(r.value for r in roles)
+    return Forbidden(
+        f"requires role {need}",
+        cause=f"role_not_allowed (signed in as {p.role.value}, needs {need})",
+        fix=f"sign in as a {need} user; the user signed in now is a {p.role.value}",
+    )
+
+
 def require_role(*roles: Role) -> Callable[..., Awaitable[Principal]]:
     async def _dep(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not p.has(*roles):
-            raise Forbidden(f"requires role {' or '.join(r.value for r in roles)}")
+            raise _role_refused(p, roles)
         return p
 
     return _dep
@@ -240,11 +264,11 @@ def require_human_mfa(*roles: Role) -> Callable[..., Awaitable[Principal]]:
 
     async def _dep(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not p.is_human:
-            raise Forbidden("service tokens cannot perform this action")
+            raise Forbidden("service tokens cannot perform this action", cause="service_token")
         if not p.mfa:
-            raise Forbidden("multi-factor authentication required")
+            raise Forbidden("multi-factor authentication required", cause="mfa_required")
         if roles and not p.has(*roles):
-            raise Forbidden(f"requires role {' or '.join(r.value for r in roles)}")
+            raise _role_refused(p, roles)
         return p
 
     return _dep

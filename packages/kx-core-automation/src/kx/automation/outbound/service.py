@@ -50,6 +50,7 @@ from kx.automation.outbound.ratelimit import Bucket, Decision
 from kx.automation.repo import ThreadRef, advisory_lock, channel_account, suppressed_since, upsert_thread
 from kx.automation.telegram.channel import PROVIDER as TELEGRAM_PROVIDER
 from kx.automation.whatsapp.channel import DocumentRef
+from kx.core.causes import with_why
 from kx.core.contracts import PRICED_KINDS, GrantConsumer, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
@@ -210,7 +211,12 @@ class OutboundService:
                 return await self._send(request)
             except RuleViolation as exc:
                 if "message_id" not in exc.extra:  # a stored block is already logged as outbound.blocked
-                    log.warning("outbound.refused", kind=request.kind.value, reason=exc.extra.get("reason"))
+                    log.warning(
+                        "outbound.refused",
+                        kind=request.kind.value,
+                        reason=exc.extra.get("reason"),
+                        **with_why({}, exc),
+                    )
                 raise
 
     async def _send(self, request: OutboundRequest) -> uuid.UUID:
@@ -523,10 +529,22 @@ class OutboundService:
             provider_id = await self._transmit(row, channel, template, template_params, in_reply_to)
         except ChannelError as exc:
             if exc.retryable and not final_attempt:
-                log.warning("outbound.retry", outbound_id=str(message_id), kind=row.kind, error=exc.detail)
+                log.warning(
+                    "outbound.retry",
+                    outbound_id=str(message_id),
+                    kind=row.kind,
+                    error=exc.detail,
+                    **with_why({}, exc),
+                )
                 await self._set_status(message_id, "queued", error=exc.detail)
                 raise TransientDeliveryError(exc.detail) from exc
-            log.warning("outbound.failed", outbound_id=str(message_id), kind=row.kind, error=exc.detail)
+            log.warning(
+                "outbound.failed",
+                outbound_id=str(message_id),
+                kind=row.kind,
+                error=exc.detail,
+                **with_why({}, exc),
+            )
             await self._finish(message_id, "failed", None, exc.detail)
             return
         except Exception as exc:

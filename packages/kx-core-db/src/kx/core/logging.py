@@ -33,6 +33,8 @@ from urllib.parse import quote
 import structlog
 from opentelemetry import trace
 
+from kx.core.causes import explain
+
 if TYPE_CHECKING:
     from kx.core.settings import CoreSettings
 
@@ -600,6 +602,7 @@ def _stdout_handler(json: bool, locals_in_traces: bool, number: int) -> None:
                 structlog.contextvars.merge_contextvars,
                 structlog.stdlib.add_log_level,
                 structlog.stdlib.add_logger_name,
+                _why_processor,  # a library's crash says its cause and the fix too (10 Dec)
                 _trace_processor,
                 _secret_processor,  # before the mask, which would cut a token in two
                 _mask_processor,
@@ -702,20 +705,30 @@ def raised_at(exc: BaseException) -> str | None:
 
 def _where(logger: Any, method: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     """`where=module:function:line` of the log call (our own lines; a library line has its logger name), and
-    `raised_at=` on a line that carries an exception."""
+    on a line that carries an exception `raised_at=`, `cause=` and `fix=` (kx.core.causes)."""
     _CALLSITE(logger, method, event_dict)
     path = event_dict.pop("pathname", None)
     func = event_dict.pop("func_name", None)
     line = event_dict.pop("lineno", None)
     if path:
         event_dict.setdefault("where", f"{module_of(str(path))}:{func}:{line}")
+    return _why_processor(logger, method, event_dict)
+
+
+def _why_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+    """On a line that carries an exception (ours, or a library's such as uvicorn / Celery): `raised_at=`,
+    and (10 Dec) `cause=` / `fix=` (kx.core.causes), unless the line set them itself."""
     exc = event_dict.get("exc_info")
     if exc is True:
         exc = sys.exc_info()[1]
     elif isinstance(exc, tuple):
         exc = exc[1]
-    if isinstance(exc, BaseException) and (at := raised_at(exc)):
-        event_dict.setdefault("raised_at", at)
+    if isinstance(exc, BaseException):
+        if at := raised_at(exc):
+            event_dict.setdefault("raised_at", at)
+        why = explain(exc)
+        event_dict.setdefault("cause", why.cause)
+        event_dict.setdefault("fix", why.fix)
     return event_dict
 
 

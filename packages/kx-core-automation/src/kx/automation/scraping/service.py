@@ -22,6 +22,7 @@ from kx.automation._shared.outbox import emit
 from kx.automation._shared.ports import Clock, utc_now
 from kx.automation._shared.settings import PriceSourceConfig
 from kx.automation.models import PriceObservation, ScrapeRun, ScrapeStatus
+from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.event_payloads import PriceProposed
 from kx.core.logging import get_logger
@@ -101,7 +102,7 @@ class PriceScraper:
             html = await self._fetch(str(source.url))
             value, observed_for, raw = extract(html, source, self._now().astimezone(self._tz).date())
         except ScrapeError as exc:
-            log.warning("scrape.failed", source=source.code, error=str(exc))
+            log.warning("scrape.failed", source=source.code, error=str(exc), **with_why({}, exc))
             return await self._finish(run_id, exc.status, 0, str(exc))
         items = await self._store(run_id, source, value, observed_for, raw)
         return await self._finish(run_id, "ok", items, None)
