@@ -1,0 +1,19 @@
+# gitleaks baseline — known findings reviewed 2026-12-08 (all false-positives or Low test artifacts).
+# New secrets NOT listed here will FAIL CI. Remove a line after you fix/rotate that finding.
+36b740b9729f715c45e8d91aa066891ed19c1c3c:docs/handoff/CRM_API.md:generic-api-key:4068
+36b740b9729f715c45e8d91aa066891ed19c1c3c:docs/handoff/WEBSITE_API.md:generic-api-key:136
+36b740b9729f715c45e8d91aa066891ed19c1c3c:docs/handoff/WEBSITE_API.md:generic-api-key:214
+36b740b9729f715c45e8d91aa066891ed19c1c3c:scripts/gen_frontend_docs.py:generic-api-key:290
+36b740b9729f715c45e8d91aa066891ed19c1c3c:scripts/gen_frontend_docs.py:generic-api-key:291
+72b6ab1e212827c1ad4df7bd733999990e692c3b:docs/handoff/CMS_API.md:generic-api-key:529
+837fb6eba6bcba8525de8b4a5cab081203b0128a:docs/handoff/postman/Kairox-local.postman_environment.json:generic-api-key:117
+837fb6eba6bcba8525de8b4a5cab081203b0128a:docs/handoff/postman/Kairox-staging.postman_environment.json:generic-api-key:117
+837fb6eba6bcba8525de8b4a5cab081203b0128a:live-test/results/e2e/crm/05_pricing_rec.json:generic-api-key:2215
+9706664863b99630da7f6262573a061569fc39c7:docs/handoff/WEBSITE_API.md:generic-api-key:339
+afea954f907c814acdf61a74b333a180339a9626:packages/kx-agent-framework/tests/test_website_db.py:generic-api-key:26
+c333179fd034aea0588c0609240dcdc68b8bc773:resource-usage-bench/compose/r1-app.yml:generic-api-key:20
+c333179fd034aea0588c0609240dcdc68b8bc773:resource-usage-bench/results/r1_staff_user.txt:generic-api-key:3
+c333179fd034aea0588c0609240dcdc68b8bc773:resource-usage-bench/results/r1_staff_user_old.txt:generic-api-key:2
+c333179fd034aea0588c0609240dcdc68b8bc773:resource-usage-bench/results/staff_state.json:generic-api-key:1
+c333179fd034aea0588c0609240dcdc68b8bc773:resource-usage-bench/results/staff_state_old_user.json:generic-api-key:1
+d24738a8e27866b2d93464cc60a0dc4bafccd8c9:live-test/compose/live.yml:generic-api-key:24

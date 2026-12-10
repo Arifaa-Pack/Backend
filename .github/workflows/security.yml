@@ -1,0 +1,95 @@
+name: security
+
+# Runs on every push and PR. Adds the scan layers ci.yml / image-scan.yml don't already cover:
+#   secrets (gitleaks), SAST (semgrep), dependency CVEs (pip-audit), repo misconfig/secret (trivy fs).
+# bandit-equivalent is already handled by ruff's flake8-bandit (S) rules in ci.yml.
+# Trivy *image* CVE scanning stays in image-scan.yml (weekly, on built images).
+#
+# BLOCKING jobs (fail the build): secrets, deps  -> high signal, near-zero false positives.
+# REPORT-ONLY jobs (never fail, surface in logs): sast, config  -> need human triage first on
+#   this codebase (safe text() SQL, postgres-root Dockerfile). Flip to blocking by setting the
+#   marked exit-code/flag once the known findings are suppressed with .semgrepignore / .trivyignore.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- 1. SECRETS (blocking) ----------
+  secrets:
+    name: secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          fetch-depth: 0          # full history, so gitleaks scans every commit
+          persist-credentials: false
+      - name: gitleaks (fails on a NEW secret; .gitleaksignore baselines known ones)
+        run: |
+          docker run --rm -v "$PWD:/scan" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /scan --redact --no-banner --exit-code 1
+
+  # ---------- 2. DEPENDENCIES (blocking) ----------
+  deps:
+    name: deps (pip-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b  # v8.1.0
+      - name: export third-party deps (drop local workspace packages, not on PyPI)
+        run: |
+          uv export --frozen --format requirements-txt --no-hashes -o reqs-all.txt
+          grep -vE 'file://|^-e ' reqs-all.txt > reqs.txt
+          echo "auditing $(wc -l < reqs.txt) pinned packages"
+      - name: pip-audit (fails on a known vulnerability)
+        run: uvx pip-audit -r reqs.txt --no-deps
+
+  # ---------- 3. SAST (report-only) ----------
+  sast:
+    name: sast (semgrep)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b  # v8.1.0
+      - name: semgrep (OSS rules; report-only -- omit --error to fail the build)
+        run: |
+          uvx --from 'semgrep==1.187.0' semgrep scan \
+            --config p/security-audit --config p/python --config p/owasp-top-ten \
+            --oss-only --metrics off \
+            --exclude .venv --exclude node_modules --exclude migrations \
+            packages apps
+        continue-on-error: true   # report-only: remove this line (and add --error above) to make it blocking
+
+  # ---------- 4. CONFIG / IaC (report-only) ----------
+  config:
+    name: config (trivy fs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+        with:
+          persist-credentials: false
+      - name: trivy fs (misconfig + secret; report-only)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8  # v0.36.0
+        with:
+          version: v0.76.2
+          scan-type: fs
+          scanners: misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: "0"          # report-only: set to "1" to make it blocking
+          skip-dirs: .venv,node_modules
+          format: table
