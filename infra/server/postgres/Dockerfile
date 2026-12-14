@@ -2,7 +2,7 @@
 #   docker build -t kairox/postgres:18 infra/server/postgres
 # M11/M16: the base image is pinned to a pgvector release and its digest (pg18 = 0.8.7-pg18-bookworm on 18 Nov,
 # Debian 12, glibc 2.36: runs the WAL-G Ubuntu 22.04 build, glibc 2.35). Dependabot proposes digest updates.
-FROM pgvector/pgvector:0.8.7-pg18-bookworm@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+FROM pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784
 
 # M11: the download is verified against a pinned SHA-256 and the build fails without one. The value is the
 # release's own wal-g-pg-ubuntu-22.04-amd64.tar.gz.sha256, checked against a fresh download on 18 Nov.
