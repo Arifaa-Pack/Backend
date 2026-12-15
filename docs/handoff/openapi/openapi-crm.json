@@ -16930,6 +16930,21 @@
             ],
             "title": "Unit"
           },
+          "units": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          },
           "application": {
             "anyOf": [
               {

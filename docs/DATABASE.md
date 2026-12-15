@@ -148,7 +148,7 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 | `cms.state` | cms | one row; its `revision` grows on every publish (the site map's cache key) | one row |
 | `crm.website_products` (crm_0018) | crm | the website products the CMS published (id, ref, family, range, `match_words`): what ERP items are linked to | 78 rows today |
 | `crm.products` ERP columns (crm_0018) | crm | `sellable`, `erp_category`, `erp_description`, `erp_packing`, `brand`; `cms_product_id` links a variant to its website product | one row per ERP item (every category kept) |
-| `agents.visitors` (agents_0006) | agents | `site_context`, `engaged_at`, `proactive_count`, `last_proactive_at`, `recording_notice_at` | one row per website visit; `expires_at` 90 days (existing rule) |
+| `agents.visitors` (agents_0006, 0007, 0010) | agents | `site_context`, `engaged_at`, `proactive_count`, `last_proactive_at`, `recording_notice_at`, `nudge_kinds`, `last_turn_at`, `voice_until`, `pending_contact` (WP-H7: the email / number the assistant asked the visitor to confirm, and the values already asked about this visit) | one row per website visit; `expires_at` 90 days (existing rule) |
 
 **Planned by the 1 Dec decisions (not built yet; one CRM / automation revision per WP, `docs/V1_CHANGE_PLAN.md`):**
 

@@ -41,6 +41,37 @@ Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.m
 
 ---
 
+## 15 Dec website chat quality (live test with live.yml, Groq / Gemini through llm_proxy)
+
+### Why
+
+Hamthan's live website tests (15 Dec): the chat said "Let me check with our sales team." again and again and
+stopped there, then "Our sales team is looking into this ..." on every "please send me the quotation"; it promised
+"our team will contact you / send it on WhatsApp" before the visitor had said how to reach them; "show the product",
+"go to that page", "foils page can you navigate" did not move the page; a visitor who typed name, email and phone
+was sent to the contact card and the enquiry desk; replies ended without a follow-up question. Causes found by
+replaying his conversations against the stack: the test proxy failed every Gemini call (400 "missing
+thought_signature") once Groq's free tier rate-limited (429), so every model failed; a review opened by our own
+failure held every later price ask; nothing stopped the model promising contact or choosing a channel (and an
+opt-in) itself; an empty site map on a stack without CMS content; weak models forgetting the question.
+
+### Work packages
+
+| WP | What | Where |
+|---|---|---|
+| WP-H1 | A review (our own failure, a guard, a person asked for) holds price talk only after a quote; before it, "send me the quotation" is the first quotation; the per-turn facts no longer mention it before a quote | `kx/agents/router/service.py`, `runtime/middleware.py` |
+| WP-H2 | Website: nothing qualified, requested or promised before the visitor chooses WhatsApp, email or Telegram (`try_qualify`, `request_quote`, `handoff_to_human` ask first); a channel or an opt-in only in the visitor's own words (an address is not a choice; D59); one card tick = the choice; the card and the Contact nudge not when we have their details; never sent to the card / enquiry form to retype; the per-turn facts say what we have; a promised Telegram link is always there; the CRM's possible-match note once per deal, saying which detail belongs to whom; no "Contact details captured" when nothing changed | `tools/service.py`, `tools/site.py`, `runtime/next_step.py`, `runtime/middleware.py`, `runtime/service.py`, `website/router.py`, `website/service.py`, `kx/crm/deals/service.py` |
+| WP-H3 | The chat never stops on a fixed line: the safe reply, the price-guard line and the last-resort line carry the next question from the deal (editable texts `ai.next_*`, en + ar); an answer without a question gets one; an empty model answer gets one plain retry before any fixed line; the website is never handed over for our own failure; guards add "Our team will confirm ..." only when the buyer asked about it; prompts and tool results stop telling the model to "say the team will confirm"; hand over only on request or complaint | `runtime/service.py`, `runtime/next_step.py`, `handlers.py`, `guard/*`, `roles/registry.py`, `tools/*`, `kx/core/texts.py` |
+| WP-H4 | Website actions: an empty site map is treated as none (logged with cause / fix); the instant resolver knows "navigate", "go", "redirect", "page" and plurals, and a section keyword alone no longer jumps to the Contact form; the prompt says to show what it talks about and never to say it cannot move pages; internal product ids never reach the buyer | `site/actions.py`, `site/resolver.py`, `runtime/middleware.py` |
+| WP-H5 | Logs: the test proxy logs every attempt, fallback, wait and outage with cause / fix (stdout and SigNoz service `kx-llmproxy`) and puts the reasons in the 529, keeps Gemini's thought signatures, low reasoning effort, waits up to 15 s for a cooled-down model; `turn.handover` and the last-resort line carry cause / fix; Python warnings are a named `python.warning` event; tool calls and guard events are bulk-inserted (the "<sys>:0: SAWarning" flood is gone); explaining an httpx error never raises; the country field tells the model "two-letter ISO code" | `live-test/scripts/llm_proxy.py`, `live.yml`, `runtime/service.py`, `runtime/runs.py`, `orm.py`, `kx/core/logging.py`, `kx/core/causes.py`, `kx/core/contracts.py` |
+| WP-H6 | Email speed: the live-test IMAP bridge stays connected and uses IMAP IDLE (copies a reply the moment Hostinger has it; `*` = any sender); the Stalwart inbox poll 30 -> 10 s (`KX_APP_MAIL_POLL_SECONDS`); outbox relays 5 -> 2 s | `live-test/scripts/imap_bridge.py`, `arifaa_pack/config.py`, `schedule.py` |
+
+| WP-H7 | The website visitor's email, phone and name from their own words, saved before the AI answers (the email was saved only when the model chose to, and the site sent its copy after the reply). A rule layer (`kx.core.contact_text`: plain, spaced and spelled-out emails, provider slips such as gmial.com, real endings, `phonenumbers`, a name said outright) saves what is sure; the stronger (SMART) model checks a doubt; a doubt that remains is asked once with a fixed editable text (`ai.confirm_email`, `ai.confirm_email_typo`, `ai.confirm_phone`), kept in `visitors.pending_contact` (agents_0010) and answered yes / no / a new value. The enquiry desk stays a form (its fields saved as typed); a mistyped-looking email there is the question after the form, or a salesperson note. The model may not save a doubtful email itself; the site's own post-turn copy of one is held. The price guard no longer reads the digits of an email address as an amount | `kx/core/contact_text.py`, `kx/core/price_guard.py`, `kx/agents/website/contact_reader.py`, `website/service.py`, `website/router.py`, `runtime/*`, `tools/service.py`, `migrations/agents/0010` |
+
+Open: #175 (a visitor whose phone and email belong to two different contacts gets no quotation channel).
+
+---
+
 ## 9 Dec detailed server logs (branch `Debug_Logs`)
 
 ### Why

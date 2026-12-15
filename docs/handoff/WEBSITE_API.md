@@ -517,6 +517,7 @@ The chat's contact card (D59): details plus the WhatsApp / email opt-ins with th
 | `whatsapp_opt_in` | boolean | no | default `false` |
 | `email_opt_in` | boolean | no | default `false` |
 | `consent_wording` | string or null | no |  |
+| `source` | `card` \| `chat` or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -528,7 +529,8 @@ The chat's contact card (D59): details plus the WhatsApp / email opt-ins with th
   "email": "qa.buyer@example.com",
   "whatsapp_opt_in": false,
   "email_opt_in": false,
-  "consent_wording": "<consent_wording>"
+  "consent_wording": "<consent_wording>",
+  "source": "card"
 }
 ```
 
@@ -737,6 +739,7 @@ The chat's contact card. The opt-ins are separate ticks (never pre-ticked on the
 | `whatsapp_opt_in` | boolean | no | default `false` |
 | `email_opt_in` | boolean | no | default `false` |
 | `consent_wording` | string or null | no |  |
+| `source` | `card` \| `chat` or null | no |  |
 
 ### `EnquiryFill`
 

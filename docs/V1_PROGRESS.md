@@ -1987,3 +1987,30 @@ contracts clean (the one ruff finding, S608 in crm_0031, was there before).
 Still to do: the DB tests in the Linux runner (Docker Desktop was off); load the collector config once in the local
 SigNoz v0.129.0 to confirm the release has the `transform` processor; the local "server rehearsal" (plan step 3:
 pack.env-like settings, a forced vendor error with a real-looking token, `kx log debug --deal`, Phoenix).
+
+## 15 Dec: website chat quality (WP-H1 … H6)
+
+Hamthan's live website transcripts (live.yml, Groq / Gemini through the test proxy) replayed against the kxuser
+stack with a scripted visitor (`/v1/public/sessions/*/messages`, SSE). Before: "Let me check with our sales team."
+alone on most turns (proxy stats: Groq 429 on all three models, every Gemini call 400 "missing thought_signature",
+28 all-failed in one conversation), hold lines on "send me the quotation", "send it on WhatsApp" for a visitor who
+never chose, no page moves on "navigate" / "that page". After (four replays, 25 turns): no failed turn
+(`all_failed` 0), every reply ends with a question, the page moves on every show / go-to request, the visitor is
+asked WhatsApp / email / Telegram before anything is promised or qualified, details typed in the chat are used
+(no card, no enquiry-page redirect), the Telegram link is always given. SigNoz: the proxy's attempts and
+fallbacks (`kx-llmproxy`), no anonymous `<sys>:0:` warnings; Phoenix: one trace per turn.
+
+Tests: `kx-agent-framework` unit 100 % pass, root unit + spec pass, `make lint` parts clean (one pre-existing S608
+in crm 0031, two pre-existing format diffs in migrations). DB tests on a throwaway Postgres: every test touched
+passes; the failures left are the Windows-only PDF engine (WeasyPrint GTK) and two that fail on the unchanged
+code too (`test_quotation_waits_durably_and_resumes` pool timeout, `test_the_story_of_a_deal_whose_buyer_got_no_answer`).
+The full DB gate stays on the Linux runner.
+
+WP-H7 (same day, Hamthan: "email extraction is not happening correctly; many times not at all"): replays against
+the stack with the real models: a typo ("ismail@gmial.com") asked once ("did you mean ...@gmail.com?") and saved on
+"yes"; a spelled-out address ("ismail dot N at gmail dot com") read in full, asked once, saved; "no, it is
+hamthan@kairoxaitech.com" saved the correction; two addresses asked about once; plain addresses saved before the
+AI answered (no card, no repeat). Found on the way: the price guard read the digits of an email address as an
+amount (blocked reply + hand-over), fixed in `kx.core.price_guard`. Tests: `tests/unit/test_contact_text.py`
+(table + hypothesis), the price guard spec, four website DB tests.
+

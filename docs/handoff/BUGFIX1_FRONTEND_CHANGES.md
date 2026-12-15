@@ -193,3 +193,21 @@ reply already says where it goes).
 | 7 | Typing, then the mic, keeps the same conversation (same session id in the network tab) | Website |
 | 8 | Replies show spaces between sentences ("Arifa Pack. Yes, ...") | Website |
 | 9 | "Can I continue on Telegram?" gives a working button | Website |
+
+---
+
+## 15 Dec: website chat contact details (backend WP-H7, branch `Debug_Logs`)
+
+The backend now reads every website chat (and voice) message for the visitor's email, phone and name **before**
+the AI answers, saves what is sure, and asks once ("Just to confirm, is ... your email address?") when one is
+in doubt (a slip such as `gmial.com`, spelled out, several given, a number from another country). The website:
+
+1. `src/assistant/assistant.ts` `sendPicked()`: the chat copy to `POST /sessions/{id}/contact` is no longer
+   needed for email and phone (the backend ignores them in a chat copy). Send `source: "chat"` with it (name and
+   company are still kept), or stop sending it.
+2. A real contact card typed by the visitor: send `source: "card"` (saved exactly as typed).
+3. Enquiry desk: no change. Its fields are saved as typed; a phone typed without `+` is now read with the
+   desk's region answer instead of failing the whole enquiry, and a mistyped-looking email becomes the one
+   question in the chat after the form (`reply` of `POST /enquiries`).
+4. Optional: pre-fill the desk's email / phone from the details the visitor already gave in the chat.
+

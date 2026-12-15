@@ -2082,7 +2082,7 @@
             "description": "4 Dec (CRUD): staff add a product line to a deal (a product and its details). Staff may keep several products on one deal (the one-deal-per-product rule is the AI's). `product_sku` is a catalogue item code (or a website product id / reference); with `unit` \"units\" the quantity is in the item's unit.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\"\n}",
+              "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"units\": 1,\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2128,7 +2128,7 @@
             "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\"\n}",
+              "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"units\": 1,\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

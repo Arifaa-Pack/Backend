@@ -2866,6 +2866,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 | `product_text` | string or null | no |  |
 | `quantity` | number or string or null | no |  |
 | `unit` | string or null | no |  |
+| `units` | number or string or null | no |  |
 | `application` | string or null | no |  |
 | `delivery_country` | string or null | no |  |
 | `delivery_city` | string or null | no |  |
@@ -2879,6 +2880,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "product_text": "<product_text>",
   "quantity": 50000,
   "unit": "<unit>",
+  "units": 1,
   "application": "<application>",
   "delivery_country": "AE",
   "delivery_city": "<delivery_city>",
@@ -2983,6 +2985,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 | `product_text` | string or null | no |  |
 | `quantity` | number or string or null | no |  |
 | `unit` | string or null | no |  |
+| `units` | number or string or null | no |  |
 | `application` | string or null | no |  |
 | `delivery_country` | string or null | no |  |
 | `delivery_city` | string or null | no |  |
@@ -2996,6 +2999,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "product_text": "<product_text>",
   "quantity": 50000,
   "unit": "<unit>",
+  "units": 1,
   "application": "<application>",
   "delivery_country": "AE",
   "delivery_city": "<delivery_city>",
@@ -8795,6 +8799,7 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `product_text` | string or null | no |  |
 | `quantity` | number or string or null | no |  |
 | `unit` | string or null | no |  |
+| `units` | number or string or null | no |  |
 | `application` | string or null | no |  |
 | `delivery_country` | string or null | no |  |
 | `delivery_city` | string or null | no |  |
