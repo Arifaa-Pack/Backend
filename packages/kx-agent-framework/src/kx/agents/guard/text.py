@@ -24,12 +24,17 @@ def pieces(text: str) -> list[str]:
     return [m.group(0) for m in _PIECE.finditer(text) if m.group(0)]
 
 
-def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str) -> str:
+def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str, *, add_confirm: bool = True) -> str:
     """The reply without the sentences `bad` flags, then one confirm line (none if the reply has one already),
-    placed before a closing question."""
+    placed before a closing question. `add_confirm=False` (WP-H3, 15 Dec): the buyer did not ask about what
+    was dropped, so the reply simply goes without it; "Our team will confirm the certificates ..." after a
+    question about foil sizes read as the AI passing the buyer to the sales team. The confirm line still
+    stands alone when nothing else is left."""
     kept = [p for p in pieces(text) if p.strip() and not bad(p)]
     if not kept:
         return confirm
+    if not add_confirm:
+        return "".join(kept).strip()
     if any(line in "".join(kept) for line in CONFIRM_LINES | {confirm}):
         return "".join(kept).strip()
     if kept[-1].strip().endswith(("?", "؟")) and len(kept) > 1:

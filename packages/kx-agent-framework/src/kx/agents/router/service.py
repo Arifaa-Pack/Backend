@@ -109,12 +109,17 @@ def about_open_request(text: str, deal: DealContext) -> bool:
     """The buyer's message touches the request the AI cannot decide (#113 rule 1): a price or a counter for a
     special price or a review; the change topic (or, once a quote is issued, a price or a counter) for a
     change request. Before any quote, a price ask is the first quotation, another question (§13 rule 6):
-    holding it would stop the quote forever (live test 2 Dec)."""
+    holding it would stop the quote forever (live test 2 Dec). WP-H1 (15 Dec): the same for a review. A review
+    opened before any quote is our own (every model failed, a guard blocked a reply, the buyer asked for a
+    person), never a price the buyer is waiting on; the live website test held every "please send me the
+    quotation" with "Our sales team is looking into this" and the buyer never got one."""
     if deal.open_request is None:
         return False
     priced = asks_price(text) or is_counter(text, deal.currency)
     if deal.open_request == "change_request":
         return (priced and deal.stage in _AFTER_QUOTE) or _CHANGE_TOPIC.search(text) is not None
+    if deal.open_request == "review":
+        return priced and deal.stage in _AFTER_QUOTE
     return priced
 
 

@@ -861,8 +861,9 @@ def test_python_warnings_become_warning_lines(capsys: pytest.CaptureFixture[str]
     try:  # the hook Python calls for a shown warning
         warnings.showwarning("datetime.utcnow() is deprecated", DeprecationWarning, "app.py", 12)
         line = _last_line(capsys)
-        assert (
-            line["level"] == "warning" and "utcnow" in str(line["event"]) and line["logger"] == "py.warnings"
-        )
+        # WP-H5 (15 Dec): a named event with its kind and place, never an anonymous "<sys>:0: ..." line
+        assert line["level"] == "warning" and line["event"] == "python.warning"
+        assert "utcnow" in str(line["message"])
+        assert line["category"] == "DeprecationWarning" and line["raised_at"] == "app.py:12"
     finally:
         logging.captureWarnings(False)

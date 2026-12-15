@@ -48,7 +48,12 @@ class AppSettings(BaseSettings):
         3  # bench R1: same reply times as 10, 1.7 GB less RAM, fewer DB connections (D48)
     )
     beat_sweep_seconds: float = 30.0  # Recommendation: Beat sweeps the schedule table every 30 s
-    relay_seconds: float = 5.0  # outbox relays (chat replies must not wait a minute)
+    # outbox relays (chat replies must not wait a minute). WP-H6 (15 Dec, "email is very slow"): 5 -> 2 s; a
+    # buyer's email crosses two relays (automation -> CRM -> agents) before the AI starts
+    relay_seconds: float = 2.0
+    # WP-H6: how often the Stalwart inbox is read for buyer replies and bounces (30 s before; one cheap JMAP
+    # query to our own mail server)
+    mail_poll_seconds: float = 10.0
     celery_visibility_timeout_seconds: int = 7200  # above the longest task (OPEN_QUESTIONS #60)
 
     # ---- monitoring (D46: OpenTelemetry -> SigNoz; the AI audit trail -> Phoenix or Langfuse)

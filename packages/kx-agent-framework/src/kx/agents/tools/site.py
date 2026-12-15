@@ -104,12 +104,22 @@ async def fill_enquiry_desk(fill: EnquiryFill, runtime: Runtime) -> str:
 @tool
 async def ask_for_contact(runtime: Runtime) -> str:
     """Show the contact card in the chat (name, phone, email, with WhatsApp and email ticks). Use it once the
-    visitor has had something useful from you and wants a quotation, details or a call."""
-    result = await _show(runtime.context, AskContact())
+    visitor has had something useful from you and wants a quotation, details or a call. Not when they have
+    already given a phone or email: they never type their details twice."""
+    ctx = runtime.context
+    contact = (await ctx.gateway.deal_context(ctx.deal_id)).contact
+    if contact.has_phone or contact.has_email:
+        # WP-H2 (live website test, 15 Dec): the visitor typed name, email and phone in the chat and was still
+        # told, three times, to fill in the contact card
+        return (
+            "Not shown: we already have their details from the chat. Never ask them to fill in the card or "
+            "the enquiry form; carry on in the chat."
+        )
+    result = await _show(ctx, AskContact())
     if result.startswith("Shown"):
         return (
             "The contact card is in the chat. Ask in one friendly sentence for their name and phone or "
-            "email, and say they can tick WhatsApp or email for the quotation. Never press; never ask twice."
+            "email: they can type them right here in the chat or use the card. Never press; never ask twice."
         )
     return result
 
@@ -176,8 +186,8 @@ def no_match(manifest: SiteManifest) -> str:
     families = ", ".join(f.name for f in manifest.families)
     return (
         f"No single product matches those words. Arifa makes: {families}. Tell the buyer briefly what "
-        "Arifa makes (from this list) and ask which one they need, and for what. Never say that you "
-        "searched or that nothing matched."
+        "Arifa makes (from this list) and ask which one they need. Never say that you searched or that "
+        "nothing matched."
     )
 
 
@@ -207,7 +217,10 @@ def _unit_words(v: VariantView) -> str:
 def describe_variants(variants: tuple[VariantView, ...]) -> str:
     """What the AI may say about a product's sellable items (D61): never an amount."""
     if not variants:
-        return "No packings are listed for it yet: say the sales team will confirm packing and availability."
+        return (
+            "No packings are listed for it yet: packing and availability come with the quotation; do not "
+            "guess."
+        )
     lines = []
     for v in variants:
         parts = [v.description, _unit_words(v)]
@@ -281,7 +294,9 @@ async def _ask(ctx: AgentContext, kind: Literal["product", "manufacturing"], que
                 + describe_variants(await ctx.gateway.product_variants(p.id, deal_id=ctx.deal_id))
             )
     if not facts:
-        return "Not in our approved content: say the team will confirm."
+        return (
+            "Not in our approved content: do not guess; leave it out or say once you will have it confirmed."
+        )
     messages = [
         SystemMessage(SPECIALIST_PROMPTS[kind]),
         HumanMessage(f"Question: {question[:500]}\n\nApproved facts:\n" + "\n\n".join(facts)),

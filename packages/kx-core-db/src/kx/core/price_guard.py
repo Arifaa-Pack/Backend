@@ -44,6 +44,17 @@ _NEEDS_TRANSLATE: Final = re.compile("[٠-٩۰-۹०-९０-９٫٬]")
 _CAND: Final = re.compile(r"[0-9][0-9.,:/\-]*")
 _SEPARATORS: Final = ".,:/-"
 _PHONE: Final = re.compile(r"\+[0-9]{1,4}(?:[ \-]?[0-9]){6,14}")
+# WP-H7 (15 Dec): an email address never holds a price. Live test: "ismail.39805@gmail.com" next to the word
+# "price" was read as the amount 39805; the reply was blocked and the deal handed over
+# Only a well-formed address: it starts with a letter that is not a currency glued to an amount
+# ("AED0.15@b.co", "USD5@x.io" stay prices), its ending is letters followed by no more digits
+# ("sales@arifa.ae.0.15" keeps the 0.15), and only digits wholly inside it are skipped. The guard fails closed
+# (WP-H7 review, 15 Dec).
+_EMAIL: Final = re.compile(
+    r"(?<![\w.+%-])(?!(?:aed|usd|inr|sar|qar|omr|kwd|bhd|eur|gbp|dhs?|rs)[\d_.])[a-z][\w.+%-]{0,63}"
+    r"@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}(?![\w-]|\.\d)",
+    re.IGNORECASE,
+)
 
 _SYMBOLS: Final[dict[str, str]] = {"$": "USD", "€": "EUR", "₹": "INR", "¥": "CNY", "£": "GBP"}
 _CURRENCY_WORDS: Final[dict[str, str]] = {
@@ -576,10 +587,13 @@ def _scan(text: str, default_currency: str | None) -> tuple[list[PriceMention], 
     skip_to = 0
     prev_end, prev_cur = -10, None
     pending: tuple[str, int, int, int] | None = None
+    emails = [x.span() for x in _EMAIL.finditer(t)] if "@" in t else []
     for m in _CAND.finditer(t):
         s, e = m.span()
         if s < skip_to:
             continue
+        if emails and any(a <= s and e <= b for a, b in emails):
+            continue  # digits wholly inside an email address
         if not lt:
             lt = t.lower()
             if len(lt) != n:  # a few code points lower-case to 2 chars; keep indexes aligned

@@ -32,19 +32,31 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any, Final, Literal
 
 from sqlalchemy import select
 
 from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Visitor
+from kx.agents.roles.language import reply_language
+from kx.agents.roles.registry import ModelTier
 from kx.agents.runtime.service import AgentService, InboundTurn, TurnResult
-from kx.agents.site.actions import resolve_action
+from kx.agents.site.actions import resolve_action, usable_manifest
 from kx.agents.site.models import AskContact, SiteAction, SiteContext, visit_thread
 from kx.agents.site.resolver import instant_actions
+from kx.agents.website.contact_reader import (
+    ContactCheck,
+    ContactReader,
+    confirm_text,
+    remember_question,
+    set_pending,
+)
+from kx.core.causes import with_why
+from kx.core.contact_text import check_email
 from kx.core.contracts import AiRole, CrmGateway, SiteManifest, SiteManifestSource
 from kx.core.db import Databases
-from kx.core.logging import get_logger
+from kx.core.logging import content, get_logger
 from kx.core.optout import confirmation_text
 from kx.core.settings import LogicalDb
 
@@ -111,6 +123,16 @@ class ActionSink:
             await self._emit("action", action.model_dump(mode="json"))
 
 
+def handed_to_a_person(result: TurnResult) -> bool:
+    """The website shows "a member of our sales team will continue with you" and a WhatsApp link. WP-H3 (15
+    Dec): only when a person really has the conversation (the AI handed over at the visitor's request, or the
+    deal is answered by staff), never for our own failure (every model down, a guard block): the website is
+    never handed over (§18) and the visitor had not yet said how to reach them."""
+    if result.status != "handoff":
+        return result.status in HANDED_OVER
+    return any(t.tool == "handoff_to_human" and t.status == "ok" for t in result.log.tool_calls)
+
+
 def stopped_everywhere(result: TurnResult) -> bool:
     """The turn recorded a stop on every channel: a data-deletion request (#124), by the rule or the AI's
     stop tool. Since 3 Dec (#147) nothing else is stopped from the website chat, which carries on."""
@@ -174,7 +196,7 @@ class WebsiteTurns:
         if self.manifest_source is None:
             return None
         try:
-            return await self.manifest_source.manifest()
+            return usable_manifest(await self.manifest_source.manifest())
         except Exception:
             log.warning("website.manifest_unavailable", exc_info=True)
             return None
@@ -213,6 +235,7 @@ class WebsiteTurns:
         emit: Emit | None = None,
     ) -> WebTurn:
         context = await self.remember(session_id, context, engaged=True, turn=True)
+        check = await self._read_contact(session_id, deal_id, text, language, channel)
         manifest = await self.manifest()
         sink = ActionSink(emit)
         if manifest is not None:  # layer 1: a clear request moves the page before the agent starts
@@ -232,18 +255,23 @@ class WebsiteTurns:
                 manifest=manifest,
                 on_action=sink,
                 site_actions=tuple(sink.sent),
+                contact_notes=check.notes,
+                confirm_question=check.confirm,
+                confirm_value=check.value,
             )
         )
         if manifest is not None:
             for action in result.log.site_actions:  # anything the agent asked for and not sent yet
                 if (checked := resolve_action(action, manifest, context)) is not None:
                     await sink(checked)
-        handed_over = result.status in HANDED_OVER
+        handed_over = handed_to_a_person(result)
         reply = result.reply
         if reply is None and stopped_everywhere(result):
             # §8.1 step 3 (live test 2 Dec: the visitor saw nothing): the one plain confirmation, in the chat
             # they wrote in and in their language; automation sends none for a stop said on the website
             reply = confirmation_text(result.language, self.company or "our")
+        # WP-H7: the email / number question is kept only when the reply asking it went out
+        await remember_question(self.databases, session_id, check, reply)
         if reply:
             await self._mark_turn(session_id)  # #86: the assistant's reply restarts the quiet time
         if emit is not None:
@@ -251,6 +279,70 @@ class WebsiteTurns:
                 await emit("delta", {"text": piece})
             await emit("done", {"language": result.language, "handed_over": handed_over})
         return WebTurn(reply, result.language, handed_over, tuple(sink.sent))
+
+    async def _read_contact(
+        self, session_id: uuid.UUID, deal_id: uuid.UUID, text: str, language: str | None, channel: str
+    ) -> ContactCheck:
+        """WP-H7: the visitor's email, phone and name from their own words, saved before the AI answers. Never
+        fails the turn: the assistant can still save them with its own tool."""
+        reader = ContactReader(
+            self.databases,
+            self.gateway,
+            self.service.prompts,
+            self.service.runner.models.for_tier(ModelTier.SMART),  # the stronger model, for a doubt only
+            self.service.tracer.config("contact.verify", deal_ref=deal_id, channel=channel),
+            spend=self._spend,
+            budget_ok=self._budget_ok,
+        )
+        try:
+            return await reader.read(session_id, deal_id, text, reply_language(text, language))
+        except Exception as exc:
+            log.warning("website.contact_read_failed", deal_ref=str(deal_id), **with_why({}, exc))
+            return ContactCheck()
+
+    async def _spend(self, cost: Decimal) -> None:
+        """The contact check's model call counts in the AI budget and the website's share of it (M6)."""
+        if self.service.on_spend is not None:
+            await self.service.on_spend(cost)
+        if self.service.on_public_spend is not None:
+            await self.service.on_public_spend(cost)
+
+    async def _budget_ok(self) -> bool:
+        for left in (self.service.budget_left, self.service.public_budget_left):
+            if left is not None and not await left():
+                return False
+        return True
+
+    async def check_enquiry_email(
+        self, session_id: uuid.UUID | None, deal_id: uuid.UUID, email: str | None
+    ) -> dict[str, Any] | None:
+        """WP-H7: the enquiry desk is a form (its fields are saved as typed), but an email that looks mistyped
+        ("gmial.com") is checked: with the chat open, the assistant's one question after the form asks about
+        it; without a chat the salesperson gets a note."""
+        found = check_email(email) if email else None
+        if found is None or found.sure:
+            return None
+        meant = found.suggestion or found.value
+        log.info(
+            "website.enquiry_email_doubt",
+            doubt=found.doubt,
+            chat=session_id is not None,
+            **content(email=email),
+        )
+        if session_id is not None:  # asked in the chat right after the form (after_enquiry)
+            return {"kind": "email", "value": meant, "written": found.value, "doubt": found.doubt}
+        hint = f" (did they mean {found.suggestion}?)" if found.suggestion else ""
+        try:
+            await self.gateway.add_timeline(
+                deal_id,
+                "ai_note",
+                f"The enquiry's email may be mistyped: {found.value}{hint}. Check it before the quotation "
+                "goes out.",
+                AiRole.CONTACT_CAPTURE,
+            )
+        except Exception as exc:
+            log.warning("website.enquiry_note_failed", **with_why({}, exc))
+        return None
 
     async def nudge(
         self,
@@ -277,6 +369,11 @@ class WebsiteTurns:
             return (
                 None  # #113 rule 4: the website is never silent; only an opt-out (or the AI off for all) is
             )
+        if kind == "contact" and (deal.contact.has_phone or deal.contact.has_email):
+            # WP-H2 (live website test, 15 Dec): "Need a hand with the enquiry? ... I will fill it in for you"
+            # after the visitor had given everything in the chat and the quotation was on its way
+            log.info("website.nudge_skipped", kind=kind, why="contact_known", session=str(session_id))
+            return None
         manifest = await self.manifest()
         name = _product_name(manifest, context) or ""
         if (kind == "product" and not name) or not await self._take_nudge(session_id, kind):
@@ -320,11 +417,24 @@ class WebsiteTurns:
             if visitor is not None:
                 visitor.voice_until = until
 
-    async def after_enquiry(self, session_id: uuid.UUID, deal_id: uuid.UUID) -> str | None:
+    async def after_enquiry(
+        self, session_id: uuid.UUID, deal_id: uuid.UUID, pending: dict[str, Any] | None = None
+    ) -> str | None:
         """#85 (1 Dec): after the enquiry form the assistant keeps the visitor talking: one question for the
         most useful detail still missing, written by the lead-qualification role, saved in the visit's thread
-        (the chat goes on from it). None after an opt-out."""
+        (the chat goes on from it). None after an opt-out. WP-H7: when the form's email looks mistyped, that
+        is the question (fixed text, no model call)."""
         deal = await self.gateway.deal_context(deal_id)
+        if not deal.ai_enabled:  # an opt-out: nothing from the assistant (WP-H7 review)
+            return None
+        if pending is not None:
+            language = deal.contact.language
+            question = confirm_text(
+                self.service.prompts, "email", str(pending["value"]), str(pending["written"]), language
+            )
+            await set_pending(self.databases, session_id, pending)  # it is shown now: answered next
+            await self._save_ai_line(session_id, deal_id, question, language, "confirm_contact")
+            return question
         missing = ", ".join([*(f.replace("_", " ") for f in deal.missing_fields), *_OPTIONAL])
         reply = await self.service.tell_buyer(
             deal_id,
@@ -348,6 +458,22 @@ class WebsiteTurns:
             await TurnStore.append(s, conv, "ai", reply, role="after_enquiry", language=deal.contact.language)
         await self._mark_turn(session_id)
         return reply
+
+    async def _save_ai_line(
+        self, session_id: uuid.UUID, deal_id: uuid.UUID, line: str, language: str, role: str
+    ) -> None:
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            conv = await TurnStore.open_conversation(
+                s,
+                thread_key=visit_thread(session_id),
+                channel="web_chat",
+                deal_ref=deal_id,
+                contact_ref=None,
+                language=language,
+            )
+            await TurnStore.append(s, conv, "ai", line, role=role, language=language)
+        await self.gateway.record_message(deal_id, "out", "web_chat", line, AiRole.CONTACT_CAPTURE)
+        await self._mark_turn(session_id)
 
     async def _mark_turn(self, session_id: uuid.UUID) -> None:
         async with self.databases.transaction(LogicalDb.AGENTS) as s:

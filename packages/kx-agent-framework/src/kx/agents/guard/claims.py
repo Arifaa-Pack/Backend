@@ -77,9 +77,15 @@ def ascii_punctuation(text: str) -> str:
 
 
 NOTE: Final = (
-    "IMPORTANT: your last answer named certificates, standards or a production capacity that no tool result "
-    "in this conversation gave you. Answer again without naming any certificate, standard or capacity; say "
-    "our team will confirm them, and offer to send the documents."
+    "IMPORTANT: your last answer named certificates, standards, food-grade claims or a production capacity "
+    "that no tool result in this conversation gave you. Answer again without them. Only if the buyer asked "
+    "about them, say once that our team will confirm them."
+)
+# WP-H3: the buyer's question is about certificates, standards, food safety or capacity
+ASKED: Final = re.compile(
+    r"certif|standard|\biso\b|food[- ]?(?:grade|safe)|halal|haccp|brc|fda|capacity|production|produce|"
+    r"output|per (?:day|month)|شهاد|طاقة|إنتاج",
+    re.IGNORECASE,
 )
 CONFIRM: Final = {
     "en": "Our team will confirm the certificates and production details for you.",
@@ -155,10 +161,14 @@ def _generic_certification(text: str, bare_facts: str) -> list[str]:
     return out
 
 
-def without_claims(text: str, facts: str, language: str, *, refs: Collection[str] = ()) -> str:
-    """The reply minus every sentence with an unsupported claim, then the team-will-confirm line."""
+def without_claims(
+    text: str, facts: str, language: str, *, refs: Collection[str] = (), question: str | None = None
+) -> str:
+    """The reply minus every sentence with an unsupported claim, then the team-will-confirm line when the
+    buyer asked about it (`question`: their message; None = always, as before)."""
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm)
+    asked = question is None or ASKED.search(question) is not None
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm, add_confirm=asked)
 
 
 class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
@@ -185,6 +195,7 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         if clean and isinstance(again, AIMessage) and not unsupported(again.text, facts, refs=refs):
             ctx.log.guard_events.append(GuardEventRecord("citation", "rewritten", {"claims": claims[:10]}))
             return retry
-        text = without_claims(msg.text, facts, ctx.language, refs=refs)
+        question = next((m.text for m in reversed(request.messages) if isinstance(m, HumanMessage)), "")
+        text = without_claims(msg.text, facts, ctx.language, refs=refs, question=question)
         ctx.log.guard_events.append(GuardEventRecord("citation", "blocked", {"claims": claims[:10]}))
         return ModelResponse(result=[AIMessage(content=text, id=msg.id)])

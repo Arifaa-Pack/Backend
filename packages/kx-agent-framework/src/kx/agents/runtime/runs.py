@@ -12,7 +12,7 @@ from typing import Any, Final, Literal
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
-from sqlalchemy import text, update
+from sqlalchemy import insert, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.agents.orm import SCHEMA, AgentRun, GuardEvent, ToolCall
@@ -181,21 +181,32 @@ class RunStore:
                 finished_at=datetime.now(UTC),
             )
         )
-        s.add_all(
-            ToolCall(
-                run_id=run_id,
-                tool=t.tool,
-                args=t.args,
-                result_summary=t.result_summary,
-                status=t.status,
-                duration_ms=t.duration_ms,
+        # WP-H5 (15 Dec): one bulk insert each. As ORM objects, every row of a run had the same key until the
+        # flush (the id comes from the database, `at` is the transaction's time), and SQLAlchemy logged a
+        # "<sys>:0: SAWarning: Identity map already had an identity" line per tool call in SigNoz.
+        if log.tool_calls:
+            await s.execute(
+                insert(ToolCall),
+                [
+                    {
+                        "run_id": run_id,
+                        "tool": t.tool,
+                        "args": t.args,
+                        "result_summary": t.result_summary,
+                        "status": t.status,
+                        "duration_ms": t.duration_ms,
+                    }
+                    for t in log.tool_calls
+                ],
             )
-            for t in log.tool_calls
-        )
-        s.add_all(
-            GuardEvent(run_id=run_id, guard=g.guard, action=g.action, detail=g.detail)
-            for g in log.guard_events
-        )
+        if log.guard_events:
+            await s.execute(
+                insert(GuardEvent),
+                [
+                    {"run_id": run_id, "guard": g.guard, "action": g.action, "detail": g.detail}
+                    for g in log.guard_events
+                ],
+            )
         await Outbox.add(
             s,
             SCHEMA,

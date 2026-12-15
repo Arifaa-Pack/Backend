@@ -23,7 +23,8 @@ from langgraph.types import Command
 from kx.agents.roles.language import language_name
 from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
-from kx.core.contracts import AllowedPrice, RequirementView
+from kx.agents.runtime.next_step import channel_chosen
+from kx.core.contracts import AllowedPrice, DealContext, DealStage, RequirementView
 from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
 from kx.core.money import plain
@@ -43,10 +44,24 @@ _CHANNEL_STYLE = {
 log = get_logger(__name__)
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
+_BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 WEBSITE_GUIDE: Final = (
     "You are on Arifa Pack's website and can move the visitor's page: show_family, show_product, go_to_page, "
     "start_factory_tour, add_to_enquiry_list, fill_enquiry_desk. Show what you talk about, once, and refer "
     "to it in a few words; never describe the page. Get product ids from find_products; never invent one. "
+    # WP-H4 (live test 15 Dec): "can you go to that page", "show the product", "foils page can you navigate"
+    # got words only, or "I can't open that page here"
+    "Whenever the visitor asks to see, open, show, go to or navigate to something (also 'that page' or 'it': "
+    "the product or family you were just talking about), call the matching site tool in this turn, before "
+    "you write: show_product for one product, show_family for a range, go_to_page for a page. When you "
+    "first talk about a product or a family, show it too. Never say you cannot open or move pages. "
+    "Asked what we have in a family, name the products find_products returns (name and reference), not "
+    "general kinds. "
+    # WP-H2 (live website test, 15 Dec): the visitor typed their details in the chat and was sent to the
+    # contact card and the enquiry desk to type them again
+    "Visitors give their name, phone, email and wishes right here in the chat: save them at once with "
+    "set_contact / update_requirement and never send them to the contact card, the enquiry form or the "
+    "Contact page to type them again (only when they ask to go there). "
     "For a question that needs product and factory knowledge, ask both specialists at once. Give real help "
     "first; when the visitor wants a quotation, details or a call (or after two or three useful answers), "
     "call ask_for_contact once. WhatsApp or email only with the visitor's own yes (the ticks on the card). "
@@ -71,10 +86,27 @@ def available_tools(ctx: AgentContext) -> frozenset[str]:
     return frozenset(names)
 
 
+def _reach_line(ctx: AgentContext) -> str:
+    """WP-H2 (live website test, 15 Dec): the AI said "our sales team will contact you" and "we'll send it on
+    WhatsApp" before the visitor had said how to reach them. It is told, every turn, whether they have."""
+    where = ctx.deal.contact.preferred_channel
+    if channel_chosen(ctx.deal) and where is not None:
+        return f"The visitor wants the quotation {_WHERE.get(where, 'on ' + where)}."
+    return (
+        "The visitor has NOT yet said how they want to receive the quotation. Never say that our team will "
+        "contact, call, email or message them, or that anything will be sent to them, until they have. Once "
+        "the product and quantity are known, ask once: WhatsApp, email or Telegram?"
+    )
+
+
+_WHERE: Final = {"whatsapp": "on WhatsApp", "email": "by email", "telegram": "on Telegram"}
+
+
 def _site_lines(ctx: AgentContext) -> list[str]:
     if ctx.channel not in WEBSITE_CHANNELS:
         return []
     lines = [ctx.site.summary()] if ctx.site is not None else []
+    lines.append(_reach_line(ctx))
     if ctx.manifest is not None:
         lines.append(WEBSITE_GUIDE)
     if ctx.log.site_actions:
@@ -83,6 +115,20 @@ def _site_lines(ctx: AgentContext) -> list[str]:
         )
         lines.append(f"Already on the visitor's screen this turn: {shown}. Do not show it again.")
     return lines
+
+
+def _known_contact(d: DealContext) -> str:
+    """ "name, phone and email": what the deal already has (never the values themselves)."""
+    have = [
+        k
+        for k, on in (
+            ("name", d.contact.name),
+            ("phone", d.contact.has_phone),
+            ("email", d.contact.has_email),
+        )
+        if on
+    ]
+    return " and ".join(", ".join(have).rsplit(", ", 1)) if have else ""
 
 
 def _qty(quantity: Decimal | None) -> str:
@@ -120,6 +166,9 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     ]
     if d.missing_fields:
         lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")
+    if known := _known_contact(d):
+        # WP-H2 (live website test, 15 Dec): the AI asked again for an email the visitor had given
+        lines.append(f"We already have the buyer's {known}: never ask for it again.")
     # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had
     # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
     lines.extend(_line_fact(r) for r in d.requirements)
@@ -148,7 +197,10 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "The same buyer on our other channels (use it when relevant; never ask again for what they "
             f"already told us there): {ctx.other_channels}"
         )
-    if (req := ctx.deal.open_request) is not None:
+    req = ctx.deal.open_request
+    if req == "review" and d.stage in _BEFORE_QUOTE:
+        req = None  # WP-H1: our own review (a failure, a guard), nothing the buyer waits on: never mentioned
+    if req is not None:
         lines.append(
             f"OPEN REQUEST ({req.replace('_', ' ')}): our sales team is deciding it. Never decide, state or "
             "negotiate a price, discount, delivery date or quantity change on it; answer every other "
@@ -169,6 +221,12 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             + "."
         )
     lines.extend(_site_lines(ctx))
+    lines.extend(ctx.turn_notes)  # WP-H7: what the contact reader saved from the visitor's own words
+    if ctx.confirm_question:
+        lines.append(
+            "An email or number the visitor gave is in doubt. Make this your one question this turn, word "
+            f'for word: "{ctx.confirm_question}" Never save that email or number yourself until they say yes.'
+        )
     return "\n".join(x for x in lines if x)
 
 

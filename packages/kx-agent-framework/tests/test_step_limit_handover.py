@@ -47,4 +47,36 @@ async def test_a_looping_graph_hands_over_instead_of_failing(monkeypatch: pytest
     rt = Route("reply", GraphName.DEAL, AiRole.DEAL_CLOSER, "price_talk_on_issued_quote")
     reply, status = await svc._answer(ctx, rt, text="450 ml?", history=[], config={}, outcome=None)
     assert status == "handoff" and handed == ["GraphRecursionError"]
-    assert reply == DefaultPromptStore().phrase(Phrase.SAFE_REPLY, "en")
+    # WP-H3 (15 Dec): the safe line never stands alone: the next question follows it
+    assert reply.startswith(DefaultPromptStore().phrase(Phrase.SAFE_REPLY, "en")) and reply.endswith("?")
+
+
+@pytest.mark.parametrize(
+    ("buyer", "reply", "asks"),
+    [
+        ("i want the quatation in telegram", "Tap this link to carry on in Telegram.", True),
+        ("8325 please", "We can supply the 8325. How many units do you need?", False),  # has its question
+        ("thxs", "You're welcome!", False),  # thanks: nothing to ask
+        ("thank you so much", "You're welcome!", False),
+    ],
+)
+async def test_every_reply_ends_with_a_follow_up_question(buyer: str, reply: str, asks: bool) -> None:
+    """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question")."""
+    deal = make_deal(DealStage.NEW)
+    svc = AgentService(
+        databases=None,  # type: ignore[arg-type]  # never reached
+        gateway=FakeCrmGateway(deal),
+        models=ModelRouter.static(ScriptedChatModel(script=[])),
+    )
+    ctx = AgentContext(
+        deal=deal,
+        spec=AgentRegistry().get(AiRole.LEAD_QUALIFICATION),
+        channel="web_chat",
+        language="en",
+        gateway=svc.gateway,
+        prompts=DefaultPromptStore(),
+    )
+    out = await svc._with_follow_up(ctx, buyer, reply)
+    assert (out != reply) is asks
+    if asks:
+        assert out.startswith(reply) and out.endswith("?")

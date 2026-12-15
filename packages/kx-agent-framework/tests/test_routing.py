@@ -166,6 +166,26 @@ def test_an_open_change_request_never_holds_the_first_quotation(stage: DealStage
     assert route_("Can you deliver faster?", deal, channel="whatsapp").action == "hold"
 
 
+@pytest.mark.parametrize("stage", [DealStage.NEW, DealStage.QUALIFIED])
+def test_an_open_review_never_holds_the_first_quotation(stage: DealStage) -> None:
+    """WP-H1 (live website test, 15 Dec): every model failed once, the deal got a review, and every later
+    "please send me the quotation" got "Our sales team is looking into this ..." instead of the quotation.
+    Before any quote a review is never what the buyer is asking about."""
+    from kx.agents.router.service import route as route_
+
+    deal = make_deal(stage).model_copy(update={"open_request": "review"})
+    for text in ("Please send me the quotation", "send me the quatation through email", "what is the price?"):
+        assert route_(text, deal, channel="web_chat").action == "reply"
+
+
+def test_an_open_review_holds_price_talk_after_a_quote() -> None:
+    from kx.agents.router.service import route as route_
+
+    deal = make_deal(DealStage.NEGOTIATION).model_copy(update={"open_request": "review"})
+    assert route_("Can you do a better price?", deal, channel="whatsapp").action == "hold"
+    assert route_("Tell me about your factory", deal, channel="whatsapp").action == "reply"
+
+
 def test_repeat_sales_is_v2_and_off() -> None:
     """§18 / D14: won customers are answered by the salesperson in v1."""
     from kx.agents.roles.registry import AgentRegistry

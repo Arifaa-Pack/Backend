@@ -148,6 +148,26 @@ FIXES: Final[dict[str, str]] = {
     "cms_no_draft": "save a draft first, then publish",
     "cms_family": "publish the product family first, then the product",
     "cms_media_missing": "upload the file to storage first, then confirm it",
+    # WP-H5 (15 Dec): why the AI handed a turn to the salesperson (turn.handover)
+    "ai_circuit_open": "the AI vendor failed 3 times within 60 s, so AI replies pause for 5 minutes "
+    "(D30): the llm.error lines before this one give the vendor's reason (rate limit, key, outage)",
+    "ai_spend_cap": "the day's AI budget is spent (KX_APP_SPEND_AI_USD_PER_DAY): raise it or wait for "
+    "tomorrow",
+    "ai_public_spend_cap": "the website's share of the day's AI budget is spent: raise the website sub-cap "
+    "or wait for tomorrow",
+    "ai_price_guard": "the AI wrote a price it may not state, twice: the guard.price line has it; the "
+    "salesperson has the deal",
+    "ai_step_limit": "the AI looped through tools without answering: the tool.call lines of this turn show "
+    "the loop",
+    "ai_turn_failed": "the buyer's turn failed on its last try for a reason other than the model (database, "
+    "a parse error ...): the job.failed / error line just before this one has the cause; the buyer got the "
+    "safe reply and the salesperson has the deal",
+    "ai_models_down": "every model failed: the llm.error lines of this turn give each vendor's reason",
+    "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
+    "KX_AUTO_TELEGRAM__BOT_USERNAME and the bot token",
+    "site_map_empty": "the CMS has no published families or products, so the website assistant cannot move "
+    "the page: load and publish the site content (`kx content import-site`, or data/load_data.ps1 on a test "
+    "stack)",
     "which_line": "the deal has several products: send the requirement_id of the line this is about",
     "new_product": "this product is not on the deal: one deal per product; start a deal for it",
     "other_deal": "this product is on another deal of the buyer: switch to that deal",
@@ -233,8 +253,10 @@ def _text(exc: BaseException) -> str:
 
 
 def _host(exc: BaseException) -> str:
-    request = getattr(exc, "request", None)
+    """The host an HTTP error came from. Inside the try: httpx raises RuntimeError (not AttributeError) for
+    an error made without a request, and explaining an error must never raise one (WP-H5)."""
     try:
+        request = getattr(exc, "request", None)
         return str(request.url.host) if request is not None else "the outside service"
     except Exception:
         return "the outside service"

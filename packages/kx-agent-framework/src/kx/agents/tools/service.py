@@ -11,12 +11,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Final
 
 from langchain.tools import ToolRuntime, tool
+from langchain_core.messages import HumanMessage
 from langchain_core.tools import BaseTool
 
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.next_step import channel_chosen, only_what_was_said, stored
 from kx.agents.tools.site import WEB_TOOLS
 from kx.agents.tracing.service import current_trail
+from kx.core.contact_text import check_email
 from kx.core.contracts import (
     ChangeField,
     ChangeType,
@@ -26,18 +29,23 @@ from kx.core.contracts import (
     RequirementPatch,
 )
 from kx.core.errors import NotFound, RuleViolation
+from kx.core.identity import try_normalise_phone
+from kx.core.logging import get_logger
 from kx.core.optout import StopMatch, where_said
 
 Runtime = ToolRuntime[AgentContext]
+log = get_logger(__name__)
 _MAX_FOLLOW_UP: Final = timedelta(days=30)
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 # live test 2 Dec (Claude): with the product and quantity known but the exact catalogue item not matched, the
 # AI asked the buyer for "a photo or a link"; the item is ours to match (or the salesperson's), never theirs
 _PRODUCT_DETAILS: Final = (
-    "\nOnly the exact catalogue items are missing, which is our job, never the buyer's: save each item with "
-    "update_requirement, product_sku = its item code from product_variants. If the items are priced by the "
-    "sales team, or you cannot match them, call try_qualify with accept_basic=true and then request_quote: "
-    "the salesperson matches and prices them. Never ask the buyer for a code, a photo or a link."
+    "\nOnly the exact catalogue items are missing, which is our job, never the buyer's: first call "
+    "product_variants for the product (find_products gives its id) and save each item with "
+    "update_requirement, product_sku = its item code, then try_qualify again. Only if product_variants lists "
+    "no item that fits, or says the sales team prices it, call try_qualify with accept_basic=true and then "
+    "request_quote: the salesperson matches and prices it by hand. Never ask the buyer for a code, a photo "
+    "or a link."
 )
 # §13: before the first quotation these wishes are the requirement itself, not a change to a quotation
 _REQUIREMENT_TYPES: Final[frozenset[str]] = frozenset({"product", "spec", "quantity", "delivery"})
@@ -52,7 +60,9 @@ async def get_deal_context(runtime: Runtime) -> str:
     """Current deal: stage, requirements, missing fields, latest quote and the prices you may state."""
     ctx = runtime.context
     fresh = await ctx.gateway.deal_context(ctx.deal_id)
-    return fresh.model_dump_json(exclude={"deal_id": True, "contact": {"contact_id"}})
+    return fresh.model_dump_json(
+        exclude={"deal_id": True, "contact": {"contact_id", "email_ref", "phone_ref"}}
+    )
 
 
 @tool
@@ -199,17 +209,76 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
     hear from us ("email it to me", "send it on WhatsApp"); a number or address they give is not a
     preference."""
     ctx = runtime.context
+    dropped: list[str] = []
+    held: list[str] = []
+    if ctx.channel in WEBSITE_CHANNELS:  # WP-H2: only a channel the visitor named themselves
+        contact, dropped = only_what_was_said(contact, _buyer_words(runtime))
+        if dropped:
+            log.info("tool.set_contact_unsaid", dropped=",".join(dropped))
+        contact, held = _not_in_doubt(contact, ctx.confirm_value)
+        if held:
+            log.info("tool.set_contact_held", held=",".join(held))
     if contact.whatsapp_opt_in or contact.email_opt_in:
         # D59 consent proof: where the buyer said yes is the conversation's channel, never the model's guess
         # (live Telegram test, 3 Dec: the AI wrote "web_chat" for a yes given on Telegram)
         contact = contact.model_copy(update={"consent_via": ctx.channel})
     await ctx.gateway.set_contact(ctx.deal_id, contact, ctx.spec.role)
-    if contact.phone is not None:  # §8.2 step 1: the silent format check
-        kind = (await ctx.gateway.deal_context(ctx.deal_id)).contact.phone_kind
-        if kind in ("landline", "invalid"):
-            ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
-            return f"saved, but the number is {kind}. Ask naturally, in the buyer's language: {ask}"
+    now = (await ctx.gateway.deal_context(ctx.deal_id)).contact
+    if (contact.phone is not None and not stored(now, "phone", contact.phone)) or (
+        contact.email is not None and not stored(now, "email", contact.email)
+    ):
+        # WP-H2 (live website test, 15 Dec): the typed phone and email belong to other contacts (D-4: never
+        # copied onto a second contact), so the deal still had no way to reach the visitor and the AI asked
+        # again and again, then sent them to the contact card. The salesperson has a note to merge by hand.
+        log.info(
+            "tool.set_contact_not_stored", phone=contact.phone is not None, email=contact.email is not None
+        )
+        return (
+            "saved the rest, but the phone or email could not be attached to this conversation yet: our "
+            "salesperson checks and confirms it (they have a note). Never ask for it again and never send "
+            "the visitor to the contact card; say our sales team has their details and will confirm them, "
+            "then carry on helping."
+        )
+    if contact.phone is not None and now.phone_kind in ("landline", "invalid"):  # §8.2 step 1
+        ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
+        return f"saved, but the number is {now.phone_kind}. Ask naturally, in the buyer's language: {ask}"
+    if held:
+        return (
+            f"saved the rest, but NOT the {' and '.join(held)}: it is in doubt (a slip such as gmial.com, or "
+            "being confirmed with the visitor). It is saved once they say yes; never save it yourself."
+        )
+    if dropped:
+        return (
+            "saved, but NOT the preferred channel or opt-in: the visitor has not said which channel they "
+            "want. Ask them in one short question: WhatsApp, email or Telegram? Never choose for them."
+        )
     return "saved" + _ask_for_the_other(ctx.channel, contact)
+
+
+def _not_in_doubt(contact: ContactPatch, confirming: str | None) -> tuple[ContactPatch, list[str]]:
+    """WP-H7 (15 Dec): the model saved "ismail@gmial.com" as typed. On the website an email the rules doubt,
+    or the email / number the visitor is being asked to confirm, waits for their yes."""
+    held: dict[str, None] = {}
+    if contact.email is not None:
+        checked = check_email(contact.email)
+        if checked is None or not checked.sure or checked.value == (confirming or "").lower():
+            held["email"] = None
+    if (
+        contact.phone is not None
+        and confirming
+        and confirming.startswith("+")
+        and try_normalise_phone(contact.phone) == confirming
+    ):
+        held["phone"] = None
+    if not held:
+        return contact, []
+    return contact.model_copy(update=held), sorted(held)
+
+
+def _buyer_words(runtime: Runtime) -> str:
+    """The buyer's latest message in this turn (the agent state's last human message)."""
+    messages = runtime.state.get("messages", []) if isinstance(runtime.state, dict) else []
+    return next((m.text for m in reversed(messages) if isinstance(m, HumanMessage)), "")
 
 
 def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
@@ -233,6 +302,19 @@ async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
     clearly will not give more details (no quantity, an unclear product) and wants an offer anyway: a
     salesperson then prepares the quotation by hand."""
     ctx = runtime.context
+    if ctx.channel in WEBSITE_CHANNELS:
+        # WP-H2 (live website test, 15 Dec): qualifying sends the Requirement Summary to the buyer at once
+        # (§8.2), and it went to WhatsApp for a visitor who had not chosen a channel yet
+        fresh = await ctx.gateway.deal_context(ctx.deal_id)
+        if not channel_chosen(fresh):
+            first = [f for f in fresh.missing_fields if f not in ("contact_name", "contact_phone_or_email")]
+            if first:
+                return (
+                    f"Not checked yet: still missing {', '.join(f.replace('_', ' ') for f in first)}. Get "
+                    "that first (one question at a time); then ask where they want the quotation."
+                    + (_PRODUCT_DETAILS if "product_details" in first else "")
+                )
+            return ASK_CHANNEL_FIRST
     result = await ctx.gateway.try_qualify(ctx.deal_id, ctx.spec.role, accept_basic)
     if not result.qualified:
         if "product_details" in result.missing_fields:
@@ -251,14 +333,20 @@ async def search_knowledge(query: str, runtime: Runtime) -> str:
     """Search approved product, factory and FAQ content. Cite the title of what you use."""
     ctx = runtime.context
     if ctx.knowledge is None:
-        return "No approved content available; say the team will confirm."
+        return (
+            "No approved content available: do not guess; leave the detail out or say once you will have it "
+            "confirmed."
+        )
     result = await ctx.knowledge.search(query, ctx.language)
     current_trail().retrieval(
         query, result.hits, weak=result.weak
     )  # WP-G15: what the search found, in Phoenix
     if result.weak:
         await ctx.knowledge.record_gap(query, ctx.language, ctx.conversation_id)
-        return "No approved answer found. Say our team will confirm this detail."
+        return (
+            "No approved answer found: do not guess. Say once, briefly, that you will have this detail "
+            "confirmed, then carry on helping with what you do know."
+        )
     return "\n\n".join(f"[{h.title}] {h.text}" for h in result.hits)
 
 
@@ -281,14 +369,29 @@ async def request_quote(runtime: Runtime) -> str:
     ctx = runtime.context
     if ctx.deal.stage is not DealStage.QUALIFIED:
         return f"Not possible at stage {ctx.deal.stage.value}."
+    # fresh: set_contact may have changed the contact or the preferred channel earlier in this turn
+    fresh = await ctx.gateway.deal_context(ctx.deal_id)
+    if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(fresh):
+        return ASK_CHANNEL_FIRST
     await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
-    # fresh: set_contact may have changed the preferred channel earlier in this turn
     where = quote_destination((await ctx.gateway.deal_context(ctx.deal_id)).contact, ctx.channel)
     return (
         f"Quotation requested; our team reviews it and then sends it once, {where}. Tell the buyer exactly "
-        "that. Never promise it on a second channel or 'by email as well': it goes to one channel only. If "
-        "they want it on a different channel instead, save that with set_contact preferred_channel."
+        "that, once. Never promise it on a second channel or 'by email as well': it goes to one channel "
+        "only. "
+        "If they want it on a different channel instead, save that with set_contact preferred_channel."
     )
+
+
+# WP-H2 (live website test, 15 Dec): the visitor gave a phone and an email, never chose, and read "our team
+# will send it on WhatsApp"; another heard "our team will contact you" before giving any channel at all
+ASK_CHANNEL_FIRST: Final = (
+    "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: "
+    "would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact "
+    "(preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram "
+    "call offer_telegram_link), then call this tool again. Until then never say that our team will send, "
+    "contact, call, email or message them."
+)
 
 
 _QUOTE_CHANNEL_WORDS: Final = {"whatsapp": "on WhatsApp", "telegram": "on Telegram", "email": "by email"}
@@ -357,8 +460,13 @@ async def record_stop(words: str, runtime: Runtime, delete_data: bool = False) -
 
 @tool
 async def handoff_to_human(reason: str, runtime: Runtime) -> str:
-    """Hand the conversation to a human (buyer asks for a person, complaint, or anything you cannot do)."""
+    """Hand the conversation to a human: only when the buyer asks for a person, or complains. Never because
+    you are unsure of a fact (say you will have it checked and keep helping)."""
     ctx = runtime.context
+    if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(await ctx.gateway.deal_context(ctx.deal_id)):
+        return ASK_CHANNEL_FIRST.replace(
+            "where they want the quotation", "how our salesperson should reach them"
+        )
     await ctx.gateway.pause_ai(ctx.deal_id, "human_takeover", ctx.spec.role)
     await ctx.gateway.add_timeline(ctx.deal_id, "ai_handoff", reason[:1000], ctx.spec.role)
     ctx.log.handoff = True

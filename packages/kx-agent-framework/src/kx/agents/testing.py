@@ -48,6 +48,7 @@ from kx.core.contracts import (
     WebEnquiry,
 )
 from kx.core.errors import NotFound, RuleViolation
+from kx.core.identity import recipient_hash
 
 
 class ScriptedChatModel(BaseChatModel):
@@ -178,6 +179,16 @@ def make_deal(
     )
 
 
+def _ref(kind: Literal["email", "phone"], address: str | None) -> str | None:
+    """As the CRM's ContactView.email_ref / phone_ref (WP-H7): the stored address as a hash."""
+    if not address:
+        return None
+    try:
+        return recipient_hash(kind, address)
+    except ValueError:
+        return None
+
+
 class FakeCrmGateway:
     """In-memory CrmGateway. `secret_unit_cost` exists only to prove nothing exposes it."""
 
@@ -278,7 +289,18 @@ class FakeCrmGateway:
         )
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
+        """As the CRM: the details land on the deal's contact (a tool reads them back)."""
         self.calls.append(("set_contact", patch))
+        c = self.deal.contact
+        update = {
+            "name": patch.name or c.name,
+            "has_phone": c.has_phone or patch.phone is not None,
+            "has_email": c.has_email or patch.email is not None,
+            "preferred_channel": patch.preferred_channel or c.preferred_channel,
+            "email_ref": _ref("email", patch.email) or c.email_ref,
+            "phone_ref": _ref("phone", patch.phone) or c.phone_ref,
+        }
+        self.deal = self.deal.model_copy(update={"contact": c.model_copy(update=update)})
 
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False

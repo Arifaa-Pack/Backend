@@ -175,6 +175,10 @@ class ContactIn(BaseModel):
     whatsapp_opt_in: bool = False
     email_opt_in: bool = False
     consent_wording: str | None = Field(default=None, max_length=2000)  # the words next to the ticks
+    # WP-H7: "card" = the visitor typed it into the contact card (saved as typed); "chat" = the site's own
+    # copy of details it read in a chat message (only name and company kept: the backend reads the message
+    # itself). Without it, a post with no tick and no consent wording is read as a chat copy.
+    source: Literal["card", "chat"] | None = None
 
 
 class EventIn(BaseModel):
@@ -496,19 +500,42 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         claims_for(session_id, authorization)
         await limit("ip", _ip(request, deps.trusted_ip_header))
         await limit("session", str(session_id))
+        from_chat = body.source == "chat" or (
+            body.source is None and not (body.whatsapp_opt_in or body.email_opt_in or body.consent_wording)
+        )
+        if from_chat:
+            # WP-H7 (15 Dec): the site's own copy of what it read in a chat message, sent after the reply. The
+            # backend read the same message first (kx.agents.website.contact_reader) and saved or asked about
+            # its email and phone: the copy never writes them (it saved an address the visitor had just taken
+            # back). Its name and company are kept.
+            log.info("website.contact_chat_copy", email=body.email is not None, phone=body.phone is not None)
+            if body.name or body.company:
+                await save_contact(session_id, ContactPatch(name=body.name, company=body.company))
+            return IdentifyOut()
         if not (body.phone or body.email):
             raise RuleViolation("give a phone number or an email", reason="empty")
+        # WP-H2 (15 Dec): one tick is the visitor's choice of channel for the quotation; with both (or none)
+        # ticked the assistant asks which one
+        chosen: Literal["whatsapp", "email"] | None = None
+        if body.whatsapp_opt_in != body.email_opt_in:
+            chosen = "whatsapp" if body.whatsapp_opt_in else "email"
         patch = ContactPatch(
             name=body.name,
             company=body.company,
             phone=body.phone,
             email=body.email,
+            preferred_channel=chosen,
             whatsapp_opt_in=body.whatsapp_opt_in,
             email_opt_in=body.email_opt_in,
             consent_wording=body.consent_wording,
             consent_via="web_chat",
         )
         await save_contact(session_id, patch)
+        # the card is a form: saved as typed; a mistyped-looking email gets a note for the salesperson (WP-H7)
+        try:
+            await turns.check_enquiry_email(None, await deal_of(session_id), body.email)
+        except Exception:
+            log.warning("website.card_email_check_failed", exc_info=True)
         return IdentifyOut()
 
     @r.post("/sessions/{session_id}/events", response_model=EventOut)
@@ -556,13 +583,19 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
             deal_id = await deps.gateway.website_enquiry(visitor_ref, to_enquiry(body, manifest))
         except ValueError as exc:
             raise RuleViolation("that phone number or email does not look right", reason="invalid") from exc
+        # WP-H7: the form's fields are saved as typed; a mistyped-looking email is asked about (chat) or noted
+        pending = None
+        try:
+            pending = await turns.check_enquiry_email(body.session_id, deal_id, body.email)
+        except Exception:
+            log.warning("website.enquiry_email_check_failed", deal_ref=str(deal_id), exc_info=True)
         # #85: with the chat open the assistant goes on: its follow-up question comes back with the answer.
         # The enquiry is saved already: if the AI cannot write the question (a model outage), the answer is
         # still 201
         reply = None
         if body.session_id is not None:
             try:
-                reply = await turns.after_enquiry(body.session_id, deal_id)
+                reply = await turns.after_enquiry(body.session_id, deal_id, pending)
             except Exception:
                 log.warning("website.after_enquiry_failed", deal_ref=str(deal_id), exc_info=True)
         return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}", reply=reply)

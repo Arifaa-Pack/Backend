@@ -23,8 +23,10 @@ from kx.agents.memory.service import TurnStore
 from kx.agents.orm import SCHEMA
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
+from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
+from kx.core.causes import FIXES
 from kx.core.contracts import AiRole, BuyerChannel, MessageSender, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.event_payloads import (
@@ -274,9 +276,21 @@ class AgentHandlers:
         language = reply_language(m.text, None)
         if addr is not None:
             deliver = self._deliver(addr, deal_ref, f"agent-reply:{event.event_id}")
-            await deliver(self.service.prompts.phrase(Phrase.SAFE_REPLY, language), language)
+            line = self.service.prompts.phrase(Phrase.SAFE_REPLY, language)
+            try:  # WP-H3 (15 Dec): never the safe line alone; the deal may be what failed, so it is optional
+                deal = await self.service.gateway.deal_context(deal_ref)
+                line = with_next_question(line, deal, addr.channel, self.service.prompts, language)
+            except Exception:
+                log.warning("agents.last_resort_no_question", deal_ref=str(deal_ref), exc_info=True)
+            await deliver(line, language)
         await self.service.gateway.pause_ai(deal_ref, "exception", AiRole.ORCHESTRATOR)
-        log.error("agents.turn_failed_last_resort", deal_ref=str(deal_ref), event_id=str(event.event_id))
+        log.error(
+            "agents.turn_failed_last_resort",
+            deal_ref=str(deal_ref),
+            event_id=str(event.event_id),
+            cause="ai_turn_failed",
+            fix=FIXES["ai_turn_failed"],
+        )
 
     async def _quote(self, event: Event) -> None:
         if event.event_type == ev.QUOTE_APPROVED:

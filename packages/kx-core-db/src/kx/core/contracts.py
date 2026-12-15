@@ -97,6 +97,11 @@ class ContactView(_Frozen):
     # address yet. Live Telegram test, 3 Dec: the AI promised "by email" and "to your phone" while the CRM
     # sent the quotation to Telegram.
     quote_channel: str | None = None
+    # WP-H7 (15 Dec): hashes of the stored email and phone (kx.core.identity.recipient_hash), so a caller can
+    # tell whether the value it sent was stored (D-4 may refuse one) without seeing the address itself. Never
+    # shown to the AI (get_deal_context leaves them out).
+    email_ref: str | None = None
+    phone_ref: str | None = None
 
 
 class RequirementView(_Frozen):
@@ -199,7 +204,13 @@ class RequirementPatch(BaseModel):
     # 4 Dec: how many of the item's own units the buyer wants (1 unit = 1*1000 PCS), multiplied out by the CRM
     units: Decimal | None = Field(default=None, gt=0)
     application: str | None = None
-    delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
+    # WP-H5 (15 Dec): the model wrote "India" / "UAE"; the description is in the tool schema it reads
+    delivery_country: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=2,
+        description="Two-letter ISO country code, e.g. AE for the UAE, IN for India, SA for Saudi Arabia.",
+    )
     delivery_city: str | None = None
     needed_by: date | None = None
     # #115 (D6b): a second product joins this deal only when the buyer asked to keep it here or it is the

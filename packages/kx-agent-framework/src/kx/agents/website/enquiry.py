@@ -15,6 +15,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, Field
 
+from kx.core.contact_text import read_contact
 from kx.core.contracts import ContactPatch, RequirementPatch, SiteManifest, WebEnquiry
 
 _ID: Final = r"^[a-z0-9][a-z0-9_-]{0,127}$"
@@ -72,9 +73,28 @@ def quantity_of(text: str | None) -> tuple[Decimal | None, str | None]:
     return number, unit
 
 
+# WP-H7 review (15 Dec): the desk's own region answer is the country assumed for a phone typed without "+"
+_DESK_REGION: Final = {"Within the UAE": "AE", "Elsewhere in the GCC": "SA", "Outside the GCC": "IN"}
+
+
+def desk_phone(raw: str | None, region: str | None) -> tuple[str | None, str | None]:
+    """The desk's phone as E.164, and a line for the salesperson when it is a guess or cannot be read. A
+    Saudi "966501234567" or an Indian "7397737948" typed without "+" rejected the whole enquiry before."""
+    if not raw or not raw.strip():
+        return None, None
+    found = read_contact(raw, _DESK_REGION.get(region or "", "AE")).phone
+    if found is None:
+        return None, f"Phone as typed (not a valid number): {raw.strip()}"
+    if not found.sure:
+        return found.value, f"Phone as typed: {raw.strip()} (read as {found.value}: please check)"
+    return found.value, None
+
+
 def to_enquiry(body: EnquiryIn, manifest: SiteManifest | None) -> WebEnquiry:
-    """The CRM's record of the enquiry (raises ValueError without a phone or an email)."""
-    if not (body.phone or body.email):
+    """The CRM's record of the enquiry (raises ValueError without a phone or an email). A template: every
+    field is saved as the visitor typed it, no model reads it."""
+    phone, phone_note = desk_phone(body.phone, body.region)
+    if not (phone or body.email):
         raise ValueError("an enquiry needs a phone number or an email")
     families = {f.id: f.name for f in manifest.families} if manifest else {}
     products = (
@@ -100,11 +120,12 @@ def to_enquiry(body: EnquiryIn, manifest: SiteManifest | None) -> WebEnquiry:
         ),
         _line("Message", body.message),
         _line("Anything else", body.extra),
+        phone_note or "",
     ]
     contact = ContactPatch(
         name=body.name,
         company=body.company,
-        phone=body.phone,
+        phone=phone,
         email=body.email,
         preferred_channel=_CHANNEL.get(body.channel or ""),
         language=body.locale,

@@ -30,7 +30,7 @@ def beat_schedule() -> dict[str, dict[str, Any]]:
         # D46: Redis heartbeat behind /healthz/beat (UptimeRobot) + QueueLagSeconds
         "app.heartbeat": timedelta(seconds=30),
         # D44: buyer replies and bounce / complaint reports in the Stalwart mailbox
-        "automation.mail_poll": timedelta(seconds=30),
+        "automation.mail_poll": timedelta(seconds=s.mail_poll_seconds),  # WP-H6: 10 s by default
         "crm.approval_sweep": crontab(minute="*/5"),
         "automation.requeue_outbound": crontab(minute="*/5"),
         "crm.lost_proposals": crontab(minute=7, hour=4),  # 08:07 Dubai, start of staff hours

@@ -87,8 +87,99 @@ _define(
 _define(
     "ai.safe_reply",
     "ai",
-    "Let me check with our sales team.",
-    "When the AI cannot answer (all models down, repeated failure).",
+    "Let me check that for you.",
+    "When the AI cannot answer (all models down, repeated failure). Always followed by one of the next-step "
+    "questions below, so the chat never stops on it (WP-H3, 15 Dec: 'Let me check with our sales team.' "
+    "alone ended the conversation).",
+    ar="دعني أتحقق من ذلك لك.",
+)
+# WP-H7 (15 Dec): the one question when an email or number the visitor typed is in doubt (asked once)
+_define(
+    "ai.confirm_email",
+    "ai",
+    "Just to confirm, is {email} your email address?",
+    "The visitor's email is in doubt (spelled out, several given, an unusual ending): asked once. {email} = "
+    "the address as we read it.",
+    ar="للتأكيد فقط، هل {email} هو بريدك الإلكتروني؟",
+    hi="पुष्टि के लिए: क्या {email} आपका ईमेल पता है?",
+    ta="உறுதிப்படுத்த: {email} உங்கள் மின்னஞ்சல் முகவரியா?",
+    zh="确认一下\uff0c{email} 是您的电子邮箱吗\uff1f",
+    si="තහවුරු කිරීමට: {email} ඔබගේ ඊමේල් ලිපිනයද?",
+)
+_define(
+    "ai.confirm_email_typo",
+    "ai",
+    "Just to check, did you mean {suggestion}? You wrote {email}.",
+    "The visitor's email looks one letter off a known provider (gmial.com, gmail.con): asked once. "
+    "{suggestion} = what they probably meant, {email} = what they wrote.",
+    ar="للتأكد فقط، هل تقصد {suggestion}؟ لقد كتبت {email}.",
+    hi="एक बार जाँच लें: क्या आपका मतलब {suggestion} था? आपने {email} लिखा है।",
+    ta="சரிபார்க்க: நீங்கள் {suggestion} என்று குறிப்பிட்டீர்களா? நீங்கள் {email} என்று எழுதியுள்ளீர்கள்.",
+    zh="确认一下\uff1a您是指 {suggestion} 吗\uff1f您写的是 {email}\u3002",
+    si="පරීක්ෂා කිරීමට: ඔබ අදහස් කළේ {suggestion} ද? ඔබ ලියා ඇත්තේ {email}.",
+)
+_define(
+    "ai.confirm_phone",
+    "ai",
+    "Just to confirm, is {phone} your mobile number?",
+    "The visitor's number was written without its country code (we assumed one) or several were given: "
+    "asked once. {phone} = the number with its country code.",
+    ar="للتأكيد فقط، هل {phone} هو رقم هاتفك المحمول؟",
+    hi="पुष्टि के लिए: क्या {phone} आपका मोबाइल नंबर है?",
+    ta="உறுதிப்படுத்த: {phone} உங்கள் மொபைல் எண்ணா?",
+    zh="确认一下\uff0c{phone} 是您的手机号码吗\uff1f",
+    si="තහවුරු කිරීමට: {phone} ඔබගේ ජංගම දුරකථන අංකයද?",
+)
+# WP-H3 (15 Dec): the follow-up question after a fixed line, chosen from what the deal still needs
+_define(
+    "ai.next_product",
+    "ai",
+    "Which of our products are you looking for?",
+    "Next-step question: no product on the deal yet.",
+    ar="ما المنتج الذي تبحث عنه من منتجاتنا؟",
+)
+_define(
+    "ai.next_quantity",
+    "ai",
+    "How many units of the {product} do you need?",
+    "Next-step question: the product is known, its quantity is not. {product} = the product as the buyer "
+    "named it.",
+    ar="كم وحدة تحتاج من {product}؟",
+)
+_define(
+    "ai.next_contact",
+    "ai",
+    "May I have your name and a phone number or email, so we can prepare your quotation?",
+    "Next-step question: no way to reach the buyer yet.",
+    ar="هل يمكنني الحصول على اسمك ورقم هاتف أو بريد إلكتروني لنعدّ لك عرض السعر؟",
+)
+_define(
+    "ai.next_channel",
+    "ai",
+    "How would you like to receive the quotation: WhatsApp, email or Telegram?",
+    "Next-step question on the website: the visitor has not said where the quotation should go.",
+    ar="كيف تفضّل أن يصلك عرض السعر: واتساب أم البريد الإلكتروني أم تيليجرام؟",
+)
+_define(
+    "ai.next_delivery",
+    "ai",
+    "Which city and country should we deliver to?",
+    "Next-step question: no delivery place yet (optional, asked naturally).",
+    ar="إلى أي مدينة ودولة نوصل طلبك؟",
+)
+_define(
+    "ai.next_more",
+    "ai",
+    "Is there anything else you would like to know about the {product}?",
+    "Next-step question when nothing is missing. {product} = the product as the buyer named it.",
+    ar="هل هناك أي شيء آخر تود معرفته عن {product}؟",
+)
+_define(
+    "ai.next_more_general",
+    "ai",
+    "Is there anything else I can help you with?",
+    "Next-step question when nothing is missing and no product is known.",
+    ar="هل هناك أي شيء آخر يمكنني مساعدتك به؟",
 )
 _define(
     "ai.quote_in_preparation",

@@ -9,6 +9,7 @@ the buyer from getting two messages).
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
@@ -46,9 +47,12 @@ from kx.agents.roles.registry import (
 from kx.agents.router.service import GENERIC_TOPICS, Route, TopicWords, route
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.links import ChannelLinks
+from kx.agents.runtime.next_step import WEBSITE_CHANNELS, next_question, topic_of, with_next_question
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
+from kx.agents.site.actions import usable_manifest, without_site_ids
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.agents.tracing.service import Tracer, current_trail
+from kx.core.causes import FIXES, with_why
 from kx.core.contracts import (
     AiRole,
     Channel,
@@ -90,6 +94,49 @@ PUBLIC_CHANNELS: Final[frozenset[str]] = frozenset({"web_chat", "web_voice"})
 # The Gemini standby raises its own errors once it is the last model tried (D-1, live test 18 Nov: they
 # escaped as HTTP 500 on the website). Matched by module so the Gemini client is imported only when used.
 _STANDBY_ERROR_MODULES: Final = ("google.", "langchain_google_genai")
+# WP-H2: a reply that promises the Telegram link
+TELEGRAM_WORD: Final = re.compile(r"telegram|تيليجرام|تلغرام", re.IGNORECASE)
+LINK_WORD: Final = re.compile(r"\blink\b|tap|رابط", re.IGNORECASE)
+# WP-H5: the cause code of each hand-over reason (kx.core.causes.FIXES says what to do)
+_HANDOVER_CAUSES: Final = {
+    "circuit_open": "ai_circuit_open",
+    "spend_cap": "ai_spend_cap",
+    "public_spend_cap": "ai_public_spend_cap",
+    "price_guard": "ai_price_guard",
+    "GraphRecursionError": "ai_step_limit",
+}
+# WP-H3: a reply with a question already, and a buyer message that needs none (thanks, goodbye)
+QUESTION_MARKS: Final = ("?", "\u061f", "\uff1f")
+_SENTENCE_END: Final = re.compile(r"(?<=[.!?\u061f\u3002\uff1f\u0964])\s+|\n+")
+CLOSING: Final = re.compile(
+    r"^\W*(?:thanks?|thank you|thx|thxs|ty|bye|goodbye|good bye|cheers|شكرا|شكراً|"
+    r"مع السلامة|धन्यवाद|நன்றி|谢谢|ස්තූතියි)\b[\W\w]{0,20}$",
+    re.IGNORECASE,
+)
+# WP-H3: the one plain retry when the agent ended without a reply
+PLAIN_ANSWER: Final = (
+    "Answer the buyer's last message helpfully in at most three sentences, using only the facts above and "
+    "the conversation so far, then ask ONE short follow-up question that fits this conversation. Never "
+    "promise that anyone will contact, call, email or message the buyer."
+)
+
+
+def with_confirm_question(reply: str, question: str | None, value: str | None) -> str:
+    """WP-H7: an email or number in doubt is asked about this turn, as the reply's one question. The AI's
+    answer is never lost: only a closing question sentence after it gives way (a one-sentence reply keeps it
+    and gets the question after it). A reply that already asks about the value is kept as it is."""
+    if not question:
+        return reply
+    head = reply.rstrip()
+    if question.lower() in head.lower():
+        return reply  # the model asked it word for word (live replay: it came twice)
+    if value and value.lower() in head.lower() and head.endswith(QUESTION_MARKS):
+        return reply  # it asks about the value itself
+    pieces = [p for p in _SENTENCE_END.split(head) if p.strip()]
+    if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
+        head = head[: head.rfind(pieces[-1])].rstrip()
+    log.info("turn.confirm_question_added")
+    return f"{head} {question}" if head else question
 
 
 def is_model_error(exc: BaseException) -> bool:
@@ -119,6 +166,10 @@ class InboundTurn:
     # #115 (D6b): the reply's sender for another deal of the same buyer, used when the AI moved the
     # conversation to it during the turn (None: the reply always goes with `deal_id`)
     retarget: Callable[[uuid.UUID], Deliver] | None = None
+    # WP-H7: the website contact reader's facts for this turn and its one question (kx.agents.website)
+    contact_notes: tuple[str, ...] = ()
+    confirm_question: str | None = None
+    confirm_value: str | None = None
 
 
 class StopReading(BaseModel):
@@ -212,10 +263,37 @@ class GraphRunner:
             log.warning("agent.step_limit", role=ctx.spec.role.value, limit=config.get("recursion_limit"))
             out = {"messages": []}
         reply = final_reply(out["messages"])
-        if reply is None:  # call limit hit or empty answer: hand over rather than go quiet
+        if reply is None:  # call limit hit or empty answer
+            reply = await self._plain_answer(ctx, text, config)
+        if reply is None:  # still nothing: never go quiet
+            if ctx.channel in WEBSITE_CHANNELS:
+                # WP-H3: the website is never handed over (§18), and "a member of our team will reply" there
+                # promised contact before the visitor had said how to reach them
+                return with_next_question(
+                    ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language),
+                    ctx.deal,
+                    ctx.channel,
+                    ctx.prompts,
+                    ctx.language,
+                ), "ok"
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
         return reply, "ok"
+
+    async def _plain_answer(self, ctx: AgentContext, text: str, config: RunnableConfig) -> str | None:
+        """WP-H3 (15 Dec): the agent ended without a reply (an empty answer, or the call limit after a tool
+        loop). One plain answer without tools, price-guarded like any reply, before a fixed line."""
+        allowed = ctx.deal.allowed_prices if ctx.spec.may_quote_prices else ()
+        tier = ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART
+        try:
+            reply = await compose(self.models.for_tier(tier), ctx, text, PLAIN_ANSWER, allowed, config)
+        except Exception as exc:
+            if not is_model_error(exc):
+                raise
+            log.warning("agent.plain_answer_failed", error=type(exc).__name__)
+            return None
+        log.info("agent.plain_answer", empty=not reply.strip())
+        return reply.strip() or None
 
     async def resume(
         self, ctx: AgentContext, outcome: dict[str, Any], config: RunnableConfig
@@ -509,6 +587,9 @@ class AgentService:
             on_action=turn.on_action,
             specialist_model=self.specialist_model,
             channel_links=self.channel_links,
+            turn_notes=turn.contact_notes,
+            confirm_question=turn.confirm_question,
+            confirm_value=turn.confirm_value,
         )
         ctx.log.site_actions.extend(turn.site_actions)
         if looks_like_injection(turn.text):
@@ -541,7 +622,7 @@ class AgentService:
         if self.site_manifest is None:
             return None
         try:
-            return await self.site_manifest.manifest()
+            return usable_manifest(await self.site_manifest.manifest())
         except Exception:
             log.warning("agents.manifest_unavailable", exc_info=True)
             return None
@@ -794,7 +875,12 @@ class AgentService:
                 self.llm_breaker.release()
                 raise
             self.llm_breaker.failure()
-            log.exception("agents.all_models_failed", deal_ref=str(ctx.deal_id), error=type(exc).__name__)
+            log.exception(
+                "agents.all_models_failed",
+                deal_ref=str(ctx.deal_id),
+                error=type(exc).__name__,
+                **with_why({}, exc),
+            )
             return await self._safe_handover(ctx, type(exc).__name__)
         except BaseException:
             self.llm_breaker.release()
@@ -810,7 +896,8 @@ class AgentService:
     async def _hand_over(self, ctx: AgentContext, why: str) -> None:
         ctx.log.handoff = True
         # WP-G4b: the AI stops on this deal and the salesperson gets it (breaker open, spend cap, guard ...)
-        log.warning("turn.handover", why=why, role=ctx.spec.role.value)
+        cause = _HANDOVER_CAUSES.get(why, "ai_models_down")
+        log.warning("turn.handover", why=why, role=ctx.spec.role.value, cause=cause, fix=FIXES[cause])
         current_trail().set(handover_why=why)
         emit_metric(
             "VendorSwitch",
@@ -825,9 +912,53 @@ class AgentService:
         except Exception:  # the reply still goes; the salesperson sees the paused deal on retry
             log.exception("agents.handover_pause_failed", deal_ref=str(ctx.deal_id), why=why)
 
+    @staticmethod
+    def _with_promised_link(ctx: AgentContext, reply: str) -> str:
+        """WP-H2 (live website test, 15 Dec): "get your quotation on Telegram using the link below" with no
+        link (the model never called offer_telegram_link). A website reply that promises the Telegram link
+        carries it."""
+        if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
+            return reply
+        if not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
+            return reply
+        url = ctx.channel_links.telegram_url(ctx.deal_id)
+        if url is None:
+            log.warning(
+                "turn.telegram_link_unavailable", cause="no_telegram_bot", fix=FIXES["no_telegram_bot"]
+            )
+            return reply
+        log.info("turn.telegram_link_added")
+        return f"{reply.rstrip()}\n{url}"
+
+    async def _with_follow_up(self, ctx: AgentContext, buyer_text: str, reply: str) -> str:
+        """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question, relevant
+        to the conversation"): a reply that asks nothing gets the next question from the deal, unless the
+        buyer is only thanking us or saying goodbye. The prompt asks for the question; weaker models
+        forget."""
+        if any(mark in reply for mark in QUESTION_MARKS) or CLOSING.search(buyer_text):
+            return reply
+        try:
+            deal = await self.gateway.deal_context(ctx.deal_id)  # a tool may have saved something this turn
+        except Exception:
+            log.warning("agents.follow_up_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
+            deal = ctx.deal
+        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
+        question = next_question(deal, ctx.channel, self.prompts, ctx.language, topic)
+        log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
+        return f"{reply.rstrip()} {question}"
+
     async def _safe_handover(self, ctx: AgentContext, why: str) -> tuple[str, RunStatus]:
+        """D27's last resort, then (WP-H3, 15 Dec) the next question from the deal, so the buyer is never left
+        with "Let me check" alone. The deal is read again: a tool may have saved something this turn."""
         await self._hand_over(ctx, why)
-        return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language), "handoff"
+        try:
+            deal = await self.gateway.deal_context(ctx.deal_id)
+        except Exception:  # the safe reply must not fail: the deal as the turn started
+            log.warning("agents.safe_reply_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
+            deal = ctx.deal
+        line = self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
+        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
+        return with_next_question(line, deal, ctx.channel, self.prompts, ctx.language, topic=topic), "handoff"
 
     async def _execute(
         self,
@@ -850,7 +981,13 @@ class AgentService:
             if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
                 reply = None
             if reply:
+                reply = without_site_ids(reply, ctx.manifest)
+                reply = self._with_promised_link(ctx, reply)
+                if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
+                    reply = await self._with_follow_up(ctx, text, reply)
                 reply = clip_for_channel(reply, ctx.channel)
+                # after the cut for voice, so the question is never cut off (WP-H7 review)
+                reply = with_confirm_question(reply, ctx.confirm_question, ctx.confirm_value)
                 if deliver is not None:
                     await deliver(reply, ctx.language)
         except Exception as exc:

@@ -136,9 +136,10 @@ async def test_a_price_the_deal_does_not_allow_never_reaches_telegram(databases:
     handlers, sender, _ = wired(databases, gw, "They cost AED 0.15 each.", "Fine, AED 0.14 each.")
     event = telegram_message(deal.deal_id, "Hi, do you make aluminium containers?")
     assert await handlers.dispatch(event)
-    assert [(o.channel, o.body) for o in sender.sent] == [
-        ("telegram", "Our team will confirm pricing shortly.")
-    ]
+    # WP-H3 (15 Dec): the guard's line, then the next question (the chat never stops on a fixed line)
+    ((channel, body),) = [(o.channel, o.body) for o in sender.sent]
+    assert channel == "telegram" and body.startswith("Our team will confirm pricing shortly. ")
+    assert body.endswith("?") and "0.1" not in body
     assert ("pause_ai", "exception") in gw.calls  # D27: the salesperson takes the deal
     assert await _run_status(databases, event) == "blocked"
 

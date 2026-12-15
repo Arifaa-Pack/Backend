@@ -89,6 +89,11 @@ class AgentContext:
     # D56: the fast model the product / manufacturing specialists answer with (None = specialists off)
     specialist_model: ModelSet | None = None
     channel_links: ChannelLinks | None = None  # 4 Dec: the website's Telegram link (None = no Telegram)
+    # WP-H7 (15 Dec): what the website's contact reader found in the visitor's message this turn, and the one
+    # question to ask when an email or number is in doubt (the reply must ask it)
+    turn_notes: tuple[str, ...] = ()
+    confirm_question: str | None = None
+    confirm_value: str | None = None
 
     @property
     def deal_id(self) -> uuid.UUID:

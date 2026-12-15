@@ -40,6 +40,7 @@ from kx.crm.models import (
     QuoteSendGrant,
     QuoteVersion,
     StageHistory,
+    TimelineEvent,
     WebsiteProduct,
 )
 from kx.crm.rules import (
@@ -883,7 +884,7 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
             await _note_possible_match(session, deal, stub=contact, existing=target, taken=taken, actor=actor)
             phone = None if "phone" in taken else phone  # never copied onto a second contact
             email = None if "email" in taken else email
-    before = {"name": contact.full_name, "phone": contact.phone_e164, "email": contact.email}
+    before = _contact_facts(contact)
     if phone and not (known_only and contact.phone_e164):
         contact.phone_e164 = phone
         if contact.source == "whatsapp" and contact.whatsapp_e164 is None:
@@ -905,6 +906,12 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         deal.company_id = deal.company_id or contact.company_id
     await session.flush()
     _record_opt_ins(session, contact, patch)
+    after = _contact_facts(contact)
+    if after == before and not (patch.whatsapp_opt_in or patch.email_opt_in or patch.company):
+        # WP-H2 (15 Dec): the AI saves every detail together each time; nothing new is no state change, and
+        # one chat left nine "Contact details captured" lines on the deal
+        log.debug("contact.unchanged", deal_ref=str(deal.id))
+        return contact
     await record(
         session,
         actor,
@@ -912,10 +919,21 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         "contact",
         contact.id,
         before=before,
-        after={"name": contact.full_name, "phone": contact.phone_e164, "email": contact.email},
+        after=after,
         timeline=Timeline("contact", "Contact details captured", deal.id, contact.id),
     )
     return contact
+
+
+def _contact_facts(contact: Contact) -> dict[str, str | None]:
+    return {
+        "name": contact.full_name,
+        "phone": contact.phone_e164,
+        "email": contact.email,
+        "preferred_channel": contact.preferred_channel,
+        "language": contact.language,
+        "timezone": contact.timezone,
+    }
 
 
 DEFAULT_CONSENT_WORDING: Final = {
@@ -958,23 +976,45 @@ async def _note_possible_match(
     taken: dict[str, Contact],
     actor: Actor,
 ) -> None:
-    """A partial match is never linked automatically; the salesperson decides (the buyer is not told)."""
+    """A partial match is never linked automatically; the salesperson decides (the buyer is not told).
+    WP-H2 (live website test, 15 Dec): the note said "gave the email and phone of an existing contact
+    (Zaab), but not both" when the phone was Zaab's and the email another contact's, and it was written
+    again on every save of the same details (ten times in one chat). It now says which detail belongs to
+    whom, that those details are not on this deal, and it is written once per deal."""
+    owners = " and ".join(
+        f"the {kind} belongs to {other.full_name or 'a contact with no name'}"
+        for kind, other in sorted(taken.items())
+    )
     which = " and ".join(sorted(taken))
+    summary = (
+        f"NOT linked: {owners}. A website buyer joins an existing contact only when their phone AND email "
+        f"both belong to that one contact, so the {which} is not saved on this deal and the quotation cannot "
+        "go there yet. Check with the buyer and merge by hand if it is the same person."
+    )
+    already = await session.scalar(
+        select(
+            exists().where(
+                TimelineEvent.deal_id == deal.id,
+                TimelineEvent.kind == "contact_match",
+                TimelineEvent.summary == summary,
+            )
+        )
+    )
+    if already:
+        log.info("contact.possible_match_known", deal_ref=str(deal.id), matched=which)
+        return
     await record(
         session,
         actor,
         "contact.possible_match",
         "contact",
         stub.id,
-        after={"existing_contact_id": existing.id, "matched": sorted(taken)},
-        timeline=Timeline(
-            "contact_match",
-            f"The buyer gave the {which} of an existing contact ({existing.full_name or 'no name'}), but not "
-            "both their phone and email, so the deal was NOT linked to them. Check with the buyer and merge "
-            "by hand if it is the same person.",
-            deal.id,
-            stub.id,
-        ),
+        after={
+            "existing_contact_id": existing.id,
+            "matched": sorted(taken),
+            "owners": {kind: str(other.id) for kind, other in taken.items()},
+        },
+        timeline=Timeline("contact_match", summary, deal.id, stub.id),
     )
 
 

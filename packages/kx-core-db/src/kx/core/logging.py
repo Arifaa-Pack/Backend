@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+import warnings
 from collections.abc import Generator, Iterable, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -732,6 +733,24 @@ def _why_processor(_: Any, __: str, event_dict: MutableMapping[str, Any]) -> Mut
     return event_dict
 
 
+def _show_warning(  # noqa: PLR0917 - the signature of warnings.showwarning
+    message: Warning | str,
+    category: type[Warning],
+    filename: str,
+    lineno: int,
+    file: Any = None,
+    line: str | None = None,
+) -> None:
+    """A Python warning as one `python.warning` line: its kind, its text and where it was raised."""
+    del file, line
+    get_logger("py.warnings").warning(
+        "python.warning",
+        category=category.__name__,
+        message=str(message)[:1000],
+        raised_at=f"{filename}:{lineno}",
+    )
+
+
 def configure_logging(
     level: str = "INFO",
     json: bool = True,
@@ -751,6 +770,8 @@ def configure_logging(
     _stdout_handler(json, locals_in_traces, number)
     # WP-G12: Python warnings (deprecations, runtime warnings) as WARNING lines from `py.warnings`
     logging.captureWarnings(True)
+    # WP-H5 (15 Dec): as a named event, never an anonymous "<sys>:0: SAWarning: ..." line in SigNoz
+    warnings.showwarning = _show_warning
     # httpx logs every request's full URL at INFO, and some vendor URLs carry the credential itself (the
     # Telegram Bot API puts the bot token in the path, #116): only its warnings and errors reach the logs
     for chatty in ("httpx", "httpcore"):

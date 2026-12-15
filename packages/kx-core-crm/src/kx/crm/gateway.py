@@ -43,7 +43,7 @@ from kx.core.contracts import (
 )
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
-from kx.core.identity import phone_kind
+from kx.core.identity import phone_kind, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.crm._shared import staff
@@ -96,7 +96,19 @@ def contact_view(c: Contact, company: Company | None) -> ContactView:
         phone_status=c.phone_status,
         phone_kind=phone_kind(number) if (number := c.whatsapp_e164 or c.phone_e164) else None,
         quote_channel=_quote_channel(c),
+        email_ref=_ref("email", c.email),
+        phone_ref=_ref("phone", c.whatsapp_e164 or c.phone_e164),
     )
+
+
+def _ref(kind: Literal["email", "phone"], address: str | None) -> str | None:
+    """WP-H7: the stored address as a hash (ContactView.email_ref / phone_ref)."""
+    if not address:
+        return None
+    try:
+        return recipient_hash(kind, address)
+    except ValueError:
+        return None
 
 
 def _quote_channel(c: Contact) -> str | None:

@@ -27,7 +27,9 @@ COLUMNS = (
     "ADD COLUMN IF NOT EXISTS deleted_at timestamptz, ADD COLUMN IF NOT EXISTS deleted_by text, "
     "ADD COLUMN IF NOT EXISTS deleted_by_name text, ADD COLUMN IF NOT EXISTS delete_reason text"
 )
-SQL = f"SET search_path = cms, public;\nALTER TABLE documents {COLUMNS};\nALTER TABLE media_assets {COLUMNS};\n"
+SQL = (
+    f"SET search_path = cms, public;\nALTER TABLE documents {COLUMNS};\nALTER TABLE media_assets {COLUMNS};\n"
+)
 DROP = (
     "DROP COLUMN IF EXISTS deleted_at, DROP COLUMN IF EXISTS deleted_by, "
     "DROP COLUMN IF EXISTS deleted_by_name, DROP COLUMN IF EXISTS delete_reason"

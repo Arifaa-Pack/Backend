@@ -1,4 +1,5 @@
-"""D27 last resort (11 Nov plan WP22): every model fails -> "Let me check with our sales team." and the deal
+"""D27 last resort (11 Nov plan WP22): every model fails -> the safe reply (WP-H3: "Let me check that for you."
+plus the next question, never the line alone) and the deal
 goes to the salesperson; after 3 failures in 60 s the breaker skips Claude for 5 minutes (no waiting)."""
 
 from __future__ import annotations
@@ -58,6 +59,11 @@ def turn(deal_id: uuid.UUID) -> InboundTurn:
     )
 
 
+def safe(reply: str | None) -> bool:
+    """WP-H3 (15 Dec): the safe line, then the next question from the deal."""
+    return reply is not None and reply.startswith("Let me check that for you. ") and reply.endswith("?")
+
+
 async def test_spend_cap_hands_over_before_spending_anything(databases: Any) -> None:
     """D34: at 100 % of the daily AI budget the turn degrades to hand-over, and no model is called."""
     deal = make_deal(DealStage.QUALIFIED)
@@ -79,7 +85,7 @@ async def test_spend_cap_hands_over_before_spending_anything(databases: Any) -> 
         sent.append(body)
 
     out = await svc.handle_turn(turn(deal.deal_id), deliver)
-    assert out.status == "handoff" and out.reply == "Let me check with our sales team."
+    assert out.status == "handoff" and safe(out.reply)
     assert model.calls == 0  # the cap short-circuits before any token is spent
     assert ("pause_ai", "exception") in gw.calls and sent == [out.reply]
 
@@ -96,7 +102,7 @@ async def test_every_model_down_gives_the_safe_reply_and_hands_over(databases: A
         sent.append(body)
 
     first = await svc.handle_turn(turn(deal.deal_id), deliver)
-    assert first.reply == "Let me check with our sales team." and first.status == "handoff"
+    assert safe(first.reply) and first.status == "handoff"
     assert ("pause_ai", "exception") in gw.calls and sent == [first.reply]
 
     for _ in range(2):  # the CRM keeps a paused deal paused; reset so these turns reach the models again
@@ -106,7 +112,7 @@ async def test_every_model_down_gives_the_safe_reply_and_hands_over(databases: A
     gw.deal = deal
     fourth = await svc.handle_turn(turn(deal.deal_id), deliver)
     assert svc.llm_breaker.state == "open" and model.calls == before  # no call while Claude cools down
-    assert fourth.reply == "Let me check with our sales team."
+    assert safe(fourth.reply)
 
 
 async def test_website_sub_cap_hands_over_website_turns_only(databases: Any) -> None:
@@ -125,7 +131,10 @@ async def test_website_sub_cap_hands_over_website_turns_only(databases: Any) -> 
             public_budget_left=no_public_budget,
         )
 
-    web_gw, web_model = FakeCrmGateway(make_deal()), ScriptedChatModel(script=["Welcome to Arifa Pack!"])
+    web_gw, web_model = (
+        FakeCrmGateway(make_deal()),
+        ScriptedChatModel(script=["Welcome to Arifa Pack! What do you need?"]),
+    )
     web = InboundTurn(
         channel="web_chat",
         text="hello",
@@ -135,10 +144,13 @@ async def test_website_sub_cap_hands_over_website_turns_only(databases: Any) -> 
         trigger_event_id=uuid.uuid7(),
     )
     out = await service(web_gw, web_model).handle_turn(web)
-    assert out.status == "handoff" and out.reply == "Let me check with our sales team."
+    assert out.status == "handoff" and safe(out.reply)
     assert ("pause_ai", "exception") in web_gw.calls
 
-    wa_gw, wa_model = FakeCrmGateway(make_deal()), ScriptedChatModel(script=["Welcome to Arifa Pack!"])
+    wa_gw, wa_model = (
+        FakeCrmGateway(make_deal()),
+        ScriptedChatModel(script=["Welcome to Arifa Pack! What do you need?"]),
+    )
     wa = await service(wa_gw, wa_model).handle_turn(turn(wa_gw.deal.deal_id))
-    assert wa.status != "handoff" and wa.reply == "Welcome to Arifa Pack!"
+    assert wa.status != "handoff" and wa.reply == "Welcome to Arifa Pack! What do you need?"
     assert ("pause_ai", "exception") not in wa_gw.calls

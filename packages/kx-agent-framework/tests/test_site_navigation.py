@@ -146,6 +146,21 @@ def test_family_words_in_six_languages(text: str, family: str) -> None:
     assert action.resolved.path_en == f"/products?family={family}"
 
 
+@pytest.mark.parametrize(
+    ("text", "family"),
+    [
+        ("foils page can you navigate", "foil"),
+        ("go to the containers", "containers"),
+        ("can you redirect me to aluminium foils", "foil"),
+        ("i want a foil roll and can u show the product", "foil"),
+    ],
+)
+def test_the_live_test_phrasings_move_the_page(text: str, family: str) -> None:
+    """WP-H4 (live website test, 15 Dec): these moved nothing ("navigate", "redirect", plurals)."""
+    action = one(text)
+    assert isinstance(action, ShowFamily) and action.family == family
+
+
 def test_a_product_code_opens_the_product() -> None:
     action = one("I want product 8325")
     assert isinstance(action, ShowProduct) and action.product_id == "ac-8325" and action.view == "quick"
@@ -167,10 +182,32 @@ def test_a_shared_reference_is_narrowed_or_left_to_the_family() -> None:
         "we need 20,000 pieces delivered to Dubai every month for our restaurants please",
         "hello",
         "",
+        "i want in email",  # WP-H4 (15 Dec): a section keyword alone jumped to the contact form
+        "Please send me the quotation",
     ],
 )
 def test_no_move_without_a_clear_request(text: str) -> None:
     assert instant_actions(text, MANIFEST) == []
+
+
+def test_a_section_keyword_alone_never_moves_the_page() -> None:
+    """WP-H4 (live website test, 15 Dec): the Contact page's section keywords ("email", "quotation") moved
+    "i want in email" and "Please send me the quotation" to the contact form in the middle of the chat."""
+    pages = tuple(
+        p.model_copy(
+            update={"sections": (*p.sections, ManifestSection(id="call", keywords=("email", "quotation")))}
+        )
+        if p.key == "contact"
+        else p
+        for p in MANIFEST.pages
+    )
+    site = MANIFEST.model_copy(update={"pages": pages})
+    assert instant_actions("i want in email", site) == []
+    assert instant_actions("Please send me the quotation", site) == []
+    moved = instant_actions("show me where to email you", site)[0].action
+    assert isinstance(moved, Navigate) and moved.page == "contact"
+    named = instant_actions("contact", site)[0].action  # a page the visitor names still opens
+    assert isinstance(named, Navigate) and named.page == "contact"
 
 
 def test_pages_sections_and_the_film() -> None:
@@ -226,3 +263,12 @@ def test_the_same_intent_has_the_same_id_in_both_layers() -> None:
     fast = one("kitchen foil")
     slow = resolve_action(ShowFamily(family="foil", layer="agent"), MANIFEST)
     assert slow is not None and fast.id == slow.id == intent_id(ShowFamily(family="foil"))  # type: ignore[attr-defined]
+
+
+def test_website_ids_never_reach_the_buyer() -> None:
+    """WP-H4 (live website test, 15 Dec): "Aluminium Foil (foil-30)" and "the ac-8325" reached the buyer."""
+    from kx.agents.site.actions import without_site_ids
+
+    text = "We have the Aluminium Container (ac-8325) and the ac-8342 too. Which one?"
+    assert without_site_ids(text, MANIFEST) == "We have the Aluminium Container and the 8342 too. Which one?"
+    assert without_site_ids("Kitchen foil it is.", MANIFEST) == "Kitchen foil it is."

@@ -12,7 +12,7 @@ from langgraph.types import Command
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
 from kx.agents.graphs.quotation import build_quotation_graph
-from kx.agents.llm.service import ModelSet
+from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore, GraphName, ModelTier, Phrase
 from kx.agents.router.service import Route
 from kx.agents.runtime.context import AgentContext
@@ -130,13 +130,48 @@ async def test_the_runner_hands_over_when_the_step_limit_is_hit() -> None:
 
     deal = make_deal(DealStage.NEW)
     ctx = ctx_for(deal, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(deal))
-    runner = GraphRunner.__new__(GraphRunner)
-    runner._agents = {ModelTier.FAST: RunawayAgent(), ModelTier.SMART: RunawayAgent()}  # type: ignore[dict-item]
-    runner.has_checkpointer = False
+    runner = _runaway_runner(RunawayAgent(), plain="")  # WP-H3: the plain retry has nothing either
     rt = Route(action="reply", graph=GraphName.CONVERSATION, role=AiRole.LEAD_QUALIFICATION, reason="test")
     reply, status = await runner.run(rt, ctx, "quote please", (), {"recursion_limit": RECURSION_LIMIT})
     assert status == "ok" and ctx.log.handoff
     assert reply == PROMPTS.phrase(Phrase.HANDOFF, "en")
+
+
+def _runaway_runner(agent: object, plain: str) -> GraphRunner:
+    runner = GraphRunner.__new__(GraphRunner)
+    runner._agents = {ModelTier.FAST: agent, ModelTier.SMART: agent}  # type: ignore[dict-item]
+    runner.has_checkpointer = False
+    runner.models = ModelRouter.static(ScriptedChatModel(script=[plain]))
+    return runner
+
+
+class _EmptyAgent:
+    async def ainvoke(self, *args: object, **kwargs: object) -> dict[str, object]:
+        return {"messages": []}
+
+
+async def test_an_empty_answer_gets_one_plain_retry_before_any_fixed_line() -> None:
+    """WP-H3 (live website test, 15 Dec): an empty model answer ended the turn on a fixed line."""
+    deal = make_deal(DealStage.NEW)
+    ctx = replace(ctx_for(deal, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(deal)), channel="web_chat")
+    runner = _runaway_runner(
+        _EmptyAgent(), plain="We make the 8325 in trade packs. How many units do you need?"
+    )
+    rt = Route(action="reply", graph=GraphName.CONVERSATION, role=AiRole.LEAD_QUALIFICATION, reason="test")
+    reply, _ = await runner.run(rt, ctx, "8325 please", (), {})
+    assert reply == "We make the 8325 in trade packs. How many units do you need?" and not ctx.log.handoff
+
+
+async def test_the_website_is_never_handed_over_for_an_empty_answer() -> None:
+    """WP-H3: "a member of our team will reply" promised contact before the visitor had said how; the
+    website gets the safe line and the next question instead, and is not handed over (§18)."""
+    deal = make_deal(DealStage.NEW)
+    ctx = replace(ctx_for(deal, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(deal)), channel="web_chat")
+    runner = _runaway_runner(_EmptyAgent(), plain="")
+    rt = Route(action="reply", graph=GraphName.CONVERSATION, role=AiRole.LEAD_QUALIFICATION, reason="test")
+    reply, _ = await runner.run(rt, ctx, "8325 please", (), {})
+    assert reply is not None and reply.startswith(PROMPTS.phrase(Phrase.SAFE_REPLY, "en"))
+    assert reply.endswith("?") and not ctx.log.handoff
 
 
 async def test_deal_counter_offers_only_verdict_price() -> None:

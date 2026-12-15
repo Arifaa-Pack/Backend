@@ -64,9 +64,11 @@ async def test_a_meant_opt_out_is_recorded_and_nothing_is_replied(databases: Any
 async def test_not_an_opt_out_continues_as_a_normal_turn(databases: Any) -> None:
     deal = make_deal(DealStage.NEGOTIATION)
     gw = FakeCrmGateway(deal)
-    svc = service(databases, gw, StopReading(decision="not_opt_out"), "Sure, take your time.")
+    svc = service(databases, gw, StopReading(decision="not_opt_out"), "Sure, take your time. Shall I wait?")
     result = await svc.handle_turn(turn(deal.deal_id, "stop, let me check with my boss"))
-    assert result.reply == "Sure, take your time." and not [c for c in gw.calls if "opt" in c[0]]
+    assert result.reply == "Sure, take your time. Shall I wait?" and not [
+        c for c in gw.calls if "opt" in c[0]
+    ]
 
 
 async def test_unclear_asks_once_when_live_and_hands_over_when_not(databases: Any) -> None:
@@ -76,13 +78,13 @@ async def test_unclear_asks_once_when_live_and_hands_over_when_not(databases: An
     svc = service(
         databases,
         gw,
-        "Here is our catalogue.",
+        "Here is our catalogue. Which range interests you?",
         StopReading(decision="unclear"),
         StopReading(decision="unclear"),
     )
     plain = turn(deal.deal_id, "send me the catalogue", thread)
     first = await svc.handle_turn(dataclasses.replace(plain, stop_word=False))  # the buyer is chatting
-    assert first.reply == "Here is our catalogue."
+    assert first.reply == "Here is our catalogue. Which range interests you?"
     live = await svc.handle_turn(turn(deal.deal_id, "ok stop it there", thread))
     assert live.reply == "Just to check, should we stop messaging you?"  # the SRS's own words
     assert gw.calls[-1] == ("flag_unclear_stop", {"words": "ok stop it there", "live": True})
