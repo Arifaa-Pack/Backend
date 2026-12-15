@@ -793,7 +793,7 @@ automation jobs and the notifications matrix (24), CRM approvals (14), agent rou
 | `compose/live.yml` | The isolated live stack (`docker compose -p kxlive --env-file .env -f live-test/compose/live.yml up -d`) |
 | `scripts/llm_proxy.py` | Claude API → Groq / Gemini translation; modes `real` / `fake` / `fail` |
 | `scripts/stalwart_setup.py` | Stalwart v1 setup over its JMAP admin API (account, Hostinger relay, outbound strategy) |
-| `scripts/imap_bridge.py` | Copies Gmail replies from the Hostinger inbox into Stalwart (the MX hop) |
+| `scripts/imap_bridge.py` | Copies Gmail replies from the Hostinger inbox into Stalwart (the MX hop). 15 Dec: stays connected and uses IMAP IDLE, so a reply is copied the moment it arrives; `py imap_bridge.py * 120` bridges every sender for 2 hours |
 | `scripts/mail_channel.py` | Send / poll through the platform's own `StalwartSender` / `MailboxPoller` |
 | `scripts/seed_live.py` | Catalogue, price list, channel accounts, templates |
 | `scripts/kxclient.py` | Staff sign-in with the real MFA (e-mailed code from Stalwart, TOTP) |
