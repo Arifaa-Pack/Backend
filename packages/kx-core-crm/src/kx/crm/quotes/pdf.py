@@ -476,6 +476,7 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "units": "units",
         "packing": "Packing",
         "cartons_of": "{cartons} cartons of {pcs} pcs",
+        "cartons_of_units": "{cartons} cartons of {units} units",  # #284: counted in units
     },
     "ar": {
         "title": "ملخص الطلب",
@@ -493,13 +494,23 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "units": "وحدة",
         "packing": "التعبئة",
         "cartons_of": "{cartons} كرتونة، في كل منها {pcs} قطعة",
+        "cartons_of_units": "{cartons} كرتونة، في كل منها {units} وحدة",
     },
 }
 
 # #286 (16 Dec): what the CRM keeps on a requirement line for itself (the units, the carton plan, the website
 # link): never printed as a specification on the buyer's summary
 INTERNAL_SPEC_KEYS: Final = frozenset(
-    {"erp_units", "units_pending", "website_product", "carton_pcs", "cartons", "carton_plan", "carton_source"}
+    {
+        "erp_units",
+        "units_pending",
+        "website_product",
+        "carton_pcs",
+        "carton_units",
+        "cartons",
+        "carton_plan",
+        "carton_source",
+    }
 )
 
 
@@ -537,6 +548,7 @@ class SummaryLine:
     units: Decimal | None = None  # #286: the item's units ("8 units (8,000 pcs)"), when sold in units
     cartons: int | None = None  # #286: the shipping cartons ("Packing: 25 cartons of 320 pcs")
     carton_pcs: int | None = None
+    carton_units: Decimal | None = None  # #284: "Packing: 25 cartons of 20 units"
 
 
 @dataclass(frozen=True, slots=True)

@@ -123,3 +123,32 @@ def test_each_uploaded_tier_is_compared_with_todays_price_for_the_same_quantity(
     assert (jump.move_pct, jump.big) == (D("40.6"), True)
     new = tier_move(TierRow(4, "ALC", D(1_000), D(4_999), D("0.40"), None), today, D(30))
     assert (new.old_price, new.move_pct, new.big) == (None, None, False)  # a new band: nothing to compare
+
+
+def test_the_summary_packing_is_counted_in_units() -> None:
+    """#284 (16 Dec): "Packing: 25 cartons of 20 units" once the carton plan is in units."""
+    line = SummaryLine(
+        "8342 Aluminium container",
+        "8342",
+        D(500_000),
+        "pcs",
+        (),
+        units=D(500),
+        cartons=25,
+        carton_pcs=20_000,
+        carton_units=D(20),
+    )
+    doc = SummaryDocument(
+        reference="D-2",
+        issued_on=date(2026, 12, 16),
+        language="en",
+        buyer_name="Ahmed",
+        buyer_company=None,
+        lines=(line,),
+        delivery_country="AE",
+        delivery_city=None,
+        needed_by=None,
+        letterhead=Letterhead(),
+    )
+    html = QuoteRenderer().summary_html(doc)
+    assert "500 units (500,000 pcs)" in html and "Packing: 25 cartons of 20 units" in html

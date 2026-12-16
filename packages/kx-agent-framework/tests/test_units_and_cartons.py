@@ -53,8 +53,8 @@ async def test_the_backend_counts_the_cartons() -> None:
     model = ScriptedChatModel(
         script=[
             tool_call("shipping_cartons", {"requirement_id": line}),
-            tool_call("shipping_cartons", {"requirement_id": line, "pieces_per_carton": 100}),
-            "Twenty cartons.",
+            tool_call("shipping_cartons", {"requirement_id": line, "units_per_carton": 3}),
+            "Seven cartons.",
         ]
     )
     out = await build_conversation_agent(ModelSet(model)).ainvoke(
@@ -62,7 +62,8 @@ async def test_the_backend_counts_the_cartons() -> None:
     )
     results = [str(m.content) for m in out["messages"] if isinstance(m, ToolMessage)]
     assert results[0].startswith("no carton size on file")
-    assert results[1].startswith("20 cartons of 100 pieces for 2,000 pieces (suggested")
+    # #284 (16 Dec): counted in units: 20 units at 3 units a carton = 7 cartons (rounded up)
+    assert results[1].startswith("7 cartons of 3 units for 20 units (20,000 pieces) (suggested")
 
 
 async def test_the_website_gives_a_telegram_link_that_names_this_deal() -> None:
@@ -89,3 +90,38 @@ async def test_the_website_gives_a_telegram_link_that_names_this_deal() -> None:
         if channel == "web_chat":
             token = result.split("start=")[1].split()[0]
             assert links.read(token) == gw.deal.deal_id
+
+
+def test_the_ai_reads_quantities_from_the_context_and_says_units_with_pieces() -> None:
+    """#331 (16 Dec, Hamthan): a quantity in figures or words is read from the conversation; when unclear the
+    AI asks to clarify; it says "20 units (20,000 pcs)", never "20 units of 1,000 pieces"; #284: shipping
+    cartons are counted in units."""
+    import uuid as _uuid
+
+    from kx.agents.runtime.middleware import _line_fact
+    from kx.core.contracts import RequirementView
+
+    rules = DefaultPromptStore().system_prompt(REG.get(AiRole.LEAD_QUALIFICATION), "en").text
+    assert "in figures or in words" in rules and "ask one short question to clarify" in rules
+    assert "20 units (20,000 pcs)" in rules
+    line = RequirementView(
+        requirement_id=_uuid.uuid4(),
+        product_sku="8325-01-ARF-1X1000-PCS",
+        product_text="8325 container",
+        spec={},
+        quantity=Decimal(20_000),
+        unit="pcs",
+        application=None,
+        delivery_country="AE",
+        delivery_city=None,
+        needed_by=None,
+        units=Decimal(20),
+        unit_label="1*1000 PCS",
+        cartons=1,
+        carton_units=Decimal(20),
+        carton_pcs=20_000,
+        carton_plan="suggested",
+    )
+    fact = _line_fact(line)
+    assert "qty 20 units (20,000 pcs; 1 unit = 1*1000 PCS)" in fact and "units of" not in fact
+    assert "Shipping: 1 cartons of 20 units (suggested)." in fact

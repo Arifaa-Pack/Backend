@@ -13,7 +13,7 @@ import re
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
@@ -291,23 +291,26 @@ class FakeCrmGateway:
         self,
         deal_id: uuid.UUID,
         requirement_id: uuid.UUID,
-        pieces_per_carton: int | None,
+        units_per_carton: Decimal | None,
         *,
         confirmed: bool,
         source: str,
         actor: AiRole,
     ) -> CartonPlan | None:
-        """4 Dec: 2,000 pieces on every line; the carton count as the CRM rounds it (up)."""
-        self.calls.append(("plan_cartons", (pieces_per_carton, confirmed, source)))
-        if pieces_per_carton is None:
+        """4 Dec / #284: 20 units of 1,000 pieces on every line; cartons in units, rounded up (the CRM's
+        way)."""
+        self.calls.append(("plan_cartons", (units_per_carton, confirmed, source)))
+        if units_per_carton is None:
             return None
-        cartons = -(-2000 // pieces_per_carton)
+        cartons = int((Decimal(20) / units_per_carton).to_integral_value(rounding=ROUND_CEILING))
         return CartonPlan(
-            pieces=Decimal(2000),
-            pieces_per_carton=pieces_per_carton,
+            pieces=Decimal(20_000),
+            pieces_per_carton=int(units_per_carton * 1000),
             cartons=cartons,
             source="buyer" if source == "buyer" else "ai_suggestion",
             status="confirmed" if confirmed else "suggested",
+            units=Decimal(20),
+            units_per_carton=units_per_carton,
         )
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome:

@@ -45,6 +45,7 @@ from kx.core.errors import Conflict, RuleViolation
 from kx.core.event_payloads import PriceListChanged, ProductContentChanged
 from kx.core.price_guard import extract_prices
 from kx.crm._shared.journal import Actor, Emit, record
+from kx.crm.catalogue.items import website_key
 from kx.crm.models import Product, ProductCategory, ProductPriceTier
 from kx.crm.pricing.api import RowError, check_xlsx, current_tiers, current_tiers_many, parse_rows
 
@@ -83,7 +84,16 @@ PRODUCT_COLUMNS: Final = (
     Column("category_name", "Category name", "text", "category", "Only to create a new category on the fly."),
     Column("unit", "Unit", "text", "crm", "pcs, kg, roll ... (blank for a new product = pcs)."),
     Column("moq", "Minimum order (MOQ)", "int", "crm", "Whole number of units."),
-    Column("carton_qty", "Pieces per carton", "int", "crm", "Whole number."),
+    # #282 (16 Dec): "Pieces per unit" (the old header "Pieces per carton" is still read); #284: units per
+    # shipping carton
+    Column("carton_qty", "Pieces per unit", "int", "crm", "Pieces in one of the item's units. Whole number."),
+    Column(
+        "units_per_carton",
+        "Units per shipping carton",
+        "int",
+        "crm",
+        "How many units fit in one shipping carton (20: 500 units = 25 cartons).",
+    ),
     Column("lead_min", "Delivery days from", "int", "crm", "Working days after advance payment."),
     Column("lead_max", "Delivery days to", "int", "crm", "Not below 'Delivery days from'."),
     Column(
@@ -126,9 +136,11 @@ CATEGORY_COLUMNS: Final = (
         "min_discount_pct", "Minimum discount %", "pct", "crm", "Optional: minimum = list price less this %."
     ),
 )
-CMS_FIELDS: Final = frozenset({"name", "category_code", "unit", "moq", "custom_printing"}) | {
-    c.key for c in PRODUCT_COLUMNS if c.target == "spec"
-}
+# headers of older downloads still read (#282: "Pieces per carton" is now "Pieces per unit")
+_OLD_HEADERS: Final = {"pieces per carton": "carton_qty"}
+CMS_FIELDS: Final = frozenset(
+    {"name", "category_code", "unit", "moq", "custom_printing", "units_per_carton"}  # #284: units per carton
+) | {c.key for c in PRODUCT_COLUMNS if c.target == "spec"}
 _YES: Final = frozenset({"yes", "y", "true", "1", "نعم"})
 _NO: Final = frozenset({"no", "n", "false", "0", "لا"})
 
@@ -226,7 +238,7 @@ def read_sheets(data: bytes) -> dict[str, list[tuple[int, dict[str, Any]]]]:
             continue
         rows = sheet.iter_rows(values_only=True)
         header = next(rows, ())
-        by_header = {_norm_header(c.header): c.key for c in columns}
+        by_header = {_norm_header(c.header): c.key for c in columns} | _OLD_HEADERS
         keys = [by_header.get(_norm_header(h)) for h in header]
         parsed: list[tuple[int, dict[str, Any]]] = []
         for n, raw in enumerate(rows, start=2):
@@ -358,7 +370,7 @@ def plan(sheets: Mapping[str, list[tuple[int, dict[str, Any]]]], now: Snapshot) 
         hi = _resolved(values, current, "lead_max")
         if {"lead_min", "lead_max"} & changed and isinstance(lo, int) and isinstance(hi, int) and hi < lo:
             p.errors.append(Issue(PRODUCTS, n, "Delivery days to", "below 'Delivery days from'"))
-        for key in ("moq", "carton_qty"):
+        for key in ("moq", "carton_qty", "units_per_carton"):
             if key in changed and values.get(key) == 0:
                 p.errors.append(Issue(PRODUCTS, n, _header(key), "must be at least 1"))
         for col in PRODUCT_COLUMNS:
@@ -509,6 +521,7 @@ def _product_fields(prod: Product) -> dict[str, Any]:
         "unit": prod.unit,
         "moq": prod.moq,
         "carton_qty": prod.carton_qty,
+        "units_per_carton": prod.units_per_carton,
         "lead_min": prod.default_lead_days_min,
         "lead_max": prod.default_lead_days_max,
         "custom_printing": prod.custom_printing,
@@ -702,7 +715,8 @@ async def _write_products(
             updated += 1
         _set_fields(prod, values)
         if prod_plan.website and prod.cms_product_id is None:
-            prod.spec = {**(prod.spec or {}), "_website": True}  # remembered until the CMS id comes back
+            # remembered until the CMS id comes back; #173 / #205 (16 Dec): the website product proposed
+            prod.spec = {**(prod.spec or {}), "_website": True, "_cms_proposed": website_key(prod.sku)}
         await session.flush()
         emit: tuple[Emit, ...] = ()
         if prod_plan.push:
@@ -750,6 +764,7 @@ async def add_product(
 
 
 _CRM_ATTR: Final = {
+    "units_per_carton": "units_per_carton",
     "name": "name",
     "category_code": "category_code",
     "unit": "unit",
@@ -800,7 +815,9 @@ def _content(prod: Product, values: Mapping[str, Cell], result: Plan) -> Product
         category_name=str(category.get("name")) if isinstance(category.get("name"), str) else None,
         fields=fields,
         cleared=sorted(cleared),
-        cms_product_id=prod.cms_product_id,  # D61: the website product this variant belongs to
+        # D61: the website product this variant belongs to; #173 / #205: else the one proposed for it, which
+        # the CMS creates as a draft for the manager to publish
+        cms_product_id=prod.cms_product_id or (prod.spec or {}).get("_cms_proposed"),
     )
 
 

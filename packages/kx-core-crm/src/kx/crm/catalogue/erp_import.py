@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.errors import RuleViolation
-from kx.core.event_payloads import ErpPackingsChanged, StaffNotice
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged, StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.catalogue.items import (
@@ -53,9 +53,10 @@ from kx.crm.catalogue.items import (
     measure,
     norm,
     pieces_per_pack,
+    website_key,
 )
 from kx.crm.catalogue.variants import link_unlinked
-from kx.crm.models import ErpCost, Product, ProductCategory, StockItem, User
+from kx.crm.models import ErpCost, Product, ProductCategory, StockItem, User, WebsiteProduct
 
 COLUMNS: Final = ("PartNo", "Item Description", "Brand", "Unit", "Quantity", "CostPrice", "Category")
 # #287 (16 Dec): the columns staff see as the file has them (never CostPrice: the cost is manager / MD only)
@@ -110,6 +111,8 @@ class ErpReport:
     cms_products: int = 0  # 4 Dec: website products whose packings went to the CMS (as drafts)
     no_category: int = 0  # #283 (16 Dec): rows whose Category is empty (a warning)
     no_category_rows: list[str] = field(default_factory=list)  # the first MAX_LISTED of them
+    cms_new_products: int = 0  # #173 (16 Dec): unlinked for-sale items sent to the CMS as draft products
+    website_not_in_erp: list[str] = field(default_factory=list)  # #173: website products no ERP item has
 
 
 def _cell(value: object) -> str:
@@ -284,11 +287,13 @@ async def import_erp(
     )
     report.link_warnings = [f"{p.sku} ({p.erp_description}): {p.link_warning}" for p in warned.scalars()]
     report.cms_products = await _send_packings_to_cms(session, touched, actor)
+    report.cms_new_products = await _new_products_to_cms(session, links.missing, actor)  # #173
+    report.website_not_in_erp = await _website_not_in_erp(session)
     after = {  # #288: the import history reads this record (with the file name and the error count)
         **{
             k: v
             for k, v in summary(report).items()
-            if k not in ("errors", "unlinked", "link_warnings", "no_category_rows")
+            if k not in ("errors", "unlinked", "link_warnings", "no_category_rows", "website_not_in_erp")
         },
         "errors_count": len(report.errors),
         "file_name": file_name,
@@ -296,6 +301,57 @@ async def import_erp(
     await record(session, actor, "catalogue.erp_imported", "catalogue", "erp", after=after)
     await _tell_admin_and_manager(session, report, actor)
     return report
+
+
+async def _new_products_to_cms(session: AsyncSession, missing: list[Product], actor: Actor) -> int:
+    """#173 (16 Dec, Hamthan): every for-sale ERP item with no website product goes to the CMS as a draft
+    product of its own (its name, unit and packing; never a code, stock, cost or price), which the manager
+    checks and publishes; publishing links the item (`mirror_product`). Sent once per item: an item already
+    proposed waits for the manager."""
+    sent = 0
+    for p in missing:
+        if not p.sellable or (p.spec or {}).get("_cms_proposed"):
+            continue
+        key = website_key(p.sku)
+        p.spec = {**(p.spec or {}), "_website": True, "_cms_proposed": key}
+        fields: dict[str, str | int | bool] = {"unit": p.unit}
+        if p.erp_packing:
+            fields["packing"] = p.erp_packing
+        content = ProductContentChanged(
+            code=p.sku,
+            name=p.name,
+            category_code=p.category_code,
+            category_name=None,
+            fields=fields,
+            cleared=[],
+            cms_product_id=key,
+        )
+        await record(
+            session,
+            actor,
+            "catalogue.erp_item_to_cms",
+            "product",
+            p.id,
+            after={"cms_product_id": key},
+            emit=Emit(ev.CATALOGUE_PRODUCT_CONTENT, "product", p.id, content),
+        )
+        sent += 1
+    return sent
+
+
+async def _website_not_in_erp(session: AsyncSession) -> list[str]:
+    """#173: the published website products that no ERP item is linked to (a warning: the website and the
+    ERP must match)."""
+    linked = select(Product.id).where(
+        func.lower(Product.cms_product_id) == func.lower(WebsiteProduct.cms_id),
+        Product.erp_part_no.is_not(None),
+    )
+    rows = await session.execute(
+        select(WebsiteProduct.cms_id, WebsiteProduct.name)
+        .where(WebsiteProduct.published.is_(True), ~linked.exists())
+        .order_by(WebsiteProduct.cms_id)
+    )
+    return [f"{cms_id} ({name})" for cms_id, name in rows.tuples()]
 
 
 async def _send_packings_to_cms(session: AsyncSession, touched: list[uuid.UUID], actor: Actor) -> int:
@@ -538,4 +594,6 @@ def summary(report: ErpReport) -> dict[str, object]:
         "errors": report.errors,
         "no_category": report.no_category,
         "no_category_rows": report.no_category_rows,
+        "cms_new_products": report.cms_new_products,
+        "website_not_in_erp": report.website_not_in_erp,
     }

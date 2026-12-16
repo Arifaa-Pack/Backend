@@ -163,6 +163,7 @@ def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = 
         carton_pcs=_int(spec.get("carton_pcs")),
         cartons=_int(spec.get("cartons")),
         carton_plan=spec.get("carton_plan"),
+        carton_units=Decimal(str(spec["carton_units"])) if spec.get("carton_units") else None,  # #284
     )
 
 
@@ -262,20 +263,21 @@ class CrmGatewayImpl:
         self,
         deal_id: uuid.UUID,
         requirement_id: uuid.UUID,
-        pieces_per_carton: int | None,
+        units_per_carton: Decimal | None,
         *,
         confirmed: bool,
         source: Literal["ai_suggestion", "buyer"],
         actor: AiRole,
     ) -> CartonPlan | None:
-        """4 Dec: the shipping cartons of one line (the backend counts them; the AI only suggests a size)."""
+        """4 Dec: the shipping cartons of one line (the backend counts them; the AI only suggests a size).
+        #284 (16 Dec): the size in units per carton."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             plan = await deal_svc.plan_cartons(
                 s,
                 deal,
                 requirement_id,
-                pieces_per_carton,
+                units_per_carton,
                 confirmed=confirmed,
                 source=source,
                 actor=Actor.ai(actor),

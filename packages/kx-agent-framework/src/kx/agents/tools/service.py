@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Final
 
 from langchain.tools import ToolRuntime, tool
@@ -133,22 +134,23 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
 async def shipping_cartons(
     requirement_id: uuid.UUID,
     runtime: Runtime,
-    pieces_per_carton: int | None = None,
+    units_per_carton: int | None = None,
     buyer_chose: bool = False,
     confirmed: bool = False,
 ) -> str:
     """Only after the units are agreed, or when the buyer asks how the order will be packed: the shipping
-    cartons for one requirement line. Without pieces_per_carton you get the product's usual carton size if
-    we have one. Otherwise suggest a sensible size yourself from search_knowledge, the product specialist and
-    your knowledge of aluminium packaging (always as a suggestion) and call again with it. buyer_chose=true
-    when the buyer named the size; confirmed=true once the buyer agreed. The backend counts the cartons:
-    never work them out yourself."""
+    cartons for one requirement line, counted in the item's units (#284: for example 20 units a carton).
+    Without units_per_carton you get the product's usual carton size if we have one. Otherwise suggest a
+    sensible number of units per carton yourself from search_knowledge, the product specialist and your
+    knowledge of aluminium packaging (always as a suggestion) and call again with it. buyer_chose=true when
+    the buyer named the size; confirmed=true once the buyer agreed. The backend counts the cartons: never work
+    them out yourself."""
     ctx = runtime.context
     try:
         plan = await ctx.gateway.plan_cartons(
             ctx.deal_id,
             requirement_id,
-            pieces_per_carton,
+            Decimal(units_per_carton) if units_per_carton else None,
             confirmed=confirmed,
             source="buyer" if buyer_chose else "ai_suggestion",
             actor=ctx.spec.role,
@@ -159,20 +161,23 @@ async def shipping_cartons(
         return "not planned: that requirement_id is not on this deal"
     if plan is None:
         return (
-            "no carton size on file for this product: suggest one (pieces per carton) from search_knowledge, "
-            "the product specialist or your packaging knowledge, say it is a suggestion, and call "
-            "shipping_cartons again with pieces_per_carton"
+            "no carton size on file for this product: suggest how many units go in one shipping carton, "
+            "from search_knowledge, the product specialist or your packaging knowledge, say it is a "
+            "suggestion, and call shipping_cartons again with units_per_carton"
         )
     said = (
         "confirmed"
         if plan.status == "confirmed"
         else "suggested; ask the buyer to confirm it or give their own"
     )
-    return (
-        f"{plan.cartons:,} cartons of {plan.pieces_per_carton:,} pieces for {plan.pieces:,f} pieces "
-        f"({said}). "
-        "Tell the buyer these exact figures; they may ask for another carton size."
-    )
+    if plan.units is not None and plan.units_per_carton is not None:
+        what = (
+            f"{plan.cartons:,} cartons of {plan.units_per_carton.normalize():,f} units for "
+            f"{plan.units.normalize():,f} units ({plan.pieces.normalize():,f} pieces)"
+        )
+    else:
+        what = f"{plan.cartons:,} cartons of {plan.pieces_per_carton:,} pieces for {plan.pieces:,f} pieces"
+    return f"{what} ({said}). Tell the buyer these exact figures; they may ask for another carton size."
 
 
 @tool

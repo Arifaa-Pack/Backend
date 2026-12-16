@@ -322,6 +322,11 @@ class QuoteLineOut(_Out):
     carton_qty: int | None = None
     cartons: Decimal | None = None
     carton_price: Decimal | None = None
+    # #282 (16 Dec): the same figures under unit names (an ERP pack is a unit, a carton is only the shipping
+    # carton); the carton names above stay a while so the screens do not break
+    pieces_per_unit: int | None = None
+    units: Decimal | None = None
+    unit_pack_price: Decimal | None = None
 
 
 class ApprovalBrief(BaseModel):

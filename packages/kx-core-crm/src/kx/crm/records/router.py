@@ -17,10 +17,10 @@ import re
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, Self
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -197,7 +197,7 @@ class ProductRow(_Row):
     category_code: str
     unit: str
     moq: int | None
-    carton_qty: int | None
+    carton_qty: int | None  # the old name of pieces_per_unit (kept for a while, #282)
     is_active: bool
     is_quotable: bool
     custom_printing: bool
@@ -207,6 +207,16 @@ class ProductRow(_Row):
     cms_product_id: str | None
     cms_published: bool
     cms_synced_at: datetime | None
+    # #282 (16 Dec): the pieces in one of the item's units ("Pieces per unit"; the old name carton_qty stays a
+    # while); #284: how many units fit in one shipping carton
+    pieces_per_unit: int | None = None
+    units_per_carton: int | None = None
+
+    @model_validator(mode="after")
+    def _unit_names(self) -> Self:
+        if self.pieces_per_unit is None:
+            self.pieces_per_unit = self.carton_qty
+        return self
 
 
 # #283: a product's model number (the 8342 of 8342AC-ARF-1X1000-PCS), named in its packing items' descriptions
@@ -234,7 +244,9 @@ class ProductEditIn(BaseModel):
     """CRM-owned fields only (D22): the CMS owns the description."""
 
     moq: int | None = Field(default=None, ge=1)
-    carton_qty: int | None = Field(default=None, ge=1)
+    carton_qty: int | None = Field(default=None, ge=1)  # old name of pieces_per_unit (#282)
+    pieces_per_unit: int | None = Field(default=None, ge=1)  # #282: wins over carton_qty
+    units_per_carton: int | None = Field(default=None, ge=1)  # #284: units in one shipping carton
     unit: str | None = Field(default=None, max_length=16)
     is_active: bool | None = None
     is_quotable: bool | None = None
@@ -251,7 +263,8 @@ class ProductCreateIn(BaseModel):
     category_name: str | None = Field(default=None, max_length=200)  # only to create a new category
     unit: str | None = Field(default=None, max_length=16)
     moq: int | None = Field(default=None, ge=1)
-    carton_qty: int | None = Field(default=None, ge=1)
+    carton_qty: int | None = Field(default=None, ge=1)  # pieces per unit (#282)
+    units_per_carton: int | None = Field(default=None, ge=1)  # #284
     lead_min: int | None = Field(default=None, ge=0, le=365)
     lead_max: int | None = Field(default=None, ge=0, le=365)
     custom_printing: bool | None = None
@@ -546,6 +559,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM-owned fields)."""
         found = await get_or_404(s, Product, product_id, "product not found", lock=True)
         changes = body.model_dump(exclude_unset=True)
+        if "pieces_per_unit" in changes:  # #282: the unit name wins over the old carton name
+            changes["carton_qty"] = changes.pop("pieces_per_unit")
         before = {k: getattr(found, k) for k in changes}
         for k, v in changes.items():
             setattr(found, k, v)

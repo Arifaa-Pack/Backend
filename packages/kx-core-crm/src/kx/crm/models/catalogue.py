@@ -59,7 +59,9 @@ class Product(SoftDeleted, Base):
     category_code: Mapped[str] = mapped_column(ref("product_categories.code"))
     unit: Mapped[str] = mapped_column(Text, default="pcs")
     moq: Mapped[int | None] = mapped_column(Integer)
-    carton_qty: Mapped[int | None] = mapped_column(Integer)
+    carton_qty: Mapped[int | None] = mapped_column(Integer)  # #282: pieces per unit (the API also says so)
+    # #284 (16 Dec): how many of the item's units fit in one shipping carton (crm_0039)
+    units_per_carton: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # D10: default delivery time "X-Y working days after advance payment", editable on the quote
     default_lead_days_min: Mapped[int | None] = mapped_column(SmallInteger)

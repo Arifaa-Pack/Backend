@@ -233,6 +233,7 @@ FIXES: Final[dict[str, str]] = {
     "another code",
     "product_invalid": "the new product breaks a product workbook rule (the answer lists field and error): "
     "correct it and add it again",
+    "carton_size": "the shipping-carton size must be more than 0 units per carton (#284)",
     # step 11 (16 Dec, WP-H12b): quotes and pricing
     "line_no_quantity": "the deal line has no quantity yet: add it on the deal (PATCH "
     "/v1/deals/{id}/requirements/{line})",

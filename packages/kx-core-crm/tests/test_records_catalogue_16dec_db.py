@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import pathlib
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import httpx
 import pytest
 from conftest import MGR_ID
-from sqlalchemy import select
+from sqlalchemy import func, select
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 from test_flow_db import outbox
@@ -156,3 +157,112 @@ async def test_erp_items_keep_the_files_own_names_and_the_import_history_lists_i
         "The Manager",
     )
     assert latest["rows"] == body["rows"] and latest["errors"] == 0
+
+
+# ---------------------------------------------------------------- part 2: #282 / #284 units and cartons
+async def test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: Any
+) -> None:
+    from conftest import new_phone
+
+    from kx.core.contracts import AiRole, RequirementPatch
+    from kx.crm.gateway import CrmGatewayImpl
+
+    client, auth = api
+    auth.as_(Role.MANAGER, MGR_ID)
+    code = f"T284-{uuid.uuid4().hex[:6]}".upper()
+    made = await client.post(
+        "/v1/products",
+        json={
+            "code": code,
+            "name": "Aluminium tray 284",
+            "category_code": "ALUMINIUM",
+            "category_name": "Aluminium",
+            "carton_qty": 1000,
+            "units_per_carton": 20,
+            "website": False,
+        },
+    )
+    assert made.status_code == 201, made.text
+    assert (made.json()["pieces_per_unit"], made.json()["units_per_carton"]) == (1000, 20)  # #282 names
+    edited = await client.patch(
+        f"/v1/products/{made.json()['id']}", json={"pieces_per_unit": 500, "units_per_carton": 25}
+    )
+    assert (
+        edited.json()["carton_qty"],
+        edited.json()["pieces_per_unit"],
+        edited.json()["units_per_carton"],
+    ) == (
+        500,
+        500,
+        25,
+    )
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await gw.update_requirement(
+        deal, RequirementPatch(product_sku=code, quantity=Decimal(100), unit="pcs"), AiRole.LEAD_QUALIFICATION
+    )
+    line = (await gw.deal_context(deal)).requirements[0]
+    r = await client.patch(
+        f"/v1/deals/{deal}/requirements/{line.requirement_id}", json={"units_per_carton": 30}
+    )
+    assert r.status_code == 200, r.text
+    async with databases.transaction(CRM) as s:
+        req = await s.get(m.DealRequirement, line.requirement_id)
+        assert req is not None
+        spec = req.spec
+    # an item sold by the piece: a unit is one piece; 100 pieces at 30 a carton = 4 cartons, the salesperson's
+    assert (spec["carton_units"], spec["cartons"], spec["carton_plan"], spec["carton_source"]) == (
+        "30",
+        4,
+        "confirmed",
+        "staff",
+    )
+
+
+# ---------------------------------------------------------------- part 2: #173 ERP items into the CMS
+async def test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: Any
+) -> None:
+    from kx.core.event_payloads import ProductPublished
+    from kx.crm.catalogue.items import website_key
+    from kx.crm.catalogue.service import mirror_product
+
+    client, auth = api
+    auth.as_(Role.MANAGER, MGR_ID)
+    key = f"ac-t173-{uuid.uuid4().hex[:6]}"
+    async with databases.transaction(CRM) as s:  # a website product no ERP item is
+        s.add(
+            m.WebsiteProduct(
+                cms_id=key, ref="T173", name="Test tray 173", match_words=["zzqq"], published=True
+            )
+        )
+    body = (await client.post("/v1/catalogue/erp-import", content=SAMPLE)).json()
+    assert f"{key} (Test tray 173)" in body["website_not_in_erp"]  # the website and the ERP must match
+    parts = {line.split("\t")[0].upper() for line in SAMPLE.decode().splitlines()[1:] if line}
+    async with databases.transaction(CRM) as s:  # this file's for-sale items still without a website product
+        waiting = list(
+            (
+                await s.execute(
+                    select(m.Product).where(
+                        func.upper(m.Product.erp_part_no).in_(parts),
+                        m.Product.sellable.is_(True),
+                        m.Product.cms_product_id.is_(None),
+                        m.Product.link_manual.is_(False),
+                    )
+                )
+            ).scalars()
+        )
+    proposed = [p for p in waiting if (p.spec or {}).get("_cms_proposed") == website_key(p.sku)]
+    assert proposed  # each one proposed as a CMS product of its own
+    drafts = {d.get("cms_product_id") for d in await outbox(databases, ev.CATALOGUE_PRODUCT_CONTENT)}
+    first = proposed[0]
+    assert website_key(first.sku) in drafts  # each one a CMS draft product of its own
+    async with databases.transaction(CRM) as s:  # the manager publishes it: the item is linked at once
+        await mirror_product(
+            s,
+            ProductPublished(code=first.sku, cms_id=website_key(first.sku), name=first.name, ref=first.sku),
+            deps.now(),
+        )
+        linked = await s.get(m.Product, first.id)
+        assert linked is not None and linked.cms_product_id == website_key(first.sku)

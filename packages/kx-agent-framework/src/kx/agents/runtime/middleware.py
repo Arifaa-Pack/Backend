@@ -160,15 +160,16 @@ def _qty(quantity: Decimal | None) -> str:
 def _line_fact(r: RequirementView) -> str:
     """One requirement line as the AI sees it: in the buyer's units first (4 Dec), the pieces after, and the
     shipping cartons once planned."""
-    if r.units is not None:
-        qty = f"{_qty(r.units)} units of {r.unit_label} ({_qty(r.quantity)} {r.unit})"
+    if r.units is not None:  # #331 (16 Dec): "20 units (20,000 pcs)", the unit's size after it
+        qty = f"{_qty(r.units)} units ({_qty(r.quantity)} {r.unit}; 1 unit = {r.unit_label})"
     else:
         qty = f"{_qty(r.quantity)} {r.unit}"
-    cartons = (
-        f" Shipping: {r.cartons:,} cartons of {r.carton_pcs:,} ({r.carton_plan})."
-        if r.cartons and r.carton_pcs
-        else ""
-    )
+    if r.cartons and r.carton_units:  # #284: shipping cartons counted in units
+        cartons = f" Shipping: {r.cartons:,} cartons of {_qty(r.carton_units)} units ({r.carton_plan})."
+    elif r.cartons and r.carton_pcs:
+        cartons = f" Shipping: {r.cartons:,} cartons of {r.carton_pcs:,} pieces ({r.carton_plan})."
+    else:
+        cartons = ""
     # #238 / #322 (16 Dec): the date the buyer needs it and how it reaches them, so neither is asked again
     when = f" Needed by {r.needed_by.isoformat()}." if r.needed_by else ""
     terms = _TERMS.get(r.delivery_terms or "", "")

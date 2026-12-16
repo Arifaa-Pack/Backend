@@ -80,6 +80,7 @@ def _line(req: DealRequirement, name: str | None, sku: str | None) -> SummaryLin
     specifications, and the shipping cartons once planned; the CRM's own keys never reach the buyer."""
     spec = req.spec or {}
     cartons, per = _number(spec.get("cartons")), _number(spec.get("carton_pcs"))
+    per_units = _number(spec.get("carton_units"))  # #284: cartons counted in units
     return SummaryLine(
         description=name or req.product_text or "",
         code=sku,
@@ -89,6 +90,7 @@ def _line(req: DealRequirement, name: str | None, sku: str | None) -> SummaryLin
         units=_number(spec.get("erp_units")),
         cartons=int(cartons) if cartons else None,
         carton_pcs=int(per) if per else None,
+        carton_units=per_units,
     )
 
 

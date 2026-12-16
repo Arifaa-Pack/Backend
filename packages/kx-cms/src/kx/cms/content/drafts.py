@@ -32,6 +32,7 @@ _SPEC_FIELDS: Final = {
     "thickness": "thickness",
     "colours": "colours",
     "lidOptions": "lid_options",
+    "units_per_carton": "units_per_carton",  # #284 (16 Dec): the CRM product's units per shipping carton
 }
 
 
@@ -110,6 +111,8 @@ async def save_product_draft(
             en["description"] = str(value)
         elif field in {"customPrinting", "custom_printing"}:
             en["custom_printing"] = bool(value)
+        elif field == "packing" and not en.get("qty"):  # #173: an ERP item's packing ("1*1000 PCS")
+            en["qty"] = str(value)[:80]
         elif field in _SPEC_FIELDS:
             specs[_SPEC_FIELDS[field]] = str(value)
     for field in content.cleared:

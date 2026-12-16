@@ -66,6 +66,8 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Add one product with the workbook's checks (#205, 16 Dec) | `kx.crm.catalogue.api.add_product` (the workbook's `plan` and write) |
 | The import history (#288, 16 Dec) | `kx.crm.catalogue.imports.import_history` (ERP, workbook and price-list uploads from the audit log) |
 | A deleted record in full with its history (#199, 16 Dec) | `kx.crm.trash.service`: `deleted_item`, `history` |
+| The website id proposed for an item with no website product (#173, #205, 16 Dec) | `kx.crm.catalogue.items.website_key` (the CMS makes the draft; `mirror_product` links it on publish) |
+| Shipping cartons counted in units (#284, 16 Dec) | `kx.crm.deals.service.plan_cartons` (units per carton; `CrmGateway.plan_cartons`, the AI's `shipping_cartons`) |
 | Advance → PAYMENT, WON with the re-order date + order, order statuses | `kx.crm.orders.service`: `record_payment`, `mark_won`, `update_order_status` |
 | LOST proposal after silence (task, never automatic) | `kx.crm.deals.lost_proposals.propose_lost` (daily job `lost_proposals`) |
 | Audit + timeline + outbox in one call | `kx.crm._shared.journal.record()` |

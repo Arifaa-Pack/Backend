@@ -23,11 +23,18 @@ pytestmark = pytest.mark.db
 AI = AiRole.LEAD_QUALIFICATION
 
 
-async def _packed(databases: Databases, sku: str, packing: str, carton_hint: int | None = None) -> None:
+async def _packed(
+    databases: Databases,
+    sku: str,
+    packing: str,
+    carton_hint: int | None = None,
+    units_per_carton: int | None = None,
+) -> None:
     async with databases.transaction(LogicalDb.CRM) as s:
         p = (await s.execute(select(Product).where(Product.sku == sku))).scalar_one()
-        p.erp_packing, p.unit = packing, "pcs"
-        p.spec = {**(p.spec or {}), **({"shipping_carton_pcs": carton_hint} if carton_hint else {})}
+        p.erp_packing, p.unit, p.units_per_carton = packing, "pcs", units_per_carton
+        spec = {k: v for k, v in (p.spec or {}).items() if k != "shipping_carton_pcs"}
+        p.spec = {**spec, **({"shipping_carton_pcs": carton_hint} if carton_hint else {})}
 
 
 async def _line(gw: CrmGatewayImpl, deal_id: uuid.UUID):  # type: ignore[no-untyped-def]
@@ -80,36 +87,48 @@ async def test_cartons_are_suggested_confirmed_and_counted_by_the_backend(
         await gw.plan_cartons(deal, line_id, 100, confirmed=False, source="ai_suggestion", actor=AI)
     line_id = (await _line(gw, deal)).requirement_id
     await gw.update_requirement(
-        deal, RequirementPatch(requirement_id=line_id, quantity=D(2), unit="units"), AI
+        deal, RequirementPatch(requirement_id=line_id, quantity=D(500), unit="units"), AI
     )
     assert (
         await gw.plan_cartons(deal, line_id, None, confirmed=False, source="ai_suggestion", actor=AI) is None
     )
-    plan = await gw.plan_cartons(deal, line_id, 100, confirmed=False, source="ai_suggestion", actor=AI)
-    assert plan is not None and (plan.cartons, plan.status) == (20, "suggested")  # the owner's example
-    plan = await gw.plan_cartons(deal, line_id, 150, confirmed=True, source="buyer", actor=AI)
+    # #284 (16 Dec, Hamthan's example): 20 units a carton, 500 units = 25 cartons
+    plan = await gw.plan_cartons(deal, line_id, D(20), confirmed=False, source="ai_suggestion", actor=AI)
+    assert plan is not None and (plan.cartons, plan.status, plan.units) == (25, "suggested", D(500))
+    plan = await gw.plan_cartons(deal, line_id, D(30), confirmed=True, source="buyer", actor=AI)
     assert plan is not None and (plan.cartons, plan.status, plan.source) == (
-        14,
+        17,
         "confirmed",
         "buyer",
     )  # rounded up
     line = await _line(gw, deal)
-    assert (line.carton_pcs, line.cartons, line.carton_plan) == (150, 14, "confirmed")
+    assert (line.carton_units, line.carton_pcs, line.cartons, line.carton_plan) == (
+        D(30),
+        30_000,
+        17,
+        "confirmed",
+    )
 
 
 async def test_the_products_own_carton_size_is_the_first_suggestion(
     databases: Databases, seed: Seed, deps: CrmDeps
 ) -> None:
-    await _packed(databases, seed.product_sku, "1*1000 PCS", carton_hint=500)
+    await _packed(databases, seed.product_sku, "1*1000 PCS", units_per_carton=20)
     gw = CrmGatewayImpl(databases, deps)
     deal = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
-        deal, RequirementPatch(product_sku=seed.product_sku, quantity=D(3), unit="units"), AI
+        deal, RequirementPatch(product_sku=seed.product_sku, quantity=D(50), unit="units"), AI
     )
     plan = await gw.plan_cartons(
         deal, (await _line(gw, deal)).requirement_id, None, confirmed=False, source="ai_suggestion", actor=AI
     )
-    assert plan is not None and (plan.pieces_per_carton, plan.cartons, plan.source) == (500, 6, "product")
+    # #284: the product's own units per carton (set in the workbook or on the product screen)
+    assert plan is not None and (plan.units_per_carton, plan.cartons, plan.source) == (D(20), 3, "product")
+    await _packed(databases, seed.product_sku, "1*1000 PCS", carton_hint=5000)  # older pieces figure
+    plan = await gw.plan_cartons(
+        deal, (await _line(gw, deal)).requirement_id, None, confirmed=False, source="ai_suggestion", actor=AI
+    )
+    assert plan is not None and (plan.units_per_carton, plan.cartons) == (D(5), 10)  # 5,000 pcs = 5 units
 
 
 async def test_the_units_field_a_pack_unit_and_a_repeated_number(

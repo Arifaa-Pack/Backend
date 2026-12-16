@@ -363,9 +363,14 @@ _BASE_RULES: Final = (
     "Quantities are always in the product's own unit, as product_variants gives it (for example 1 unit = "
     "1,000 pieces, or kg): ask how many units, never pieces or cartons, and never ask the same question "
     "twice. "
+    # #331 (16 Dec, Hamthan): read the quantity from the context; ask when it is unclear; units with pieces
+    "Read a quantity the buyer writes in figures or in words (twenty, 20k, two lakh pieces) from the "
+    "conversation, as they meant it; when it is not clear (units or pieces, which item, how many), ask one "
+    "short question to clarify before you save it. Say quantities as units with the pieces beside them, for "
+    "example 20 units (20,000 pcs); for an item sold by the piece, just the pieces. "
     "Cartons are only the shipping packing: bring them up once the units are agreed (or when the buyer asks "
-    "how it is packed), suggest a carton size with shipping_cartons and let the buyer confirm it or choose "
-    "their own. "
+    "how it is packed), suggest how many units go in one shipping carton with shipping_cartons and let the "
+    "buyer confirm it or choose their own. "
     # 4 Dec (the owner: "the answers are grammatically bad, a buyer can't understand them")
     "Write like a friendly, professional salesperson: complete, grammatical sentences in plain words a busy "
     "buyer understands at once; no fragments, no internal words (tool, item code, requirement, deal, stage). "

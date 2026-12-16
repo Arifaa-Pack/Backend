@@ -121,5 +121,13 @@ def line_out(
     per, brand = packs.get(line.product_id, (None, None)) if line.product_id else (None, None)
     cartons, carton_price = carton_figures(line.quantity, line.unit_price, per, currency)
     return QuoteLineOut.model_validate(line).model_copy(
-        update={"brand": brand, "carton_qty": per, "cartons": cartons, "carton_price": carton_price}
+        update={
+            "brand": brand,
+            "carton_qty": per,
+            "cartons": cartons,
+            "carton_price": carton_price,
+            "pieces_per_unit": per,  # #282: the unit names
+            "units": cartons,
+            "unit_pack_price": carton_price,
+        }
     )

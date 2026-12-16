@@ -204,7 +204,9 @@ class Specs(_Model):
     thickness: str | None = Field(default=None, max_length=100)
     colours: str | None = Field(default=None, max_length=200)
     lid_options: str | None = Field(default=None, max_length=200)
-    pieces_per_carton: str | None = Field(default=None, max_length=100)
+    pieces_per_carton: str | None = Field(default=None, max_length=100)  # pieces in one unit (#282)
+    # #284 (16 Dec): how many units fit in one shipping carton, as the CRM's product has it ("20 units")
+    units_per_carton: str | None = Field(default=None, max_length=100)
 
 
 class Suitability(_Model):

@@ -173,6 +173,10 @@ class ErpImportOut(BaseModel):
     # #283 (16 Dec): a warning: rows whose Category column is empty (the first 100 named)
     no_category: int = 0
     no_category_rows: list[str] = []
+    # #173 (16 Dec): unlinked for-sale items sent to the CMS as draft products, and (a warning) the published
+    # website products no ERP item is linked to
+    cms_new_products: int = 0
+    website_not_in_erp: list[str] = []
 
 
 # #288 (16 Dec): the uploaded file's name, for the import history (the body is the file itself)

@@ -24,7 +24,7 @@
     <tr>
       <td>{{ line.description }}{% if line.code %} ({{ line.code }}){% endif %}</td>
       <td>{% if line.units %}{{ line.units | qty }} {{ t.units }} ({{ line.quantity | qty }} {{ line.unit }}){% elif line.quantity %}{{ line.quantity | qty }} {{ line.unit }}{% endif %}</td>
-      <td>{% for k, v in line.spec %}{{ k }}: {{ v }}{% if not loop.last %}; {% endif %}{% endfor %}{% if line.cartons and line.carton_pcs %}{% if line.spec %}; {% endif %}{{ t.packing }}: {{ t.cartons_of.format(cartons='{:,}'.format(line.cartons), pcs='{:,}'.format(line.carton_pcs)) }}{% endif %}</td>
+      <td>{% for k, v in line.spec %}{{ k }}: {{ v }}{% if not loop.last %}; {% endif %}{% endfor %}{% if line.cartons and line.carton_units and line.units %}{% if line.spec %}; {% endif %}{{ t.packing }}: {{ t.cartons_of_units.format(cartons='{:,}'.format(line.cartons), units=(line.carton_units | qty)) }}{% elif line.cartons and line.carton_pcs %}{% if line.spec %}; {% endif %}{{ t.packing }}: {{ t.cartons_of.format(cartons='{:,}'.format(line.cartons), pcs='{:,}'.format(line.carton_pcs)) }}{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>

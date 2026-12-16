@@ -153,3 +153,10 @@ def in_base_units(quantity: Decimal, erp_unit: str | None) -> Decimal:
 def per_base_unit(cost_per_erp_unit: Decimal, erp_unit: str | None) -> Decimal:
     """#112 / #114: the cost of one piece (or kg): the cost per pack divided by what the pack holds."""
     return cost_per_erp_unit / pack_size(erp_unit)
+
+
+def website_key(code: str) -> str:
+    """#173 / #205 (16 Dec): the website product id the CRM proposes for an item with no website product yet,
+    made from its own code exactly as the CMS makes a product's id (lower case, words joined by '-'), so the
+    CMS saves a draft product for it and the CRM links the item once the manager publishes it."""
+    return re.sub(r"[^a-z0-9]+", "-", code.lower()).strip("-")[:120] or "product"

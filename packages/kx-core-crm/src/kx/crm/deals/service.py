@@ -8,7 +8,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal
 
 from sqlalchemy import ColumnElement, Text, cast, exists, func, literal, or_, select, update
@@ -753,7 +753,7 @@ async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str,
         units, size = Decimal(data["quantity"]), pack  # "3" of "1 x 1000 pcs"
         product_unit = base or "pcs"
         data["quantity"], data["unit"] = units * size, product_unit
-        req.spec = {**req.spec, "erp_units": str(units.normalize())}
+        req.spec = {**req.spec, "erp_units": format(units.normalize(), "f")}
         return
     if units is None and data.get("quantity") is not None and base in ("pcs", "kg"):
         held = req.spec.get("erp_units")
@@ -766,11 +766,11 @@ async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str,
     if units is not None:
         units = Decimal(units)
         if product is None:  # converted once the item is matched
-            req.spec = {**req.spec, "units_pending": str(units.normalize())}
+            req.spec = {**req.spec, "units_pending": format(units.normalize(), "f")}
             data["quantity"], data["unit"] = units, written or "units"
             return
         data["quantity"], data["unit"] = units * size, product.unit
-        req.spec = {**req.spec, "erp_units": str(units.normalize())} if size > 1 else req.spec
+        req.spec = {**req.spec, "erp_units": format(units.normalize(), "f")} if size > 1 else req.spec
         return
     if written is not None:  # pieces or kg as written (the buyer's own word on an unmatched line)
         data["unit"] = (base or written) if product is not None else written
@@ -782,17 +782,18 @@ async def plan_cartons(
     session: AsyncSession,
     deal: Deal,
     requirement_id: uuid.UUID,
-    pieces_per_carton: int | None,
+    units_per_carton: Decimal | None,
     *,
     confirmed: bool,
-    source: Literal["ai_suggestion", "buyer"],
+    source: Literal["ai_suggestion", "buyer", "staff"],
     actor: Actor,
 ) -> dict[str, Any] | None:
-    """4 Dec (the owner): once the units are agreed, the goods are packed in cartons for shipping. The AI
-    suggests a carton size (pieces per carton) from the product's own figure or its packaging knowledge, the
-    buyer confirms it or asks for another (e.g. 100 pieces a carton: 2 units of 1*1000 = 2,000 pieces = 20
-    cartons). The backend does the arithmetic (whole cartons, rounded up) and keeps the plan on the line for
-    the salesperson. None when no carton size is known yet (the AI then suggests one)."""
+    """4 Dec (the owner) and #284 (16 Dec, Hamthan): once the units are agreed, the goods are packed in
+    shipping cartons. The carton size is how many of the item's units fit in one carton (20 units a carton:
+    500 units = 25 cartons; for an item sold by the piece a unit is one piece): the buyer's or the
+    salesperson's choice, else the product's own (`units_per_carton`, from the product workbook or the
+    product screen), else the AI's suggestion. The backend counts whole cartons (rounded up) and keeps the
+    plan on the line for the salesperson. None when no carton size is known yet (the AI then suggests one)."""
     reqs = await requirements_of(session, deal.id)
     req = next((r for r in reqs if r.id == requirement_id), None)
     if req is None:
@@ -800,19 +801,23 @@ async def plan_cartons(
     if req.quantity is None:
         raise RuleViolation("the quantity is not known yet: agree the units first", reason="no_quantity")
     product = await session.get(Product, req.product_id) if req.product_id else None
-    hint = (product.spec or {}).get("shipping_carton_pcs") if product is not None else None
-    per, src = (pieces_per_carton, source) if pieces_per_carton else (hint, "product")
+    size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
+    held = (req.spec or {}).get("erp_units")
+    units = Decimal(str(held)) if held not in (None, "") else req.quantity / size
+    per: Decimal | None = Decimal(units_per_carton) if units_per_carton else _product_carton(product, size)
+    src: str = source if units_per_carton else "product"
     if not per:
         return None
-    per = int(per)
     if per <= 0:
-        raise RuleViolation("pieces per carton must be more than 0", reason="carton_size")
-    cartons = int((req.quantity / per).to_integral_value(rounding="ROUND_CEILING"))
+        raise RuleViolation("units per carton must be more than 0", reason="carton_size")
+    cartons = int((units / per).to_integral_value(rounding=ROUND_CEILING))
+    pieces_per_carton = int(per * size)
     status = "confirmed" if confirmed else "suggested"
     before = _req_snapshot(req)
     req.spec = {
         **req.spec,
-        "carton_pcs": per,
+        "carton_units": format(per.normalize(), "f"),  # "30", never "3E+1"
+        "carton_pcs": pieces_per_carton,
         "cartons": cartons,
         "carton_plan": status,
         "carton_source": src,
@@ -825,21 +830,38 @@ async def plan_cartons(
         "deal_requirement",
         req.id,
         before=before,
-        after={"carton_pcs": per, "cartons": cartons, "status": status, "source": src},
+        after={"carton_units": per, "cartons": cartons, "status": status, "source": src},
         timeline=Timeline(
             "requirement",
-            f"Shipping cartons {status}: {cartons:,} cartons of {per:,} for {_line_text(req)}",
+            f"Shipping cartons {status}: {cartons:,} cartons of {per.normalize():,f} units for "
+            f"{_line_text(req)}",
             deal.id,
             deal.primary_contact_id,
         ),
     )
     return {
         "pieces": req.quantity,
-        "pieces_per_carton": per,
+        "pieces_per_carton": pieces_per_carton,
         "cartons": cartons,
         "source": src,
         "status": status,
+        "units": units,
+        "units_per_carton": per,
     }
+
+
+def _product_carton(product: Product | None, size: Decimal) -> Decimal | None:
+    """#284: the product's own carton size in units: `units_per_carton`, else the older pieces-per-carton
+    figure of its specification when it is a whole number of units."""
+    if product is None:
+        return None
+    if product.units_per_carton:
+        return Decimal(product.units_per_carton)
+    pcs = (product.spec or {}).get("shipping_carton_pcs")
+    if not pcs:
+        return None
+    per = Decimal(str(pcs)) / size
+    return per if per == per.to_integral_value() and per > 0 else None
 
 
 async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None, WebsiteProduct | None]:

@@ -123,22 +123,28 @@ class RequirementView(_Frozen):
     # stays in pieces / kg for pricing, `units` is what the buyer asked for and `unit_label` names one unit
     units: Decimal | None = None
     unit_label: str | None = None
-    # the shipping packing (cartons) once discussed: pieces per carton, cartons, suggested | confirmed
+    # the shipping packing (cartons) once discussed: pieces per carton, cartons, suggested | confirmed;
+    # #284 (16 Dec): counted in units (units per carton), the pieces kept beside
     carton_pcs: int | None = None
     cartons: int | None = None
     carton_plan: str | None = None
+    carton_units: Decimal | None = None
     delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
 
 
 class CartonPlan(_Frozen):
     """4 Dec: the shipping cartons for one requirement line, worked out by the backend (never by the AI): the
-    pieces to ship, pieces per carton, whole cartons, and where the carton size came from."""
+    pieces to ship, pieces per carton, whole cartons, and where the carton size came from. #284 (16 Dec): the
+    size is in the item's units (20 units a carton: 500 units = 25 cartons); for an item sold by the piece a
+    unit is one piece."""
 
     pieces: Decimal
     pieces_per_carton: int
     cartons: int
-    source: Literal["product", "ai_suggestion", "buyer"]
+    source: Literal["product", "ai_suggestion", "buyer", "staff"]
     status: Literal["suggested", "confirmed"]
+    units: Decimal | None = None  # #284: the units to ship
+    units_per_carton: Decimal | None = None
 
 
 class QuoteLineView(_Frozen):
@@ -430,13 +436,14 @@ class CrmGateway(Protocol):
         self,
         deal_id: uuid.UUID,
         requirement_id: uuid.UUID,
-        pieces_per_carton: int | None,
+        units_per_carton: Decimal | None,
         *,
         confirmed: bool,
         source: Literal["ai_suggestion", "buyer"],
         actor: AiRole,
     ) -> CartonPlan | None:
-        """4 Dec: the shipping cartons of a line (saved on it); None when no carton size is known yet."""
+        """4 Dec: the shipping cartons of a line (saved on it); None when no carton size is known yet.
+        #284 (16 Dec): the size is in units per carton."""
         ...
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome: ...

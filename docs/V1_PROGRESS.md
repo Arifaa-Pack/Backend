@@ -2477,3 +2477,24 @@ merged with step 2 and finished here.
 * **Tests:** `test_records_catalogue_16dec_db.py` (the hidden routes, the switches, one company, add product, a
   deleted record's details and history, the ERP file's own names, the Category warning, the packing items, the
   import history). Non-database 1,405 passed; database CRM 279, root 41 (1 skipped) passing.
+
+## 16 Dec: step 12 part 2 built (WP-H12 part c): units, cartons and ERP items in the CMS
+
+* **Units (#282):** unit names in the API beside the old carton names (a product's `pieces_per_unit`; a quote line's
+  `pieces_per_unit`, `units`, `unit_pack_price`); the workbook column "Pieces per unit" (the old header still read).
+* **Units per carton (#284):** `products.units_per_carton` (crm_0039: workbook, product screen, CMS spec); the carton
+  plan counts units (the buyer's or the salesperson's size, else the product's, else the AI's suggestion); the AI's
+  `shipping_cartons` takes `units_per_carton` (the shared contract `CartonPlan` gains `units`, `units_per_carton`);
+  the salesperson sets a line's plan on the requirement PATCH; the summary prints "25 cartons of 20 units".
+* **ERP items in the CMS (#173):** each for-sale item with no website product becomes a CMS draft product of its
+  own (the CRM proposes its website id, `catalogue.items.website_key`), linked when the manager publishes it; the
+  report names the website products no ERP item has. The same proposal makes a product added on the screen or in
+  the workbook reach the CMS (before, an unlinked one was skipped by the CMS).
+* **Quantities read from the context (#331):** the AI's rule (figures or words, ask when unclear) and its wording
+  "20 units (20,000 pcs)" (the facts used to say "20 units of 1*1000 PCS").
+* **Found on the way:** a whole number was stored as "3E+1" / "2E+1" in a line's carton size and units
+  (`Decimal.normalize()`); they are written in plain figures now.
+* **Tests:** units and cartons (the product's names, units per carton on a product and a deal line, the plan in
+  units, the older pieces figure), ERP items as CMS drafts and their link on publish, the website products no ERP
+  item has, the AI's wording and rule, the summary's packing in units. Non-database 1,407 passed; database CRM 281,
+  agents and scenarios 126, automation 130, root 41 (1 skipped), CMS 15 passing.

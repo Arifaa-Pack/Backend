@@ -73,9 +73,12 @@ class RequirementIn(BaseModel):
     delivery_city: str | None = Field(default=None, max_length=200)
     needed_by: date | None = None
     delivery_terms: DeliveryTerms | None = None  # #322: collect from Ajman, or deliver / ship
+    # #284 (16 Dec): the salesperson's own shipping-carton size for this line (units per carton): recounted
+    units_per_carton: int | None = Field(default=None, ge=1)
 
     def to_patch(self) -> RequirementPatch:
-        return RequirementPatch.model_validate(self.model_dump(exclude_unset=True))
+        fields = self.model_dump(exclude_unset=True, exclude={"units_per_carton"})
+        return RequirementPatch.model_validate(fields)
 
 
 class DealFilters(BaseModel):
@@ -371,6 +374,16 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         await access.check_edit(s, p, deal)
         patch = body.to_patch().model_copy(update={"requirement_id": requirement_id})
         await deal_svc.patch_requirement(s, deal, patch, Actor.user(p))
+        if body.units_per_carton is not None:  # #284: the salesperson's carton plan, confirmed and recounted
+            await deal_svc.plan_cartons(
+                s,
+                deal,
+                requirement_id,
+                Decimal(body.units_per_carton),
+                confirmed=True,
+                source="staff",
+                actor=Actor.user(p),
+            )
         return await detail(s, deal)
 
     @r.post("/{deal_id}/quotes", response_model=QuoteVersionOut, status_code=201)

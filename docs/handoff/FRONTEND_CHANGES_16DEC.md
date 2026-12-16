@@ -97,7 +97,10 @@ length, without a "show me" word). **Check:** type "do you have aluminium contai
 
 A **unit** is the ERP pack (e.g. 1 unit = 1,000 pcs); quantities and prices are per unit; a **carton** is only the
 shipping carton (units per carton, set per product). Product pages show the packing as "1 unit = 1,000 pcs" and, when
-set, "20 units per shipping carton" (CMS fields final with step 12).
+set, "20 units per shipping carton". **Built 16 Dec (step 12):** the CMS product's specs carry `units_per_carton`
+(from the CRM product, for example "20") beside `pieces_per_carton` (the pieces in one unit); show "20 units per
+shipping carton" when it is set. The assistant says quantities as "20 units (20,000 pcs)" and asks when a quantity is
+unclear (#331).
 
 ### 1.10 A visible warning when the CMS address is missing (#254)
 
@@ -255,7 +258,13 @@ Backend, **built 16 Dec (step 12, part 1)**:
 - `GET /v1/catalogue/imports`: the import history (`kind` erp / workbook / price_list, `at`, `by_name`,
   `file_name`, `rows`, `created`, `updated`, `errors`, `cms_drafts`). Send the file's name as `file_name` on
   `POST /v1/catalogue/erp-import`, `POST /v1/catalogue/workbook/apply` and `POST /v1/price-list/import`.
-- The units renames and units per carton come in step 12, part 2.
+- **Built 16 Dec (step 12, part 2):** the product has `pieces_per_unit` (label "Pieces per unit"; the old
+  `carton_qty` still works) and `units_per_carton` ("Units per shipping carton"), on `GET`/`PATCH /v1/products/{id}`
+  and `POST /v1/products`; a quote line adds `pieces_per_unit`, `units`, `unit_pack_price` (label them as units,
+  not cartons). On a deal line the salesperson sets "Units per carton" with `units_per_carton` on
+  `PATCH /v1/deals/{id}/requirements/{line}`: the cartons are recounted and the plan is confirmed.
+- The ERP import answers `cms_new_products` (for-sale items sent to the CMS as draft products) and
+  `website_not_in_erp` (published website products no ERP item has: a warning to show).
 
 ### 2.10 Kill switch, rights, sign-in (#278, #168, #274, #277, #280, #270)
 
