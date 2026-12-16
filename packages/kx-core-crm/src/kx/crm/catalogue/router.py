@@ -16,7 +16,7 @@ from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.errors import RuleViolation
 from kx.crm._shared.api_context import STAFF, ApiContext
 from kx.crm._shared.journal import Actor
-from kx.crm.catalogue import costs, erp_import, erp_items, variants, workbook
+from kx.crm.catalogue import costs, erp_import, erp_items, imports, variants, workbook
 
 # client decision 18 Nov: manager, MD and admin (a person with MFA: the workbook changes prices)
 Editor = Annotated[Principal, Depends(require_human_mfa(Role.MANAGER, Role.MD, Role.ADMIN))]
@@ -170,6 +170,29 @@ class ErpImportOut(BaseModel):
     errors: list[str]
     saved: bool
     cms_products_updated: int = 0  # 4 Dec: website products whose packings went to the CMS as drafts
+    # #283 (16 Dec): a warning: rows whose Category column is empty (the first 100 named)
+    no_category: int = 0
+    no_category_rows: list[str] = []
+
+
+# #288 (16 Dec): the uploaded file's name, for the import history (the body is the file itself)
+FileName = Annotated[str | None, Query(max_length=255, description="the file's name, for the import history")]
+
+
+class ImportRunOut(BaseModel):
+    """#288: one upload in the import history."""
+
+    kind: str  # erp | workbook | price_list
+    at: datetime
+    by: str
+    by_name: str | None
+    file_name: str | None
+    rows: int | None
+    created: int | None
+    updated: int | None
+    errors: int
+    cms_drafts: int | None
+    details: dict[str, Any]
 
 
 class WebsiteLinkIn(BaseModel):
@@ -193,6 +216,10 @@ class ErpItemOut(BaseModel):
     link_warning: str | None
     link_manual: bool  # set by a person (a link or "no link"): imports and CMS publishes leave it
     stock: Decimal | None  # in the ERP unit (staff only; buyers never hear a stock level, #91)
+    # #283 / #287 (16 Dec): the Category column, and the row as the file wrote it (its own headers and values:
+    # PartNo, Item Description, Brand, Unit, Quantity, Category), for the screen to show unchanged
+    category: str | None = None
+    excel: dict[str, str] = {}
 
 
 class ErpCostOut(BaseModel):
@@ -263,11 +290,18 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/apply", response_model=AppliedOut)
     async def apply(
-        request: Request, s: Session, p: Editor, token: Annotated[str, Query(min_length=64, max_length=64)]
+        request: Request,
+        s: Session,
+        p: Editor,
+        token: Annotated[str, Query(min_length=64, max_length=64)],
+        file_name: FileName = None,
     ) -> AppliedOut:
         """Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everything or nothing.
-        409 when the catalogue changed since the preview (preview again); 422 when the file has errors."""
-        done = await workbook.apply(s, await _file(request), token, actor=Actor.user(p), now=deps.now())
+        409 when the catalogue changed since the preview (preview again); 422 when the file has errors.
+        `file_name` (optional) goes to the import history (#288)."""
+        done = await workbook.apply(
+            s, await _file(request), token, actor=Actor.user(p), now=deps.now(), file_name=file_name
+        )
         return AppliedOut(
             products_created=done.products_created,
             products_updated=done.products_updated,
@@ -278,9 +312,22 @@ def router(ctx: ApiContext) -> APIRouter:
 
     erp = APIRouter(prefix="/catalogue", tags=["product workbook"])
 
+    @erp.get("/imports", response_model=list[ImportRunOut])
+    async def import_history(
+        s: Session, _: Catalogue, limit: Annotated[int, Query(ge=1, le=500)] = 100
+    ) -> list[ImportRunOut]:
+        """#288 (16 Dec): every ERP import, product workbook upload and price-list upload, newest first: when,
+        who, the file name, rows, created, updated, errors and CMS drafts (from the audit log)."""
+        runs = await imports.import_history(s, limit)
+        return [ImportRunOut.model_validate(i, from_attributes=True) for i in runs]
+
     @erp.post("/erp-import", response_model=ErpImportOut)
     async def import_erp(
-        request: Request, s: Session, p: Catalogue, dry_run: Annotated[bool, Query()] = False
+        request: Request,
+        s: Session,
+        p: Catalogue,
+        dry_run: Annotated[bool, Query()] = False,
+        file_name: FileName = None,
     ) -> ErpImportOut:
         """D61 / WP-D12: body = the ERP stock list, AppSoft's "Stock Status - Location" export (.xlsx or CSV
         with the columns PartNo, Item Description, Brand, Unit, Quantity, CostPrice). An item is PartNo +
@@ -291,7 +338,9 @@ def router(ctx: ApiContext) -> APIRouter:
         `dry_run=true` shows what would change and saves nothing."""
         data = await _file(request)
         async with s.begin_nested() as nested:
-            report = await erp_import.import_erp(s, data, actor=Actor.user(p), now=deps.now())
+            report = await erp_import.import_erp(
+                s, data, actor=Actor.user(p), now=deps.now(), file_name=file_name
+            )
             if dry_run:
                 await nested.rollback()
         out = erp_import.summary(report)

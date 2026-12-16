@@ -63,6 +63,14 @@ ReportRecipient = Literal["manager", "md", "admin"]
 RETIRED_FLAGS: Final = frozenset(
     {"price_scraping", "news_digest", "indicative_price_range", "ai_outbound_calls_uae"}
 )
+# #264 (16 Dec): crm_0038 deleted the retired switches; what each remaining one does and its default
+FLAG_INFO: Final[dict[str, tuple[str, bool]]] = {
+    "ai_enabled": (
+        "The company-wide AI on / off: off, the AI answers no buyer on any channel and the sales team "
+        "replies (the website shows the enquiry form). The kill switch's levels and channels act besides it.",
+        True,
+    ),
+}
 
 
 class BusinessSettings(BaseModel):

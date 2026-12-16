@@ -60,8 +60,16 @@ class HistoryOut(BaseModel):
     action: str
     at: datetime
     actor: str
+    actor_name: str | None = None  # #199: the person's name (null for the AI or a system job)
     before: dict[str, Any] | None
     after: dict[str, Any] | None
+
+
+class DeletedDetailOut(DeletedOut):
+    """#199 (16 Dec): one deleted record in full: what it was, who deleted it, when, why, and its history."""
+
+    details: dict[str, Any]
+    history: list[HistoryOut]
 
 
 def router(ctx: ApiContext) -> APIRouter:
@@ -158,9 +166,24 @@ def router(ctx: ApiContext) -> APIRouter:
             for i in await service.deleted_items(s, kind, limit)
         ]
 
+    @r.get("/deleted/{kind}/{row_id}", response_model=DeletedDetailOut)
+    async def deleted_detail(kind: Kind, row_id: uuid.UUID, s: Session, _: Manager) -> DeletedDetailOut:
+        """#199 (16 Dec), manager / MD: one deleted record in full (`details`: every field, never a secret),
+        who deleted it, when, why, and its whole history (`history`: who changed what, oldest first). 404 when
+        it is not deleted."""
+        item, details = await service.deleted_item(s, kind, row_id)
+        return DeletedDetailOut.model_validate(
+            {
+                **DeletedOut.model_validate(item, from_attributes=True).model_dump(),
+                "details": details,
+                "history": [HistoryOut.model_validate(h) for h in await service.history(s, kind, row_id)],
+            }
+        )
+
     @r.get("/deleted/{kind}/{row_id}/history", response_model=list[HistoryOut])
     async def deleted_history(kind: Kind, row_id: uuid.UUID, s: Session, _: Manager) -> list[HistoryOut]:
-        """Manager / MD: every delete and restore of one item (from the audit trail)."""
+        """Manager / MD: the item's whole history, oldest first: who changed what, its deletes and restores
+        (#199, 16 Dec: before, only the deletes and restores)."""
         return [HistoryOut.model_validate(h) for h in await service.history(s, kind, row_id)]
 
     @r.post("/deleted/{kind}/{row_id}/restore", response_model=DeletedResult)

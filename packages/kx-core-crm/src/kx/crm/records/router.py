@@ -13,6 +13,7 @@ CRM-owned fields), orders, FX rates.
 
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
 
+import re
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -31,6 +32,7 @@ from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor, record
 from kx.crm._shared.pagination import Page, keyset, page_of
 from kx.crm._shared.schemas import CompanyRef
+from kx.crm.catalogue import api as catalogue
 from kx.crm.deals import api as deals
 from kx.crm.deals.api import visible_to
 from kx.crm.models import Company, Contact, Deal, FxRate, Order, Product
@@ -207,6 +209,27 @@ class ProductRow(_Row):
     cms_synced_at: datetime | None
 
 
+# #283: a product's model number (the 8342 of 8342AC-ARF-1X1000-PCS), named in its packing items' descriptions
+_MODEL: Final = re.compile(r"^(\d{3,})")
+
+
+class PackingItemOut(BaseModel):
+    """#283 (16 Dec): an ERP packing item (not for sale) whose description names the product's model."""
+
+    sku: str
+    description: str
+    brand: str | None
+    packing: str | None
+    category: str | None
+
+
+class ProductDetail(ProductRow):
+    """One product with its ERP packing items (outer cartons, lids ...; staff only, #283)."""
+
+    erp_category: str | None = None
+    packing_items: list[PackingItemOut] = []
+
+
 class ProductEditIn(BaseModel):
     """CRM-owned fields only (D22): the CMS owns the description."""
 
@@ -217,6 +240,31 @@ class ProductEditIn(BaseModel):
     is_quotable: bool | None = None
     default_lead_days_min: int | None = Field(default=None, ge=0, le=365)
     default_lead_days_max: int | None = Field(default=None, ge=0, le=365)
+
+
+class ProductCreateIn(BaseModel):
+    """#205 (16 Dec): one new product, with the product workbook's columns (the same names and rules)."""
+
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=300)
+    category_code: str = Field(min_length=1, max_length=64)
+    category_name: str | None = Field(default=None, max_length=200)  # only to create a new category
+    unit: str | None = Field(default=None, max_length=16)
+    moq: int | None = Field(default=None, ge=1)
+    carton_qty: int | None = Field(default=None, ge=1)
+    lead_min: int | None = Field(default=None, ge=0, le=365)
+    lead_max: int | None = Field(default=None, ge=0, le=365)
+    custom_printing: bool | None = None
+    active: bool | None = None
+    website: bool | None = None  # a CMS draft for the manager to publish (default yes)
+    shortDescription: str | None = Field(default=None, max_length=1000)  # noqa: N815 - the CMS field name
+    descriptionText: str | None = Field(default=None, max_length=10_000)  # noqa: N815
+    material: str | None = Field(default=None, max_length=200)
+    capacity: str | None = Field(default=None, max_length=200)
+    dimensions: str | None = Field(default=None, max_length=200)
+    thickness: str | None = Field(default=None, max_length=200)
+    colours: str | None = Field(default=None, max_length=200)
+    lidOptions: str | None = Field(default=None, max_length=200)  # noqa: N815
 
 
 class OrderRow(_Row):
@@ -378,6 +426,15 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda c: (c.created_at, c.id))
         return Page(items=[CompanyRow.model_validate(c) for c in rows], next_cursor=nxt)
 
+    @r.get("/companies/{company_id}", response_model=CompanyRow)
+    async def company(company_id: uuid.UUID, s: Session, p: Staff) -> CompanyRow:
+        """#211 (16 Dec): one company, with the list's visibility (a salesperson: the companies of their own
+        deals' contacts and those nobody is linked to yet); 404 when unknown, deleted or not visible."""
+        found = await _company(s, p, company_id)
+        if found.deleted_at is not None or found.anonymised_at is not None:
+            raise NotFound("company not found")
+        return CompanyRow.model_validate(found)
+
     @r.post("/companies", response_model=CompanyRow, status_code=201)
     async def create_company(body: CompanyIn, s: Session, p: Staff) -> CompanyRow:
         """Create a company record."""
@@ -414,6 +471,17 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             stmt = stmt.where(Product.is_quotable.is_(quotable))
         return [ProductRow.model_validate(x) for x in (await s.execute(stmt)).scalars()]
 
+    @r.post("/products", response_model=ProductRow, status_code=201)
+    async def add_product(body: ProductCreateIn, s: Session, p: HumanManager) -> ProductRow:
+        """#205 / #213 (16 Dec): the manager or the MD (MFA) adds one product, checked like a row of the
+        product workbook; its text goes to the CMS as a draft for the manager to publish (`website`, default
+        yes). 409 `product_exists` when the code exists already (an ERP item or any product: edit it instead);
+        422 `product_invalid` with every problem (`errors`: field, error). Quotable once it has a price."""
+        product = await catalogue.add_product(
+            s, body.model_dump(exclude_none=True), actor=Actor.user(p), now=ctx.deps.now()
+        )
+        return ProductRow.model_validate(product)
+
     @r.get("/products/unpriced", response_model=list[UnpricedOut])
     async def unpriced(s: Session, _: Manager) -> list[UnpricedOut]:
         """#126 (decided 3 Dec): every product must have a price. The for-sale, active catalogue items that
@@ -435,11 +503,41 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
                 out.append(UnpricedOut(id=x.id, sku=x.sku, name=x.name, brand=x.brand, why=why))
         return out
 
-    @r.get("/products/{product_id}", response_model=ProductRow)
-    async def product(product_id: uuid.UUID, s: Session, _: Staff) -> ProductRow:
-        """One product with its specification (from the CMS) and CRM-owned fields."""
+    @r.get("/products/{product_id}", response_model=ProductDetail)
+    async def product(product_id: uuid.UUID, s: Session, _: Staff) -> ProductDetail:
+        """One product with its specification (from the CMS) and CRM-owned fields; #283 (16 Dec): its ERP
+        Category and the ERP packing items whose description names its model (the 8342's outer cartons and
+        lids; not for sale, staff only)."""
         found = await get_or_404(s, Product, product_id, "product not found")
-        return ProductRow.model_validate(found)
+        return ProductDetail.model_validate(found).model_copy(
+            update={"erp_category": found.erp_category, "packing_items": await _packing_items(s, found)}
+        )
+
+    async def _packing_items(s: AsyncSession, product: Product) -> list[PackingItemOut]:
+        model = _MODEL.match(product.erp_part_no or product.sku)
+        if model is None:
+            return []
+        rows = await s.execute(
+            select(Product)
+            .where(
+                Product.id != product.id,
+                Product.deleted_at.is_(None),
+                Product.sellable.is_(False),
+                Product.erp_description.op("~*")(rf"\m{model.group(1)}\M"),
+            )
+            .order_by(Product.erp_description, Product.brand)
+            .limit(50)
+        )
+        return [
+            PackingItemOut(
+                sku=x.sku,
+                description=x.erp_description or x.name,
+                brand=x.brand,
+                packing=x.erp_packing,
+                category=x.erp_category,
+            )
+            for x in rows.scalars()
+        ]
 
     @r.patch("/products/{product_id}", response_model=ProductRow)
     async def edit_product(

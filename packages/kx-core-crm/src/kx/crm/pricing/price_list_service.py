@@ -497,17 +497,23 @@ async def import_xlsx(
     actor: Actor,
     confirm: bool = False,
     big_change_pct: Decimal = Decimal(30),
+    file_name: str | None = None,
 ) -> ImportResult:
     """§10 Excel import: validate every row, then save all of them as one new price-list version. #210: bad
     rows answer 422 with every one; #212: a big price move needs `confirm`."""
     prepared = await prepare_import(session, data, at=valid_from, big_change_pct=big_change_pct)
     refuse_bad_rows(prepared)
     refuse_unconfirmed(prepared, big_change_pct, confirm=confirm)
-    return await save_import(session, prepared, valid_from=valid_from, actor=actor)
+    return await save_import(session, prepared, valid_from=valid_from, actor=actor, file_name=file_name)
 
 
 async def save_import(
-    session: AsyncSession, prepared: PreparedImport, *, valid_from: datetime, actor: Actor
+    session: AsyncSession,
+    prepared: PreparedImport,
+    *,
+    valid_from: datetime,
+    actor: Actor,
+    file_name: str | None = None,
 ) -> ImportResult:
     """Save a checked upload as the products' next price-list version (one `valid_from` for the file)."""
     parsed, products = prepared.rows, prepared.products
@@ -531,7 +537,12 @@ async def save_import(
         "price_list.imported",
         "price_list",
         valid_from.isoformat(),
-        after={"rows": len(parsed), "products": sorted({r.sku for r in parsed}), "valid_from": valid_from},
+        after={
+            "rows": len(parsed),
+            "products": sorted({r.sku for r in parsed}),
+            "valid_from": valid_from,
+            "file_name": file_name,  # #288: the import history
+        },
         emit=Emit(ev.PRICE_LIST_CHANGED, "price_list", valid_from.isoformat(), PriceListChanged()),
     )
     return ImportResult(len(parsed), (), prepared.moves)

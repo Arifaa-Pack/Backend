@@ -300,8 +300,10 @@ def router(ctx: ApiContext) -> APIRouter:
         request: Request,
         s: Session,
         p: PriceEditor,
+        *,
         dry_run: Annotated[bool, Query()] = False,
         confirm: Annotated[bool, Query()] = False,
+        file_name: Annotated[str | None, Query(max_length=255)] = None,  # #288: the import history
     ) -> ImportOut:
         """Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency; quantities
         in the item's units). #212 (16 Dec): first `dry_run=true`, the preview, which saves nothing: every
@@ -314,7 +316,7 @@ def router(ctx: ApiContext) -> APIRouter:
         pct = (await deps.settings.get(s)).pricing_big_change_pct
         if not dry_run:
             result = await price_lists.import_xlsx(
-                s, data, valid_from=now, actor=actor, confirm=confirm, big_change_pct=pct
+                s, data, valid_from=now, actor=actor, confirm=confirm, big_change_pct=pct, file_name=file_name
             )
             return _import_out(result.saved, result.errors, result.moves, pct, dry_run=False)
         return await _preview(s, data, now, actor, pct)

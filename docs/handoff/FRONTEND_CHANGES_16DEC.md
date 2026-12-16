@@ -207,9 +207,17 @@ was sent; approvals show the approver's **name**, not an id. Backend: **built 16
 
 - Staff can create, edit and soft-delete almost every field; **five records stay read-only** (a sent quotation: revise
   it instead; approvals given; the audit history; consent proofs; the messages).
-- **Add product** (one product at a time; backend: step 12).
+- **Add product** (one product at a time). Backend **built 16 Dec (step 12)**: `POST /v1/products` (manager / MD,
+  MFA) with the product workbook's columns (`code`, `name`, `category_code`, optional `category_name` for a new
+  category, `unit`, `moq`, `carton_qty`, `lead_min`, `lead_max`, `custom_printing`, `active`, `website`, and the
+  website texts `shortDescription`, `descriptionText`, `material`, `capacity`, `dimensions`, `thickness`,
+  `colours`, `lidOptions`); 409 `product_exists` (the code exists: edit that product), 422 `product_invalid` with
+  `errors` (field, error), for example a price in a website text. Its text goes to the CMS as a draft.
 - **Deleted items** for the manager and the MD only: each deleted record in full, who deleted it, when, why, its
-  history timeline, and Restore (backend: step 12).
+  history timeline, and Restore. Backend **built 16 Dec (step 12)**: `GET /v1/deleted` (the list, as before),
+  `GET /v1/deleted/{kind}/{id}` (`details`: every field of the record; `history`: every change, oldest first, with
+  `action`, `at`, `actor_name`, `before`, `after`), `POST /v1/deleted/{kind}/{id}/restore`.
+- **One company** (#211): `GET /v1/companies/{id}` (built 16 Dec).
 
 ### 2.8 Price list upload (#210, #212)
 
@@ -236,7 +244,18 @@ set percentage needs an extra confirm. Backend: **built 16 Dec (step 11)**:
   updated, errors.
 - "Carton" labels that meant pieces per unit become **"Pieces per unit"**; a product field **units per shipping
   carton**; a deal line can change its carton plan.
-Backend: step 12.
+
+Backend, **built 16 Dec (step 12, part 1)**:
+- `GET /v1/catalogue/erp-items`: each item has `category` and `excel`, the row exactly as the file wrote it (its
+  own headers: `PartNo`, `Item Description`, `Brand`, `Unit`, `Quantity`, `Category`); show `excel` unchanged.
+- `POST /v1/catalogue/erp-import` answers `no_category` (rows with an empty Category) and `no_category_rows` (the
+  first 100, "line 12: 8325-01 ARF 1*1000 PCS (...)"): show them as a warning.
+- `GET /v1/products/{id}` adds `erp_category` and `packing_items` (the ERP packing items whose description names
+  the product's model: outer cartons, lids; `sku`, `description`, `brand`, `packing`, `category`).
+- `GET /v1/catalogue/imports`: the import history (`kind` erp / workbook / price_list, `at`, `by_name`,
+  `file_name`, `rows`, `created`, `updated`, `errors`, `cms_drafts`). Send the file's name as `file_name` on
+  `POST /v1/catalogue/erp-import`, `POST /v1/catalogue/workbook/apply` and `POST /v1/price-list/import`.
+- The units renames and units per carton come in step 12, part 2.
 
 ### 2.10 Kill switch, rights, sign-in (#278, #168, #274, #277, #280, #270)
 
@@ -282,7 +301,8 @@ on again.
 ### 2.11 Other languages, feature flags, message texts, errors (#323, #264, #271, #312)
 
 - Beside a buyer message or AI reply that is not in English, show its **English translation** (backend: step 13).
-- Feature flags show each switch's purpose and default (backend: step 12).
+- Feature flags show each switch's purpose and default: `GET /v1/feature-flags` gives `purpose` and `default`
+  (built 16 Dec, step 12; the four unused switches are gone).
 - Message texts: the placeholders (`{hours}`, `{name}` …) shown as chips that must be kept (backend: exists today,
   `GET /v1/texts` lists them).
 - Errors: show the API's `detail` text plainly (backend: clearer texts in step 9).

@@ -163,6 +163,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/catalogue/erp-costs` | `kx.crm.catalogue.router:router.<locals>.erp_costs` | `kx.crm.catalogue.costs:item_costs` |
 | POST | `/v1/catalogue/erp-import` | `kx.crm.catalogue.router:router.<locals>.import_erp` | `kx.crm.catalogue.erp_import:import_erp`<br>`kx.crm.catalogue.erp_import:summary` |
 | GET | `/v1/catalogue/erp-items` | `kx.crm.catalogue.router:router.<locals>.list_erp_items` | `kx.crm.catalogue.erp_items:list_items` |
+| GET | `/v1/catalogue/imports` | `kx.crm.catalogue.router:router.<locals>.import_history` | `kx.crm.catalogue.imports:import_history` |
 | PUT | `/v1/catalogue/products/{sku}/for-sale` | `kx.crm.catalogue.router:router.<locals>.set_for_sale` | `kx.crm.catalogue.erp_items:list_items`<br>`kx.crm.catalogue.erp_items:set_for_sale` |
 | PUT | `/v1/catalogue/products/{sku}/website-link` | `kx.crm.catalogue.router:router.<locals>.set_website_link` | `kx.crm.catalogue.erp_items:set_link` |
 | GET | `/v1/catalogue/website-products/{cms_product_id}/variants` | `kx.crm.catalogue.router:router.<locals>.website_variants` | `kx.crm.catalogue.variants:variants_of` |
@@ -197,6 +198,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/companies` | `kx.crm.records.router:router.<locals>.companies` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
 | POST | `/v1/companies` | `kx.crm.records.router:router.<locals>.create_company` | `kx.crm._shared.journal:record` |
 | DELETE | `/v1/companies/{company_id}` | `kx.crm.trash.router:router.<locals>.delete_company` | `kx.crm.trash.service:delete` |
+| GET | `/v1/companies/{company_id}` | `kx.crm.records.router:router.<locals>.company` | `kx.crm.deals.views:visible_to` |
 | PATCH | `/v1/companies/{company_id}` | `kx.crm.records.router:router.<locals>.edit_company` | `kx.crm._shared.journal:record`<br>`kx.crm.deals.views:visible_to` |
 | GET | `/v1/company` | `kx.crm.company.router:router.<locals>.show` | `kx.crm.company.service:letterhead` |
 | PATCH | `/v1/company` | `kx.crm.company.router:router.<locals>.edit` | `kx.crm.company.service:letterhead`<br>`kx.crm.company.service:update` |
@@ -256,6 +258,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/deals/{deal_id}/timeline` | `kx.crm.deals.router:router.<locals>.timeline` | `kx.crm._shared.access:check_view`<br>`kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.service:get_deal` |
 | POST | `/v1/deals/{deal_id}/won` | `kx.crm.deals.actions_router:router.<locals>.won` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:mark_won`<br>`kx.crm.orders.service:record_payment` |
 | GET | `/v1/deleted` | `kx.crm.trash.router:router.<locals>.list_deleted` | `kx.crm.trash.service:deleted_items` |
+| GET | `/v1/deleted/{kind}/{row_id}` | `kx.crm.trash.router:router.<locals>.deleted_detail` | `kx.crm.trash.service:deleted_item`<br>`kx.crm.trash.service:history` |
 | GET | `/v1/deleted/{kind}/{row_id}/history` | `kx.crm.trash.router:router.<locals>.deleted_history` | `kx.crm.trash.service:history` |
 | POST | `/v1/deleted/{kind}/{row_id}/restore` | `kx.crm.trash.router:router.<locals>.restore` | `kx.crm.trash.service:restore` |
 | GET | `/v1/exports/{entity}` | `kx.crm.reports.router:router.<locals>.export` | `kx.crm.deals.views:visible_to` |
@@ -277,6 +280,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | DELETE | `/v1/price-tiers/{tier_id}` | `kx.crm.screens.router:router.<locals>.remove_tier` | `kx.crm.pricing.price_list_service:delete_tier` |
 | PATCH | `/v1/price-tiers/{tier_id}` | `kx.crm.screens.router:router.<locals>.edit_tier` | `kx.crm.pricing.price_list_service:update_tier` |
 | GET | `/v1/products` | `kx.crm.records.router:router.<locals>.products` | - |
+| POST | `/v1/products` | `kx.crm.records.router:router.<locals>.add_product` | `kx.crm.catalogue.workbook:add_product` |
 | GET | `/v1/products/unpriced` | `kx.crm.records.router:router.<locals>.unpriced` | `kx.crm.pricing.service:current_tiers_many` |
 | DELETE | `/v1/products/{product_id}` | `kx.crm.trash.router:router.<locals>.delete_product` | `kx.crm.trash.service:delete` |
 | GET | `/v1/products/{product_id}` | `kx.crm.records.router:router.<locals>.product` | - |

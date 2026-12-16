@@ -74,6 +74,8 @@ class Product(SoftDeleted, Base):
     # D61 (crm_0018): the ERP item this product is; the website product it is a variant of (cms_product_id)
     sellable: Mapped[bool] = mapped_column(Boolean, default=True)  # packing / raw material / scrap: False
     erp_category: Mapped[str | None] = mapped_column(Text)
+    # #287 (16 Dec): the ERP row as the file wrote it (its own headers and cells, never the cost; crm_0038)
+    erp_raw: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     erp_description: Mapped[str | None] = mapped_column(Text)
     erp_packing: Mapped[str | None] = mapped_column(Text)  # the ERP "Unit": 1*1000 PCS, 1*1.400 KG, CARTON
     brand: Mapped[str | None] = mapped_column(Text)

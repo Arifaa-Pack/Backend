@@ -63,6 +63,9 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | A catalogue gap that stopped a quote, told to the manager and the MD (#126, #206, 16 Dec) | `kx.crm.quotes.api.warn_catalogue_gap` |
 | A refusal that keeps what the route wrote first (#206, 16 Dec) | `kx.core.errors.problem_response`: return it instead of raising, so the transaction commits |
 | The plain words of a requirement on the buyer's summary (#286, 16 Dec) | `kx.crm.quotes.api.plain_spec` (internal keys left out) |
+| Add one product with the workbook's checks (#205, 16 Dec) | `kx.crm.catalogue.api.add_product` (the workbook's `plan` and write) |
+| The import history (#288, 16 Dec) | `kx.crm.catalogue.imports.import_history` (ERP, workbook and price-list uploads from the audit log) |
+| A deleted record in full with its history (#199, 16 Dec) | `kx.crm.trash.service`: `deleted_item`, `history` |
 | Advance → PAYMENT, WON with the re-order date + order, order statuses | `kx.crm.orders.service`: `record_payment`, `mark_won`, `update_order_status` |
 | LOST proposal after silence (task, never automatic) | `kx.crm.deals.lost_proposals.propose_lost` (daily job `lost_proposals`) |
 | Audit + timeline + outbox in one call | `kx.crm._shared.journal.record()` |

@@ -14,8 +14,10 @@ if TYPE_CHECKING:
     from kx.crm.catalogue.costs import below_cost
     from kx.crm.catalogue.items import brand_label, pack_size, unit_of
     from kx.crm.catalogue.variants import offered_item, one_item
+    from kx.crm.catalogue.workbook import add_product
 
 _EXPORTS: dict[str, str] = {
+    "add_product": "kx.crm.catalogue.workbook",  # #205 (16 Dec): one product from the CRM screen
     "below_cost": "kx.crm.catalogue.costs",
     "brand_label": "kx.crm.catalogue.items",
     "pack_size": "kx.crm.catalogue.items",  # 4 Dec: one ERP unit in pieces / kg (units talk)
@@ -24,7 +26,7 @@ _EXPORTS: dict[str, str] = {
     "one_item": "kx.crm.catalogue.variants",
 }
 
-__all__ = ["below_cost", "brand_label", "offered_item", "one_item", "pack_size", "unit_of"]
+__all__ = ["add_product", "below_cost", "brand_label", "offered_item", "one_item", "pack_size", "unit_of"]
 
 
 def __getattr__(name: str) -> Any:

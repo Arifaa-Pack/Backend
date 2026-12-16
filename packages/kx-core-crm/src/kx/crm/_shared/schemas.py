@@ -571,11 +571,14 @@ class FlagIn(BaseModel):
 
 
 class FlagOut(_Out):
-    """§20.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1)."""
+    """§20.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1). #264
+    (16 Dec): with what it does and its default."""
 
     key: str
     enabled: bool
     updated_at: datetime
+    purpose: str = ""
+    default: bool = False
 
 
 class DashboardSummary(BaseModel):
@@ -585,4 +588,5 @@ class DashboardSummary(BaseModel):
     approvals_overdue: int
     open_tasks: int
     ai_paused_deals: int
-    materials: list[FreshnessOut]
+    # #207 (16 Dec): the raw-material rates' age, v2 cost pricing only (left out of the answer in v1)
+    materials: list[FreshnessOut] | None = None

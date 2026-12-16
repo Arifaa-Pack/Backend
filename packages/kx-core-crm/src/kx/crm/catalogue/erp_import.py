@@ -57,7 +57,10 @@ from kx.crm.catalogue.items import (
 from kx.crm.catalogue.variants import link_unlinked
 from kx.crm.models import ErpCost, Product, ProductCategory, StockItem, User
 
-COLUMNS: Final = ("PartNo", "Item Description", "Brand", "Unit", "Quantity", "CostPrice")
+COLUMNS: Final = ("PartNo", "Item Description", "Brand", "Unit", "Quantity", "CostPrice", "Category")
+# #287 (16 Dec): the columns staff see as the file has them (never CostPrice: the cost is manager / MD only)
+SHOWN: Final = ("PartNo", "Item Description", "Brand", "Unit", "Quantity", "Category")
+MAX_LISTED: Final = 100  # #283: rows without a category named in the report; the rest only counted
 REQUIRED: Final = ("PartNo", "Item Description", "Unit", "Quantity")
 _NOT_FOR_SALE: Final = ("ERP_NOT_FOR_SALE", "From the ERP: packing, raw material, scrap")
 _FOR_SALE: Final = ("ERP_FOR_SALE", "From the ERP: for sale (set the category in the product workbook)")
@@ -72,6 +75,8 @@ class ErpRow:
     unit: str  # the ERP "Unit": 1*1000 PCS, 1*1.500 KG, PIECES, KILO GRAM, CARTON
     quantity: Decimal  # in the ERP unit (packs, cartons, kg)
     cost: Decimal | None  # CostPrice per ERP unit (#112: manager / MD only)
+    category: str | None = None  # #283 (16 Dec): the optional Category column ("8342 Outer Container")
+    raw: dict[str, str] = field(default_factory=dict)  # #287: the file's own headers and cells (SHOWN)
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -103,6 +108,8 @@ class ErpReport:
     link_warnings: list[str] = field(default_factory=list)  # #110: links to confirm with the client
     errors: list[str] = field(default_factory=list)
     cms_products: int = 0  # 4 Dec: website products whose packings went to the CMS (as drafts)
+    no_category: int = 0  # #283 (16 Dec): rows whose Category is empty (a warning)
+    no_category_rows: list[str] = field(default_factory=list)  # the first MAX_LISTED of them
 
 
 def _cell(value: object) -> str:
@@ -140,26 +147,32 @@ def _header(cells: list[str]) -> dict[str, int] | None:
     return {name: names[norm(name)] for name in COLUMNS if norm(name) in names}
 
 
+def _file_names(cells: list[str], cols: dict[str, int]) -> dict[str, str]:
+    """#287: each known column's header exactly as the file writes it."""
+    return {name: cells[i] for name, i in cols.items() if i < len(cells)}
+
+
 def parse(data: bytes) -> tuple[list[ErpRow], list[str]]:
     """The ERP rows of the file and the problems (a repeated header row is skipped; a row repeating an item
     already read is reported and skipped)."""
     rows: list[ErpRow] = []
     errors: list[str] = []
     header: dict[str, int] | None = None
+    titles: dict[str, str] = {}
     seen: set[tuple[str, str, str]] = set()
     for n, rec in enumerate(_records(data), start=1):
         cells = [c.strip() for c in rec]
         if not any(cells):
             continue
         if (found := _header(cells)) is not None:
-            header = found
+            header, titles = found, _file_names(cells, found)
             if missing := [c for c in REQUIRED if c not in header]:
                 errors.append(f"line {n}: the header has no column {', '.join(missing)}")
                 header = None
             continue
         if header is None:
             continue
-        row = _row(n, cells, header, errors)
+        row = _row(n, cells, header, errors, titles)
         if row is None:
             continue
         if row.key in seen:
@@ -174,7 +187,9 @@ def parse(data: bytes) -> tuple[list[ErpRow], list[str]]:
     return rows, errors
 
 
-def _row(n: int, cells: list[str], cols: dict[str, int], errors: list[str]) -> ErpRow | None:
+def _row(
+    n: int, cells: list[str], cols: dict[str, int], errors: list[str], titles: dict[str, str]
+) -> ErpRow | None:
     def get(name: str) -> str:
         i = cols.get(name)
         return cells[i] if i is not None and i < len(cells) else ""
@@ -192,11 +207,21 @@ def _row(n: int, cells: list[str], cols: dict[str, int], errors: list[str]) -> E
         errors.append(f"line {n}: a negative cost ({cost}) was not kept")
         cost = None
     return ErpRow(
-        n, part_no, description, norm(get("Brand")) or None, norm(get("Unit")) or "PCS", quantity, cost
+        n,
+        part_no,
+        description,
+        norm(get("Brand")) or None,
+        norm(get("Unit")) or "PCS",
+        quantity,
+        cost,
+        category=" ".join(get("Category").split()) or None,
+        raw={titles.get(name, name): get(name) for name in SHOWN if name in cols},
     )
 
 
-async def import_erp(session: AsyncSession, data: bytes, *, actor: Actor, now: datetime) -> ErpReport:
+async def import_erp(
+    session: AsyncSession, data: bytes, *, actor: Actor, now: datetime, file_name: str | None = None
+) -> ErpReport:
     """Create or update every ERP item, its stock and its cost; then link the for-sale items to the website
     and tell the admin and the manager about the ones that could not be linked."""
     rows, errors = parse(data)
@@ -213,6 +238,12 @@ async def import_erp(session: AsyncSession, data: bytes, *, actor: Actor, now: d
         product.sellable = rule if product.for_sale_override is None else product.for_sale_override
         product.erp_part_no, product.erp_description = row.part_no, row.description
         product.erp_packing, product.brand = row.unit, row.brand
+        product.erp_category, product.erp_raw = row.category, row.raw  # #283 / #287
+        if row.category is None:  # #283: Hamthan fills the Category column; every empty one is a warning
+            report.no_category += 1
+            if len(report.no_category_rows) < MAX_LISTED:
+                what = " ".join(x for x in (row.part_no, row.brand, row.unit) if x)
+                report.no_category_rows.append(f"line {row.line}: {what} ({row.description})")
         await session.flush()
         touched.append(product.id)
         if before is None:  # #105: who created which item, when, with what
@@ -252,9 +283,17 @@ async def import_erp(session: AsyncSession, data: bytes, *, actor: Actor, now: d
         .order_by(Product.sku)
     )
     report.link_warnings = [f"{p.sku} ({p.erp_description}): {p.link_warning}" for p in warned.scalars()]
-    after = {k: v for k, v in summary(report).items() if k not in ("errors", "unlinked", "link_warnings")}
-    await record(session, actor, "catalogue.erp_imported", "catalogue", "erp", after=after)
     report.cms_products = await _send_packings_to_cms(session, touched, actor)
+    after = {  # #288: the import history reads this record (with the file name and the error count)
+        **{
+            k: v
+            for k, v in summary(report).items()
+            if k not in ("errors", "unlinked", "link_warnings", "no_category_rows")
+        },
+        "errors_count": len(report.errors),
+        "file_name": file_name,
+    }
+    await record(session, actor, "catalogue.erp_imported", "catalogue", "erp", after=after)
     await _tell_admin_and_manager(session, report, actor)
     return report
 
@@ -497,4 +536,6 @@ def summary(report: ErpReport) -> dict[str, object]:
         ],
         "link_warnings": report.link_warnings,
         "errors": report.errors,
+        "no_category": report.no_category,
+        "no_category_rows": report.no_category_rows,
     }

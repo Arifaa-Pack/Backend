@@ -2453,3 +2453,27 @@ merged with step 2 and finished here.
   (agreeing drafts the final quotation, which supersedes the sent one). Non-database 1,405 passed; database CRM
   273, agents and scenarios 126, automation 130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict (394
   files), import-linter clean.
+
+## 16 Dec: step 12 part 1 built (WP-H12 part c): records and catalogue
+
+* **v2 routes hidden (#207, #204):** the raw-material rate routes (`/v1/price-proposals`, `/v1/materials/freshness`)
+  answer 404 while v1 runs price-list mode and leave the API docs; the dashboard leaves out the materials list. The
+  code stays for v2.
+* **Feature switches (#264):** crm_0038 deletes the four unused ones; the list gives each switch's purpose and
+  default.
+* **One company (#211)** by id, with the list's visibility.
+* **Add product (#205, #213):** one product through the product workbook's own checks and write
+  (`catalogue.add_product`, the write shared with the workbook as `_write_products`); its text goes to the CMS as a
+  draft; an existing code is refused (409).
+* **Deleted items (#199):** one deleted record in full (every field, never a secret) with its whole history and the
+  people's names.
+* **ERP screen (#287, #283, #288):** each ERP row kept as the file wrote it (`products.erp_raw`); an optional
+  Category column with a warning for every empty one; the product page lists its ERP packing items; the import
+  history (ERP, workbook, price list) from the audit log, with the file's name.
+* **Decisions recorded (Hamthan's answers to the step 8 questions):** #179 confirmed as built (a phone or an email;
+  the check waits for the name and the country); #331 (the AI reads a quantity in figures or words from the
+  context and asks to clarify when it is unclear; built in part 2 with the units); #332 (the price re-check stays
+  on the powerful model); #290 waits for the SES credentials and a domain.
+* **Tests:** `test_records_catalogue_16dec_db.py` (the hidden routes, the switches, one company, add product, a
+  deleted record's details and history, the ERP file's own names, the Category warning, the packing items, the
+  import history). Non-database 1,405 passed; database CRM 279, root 41 (1 skipped) passing.

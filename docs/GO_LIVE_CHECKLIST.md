@@ -161,7 +161,7 @@ once Meta approved it, `"provider_status": "approved"`). Safe to run again; noth
 1. The MD signs in, enrols the authenticator app, creates the manager and salespeople (or the admin does).
 1b. (3 Dec, #142) **Delete the switches no code reads** (`price_scraping`, `news_digest`,
    `indicative_price_range`, `ai_outbound_calls_uae`; hidden since WP-E15) with a CRM revision, so the
-   Settings screen keeps only `ai_enabled`.
+   Settings screen keeps only `ai_enabled`. **Done 16 Dec (#264):** the revision crm_0038 deletes them.
 1a. (3 Dec, WP-E7) **The company's channels**, before any buyer can write: the WhatsApp sales number, the
    WhatsApp alerts number, the sales e-mail address (and the Telegram bot if used). On the server:
    `kx channels add --channel whatsapp --external-id <Meta phone_number_id> --name "Arifa Sales" --address

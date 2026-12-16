@@ -13,6 +13,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
+from kx.core.errors import NotFound
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm._shared.pagination import Page, keyset, page_of
@@ -28,7 +29,7 @@ from kx.crm._shared.schemas import (
     SettingOut,
     UserOut,
 )
-from kx.crm._shared.settings import RETIRED_FLAGS
+from kx.crm._shared.settings import FLAG_INFO, RETIRED_FLAGS
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.models import (
@@ -55,8 +56,20 @@ def router(ctx: ApiContext) -> APIRouter:
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
-    # ------------------------------------------------------------ price proposals
-    @r.get("/price-proposals", response_model=Page[RateOut], tags=["prices"])
+    async def cost_pricing(s: AsyncSession) -> bool:
+        return (await deps.settings.get(s)).pricing_mode == "cost"
+
+    async def v2_only(s: AsyncSession) -> None:
+        """#207 / #204 (16 Dec): the raw-material rates feed only the v2 cost pricing; while v1 runs
+        price-list mode their routes answer 404 and stay out of the API docs (the code stays for v2)."""
+        if not await cost_pricing(s):
+            raise NotFound(
+                "not found: material rates belong to the v2 cost pricing, which v1 does not use",
+                cause="v2_route",
+            )
+
+    # ------------------------------------------------------------ price proposals (v2)
+    @r.get("/price-proposals", response_model=Page[RateOut], tags=["prices"], include_in_schema=False)
     async def proposals(
         s: Session,
         _: Manager,
@@ -65,6 +78,7 @@ def router(ctx: ApiContext) -> APIRouter:
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
     ) -> Page[RateOut]:
         """Material price proposals (from the v2 scraper or staff) waiting for the manager's decision."""
+        await v2_only(s)
         stmt = keyset(
             select(MaterialRate).where(MaterialRate.status == status),
             cursor,
@@ -76,24 +90,33 @@ def router(ctx: ApiContext) -> APIRouter:
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda m: (m.proposed_at, m.id))
         return Page(items=[RateOut.model_validate(m) for m in rows], next_cursor=nxt)
 
-    @r.post("/price-proposals/{rate_id}/approve", response_model=RateOut, tags=["prices"])
+    @r.post(
+        "/price-proposals/{rate_id}/approve", response_model=RateOut, tags=["prices"], include_in_schema=False
+    )
     async def approve(rate_id: uuid.UUID, body: RateDecisionIn, s: Session, p: HumanManager) -> RateOut:
         """Manager (MFA): accept a proposed material rate (may be corrected); it becomes the current rate."""
+        await v2_only(s)
         rate = await price_proposals.approve_rate(
             s, rate_id, Actor.user(p), deps.now(), rate_override=body.rate_per_unit, note=body.note
         )
         return RateOut.model_validate(rate)
 
-    @r.post("/price-proposals/{rate_id}/reject", response_model=RateOut, tags=["prices"])
+    @r.post(
+        "/price-proposals/{rate_id}/reject", response_model=RateOut, tags=["prices"], include_in_schema=False
+    )
     async def reject(rate_id: uuid.UUID, body: RateDecisionIn, s: Session, p: HumanManager) -> RateOut:
         """Manager (MFA): reject a proposed material rate."""
+        await v2_only(s)
         return RateOut.model_validate(
             await price_proposals.reject_rate(s, rate_id, Actor.user(p), deps.now(), body.note)
         )
 
-    @r.get("/materials/freshness", response_model=list[FreshnessOut], tags=["prices"])
+    @r.get(
+        "/materials/freshness", response_model=list[FreshnessOut], tags=["prices"], include_in_schema=False
+    )
     async def freshness(s: Session, _: Manager) -> list[FreshnessOut]:
-        """How old each material's approved rate is (stale rates block pricing)."""
+        """How old each material's approved rate is (stale rates block pricing). v2 only."""
+        await v2_only(s)
         return await _freshness(s)
 
     async def _freshness(s: AsyncSession) -> list[FreshnessOut]:
@@ -126,7 +149,13 @@ def router(ctx: ApiContext) -> APIRouter:
         """§20.11 the feature switches and whether each is on (API test 2 Dec: the screen could switch one
         but not show its state)."""
         rows = (await s.execute(select(FeatureFlag).order_by(FeatureFlag.key))).scalars()
-        return [FlagOut.model_validate(x) for x in rows if x.key not in RETIRED_FLAGS]  # #142
+        return [  # #142 / #264: retired switches never shown; each one with its purpose and default
+            FlagOut.model_validate(x).model_copy(
+                update=dict(zip(("purpose", "default"), FLAG_INFO.get(x.key, ("", False)), strict=True))
+            )
+            for x in rows
+            if x.key not in RETIRED_FLAGS
+        ]
 
     @r.put("/feature-flags/{key}", status_code=204, tags=["settings"])
     async def put_flag(key: str, body: FlagIn, s: Session, p: SettingsWriter) -> None:
@@ -142,10 +171,15 @@ def router(ctx: ApiContext) -> APIRouter:
         )
         return UserOut.model_validate(user)
 
-    @r.get("/dashboard/summary", response_model=DashboardSummary, tags=["dashboard"])
+    @r.get(
+        "/dashboard/summary",
+        response_model=DashboardSummary,
+        tags=["dashboard"],
+        response_model_exclude_none=True,
+    )
     async def summary(s: Session, _: Manager) -> DashboardSummary:
         """Compact pipeline summary: deals by stage, open pipeline value, approvals pending / overdue, open
-        tasks."""
+        tasks. #207 (16 Dec): the material-rate list only with the v2 cost pricing."""
         by_stage = dict(
             (await s.execute(select(Deal.stage, func.count()).group_by(Deal.stage))).tuples().all()
         )
@@ -183,7 +217,7 @@ def router(ctx: ApiContext) -> APIRouter:
                 )
             )
             or 0,
-            materials=await _freshness(s),
+            materials=await _freshness(s) if await cost_pricing(s) else None,
         )
 
     return r

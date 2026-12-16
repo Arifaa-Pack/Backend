@@ -571,7 +571,15 @@ class Applied:
     website_drafts: int
 
 
-async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor, now: datetime) -> Applied:
+async def apply(
+    session: AsyncSession,
+    data: bytes,
+    token: str,
+    *,
+    actor: Actor,
+    now: datetime,
+    file_name: str | None = None,
+) -> Applied:
     """Apply a previewed workbook in the caller's transaction: everything or nothing."""
     # serialise uploads: one apply at a time per company (the stamp check below then sees the latest state)
     await session.execute(select(func.pg_advisory_xact_lock(0x6B78776B62)))
@@ -581,7 +589,76 @@ async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor,
     result = plan(sheets, await snapshot(session, now))
     if not result.ok:
         raise RuleViolation(f"the workbook has {len(result.errors)} error(s): preview it to see them")
+    created, updated, pushed, existing = await _write_products(
+        session, result, actor=actor, source="workbook"
+    )
 
+    for tier_plan in result.tiers:
+        prod = existing[tier_plan.code]
+        for lo, hi, lp, mp in tier_plan.after:
+            tier = ProductPriceTier(
+                product_id=prod.id,
+                min_qty=lo,
+                max_qty=hi,
+                list_price=lp,
+                min_price=mp,
+                currency="AED",
+                valid_from=now,
+                created_by=actor.user_id,
+            )
+            session.add(tier)
+            await session.flush()
+            await record(
+                session,
+                actor,
+                "price_tier.created",
+                "price_tier",
+                tier.id,
+                after={
+                    "product_id": prod.id,
+                    "min_qty": lo,
+                    "max_qty": hi,
+                    "list_price": lp,
+                    "min_price": mp,
+                    "valid_from": now,
+                    "source": "workbook",
+                },
+            )
+    priced = {t.code for t in result.tiers}
+    for code in {pp.code for pp in result.products} | priced:
+        prod = existing[code]
+        has_tiers = code in priced or bool(await current_tiers(session, prod.id, now))
+        prod.is_quotable = has_tiers and prod.is_active
+    await session.flush()
+    summary = Applied(created, updated, len(result.tiers), len(result.categories), pushed)
+    await record(
+        session,
+        actor,
+        "catalogue.workbook_applied",
+        "catalogue",
+        now.isoformat(),
+        after={
+            "products_created": created,
+            "products_updated": updated,
+            "price_lists_changed": len(result.tiers),
+            "categories_changed": len(result.categories),
+            "website_drafts": pushed,
+            "file_sha256": hashlib.sha256(data).hexdigest(),
+            "file_name": file_name,  # #288: the import history
+        },
+        # #131: new prices outdate the sent list-price quotes (the CRM expires and re-quotes them)
+        emit=(Emit(ev.PRICE_LIST_CHANGED, "catalogue", now.isoformat(), PriceListChanged()),)
+        if result.tiers
+        else (),
+    )
+    return summary
+
+
+async def _write_products(
+    session: AsyncSession, result: Plan, *, actor: Actor, source: str
+) -> tuple[int, int, int, dict[str, Product]]:
+    """Write a checked plan's categories and products (the workbook, and one product added on the CRM screen,
+    #205): (created, updated, website drafts, the products by code)."""
     for cat in result.categories:
         values = result.category_values.get(cat.code, {})
         row = await session.get(ProductCategory, cat.code)
@@ -638,68 +715,38 @@ async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor,
             "product",
             prod.id,
             before=before,
-            after={**_audit(prod), "source": "workbook"},
+            after={**_audit(prod), "source": source},
             emit=emit,
         )
 
-    for tier_plan in result.tiers:
-        prod = existing[tier_plan.code]
-        for lo, hi, lp, mp in tier_plan.after:
-            tier = ProductPriceTier(
-                product_id=prod.id,
-                min_qty=lo,
-                max_qty=hi,
-                list_price=lp,
-                min_price=mp,
-                currency="AED",
-                valid_from=now,
-                created_by=actor.user_id,
-            )
-            session.add(tier)
-            await session.flush()
-            await record(
-                session,
-                actor,
-                "price_tier.created",
-                "price_tier",
-                tier.id,
-                after={
-                    "product_id": prod.id,
-                    "min_qty": lo,
-                    "max_qty": hi,
-                    "list_price": lp,
-                    "min_price": mp,
-                    "valid_from": now,
-                    "source": "workbook",
-                },
-            )
-    priced = {t.code for t in result.tiers}
-    for code in {pp.code for pp in result.products} | priced:
-        prod = existing[code]
-        has_tiers = code in priced or bool(await current_tiers(session, prod.id, now))
-        prod.is_quotable = has_tiers and prod.is_active
-    await session.flush()
-    summary = Applied(created, updated, len(result.tiers), len(result.categories), pushed)
-    await record(
-        session,
-        actor,
-        "catalogue.workbook_applied",
-        "catalogue",
-        now.isoformat(),
-        after={
-            "products_created": created,
-            "products_updated": updated,
-            "price_lists_changed": len(result.tiers),
-            "categories_changed": len(result.categories),
-            "website_drafts": pushed,
-            "file_sha256": hashlib.sha256(data).hexdigest(),
-        },
-        # #131: new prices outdate the sent list-price quotes (the CRM expires and re-quotes them)
-        emit=(Emit(ev.PRICE_LIST_CHANGED, "catalogue", now.isoformat(), PriceListChanged()),)
-        if result.tiers
-        else (),
-    )
-    return summary
+    return created, updated, pushed, existing
+
+
+async def add_product(
+    session: AsyncSession, row: Mapping[str, Any], *, actor: Actor, now: datetime
+) -> Product:
+    """#205 / #213 (16 Dec): one product added on the CRM screen, checked exactly like a row of the product
+    workbook (the same columns and rules); its text goes to the CMS as a draft for the manager to publish
+    ("Send to website", on unless set to No). A code that exists already (an ERP item or any product) is
+    refused: the workbook and the ERP import change existing products. It is quotable once it has a price."""
+    snap = await snapshot(session, now)
+    code = str(row.get("code") or "").strip().upper()
+    if code in snap.products:
+        raise Conflict(
+            f"a product with the code {code} exists already: edit that product instead",
+            reason="product_exists",
+            code=code,
+        )
+    result = plan({PRODUCTS: [(1, dict(row))]}, snap)
+    if not result.ok:
+        problems = "; ".join(f"{e.column or 'Code'}: {e.message}" for e in result.errors)
+        raise RuleViolation(
+            f"the product cannot be added: {problems}",
+            reason="product_invalid",
+            errors=[{"field": e.column, "error": e.message} for e in result.errors],
+        )
+    _, _, _, existing = await _write_products(session, result, actor=actor, source="crm_screen")
+    return existing[code]
 
 
 _CRM_ATTR: Final = {

@@ -226,6 +226,13 @@ FIXES: Final[dict[str, str]] = {
     "no_quantity": "agree the quantity with the buyer first, then price it",
     "line_not_matched": "the line is not matched to a catalogue product: pick the product on the deal",
     "erp_file": "the ERP file has no usable rows: check it is the stock export with the expected columns",
+    "v2_route": "this route belongs to the v2 cost pricing (raw-material rates), hidden while v1 runs "
+    "price-list mode (pricing.mode = price_list, #207)",
+    # step 12 (16 Dec, WP-H12c): records and catalogue
+    "product_exists": "a product with this code exists already (an ERP item or a product): edit it, or use "
+    "another code",
+    "product_invalid": "the new product breaks a product workbook rule (the answer lists field and error): "
+    "correct it and add it again",
     # step 11 (16 Dec, WP-H12b): quotes and pricing
     "line_no_quantity": "the deal line has no quantity yet: add it on the deal (PATCH "
     "/v1/deals/{id}/requirements/{line})",

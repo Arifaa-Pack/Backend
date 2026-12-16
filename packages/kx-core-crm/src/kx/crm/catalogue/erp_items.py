@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -36,6 +36,8 @@ class ErpItem:
     link_warning: str | None
     link_manual: bool  # the link (or "no link") was set by a person: the matcher leaves it
     stock: Decimal | None  # in the ERP unit; None = the ERP never listed it
+    category: str | None = None  # #283: the file's Category column
+    excel: dict[str, str] = field(default_factory=dict)  # #287: the row as the file wrote it
 
 
 async def list_items(
@@ -77,6 +79,8 @@ async def list_items(
             link_warning=p.link_warning,
             link_manual=p.link_manual,
             stock=stock,
+            category=p.erp_category,
+            excel={str(k): str(v) for k, v in (p.erp_raw or {}).items()},
         )
         for p, stock in (await session.execute(q)).all()
     ]

@@ -16,13 +16,14 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import exists, select
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import DealStage
-from kx.core.errors import Conflict, Forbidden, RuleViolation
+from kx.core.errors import Conflict, Forbidden, NotFound, RuleViolation
 from kx.crm._shared import trash
 from kx.crm._shared.journal import Actor
 from kx.crm.models import AuditEvent, Deal, Order, Payment, User
@@ -137,21 +138,73 @@ async def deleted_items(session: AsyncSession, kind: str | None, limit: int) -> 
     ]
 
 
+# #199 (16 Dec): the audit trail's names for a kind (a deal line's edits are recorded as deal_requirement)
+_ENTITY_TYPES: Final[dict[str, tuple[str, ...]]] = {"requirement": ("requirement", "deal_requirement")}
+# never shown in the deleted item's details: secrets, hashes and the AI's check state
+_HIDDEN: Final = frozenset({"contact_check"})
+
+
 async def history(session: AsyncSession, kind: str, row_id: uuid.UUID) -> list[dict[str, Any]]:
-    """Every delete and restore of one row (the audit trail), oldest first."""
-    rows = await session.execute(
-        select(AuditEvent)
-        .where(
-            AuditEvent.entity_type == kind,
-            AuditEvent.entity_id == str(row_id),
-            AuditEvent.action.in_([f"{kind}.deleted", f"{kind}.restored"]),
-        )
-        .order_by(AuditEvent.at)
+    """#199 (16 Dec): the record's whole history, oldest first: who changed what (before and after), its
+    deletes and restores, with the people's names."""
+    rows = list(
+        (
+            await session.execute(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.entity_type.in_(_ENTITY_TYPES.get(kind, (kind,))),
+                    AuditEvent.entity_id == str(row_id),
+                )
+                .order_by(AuditEvent.at, AuditEvent.id)
+            )
+        ).scalars()
+    )
+    ids = {uuid.UUID(a.actor_id) for a in rows if _is_uuid(a.actor_id)}
+    names = dict(
+        (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
     )
     return [
-        {"action": a.action, "at": a.at, "actor": a.actor_id, "before": a.before, "after": a.after}
-        for a in rows.scalars()
+        {
+            "action": a.action,
+            "at": a.at,
+            "actor": a.actor_id,
+            "actor_name": names.get(uuid.UUID(a.actor_id)) if _is_uuid(a.actor_id) else None,
+            "before": a.before,
+            "after": a.after,
+        }
+        for a in rows
     ]
+
+
+async def deleted_item(
+    session: AsyncSession, kind: str, row_id: uuid.UUID
+) -> tuple[DeletedItem, dict[str, Any]]:
+    """#199 (16 Dec): one deleted record in full for the manager and the MD: what it was (every field, never a
+    secret or a hash), who deleted it, when, why and how."""
+    row = await trash.get_row(session, kind, row_id, lock=False)
+    if row.deleted_at is None:
+        raise NotFound(f"this {kind} is not deleted")
+    details = {
+        a.key: getattr(row, a.key)
+        for a in sa_inspect(type(row)).column_attrs
+        if a.key not in _HIDDEN and not a.key.endswith(("_hash", "_enc"))
+    }
+    item = next(
+        (i for i in await deleted_items(session, kind, 500) if i.id == row_id),
+        None,
+    )
+    if item is None:  # older than the newest 500 of its kind: described without the person's name
+        item = DeletedItem(
+            kind=kind,
+            id=row_id,
+            label=trash.label(kind, row),
+            deleted_at=row.deleted_at,
+            deleted_by=row.deleted_by,
+            deleted_by_name=None,
+            reason=row.delete_reason,
+            how="screen" if row.deleted_by and _is_uuid(row.deleted_by) else (row.deleted_by or "system"),
+        )
+    return item, details
 
 
 def _is_uuid(text: str) -> bool:
