@@ -10,8 +10,13 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Final
+from urllib.parse import quote
 
 from kx.core.signed import link_token, read_link_token
+
+# #165: the prefilled first WhatsApp message (automation reads the reference back: `inbound.website_ref`)
+WHATSAPP_REF: Final = "Hello! Please continue my website chat here. Ref: {token}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +24,17 @@ class ChannelLinks:
     secret: str
     telegram_bot: str | None  # the bot's @username (KX_AUTO_TELEGRAM__BOT_USERNAME); None = no Telegram
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    # #165 (16 Dec): the company's WhatsApp number (KX_AUTO_WHATSAPP__DISPLAY_NUMBER); None = no wa.me link
+    whatsapp_number: str | None = None
+
+    def whatsapp_url(self, deal_id: uuid.UUID) -> str | None:
+        """#165: a click-to-chat link whose prefilled message carries the same signed reference (24 h): the
+        buyer's first WhatsApp message proves the number and joins it to this deal."""
+        digits = "".join(c for c in self.whatsapp_number or "" if c.isdigit())
+        if not digits:
+            return None
+        token = link_token(self.secret, deal_id, now=self.clock())
+        return f"https://wa.me/{digits}?text={quote(WHATSAPP_REF.format(token=token))}"
 
     def telegram_url(self, deal_id: uuid.UUID) -> str | None:
         if not self.telegram_bot:

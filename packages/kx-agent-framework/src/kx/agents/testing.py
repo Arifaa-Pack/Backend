@@ -30,6 +30,7 @@ from kx.core.contracts import (
     ChangeField,
     ChangeType,
     Channel,
+    ContactOutcome,
     ContactPatch,
     ContactView,
     CounterVerdict,
@@ -209,6 +210,7 @@ class FakeCrmGateway:
         self.others: dict[uuid.UUID, DealContext] = {}
         self.refuse_update: str | None = None  # a RuleViolation reason update_requirement answers with
         self.resolved_current: uuid.UUID | None = None  # the `current` deal the last resolve_deal was given
+        self.outcome: ContactOutcome | None = None  # #175 / #297: what set_contact answers (None = saved)
 
     async def resolve_deal(
         self,
@@ -275,6 +277,11 @@ class FakeCrmGateway:
         self.calls.append(("link_telegram", (deal_id, chat_id)))
         return deal_id
 
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> uuid.UUID:
+        """#165: the number joins the deal's buyer; the conversation continues on that deal."""
+        self.calls.append(("link_whatsapp", (deal_id, phone)))
+        return deal_id
+
     async def plan_cartons(
         self,
         deal_id: uuid.UUID,
@@ -298,9 +305,12 @@ class FakeCrmGateway:
             status="confirmed" if confirmed else "suggested",
         )
 
-    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
-        """As the CRM: the details land on the deal's contact (a tool reads them back)."""
+    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome:
+        """As the CRM: the details land on the deal's contact (a tool reads them back). A test sets `outcome`
+        to play a detail that belongs to another saved buyer (#175, #297)."""
         self.calls.append(("set_contact", patch))
+        if self.outcome is not None:
+            return self.outcome
         c = self.deal.contact
         update = {
             "name": patch.name or c.name,
@@ -311,6 +321,9 @@ class FakeCrmGateway:
             "phone_ref": _ref("phone", patch.phone) or c.phone_ref,
         }
         self.deal = self.deal.model_copy(update={"contact": c.model_copy(update=update)})
+        return ContactOutcome(
+            phone="saved" if patch.phone else "none", email="saved" if patch.email else "none"
+        )
 
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False

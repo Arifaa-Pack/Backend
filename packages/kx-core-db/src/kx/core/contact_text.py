@@ -707,3 +707,67 @@ def answer_to_check(text: str) -> Answer:
     if no:
         return "no"
     return "yes" if yes else "unclear"
+
+
+# #185 (15 Dec, Hamthan): a name from the email address itself ("ahmed.khan@..." gives "Ahmed Khan"),
+# confirmed with the buyer by the contact check (#179); an address that is not a person's gives none: the AI
+# asks once.
+# A fixed rule on a contact detail (#301 keeps reading contact details as rules).
+_ROLE_WORDS: Final = frozenset(
+    {
+        "account",
+        "accounts",
+        "admin",
+        "associate",
+        "billing",
+        "buyer",
+        "ceo",
+        "contact",
+        "desk",
+        "director",
+        "enquiries",
+        "enquiry",
+        "finance",
+        "hello",
+        "help",
+        "hr",
+        "info",
+        "inquiry",
+        "junior",
+        "mail",
+        "manager",
+        "marketing",
+        "noreply",
+        "office",
+        "order",
+        "orders",
+        "owner",
+        "procurement",
+        "purchase",
+        "purchasing",
+        "reception",
+        "sales",
+        "service",
+        "services",
+        "shop",
+        "store",
+        "support",
+        "team",
+        "work",
+    }
+)
+_ADDRESS_PART: Final = re.compile(r"[a-z]+")
+
+
+def name_from_email_address(address: str) -> str | None:
+    """The person's name an email address spells ("ahmed.khan83@x.ae" -> "Ahmed Khan"), or None for a role
+    address (info@, sales@, accounts@ ...) or one that does not read as a name."""
+    local = address.split("@", 1)[0].lower()
+    parts = _ADDRESS_PART.findall(local.replace("no-reply", "noreply"))
+    if not parts or any(p in _ROLE_WORDS for p in parts) or len(parts) > 3:
+        return None
+    if len(parts) == 1 and len(parts[0]) < 3:
+        return None
+    if any(len(p) < 2 for p in parts):
+        return None
+    return " ".join(p.capitalize() for p in parts)

@@ -105,6 +105,44 @@ _define(
     zh="我是 {company} 的 AI 助手。",
     si="මම {company} හි AI සහායකයා වෙමි.",
 )
+_REGISTERED_NOTE = (
+    "#188 (15 Dec): a detail the visitor typed belongs to another saved buyer; the visitor checked it and it "
+    "stays the same. Never says whose it is."
+)
+_define(
+    "ai.already_registered_phone",
+    "ai",
+    "This phone number is already registered with us with a different email, so we can't use it for you; "
+    "we'll "
+    "use your email as your main channel.",
+    _REGISTERED_NOTE,
+    ar="رقم الهاتف هذا مسجّل لدينا مسبقاً ببريد إلكتروني مختلف، لذلك لا يمكننا استخدامه لك؛ سنستخدم بريدك "
+    "الإلكتروني كوسيلة التواصل الرئيسية.",
+)
+_define(
+    "ai.already_registered_email",
+    "ai",
+    "This email address is already registered with us with a different phone number, so we can't use it for "
+    "you; "
+    "we'll use your phone number as your main channel.",
+    _REGISTERED_NOTE,
+    ar="عنوان البريد الإلكتروني هذا مسجّل لدينا مسبقاً برقم هاتف مختلف، لذلك لا يمكننا استخدامه لك؛ سنستخدم "
+    "رقم "
+    "هاتفك كوسيلة التواصل الرئيسية.",
+)
+_define(
+    "ai.details_registered_both",
+    "ai",
+    "This phone number and this email are both already registered with us with other details, so I can't use "
+    "them here. Please contact {name} directly: {contact}.",
+    "#297 / #300 (15-16 Dec): both details belong to other saved buyers and the visitor checked them; the AI "
+    "gives the salesperson's work phone and email (never a private mobile). {name} = the salesperson, "
+    "{contact} "
+    "= their work phone and email.",
+    ar="رقم الهاتف هذا والبريد الإلكتروني مسجّلان لدينا مسبقاً ببيانات أخرى، لذلك لا يمكنني استخدامهما هنا. "
+    "يرجى "
+    "التواصل مع {name} مباشرةً: {contact}.",
+)
 _STATUS_NOTE = (
     "#313 (16 Dec): a live line the website chat shows while the AI works, replaced by the answer; never a "
     "price or an internal detail."

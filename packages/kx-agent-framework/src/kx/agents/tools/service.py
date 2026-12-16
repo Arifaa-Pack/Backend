@@ -16,13 +16,14 @@ from langchain_core.tools import BaseTool
 
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.next_step import channel_chosen, only_what_was_said, stored
+from kx.agents.runtime.next_step import channel_chosen, only_what_was_said
 from kx.agents.tools.site import WEB_TOOLS
 from kx.agents.tracing.service import current_trail
 from kx.core.contact_text import check_email
 from kx.core.contracts import (
     ChangeField,
     ChangeType,
+    ContactOutcome,
     ContactPatch,
     ContactView,
     DealStage,
@@ -189,6 +190,21 @@ async def offer_telegram_link(runtime: Runtime) -> str:
 
 
 @tool
+async def offer_whatsapp_link(runtime: Runtime) -> str:
+    """Website chat only: the buyer chose WhatsApp (to continue there, or for the quotation). Gives a link for
+    the buyer to tap: it opens WhatsApp with a short message to send us, which proves their number (#165)."""
+    ctx = runtime.context
+    url = ctx.channel_links.whatsapp_url(ctx.deal_id) if ctx.channel_links is not None else None
+    if ctx.channel not in WEBSITE_CHANNELS or url is None:
+        return "No WhatsApp link here: ask for their WhatsApp number instead."
+    return (
+        f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens WhatsApp with "
+        "a short message to send us, so we can continue there, and that it works for 24 hours. Never change "
+        "it."
+    )
+
+
+@tool
 async def switch_deal(number: str, runtime: Runtime) -> str:
     """The buyer talks about one of their other open deals (other_open_deals in get_deal_context): move to
     that deal, by its number, before answering about it. If you cannot tell which deal they mean, ask one
@@ -224,23 +240,13 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
         # D59 consent proof: where the buyer said yes is the conversation's channel, never the model's guess
         # (live Telegram test, 3 Dec: the AI wrote "web_chat" for a yes given on Telegram)
         contact = contact.model_copy(update={"consent_via": ctx.channel})
-    await ctx.gateway.set_contact(ctx.deal_id, contact, ctx.spec.role)
+    outcome = await ctx.gateway.set_contact(ctx.deal_id, contact, ctx.spec.role)
     now = (await ctx.gateway.deal_context(ctx.deal_id)).contact
-    if (contact.phone is not None and not stored(now, "phone", contact.phone)) or (
-        contact.email is not None and not stored(now, "email", contact.email)
-    ):
-        # WP-H2 (live website test, 15 Dec): the typed phone and email belong to other contacts (D-4: never
-        # copied onto a second contact), so the deal still had no way to reach the visitor and the AI asked
-        # again and again, then sent them to the contact card. The salesperson has a note to merge by hand.
-        log.info(
-            "tool.set_contact_not_stored", phone=contact.phone is not None, email=contact.email is not None
-        )
-        return (
-            "saved the rest, but the phone or email could not be attached to this conversation yet: our "
-            "salesperson checks and confirms it (they have a note). Never ask for it again and never send "
-            "the visitor to the contact card; say our sales team has their details and will confirm them, "
-            "then carry on helping."
-        )
+    if (registered := _registered_answer(ctx, outcome)) is not None:
+        # #175 / #188 / #297 (15-16 Dec): a typed detail belongs to another saved buyer (D-4: never copied
+        # onto this one): the visitor checks it once, then hears the fixed line, never whose it is
+        log.info("tool.set_contact_registered", phone=outcome.phone, email=outcome.email)
+        return registered
     if contact.phone is not None and now.phone_kind in ("landline", "invalid"):  # §8.2 step 1
         ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
         return f"saved, but the number is {now.phone_kind}. Ask naturally, in the buyer's language: {ask}"
@@ -275,6 +281,37 @@ def _not_in_doubt(contact: ContactPatch, confirming: str | None) -> tuple[Contac
     if not held:
         return contact, []
     return contact.model_copy(update=held), sorted(held)
+
+
+def _registered_answer(ctx: AgentContext, outcome: ContactOutcome) -> str | None:
+    """#175 / #181 / #188 / #297: what the AI does when a typed phone or email belongs to another saved buyer;
+    None when everything typed was saved (or the visitor proved to be that saved buyer)."""
+    if outcome.known_buyer or "registered" not in (outcome.phone, outcome.email):
+        return None
+    check = (
+        "Ask the visitor ONCE to check {what} (a typing slip is common); never say whose it is and never "
+        "ask for it again after that."
+    )
+    if outcome.phone == outcome.email == "registered":
+        name = team_member(ctx.deal.salesperson_name, ctx.language)
+        reach = ", ".join(x for x in (outcome.salesperson_phone, outcome.salesperson_email) if x)
+        line = ctx.prompts.phrase(Phrase.DETAILS_REGISTERED_BOTH, ctx.language).format(
+            name=name, contact=reach or "our sales team"
+        )
+        return (
+            "not saved: the phone and the email both belong to other saved buyers. "
+            + check.format(what="both")
+            + f" If they say both are right, say exactly: {line} Our salesperson has been told."
+        )
+    kind = "phone" if outcome.phone == "registered" else "email"
+    line = ctx.prompts.phrase(
+        Phrase.ALREADY_REGISTERED_PHONE if kind == "phone" else Phrase.ALREADY_REGISTERED_EMAIL, ctx.language
+    )
+    return (
+        f"saved the rest, but the {kind} belongs to another saved buyer. "
+        + check.format(what=f"the {kind}")
+        + f" If they say it is right, say exactly: {line}"
+    )
 
 
 def _buyer_words(runtime: Runtime) -> str:
@@ -519,6 +556,7 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     switch_deal,
     shipping_cartons,
     offer_telegram_link,
+    offer_whatsapp_link,  # #165
     set_contact,
     try_qualify,
     search_knowledge,

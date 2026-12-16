@@ -615,6 +615,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             channel_links=ChannelLinks(
                 core.service_token_secret.get_secret_value(),
                 auto_s.telegram.bot_username if auto_s.telegram.enabled else None,
+                whatsapp_number=auto_s.whatsapp.display_number or None,  # #165: the wa.me link
             ),
         )
         indexer = KnowledgeIndexer(dbs, embedder, CmsContentSource(dbs))  # D54: the CMS's published text

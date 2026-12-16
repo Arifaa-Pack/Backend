@@ -7,6 +7,7 @@ Raw addresses stay in this database; events carry only `recipient_hash`.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -264,6 +265,7 @@ async def record_whatsapp(s: AsyncSession, hook: wa.WaWebhook) -> list[uuid.UUID
                 provider_message_id=m.message_id,
                 stop=stop,
                 profile_name=m.profile_name,
+                start_payload=website_ref(m.text),  # #165: the wa.me link's signed reference, if any
             )
     for st in hook.statuses:
         if st.status != "deleted" and await first_receipt(s, wa.PROVIDER, f"{st.message_id}:{st.status}"):
@@ -616,3 +618,14 @@ async def record_email(
             stop=stop,
             sender_verified=mail.sender_verified,
         )
+
+
+# #165 (16 Dec): the prefilled first WhatsApp message of the website's wa.me link ends "Ref: <token>"; the
+# agents check the signed token and join the number to the website buyer's deal
+_WEBSITE_REF: Final = re.compile(r"\bRef:\s*([A-Za-z0-9_-]{8,64})\b")
+
+
+def website_ref(text: str | None) -> str | None:
+    """The signed reference a website wa.me link put in the buyer's message, if any (the agents check it)."""
+    found = _WEBSITE_REF.search(text or "")
+    return found.group(1) if found else None

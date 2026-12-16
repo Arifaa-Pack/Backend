@@ -2268,3 +2268,30 @@ merged with step 2 and finished here.
   chat, a returning browser, a continued chat); non-database 1,389 passed; database: website 36, CRM 246,
   automation 130, root 41 (1 skipped) passing; ruff, mypy --strict, import-linter clean.
 
+## 16 Dec: step 6 built (WP-H8 part a): the AI's contact tools
+
+* **What became of a typed detail (#175, #181, #188):** `CrmGateway.set_contact` now answers a `ContactOutcome`
+  (phone and email each saved, registered to another saved buyer, or none; the visitor proved to be a saved
+  buyer). A registered detail is never copied (D-4); the other one becomes the new buyer's main channel. The AI
+  asks the visitor once to check the registered detail, then says the fixed line (`ai.already_registered_phone`
+  / `_email`, English, Arabic), never whose it is.
+* **Both details other buyers' (#297, #300):** the visitor checks them once, then hears `ai.details_registered_both`
+  with the deal's salesperson's work phone and email (from the CRM profile, never a private mobile); the
+  salesperson has the note. The CRM action "these details now belong to a new buyer" comes with step 7.
+* **A saved buyer with another name (#241):** the record stays; the typed name becomes a note for the salesperson.
+* **Names from email (#185):** a new email contact is named from its address (`name_from_email_address`: role
+  addresses such as info@, sales@, accounts@ give none); on email the AI may take the name from the signature of
+  the buyer's own newest message (never quoted or forwarded parts). The contact check (step 7) confirms it.
+* **The stronger model for hard reads (#186):** the website contact reader already reads a doubt on SMART; email
+  names are rules.
+* **WhatsApp click-to-chat (#165):** with `KX_AUTO_WHATSAPP__DISPLAY_NUMBER` set, the website AI's
+  `offer_whatsapp_link` gives a wa.me link whose prefilled message carries a 24-hour signed reference; automation
+  reads it from the buyer's first WhatsApp message (`inbound.website_ref`), and the CRM joins the number to the
+  website buyer as verified (`link_whatsapp`; a saved buyer's number moves the visit to them). Works once
+  WhatsApp is live (GO_LIVE A13c).
+* **Moved:** the second channel for a quote (#148: "here and by email") to step 11, with the CRM's sending.
+* **Tests:** the AI's answers per outcome, the wa.me link and its reference, the CRM outcomes (one registered,
+  both other buyers' with the work contact, a saved buyer's new name as a note), `link_whatsapp` (a new number, a
+  saved buyer's); non-database 1,392 passed; database: agents and scenarios 121, CRM 251, automation 130, root 41
+  (1 skipped) passing; ruff, mypy --strict, import-linter clean.
+

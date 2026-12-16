@@ -17,7 +17,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
-from kx.core.contracts import Channel, ContactPatch, DealStage, OtherDeal, QualifyResult, RequirementPatch
+from kx.core.contact_text import name_from_email_address
+from kx.core.contracts import (
+    Channel,
+    ContactOutcome,
+    ContactPatch,
+    DealStage,
+    OtherDeal,
+    QualifyResult,
+    RequirementPatch,
+)
 from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import DealNextActionSet, DealQualified, DealStageChanged
 from kx.core.followups import as_reason
@@ -40,6 +49,7 @@ from kx.crm.models import (
     QuoteVersion,
     StageHistory,
     TimelineEvent,
+    User,
     WebsiteProduct,
 )
 from kx.crm.rules import (
@@ -179,6 +189,8 @@ async def _insert_contact(
         "visitor_ref": visitor_ref,
         "phone_e164": phone,
         "email": value if kind == "email" else None,
+        # #185 (15 Dec): the name an email address spells (never a role address); the buyer confirms it (#179)
+        "full_name": name_from_email_address(value) if kind == "email" and value else None,
         "telegram_chat_id": value if kind == "telegram" else None,
         "whatsapp_e164": phone if channel == "whatsapp" else None,
         "preferred_channel": first_preference(channel, kind),
@@ -994,6 +1006,73 @@ def _has_identity(contact: Contact, phone: str, email: str) -> bool:
     return same_email and phone in (contact.phone_e164, contact.whatsapp_e164)
 
 
+async def contact_outcome(
+    session: AsyncSession, deal: Deal, contact: Contact, patch: ContactPatch, *, moved: bool, actor: Actor
+) -> ContactOutcome:
+    """#175 / #181 / #188 / #297 (15-16 Dec): what became of the phone and email the buyer typed, so the AI
+    says the right thing, never whose they are. A detail that stays another buyer's leaves the other one as
+    this buyer's main channel (#181); both other buyers': the deal's salesperson's work phone and email for
+    the AI to give (#300). #241: a saved buyer matched by phone AND email keeps their record; a different
+    name typed in the chat goes to the salesperson as a note."""
+    try:
+        phone = normalise_phone(patch.phone) if patch.phone else None
+        email = normalise_email(patch.email) if patch.email else None
+    except ValueError:
+        return ContactOutcome()
+    held = {contact.phone_e164, contact.whatsapp_e164}
+    p_state: Literal["saved", "registered", "none"] = (
+        "none" if phone is None else ("saved" if phone in held else "registered")
+    )
+    e_state: Literal["saved", "registered", "none"] = (
+        "none" if email is None else ("saved" if email == contact.email else "registered")
+    )
+    if moved:
+        await _note_typed_name(session, deal, contact, patch.name, actor)
+        return ContactOutcome(phone=p_state, email=e_state, known_buyer=True)
+    if (
+        p_state == "registered"
+        and e_state == "saved"
+        and contact.preferred_channel in (None, "whatsapp", "phone")
+    ):
+        contact.preferred_channel = "email"  # #181: the detail that is not registered is the main channel
+    elif e_state == "registered" and p_state == "saved" and contact.preferred_channel in (None, "email"):
+        contact.preferred_channel = "whatsapp"
+    if p_state == e_state == "registered":  # #297 / #300
+        owner = await session.get(User, deal.owner_user_id) if deal.owner_user_id else None
+        return ContactOutcome(
+            phone=p_state,
+            email=e_state,
+            salesperson_phone=owner.phone_e164 if owner else None,
+            salesperson_email=owner.email if owner else None,
+        )
+    await session.flush()
+    return ContactOutcome(phone=p_state, email=e_state)
+
+
+async def _note_typed_name(
+    session: AsyncSession, deal: Deal, contact: Contact, typed: str | None, actor: Actor
+) -> None:
+    """#241 (16 Dec): the saved buyer stays (phone and email proved it); the name typed in this chat, when it
+    differs, is a note for the salesperson (the contact check confirms it with the buyer, #179)."""
+    if not typed or not contact.full_name or typed.strip().casefold() == contact.full_name.strip().casefold():
+        return
+    await record(
+        session,
+        actor,
+        "contact.typed_name",
+        "contact",
+        contact.id,
+        after={"typed_name": typed.strip()[:200]},
+        timeline=Timeline(
+            "note",
+            f"The visitor said their name is {typed.strip()[:200]}; the saved buyer is {contact.full_name} "
+            "(their phone and email matched)",
+            deal.id,
+            contact.id,
+        ),
+    )
+
+
 async def _note_possible_match(
     session: AsyncSession,
     deal: Deal,
@@ -1069,6 +1148,35 @@ async def _merge_into(
         timeline=Timeline("contact_merged", "Buyer matched an existing contact", deal.id, existing.id),
     )
     return existing
+
+
+async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Actor) -> Deal:
+    """#165 (16 Dec): the website buyer tapped the wa.me link and sent its message (a signed reference only
+    the website chat gave) from this number, which proves it is theirs. The number joins the deal's buyer as a
+    verified WhatsApp; when it is already a saved buyer's, the website buyer IS that buyer, so the deal moves
+    to them (the same move as a phone AND an email matching, D-4)."""
+    number = normalise_phone(phone)
+    contact = await contact_of(session, deal)
+    other = await find_contact(session, "phone", number)
+    if other is not None and other.id != contact.id:
+        contact = await _merge_into(session, deal, contact, other, actor)
+    contact.whatsapp_e164 = number
+    contact.phone_e164 = contact.phone_e164 or number
+    contact.phone_status = "verified"  # §8.2: the buyer wrote from it
+    contact.preferred_channel = contact.preferred_channel or "whatsapp"
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "contact.channel_linked",
+        "contact",
+        contact.id,
+        after={"channel": "whatsapp", "merged": other is not None and other.id == contact.id},
+        timeline=Timeline(
+            "channel", "WhatsApp joined from the website chat (wa.me link)", deal.id, contact.id
+        ),
+    )
+    return deal
 
 
 async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: Actor) -> Deal:

@@ -25,6 +25,7 @@ from kx.core.contracts import (
     ChangeField,
     ChangeType,
     Channel,
+    ContactOutcome,
     ContactPatch,
     ContactView,
     CounterVerdict,
@@ -241,6 +242,11 @@ class CrmGatewayImpl:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             return (await deal_svc.link_telegram(s, deal, chat_id, Actor.ai(actor))).id
 
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> uuid.UUID:
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            return (await deal_svc.link_whatsapp(s, deal, phone, Actor.ai(actor))).id
+
     async def plan_cartons(
         self,
         deal_id: uuid.UUID,
@@ -265,10 +271,15 @@ class CrmGatewayImpl:
             )
         return CartonPlan.model_validate(plan) if plan is not None else None
 
-    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
+    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome:
+        """Save what the buyer gave and say what became of the phone and email they typed (#175, #188,
+        #297): never whose they are."""
         async with self._tx() as s:
-            await deal_svc.patch_contact(
-                s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            before = deal.primary_contact_id
+            contact = await deal_svc.patch_contact(s, deal, patch, Actor.ai(actor))
+            return await deal_svc.contact_outcome(
+                s, deal, contact, patch, moved=deal.primary_contact_id != before, actor=Actor.ai(actor)
             )
 
     async def try_qualify(

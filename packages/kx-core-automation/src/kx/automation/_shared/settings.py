@@ -24,6 +24,9 @@ class WhatsAppSettings(_Group):
     graph_base_url: str = "https://graph.facebook.com"
     graph_version: str = "v23.0"
     phone_number_id: str = ""
+    display_number: str = (
+        ""  # #165 (16 Dec): the company's WhatsApp number (E.164) for the website's wa.me link
+    )
     access_token: SecretStr = SecretStr("")
     app_secret: SecretStr = SecretStr("")
     verify_token: SecretStr = SecretStr("")

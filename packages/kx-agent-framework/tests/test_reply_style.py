@@ -130,3 +130,58 @@ def test_a_status_line_names_the_product_never_a_price() -> None:
     assert _status_product(ctx, {"query": "aluminium containers"}) == "aluminium containers"
     assert _status_product(ctx, {"query": "containers at AED 0.25"}) is None
     assert _status_product(ctx, {}) is None
+
+
+def test_a_detail_of_another_buyer_is_checked_once_then_the_fixed_line_never_whose() -> None:
+    """#175 / #188 / #297 / #300 (15-16 Dec)."""
+    from kx.agents.tools.service import _registered_answer
+    from kx.core.contracts import ContactOutcome
+
+    deal = make_deal(DealStage.NEW).model_copy(update={"salesperson_name": "Sara"})
+    ctx = AgentContext(
+        deal=deal,
+        spec=AgentRegistry().get(AiRole.CONTACT_CAPTURE),
+        channel="web_chat",
+        language="en",
+        gateway=FakeCrmGateway(deal),
+        prompts=DefaultPromptStore(),
+    )
+    assert _registered_answer(ctx, ContactOutcome(phone="saved", email="saved")) is None
+    assert (
+        _registered_answer(ctx, ContactOutcome(phone="registered", email="registered", known_buyer=True))
+        is None
+    )
+    phone = _registered_answer(ctx, ContactOutcome(phone="registered", email="saved"))
+    assert phone is not None and "check the phone" in phone
+    assert "already registered with us with a different email" in phone and "we'll use your email" in phone
+    both = _registered_answer(
+        ctx,
+        ContactOutcome(
+            phone="registered",
+            email="registered",
+            salesperson_phone="+971501110003",
+            salesperson_email="sara@arifapack.com",
+        ),
+    )
+    assert (
+        both is not None
+        and "+971501110003, sara@arifapack.com" in both
+        and "Sara from our sales team" in both
+    )
+
+
+def test_the_wa_me_link_carries_a_signed_reference_the_inbound_side_reads_back() -> None:
+    """#165 (16 Dec): the website gives a wa.me link; the buyer's first WhatsApp message carries the reference,
+    which only this deal's link can produce."""
+    from urllib.parse import unquote
+
+    from kx.agents.runtime.links import ChannelLinks
+
+    links = ChannelLinks("secret", None, whatsapp_number="+971 50 111 0000")
+    deal = make_deal(DealStage.QUALIFIED).deal_id
+    url = links.whatsapp_url(deal)
+    assert url is not None and url.startswith("https://wa.me/971501110000?text=")
+    message = unquote(url.split("text=", 1)[1])
+    ref = message.rsplit("Ref: ", 1)[1]
+    assert links.read(ref) == deal
+    assert ChannelLinks("secret", None).whatsapp_url(deal) is None  # no number set: no link

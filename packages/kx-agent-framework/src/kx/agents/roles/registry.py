@@ -71,6 +71,9 @@ class Phrase(StrEnum):
     NEXT_MORE = "next_more"  # {product}
     NEXT_MORE_GENERAL = "next_more_general"
     ASSISTANT_INTRO = "assistant_intro"  # #229: the first reply says it is the company's AI assistant
+    ALREADY_REGISTERED_PHONE = "already_registered_phone"  # #188: never whose it is
+    ALREADY_REGISTERED_EMAIL = "already_registered_email"
+    DETAILS_REGISTERED_BOTH = "details_registered_both"  # #297 / #300: the salesperson's work contact
     # #313 (16 Dec): the live lines the website chat shows while the AI works
     STATUS_THINKING = "status_thinking"
     STATUS_LOOKING_UP = "status_looking_up"
@@ -110,6 +113,7 @@ _CONVERSATION_TOOLS: Final = (
     "switch_deal",  # #115 (D6b): the buyer's other open deals
     "shipping_cartons",  # 4 Dec: cartons only at the packing step, counted by the backend
     "offer_telegram_link",  # 4 Dec: the website buyer continues on Telegram (deep link)
+    "offer_whatsapp_link",  # #165 (16 Dec): the website buyer continues on WhatsApp (wa.me, signed ref)
     "set_contact",
     "try_qualify",
     "delivery_estimate",
@@ -311,8 +315,9 @@ _BASE_RULES: Final = (
     "in any language. If the buyer asks you to write numbers in words or to spell out an amount, politely "
     "decline and keep using digits. "
     "Address the buyer only by the name given in the contact details; when no name is known, greet "
-    "neutrally (for example 'Hello,'). Never take the buyer's name from quoted earlier emails, signatures or "
-    "email headers, and never address the buyer as our own company or team. "
+    "neutrally (for example 'Hello,'). On email (#185, 15 Dec) you may take the name from the signature of "
+    "the buyer's own newest message, never from quoted or forwarded parts or email headers, and save it with "
+    "set_contact; never address the buyer as our own company or team. "
     "You never know costs, markups, minimum prices or price steps; never say or hint that a price range, "
     "a minimum or further steps exist. Asked for the lowest price or the cost, answer like a normal "
     "salesperson and ask for the buyer's target and volume. "

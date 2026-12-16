@@ -21,6 +21,7 @@ and the visitor types them in the normal message box, like any chat app. Remove 
 assistant has no such tools any more; old sessions may still carry one, so ignore it). The **enquiry desk page stays**
 for visitors who use it on their own; the assistant never sends anyone there and never fills it in. Consent is the
 visitor's own typed words ("yes, send it on WhatsApp"), kept by the backend.
+When the visitor chooses WhatsApp, the assistant may give a **wa.me link** (#165, built 16 Dec, step 6): show links in assistant messages as tappable; it opens WhatsApp with a short message to send.
 **Check:** ask for a quotation in the chat; no card appears; the details you type are used and never asked again.
 
 ### 1.2 Telegram on the enquiry card (#226)

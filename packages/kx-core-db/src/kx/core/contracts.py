@@ -256,6 +256,20 @@ class ContactPatch(BaseModel):
         return v.strip() if v and valid_timezone(v.strip()) else None
 
 
+class ContactOutcome(_Frozen):
+    """#175 / #181 / #188 / #297 (15-16 Dec): what became of the phone and email the buyer typed, never whose
+    they are. `registered`: the detail belongs to another saved buyer (D-4: never copied onto this one);
+    `known_buyer`: the phone AND the email are one saved buyer's, so the conversation moved to that buyer.
+    When both details are other buyers', the deal's salesperson's WORK phone and email (#300, never a private
+    mobile) for the AI to give."""
+
+    phone: Literal["saved", "registered", "none"] = "none"
+    email: Literal["saved", "registered", "none"] = "none"
+    known_buyer: bool = False
+    salesperson_phone: str | None = None
+    salesperson_email: str | None = None
+
+
 class QualifyResult(_Frozen):
     qualified: bool
     missing_fields: tuple[str, ...]  # what is still missing for the automatic quotation (D68)
@@ -387,6 +401,11 @@ class CrmGateway(Protocol):
         returns the deal the Telegram conversation continues on."""
         ...
 
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> uuid.UUID:
+        """#165 (16 Dec): the buyer sent the website's wa.me message from this number: it joins this deal's
+        buyer (proven: they wrote from it); returns the deal the WhatsApp conversation continues on."""
+        ...
+
     async def plan_cartons(
         self,
         deal_id: uuid.UUID,
@@ -400,7 +419,7 @@ class CrmGateway(Protocol):
         """4 Dec: the shipping cartons of a line (saved on it); None when no carton size is known yet."""
         ...
 
-    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None: ...
+    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome: ...
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
     ) -> QualifyResult: ...

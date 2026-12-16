@@ -183,13 +183,16 @@ class AgentHandlers:
         return send
 
     async def _linked_deal(self, payload: str, addr: ReplyAddress) -> uuid.UUID | None:
-        """4 Dec: the deal a website t.me link names (signed, 24 h); the chat joins that buyer. None for an
-        expired or forged link: the chat then starts as a new Telegram buyer, as before."""
+        """4 Dec: the deal a website t.me link names (signed, 24 h); the chat joins that buyer. #165 (16 Dec):
+        the same for the wa.me link's reference on WhatsApp. None for an expired or forged link: the chat then
+        starts as a new buyer, as before."""
         links = self.service.channel_links
         deal = links.read(payload) if links is not None else None
-        if deal is None or addr.channel != "telegram":
-            log.info("agents.telegram_link_refused")
+        if deal is None or addr.channel not in ("telegram", "whatsapp"):
+            log.info("agents.channel_link_refused", channel=addr.channel)
             return None
+        if addr.channel == "whatsapp":
+            return await self.service.gateway.link_whatsapp(deal, addr.address, AiRole.ORCHESTRATOR)
         return await self.service.gateway.link_telegram(deal, addr.address, AiRole.ORCHESTRATOR)
 
     async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
