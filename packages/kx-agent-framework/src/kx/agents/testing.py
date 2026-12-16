@@ -230,9 +230,14 @@ class FakeCrmGateway:
         if self.refuse_update is not None:
             raise RuleViolation("refused by the CRM", reason=self.refuse_update)
 
-    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
-        """#115 (D6b): a NEW deal for the same buyer, its first line the new product."""
-        self.calls.append(("open_deal", first_line))
+    async def open_deal(
+        self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        """#115 (D6b): a NEW deal for the same buyer, its first line the new product (#223: or a separate
+        order)."""
+        self.calls.append(
+            ("open_deal", first_line) if not separate_order else ("open_deal_separate", first_line)
+        )
         line = RequirementView(
             requirement_id=uuid.uuid4(),
             product_sku=first_line.product_sku,

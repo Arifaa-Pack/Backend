@@ -79,9 +79,7 @@ class Phrase(StrEnum):
 
 _ALL_OPEN: Final = frozenset(DealStage) - {DealStage.LOST}
 _PRE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
-_POST_QUOTE: Final = frozenset(
-    {DealStage.QUOTATION, DealStage.NEGOTIATION, DealStage.READY_TO_CLOSE, DealStage.PAYMENT}
-)
+_POST_QUOTE: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION, DealStage.READY_TO_CLOSE})
 
 # D55: the tools that move the visitor's page (website channels only, with a site manifest). #176 (15 Dec):
 # no contact card and no filled-in enquiry form: the visitor types their details in the chat.

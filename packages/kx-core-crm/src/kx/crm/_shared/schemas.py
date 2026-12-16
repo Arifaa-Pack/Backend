@@ -33,6 +33,8 @@ class DealSummary(_Out):
     opted_out_at: datetime | None = None  # §8.1 step 8: the Opted out badge
     version: int
     updated_at: datetime
+    # #320 / #327 (16 Dec): a quote (or revised quote) drafted and waiting for Approval 1, not sent yet
+    quotation_in_progress: bool = False
 
 
 class RequirementOut(_Out):
@@ -88,7 +90,7 @@ class DealDetail(DealSummary):
     taken_over_channels: list[str] = []  # D65 (#113): the AI is quiet on these channels only
     open_request: Literal["special_price", "change_request", "review"] | None = None  # D65: AI holds
     qualification: Literal["basic", "full"] | None = None  # D68 (#103): manual or automatic quotation
-    # WP-E28: the stage moves that will work right now (POST /stage); PAYMENT and WON have their own actions
+    # WP-E28: the stage moves that will work right now (POST /stage); WON has its own action (POST /won)
     next_stages: list[DealStage] = []
 
 
@@ -248,6 +250,8 @@ class PaymentOut(_Out):
 
 class WonIn(BaseModel):
     expected_reorder_date: date | None = None  # D20: optional; when filled, v2 re-order follow-ups use it
+    # #321 / #193 (16 Dec): no PAYMENT stage; the advance, when there is one, is recorded with Mark WON
+    advance: PaymentIn | None = None
 
 
 class OrderStatusIn(BaseModel):

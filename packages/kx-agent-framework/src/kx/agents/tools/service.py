@@ -50,9 +50,7 @@ _PRODUCT_DETAILS: Final = (
 # §13: before the first quotation these wishes are the requirement itself, not a change to a quotation
 _REQUIREMENT_TYPES: Final[frozenset[str]] = frozenset({"product", "spec", "quantity", "delivery"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
-_NO_FOLLOW_UPS: Final = frozenset(
-    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
-)
+_NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 
 
 @tool
@@ -104,13 +102,17 @@ async def update_requirement(requirement: RequirementPatch, runtime: Runtime) ->
 
 
 @tool
-async def open_new_deal(requirement: RequirementPatch, runtime: Runtime) -> str:
+async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separate_order: bool = False) -> str:
     """The buyer asks for a different product (not the matching lid of a product on this deal) or a separate
     new order: open a new deal for it, with this product as its first line (#115: one deal per product, each
-    with its own quotation). The conversation then continues on the new deal."""
+    with its own quotation). The conversation then continues on the new deal. Set separate_order only when
+    the buyer says this is a separate order (another branch, project or delivery) for a product they already
+    have a deal for (#223); when that is unclear, ask them one short question first."""
     ctx = runtime.context
     known = {d.number for d in ctx.deal.other_open_deals}
-    opened = await ctx.gateway.open_deal(ctx.deal_id, requirement, ctx.spec.role)
+    opened = await ctx.gateway.open_deal(
+        ctx.deal_id, requirement, ctx.spec.role, separate_order=separate_order
+    )
     if opened == ctx.deal_id:  # 4 Dec: the product is already on this deal (never a duplicate deal)
         return (
             "not opened: this product is already on this deal; save its details with update_requirement "
@@ -298,9 +300,10 @@ def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
 @tool
 async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
     """Check whether the deal has everything needed for a quotation; lists what is still missing (#103).
-    Every product with its quantity gives the automatic quotation. Set accept_basic=true only when the buyer
-    clearly will not give more details (no quantity, an unclear product) and wants an offer anyway: a
-    salesperson then prepares the quotation by hand."""
+    Every product with its quantity, and by when the buyer needs it (needed_by, #319), gives the automatic
+    quotation. Set accept_basic=true only when the buyer clearly will not give more details (no quantity, an
+    unclear product, no date after you asked once) and wants an offer anyway: a salesperson then prepares the
+    quotation by hand."""
     ctx = runtime.context
     if ctx.channel in WEBSITE_CHANNELS:
         # WP-H2 (live website test, 15 Dec): qualifying sends the Requirement Summary to the buyer at once

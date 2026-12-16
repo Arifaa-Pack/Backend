@@ -58,9 +58,7 @@ from kx.core.texts import TEXTS
 log = get_logger(__name__)
 
 Handler = Callable[[AsyncSession, Event], Awaitable[None]]
-_NO_FOLLOWUP_STAGES: Final = frozenset(
-    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
-)
+_NO_FOLLOWUP_STAGES: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 
 # SQL twin of kx.core.identity.recipient_hash for addresses we store normalised (E.164 / lower-case
 # email). Kept next to its only use; tests/test_auto_db.py checks both agree.

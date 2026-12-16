@@ -24,8 +24,7 @@ class DealStage(StrEnum):
     QUALIFIED = "QUALIFIED"
     QUOTATION = "QUOTATION"
     NEGOTIATION = "NEGOTIATION"
-    READY_TO_CLOSE = "READY_TO_CLOSE"
-    PAYMENT = "PAYMENT"
+    READY_TO_CLOSE = "READY_TO_CLOSE"  # #321 (16 Dec): no PAYMENT stage; WON follows READY_TO_CLOSE
     WON = "WON"
     LOST = "LOST"
 
@@ -371,8 +370,12 @@ class CrmGateway(Protocol):
     async def update_requirement(
         self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole
     ) -> None: ...
-    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
-        """#115 (D6b): a new deal for the same buyer (a new product or a separate order); returns its id."""
+    async def open_deal(
+        self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        """#115 (D6b): a new deal for the same buyer (a new product or a separate order); returns its id.
+        #223 (16 Dec): `separate_order` opens a new deal even for a product the buyer already has a deal
+        for."""
         ...
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:

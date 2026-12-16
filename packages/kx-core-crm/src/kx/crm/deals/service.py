@@ -34,7 +34,6 @@ from kx.crm.models import (
     Contact,
     Deal,
     DealRequirement,
-    Payment,
     Product,
     Quote,
     QuoteSendGrant,
@@ -319,16 +318,22 @@ async def create_deal(session: AsyncSession, contact: Contact, *, source: str, a
 
 
 async def open_deal_for_product(
-    session: AsyncSession, from_deal: Deal, first_line: RequirementPatch, actor: Actor
+    session: AsyncSession,
+    from_deal: Deal,
+    first_line: RequirementPatch,
+    actor: Actor,
+    *,
+    separate_order: bool = False,
 ) -> Deal:
     """#115 (D6b, decided 1 Dec): one deal per product, so each keeps its own quote, ladder and approvals. A
     new deal for the same buyer, with the same salesperson and the channel it came from, the new product as
     its first line; the first deal's timeline says where the product went.
 
     4 Dec: never a second deal for a product the buyer already has: a product already on this deal stays on
-    it, and a product on another of the buyer's open deals returns that deal (the AI moves there)."""
+    it, and a product on another of the buyer's open deals returns that deal (the AI moves there). #223 (16
+    Dec): unless the buyer said it is a separate order (another branch or project): then a new deal."""
     data = first_line.model_dump(exclude_unset=True, exclude_none=True)
-    if data.get("product_sku") is not None or data.get("product_text") is not None:
+    if not separate_order and (data.get("product_sku") is not None or data.get("product_text") is not None):
         key = await _patch_key(session, data)
         for r in await requirements_of(session, from_deal.id):
             if key.same(await _line_key(session, r)):
@@ -338,18 +343,21 @@ async def open_deal_for_product(
     contact = await contact_of(session, from_deal)
     deal = await create_deal(session, contact, source=from_deal.source, actor=actor)
     deal.owner_user_id, deal.currency = from_deal.owner_user_id, from_deal.currency
-    line = await patch_requirement(session, deal, first_line.model_copy(update={"same_deal": True}), actor)
+    line = await patch_requirement(
+        session, deal, first_line.model_copy(update={"same_deal": True}), actor, separate_order=separate_order
+    )
     what = line.product_text or "another product"
+    why = "a separate order" if separate_order else "one deal per product"
     await record(
         session,
         actor,
         "deal.opened_for_product",
         "deal",
         from_deal.id,
-        after={"new_deal": str(deal.id), "product": what},
+        after={"new_deal": str(deal.id), "product": what, "separate_order": separate_order},
         timeline=Timeline(
             "deal_created",
-            f"New deal {deal.number} opened for {what} (one deal per product)",
+            f"New deal {deal.number} opened for {what} ({why})",
             from_deal.id,
             contact.id,
         ),
@@ -410,7 +418,12 @@ def _line_text(r: DealRequirement) -> str:
 
 # ---------------------------------------------------------------- requirements & contact capture
 async def patch_requirement(
-    session: AsyncSession, deal: Deal, patch: RequirementPatch, actor: Actor
+    session: AsyncSession,
+    deal: Deal,
+    patch: RequirementPatch,
+    actor: Actor,
+    *,
+    separate_order: bool = False,
 ) -> DealRequirement:
     """Merge what the buyer said into the line it is about (#115, decided 1 Dec): the line named by
     `requirement_id`, else the line of the same product, else a new line: a different product never
@@ -423,7 +436,16 @@ async def patch_requirement(
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
     line_id = data.pop("requirement_id", None)
     same_deal = bool(data.pop("same_deal", False))
-    req = await _line_for(session, deal, reqs, data, line_id=line_id, actor=actor, same_deal=same_deal)
+    req = await _line_for(
+        session,
+        deal,
+        reqs,
+        data,
+        line_id=line_id,
+        actor=actor,
+        same_deal=same_deal,
+        separate_order=separate_order,
+    )
     if req is None:  # delivery details for every line of a multi-product deal
         for line in reqs:
             await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
@@ -585,6 +607,7 @@ async def _line_for(
     line_id: uuid.UUID | None,
     actor: Actor,
     same_deal: bool = False,
+    separate_order: bool = False,
 ) -> DealRequirement | None:
     """The line a patch is about (#115). For the AI, a product never replaces another one (4 Dec, the owner:
     "the second product must not replace the first deal's product"): a line keeps its product, a different
@@ -606,7 +629,8 @@ async def _line_for(
         empty = [r for r in reqs if r.product_id is None and not r.product_text]
         if empty:
             return empty[0]
-        if ai and (other := await _deal_with_product(session, deal, key)) is not None:
+        # #223: a separate order of a product the buyer has on another deal is this new deal's own line
+        if ai and not separate_order and (other := await _deal_with_product(session, deal, key)) is not None:
             raise RuleViolation(
                 f"this product is already on the buyer's deal {other.number}: switch to it first",
                 reason="other_deal",
@@ -1132,6 +1156,7 @@ async def qualification_facts(session: AsyncSession, deal: Deal) -> Qualificatio
         has_contact_name=bool(contact.full_name and contact.full_name.strip()),
         has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
         channel_verified=verified,
+        has_needed_by=any(r.needed_by is not None for r in reqs),  # #319: required for the FULL level
     )
 
 
@@ -1230,6 +1255,30 @@ _WAITING_APPROVAL_1: Final = ("draft", "pending_approval", "overdue")  # drafted
 _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (the quotes slice imports this one)
 
 
+# #321 (16 Dec): the PAYMENT stage is gone; an old history row that names it means READY_TO_CLOSE
+_LEGACY_STAGES: Final = {"PAYMENT": DealStage.READY_TO_CLOSE.value}
+
+
+async def quotation_in_progress(session: AsyncSession, deal_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """#320 / #327 (16 Dec): the deals whose quote (or revised quote) is drafted and waits for Approval 1 and
+    has not reached the buyer yet: the "Quotation in progress" badge on QUALIFIED and NEGOTIATION deals."""
+    if not deal_ids:
+        return set()
+    rows = await session.scalars(
+        select(Quote.deal_id)
+        .join(QuoteVersion, QuoteVersion.quote_id == Quote.id)
+        .join(Deal, Deal.id == Quote.deal_id)
+        .where(
+            Quote.deal_id.in_(deal_ids),
+            QuoteVersion.kind != "final",
+            QuoteVersion.status.in_(_WAITING_APPROVAL_1),
+            Deal.stage.in_((DealStage.QUALIFIED.value, DealStage.NEGOTIATION.value)),
+        )
+        .distinct()
+    )
+    return set(rows)
+
+
 async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStage, ...]) -> StageFacts:
     """WP-E28: what the deal can prove for the given target stages (`rules.STAGE_GATES`), read from the
     database. Only the facts those stages need are looked up (one small query each)."""
@@ -1238,19 +1287,9 @@ async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStag
     found: dict[str, bool] = {}
     if "qualified" in needed:
         found["qualified"] = qualification_level(await qualification_facts(session, deal)) is not None
-    if "quote_waiting" in needed:  # §5 step 5: the quote (or its revision) drafted, Approval 1 to come
-        found["quote_waiting"] = bool(
-            await session.scalar(
-                select(
-                    exists().where(
-                        *of_deal, QuoteVersion.kind != "final", QuoteVersion.status.in_(_WAITING_APPROVAL_1)
-                    )
-                )
-            )
-        )
-    if "quote_issued" in needed:  # §5 step 8: the buyer can only reply to a quote that left
-        found["quote_issued"] = bool(
-            await session.scalar(select(exists().where(*of_deal, QuoteVersion.status.in_(_ISSUED))))
+    if "quote_sent" in needed:  # #319 / #198: only a quote that really reached the buyer counts
+        found["quote_sent"] = bool(
+            await session.scalar(select(exists().where(*of_deal, QuoteVersion.status == "sent")))
         )
     if "final_quote" in needed:  # #104: the LATEST version is the final, approved (a newer one replaces it)
         latest = await session.scalar(
@@ -1260,9 +1299,8 @@ async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStag
             .order_by(QuoteVersion.version_no.desc())
             .limit(1)
         )
-        found["final_quote"] = latest is not None and latest.kind == "final" and latest.status in _ISSUED
-    if "payment" in needed:  # §15.1: the advance recorded on the payment form
-        found["payment"] = bool(await session.scalar(select(exists().where(Payment.deal_id == deal.id))))
+        # #319: approved (Approval 2) AND sent
+        found["final_quote"] = latest is not None and latest.kind == "final" and latest.status == "sent"
     return StageFacts(**found)
 
 
@@ -1321,6 +1359,7 @@ async def move_stage(
             actor_type=actor.type,
             actor_id=actor.id,
             reason=reason or lost_reason,
+            at=now,  # the same clock as the rest of the move (16 Dec: #198 compares a reply with it)
         )
     )
     await record(
@@ -1415,7 +1454,7 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
         .order_by(StageHistory.id.desc())
         .limit(1)
     )
-    target = DealStage(back) if back else DealStage.QUALIFIED
+    target = DealStage(_LEGACY_STAGES.get(back, back)) if back else DealStage.QUALIFIED
     lost = {"lost_reason": deal.lost_reason, "lost_note": deal.lost_note}
     deal.stage = target.value
     deal.lost_reason = deal.lost_note = deal.lost_at = None

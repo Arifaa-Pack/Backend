@@ -15,7 +15,7 @@ import pathlib
 import sys
 import uuid
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from types import ModuleType
 from typing import Any
@@ -255,6 +255,7 @@ class World:
         await self.gw.update_requirement(
             deal_id,
             RequirementPatch(
+                needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
                 product_sku=c.LIST_SKU,
                 quantity=D(qty),
                 delivery_country=country,

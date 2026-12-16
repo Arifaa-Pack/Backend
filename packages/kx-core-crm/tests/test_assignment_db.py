@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections import Counter
+from datetime import date
 from decimal import Decimal as D
 
 import httpx
@@ -42,7 +43,11 @@ async def new_deal(
 ) -> uuid.UUID:
     deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_sku=LIST_SKU, quantity=D(50_000), delivery_country=country), AI
+        deal_id,
+        RequirementPatch(
+            product_sku=LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31), delivery_country=country
+        ),
+        AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed", language=language), AiRole.CONTACT_CAPTURE)
     return deal_id

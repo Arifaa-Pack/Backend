@@ -79,7 +79,9 @@ VersionKind = Literal["initial", "revision", "counter", "final"]
 ISSUED: Final = ("approved", "sent")
 LIVE: Final = ("draft", "pending_approval", "overdue", "approved", "sent", "correction_requested")
 _BEFORE_APPROVAL: Final = ("draft", "pending_approval", "overdue", "correction_requested")
-_REVISABLE: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION})  # WP-E28: never after the final
+# WP-E28: never after the final quote. #319 / #320 (16 Dec): a quote in progress (drafted, the deal still
+# QUALIFIED until it is sent) can be corrected before Approval 1, as it could in QUOTATION before
+_REVISABLE: Final = frozenset({DealStage.QUALIFIED, DealStage.QUOTATION, DealStage.NEGOTIATION})
 
 # #7 (1 Dec): no payment or advance on the quote: the salesperson discusses payment (bank details stay as
 # company information on the PDF)
@@ -581,13 +583,11 @@ async def _after_draft(
     now: datetime,
     special: bool = False,
 ) -> QuoteVersion:
-    """Stage to QUOTATION (§5: NEGOTIATION -> QUOTATION when a revised quote is drafted), open approval 1.
-    `special` (D7): a catalogue product priced by hand has no minimum to check, so the manager approves the
-    price first (special_price), then the salesperson's approval follows as for a price below the minimum."""
-    if stage is not DealStage.QUOTATION:
-        await deal_svc.move_stage(
-            session, deal, DealStage.QUOTATION, actor, now=now, reason="quote requested"
-        )
+    """Open approval 1. #319 / #320 (16 Dec): the stage does not move here: the deal stays QUALIFIED (or
+    NEGOTIATION for a revised quote, #327) with the "Quotation in progress" badge, and reaches QUOTATION only
+    when the approved quote is sent (`grants.consume_grant`). `special` (D7): a catalogue product priced by
+    hand has no minimum to check, so the manager approves the price first (special_price), then the
+    salesperson's approval follows as for a price below the minimum."""
     quote = await session.get(Quote, version.quote_id)
     assert quote is not None
     await approvals.open_approval(
@@ -940,7 +940,9 @@ def _ensure_revisable(stage: DealStage) -> None:
             stage is DealStage.READY_TO_CLOSE
         )
         raise RuleViolation(
-            f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            f"the quote is revised while it is prepared or discussed (QUALIFIED with a quote in progress, "
+            f"QUOTATION or NEGOTIATION); the deal is {stage}{hint}",
+            reason="stage",
         )
 
 
@@ -1051,8 +1053,7 @@ async def revise_quote(
     version.change_summary = edits.buyer_note
     version.cover_note = edits.cover_note or base.cover_note
     await session.flush()
-    if DealStage(deal.stage) is DealStage.NEGOTIATION and version.kind == "revision":
-        await deal_svc.move_stage(session, deal, DealStage.QUOTATION, actor, now=now, reason="quote revised")
+    # #327 (16 Dec): a revised quote keeps the deal in NEGOTIATION, with the "Quotation in progress" badge
     await approvals.open_approval(
         session,
         deps,

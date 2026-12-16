@@ -12,7 +12,7 @@ import io
 import json
 import pathlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -510,7 +510,11 @@ async def test_old_items_are_rekeyed_and_the_managers_switch_survives(databases:
         await s.flush()
         s.add(
             StockItem(
-                item_type="finished", product_id=gone.id, quantity=Decimal(94), unit="1*1.350KG", source="erp"
+                item_type="finished",
+                product_id=gone.id,
+                quantity=Decimal(94),
+                unit="1*1.350KG",
+                source="erp",
             )
         )
     data = f"PartNo\tItem Description\tBrand\tUnit\tQuantity\tCostPrice\nT{tag}-01\t{desc}\tARF\t1*500 PCS\t7\t9\n"
@@ -788,7 +792,9 @@ async def test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
         deal_id,
-        RequirementPatch(product_sku=arf.sku, quantity=Decimal(100), delivery_country="AE"),
+        RequirementPatch(
+            product_sku=arf.sku, quantity=Decimal(100), needed_by=date(2027, 1, 31), delivery_country="AE"
+        ),
         AiRole.QUOTATION,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Omar", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)

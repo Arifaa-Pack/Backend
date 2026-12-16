@@ -764,16 +764,17 @@ async def staff_final_quote(
     if latest is not None and latest.kind == "final" and latest.status in FINAL_PENDING:
         return latest
     stage = DealStage(deal.stage)
-    if stage not in FALLBACK_STAGES:
+    # #319 (16 Dec): a deal whose quote is drafted but not sent is still QUALIFIED; say what is missing
+    if stage in (DealStage.QUALIFIED, *FALLBACK_STAGES) and (latest is None or latest.status != "sent"):
+        raise RuleViolation(
+            "the latest quote version has not been sent to the buyer: approve and send it first",
+            reason="quote_not_sent",
+        )
+    if stage not in FALLBACK_STAGES or latest is None:
         raise RuleViolation(
             "a final quote is made only in QUOTATION or NEGOTIATION, after a quote was sent "
             f"(stage is {stage})",
             reason="stage",
-        )
-    if latest is None or latest.status != "sent":
-        raise RuleViolation(
-            "the latest quote version has not been sent to the buyer: approve and send it first",
-            reason="quote_not_sent",
         )
     version = await mark_agreed(session, deps, deal.id, actor)
     text = (note or "").strip()[:1000] or None

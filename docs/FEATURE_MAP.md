@@ -218,7 +218,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/dashboards/manager` | `kx.crm.reports.router:router.<locals>.manager` | `kx.crm.reports.dashboards:manager_board` |
 | GET | `/v1/dashboards/md` | `kx.crm.reports.router:router.<locals>.md` | `kx.crm.reports.dashboards:counts` |
 | GET | `/v1/dashboards/salesperson` | `kx.crm.reports.router:router.<locals>.salesperson` | `kx.crm.reports.dashboards:salesperson_board` |
-| GET | `/v1/deals` | `kx.crm.deals.router:router.<locals>.list_deals` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.views:visible_to` |
+| GET | `/v1/deals` | `kx.crm.deals.router:router.<locals>.list_deals` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.service:quotation_in_progress`<br>`kx.crm.deals.views:visible_to` |
 | POST | `/v1/deals` | `kx.crm.deals.router:router.<locals>.create_deal` | `kx.crm.assignment.service:assign`<br>`kx.crm.deals.service:create_manual_deal`<br>`kx.crm.deals.views:deal_detail` |
 | PATCH | `/v1/deals/orders/{order_id}` | `kx.crm.deals.actions_router:router.<locals>.order_status` | `kx.crm._shared.access:check_edit`<br>`kx.crm.orders.service:deal_of_order`<br>`kx.crm.orders.service:update_order_status` |
 | DELETE | `/v1/deals/{deal_id}` | `kx.crm.trash.router:router.<locals>.delete_deal` | `kx.crm.trash.service:delete` |
@@ -251,7 +251,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/deals/{deal_id}/stage` | `kx.crm.deals.router:router.<locals>.move` | `kx.crm._shared.access:check_edit`<br>`kx.crm.assignment.service:assign`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.service:missing_for_basic`<br>`kx.crm.deals.service:move_stage`<br>`kx.crm.deals.service:try_qualify`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/takeover` | `kx.crm.assignment.router:router.<locals>.take_over` | `kx.crm.assignment.service:take_over`<br>`kx.crm.deals.views:deal_detail` |
 | GET | `/v1/deals/{deal_id}/timeline` | `kx.crm.deals.router:router.<locals>.timeline` | `kx.crm._shared.access:check_view`<br>`kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.service:get_deal` |
-| POST | `/v1/deals/{deal_id}/won` | `kx.crm.deals.actions_router:router.<locals>.won` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:mark_won` |
+| POST | `/v1/deals/{deal_id}/won` | `kx.crm.deals.actions_router:router.<locals>.won` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:mark_won`<br>`kx.crm.orders.service:record_payment` |
 | GET | `/v1/deleted` | `kx.crm.trash.router:router.<locals>.list_deleted` | `kx.crm.trash.service:deleted_items` |
 | GET | `/v1/deleted/{kind}/{row_id}/history` | `kx.crm.trash.router:router.<locals>.deleted_history` | `kx.crm.trash.service:history` |
 | POST | `/v1/deleted/{kind}/{row_id}/restore` | `kx.crm.trash.router:router.<locals>.restore` | `kx.crm.trash.service:restore` |

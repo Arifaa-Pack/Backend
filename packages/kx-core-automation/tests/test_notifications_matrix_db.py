@@ -311,7 +311,7 @@ async def test_opt_out_sends_one_confirmation(auto_db: Any, clock: Clock) -> Non
     assert len(sender.requests) == 2
 
 
-@pytest.mark.parametrize("stage", ["READY_TO_CLOSE", "PAYMENT", "WON", "LOST"])
+@pytest.mark.parametrize("stage", ["READY_TO_CLOSE", "WON", "LOST"])  # #321: no PAYMENT stage
 async def test_no_more_followups_from_ready_to_close_on(auto_db: Any, clock: Clock, stage: str) -> None:
     """D63 (#98): READY_TO_CLOSE, PAYMENT, WON and LOST (D10) cancel every queued follow-up; a move that
     still waits for the buyer (QUOTATION -> NEGOTIATION) does not."""

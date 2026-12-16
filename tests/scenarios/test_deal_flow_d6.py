@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
+from datetime import date
 from decimal import Decimal as D
 
 import pytest
@@ -41,7 +42,8 @@ async def test_full_level_needs_no_name_country_or_city_on_a_verified_channel(wo
     """#103: a catalogue item with its quantity and a verified channel (the buyer wrote on WhatsApp)."""
     w = world
     deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
-    await w.gw.update_requirement(deal, RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000)), AI)
+    full = RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31))  # #319
+    await w.gw.update_requirement(deal, full, AI)
     result = await w.gw.try_qualify(deal, AI)
     assert (result.qualified, result.level, result.missing_fields) == (True, "full", ())
     async with w.dbs.transaction(CRM) as s:
@@ -57,6 +59,7 @@ async def test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson(wor
     assert not first.qualified and first.missing_fields == (
         "product_details",
         "quantity",
+        "needed_by",  # #319: the delivery date, for the automatic quotation
     )  # the AI keeps asking
     basic = await w.gw.try_qualify(deal, AI, accept_basic=True)  # the buyer will not give more
     assert (basic.qualified, basic.level) == (True, "basic")
@@ -68,7 +71,8 @@ async def test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson(wor
 async def test_an_unverified_channel_still_needs_the_name(world: World) -> None:
     w = world
     deal = await w.gw.resolve_deal("web_chat", None, uuid.uuid4())
-    await w.gw.update_requirement(deal, RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000)), AI)
+    full = RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31))  # #319
+    await w.gw.update_requirement(deal, full, AI)
     await w.gw.set_contact(deal, ContactPatch(phone=C.new_phone()), AiRole.CONTACT_CAPTURE)
     assert (await w.gw.try_qualify(deal, AI)).missing_fields == ("contact_name",)
     await w.gw.set_contact(deal, ContactPatch(name="Ahmed"), AiRole.CONTACT_CAPTURE)

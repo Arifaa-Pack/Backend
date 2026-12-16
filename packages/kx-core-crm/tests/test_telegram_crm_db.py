@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import random
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from typing import Any
 
@@ -128,7 +128,13 @@ async def test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram(
     deal_id = await gw.resolve_deal("telegram", chat, None)
     await gw.update_requirement(
         deal_id,
-        RequirementPatch(product_sku=SKU, quantity=D(50_000), delivery_country="ae", spec={"lid": "yes"}),
+        RequirementPatch(
+            product_sku=SKU,
+            quantity=D(50_000),
+            needed_by=date(2027, 1, 31),
+            delivery_country="ae",
+            spec={"lid": "yes"},
+        ),
         AI,
     )
     # #116 (2 Dec): to be quoted, a Telegram buyer gives a phone number or an email; the chat itself is a

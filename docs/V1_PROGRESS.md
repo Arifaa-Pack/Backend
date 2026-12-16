@@ -2197,3 +2197,29 @@ merged with step 2 and finished here.
   database: agents and scenarios 116, CRM 242, root 41 (1 skipped), all passing; ruff, mypy --strict,
   import-linter clean.
 
+## 16 Dec: step 4 built (WP-H9 part c): the automatic stage flow, no PAYMENT stage
+
+* **The flow (#319, #320, #198):** NEW -> QUALIFIED by itself at the FULL level, which now needs the needed-by
+  date too (without it the deal is BASIC and the salesperson moves it on; the AI asks for the date once). The
+  quote is drafted right away (step 2) and the deal stays QUALIFIED with the "Quotation in progress" badge
+  (`quotation_in_progress` on `GET /v1/deals` and `GET /v1/deals/{id}`) until the approved quote is sent: then
+  QUOTATION (`grants.consume_grant`). Any buyer message after the quote reached them moves QUOTATION to
+  NEGOTIATION (`jobs.on_message_received`); a quote only approved never counts (`needs_quote_sent`). The final
+  quote approved (Approval 2) and sent moves the deal to READY_TO_CLOSE.
+* **A revised quote keeps NEGOTIATION (#327)**, with the badge; there is no NEGOTIATION -> QUOTATION move any
+  more. A quote in progress can be revised while the deal is QUALIFIED.
+* **No PAYMENT stage (#321, #193):** gone from the code and the database (migration `crm_0033`: a deal in
+  PAYMENT moves back to READY_TO_CLOSE with a stage history row; `deals.stage` allows the seven stages left;
+  old history rows that name PAYMENT read as READY_TO_CLOSE). WON straight from READY_TO_CLOSE; Mark WON
+  (`POST /v1/deals/{id}/won`) takes the advance (`advance`, optional); a payment is recorded in READY_TO_CLOSE
+  or on a WON deal (a later balance) and never moves the stage.
+* **A separate order (#223):** `open_new_deal(separate_order=true)` from the AI; the CRM opens a new deal even
+  for a product the buyer already has a deal for.
+* **Also:** stage history now uses the same clock as the move (the reply-after-the-quote check compares with
+  it); a staff final quote before any quote was sent says `quote_not_sent`.
+* **Tests:** `test_rules.py` (the map, the gates, the date for FULL), `test_stage_flow_16dec_db.py` (drafted ->
+  badge, sent -> QUOTATION, a reply -> NEGOTIATION, no PAYMENT, WON with the advance and a later balance, a
+  separate order), the separate-order tool; the test helpers that qualify deals give the delivery date, and the
+  tests of the old flow follow the new one. Non-database 1,386 passed; database: CRM 246, agents and scenarios
+  116, automation 130, root 41 (1 skipped), all passing; ruff, mypy --strict, import-linter clean.
+

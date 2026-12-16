@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -66,7 +66,13 @@ async def qualified_deal(
     deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
     await gw.update_requirement(
         deal_id,
-        RequirementPatch(product_sku=SKU, quantity=D(qty), delivery_country=country, spec={"lid": "yes"}),
+        RequirementPatch(
+            product_sku=SKU,
+            quantity=D(qty),
+            needed_by=date(2027, 1, 31),
+            delivery_country=country,
+            spec={"lid": "yes"},
+        ),
         AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
@@ -382,8 +388,10 @@ async def test_agreement_payment_won(databases: Databases, seed: Seed, deps: Crm
         await orders.record_payment(
             s, deps, deal_id, Actor.user(SARA), amount=D(5000), currency="AED", method="bank"
         )
-    async with databases.transaction(CRM) as s:  # §15: the advance moves the deal to PAYMENT; WON is a step
-        assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"
+    async with databases.transaction(
+        CRM
+    ) as s:  # #321: no PAYMENT stage; the advance is recorded, WON follows
+        assert (await deals.get_deal(s, deal_id)).stage == "READY_TO_CLOSE"
         order = await orders.mark_won(
             s, deps, deal_id, Actor.user(SARA), expected_reorder_date=deps.now().date() + timedelta(days=30)
         )
@@ -449,7 +457,11 @@ async def test_stale_prices_block_new_quotes(databases: Databases, seed: Seed, d
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_sku=sku, quantity=D(20_000), delivery_country="AE"), AI
+        deal_id,
+        RequirementPatch(
+            product_sku=sku, quantity=D(20_000), needed_by=date(2027, 1, 31), delivery_country="AE"
+        ),
+        AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Fatima"), AI)
     await gw.try_qualify(deal_id, AI)

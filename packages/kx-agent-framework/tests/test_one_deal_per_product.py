@@ -64,6 +64,15 @@ async def test_a_new_product_opens_a_new_deal_and_the_turn_moves_to_it() -> None
     assert results[0].startswith("opened deal D-NEW-1")
 
 
+async def test_a_separate_order_of_the_same_product_opens_its_own_deal() -> None:
+    """#223 (16 Dec): the buyer says this is a separate order (another branch): the AI passes it, and the CRM
+    opens a new deal even though the product already has one."""
+    gw = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    args = {"requirement": {"product_text": "8325 container"}, "separate_order": True}
+    await _turn(gw, tool_call("open_new_deal", args), "Noted.")
+    assert [c[0] for c in gw.calls if c[0].startswith("open_deal")] == ["open_deal_separate"]
+
+
 async def test_a_second_product_the_crm_refused_tells_the_ai_what_to_do() -> None:
     gw = FakeCrmGateway(make_deal(DealStage.NEW))
     gw.refuse_update = "new_product"
@@ -175,7 +184,9 @@ async def test_open_new_deal_for_a_product_already_on_this_deal_opens_nothing() 
     gw = FakeCrmGateway(make_deal(DealStage.NEW))
     first = gw.deal.deal_id
 
-    async def same_deal(deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
+    async def same_deal(
+        deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
         return deal_id
 
     gw.open_deal = same_deal  # type: ignore[method-assign]
@@ -193,7 +204,9 @@ async def test_open_new_deal_for_a_product_with_its_own_deal_moves_there() -> No
         update={"other_open_deals": (OtherDeal(number=number, stage=DealStage.NEW, products="cling film"),)}
     )
 
-    async def existing(deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
+    async def existing(
+        deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
         return film
 
     gw.open_deal = existing  # type: ignore[method-assign]

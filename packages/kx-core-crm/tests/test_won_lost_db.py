@@ -58,7 +58,7 @@ async def test_scenario_1_advance_then_won_with_the_reorder_date(databases: Data
             proof_s3_key="pack/payments/tt-1001.pdf",
         )
         assert (pay.currency, pay.proof_s3_key) == ("AED", "pack/payments/tt-1001.pdf")
-        assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"  # the advance moves it to PAYMENT
+        assert (await deals.get_deal(s, deal_id)).stage == "READY_TO_CLOSE"  # #321: no PAYMENT stage
     reorder = deps.now().date() + timedelta(days=30)  # "about a month later"
     async with databases.transaction(CRM) as s:
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=reorder)
@@ -75,11 +75,16 @@ async def test_scenario_1_advance_then_won_with_the_reorder_date(databases: Data
     ]
 
 
-async def test_won_needs_the_advance(databases: Databases, deps: CrmDeps) -> None:
+async def test_won_straight_from_ready_to_close_and_never_before(databases: Databases, deps: CrmDeps) -> None:
+    """#321 (16 Dec): no PAYMENT stage; WON once the final quote is out, the advance optional (#7)."""
+    deal_id = await sara_deal(databases, deps)
+    async with databases.transaction(CRM) as s:  # the quote not even sent: refused
+        with pytest.raises(RuleViolation):
+            await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
     deal_id = await agreed_deal(databases, deps)
     async with databases.transaction(CRM) as s:
-        with pytest.raises(RuleViolation):
-            await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=date(2027, 1, 1))
+        await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=date(2027, 1, 1))
+        assert (await deals.get_deal(s, deal_id)).stage == "WON"
 
 
 async def test_advance_confirmed_without_details_then_won_without_a_reorder_date(
@@ -91,7 +96,7 @@ async def test_advance_confirmed_without_details_then_won_without_a_reorder_date
     async with databases.transaction(CRM) as s:
         pay = await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
         assert (pay.amount, pay.currency, pay.method) == (None, None, None)
-        assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"
+        assert (await deals.get_deal(s, deal_id)).stage == "READY_TO_CLOSE"  # #321: no PAYMENT stage
     async with databases.transaction(CRM) as s:
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
         assert order.expected_reorder_date is None

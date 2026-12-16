@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from functools import wraps
 from typing import Any, Final
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
@@ -53,7 +53,7 @@ from kx.crm.contacts import consent, phone
 from kx.crm.deals import closing, followups, lost_proposals, summary, takeover
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Contact, Deal, FxRate
+from kx.crm.models import Contact, Deal, FxRate, StageHistory
 from kx.crm.models.base import SCHEMA
 from kx.crm.negotiation import service as negotiation
 from kx.crm.notifications import alerts as staff_alerts
@@ -224,6 +224,16 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
     )
     # D63 (#98): the reply cancels what is pending; the one fresh sequence runs from the buyer's last message
     await followups.on_buyer_message(session, await deps.settings.get(session), deal, m.received_at)
+    # #198 / #319 (16 Dec): the buyer replied after the quote reached them: QUOTATION -> NEGOTIATION by itself
+    if DealStage(deal.stage) is DealStage.QUOTATION and await _after_the_quote(session, deal, m.received_at):
+        await deal_svc.move_stage(
+            session,
+            deal,
+            DealStage.NEGOTIATION,
+            Actor.system("inbound"),
+            now=deps.now(),
+            reason="buyer replied to the quote",
+        )
     # #138 (WP-E13): after a sent quote, a message the AI will not answer may be an acceptance nobody sees
     if DealStage(deal.stage) in negotiation.FALLBACK_STAGES and (
         why := await _why_the_ai_is_quiet(session, deps, deal, m.channel)
@@ -231,6 +241,17 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
         await negotiation.final_quote_needed(
             session, deps, deal, why=why, channel=m.channel, text=m.text, actor=Actor.system("inbound")
         )
+
+
+async def _after_the_quote(session: AsyncSession, deal: Deal, received_at: datetime) -> bool:
+    """#198: the message came after the quote reached the buyer (the deal entered QUOTATION when it was
+    sent, #319); a message written before it is no reply to it."""
+    entered = await session.scalar(
+        select(func.max(StageHistory.at)).where(
+            StageHistory.deal_id == deal.id, StageHistory.to_stage == DealStage.QUOTATION.value
+        )
+    )
+    return entered is not None and received_at >= entered
 
 
 async def _why_the_ai_is_quiet(

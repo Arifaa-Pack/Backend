@@ -63,10 +63,10 @@ async def record_payment(
     note: str | None = None,
     proof_s3_key: str | None = None,
 ) -> Payment:
-    """§15.1: the salesperson confirms the advance received outside the system: READY_TO_CLOSE -> PAYMENT.
-    Every detail is optional (D20); an amount without a currency is refused (it could not be read back).
-    WP-E28: only once the final quote is out (READY_TO_CLOSE, or PAYMENT for a second record); the payment row
-    is written first, because the stage machine moves to PAYMENT only with the advance recorded."""
+    """§15.1: the salesperson confirms a payment received outside the system. Every detail is optional (D20);
+    an amount without a currency is refused (it could not be read back). #321 / #193 (16 Dec): there is no
+    PAYMENT stage and the stage never moves here: the advance is recorded in READY_TO_CLOSE (or with "Mark
+    WON"), and a WON deal takes later payments (a balance); before the final quote is out it is refused."""
     if actor.user_id is None:
         raise RuleViolation("a payment is confirmed by a CRM user")
     if amount is not None and not currency:
@@ -74,9 +74,11 @@ async def record_payment(
     now = deps.now()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     stage = DealStage(deal.stage)
-    if stage not in (DealStage.READY_TO_CLOSE, DealStage.PAYMENT):
+    if stage not in (DealStage.READY_TO_CLOSE, DealStage.WON):
         raise RuleViolation(
-            f"the advance is confirmed after the final quote is sent (READY_TO_CLOSE); the deal is {stage}",
+            "a payment is confirmed after the final quote is sent (READY_TO_CLOSE) or on a WON deal; "
+            "the deal "
+            f"is {stage}",
             reason="stage",
         )
     final = await latest_version(session, deal.id, ISSUED)
@@ -95,8 +97,6 @@ async def record_payment(
     )
     session.add(payment)
     await session.flush()
-    if stage is DealStage.READY_TO_CLOSE:
-        await deal_svc.move_stage(session, deal, DealStage.PAYMENT, actor, now=now, reason="advance invoiced")
     await record(
         session,
         actor,
@@ -124,8 +124,9 @@ async def mark_won(
     *,
     expected_reorder_date: date | None = None,
 ) -> Order:
-    """§15.2: WON needs the confirmed advance; the expected re-order date is optional (D20). The order is
-    created."""
+    """§15.2: the salesperson marks WON once the buyer confirmed (#321, 16 Dec: straight from READY_TO_CLOSE,
+    no PAYMENT stage; the advance, when there is one, is recorded with it, #193); the expected re-order date
+    is optional (D20). The order is created."""
     now = deps.now()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     if expected_reorder_date is not None and expected_reorder_date < now.date():
@@ -133,9 +134,7 @@ async def mark_won(
     final = await latest_version(session, deal.id, ISSUED)
     if final is None:
         raise RuleViolation("no approved quote for this deal")
-    await deal_svc.move_stage(
-        session, deal, DealStage.WON, actor, now=now, reason="advance payment confirmed"
-    )
+    await deal_svc.move_stage(session, deal, DealStage.WON, actor, now=now, reason="marked won")
     order = Order(
         id=new_id(),
         deal_id=deal.id,

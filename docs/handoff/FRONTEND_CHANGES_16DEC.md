@@ -95,11 +95,18 @@ a by-buyer list; `contact_id` filter).
 ### 2.2 Stages without PAYMENT; "Quotation in progress" (#319, #320, #321, #193, #327)
 
 - Remove the **PAYMENT** stage everywhere (columns, filters, dashboards): **WON** comes straight from READY_TO_CLOSE.
-- Mark WON with the payment form (date `paid_on`, amount optional); a WON deal accepts later payments.
-- A QUALIFIED deal whose quote waits for Approval 1 shows a **"Quotation in progress"** badge (deal field
-  `quotation_in_progress`); the deal moves to QUOTATION only when the approved quote is **sent**, and to NEGOTIATION
-  when the buyer replies. A revised quote keeps the deal in NEGOTIATION, with the badge until it is sent.
-Backend: step 4. **Check:** a full enquiry drafts a quote by itself; the badge shows; approve: the stage moves when sent.
+  The stage lists in the API no longer contain `PAYMENT`.
+- **Mark WON** (`POST /v1/deals/{id}/won`) takes the advance in the same call, optional: `{"expected_reorder_date":
+  ..., "advance": {"amount": "5000", "currency": "AED", "method": "bank transfer", "paid_on": "2026-12-20"}}` (every
+  field optional, as the payment form). `POST /v1/deals/{id}/payments` now works in READY_TO_CLOSE and on a WON deal
+  (a later balance); it never moves the stage. `POST /v1/deals/{id}/stage` with `WON` answers 422 `own_action`.
+- A QUALIFIED deal whose quote waits for Approval 1 shows a **"Quotation in progress"** badge (field
+  `quotation_in_progress` on `GET /v1/deals` items and `GET /v1/deals/{id}`); the deal moves to QUOTATION only when
+  the approved quote is **sent**, and to NEGOTIATION when the buyer replies. A revised quote keeps the deal in
+  NEGOTIATION, with the badge until it is sent. A refused move says why in `reason`: `needs_quote_sent`,
+  `needs_final_quote`.
+Backend: **built 16 Dec (step 4)**. **Check:** a full enquiry (with the delivery date) drafts a quote by itself; the
+badge shows; approve: the stage moves when the quote is sent; the buyer replies: NEGOTIATION.
 
 ### 2.3 Contact confirmed by the buyer: ✓✓ (#179)
 

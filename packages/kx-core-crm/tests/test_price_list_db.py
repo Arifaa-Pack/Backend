@@ -7,7 +7,7 @@ and the negotiation state is no longer built from cost in price-list mode.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import pytest
@@ -40,7 +40,11 @@ async def list_deal(
     await gw.update_requirement(
         deal_id,
         RequirementPatch(
-            product_sku=LIST_SKU, quantity=D(qty), delivery_country=country, spec=spec or {"lid": "yes"}
+            needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+            product_sku=LIST_SKU,
+            quantity=D(qty),
+            delivery_country=country,
+            spec=spec or {"lid": "yes"},
         ),
         AI,
     )
@@ -262,7 +266,7 @@ async def test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval(
         )
         ((line, _),) = await quotes.tiers_of(s, rev.id)
         assert (line.quantity, line.unit_price) == (D(50_000), D("0.25"))
-        assert (await deals.get_deal(s, deal_id)).stage == "QUOTATION"
+        assert (await deals.get_deal(s, deal_id)).stage == "NEGOTIATION"  # #327: a revised quote keeps it
     ctx = await gw.deal_context(deal_id)
     assert ctx.latest_quote is None and ctx.allowed_prices == ()  # nothing issued until approved
 

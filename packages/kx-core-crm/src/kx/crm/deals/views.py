@@ -42,6 +42,8 @@ async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
             "open_request": await takeover.open_request(s, deal),
             "qualification": deal.qualification,
             "next_stages": await deal_svc.next_stages_of(s, deal),
+            # #320 / #327: the "Quotation in progress" badge
+            "quotation_in_progress": deal.id in await deal_svc.quotation_in_progress(s, [deal.id]),
         }
     )
 

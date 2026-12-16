@@ -142,16 +142,19 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/{deal_id}/payments", response_model=PaymentOut, status_code=201)
     async def payment(deal_id: uuid.UUID, body: PaymentIn, s: Session, p: HumanStaff) -> PaymentOut:
-        """§15.1 / D20: the salesperson (human, MFA) confirms the advance; every detail is optional. The deal
-        moves to PAYMENT."""
+        """§15.1 / D20: the salesperson (human, MFA) confirms a payment; every detail is optional. #321 / #193
+        (16 Dec): in READY_TO_CLOSE or on a WON deal (a later balance); the stage does not move."""
         await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id))
         payment = await orders.record_payment(s, deps, deal_id, Actor.user(p), **body.model_dump())
         return PaymentOut.model_validate(payment)
 
     @r.post("/{deal_id}/won", response_model=OrderOut, status_code=201)
     async def won(deal_id: uuid.UUID, body: WonIn, s: Session, p: HumanStaff) -> OrderOut:
-        """§15.2: WON (mandatory) with an optional expected re-order date; the order record is created."""
+        """§15.2: WON (mandatory) with an optional expected re-order date; the order record is created. #321 /
+        #193 (16 Dec): straight from READY_TO_CLOSE; the advance, when given, is recorded first."""
         await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id))
+        if body.advance is not None:
+            await orders.record_payment(s, deps, deal_id, Actor.user(p), **body.advance.model_dump())
         order = await orders.mark_won(
             s, deps, deal_id, Actor.user(p), expected_reorder_date=body.expected_reorder_date
         )

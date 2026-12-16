@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.auth import Principal, Role
-from kx.core.contracts import DealStage
 from kx.core.db import get_or_404
 from kx.core.errors import Conflict, RuleViolation
 from kx.core.event_payloads import (
@@ -265,13 +264,8 @@ async def decide(
                 policy=_POLICY.get(principal.role, "sales"),
             )
             await change_requests.resolve_for_version(session, version, actor, now)  # §13.4
-            if (
-                approval.kind == "final"
-            ):  # #104: Approval 2 given -> READY_TO_CLOSE; #7: the channel taken over
-                if DealStage(deal.stage) in (DealStage.QUOTATION, DealStage.NEGOTIATION):
-                    await deal_svc.move_stage(
-                        session, deal, DealStage.READY_TO_CLOSE, actor, now=now, reason="final quote approved"
-                    )
+            if approval.kind == "final":  # #7: the final quote's channel is taken over
+                # #319 (16 Dec): READY_TO_CLOSE follows when the final quote is sent (grants.consume_grant)
                 await deal_svc.hand_over(session, deal, actor, now)
         case "reject":
             version.status = "rejected"

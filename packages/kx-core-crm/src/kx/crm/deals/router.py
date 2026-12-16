@@ -6,7 +6,7 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -167,7 +167,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             parse=(datetime.fromisoformat, uuid.UUID),
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), f.limit, lambda d: (d.updated_at, d.id))
-        return Page(items=[DealSummary.model_validate(d) for d in rows], next_cursor=nxt)
+        deals = cast(list[Deal], rows)
+        waiting = await deal_svc.quotation_in_progress(s, [d.id for d in deals])  # #320: the board's badge
+        items = [
+            DealSummary.model_validate(d).model_copy(update={"quotation_in_progress": d.id in waiting})
+            for d in deals
+        ]
+        return Page(items=items, next_cursor=nxt)
 
     @r.post("", response_model=DealDetail, status_code=201)
     async def create_deal(body: ManualDealIn, s: Session, p: Staff) -> DealDetail:
@@ -237,19 +243,14 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """Move the deal to another stage (rules in §5). A stage needs what it stands for, whoever moves it
         (WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a
         drafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`),
-        READY_TO_CLOSE the final quote approved (`needs_final_quote`); LOST needs a reason. PAYMENT and WON
-        have their own actions (`POST /payments`, `POST /won`): here 422 `own_action`. The deal page lists
+        READY_TO_CLOSE the final quote approved and sent (`needs_final_quote`); LOST needs a reason. WON has
+        its own action (`POST /won`, with any advance, #193): here 422 `own_action`. The deal page lists
         the moves that will work in `next_stages`. `expected_version` guards against overwriting a newer
         change (409)."""
         deal = await deal_svc.get_deal(s, deal_id, lock=True)
         await access.check_edit(s, p, deal)
         if body.to in OWN_ACTION_STAGES:
-            action = (
-                "the payment form (POST /payments)"
-                if body.to is DealStage.PAYMENT
-                else "Mark WON (POST /won)"
-            )
-            raise RuleViolation(f"{body.to} is reached through {action}", reason="own_action")
+            raise RuleViolation(f"{body.to} is reached through Mark WON (POST /won)", reason="own_action")
         if deal.version != body.expected_version:
             raise Conflict("deal was changed by someone else; reload", current_version=deal.version)
         actor, now = Actor.user(p), deps.now()

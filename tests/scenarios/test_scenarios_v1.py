@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -138,8 +138,7 @@ async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
         "QUALIFIED",
         "QUOTATION",
         "NEGOTIATION",
-        "READY_TO_CLOSE",
-        "PAYMENT",
+        "READY_TO_CLOSE",  # #321: no PAYMENT stage
         "WON",
     ]
     assert await w.issued(deal) == [(2, "revision"), (3, "final")]  # v1 was revised before sending
@@ -278,7 +277,11 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
     assert (ticket.kind, ticket.approver.name) == ("change_request", "Sara")
     async with w.dbs.transaction(CRM) as s:  # Sara checks the stock table: 60,000 pcs finished goods
         await orders.set_stock(
-            s, product_id=C.LIST_PRODUCT_ID, quantity=D(60_000), unit="pcs", actor=Actor.user(MGR)
+            s,
+            product_id=C.LIST_PRODUCT_ID,
+            quantity=D(60_000),
+            unit="pcs",
+            actor=Actor.user(MGR),
         )
         v2 = await quotes.revise_quote(
             s,
@@ -385,7 +388,9 @@ async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
 
         await w.gw.update_requirement(
             deal_id,
-            RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), delivery_country="SA"),
+            RequirementPatch(
+                product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31), delivery_country="SA"
+            ),
             AiRole.LEAD_QUALIFICATION,
         )
         await w.gw.set_contact(

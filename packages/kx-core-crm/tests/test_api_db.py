@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
+from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
@@ -49,7 +50,9 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
         deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
         await gw.update_requirement(
             deal_id,
-            RequirementPatch(product_sku=SKU, quantity=D(50_000), delivery_country="AE"),
+            RequirementPatch(
+                product_sku=SKU, quantity=D(50_000), delivery_country="AE", needed_by=date(2027, 1, 31)
+            ),  # #319: the delivery date too
             AiRole.QUOTATION,
         )
         await gw.set_contact(deal_id, ContactPatch(name="Omar"), AiRole.CONTACT_CAPTURE)
@@ -105,7 +108,8 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
     timeline = (await client.get(f"/v1/deals/{deal_ids[0]}/timeline", params={"limit": 3})).json()
     assert len(timeline["items"]) == 3 and timeline["next_cursor"]
     summary = (await client.get("/v1/dashboard/summary")).json()
-    assert summary["deals_by_stage"]["QUOTATION"] >= 1 and any(
+    # #319: approved but not sent (no automation here), so the deal is still QUALIFIED
+    assert summary["deals_by_stage"]["QUALIFIED"] >= 1 and any(
         m["level"] == "ok" for m in summary["materials"]
     )
     settings = (await client.get("/v1/settings")).json()

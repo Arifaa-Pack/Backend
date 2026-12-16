@@ -182,9 +182,7 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
 
 log = get_logger(__name__)
 # §16: no follow-up after the final quote (READY_TO_CLOSE stops them for good; none on PAYMENT, WON, LOST)
-_NO_FOLLOW_UPS: Final = frozenset(
-    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
-)
+_NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 # #246: a version drafted and not yet approved (a new draft would supersede it)
 _WAITING_APPROVAL: Final = ("draft", "pending_approval", "overdue")
 
@@ -222,11 +220,16 @@ class CrmGatewayImpl:
                 s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
             )
 
-    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
-        """#115 (D6b): a new deal for the same buyer, for a new product or a separate order."""
+    async def open_deal(
+        self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        """#115 (D6b): a new deal for the same buyer, for a new product or a separate order (#223)."""
         async with self._tx() as s:
             from_deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            return (await deal_svc.open_deal_for_product(s, from_deal, first_line, Actor.ai(actor))).id
+            opened = await deal_svc.open_deal_for_product(
+                s, from_deal, first_line, Actor.ai(actor), separate_order=separate_order
+            )
+            return opened.id
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
         """#115 (D6b): another open deal of the same buyer, by its number."""
