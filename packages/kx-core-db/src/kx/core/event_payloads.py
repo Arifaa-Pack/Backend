@@ -308,6 +308,9 @@ class RequirementSummary(EventPayload):
     email: str | None = None
     language: str = "en"
     buyer_country: str | None = None
+    # #299 (16 Dec): the "continue the chat" link (email and Telegram; the WhatsApp template needs Meta's
+    # approval for it first)
+    continue_url: str | None = None
 
 
 class PriceListChanged(EventPayload):

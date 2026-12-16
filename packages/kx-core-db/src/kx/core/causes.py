@@ -172,6 +172,8 @@ FIXES: Final[dict[str, str]] = {
     "question from the deal instead; the llm.error lines of this turn give the vendor's reason",
     "realert_failed": "the salesperson could not be reminded of the buyer's open request: the buyer got the "
     "holding line; the error line has the reason (usually the CRM database)",
+    "greeting_not_written": "the AI could not write the greeting for a new website visitor: they got none "
+    "and can still write first; the llm.error lines give the vendor's reason",
     "website_turn_failed": "a website turn failed for a reason other than a refused rule: the visitor was "
     "asked to send the message again; the stack trace on this line says where it failed",
     "website_turn_slow": "a website turn passed its limit (KX_APP_WEB_TURN_SECONDS, 25 s): the visitor got "

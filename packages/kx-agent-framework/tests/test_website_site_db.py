@@ -245,7 +245,7 @@ async def test_nudges_wait_for_the_visitor_and_stay_rare(env: Env) -> None:
     env.clock.now += timedelta(minutes=5)
     assert (await dwell(25))["reply"] is None  # #86: the product nudge comes once a visit
     r = await enquiry_add()
-    assert r["reply"] and [a["type"] for a in r["actions"]] == ["ask_contact"]  # no phone or email yet
+    assert r["reply"] and r["actions"] == []  # #176 (15 Dec): never the contact card, even with no details
     env.clock.now += timedelta(minutes=5)
     assert (await enquiry_add())["reply"] is None  # the enquiry-list nudge once a visit too
 

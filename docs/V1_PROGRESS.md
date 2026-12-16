@@ -2245,3 +2245,26 @@ merged with step 2 and finished here.
 * **Next, part 2:** the browser key (#182), the "continue the chat" link (#299) and the greeting for new visitors
   (#233, #308).
 
+## 16 Dec: step 5, part 2 built: returning website visitors and the one greeting for new ones
+
+* **The browser key (#182):** the website sends `visitor_key` (kept 90 days in the browser) on session start; only
+  its SHA-256 is stored (`visitors.visitor_key_hash`, migration `agents_0011`); the same key in the last 90 days is a
+  returning visitor. Linking it to the buyer for the salesperson comes with step 7.
+* **The "continue the chat" link (#299):** `kx.core.signed.continue_token` (30 days; its claim is not a session's,
+  so neither token stands in for the other). `POST /v1/public/sessions` takes `continue_token` and answers
+  `continued`: the visit opens on the buyer's deal while it is open; an old or broken link is an ordinary visit.
+  The link (`<website>/?continue=<token>`, text `buyer.continue_chat`) is in the quotation message (the CRM, through
+  `CrmDeps.continue_link`, signed by the app with the website's session secret) and the Requirement Summary email
+  (event field `continue_url`); the WhatsApp summary template needs Meta's approval first (GO_LIVE A13b).
+* **One greeting for a new visitor (#233, #308):** the website sends a `greeting` event after about 40 seconds; the
+  FAST model writes one greeting from the page (what the assistant can do, a question that fits the page), with the
+  AI line (#229), no price, at most one emoji; once a visit, never after the visitor wrote, never for a returning
+  visitor or a continued chat. It creates no deal: it waits on the visit (`visitors.greeting`) and joins the chat,
+  and the deal's timeline, when the visitor writes, so the AI does not introduce itself twice. Its cost counts in
+  the AI budgets.
+* **Nudges (#176):** the enquiry nudge no longer brings the contact card; the contact-page nudge no longer promises to
+  fill the form ("Tell me here what you need and I will pass it to our sales team").
+* **Tests:** `test_website_returning_db.py` (the token, a new visitor's greeting and no deal, the greeting joining the
+  chat, a returning browser, a continued chat); non-database 1,389 passed; database: website 36, CRM 246,
+  automation 130, root 41 (1 skipped) passing; ruff, mypy --strict, import-linter clean.
+

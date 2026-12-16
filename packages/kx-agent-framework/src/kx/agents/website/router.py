@@ -57,6 +57,7 @@ from kx.core.clientip import client_ip as _ip
 from kx.core.contracts import AiRole, ContactPatch, CrmGateway, SiteManifestSource
 from kx.core.db import Databases
 from kx.core.errors import DomainError, Forbidden, RuleViolation, TooManyRequests, Unauthorized, Unavailable
+from kx.core.identity import sha256_hex
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.core.signed import sign, verify
@@ -118,6 +119,10 @@ class SessionIn(BaseModel):
     cookie_consent: bool = False  # the site's cookie banner answer
     country_code: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     context: SiteContext | None = None  # D55: the page the visit starts on
+    # #182 (15 Dec): the random key the website keeps in localStorage for 90 days (only its hash is stored)
+    visitor_key: str | None = Field(default=None, min_length=16, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    # #299 (15 Dec): the token of a "continue the chat" link (`?continue=` on the page address)
+    continue_token: str | None = Field(default=None, max_length=2048)
 
 
 class RenewIn(BaseModel):
@@ -133,6 +138,7 @@ class SessionOut(BaseModel):
     expires_at: datetime
     language: str
     voice_available: bool  # false for Sinhala (text only) or when live voice is not configured
+    continued: bool = False  # #299: the chat opened on the buyer's deal from a "continue the chat" link
 
 
 class MessageIn(BaseModel):
@@ -293,7 +299,13 @@ async def stream_turn(run: Callable[[Emit], Awaitable[object]]) -> AsyncIterator
 def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small handler per step
     r = APIRouter(prefix="/v1/public", tags=["website"])
     turns = WebsiteTurns(
-        deps.databases, deps.service, deps.gateway, deps.site_manifest, deps.clock, company=deps.company
+        deps.databases,
+        deps.service,
+        deps.gateway,
+        deps.site_manifest,
+        deps.clock,
+        company=deps.company,
+        secret=deps.secret,  # #299: the "continue the chat" links are signed like the session tokens
     )
 
     async def limit(scope: PublicScope, key: str) -> None:
@@ -335,10 +347,14 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
                 country_code=body.country_code,
                 language=language,
                 site_context=body.context.model_dump(mode="json") if body.context else None,
+                visitor_key_hash=sha256_hex(body.visitor_key.encode()) if body.visitor_key else None,
             )
             s.add(visitor)
             await s.flush()
             session_id = visitor.id
+        continued = False
+        if body.continue_token:  # #299: the chat opens as the buyer, on their deal
+            continued = await turns.continue_on(session_id, body.continue_token, language)
         route = deps.voice.route(language)
         token = sign(
             deps.secret,
@@ -351,6 +367,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
             expires_at=expires,
             language=language,
             voice_available=route.voice_available and deps.livekit is not None,
+            continued=continued,
         )
 
     @r.post("/sessions/{session_id}/renew", response_model=SessionOut)

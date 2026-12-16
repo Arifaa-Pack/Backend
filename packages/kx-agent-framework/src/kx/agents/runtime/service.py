@@ -37,7 +37,7 @@ from kx.agents.guard.text import one_emoji
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.memory.service import History, TurnStore
-from kx.agents.roles.language import reply_language
+from kx.agents.roles.language import language_name, reply_language
 from kx.agents.roles.registry import (
     AgentRegistry,
     DefaultPromptStore,
@@ -76,6 +76,7 @@ from kx.core.fallback import CircuitBreaker
 from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
 from kx.core.metrics import emit_metric
 from kx.core.optout import StopMatch, is_deletion_request, where_said
+from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -134,6 +135,27 @@ _GREETING_CHARS: Final = 40
 _EXCLAIMS: Final = ("!", "\uff01")
 LONG_REPLY: Final = 4  # #292: more sentences than three and the question is logged as a long reply
 CHAT_CHANNELS: Final = frozenset({"web_chat", "whatsapp", "telegram"})
+
+
+def with_intro_line(reply: str, intro: str) -> str:
+    """#229: the AI line in a reply that does not say it already: after a short greeting, else first."""
+    if _SAYS_AI.search(reply):
+        return reply
+    first, *rest = _SENTENCE_END.split(reply.strip(), maxsplit=1)
+    if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
+        return f"{first} {intro} {rest[0]}"
+    return f"{intro} {reply.strip()}"
+
+
+# #233 / #308 (16 Dec): the one greeting before a new website visitor writes, written from the page
+WEBSITE_GREETING: Final = (
+    "You are the AI sales assistant of {company}, a packaging manufacturer, on its website. A visitor has "
+    "been on the site for a while without writing. Write ONE short greeting in {language}: say you are "
+    "{company}'s AI assistant and what you can do for them (find the right product, answer questions, "
+    "prepare a quotation), then ask ONE question that fits where they are: {page}. Two or three short "
+    "sentences, plain text, at most one emoji. No price or amount, no promise, no product the page does not "
+    "show."
+)
 
 
 class ClosingRead(BaseModel):
@@ -1096,6 +1118,38 @@ class AgentService:
         log.info("turn.closing_read", closing=read.closing)
         return bool(read.closing)
 
+    async def website_greeting(self, site: SiteContext, language: str) -> tuple[str | None, Decimal]:
+        """#233 / #308 (16 Dec): the greeting a new website visitor gets before writing, written by the FAST
+        model from the page, with the AI line (#229); None when the model fails or the text breaks a rule
+        (an amount: the price guard allows none). Returns its cost for the AI budgets."""
+        run_log = RunLog()
+        prompt = WEBSITE_GREETING.format(
+            company=self.company_name, language=language_name(language), page=site.summary()
+        )
+        try:
+            msg = (
+                await self.runner.models.for_tier(ModelTier.FAST)
+                .runnable()
+                .ainvoke(
+                    [SystemMessage(prompt), HumanMessage("Write the greeting now.")],
+                    {"callbacks": [UsageMeter(run_log)], "run_name": "website_greeting"},
+                )
+            )
+        except Exception as exc:
+            log.warning(
+                "website.greeting_failed",
+                error=type(exc).__name__,
+                cause="greeting_not_written",
+                fix=FIXES["greeting_not_written"],
+            )
+            return None, run_log.cost_usd
+        text = one_emoji(msg.text.strip(), "web_chat")
+        if not text or not check_prices(text, (), default_currency="AED").ok:
+            log.info("website.greeting_dropped", empty=not text)
+            return None, run_log.cost_usd
+        intro = self.prompts.phrase(Phrase.ASSISTANT_INTRO, language).format(company=self.company_name)
+        return with_intro_line(text, intro), run_log.cost_usd
+
     async def _answer_in_time(
         self,
         ctx: AgentContext,
@@ -1136,10 +1190,7 @@ class AgentService:
         if any(isinstance(m, AIMessage) for m in history) or _SAYS_AI.search(reply):
             return reply
         intro = self.prompts.phrase(Phrase.ASSISTANT_INTRO, ctx.language).format(company=self.company_name)
-        first, *rest = _SENTENCE_END.split(reply.strip(), maxsplit=1)
-        if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
-            return f"{first} {intro} {rest[0]}"
-        return f"{intro} {reply.strip()}"
+        return with_intro_line(reply, intro)
 
     async def _safe_handover(self, ctx: AgentContext, why: str) -> tuple[str, RunStatus]:
         """D27's last resort, then (WP-H3, 15 Dec) the next question from the deal, so the buyer is never left

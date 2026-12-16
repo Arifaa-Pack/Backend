@@ -35,7 +35,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Visitor
@@ -43,7 +44,7 @@ from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import ModelTier, Phrase
 from kx.agents.runtime.service import AgentService, InboundTurn, TurnResult
 from kx.agents.site.actions import resolve_action, usable_manifest
-from kx.agents.site.models import AskContact, SiteAction, SiteContext, visit_thread
+from kx.agents.site.models import SiteAction, SiteContext, visit_thread
 from kx.agents.site.resolver import instant_actions
 from kx.agents.website.contact_reader import (
     ContactCheck,
@@ -54,11 +55,13 @@ from kx.agents.website.contact_reader import (
 )
 from kx.core.causes import with_why
 from kx.core.contact_text import check_email
-from kx.core.contracts import AiRole, CrmGateway, SiteManifest, SiteManifestSource
+from kx.core.contracts import AiRole, CrmGateway, DealStage, SiteManifest, SiteManifestSource
 from kx.core.db import Databases
+from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger
 from kx.core.optout import confirmation_text
 from kx.core.settings import LogicalDb
+from kx.core.signed import continued_deal
 
 log = get_logger(__name__)
 
@@ -86,8 +89,10 @@ HANDED_OVER: Final = frozenset({"handoff", "acknowledged", "silent"})
 _SENTENCE: Final = re.compile(r"(?<=[.!?؟。])\s+")
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
-SiteEvent = Literal["page_view", "product_open", "product_dwell", "enquiry_add", "idle"]
-NudgeKind = Literal["product", "enquiry", "contact"]
+SiteEvent = Literal["page_view", "product_open", "product_dwell", "enquiry_add", "idle", "greeting"]
+NudgeKind = Literal["product", "enquiry", "contact", "greeting"]
+GREETING_SECONDS: Final = 40  # #233 (16 Dec): the one greeting, after about 40 seconds on the site
+RETURNING_DAYS: Final = 90  # #182: the browser key remembers a visitor this long
 
 
 def sentences(text: str) -> list[str]:
@@ -161,12 +166,13 @@ NUDGES: Final[dict[str, dict[NudgeKind, str]]] = {
     "en": {
         "product": "Would you like the sizes, packing and availability of the {name}? Just ask.",
         "enquiry": "Added to your list. When it is ready, I can pass it to our sales team for a quotation.",
-        "contact": "Need a hand with the enquiry? Tell me what you need and I will fill it in for you.",
+        # #176 (15 Dec): the details are typed in the chat; the AI no longer fills the form
+        "contact": "Need a hand? Tell me here what you need and I will pass it to our sales team.",
     },
     "ar": {
         "product": "هل تريد معرفة المقاسات والتعبئة والتوفر لـ {name}؟ اسألني.",
         "enquiry": "تمت الإضافة إلى قائمتك. عندما تكون جاهزة، أرسلها إلى فريق المبيعات لإعداد عرض السعر.",
-        "contact": "هل تحتاج مساعدة في الاستفسار؟ أخبرني بما تحتاجه وسأملؤه لك.",
+        "contact": "هل تحتاج مساعدة؟ أخبرني هنا بما تحتاجه وسأحيله إلى فريق المبيعات.",
     },
 }
 
@@ -180,6 +186,39 @@ class WebsiteTurns:
     clock: Callable[[], datetime]
     nudges: dict[str, dict[NudgeKind, str]] = field(default_factory=lambda: NUDGES)
     company: str = ""  # named in the stop confirmation ("You're unsubscribed from <company> messages")
+    secret: str = ""  # #299: checks the "continue the chat" links (signed like the session tokens)
+
+    async def continue_on(self, session_id: uuid.UUID, token: str, language: str) -> bool:
+        """#299 (15 Dec): a visit started from a "continue the chat" link opens on the buyer's deal while it
+        is open, so nothing is asked again, and counts as a returning visitor (no greeting, #308). A tampered
+        or expired link, or a closed deal, starts an ordinary visit."""
+        deal_id = continued_deal(self.secret, token, now=self.clock()) if self.secret else None
+        if deal_id is None:
+            log.info("website.continue_refused", cause="continue_link_invalid", session=str(session_id))
+            return False
+        try:
+            deal = await self.gateway.deal_context(deal_id)
+        except DomainError:
+            log.info("website.continue_refused", cause="continue_deal_gone", session=str(session_id))
+            return False
+        if deal.stage in (DealStage.WON, DealStage.LOST):
+            log.info("website.continue_refused", cause="continue_deal_closed", session=str(session_id))
+            return False
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            await TurnStore.open_conversation(
+                s,
+                thread_key=visit_thread(session_id),
+                channel="web_chat",
+                deal_ref=deal_id,
+                contact_ref=deal.contact.contact_id,
+                language=language,
+            )
+            visitor = await s.get(Visitor, session_id)
+            if visitor is not None:
+                visitor.via_link = True
+                visitor.contact_ref = deal.contact.contact_id
+        log.info("website.continued", session=str(session_id), deal_ref=str(deal_id))
+        return True
 
     async def current_deal(self, session_id: uuid.UUID) -> uuid.UUID:
         """The deal this visit is on. 4 Dec (#115, the owner: "the second product replaced the first deal's
@@ -235,6 +274,7 @@ class WebsiteTurns:
         emit: Emit | None = None,
     ) -> WebTurn:
         context = await self.remember(session_id, context, engaged=True, turn=True)
+        await self._greeting_into_chat(session_id, deal_id, language or "en")  # #233
         on_status = _status_sender(emit)
         if on_status is not None:  # #313: something shows at once, before the first model call
             thinking = self.service.prompts.phrase(Phrase.STATUS_THINKING, language or "en")
@@ -358,6 +398,8 @@ class WebsiteTurns:
     ) -> Nudge | None:
         """The assistant speaks first, within the limits in the module docstring; None = stay quiet."""
         kind = _nudge_kind(event, context, seconds)
+        if kind == "greeting":
+            return await self._greet(session_id, context)
         async with self.databases.transaction(LogicalDb.AGENTS) as s:
             visitor = await s.get(Visitor, session_id)
             if visitor is None:
@@ -384,10 +426,7 @@ class WebsiteTurns:
         if (kind == "product" and not name) or not await self._take_nudge(session_id, kind):
             return None
         reply = self.nudges[language][kind].format(name=name)
-        actions: tuple[SiteAction, ...] = ()
-        if kind == "enquiry" and not (deal.contact.has_phone or deal.contact.has_email):
-            ask = resolve_action(AskContact(), manifest) if manifest is not None else None
-            actions = (ask,) if ask is not None else ()
+        actions: tuple[SiteAction, ...] = ()  # #176 (15 Dec): never the contact card
         async with self.databases.transaction(LogicalDb.AGENTS) as s:  # the agent sees it in the history
             conv = await TurnStore.open_conversation(
                 s,
@@ -401,6 +440,54 @@ class WebsiteTurns:
         await self.gateway.record_message(deal_id, "out", "web_chat", reply, AiRole.COMMUNICATION)
         log.info("website.nudge", kind=kind, session=str(session_id))
         return Nudge(kind, reply, actions)
+
+    async def _greet(self, session_id: uuid.UUID, context: SiteContext) -> Nudge | None:
+        """#233 / #308 (16 Dec): one greeting before a NEW visitor writes (about 40 seconds on the site),
+        written by the AI from the page: what the assistant can do and a question that fits the page. Never
+        for a returning visitor (the browser key seen before, or a "continue the chat" link), never twice,
+        never after they wrote. It creates no deal: the text waits on the visit until the visitor writes."""
+        now = self.clock()
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id, with_for_update=True)
+            if visitor is None or visitor.greeted_at or visitor.engaged_at or visitor.via_link:
+                return None
+            if await _seen_before(s, visitor, now):
+                log.info("website.greeting_skipped", why="returning", session=str(session_id))
+                return None
+            visitor.greeted_at = now  # claimed first: one greeting a visit, even with two tabs open
+            visitor.site_context = context.model_dump(mode="json")
+            language = visitor.language or "en"
+        if not await self._budget_ok():
+            return None
+        text, cost = await self.service.website_greeting(context, language)
+        await self._spend(cost)
+        if text is None:
+            return None
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id)
+            if visitor is not None:
+                visitor.greeting = text
+        log.info("website.greeting", session=str(session_id))
+        return Nudge("greeting", text)
+
+    async def _greeting_into_chat(self, session_id: uuid.UUID, deal_id: uuid.UUID, language: str) -> None:
+        """#233: the greeting joins the conversation (and the deal's timeline) once the visitor writes, so the
+        AI knows it greeted them and does not introduce itself again."""
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id, with_for_update=True)
+            if visitor is None or not visitor.greeting:
+                return
+            text, visitor.greeting = visitor.greeting, None
+            conv = await TurnStore.open_conversation(
+                s,
+                thread_key=visit_thread(session_id),
+                channel="web_chat",
+                deal_ref=deal_id,
+                contact_ref=None,
+                language=language,
+            )
+            await TurnStore.append(s, conv, "ai", text, role="greeting", language=language)
+        await self.gateway.record_message(deal_id, "out", "web_chat", text, AiRole.CONCIERGE)
 
     async def recording_notice_due(self, session_id: uuid.UUID) -> bool:
         """True once per visit (§6.1): the first call plays the recording notice; a rejoin after a page load
@@ -513,6 +600,8 @@ class WebsiteTurns:
 
 
 def _nudge_kind(event: SiteEvent, context: SiteContext, seconds: float | None) -> NudgeKind | None:
+    if event == "greeting":  # #233: the website's timer, before the visitor writes
+        return "greeting" if (seconds or 0) >= GREETING_SECONDS else None
     if event == "product_dwell" and (context.product_id or context.quick_view_id):
         return "product" if (seconds or 0) >= PRODUCT_DWELL_SECONDS else None
     if event == "enquiry_add" and context.enquiry_list:
@@ -540,3 +629,15 @@ def _status_sender(emit: Emit | None) -> Callable[[str, str], Awaitable[None]] |
         await send("status", {"step": step, "text": text})
 
     return status
+
+
+async def _seen_before(s: AsyncSession, visitor: Visitor, now: datetime) -> bool:
+    """#182 / #308: the same browser key on an earlier visit in the last 90 days: a returning visitor."""
+    if not visitor.visitor_key_hash:
+        return False
+    earlier = select(Visitor.id).where(
+        Visitor.visitor_key_hash == visitor.visitor_key_hash,
+        Visitor.id != visitor.id,
+        Visitor.first_seen_at >= now - timedelta(days=RETURNING_DAYS),
+    )
+    return bool(await s.scalar(select(exists(earlier))))

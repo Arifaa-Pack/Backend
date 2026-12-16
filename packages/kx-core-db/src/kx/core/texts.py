@@ -394,6 +394,14 @@ _define(
 
 # ---- buyer messages that carry the quote PDF and the Requirement Summary ----
 _define(
+    "buyer.continue_chat",
+    "buyer",
+    "Continue our chat on the website, where you left off: {url}",
+    "#299 (15 Dec): the line with the 'continue the chat' link (30 days) in the quotation and Requirement "
+    "Summary messages; the website chat opens as the buyer, on their deal. {url} = the link.",
+    ar="تابع محادثتنا على الموقع من حيث توقفت: {url}",
+)
+_define(
     "buyer.quote_subject",
     "buyer",
     "Quotation {number} from {seller}",

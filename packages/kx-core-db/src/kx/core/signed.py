@@ -75,3 +75,30 @@ def read_link_token(secret: str, token: str, *, now: datetime) -> uuid.UUID | No
     if not 0 <= int(now.timestamp()) - issued <= _LINK_TTL_S:
         return None
     return uuid.UUID(bytes=body[:16])
+
+
+# #299 (15 Dec, Hamthan): the "continue the chat" link in the Requirement Summary and quotation messages opens
+# the website chat already as that buyer, on that deal, for 30 days. Its claim ("cont") is not a session's
+# ("sid"), so neither token stands in for the other.
+CONTINUE_DAYS = 30
+
+
+def continue_token(secret: str, deal_id: uuid.UUID, *, now: datetime) -> str:
+    """The token of a "continue the chat" link for `deal_id`, valid for `CONTINUE_DAYS`."""
+    return sign(secret, {"cont": str(deal_id)}, expires_at=now + timedelta(days=CONTINUE_DAYS))
+
+
+def continued_deal(secret: str, token: str, *, now: datetime) -> uuid.UUID | None:
+    """The deal a "continue the chat" link opens, or None (tampered, expired, or another kind of token)."""
+    claims = verify(secret, token, now=now)
+    if not claims or "cont" not in claims:
+        return None
+    try:
+        return uuid.UUID(str(claims["cont"]))
+    except ValueError:
+        return None
+
+
+def continue_url(website_url: str, secret: str, deal_id: uuid.UUID, *, now: datetime) -> str:
+    """The link itself: the website opens its chat with `?continue=<token>` (the widget sends it on start)."""
+    return f"{website_url.rstrip('/')}/?continue={continue_token(secret, deal_id, now=now)}"

@@ -24,6 +24,7 @@ from kx.core.errors import RuleViolation
 from kx.core.event_payloads import QuoteApproved, QuoteNotDelivered, QuoteResendRequested
 from kx.core.identity import phone_kind, priced_content_sha256, sha256_hex
 from kx.core.money import MONEY_PLACES, q
+from kx.core.texts import TEXTS
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
@@ -245,6 +246,8 @@ async def issue_to_buyer(
     key = pdf_key(deps.company_code, quote.number, version.version_no, pdf_sha)
     await deps.uploader.upload(key, pdf)
     subject, body = quote_message(doc)
+    if deps.continue_link is not None and (url := deps.continue_link(deal.id)):  # #299
+        body = f"{body}\n\n{TEXTS.get('buyer.continue_chat', doc.lang, url=url)}"
     sha = priced_content_sha256(body, pdf_sha)
     salesperson = manager = None
     if kind == "final":  # §14.5 / §17: alert the salesperson, notify the manager

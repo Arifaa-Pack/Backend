@@ -123,6 +123,7 @@ async def send_requirement_summary(
                 email=email,
                 language=contact.language,
                 buyer_country=doc.delivery_country,
+                continue_url=deps.continue_link(deal.id) if deps.continue_link else None,  # #299
             ),
         ),
     )

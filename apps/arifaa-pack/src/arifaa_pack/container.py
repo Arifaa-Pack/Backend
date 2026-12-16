@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import pathlib
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -119,6 +120,7 @@ from kx.core.passwords import SeedBox
 from kx.core.platform import Field, Modes, order, resolved
 from kx.core.retention import prune_batches
 from kx.core.settings import AuthSettings, CoreSettings, Environment, LogicalDb, get_settings
+from kx.core.signed import continue_url
 from kx.core.spend import SpendCaps, SpendMeter
 from kx.crm import (
     ApprovalStatusReaderImpl,
@@ -518,6 +520,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             if s.vapid_private_key is not None and s.vapid_private_key.get_secret_value().strip()
             else None,  # D71 (#2): browser notifications
             production=core.env is Environment.PRODUCTION,  # CRM-18: no quote with a placeholder letterhead
+            continue_link=continue_link(s.website_url, core.service_token_secret.get_secret_value()),  # #299
         )
         media = S3MediaStore(s3, st.bucket, prefix="media/")
         whatsapp = WhatsAppClient(http, auto_s.whatsapp)
@@ -756,6 +759,19 @@ def _seed_box(core: CoreSettings) -> SeedBox:
         raise RuntimeError("KX_AUTH__ENCRYPTION_KEY is required outside local and test")
     log.warning("auth_dev_seed_key", detail="KX_AUTH__ENCRYPTION_KEY unset; using a process-local key")
     return SeedBox(SeedBox.new_key())
+
+
+def continue_link(website_url: str | None, secret: str) -> Callable[[uuid.UUID], str | None] | None:
+    """#299 (16 Dec): the "continue the chat" link the CRM puts in the quotation and Requirement Summary
+    messages, signed with the website's session secret (30 days); None without a website address."""
+    if not website_url:
+        return None
+    site = website_url
+
+    def link(deal_id: uuid.UUID) -> str | None:
+        return continue_url(site, secret, deal_id, now=datetime.now(UTC))
+
+    return link
 
 
 def _token_issuer(core: CoreSettings) -> TokenIssuer:

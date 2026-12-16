@@ -74,6 +74,12 @@ class Visitor(Base):
     voice_until: Mapped[datetime | None] = mapped_column(TS)
     # agents_0010 (WP-H7): the email or number the assistant asked the visitor to confirm, until answered
     pending_contact: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # agents_0011 (16 Dec): a returning visitor (#182: the browser key's hash; #299: came by a "continue the
+    # chat" link) and the one greeting before a new visitor writes (#233, #308), kept here until they write
+    visitor_key_hash: Mapped[str | None] = mapped_column(Text)
+    via_link: Mapped[bool] = mapped_column(Boolean, server_default=sql("false"))
+    greeting: Mapped[str | None] = mapped_column(Text)
+    greeted_at: Mapped[datetime | None] = mapped_column(TS)
 
 
 class Conversation(Base):

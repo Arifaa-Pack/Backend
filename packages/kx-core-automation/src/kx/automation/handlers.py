@@ -437,7 +437,7 @@ class EventHandlers:
                 OutboundRequest(
                     channel="email",
                     to_address=p.email,
-                    body=p.caption,
+                    body=_with_continue_link(p.caption, p.continue_url, p.language),  # #299
                     subject=TEXTS.get(
                         "buyer.summary_email_subject",
                         p.language,
@@ -621,3 +621,9 @@ async def anonymise(s: AsyncSession, p: ContactAnonymised, now: datetime) -> Non
             ),
             {"ch": ALL_CHANNELS, "h": hashes},
         )
+
+
+def _with_continue_link(body: str, url: str | None, language: str) -> str:
+    """#299 (16 Dec): the Requirement Summary email ends with the "continue the chat" link, when there is
+    one."""
+    return f"{body}\n\n{TEXTS.get('buyer.continue_chat', language, url=url)}" if url else body

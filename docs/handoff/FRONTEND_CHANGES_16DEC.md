@@ -46,22 +46,27 @@ first). Backend: **built 16 Dec (step 5)**. A turn never waits more than 25 seco
 
 A visitor who has **not written** after about **40 seconds** gets **one** short greeting from the assistant, written for
 the page they are on. The widget runs the 40-second timer (from page load, paused while the chat is open and typing)
-and then sends a `greeting` event (event name final when built); the backend decides whether to answer (never for a
-returning visitor recognised by 1.5 or 1.6) and the widget shows the message like any assistant message. Once a visit.
-Backend: step 5. **Check:** open a product page in a fresh browser and wait 40 s: one greeting; reload: none again.
+and then sends `POST /v1/public/sessions/{id}/events` with `{"type": "greeting", "seconds": 40, "context": {...}}`; the
+backend decides whether to answer (never for a returning visitor recognised by 1.5 or 1.6, never after the visitor
+wrote) and `reply` is the greeting: show it like any assistant message. Once a visit. Backend: **built 16 Dec (step 5)**. **Check:** open a product page in a fresh browser and wait 40 s: one greeting; reload: none again.
 
 ### 1.5 Remember the visitor's browser for 90 days (#182)
 
-On the first visit create a random id (a UUID) and keep it **90 days** in `localStorage` (key `kx_visitor_key`); send it
-with `POST /v1/public/sessions` as `visitor_key`. The backend links a new chat from the same browser to the buyer;
-the assistant uses nothing of the buyer's until the visitor gives one matching phone or email. Backend: step 5.
+On the first visit create a random id (16-128 letters, digits, `-` or `_`, e.g. a UUID without braces) and keep it
+**90 days** in `localStorage` (key `kx_visitor_key`); send it with `POST /v1/public/sessions` as `visitor_key`. The
+backend stores only its hash: a key seen before means a returning visitor (no greeting). Linking a new chat from the
+same browser to the buyer ("probably <buyer>" for the salesperson) comes with step 7; the assistant uses nothing of
+the buyer's until the visitor gives one matching phone or email. Backend: **built 16 Dec (step 5)**, the buyer link in
+step 7.
 **Check:** chat, give your phone and email, come back the next day in the same browser: you are not asked again.
 
 ### 1.6 The "continue the chat" link (#299)
 
-The Requirement Summary and quotation messages (WhatsApp, email, Telegram) carry a link to the website with a token
-(valid 30 days). When the site opens with that token, pass it to the session start (parameter name final when built)
-and open the chat: it continues as that buyer. Backend: step 5. **Check:** open the link on another device: the chat
+The quotation message and the Requirement Summary email carry a link `<website>/?continue=<token>` (valid 30 days;
+the WhatsApp summary template gets it once Meta approves the new template). When the site opens with `continue`, pass
+the token to `POST /v1/public/sessions` as `continue_token` and open the chat; the answer's `continued: true` means
+it continues as that buyer, on their deal (show "Welcome back"); `false` (an old or broken link) is an ordinary visit.
+Backend: **built 16 Dec (step 5)**. **Check:** open the link on another device: the chat
 knows you.
 
 ### 1.7 Show the real error, not "I'm not available right now" (#224, #312)
