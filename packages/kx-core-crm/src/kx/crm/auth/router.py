@@ -303,13 +303,14 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """A new authenticator seed for the signed-in user (active only after /totp/confirm). Replacing an
         active authenticator needs a TOTP sign-in (D4) and the user is told by email."""
         async with tx() as s:
-            secret, uri, warn = await svc.begin_totp(s, deps, _uid(p), mfa=p.mfa)
+            # D4 / #333: replacing an active authenticator needs an authenticator sign-in (not the email code)
+            secret, uri, warn = await svc.begin_totp(s, deps, _uid(p), mfa=p.authenticator)
         if warn is not None and deps.mailer is not None:
             await deps.mailer.send_code(
                 warn,
                 "Your authenticator app is being replaced",
                 "A new authenticator app is being set up for your CRM account. If this was not you, tell "
-                "your admin at once: approvals need the authenticator app.",
+                "your admin at once.",
             )
         return TotpEnrolOut(secret=secret, otpauth_uri=uri)
 

@@ -1,6 +1,7 @@
 """§7A.5 / §20.11 "Users and roles" (admin) and each person's alert channels; with the in-house login (D26):
 create with a one-time password, reset a lost authenticator, unlock after failed attempts. 16 Dec: a one-time
-password works 24 hours and can be issued again (#280); the PCs locked out of an account are listed (#274).
+password works 24 hours and can be issued again (#280; by the admin, manager or MD at any time since #334);
+the PCs locked out of an account are listed (#274).
 """
 
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
@@ -213,9 +214,10 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/{user_id}/one-time-password", response_model=PasswordIssuedOut)
     async def reissue_password(user_id: uuid.UUID, s: Session, p: Admin) -> PasswordIssuedOut:
-        """#280 (16 Dec): a new one-time password for 24 hours (shown once): the manager or the MD at any
-        time, the admin once the last one has expired. The person's sessions end; they choose their own
-        password at the next sign-in. Nobody issues one for themselves; only the MD for the MD."""
+        """#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the
+        manager or the MD at any time. The person's sessions end; they choose their own password at the next
+        sign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD
+        for the MD; the manager not for the admin account."""
         target = await get_or_404(s, User, user_id, "user not found")
         if target.id == p.user_id:
             raise Forbidden("use 'change password' for your own account")
@@ -223,9 +225,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             _md_only(p, "issue the MD a one-time password")
         if p.role is Role.MANAGER and target.role == "admin":
             raise Forbidden("the admin account is managed by the admin or the MD")
-        password, expires = await auth_svc.reissue_password(
-            s, deps, user_id, Actor.user(p), by_admin=p.role is Role.ADMIN
-        )
+        password, expires = await auth_svc.reissue_password(s, deps, user_id, Actor.user(p))
         return PasswordIssuedOut(temporary_password=password, expires_at=expires)
 
     return r

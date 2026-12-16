@@ -155,7 +155,7 @@ end-to-end scenarios (#316).
   - the deal's assigned **salesperson** (role `sales`) approves the 1st quote, every revision and the final quote;
   - the **manager** may approve any deal;
   - the **MD** only deals it has taken over (the owner is read-only meanwhile);
-  - all approvals need `require_human_mfa` — **[11 Nov]** the TOTP factor (D26; an email-code login is not MFA for approvals, see OPEN_QUESTIONS #49);
+  - all approvals need `require_human_mfa` — **[17 Dec, #333]** the two-step sign-in: the authenticator or the email code (before: the TOTP factor only, #49); the break-glass admin needs its authenticator, and replacing an active authenticator needs an authenticator sign-in (D4, `Principal.authenticator`);
   - a price **below the tier minimum** needs a manager-approved `special_price` approval.
 - **Pricing v1 = price list:**
   - per product and quantity tier, a list price (the AI quotes it) and a minimum (the AI never goes below it);

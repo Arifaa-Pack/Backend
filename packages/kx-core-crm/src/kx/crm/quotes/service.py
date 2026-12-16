@@ -252,6 +252,26 @@ async def _supersede_live(session: AsyncSession, quote: Quote, now: datetime) ->
     return note
 
 
+async def _kept_delivery(
+    session: AsyncSession, quote: Quote, default: str | None
+) -> tuple[str | None, str | None]:
+    """#335 (17 Dec, Hamthan): the delivery time and place are asked once. A new version keeps those of the
+    deal's latest version that has them (the salesperson's last word), else the product's default lead time
+    (D10); the salesperson changes them only when needed (Revise). Before, a quote the CRM drafted (Request
+    quote, the first quote at full qualification, a re-draft) started without them, and the CRM's Approve
+    waited until the salesperson typed them again."""
+    rows = (
+        await session.execute(
+            select(QuoteVersion.delivery_time_text, QuoteVersion.delivery_place)
+            .where(QuoteVersion.quote_id == quote.id)
+            .order_by(QuoteVersion.version_no.desc())
+        )
+    ).all()
+    time_text = next((t for t, _ in rows if t and t.strip()), None) or default
+    place = next((p for _, p in rows if p and p.strip()), None)
+    return time_text, place
+
+
 async def _insert_version(
     session: AsyncSession,
     *,
@@ -478,6 +498,7 @@ async def _request_list_quote(
     has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
     vat = vat_pct(reqs[0], s)
     total = quote_totals((d.priced.line_total for d in drafts), vat).total
+    delivery_text, delivery_place = await _kept_delivery(session, quote, lead_time_text(inputs[0].product))
     return await _insert_version(
         session,
         quote=quote,
@@ -496,8 +517,8 @@ async def _request_list_quote(
         actor=actor,
         correction_note=note,
         terms=VersionTerms(
-            delivery_time_text=lead_time_text(inputs[0].product),
-            delivery_place=None,
+            delivery_time_text=delivery_text,
+            delivery_place=delivery_place,
             payment_terms_text=s.payment_terms_text,
             fx_rate=None if fx == 1 else fx,
             fx_rate_date=fx_date,
@@ -542,6 +563,7 @@ async def request_quote(
     has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
     vat = vat_pct(reqs[0], s)
     total = quote_totals((d.priced.line_total for d in drafts), vat).total
+    delivery_text, delivery_place = await _kept_delivery(session, quote, lead_time_text(first.product))
     version = await _insert_version(
         session,
         quote=quote,
@@ -559,6 +581,7 @@ async def request_quote(
         estimate_id=estimate.id,
         actor=actor,
         correction_note=note,
+        terms=VersionTerms(delivery_time_text=delivery_text, delivery_place=delivery_place),  # #335
     )
     return await _after_draft(session, deps, s, deal=deal, version=version, stage=stage, actor=actor, now=now)
 

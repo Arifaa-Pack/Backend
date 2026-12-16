@@ -281,8 +281,8 @@ Backend, **built 16 Dec (step 12, part 1)**:
   timeline says the erase date. Restoring the buyer before that date (`POST /v1/deleted/contact/{id}/restore`) also
   brings back the deals hidden with them and cancels the erase; the manager gets a reminder the day before.
 - Settings: the **lock-out** attempts and minutes; a locked sign-in shows "try again in N minutes" (`Retry-After`).
-- Users: a one-time password works **24 hours**; a **Re-issue** action (manager and MD at any time, the admin only after
-  it expired); an authenticator code refused says why (code reused, phone clock off, scan the newest QR).
+- Users: a one-time password works **24 hours**; a **Re-issue** action (the admin, manager and MD at any time, #334,
+  17 Dec); an authenticator code refused says why (code reused, phone clock off, scan the newest QR).
 Backend: **sign-in built 16 Dec (step 9)**; the kill switch per channel and the manager's rights in step 10:
 
 - **Settings** (`GET /v1/settings`, `PUT /v1/settings/{key}`, manager / MD / admin with the authenticator): three new
@@ -296,8 +296,10 @@ Backend: **sign-in built 16 Dec (step 9)**; the kill switch per channel and the 
   /v1/auth/totp/confirm` while setting up.
 - **Users screen:** each user has `temp_password_expires_at` (a one-time password waiting, until then; null: none).
   **New one-time password**: `POST /v1/users/{id}/one-time-password` gives `{temporary_password, expires_at}` (show
-  it once); for the admin `403` "a one-time password is still valid ..." until the last one expires; nobody for
-  themselves; the MD's own only through the server. **Locked PCs**: `GET /v1/users/{id}/lockouts` gives
+  it once); the admin, the manager and the MD at any time (#334, 17 Dec; the old admin `403` "a one-time password is
+  still valid" is gone); nobody for themselves (they use Change password, or **Forgot password?** on the sign-in
+  screen: `POST /v1/auth/password/reset/start`, then `/finish` with the emailed code); the MD's own only through the
+  server; the manager not for the admin account. **Locked PCs**: `GET /v1/users/{id}/lockouts` gives
   `{account_locked_until, pcs: [{ip, failures, locked, seconds_left}]}` (locked ones first); **Unlock** (`POST
   /v1/users/{id}/unlock`) clears the account and every PC.
 - **The MD changes** (#169): no screen; IT runs `kx md transfer --to <email>` (or `kx md reset-mfa` for a lost
@@ -306,6 +308,26 @@ Backend: **sign-in built 16 Dec (step 9)**; the kill switch per channel and the 
 **Check:** set the attempts to 3 in Settings, type a wrong password 3 times: the wait shows; the Users screen lists
 the PC; Unlock clears it. Switch **website chat** off: the website's assistant answers with the form message; switch it
 on again.
+
+### 2.10a Sign-in with the email code is enough; the delivery asked once (17 Dec: #333, #335)
+
+Backend: **built 17 Dec (step 13b)**.
+
+- **Either second step (#333):** a sign-in with the **email code** now has the same rights as one with the
+  authenticator app (approvals, prices, settings, users, by role): the tokens say `mfa: true` with `amr: ["pwd",
+  "email"]`. Remove any banner or disabled button that asks an email-code user to "sign in with the authenticator to
+  approve". Only two places still want the authenticator: replacing an **active** authenticator (`POST
+  /v1/auth/totp/enrol` answers `403` from an email-code session: show "sign in with your authenticator app to replace
+  it"), and the break-glass admin account (offered only the authenticator at sign-in). A `403` with `detail` "sign in
+  again with the authenticator code or the email code to do this" now only means an old session: send the person to
+  the sign-in screen.
+- **Delivery asked once (#335):** a quote the CRM drafts again keeps the delivery time and place of the deal's last
+  version, so **Approve** no longer waits for the salesperson to type them every time. Keep the "Select a delivery
+  time" hint only for a deal whose first quote has none (a product without a default lead time); Revise stays the
+  place to change it (it already opens with the current text).
+
+**Check:** sign in with the email code as a salesperson and approve a quote; request a quote again on a deal whose
+last version had a delivery time: the new version shows it and Approve is enabled.
 
 ### 2.11 Other languages, feature flags, message texts, errors (#323, #264, #271, #312)
 

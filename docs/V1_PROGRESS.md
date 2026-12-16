@@ -2546,3 +2546,27 @@ merged with step 2 and finished here.
   `test_staff_telegram_link.py`, `test_staff_code_mailer.py`, the junk-email and MX DB tests. Non-database 1,437
   passed (10 skipped); database CRM 287, agents and scenarios 126, automation 133, root 41 (1 skipped), CMS 15
   passing. About 72% of the 59-hour plan is done.
+
+## 17 Dec: step 13b built: Hamthan's review (sign-in, one-time passwords, the delivery asked once)
+
+* **Either second step (#333):** an email-code sign-in now has every right the person's role has (approvals, prices,
+  settings, users); before, it let the person in but every approval asked for the authenticator app ("multi-factor
+  authentication required"). Kept: single-use 10-minute codes, lock-outs and rate limits, the audit line with the
+  method used; the break-glass admin signs in with its authenticator only; replacing an active authenticator still
+  needs an authenticator sign-in (D4, `Principal.authenticator`). Replaces #49; CLAUDE.md and CONTRACTS.md follow.
+* **One-time passwords (#334):** the admin, the manager and the MD issue a new one at any time (the admin no longer
+  waits 24 hours; that wait was the "admin cannot, the manager can" error); never for oneself (Change password, or
+  Forgot password? by email, which the CRM sign-in screen already has).
+* **The delivery asked once (#335):** a quote the CRM drafts again (Request quote, the first quote at full
+  qualification, a re-draft) keeps the delivery time and place of the deal's latest version, else the product's
+  default lead time; before, it started without them and the CRM's Approve waited for the salesperson to type them
+  every time. Revise already kept them.
+* **Decided:** #290 tests email with the local Stalwart only until the SES credentials come; #336 step 14 is the
+  SRS's ten scenarios live, automated (Telegram through its webhook, no person needed).
+* **Tester pack:** N06 now checks that an email-code session cannot replace an active authenticator, N07 that
+  nobody issues a one-time password for themselves.
+* **Tests:** `test_review_17dec_db.py` (the delivery kept through two re-drafts and a change), the sign-in tests
+  (`test_auth_db.py`: an email-code session manages users; it still cannot replace an active authenticator) and the
+  one-time password test (`test_sign_in_16dec_db.py`: the admin at any time, never for oneself). Non-database 1,437
+  passed (10 skipped); database CRM 288, agents and scenarios 126, automation 133, root 41 (1 skipped), CMS 15
+  passing.

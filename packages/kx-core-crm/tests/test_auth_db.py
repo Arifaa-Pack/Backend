@@ -139,14 +139,16 @@ async def totp_login(env: Env, email: str, password: str, secret: str) -> dict[s
     return result
 
 
-async def test_email_code_then_totp_gives_mfa(env: Env) -> None:
+async def test_the_email_code_or_the_authenticator_is_the_two_step_sign_in(env: Env) -> None:
+    """#333 (17 Dec, Hamthan): either second step is enough, for everything the role allows."""
     email, password, user_id = await new_user(env)
 
-    # first sign-in: only the email code is on offer; the session has no MFA and must change the password
+    # first sign-in: only the email code is on offer; the session is a full two-step sign-in (#333) and must
+    # change the one-time password first
     first = (await env.client.post("/v1/auth/login", json={"email": email, "password": password})).json()
     assert first["methods"] == ["email"] and not first["totp_enrolled"]
     tokens = await email_login(env, email, password)
-    assert tokens["mfa"] is False and tokens["amr"] == ["pwd", "email"]
+    assert tokens["mfa"] is True and tokens["amr"] == ["pwd", "email"]
     assert tokens["must_change_password"] is True and tokens["user"]["id"] == str(user_id)
     me = await env.client.get("/v1/auth/me", headers=bearer(tokens))
     assert me.status_code == 200 and me.json()["email"] == email
@@ -166,13 +168,13 @@ async def test_email_code_then_totp_gives_mfa(env: Env) -> None:
     # the session in use survives its own password change (every other one ends)
     r = await env.client.get("/v1/users", headers=bearer(tokens))
     assert r.status_code == 200  # reading the team is fine
-    # an email-code session cannot approve or manage users (require_human_mfa)
+    # #333: an email-code session approves and manages users like an authenticator one (before: 403)
     r = await env.client.post(
         "/v1/users",
-        json={"email": "x@test.ae", "full_name": "X", "role": "sales"},
+        json={"email": f"x-{uuid.uuid4().hex[:8]}@test.ae", "full_name": "X", "role": "sales"},
         headers=bearer(tokens),
     )
-    assert r.status_code == 403
+    assert r.status_code == 201, r.text
 
     secret = await enrol_totp(env, tokens)
     mfa = await totp_login(env, email, new_password, secret)
@@ -189,16 +191,16 @@ async def test_email_code_then_totp_gives_mfa(env: Env) -> None:
 
 
 async def test_an_email_code_session_cannot_replace_an_active_authenticator(env: Env) -> None:
-    """D4: with only the mailbox (email-code sign-in, mfa=false) nobody may swap the authenticator and so gain
-    approval rights. A TOTP session may, and the user is told by email. After an admin reset, the email-code
-    session may enrol again (lost-phone recovery)."""
+    """D4: with only the mailbox (an email-code sign-in) nobody may swap an active authenticator (#333 kept
+    this one: the email code is a full sign-in otherwise). A TOTP session may, and the user is told by email.
+    After an admin reset, the email-code session may enrol again (lost-phone recovery)."""
     email, password, user_id = await new_user(env, role="sales")
     first = await email_login(env, email, password)
     secret = await enrol_totp(env, first)  # first enrolment: allowed from the email-code session
 
     # an attacker with the mailbox: email-code session -> replacing the active seed is refused, seed untouched
     attacker = await email_login(env, email, password)
-    assert attacker["mfa"] is False
+    assert attacker["mfa"] is True and attacker["amr"] == ["pwd", "email"]  # #333: a full sign-in
     r = await env.client.post("/v1/auth/totp/enrol", headers=bearer(attacker))
     assert r.status_code == 403, r.text
     still = await totp_login(env, email, password, secret)  # the real authenticator still works

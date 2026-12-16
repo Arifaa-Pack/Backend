@@ -76,19 +76,22 @@ async def test_lockout_numbers_are_settings_and_the_answer_says_how_long(env: En
 
 
 async def test_a_one_time_password_works_24_hours_and_who_may_issue_a_new_one(env: Env) -> None:
-    """#280: after 24 hours the right one-time password is refused with a clear reason; the admin may issue a
-    new one only then, the manager at any time; the new one works and ends the old sessions."""
-    email, password, user_id = await new_user(env, "sales")
-    admin, _ = await _mfa_session(env, "admin")
+    """#280: after 24 hours the right one-time password is refused with a clear reason. #334 (17 Dec): the
+    admin, the manager and the MD issue a new one at any time (the admin no longer waits for the 24 hours); a
+    new one works and ends the old sessions; nobody issues one for themselves."""
+    email, _, user_id = await new_user(env, "sales")
+    admin, admin_id = await _mfa_session(env, "admin")
     listed = {u["id"]: u for u in (await env.client.get("/v1/users", headers=bearer(admin))).json()}
     assert listed[str(user_id)]["temp_password_expires_at"] is not None
     early = await env.client.post(f"/v1/users/{user_id}/one-time-password", headers=bearer(admin))
-    assert early.status_code == 403 and "still valid" in early.json()["detail"]
+    assert early.status_code == 200, early.text  # #334: while the first one is still valid
     async with env.databases.transaction(LogicalDb.CRM) as s:  # a day passes (tokens keep the real time)
         cred = await s.get(StaffCredential, user_id)
         assert cred is not None and cred.temp_password_expires_at is not None
         cred.temp_password_expires_at = env.clock() - timedelta(minutes=1)
-    late = await env.client.post("/v1/auth/login", json={"email": email, "password": password})
+    late = await env.client.post(
+        "/v1/auth/login", json={"email": email, "password": early.json()["temporary_password"]}
+    )
     assert late.status_code == 401 and late.json()["detail"] == svc.TEMP_EXPIRED
     manager, _ = await _mfa_session(env, "manager")
     issued = await env.client.post(f"/v1/users/{user_id}/one-time-password", headers=bearer(admin))
@@ -97,13 +100,13 @@ async def test_a_one_time_password_works_24_hours_and_who_may_issue_a_new_one(en
     tokens = await email_login(env, email, fresh)
     assert tokens["must_change_password"] is True
     again = await env.client.post(f"/v1/users/{user_id}/one-time-password", headers=bearer(manager))
-    assert again.status_code == 200  # the manager does not wait for the 24 hours
+    assert again.status_code == 200
     assert (await env.client.get("/v1/auth/me", headers=bearer(tokens))).status_code == 401  # sessions ended
-    own = await env.client.post(f"/v1/users/{user_id}/one-time-password", headers=bearer(admin))
-    assert own.status_code == 403  # the manager's new one is still valid
+    own = await env.client.post(f"/v1/users/{admin_id}/one-time-password", headers=bearer(admin))
+    assert own.status_code == 403  # never for oneself: change password, or Forgot password by email
     async with env.databases.transaction(LogicalDb.CRM) as s:
         actions = list(await s.scalars(select(AuditEvent.action).where(AuditEvent.entity_id == str(user_id))))
-    assert actions.count("auth.password_reissued") == 2
+    assert actions.count("auth.password_reissued") == 3
 
 
 async def test_a_refused_authenticator_code_says_why(env: Env) -> None:

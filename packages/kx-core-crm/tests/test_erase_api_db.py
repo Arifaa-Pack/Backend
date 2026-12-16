@@ -45,7 +45,7 @@ async def test_only_a_manager_with_mfa_erases_a_buyer(
 
     auth.as_(Role.SALES, SALES_ID)  # the deal's own salesperson may not
     assert (await client.post(url, json=body)).status_code == 403
-    auth.as_(Role.MANAGER, MGR_ID, mfa=False)  # an email-code login is not enough
+    auth.as_(Role.MANAGER, MGR_ID, mfa=False)  # no second step (an old session; #333)
     assert (await client.post(url, json=body)).status_code in {401, 403}
     auth.as_(Role.MANAGER, MGR_ID)
     assert (await client.post(url, json={"words": ""})).status_code == 422

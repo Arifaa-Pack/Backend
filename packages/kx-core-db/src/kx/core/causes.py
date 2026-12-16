@@ -93,9 +93,9 @@ FIXES: Final[dict[str, str]] = {
     "role_not_allowed": "the signed-in user's role may not do this (see user_role= on this line): sign in "
     "as a "
     "user with one of the required roles",
-    "mfa_required": "this needs a sign-in with the authenticator app (TOTP); an email-code sign-in is not "
-    "enough: "
-    "sign in again with POST /v1/auth/mfa/totp",
+    "mfa_required": "this needs the two-step sign-in (#333: the authenticator or the email code); the "
+    "session has none (an old session, or the break-glass admin signed in without its authenticator): sign "
+    "in again",
     "service_token": "service tokens cannot do this: use a staff user's token",
     "wrong_origin": "staff sign-in is only accepted from the CRM's address (KX_AUTH__CRM_ORIGINS): call it "
     "from "
@@ -201,8 +201,6 @@ FIXES: Final[dict[str, str]] = {
     "type it again",
     "temp_password_expired": "the one-time password was more than 24 hours old (#280): the manager or the "
     "MD issues a new one (Users screen, 'new one-time password'); the admin once it has expired",
-    "temp_password_still_valid": "the admin asked for a new one-time password while the last one still "
-    "works (#280): wait until it expires, or ask the manager or the MD",
     "code_reused": "an authenticator code was used twice (#270): the person waits for the next code",
     "clock_drift": "an authenticator code matched another time (#270): the phone's clock is off; set it "
     "to set the time automatically",

@@ -48,6 +48,9 @@ class Principal:
     # WP-E10 (CMS-AUTHOR): the person's readable name (claim `name`), so a package with its own database (the
     # CMS) can show who saved or published without reading the CRM's users table. None in older tokens.
     name: str | None = None
+    # #333 (17 Dec): the sign-in used the authenticator app (claim `amr` has "otp"); `mfa` is any second step
+    # (the authenticator or the emailed code). Only replacing an active authenticator needs this one (D4).
+    authenticator: bool = False
 
     def has(self, *roles: Role) -> bool:
         """D70 (#105, 1 Dec): the MD is the master user and holds every role (manager and admin actions)."""
@@ -200,6 +203,7 @@ def principal_from_claims(claims: dict[str, Any]) -> Principal:
         is_human=role is not Role.SERVICE,
         session_id=uuid.UUID(sid) if sid else None,
         name=clean_name(claims.get("name")),
+        authenticator="otp" in amr,
     )
 
 
@@ -260,13 +264,16 @@ def require_role(*roles: Role) -> Callable[..., Awaitable[Principal]]:
 
 
 def require_human_mfa(*roles: Role) -> Callable[..., Awaitable[Principal]]:
-    """For approvals and settings: a person, signed in with MFA, holding one of `roles`."""
+    """For approvals and settings: a person, signed in with the two-step verification (the authenticator
+    or the emailed code, #333, 17 Dec), holding one of `roles`."""
 
     async def _dep(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not p.is_human:
             raise Forbidden("service tokens cannot perform this action", cause="service_token")
         if not p.mfa:
-            raise Forbidden("multi-factor authentication required", cause="mfa_required")
+            raise Forbidden(
+                "sign in again with the authenticator code or the email code to do this", cause="mfa_required"
+            )
         if roles and not p.has(*roles):
             raise _role_refused(p, roles)
         return p

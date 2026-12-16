@@ -2,17 +2,19 @@
 
 Flow (platform docs: Recommendation "Staff login + MFA", Fallback plan "Staff login"):
 1. `login(email, password)` -> a short-lived challenge and the second steps on offer.
-2. `verify_second_step(challenge, code, "totp")` -> tokens with `mfa=true` (authenticator app, the main
-   factor), or `"email"` after `send_email_code` -> tokens with `mfa=false` (fallback: the person is in,
-   but approvals, price-list edits and settings wait for the TOTP factor; NIST SP 800-63B-4, OPEN #49).
+2. `verify_second_step(challenge, code, "totp")` (the authenticator app) or `"email"` after
+   `send_email_code` -> tokens with `mfa=true`: #333 (17 Dec, Hamthan) either one is the two-step sign-in,
+   for every approval and action the role allows (it replaced #49, which wanted the authenticator for
+   approvals). The break-glass admin alone needs its authenticator. Replacing an active authenticator still
+   needs an authenticator sign-in (D4: someone with only the mailbox cannot swap it).
 3. Access token: RS256, 15 minutes. Refresh token: random, only its hash stored, rotated on every use.
 * 5 wrong passwords or codes from one client IP lock that IP out of the account for 15 minutes; 50 from all
   IPs lock the account (M3: one attacker cannot keep a staff member out from everywhere). #274 / #277
   (16 Dec): the three numbers are CRM settings (`auth.*`) the manager, the MD or the admin change, and a
   lock-out says how many minutes to wait (`Retry-After`).
-* #280 (16 Dec): a one-time password works 24 hours; the manager and the MD issue a new one at any time, the
-  admin once it has expired. #270: a refused authenticator code says why (already used, the phone's clock,
-  an older QR code). Sign-in, the email
+* #280 (16 Dec): a one-time password works 24 hours; #334 (17 Dec): the admin, the manager and the MD issue a
+  new one at any time. #270: a refused authenticator code says why (already used, the phone's clock, an
+  older QR code). Sign-in, the email
   code and password recovery have per-IP and per-account rate limits (`kx.crm.auth.throttle`). Every login,
   failure, lock and MFA change is audited.
 * A break-glass admin still needs its TOTP (no MFA bypass) and every use notifies the MD and the manager.
@@ -229,6 +231,8 @@ async def login(
     )
     await session.flush()
     enrolled = cred.totp_enabled_at is not None
+    if cred.is_break_glass and enrolled:  # #333: the break-glass admin signs in with its authenticator only
+        return Challenge(token, ("totp",), enrolled, expires)
     return Challenge(token, ("totp", "email") if enrolled else ("email",), enrolled, expires)
 
 
@@ -397,7 +401,8 @@ async def _issue(
     if deps.tokens is None:
         raise Unavailable("staff login is not configured (no token signing key)")
     now = deps.now()
-    mfa = "otp" in amr
+    # #333 (17 Dec): the authenticator or the emailed code is the second step (the break-glass admin: TOTP)
+    mfa = "otp" in amr or ("email" in amr and not cred.is_break_glass)
     refresh = new_token()
     # L7: a refreshed session keeps the sign-in's end (absolute lifetime = refresh_ttl_seconds)
     expires = expires_at or now + timedelta(seconds=deps.auth.refresh_ttl_seconds)
@@ -849,21 +854,14 @@ async def unlock(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor
 
 
 async def reissue_password(
-    session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor: Actor, *, by_admin: bool
+    session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor: Actor
 ) -> tuple[str, datetime]:
-    """#280 (16 Dec): a new one-time password (24 hours). The manager and the MD may issue one at any time;
-    the admin only once the last one has expired (or was used). Every session of the person ends; they
-    choose their own password at the next sign-in. Returns (password, expires at): shown once, never
-    stored."""
+    """#280 (16 Dec), #334 (17 Dec): a new one-time password (24 hours), issued by the admin, the manager or
+    the MD at any time (before #334 the admin had to wait until the last one expired). Every session of the
+    person ends; they choose their own password at the next sign-in. Returns (password, expires at): shown
+    once, never stored."""
     user, cred = await _user_and_cred(session, user_id)
     now = deps.now()
-    waiting = cred.must_change_password and (cred.temp_password_expires_at or now) > now
-    if by_admin and waiting:
-        raise Forbidden(
-            "a one-time password is still valid: the admin can issue a new one once it has expired; the "
-            "manager or the MD can issue one now",
-            cause="temp_password_still_valid",
-        )
     password = temporary_password()
     expires = now + timedelta(hours=TEMP_PASSWORD_HOURS)
     cred.password_hash, cred.must_change_password = hash_password(password), True
