@@ -200,8 +200,10 @@ async def test_the_stream_sends_the_action_before_the_words(env: Env) -> None:
         for block in raw.strip().split("\n\n")
     ]
     names = [n for n, _ in events]
-    assert names[0] == "action" and names[-1] == "done" and "delta" in names
-    assert events[0][1]["family"] == "foil"
+    # #313 (16 Dec): a status line shows at once; the page moves before the first word of the answer
+    assert names[0] == "status" and events[0][1]["text"] == "Preparing your answer…"
+    assert names.index("action") < names.index("delta") and names[-1] == "done"
+    assert events[names.index("action")][1]["family"] == "foil"
     assert (
         "".join(d["text"] for n, d in events if n == "delta")
         == f"{INTRO} Here is our foil range. Which width do you need?"

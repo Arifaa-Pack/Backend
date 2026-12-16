@@ -82,6 +82,7 @@ class AppSettings(BaseSettings):
     # M7 layer 3: a FAST-model second opinion on replies that talk about money or quantities but passed the
     # deterministic price guard; "yes" or an error fails closed (regenerate once, then the safe reply)
     price_second_opinion: bool = True
+    web_turn_seconds: float = 25.0  # #243 (16 Dec): a website turn stops waiting after this
     # 19 Nov: a WhatsApp or email message's AI turn waits this long for the buyer's next quick message and
     # answers them together (website chat is not merged); 0 = one turn per message
     reply_merge_seconds: float = Field(default=8.0, ge=0, le=60)

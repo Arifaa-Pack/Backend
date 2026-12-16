@@ -112,3 +112,21 @@ def test_the_ai_sees_today_the_needed_by_date_and_the_delivery_terms() -> None:
     facts = deal_facts(ctx)
     assert re.search(r"Today is \w+ \d{4}-\d{2}-\d{2} \(the buyer's time\)\.", facts)
     assert "Needed by 2027-01-20." in facts and "delivered or shipped" in facts
+
+
+def test_a_status_line_names_the_product_never_a_price() -> None:
+    """#313 (16 Dec): the live line names what the visitor asked for; words with a price give no name (the
+    line becomes the general "Checking the details for you…")."""
+    from kx.agents.runtime.middleware import _status_product
+
+    ctx = AgentContext(
+        deal=make_deal(DealStage.NEW),
+        spec=AgentRegistry().get(AiRole.CONCIERGE),
+        channel="web_chat",
+        language="en",
+        gateway=FakeCrmGateway(make_deal(DealStage.NEW)),
+        prompts=DefaultPromptStore(),
+    )
+    assert _status_product(ctx, {"query": "aluminium containers"}) == "aluminium containers"
+    assert _status_product(ctx, {"query": "containers at AED 0.25"}) is None
+    assert _status_product(ctx, {}) is None

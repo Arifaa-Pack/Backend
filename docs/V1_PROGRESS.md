@@ -2223,3 +2223,25 @@ merged with step 2 and finished here.
   tests of the old flow follow the new one. Non-database 1,386 passed; database: CRM 246, agents and scenarios
   116, automation 130, root 41 (1 skipped), all passing; ruff, mypy --strict, import-linter clean.
 
+## 16 Dec: step 5, part 1 built (WP-H9 part d): the website chat while the AI works
+
+* **Thinking steps (#313):** the website stream sends `status` events (`{"step", "text"}`): "Preparing your
+  answer…" at once, then at most one line per kind of tool step ("Looking up aluminium containers…", "Checking the
+  8325 container packing…", "Checking the details for you…", "Preparing your quotation request…"); editable texts
+  `ai.status_*` (English, Arabic); a line that would carry a price gives the general one. The tool wrapper sends
+  them (`runtime/middleware.py`), the website passes the stream (`InboundTurn.on_status`).
+* **25 seconds at most (#243):** a website turn stops waiting after `KX_APP_WEB_TURN_SECONDS` (25): the visitor
+  gets the short line and the next question, the log names the models (`cause=website_turn_slow`).
+* **Telegram on the enquiry card (#226):** `channel: "telegram"` on `POST /v1/public/enquiries`; the answer carries
+  `telegram_url` (the signed link to the bot).
+* **The page follows the product named (#293, #305, #296):** a family name moves the page at any length, with no
+  "show me" word (a product code still opens the product); the AI names at most five products of a family,
+  never a price, then points to the page and offers to narrow it down. A new navigation vector covers it.
+* **Clear website errors (#312, #224):** a failed turn says what happened and to send the message again; the day's
+  limit says to use the form; both with `cause=` in the log.
+* **Tests:** the status lines (first at once, a price never in one), the family at any length, the stream order
+  (status, action, words); non-database 1,388 passed; database agents and scenarios 116 passed; ruff, mypy
+  --strict clean.
+* **Next, part 2:** the browser key (#182), the "continue the chat" link (#299) and the greeting for new visitors
+  (#233, #308).
+

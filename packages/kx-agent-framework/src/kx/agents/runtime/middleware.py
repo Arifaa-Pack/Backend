@@ -23,13 +23,15 @@ from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
 from kx.agents.roles.language import language_name
-from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS
+from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS, Phrase
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
 from kx.agents.runtime.next_step import channel_chosen
+from kx.core.causes import FIXES
 from kx.core.contracts import AllowedPrice, DealContext, DealStage, RequirementView
 from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
 from kx.core.money import plain
+from kx.core.price_guard import extract_prices
 
 _CHANNEL_STYLE = {
     "web_voice": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
@@ -47,6 +49,17 @@ log = get_logger(__name__)
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
+# #313 (16 Dec): the live line the website chat shows while a tool works (fixed, editable texts; no price)
+STATUS_OF_TOOL: Final[dict[str, Phrase]] = {
+    "find_products": Phrase.STATUS_LOOKING_UP,
+    "product_variants": Phrase.STATUS_CHECKING,
+    "shipping_cartons": Phrase.STATUS_CHECKING,
+    "ask_product_specialist": Phrase.STATUS_DETAILS,
+    "ask_manufacturing_specialist": Phrase.STATUS_DETAILS,
+    "search_knowledge": Phrase.STATUS_DETAILS,
+    "request_quote": Phrase.STATUS_QUOTE,
+}
+_STATUS_CHARS: Final = 40
 WEBSITE_GUIDE: Final = (
     "You are on the company's website and can move the visitor's page: show_family, show_product, "
     "go_to_page, start_factory_tour, add_to_enquiry_list (#176: never a contact card or the enquiry form). "
@@ -58,8 +71,11 @@ WEBSITE_GUIDE: Final = (
     "the product or family you were just talking about), call the matching site tool in this turn, before "
     "you write: show_product for one product, show_family for a range, go_to_page for a page. When you "
     "first talk about a product or a family, show it too. Never say you cannot open or move pages. "
-    "Asked what we have in a family, name the products find_products returns (name and reference), not "
-    "general kinds. "
+    # #296 (15 Dec): at most five products, then the page does the rest
+    "Asked what we have in a family, say yes, give two short lines about that family, and name at most five "
+    "of the products find_products returns (name and reference), the ones closest to the visitor's words "
+    "(size, shape, use), never a price; then say the rest are on the page you opened and ask whether to "
+    "narrow it down. "
     # WP-H2 (live website test, 15 Dec): the visitor typed their details in the chat and was sent to the
     # contact card and the enquiry desk to type them again
     "Visitors give their name, phone, email and wishes right here in the chat: save them at once with "
@@ -273,6 +289,27 @@ class RoleMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
 
 
 class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
+    async def _say_status(self, ctx: AgentContext, tool: str, args: dict[str, Any]) -> None:
+        """#313: one live line per kind of step and turn ("Looking up aluminium containers…"), shown by the
+        website until the answer replaces it. A line that would carry a price, or no product name where it
+        needs one, becomes the general "Checking the details for you…"; a lost line never fails the turn."""
+        phrase = STATUS_OF_TOOL.get(tool)
+        if ctx.on_status is None or phrase is None:
+            return
+        product = _status_product(ctx, args)
+        if product is None and phrase in (Phrase.STATUS_LOOKING_UP, Phrase.STATUS_CHECKING):
+            phrase = Phrase.STATUS_DETAILS
+        if phrase.value in ctx.log.statuses:
+            return
+        ctx.log.statuses.append(phrase.value)
+        text = ctx.prompts.phrase(phrase, ctx.language).format(product=product or "")
+        try:
+            await ctx.on_status(phrase.value, text)
+        except Exception:
+            log.warning(
+                "turn.status_failed", tool=tool, cause="status_not_sent", fix=FIXES["status_not_sent"]
+            )
+
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,
@@ -300,6 +337,7 @@ class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         if name not in available_tools(ctx):
             record("denied", "tool not allowed for role")
             return ToolMessage(content=f"Tool {name} is not available.", tool_call_id=call_id, status="error")
+        await self._say_status(ctx, name, args)
         try:
             result = await handler(request)
         except DomainError as exc:  # CRM refused (rule, conflict, not found): let the model explain
@@ -310,3 +348,18 @@ class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         else:
             record("ok", "command")
         return result
+
+
+def _status_product(ctx: AgentContext, args: dict[str, Any]) -> str | None:
+    """#313: the product a status line names: the site map's name for a product id, else the visitor's words
+    the AI searched for; None when there is none, or when the words carry a price (never in a status line)."""
+    pid = args.get("product_id")
+    if isinstance(pid, str) and ctx.manifest is not None:
+        name = next((p.name for p in ctx.manifest.products if p.id == pid), None)
+        if name:
+            return name[:_STATUS_CHARS]
+    query = args.get("query")
+    if not isinstance(query, str) or not query.strip():
+        return None
+    words = query.strip()[:_STATUS_CHARS]
+    return None if extract_prices(words, default_currency=ctx.deal.currency) else words

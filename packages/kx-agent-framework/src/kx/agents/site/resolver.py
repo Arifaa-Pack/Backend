@@ -194,23 +194,24 @@ def instant_actions(text: str, manifest: SiteManifest, context: SiteContext | No
         return _done(FactoryTour(chapter=chapter, layer="instant"), manifest, context, "factory tour")
 
     # 3. a family, by any of its names or synonyms in any language; the longest phrase wins ("foil
-    #    containers" is the containers family, not foil), and a tie between two families is left to the agent
-    if nav or short:
-        best: dict[str, int] = {}
-        for fam in manifest.families:
-            words = [fam.name, fam.id.replace("-", " "), *fam.names.values()]
-            words += [w for ws in fam.synonyms.values() for w in ws]
-            hits = [len(normalise(w)) for w in words if w and _has(t, w)]
-            if hits:
-                best[fam.id] = max(hits)
-        if best:
-            top = max(best.values())
-            winners = [f for f, n in best.items() if n == top]
-            if len(winners) == 1:
-                fam_id = winners[0]
-                if context and context.page == "products" and context.family == fam_id and not nav:
-                    return []  # already there
-                return _done(ShowFamily(family=fam_id, layer="instant"), manifest, context, "family")
+    #    containers" is the containers family, not foil), and a tie between two families is left to the agent.
+    #    #293 / #305 (15-16 Dec): naming a product family is enough ("do you have aluminium containers for
+    #    biryani?"): no "show me" word and no short-message limit; a message with contact details never moves
+    best: dict[str, int] = {}
+    for fam in manifest.families:
+        words = [fam.name, fam.id.replace("-", " "), *fam.names.values()]
+        words += [w for ws in fam.synonyms.values() for w in ws]
+        hits = [len(normalise(w)) for w in words if w and _has(t, w)]
+        if hits:
+            best[fam.id] = max(hits)
+    if best:
+        top = max(best.values())
+        winners = [f for f, n in best.items() if n == top]
+        if len(winners) == 1:
+            fam_id = winners[0]
+            if context and context.page == "products" and context.family == fam_id and not nav:
+                return []  # already there
+            return _done(ShowFamily(family=fam_id, layer="instant"), manifest, context, "family")
 
     # 4. a page or one of its sections ("contact", "about", "certificates", "where are you"). WP-H4 (live
     #    website test, 15 Dec): without a "show me / go to" word only a page the visitor names moves the site;

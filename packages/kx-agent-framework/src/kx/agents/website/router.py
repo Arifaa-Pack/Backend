@@ -52,6 +52,7 @@ from kx.agents.site.models import SiteAction, SiteContext
 from kx.agents.voice.service import VoiceRouter
 from kx.agents.website.enquiry import EnquiryIn, to_enquiry
 from kx.agents.website.service import Emit, SiteEvent, WebsiteTurns
+from kx.core.causes import FIXES
 from kx.core.clientip import client_ip as _ip
 from kx.core.contracts import AiRole, ContactPatch, CrmGateway, SiteManifestSource
 from kx.core.db import Databases
@@ -197,6 +198,9 @@ class EnquiryOut(BaseModel):
     reference: str  # a short reference to show: "We have your enquiry (W-3F9A2C)"
     # #85: with the chat open, the assistant's follow-up question (show it as an assistant message); else null
     reply: str | None = None
+    # #226 (16 Dec): the buyer chose Telegram: the signed link to tap (it joins the bot to this deal); null
+    # when no Telegram bot is set up
+    telegram_url: str | None = None
 
 
 # ---------------------------------------------------------------- helpers
@@ -248,6 +252,12 @@ def voice_refusal(livekit_ready: bool, voice: VoiceRouter, language: str | None)
     return VOICE_NOT_IN_LANGUAGE
 
 
+# #312 / #224 (16 Dec): the visitor sees what happened and what to do, never a vague "not available"
+TURN_FAILED: Final = (
+    "Sorry, something went wrong on our side while answering. Please send your message again in a moment."
+)
+
+
 def sse_event(name: str, data: dict[str, Any]) -> str:
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
@@ -266,10 +276,10 @@ async def stream_turn(run: Callable[[Emit], Awaitable[object]]) -> AsyncIterator
         except DomainError as exc:
             await queue.put(("error", {"status": exc.status, "code": exc.code, "message": exc.detail}))
         except Exception:
-            log.exception("website.stream_failed")
-            await queue.put(
-                ("error", {"status": 503, "code": "unavailable", "message": "the assistant is busy"})
+            log.exception(
+                "website.stream_failed", cause="website_turn_failed", fix=FIXES["website_turn_failed"]
             )
+            await queue.put(("error", {"status": 503, "code": "unavailable", "message": TURN_FAILED}))
         finally:
             await queue.put(None)
 
@@ -407,7 +417,11 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         await limit("session", str(session_id))
         await limit("global", "all")  # M6: AI turns per minute from all visitors together
         if not await deps.ai_budget_left():
-            raise Unavailable("the assistant is busy; please continue on WhatsApp")
+            raise Unavailable(  # #312: what happened and what to do (the reason, for us, in the log)
+                "Our online assistant has reached its limit for today. Please send your enquiry with the "
+                "form on this page and our sales team will reply.",
+                cause="ai_public_spend_cap",
+            )
         deal_id = await deal_of(session_id)
         language = body.language or claims.get("lang")
 
@@ -598,6 +612,14 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
                 reply = await turns.after_enquiry(body.session_id, deal_id, pending)
             except Exception:
                 log.warning("website.after_enquiry_failed", deal_ref=str(deal_id), exc_info=True)
-        return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}", reply=reply)
+        telegram_url = None
+        if body.channel == "telegram":  # #226: the card shows the link to tap
+            links = turns.service.channel_links
+            telegram_url = links.telegram_url(deal_id) if links is not None else None
+            if telegram_url is None:
+                log.warning(
+                    "website.enquiry_no_telegram", cause="no_telegram_bot", fix=FIXES["no_telegram_bot"]
+                )
+        return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}", reply=reply, telegram_url=telegram_url)
 
     return r

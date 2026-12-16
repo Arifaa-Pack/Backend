@@ -161,6 +161,23 @@ def test_the_live_test_phrasings_move_the_page(text: str, family: str) -> None:
     assert isinstance(action, ShowFamily) and action.family == family
 
 
+@pytest.mark.parametrize(
+    ("text", "family"),
+    [
+        (
+            "do you have aluminium containers for biryani takeaway, we need about 20,000 a month?",
+            "containers",
+        ),
+        ("we are a catering company looking for kitchen foil rolls for our branches in Dubai", "foil"),
+    ],
+)
+def test_naming_a_family_is_enough_at_any_length(text: str, family: str) -> None:
+    """#293 / #305 (15-16 Dec): whenever the visitor names a product family, the page opens it while the AI
+    answers; no "show me" word and no short-message limit."""
+    action = one(text)
+    assert isinstance(action, ShowFamily) and action.family == family
+
+
 def test_a_product_code_opens_the_product() -> None:
     action = one("I want product 8325")
     assert isinstance(action, ShowProduct) and action.product_id == "ac-8325" and action.view == "quick"

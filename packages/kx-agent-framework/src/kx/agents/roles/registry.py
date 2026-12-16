@@ -71,6 +71,12 @@ class Phrase(StrEnum):
     NEXT_MORE = "next_more"  # {product}
     NEXT_MORE_GENERAL = "next_more_general"
     ASSISTANT_INTRO = "assistant_intro"  # #229: the first reply says it is the company's AI assistant
+    # #313 (16 Dec): the live lines the website chat shows while the AI works
+    STATUS_THINKING = "status_thinking"
+    STATUS_LOOKING_UP = "status_looking_up"
+    STATUS_CHECKING = "status_checking"
+    STATUS_DETAILS = "status_details"
+    STATUS_QUOTE = "status_quote"
     # WP-H7 (15 Dec): an email or number in doubt, asked once
     CONFIRM_EMAIL = "confirm_email"  # {email}
     CONFIRM_EMAIL_TYPO = "confirm_email_typo"  # {suggestion}, {email}

@@ -19,10 +19,11 @@ from kx.core.contact_text import read_contact
 from kx.core.contracts import ContactPatch, RequirementPatch, SiteManifest, WebEnquiry
 
 _ID: Final = r"^[a-z0-9][a-z0-9_-]{0,127}$"
-_CHANNEL: Final[dict[str, Literal["whatsapp", "email", "phone"]]] = {
+_CHANNEL: Final[dict[str, Literal["whatsapp", "email", "phone", "telegram"]]] = {
     "whatsapp": "whatsapp",
     "email": "email",
     "call": "phone",
+    "telegram": "telegram",  # #226 (16 Dec): the card offers Telegram beside WhatsApp and email
 }
 _QTY: Final = re.compile(r"^\s*(\d(?:[\d,.]*\d)?)\s*(k|thousand)?\b", re.IGNORECASE)
 _UNITS: Final = (("carton", "carton"), ("ctn", "carton"), ("kg", "kg"), ("roll", "roll"), ("pack", "packet"))
@@ -42,7 +43,7 @@ class EnquiryIn(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     company: str | None = Field(default=None, max_length=200)
     trade: str | None = Field(default=None, max_length=100)  # restaurant, caterer, retail, ...
-    channel: Literal["email", "call", "whatsapp"] | None = None  # how they want the answer
+    channel: Literal["email", "call", "whatsapp", "telegram"] | None = None  # how they want the answer (#226)
     email: str | None = Field(default=None, max_length=320)
     phone: str | None = Field(default=None, max_length=32)
     extra: str | None = Field(default=None, max_length=500)
@@ -116,7 +117,9 @@ def to_enquiry(body: EnquiryIn, manifest: SiteManifest | None) -> WebEnquiry:
         _line("Trade", body.trade),
         _line(
             "Reply by",
-            {"call": "Phone call", "email": "Email", "whatsapp": "WhatsApp"}.get(body.channel or ""),
+            {"call": "Phone call", "email": "Email", "whatsapp": "WhatsApp", "telegram": "Telegram"}.get(
+                body.channel or ""
+            ),
         ),
         _line("Message", body.message),
         _line("Anything else", body.extra),

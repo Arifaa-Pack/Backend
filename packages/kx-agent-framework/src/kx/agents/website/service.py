@@ -40,7 +40,7 @@ from sqlalchemy import select
 from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Visitor
 from kx.agents.roles.language import reply_language
-from kx.agents.roles.registry import ModelTier
+from kx.agents.roles.registry import ModelTier, Phrase
 from kx.agents.runtime.service import AgentService, InboundTurn, TurnResult
 from kx.agents.site.actions import resolve_action, usable_manifest
 from kx.agents.site.models import AskContact, SiteAction, SiteContext, visit_thread
@@ -235,6 +235,10 @@ class WebsiteTurns:
         emit: Emit | None = None,
     ) -> WebTurn:
         context = await self.remember(session_id, context, engaged=True, turn=True)
+        on_status = _status_sender(emit)
+        if on_status is not None:  # #313: something shows at once, before the first model call
+            thinking = self.service.prompts.phrase(Phrase.STATUS_THINKING, language or "en")
+            await on_status(Phrase.STATUS_THINKING.value, thinking)
         check = await self._read_contact(session_id, deal_id, text, language, channel)
         manifest = await self.manifest()
         sink = ActionSink(emit)
@@ -254,6 +258,7 @@ class WebsiteTurns:
                 site=context,
                 manifest=manifest,
                 on_action=sink,
+                on_status=on_status,
                 site_actions=tuple(sink.sent),
                 contact_notes=check.notes,
                 confirm_question=check.confirm,
@@ -522,3 +527,16 @@ def _product_name(manifest: SiteManifest | None, context: SiteContext) -> str | 
     if manifest is None or pid is None:
         return None
     return next((p.name for p in manifest.products if p.id == pid), None)
+
+
+def _status_sender(emit: Emit | None) -> Callable[[str, str], Awaitable[None]] | None:
+    """#313 (16 Dec): a live line on the website stream (`status` event: {"step", "text"}), replaced by the
+    answer; none without a stream (the JSON answer has no live part)."""
+    if emit is None:
+        return None
+    send = emit
+
+    async def status(step: str, text: str) -> None:
+        await send("status", {"step": step, "text": text})
+
+    return status

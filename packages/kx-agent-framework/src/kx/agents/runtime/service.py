@@ -9,6 +9,7 @@ the buyer from getting two messages).
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 import uuid
@@ -190,6 +191,7 @@ class InboundTurn:
     site: SiteContext | None = None
     manifest: SiteManifest | None = None
     on_action: Callable[[SiteAction], Awaitable[None]] | None = None
+    on_status: Callable[[str, str], Awaitable[None]] | None = None  # #313: the live status lines
     site_actions: tuple[SiteAction, ...] = ()
     # #115 (D6b): the reply's sender for another deal of the same buyer, used when the AI moved the
     # conversation to it during the turn (None: the reply always goes with `deal_id`)
@@ -424,6 +426,7 @@ class AgentService:
         deal_summaries: bool = True,
         company: str = "pack",
         company_name: str = "the company",  # #229: the display name the AI introduces itself with
+        web_turn_seconds: float = 25.0,  # #243: a website turn stops waiting after this
         llm_breaker: CircuitBreaker | None = None,
         on_spend: Callable[[Decimal], Awaitable[object]] | None = None,
         budget_left: Callable[[], Awaitable[bool]] | None = None,
@@ -444,6 +447,7 @@ class AgentService:
         self.live_minutes = live_minutes  # §8.1 step 6 (CRM setting optout.live_minutes)
         self.company = company
         self.company_name = company_name
+        self.web_turn_seconds = web_turn_seconds
         self.llm_breaker = llm_breaker or CircuitBreaker()  # D30: 3 failures / 60 s -> 5 min
         self.on_spend = on_spend  # D34: the daily AI spend cap counts every run's cost
         self.budget_left = budget_left  # D34: at 100 % every channel degrades to hand-over
@@ -630,6 +634,7 @@ class AgentService:
             site=turn.site,
             manifest=turn.manifest or await self._manifest(),
             on_action=turn.on_action,
+            on_status=turn.on_status,
             specialist_model=self.specialist_model,
             channel_links=self.channel_links,
             turn_notes=turn.contact_notes,
@@ -1091,6 +1096,39 @@ class AgentService:
         log.info("turn.closing_read", closing=read.closing)
         return bool(read.closing)
 
+    async def _answer_in_time(
+        self,
+        ctx: AgentContext,
+        rt: Route,
+        text: str | None,
+        history: Sequence[BaseMessage],
+        *,
+        config: RunnableConfig,
+        outcome: dict[str, Any] | None,
+    ) -> tuple[str | None, RunStatus]:
+        """The graphs' answer; #243 (16 Dec): on the website within `web_turn_seconds`, never frozen."""
+        limit = self.web_turn_seconds if ctx.channel in WEBSITE_CHANNELS else None
+        try:
+            async with asyncio.timeout(limit):
+                return await self._answer(ctx, rt, text=text, history=history, config=config, outcome=outcome)
+        except TimeoutError:
+            return self._too_slow(ctx), "ok"
+
+    def _too_slow(self, ctx: AgentContext) -> str:
+        """#243 (16 Dec): a website turn that passes its limit stops waiting: the visitor gets the short line
+        and the next question instead of a frozen chat, and the log names the models of the turn."""
+        models = sorted({self.runner.models.for_tier(t).name for t in (ModelTier.FAST, ModelTier.SMART)})
+        log.warning(
+            "turn.website_too_slow",
+            seconds=self.web_turn_seconds,
+            models=",".join(models),
+            cause="website_turn_slow",
+            fix=FIXES["website_turn_slow"],
+        )
+        line = self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
+        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
+        return with_next_question(line, ctx.deal, ctx.channel, self.prompts, ctx.language, topic=topic)
+
     def _with_intro(self, ctx: AgentContext, reply: str, history: Sequence[BaseMessage]) -> str:
         """#229 (16 Dec): the first reply of a conversation (on any channel) says it is the company's AI
         assistant. When the AI's own reply does not say it, the fixed, editable line goes in: after a short
@@ -1131,8 +1169,8 @@ class AgentService:
         started = time.perf_counter()
         config = self._config(ctx, rt.graph.value, run_id)
         try:
-            reply, graph_status = await self._answer(
-                ctx, rt, text=text, history=history, config=config, outcome=outcome
+            reply, graph_status = await self._answer_in_time(
+                ctx, rt, text, history, config=config, outcome=outcome
             )
             if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
                 reply = None

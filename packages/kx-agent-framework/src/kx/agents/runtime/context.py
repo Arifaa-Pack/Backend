@@ -58,6 +58,7 @@ class RunLog:
     # #115 (D6b): the AI moved the conversation to another of the buyer's deals (open_new_deal / switch_deal);
     # the reply goes with that deal, so the buyer's thread follows it
     moved_to: uuid.UUID | None = None
+    statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
 
     @property
     def blocked(self) -> bool:
@@ -86,6 +87,8 @@ class AgentContext:
     site: SiteContext | None = None
     manifest: SiteManifest | None = None
     on_action: Callable[[SiteAction], Awaitable[None]] | None = None
+    # #313 (16 Dec): where a live status line goes (step, text) while a tool works (the website stream)
+    on_status: Callable[[str, str], Awaitable[None]] | None = None
     # D56: the fast model the product / manufacturing specialists answer with (None = specialists off)
     specialist_model: ModelSet | None = None
     channel_links: ChannelLinks | None = None  # 4 Dec: the website's Telegram link (None = no Telegram)

@@ -83,7 +83,7 @@ describe until its work package is done.
 | 2 | WP-H9 a: AI router | the AI reads intent with the history (no keyword lists), one SMART reading + a FAST reply per money turn, Gemini prices in the cap (#328) | 3 |
 | 3 | WP-H9 b: AI reply style | 1-3 sentences + one question, one emoji, the AI intro line, ask once, channel read by the AI, transport and date questions, no contact card (built 16 Dec; the contact check moved to step 7) | 3.5 |
 | 4 | WP-H9 c: CRM stages | the new stage flow, no PAYMENT (migration), automatic first quote, NEGOTIATION on the reply, a revised quote stays in NEGOTIATION (#327), payment at WON, separate-order deals  (built 16 Dec) | 3 |
-| 5 | WP-H9 d: website | thinking steps, the greeting for new visitors, browser key, continue link, page moves on names, 5-product lists, Telegram on the enquiry card, 25 s limit, clear errors | 3.5 |
+| 5 | WP-H9 d: website | thinking steps, the greeting for new visitors, browser key, continue link, page moves on names, 5-product lists, Telegram on the enquiry card, 25 s limit, clear errors (part 1 built 16 Dec: status lines, 25 s, Telegram card, page moves and five products, website errors) | 3.5 |
 | 6 | WP-H8 a: AI contact tools | the 'already registered' line, the salesperson's work contact, names from email, the stronger model for hard reads, wa.me link, second channel | 2.5 |
 | 7 | WP-H8 b: CRM identity | keep only the unregistered detail, staff edit and 'expired details' action, the contact check (#179: the backend shows the buyer their stored details, which the AI never sees) and ✓✓ stored, browser-key match | 3 |
 | 8 | Checkpoint 1 | full lint, types and database tests; rebuild; the real stack; the live website test | 2.5 |

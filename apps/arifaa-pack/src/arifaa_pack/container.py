@@ -600,6 +600,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             live_minutes=business.optout_live_minutes,
             company=co.code,
             company_name=co.name,  # #229: the AI introduces itself with the company's name
+            web_turn_seconds=s.web_turn_seconds,  # #243: KX_APP_WEB_TURN_SECONDS
             on_spend=partial(spend.add, "ai_usd"),  # D34 daily AI cap
             budget_left=partial(spend.left, "ai_usd"),
             on_public_spend=partial(spend.add, "ai_usd_public"),  # M6 the website's own sub-cap

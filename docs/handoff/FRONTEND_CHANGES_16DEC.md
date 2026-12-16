@@ -25,15 +25,21 @@ visitor's own typed words ("yes, send it on WhatsApp"), kept by the backend.
 
 ### 1.2 Telegram on the enquiry card (#226)
 
-The enquiry card on the page gets a **Telegram** choice beside WhatsApp and email. After the enquiry is sent, show the
-Telegram link the API returns (tap to open the bot). Backend: step 5 (field names final when built).
+The enquiry card on the page gets a **Telegram** choice beside WhatsApp and email: send `"channel": "telegram"` in
+`POST /v1/public/enquiries`. The answer then carries `telegram_url`, the signed link to the bot: show it as a button
+("Continue on Telegram"); it is `null` when no Telegram bot is set up (then say we will reply by phone or email).
+Backend: **built 16 Dec (step 5)**.
 **Check:** choose Telegram, send, tap the link: the bot opens and continues the conversation.
 
 ### 1.3 Thinking steps while the assistant works (#313)
 
 The chat stream gets a new SSE event **`status`** with `{"step": "<key>", "text": "<line>"}` ("Looking up aluminium
 containers…", "Preparing your answer…"). Show the text as a small grey line under the typing indicator; replace it
-with the next status, then with the reply; never keep it in the history. Backend: step 5.
+with the next status, then with the reply; never keep it in the history. The first one, "Preparing your answer…"
+(`step`: `status_thinking`), comes at once; then at most one per kind of step (`status_looking_up`,
+`status_checking`, `status_details`, `status_quote`). The texts are in the visitor's language (English and Arabic
+first). Backend: **built 16 Dec (step 5)**. A turn never waits more than 25 seconds: past that the reply is the short
+"Let me check that for you" line with a question (#243).
 **Check:** ask about a product; one or two short lines appear, then the answer.
 
 ### 1.4 One greeting for a new visitor (#233, #308)
@@ -62,15 +68,19 @@ knows you.
 
 When the API refuses a request (4xx with `application/problem+json`), show the visitor the problem's `detail` text
 (it is written for people: what is wrong and how to fix it, e.g. "That phone number is missing the country code").
-Keep the generic "I'm not available right now" only for a network failure or a 5xx. Backend: clearer texts in steps 5
-and 9; the format exists today.
+Keep the generic "I'm not available right now" only for a network failure. A 5xx or a stream `error` event now
+carries a `message` written for the visitor too (e.g. "Sorry, something went wrong on our side while answering.
+Please send your message again in a moment."; the day's limit: "Our online assistant has reached its limit for
+today. Please send your enquiry with the form on this page and our sales team will reply."): show it. Backend:
+**website texts built 16 Dec (step 5)**; the rest of the texts in step 9.
 
 ### 1.8 The page follows the product named (#293, #296, #305)
 
 The assistant moves the page when a product or a family is named, without "show me": a code opens that product, a
 family name opens the family page and the reply lists up to five products. The website's own copy of the move rules
-(layer 0) must follow `docs/handoff/vectors/site-nav.json` when it changes (backend: step 5; the file's new vectors are
-the test). **Check:** type "do you have aluminium containers?": the containers page opens.
+(layer 0) must follow `docs/handoff/vectors/site-nav.json` (backend: **built 16 Dec, step 5**; the new vector: "do you
+have aluminium containers for biryani takeaway?" opens the containers family: a family name moves the page at any
+length, without a "show me" word). **Check:** type "do you have aluminium containers?": the containers page opens.
 
 ### 1.9 Units and cartons (#282, #284)
 

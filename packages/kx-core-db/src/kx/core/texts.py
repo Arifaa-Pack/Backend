@@ -105,6 +105,45 @@ _define(
     zh="我是 {company} 的 AI 助手。",
     si="මම {company} හි AI සහායකයා වෙමි.",
 )
+_STATUS_NOTE = (
+    "#313 (16 Dec): a live line the website chat shows while the AI works, replaced by the answer; never a "
+    "price or an internal detail."
+)
+_define(
+    "ai.status_thinking",
+    "ai",
+    "Preparing your answer…",
+    _STATUS_NOTE,
+    ar="جارٍ إعداد إجابتك…",
+)
+_define(
+    "ai.status_looking_up",
+    "ai",
+    "Looking up {product}…",
+    _STATUS_NOTE + " {product} = what the visitor asked for (a product or a family).",
+    ar="أبحث عن {product}…",
+)
+_define(
+    "ai.status_checking",
+    "ai",
+    "Checking the {product} packing…",
+    _STATUS_NOTE + " {product} = the product's name.",
+    ar="أتحقق من تعبئة {product}…",
+)
+_define(
+    "ai.status_details",
+    "ai",
+    "Checking the details for you…",
+    _STATUS_NOTE,
+    ar="أتحقق من التفاصيل لك…",
+)
+_define(
+    "ai.status_quote",
+    "ai",
+    "Preparing your quotation request…",
+    _STATUS_NOTE,
+    ar="أجهّز طلب عرض السعر…",
+)
 # WP-H7 (15 Dec): the one question when an email or number the visitor typed is in doubt (asked once)
 _define(
     "ai.confirm_email",

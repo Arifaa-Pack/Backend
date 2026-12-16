@@ -172,6 +172,13 @@ FIXES: Final[dict[str, str]] = {
     "question from the deal instead; the llm.error lines of this turn give the vendor's reason",
     "realert_failed": "the salesperson could not be reminded of the buyer's open request: the buyer got the "
     "holding line; the error line has the reason (usually the CRM database)",
+    "website_turn_failed": "a website turn failed for a reason other than a refused rule: the visitor was "
+    "asked to send the message again; the stack trace on this line says where it failed",
+    "website_turn_slow": "a website turn passed its limit (KX_APP_WEB_TURN_SECONDS, 25 s): the visitor got "
+    "the short line and the next question; the models named here were too slow: see the llm.call times of "
+    "the turn's trace and the vendor's status",
+    "status_not_sent": "a live status line could not reach the website stream (the visitor left or the "
+    "connection dropped): the answer still goes out; nothing to do",
     "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "
     "got the next question, as for any reply that asks nothing; the llm.error lines give the vendor's reason",
     "cover_note_not_written": "the AI could not write the line for the quotation message: the CRM uses one "
