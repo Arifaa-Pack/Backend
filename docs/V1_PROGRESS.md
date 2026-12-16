@@ -2580,8 +2580,8 @@ merged with step 2 and finished here.
   `live_proofs.mjs` and `live_traces.mjs` make the `debug_log_<scenario>_<seq>.png` proofs (the Phoenix session
   of each conversation among them); `ai_report.py` writes `docs/AI_TESTED_REPORT.md`, one pass per model.
 * **Found live and fixed (each with a test that failed on the old code):**
-  * **#151:** the price ladder rounded each step to fils *per piece*: a small piece price (650 ml, list 0.1127,
-    minimum 0.1016) collapsed to one offer, so the second ask went to the manager. The steps are now worked out
+  * **#151:** the price ladder rounded each step to fils *per piece*: a small piece price (650 ml at the test
+    prices, list 0.1127, minimum 0.1016) collapsed to one offer, so the second ask went to the manager. The steps are now worked out
     per ERP unit (AED 56.35 / 54.50 / 52.65 / 50.80 per unit of 500 pcs) and the AI states the offer per unit.
     `test_price_list_db.py` is back on the SRS's own §23 scenario 2 and 3 numbers (it had passed only because
     another file left cartons of 500 on the shared product; the file now sets them itself).
