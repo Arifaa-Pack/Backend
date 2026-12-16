@@ -110,7 +110,7 @@ async def test_a_yes_gives_the_double_tick_and_another_topic_confirms_nothing() 
     svc, ctx, gw = _service([CheckAnswer(answered=True), CheckAnswer(answered=False)])
     history = [AIMessage(f"Done.\n\n{history_line(DETAILS)}")]
     await svc._read_check_answer(ctx, "yes all correct 👍", history)
-    assert ("confirm_contact", ()) in gw.calls and ctx.deal.contact.confirmed
+    assert ("confirm_contact", ()) in gw.calls and gw.deal.contact.confirmed  # the CRM holds the tick
     gw.calls.clear()
     await svc._read_check_answer(ctx, "what is the MOQ?", history)
     assert not gw.calls  # not an answer to the check

@@ -62,7 +62,10 @@ def check_message(details: Sequence[tuple[CheckKind, str]], prompts: PromptStore
 def history_line(details: Sequence[tuple[CheckKind, str]]) -> str:
     """What the AI's history keeps of the check: which details were shown, never their values."""
     kinds = ", ".join(kind for kind, _ in details)
-    return f"{CHECK_MARK} {kinds}. Their values are not shown here. We asked whether they are correct.]"
+    return (
+        f"{CHECK_MARK} {kinds}. Their values are not shown here. We asked only whether these contact details "
+        "are correct: a yes confirms them and nothing else.]"
+    )
 
 
 def shown_in(text: str) -> str | None:

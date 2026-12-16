@@ -1236,12 +1236,17 @@ class AgentService:
         started = time.perf_counter()
         config = self._config(ctx, rt.graph.value, run_id)
         kept: str | None = None  # #179: what the AI's history keeps of the reply (the check without values)
+        # #179: the answer to a contact check is read while the AI answers (checkpoint 1, 16 Dec: read first,
+        # it added 2 s to the turn and passed the website's 25-second limit)
+        reading = (
+            asyncio.create_task(self._read_check_answer(ctx, text, history)) if text is not None else None
+        )
         try:
-            if text is not None:
-                await self._read_check_answer(ctx, text, history)
             reply, graph_status = await self._answer_in_time(
                 ctx, rt, text, history, config=config, outcome=outcome
             )
+            if reading is not None:
+                await reading
             if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
                 reply = None
             if reply:
@@ -1249,6 +1254,8 @@ class AgentService:
                 if deliver is not None:
                     await deliver(reply, ctx.language)
         except Exception as exc:
+            if reading is not None and not reading.done():
+                reading.cancel()
             async with self.db.transaction(LogicalDb.AGENTS) as s:
                 await RunStore.fail(s, run_id, f"{type(exc).__name__}: {exc}")
             raise
@@ -1371,14 +1378,10 @@ class AgentService:
         if not read.answered:
             return
         try:
-            ticked = await self.gateway.confirm_contact(ctx.deal_id, tuple(read.wrong), ctx.spec.role)
+            # ctx.deal is not touched: the answer runs beside the turn, whose tools may refresh it
+            await self.gateway.confirm_contact(ctx.deal_id, tuple(read.wrong), ctx.spec.role)
         except Exception:
             log.warning("turn.contact_confirm_failed", deal_ref=str(ctx.deal_id), exc_info=True)
-            return
-        if ticked:
-            ctx.deal = ctx.deal.model_copy(
-                update={"contact": ctx.deal.contact.model_copy(update={"confirmed": True})}
-            )
 
     async def _timeline(
         self, deal_ref: uuid.UUID, direction: Literal["in", "out"], channel: Channel, text: str, role: AiRole

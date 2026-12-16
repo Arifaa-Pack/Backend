@@ -2328,3 +2328,25 @@ merged with step 2 and finished here.
   CRM 256, agents and scenarios 123, automation 130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict
   (389 files), import-linter clean.
 
+## 16 Dec: step 8, checkpoint 1: the whole product tested, the website chat live
+
+* **Tests:** every package's lint, types and tests as at step 7 (non-database 1,402; database CRM 256, agents and
+  scenarios 123, automation 130, root 41, CMS 15), and again for the agents after the fixes below (123).
+* **The real stack:** the image rebuilt from the code, `kxlocal` started (migrations to crm_0034 and agents_0011,
+  the catalogue data kept), the AI on Gemini with Claude as standby.
+* **Live website test** (`live-test/scripts/checkpoint1_website.py`, a visitor through the public API, the real
+  Gemini model; results in `live-test/results/checkpoint1/`): the AI line in the first reply, live status lines,
+  no price, at most one emoji, the contact check once with the stored name, number and country, the double tick
+  after the visitor's yes, no values in the AI's stored history, no greeting for a returning browser and
+  "probably <buyer>" for the salesperson: **13 of 13 passed** on the last run.
+* **Fixed on the way:** the answer to the contact check was read before the AI's answer and added 2 s (one turn
+  passed the 25-second limit): it now runs beside it; a visitor's "yes" to a check that came with a carton
+  suggestion was answered "Your order is confirmed": the AI's history now says the check asked only about the
+  contact details, and a base rule says the AI never tells the buyer an order is confirmed, placed or booked.
+* **Measured (for Hamthan's decision, see the step 8 report):** a website turn takes 9-17 s (first run: two turns
+  reached the 25-second limit and gave the holding line). The causes: several model rounds per turn for the tools
+  (up to 7 FAST calls), single Gemini Flash calls of 12-15 s now and then, and the price re-check on the SMART
+  model (4-6 s), which runs for every reply with a digit or a money word (product codes, quantities, dates).
+  Also seen: the AI says "20 units of 1,000 pieces" (the ERP unit) where #92 says to talk in pieces.
+* **Still to do in this checkpoint:** the mail test #290 (needs the addresses to send to).
+

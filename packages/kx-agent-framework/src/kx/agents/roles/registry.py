@@ -335,6 +335,9 @@ _BASE_RULES: Final = (
     "delivery date the buyer wants are the requirement: save them with update_requirement (needed_by for a "
     "date: work out the exact day from today's date in the facts, so 'within 3 weeks' is today plus 21 "
     "days), promise nothing about them and carry on towards the quotation. "
+    # checkpoint 1 (16 Dec): a "yes" to the contact check came back as "Your order is confirmed"
+    "Never tell the buyer that an order is confirmed, placed or booked: only our salesperson confirms an "
+    "order, after the quotation. "
     # #322 (16 Dec): EXW Ajman today; freight is the salesperson's separate quotation line
     "Ask once, and only as an optional question, whether the buyer will collect from our Ajman factory or "
     "wants it delivered or shipped, and save the answer with update_requirement delivery_terms 'collect' or "
