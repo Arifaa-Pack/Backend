@@ -1,10 +1,12 @@
 """§7A.5 / §20.11 "Users and roles" (admin) and each person's alert channels; with the in-house login (D26):
-create with a one-time password, reset a lost authenticator, unlock after failed attempts.
+create with a one-time password, reset a lost authenticator, unlock after failed attempts. 16 Dec: a one-time
+password works 24 hours and can be issued again (#280); the PCs locked out of an account are listed (#274).
 """
 
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
@@ -84,9 +86,32 @@ class UserAdminOut(StaffUserOut):
     backup_user_id: uuid.UUID | None
     totp_enrolled: bool
     locked: bool
+    # #280 (16 Dec): a one-time password is waiting to be used until this time (null: none waiting)
+    temp_password_expires_at: datetime | None = None
 
 
-def router(ctx: ApiContext) -> APIRouter:
+class PasswordIssuedOut(BaseModel):
+    """#280: a new one-time password, shown once; it works until `expires_at` (24 hours)."""
+
+    temporary_password: str
+    expires_at: datetime
+
+
+class PcLockoutOut(BaseModel):
+    """#274: one PC (its IP address) with wrong passwords or codes on the account."""
+
+    ip: str
+    failures: int
+    locked: bool
+    seconds_left: int  # until the counter (and a lock-out) ends
+
+
+class LockoutsOut(BaseModel):
+    account_locked_until: datetime | None  # the whole account (all PCs), else null
+    pcs: list[PcLockoutOut]
+
+
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per user action
     r = APIRouter(prefix="/users", tags=["users"])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
@@ -94,12 +119,14 @@ def router(ctx: ApiContext) -> APIRouter:
     async def out(s: AsyncSession, user: User) -> UserAdminOut:
         cred = await s.get(StaffCredential, user.id)
         locked = bool(cred and cred.locked_until and cred.locked_until > deps.now())
+        waiting = cred.temp_password_expires_at if cred and cred.must_change_password else None
         return UserAdminOut.model_validate(
             {
                 **StaffUserOut.model_validate(user).model_dump(),
                 "backup_user_id": user.backup_user_id,
                 "totp_enrolled": bool(cred and cred.totp_enabled_at),
                 "locked": locked,
+                "temp_password_expires_at": waiting,
             }
         )
 
@@ -161,10 +188,42 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/{user_id}/unlock", response_model=UserAdminOut)
     async def unlock(user_id: uuid.UUID, s: Session, p: Admin) -> UserAdminOut:
-        """Admin (MFA): lift a lock-out after too many wrong passwords or codes."""
+        """Admin (MFA): lift a lock-out after too many wrong passwords or codes (the whole account and every
+        PC locked out of it)."""
         await auth_svc.unlock(s, deps, user_id, Actor.user(p))
         user = await s.get(User, user_id)
         assert user is not None
         return await out(s, user)
+
+    @r.get("/{user_id}/lockouts", response_model=LockoutsOut)
+    async def lockouts(user_id: uuid.UUID, s: Session, _: Reader) -> LockoutsOut:
+        """#274 (16 Dec): the PCs with wrong passwords or codes on this account (locked ones first) and the
+        account-wide lock, for the Users screen. `POST /users/{id}/unlock` clears them all."""
+        await get_or_404(s, User, user_id, "user not found")
+        cred = await s.get(StaffCredential, user_id)
+        until = cred.locked_until if cred and cred.locked_until and cred.locked_until > deps.now() else None
+        found = await auth_svc.pc_lockouts(s, deps, user_id)
+        pcs = [
+            PcLockoutOut(ip=x.ip, failures=x.failures, locked=x.locked, seconds_left=x.seconds_left)
+            for x in found
+        ]
+        return LockoutsOut(account_locked_until=until, pcs=pcs)
+
+    @r.post("/{user_id}/one-time-password", response_model=PasswordIssuedOut)
+    async def reissue_password(user_id: uuid.UUID, s: Session, p: Admin) -> PasswordIssuedOut:
+        """#280 (16 Dec): a new one-time password for 24 hours (shown once): the manager or the MD at any
+        time, the admin once the last one has expired. The person's sessions end; they choose their own
+        password at the next sign-in. Nobody issues one for themselves; only the MD for the MD."""
+        target = await get_or_404(s, User, user_id, "user not found")
+        if target.id == p.user_id:
+            raise Forbidden("use 'change password' for your own account")
+        if target.role == "md":
+            _md_only(p, "issue the MD a one-time password")
+        if p.role is Role.MANAGER and target.role == "admin":
+            raise Forbidden("the admin account is managed by the admin or the MD")
+        password, expires = await auth_svc.reissue_password(
+            s, deps, user_id, Actor.user(p), by_admin=p.role is Role.ADMIN
+        )
+        return PasswordIssuedOut(temporary_password=password, expires_at=expires)
 
     return r

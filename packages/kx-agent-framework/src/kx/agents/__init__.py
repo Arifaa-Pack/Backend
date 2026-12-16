@@ -32,7 +32,13 @@ if TYPE_CHECKING:
     from kx.agents.runtime.links import ChannelLinks
     from kx.agents.runtime.service import AgentService
     from kx.agents.tracing.service import Tracer
-    from kx.agents.voice.service import VoiceRoute, VoiceRouter, make_livekit_entrypoint, voice_routes
+    from kx.agents.voice.service import (
+        VoiceRoute,
+        VoiceRouter,
+        VoiceTiming,
+        make_livekit_entrypoint,
+        voice_routes,
+    )
     from kx.agents.website.router import LiveKitConfig, PublicScope, WebsiteDeps
     from kx.agents.website.router import build_router as website_router
     from kx.agents.website.service import WebsiteTurns
@@ -63,6 +69,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     # voice and the website
     "VoiceRoute": ("kx.agents.voice.service", "VoiceRoute"),
     "VoiceRouter": ("kx.agents.voice.service", "VoiceRouter"),
+    "VoiceTiming": ("kx.agents.voice.service", "VoiceTiming"),
     "voice_routes": ("kx.agents.voice.service", "voice_routes"),
     "make_livekit_entrypoint": ("kx.agents.voice.service", "make_livekit_entrypoint"),
     "LiveKitConfig": ("kx.agents.website.router", "LiveKitConfig"),
@@ -91,6 +98,7 @@ __all__ = [
     "Tracer",
     "VoiceRoute",
     "VoiceRouter",
+    "VoiceTiming",
     "WebsiteDeps",
     "WebsiteTurns",
     "make_livekit_entrypoint",

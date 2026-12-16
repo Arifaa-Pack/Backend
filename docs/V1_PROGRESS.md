@@ -2350,3 +2350,34 @@ merged with step 2 and finished here.
   Also seen: the AI says "20 units of 1,000 pieces" (the ERP unit) where #92 says to talk in pieces.
 * **Still to do in this checkpoint:** the mail test #290 (needs the addresses to send to).
 
+## 16 Dec: step 9 built (WP-H10): voice timing, staff sign-in, clear errors
+
+* **Voice, why calls got no answer (#227):** in LiveKit 1.8 the paid version's speech-to-text fallback
+  (Deepgram -> our faster-whisper, which is not a streaming engine) cannot be built without a voice detector, so
+  no paid-version call started. The fallback now gets the call's own Silero detector (loaded once per process).
+* **When the AI takes its turn (#228):** after a 1.2 s pause (`KX_APP_VOICE_PAUSE_SECONDS`; LiveKit's default was
+  0.5 s), or with LiveKit's end-of-turn model (`KX_APP_VOICE_TURN_DETECTOR=true`). Checked first: the old
+  plug-in is deprecated; its replacement is inside the LiveKit library we already have
+  (`livekit-local-inference` 0.2.7 is in `uv.lock`), so **no new library**; its `v1-mini` model runs on our
+  server (about 244 MB more per voice process) and the code never asks for the cloud `v1`.
+* **Not stuck (#314):** an answer that takes over 1.5 s starts with "One moment, let me check the 8325 for you."
+  (six languages), then the reply is spoken sentence by sentence after the last price check; an interruption
+  cancels the turn. Real calls (trying the pause against the model, the Phoenix timing of each step, the
+  paid-version call #227) need a person on the call: checkpoint 2.
+* **Sign-in (#274, #277, #280, #270, #169):** the lock-out numbers are CRM settings (crm_0035; manager, MD,
+  admin), a lock-out says "try again in N minutes" (`Retry-After`), the Users screen lists the PCs locked out
+  (`GET /v1/users/{id}/lockouts`); a one-time password works 24 hours, `POST /v1/users/{id}/one-time-password`
+  issues a new one (the manager or the MD at any time, the admin once it expired); a refused authenticator code
+  says why (already used, the phone's clock, an older QR code); `kx md transfer --to` / `kx md reset-mfa` on
+  the server only, in the audit. `.env.example`: the three `KX_AUTH__*` lock-out lines replaced by a note.
+* **Clear errors (#231, #312):** a phone, email or Telegram id that cannot be read answers `422` with `reason`
+  `invalid`, the `field` and how to write it (website identify, card and enquiry, the CRM, staff edits); the
+  286 refusals of the three APIs were listed and the unclear ones rewritten (page link, LOST reason, the
+  salesperson dashboard); security answers stay vague, with the cause in the log.
+* **Test runner:** the PC's Docker network stalled downloads today (installing `uv` hung for 10 minutes);
+  `pytest_in_linux.sh` retries the install and a local image `kairox/app:test` with `uv` already in it
+  (`KX_TEST_IMAGE=kairox/app:test`) avoids it.
+* **Tests:** the voice filler, sentences in every script, the interruption, the pause and the local model, the
+  fallback built with the detector; lock-out settings with the wait and the PC list, the one-time password rules,
+  the code hints, the MD transfer; non-database 1,408 passed.
+

@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from kx.core.auth import Role
-from kx.core.errors import Forbidden, RuleViolation
+from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.crm._shared.api_context import ApiContext, Manager, Staff
 from kx.crm._shared.api_context import MdOnly as Md
 from kx.crm.deals.api import visible_to
@@ -178,8 +178,8 @@ def router(ctx: ApiContext) -> APIRouter:
         if p.role is Role.SALES and target != p.user_id:
             raise Forbidden("a salesperson sees their own dashboard")
         user = await s.get(User, target) if target else None
-        if user is None:
-            raise Forbidden("no CRM user")
+        if user is None:  # #312: a service token, or an id that is not a staff user
+            raise NotFound("no staff user with this id: pick a salesperson from the team list")
         _, _, since, until = _period(await tz(s), period_from, period_to)
         return await salesperson_board(s, user, since, until)
 

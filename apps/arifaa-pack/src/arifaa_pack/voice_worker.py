@@ -74,7 +74,7 @@ async def entry(ctx: Any) -> None:
     """One website voice call. Builds the container on the process's first call, then reuses it."""
     if "fn" not in _STATE:
         from arifaa_pack.container import build  # noqa: PLC0415 - heavy import, job process only
-        from kx.agents import VoiceRouter, WebsiteTurns, make_livekit_entrypoint  # noqa: PLC0415
+        from kx.agents import VoiceRouter, VoiceTiming, WebsiteTurns, make_livekit_entrypoint  # noqa: PLC0415
 
         stack = AsyncExitStack()
         c = await stack.enter_async_context(build())
@@ -92,6 +92,11 @@ async def entry(ctx: Any) -> None:
                 on_call=slots.on_call,  # D52 free-version calls at once
                 visit_turn=visit.turn,
                 visit_hooks=visit,
+                timing=VoiceTiming(  # #228 / #314
+                    pause_seconds=s.voice_pause_seconds,
+                    turn_detector=s.voice_turn_detector,
+                    filler_after=s.voice_filler_seconds,
+                ),
             ),
         )
     await _STATE["fn"](ctx)

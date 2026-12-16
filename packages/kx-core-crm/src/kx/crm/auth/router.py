@@ -116,10 +116,13 @@ def _client(request: Request, ip_header: str | None = None) -> tuple[str | None,
 
 
 def _refuse(r: svc.Refused) -> Exception:
-    """The caller gets the same vague text as before; the log line gets the real cause (10 Dec)."""
-    return (
-        TooManyRequests(r.detail, cause=r.cause) if r.status == 429 else Unauthorized(r.detail, cause=r.cause)
-    )
+    """The caller gets the same vague text as before; the log line gets the real cause (10 Dec). #274: a
+    lock-out also says how long to wait (`retry_after`, the Retry-After header)."""
+    if r.status == 429 and r.retry_after is not None:
+        return TooManyRequests(r.detail, cause=r.cause, retry_after=r.retry_after)
+    if r.status == 429:
+        return TooManyRequests(r.detail, cause=r.cause)
+    return Unauthorized(r.detail, cause=r.cause)
 
 
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per auth step
@@ -279,9 +282,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def totp_confirm(body: TotpConfirmIn, p: Signed) -> None:
         """The first code from the app switches TOTP on. Sign in again to get an MFA session."""
         async with tx() as s:
-            ok = await svc.confirm_totp(s, deps, _uid(p), body.code)
-        if not ok:
-            raise Unauthorized("the code is not correct", cause="wrong_code")
+            refused = await svc.confirm_totp(s, deps, _uid(p), body.code)
+        if refused is not None:  # #270: says why (an older QR code, the phone's clock)
+            raise Unauthorized(svc.CODE_HINTS[refused], cause=refused)
 
     @r.post("/password", status_code=204)
     async def password_change(body: PasswordChangeIn, p: Signed, request: Request) -> None:

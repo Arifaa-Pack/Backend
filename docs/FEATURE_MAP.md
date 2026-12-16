@@ -317,6 +317,8 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | DELETE | `/v1/users/{user_id}` | `kx.crm.trash.router:router.<locals>.delete_user` | `kx.crm.trash.service:delete` |
 | PATCH | `/v1/users/{user_id}` | `kx.crm.auth.users_router:router.<locals>.patch` | `kx.crm._shared.journal:record` |
 | PUT | `/v1/users/{user_id}/availability` | `kx.crm.admin.router:router.<locals>.availability` | `kx.crm.assignment.service:set_availability` |
+| GET | `/v1/users/{user_id}/lockouts` | `kx.crm.auth.users_router:router.<locals>.lockouts` | `kx.crm.auth.service:pc_lockouts` |
+| POST | `/v1/users/{user_id}/one-time-password` | `kx.crm.auth.users_router:router.<locals>.reissue_password` | `kx.crm.auth.service:reissue_password` |
 | POST | `/v1/users/{user_id}/reset-mfa` | `kx.crm.auth.users_router:router.<locals>.reset_mfa` | `kx.crm.auth.service:reset_mfa` |
 | POST | `/v1/users/{user_id}/unlock` | `kx.crm.auth.users_router:router.<locals>.unlock` | `kx.crm.auth.service:unlock` |
 | POST | `/webhooks/telegram` | `kx.automation.webhooks.router:_telegram_routes.<locals>.telegram_events` | `kx.automation.inbound.service:record_telegram`<br>`kx.automation.telegram.channel:parse_update`<br>`kx.automation.telegram.channel:verify_secret` |

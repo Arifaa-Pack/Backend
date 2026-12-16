@@ -78,7 +78,10 @@ Keep the generic "I'm not available right now" only for a network failure. A 5xx
 carries a `message` written for the visitor too (e.g. "Sorry, something went wrong on our side while answering.
 Please send your message again in a moment."; the day's limit: "Our online assistant has reached its limit for
 today. Please send your enquiry with the form on this page and our sales team will reply."): show it. Backend:
-**website texts built 16 Dec (step 5)**; the rest of the texts in step 9.
+**website texts built 16 Dec (step 5)**; #231 built 16 Dec (step 9): a phone or email the visitor typed that cannot
+be read (identify, the enquiry form) answers `422` with `reason` `invalid`, `field` (`phone` / `email`) and `detail`
+"That phone number does not look right: write it with the country code, for example +971 50 123 4567." (or the
+email's own line): show `detail` next to the field.
 
 ### 1.8 The page follows the product named (#293, #296, #305)
 
@@ -221,7 +224,28 @@ Backend: step 12.
 - Settings: the **lock-out** attempts and minutes; a locked sign-in shows "try again in N minutes" (`Retry-After`).
 - Users: a one-time password works **24 hours**; a **Re-issue** action (manager and MD at any time, the admin only after
   it expired); an authenticator code refused says why (code reused, phone clock off, scan the newest QR).
-Backend: step 9.
+Backend: **sign-in built 16 Dec (step 9)**; the kill switch per channel and the manager's rights in step 10:
+
+- **Settings** (`GET /v1/settings`, `PUT /v1/settings/{key}`, manager / MD / admin with the authenticator): three new
+  rows `auth.max_failed_attempts` (5: wrong tries from one PC), `auth.account_lock_failures` (50: from all PCs, never
+  below the first) and `auth.lockout_minutes` (15). A value that breaks the rule gets `422` with the reason.
+- **Sign-in screen:** a lock-out is `429` with `detail` "too many failed attempts; try again in N minutes" and a
+  `Retry-After` header (seconds): show the text, and you may count down. A one-time password used after 24 hours:
+  `401` "your one-time password has expired: ask your manager for a new one". A refused authenticator code: show
+  `detail` as it is ("this code was already used: wait for the next code ...", "... your phone's clock seems off
+  ...", "this code comes from an older QR code ... scan the newest QR code"); the same on `POST
+  /v1/auth/totp/confirm` while setting up.
+- **Users screen:** each user has `temp_password_expires_at` (a one-time password waiting, until then; null: none).
+  **New one-time password**: `POST /v1/users/{id}/one-time-password` gives `{temporary_password, expires_at}` (show
+  it once); for the admin `403` "a one-time password is still valid ..." until the last one expires; nobody for
+  themselves; the MD's own only through the server. **Locked PCs**: `GET /v1/users/{id}/lockouts` gives
+  `{account_locked_until, pcs: [{ip, failures, locked, seconds_left}]}` (locked ones first); **Unlock** (`POST
+  /v1/users/{id}/unlock`) clears the account and every PC.
+- **The MD changes** (#169): no screen; IT runs `kx md transfer --to <email>` (or `kx md reset-mfa` for a lost
+  authenticator) on the server; both are in the audit.
+
+**Check:** set the attempts to 3 in Settings, type a wrong password 3 times: the wait shows; the Users screen lists
+the PC; Unlock clears it.
 
 ### 2.11 Other languages, feature flags, message texts, errors (#323, #264, #271, #312)
 

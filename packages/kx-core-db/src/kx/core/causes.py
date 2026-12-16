@@ -183,6 +183,23 @@ FIXES: Final[dict[str, str]] = {
     "connection dropped): the answer still goes out; nothing to do",
     "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "
     "got the next question, as for any reply that asks nothing; the llm.error lines give the vendor's reason",
+    "phone_invalid": "a typed phone number could not be read: the person was asked to write it with the "
+    "country code (for example +971 50 123 4567)",
+    "email_invalid": "a typed email address could not be read (no @ or no domain): the person was asked to "
+    "write it in full",
+    "telegram_invalid": "a typed Telegram chat id was not digits: it comes from the buyer's own message to "
+    "the bot (kx telegram info shows the bot)",
+    "contact_invalid": "a phone or email typed on the website could not be read: the visitor was asked to "
+    "type it again",
+    "temp_password_expired": "the one-time password was more than 24 hours old (#280): the manager or the "
+    "MD issues a new one (Users screen, 'new one-time password'); the admin once it has expired",
+    "temp_password_still_valid": "the admin asked for a new one-time password while the last one still "
+    "works (#280): wait until it expires, or ask the manager or the MD",
+    "code_reused": "an authenticator code was used twice (#270): the person waits for the next code",
+    "clock_drift": "an authenticator code matched another time (#270): the phone's clock is off; set it "
+    "to set the time automatically",
+    "stale_enrolment": "an authenticator code came from an older QR code (#270): the person scans the "
+    "newest one (setting up again made a new one)",
     "contact_check_read_failed": "the AI could not read the buyer's answer to the contact check (#179): "
     "nothing was confirmed, so the deal shows no double tick; the buyer can confirm later, or the "
     "salesperson checks the details; the llm.error lines give the vendor's reason",

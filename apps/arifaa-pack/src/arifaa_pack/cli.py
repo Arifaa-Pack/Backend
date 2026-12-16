@@ -1,4 +1,4 @@
-"""`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | map |
+"""`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | md | map |
 debug deal|recent | content import-site | catalogue import-erp | channels list|add | templates import |
 telegram info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice,
 plus the one-off migrate job)."""
@@ -130,6 +130,34 @@ def _create_user(args: argparse.Namespace) -> None:
             )
         print(f"created {user.role} {user.email} ({user.id})")
         print(f"temporary password: {password}")
+
+    aio.run(run())
+
+
+def _md(args: argparse.Namespace) -> None:
+    """#169 (16 Dec): the one MD, on the server only (no screen can do this; both are in the audit):
+    `transfer --to EMAIL` makes another active staff user the MD (the old MD becomes a manager; both sign in
+    again); `reset-mfa` clears the MD's lost authenticator (the MD signs in with an email code and sets up a
+    new one)."""
+    from arifaa_pack import aio  # noqa: PLC0415
+    from arifaa_pack.container import build  # noqa: PLC0415
+    from kx.crm import Actor, reset_mfa, the_md, transfer_md  # noqa: PLC0415
+
+    async def run() -> None:
+        async with build() as c, c.databases.transaction(LogicalDb.CRM) as s:
+            if args.action == "transfer":
+                if not args.to:
+                    raise SystemExit("kx md transfer needs --to <email of the new MD>")
+                new, old = await transfer_md(s, c.crm_deps, args.to, Actor.system("cli"))
+                print(f"the MD is now {new.email}" + (f"; {old.email} is a manager" if old else ""))
+                return
+            md = await the_md(s)
+            if md is None:
+                raise SystemExit("there is no MD yet: kx first-run or kx create-user --role md")
+            await reset_mfa(s, c.crm_deps, md.id, Actor.system("cli"))
+            print(
+                f"the authenticator of {md.email} is reset: sign in with an email code and set up a new one"
+            )
 
     aio.run(run())
 
@@ -633,6 +661,10 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     u.add_argument("--phone", default=None, help="E.164, for WhatsApp / call alerts")
     u.add_argument("--break-glass", action="store_true", help="emergency admin: every sign-in is alerted")
     u.set_defaults(fn=_create_user)
+    md = sub.add_parser("md", help="#169 the one MD: hand the role on, or reset its authenticator (audited)")
+    md.add_argument("action", choices=["transfer", "reset-mfa"])
+    md.add_argument("--to", default=None, help="transfer: the email of the staff user who becomes the MD")
+    md.set_defaults(fn=_md)
     cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9, WP-D12)")
     cg.add_argument("action", choices=["import-erp"])
     cg.add_argument(

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
-from kx.core.contact_text import name_from_email_address
+from kx.core.contact_text import BAD_DETAIL, name_from_email_address
 from kx.core.contracts import (
     Channel,
     ContactOutcome,
@@ -109,14 +109,15 @@ async def requirements_of(session: AsyncSession, deal_id: uuid.UUID) -> list[Dea
 def parse_identity(channel: Channel, address: str) -> tuple[IdentityKind, str]:
     """Normalise a buyer address the same way kx.core.identity.recipient_hash does. On Telegram the address is
     the buyer's private chat id (#116): digits that are not a phone number, so they never match one."""
+    kind: IdentityKind = (
+        "telegram" if channel == "telegram" else "email" if channel == "email" or "@" in address else "phone"
+    )
     try:
-        if channel == "telegram":
-            return "telegram", normalise_telegram(address)
-        if channel == "email" or "@" in address:
-            return "email", normalise_email(address)
-        return "phone", normalise_phone(address)
-    except ValueError as exc:
-        raise RuleViolation(str(exc)) from exc
+        if kind == "telegram":
+            return kind, normalise_telegram(address)
+        return kind, normalise_email(address) if kind == "email" else normalise_phone(address)
+    except ValueError as exc:  # #231: says what is wrong and how to write it
+        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
 
 
 def _hash_of(namespace: str, column: Any) -> ColumnElement[str]:
@@ -902,11 +903,7 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
     missing one). The existing contact is never overwritten: only its empty fields are filled. A partial
     match is not linked; the salesperson gets a note to check and merge by hand."""
     contact = await contact_of(session, deal)
-    try:
-        phone = normalise_phone(patch.phone) if patch.phone else None
-        email = normalise_email(patch.email) if patch.email else None
-    except ValueError as exc:
-        raise RuleViolation(str(exc)) from exc
+    phone, email = _typed(patch.phone, "phone"), _typed(patch.email, "email")
     taken: dict[str, Contact] = {}
     for kind, value in (("phone", phone), ("email", email)):
         other = await find_contact(session, kind, value) if value else None  # type: ignore[arg-type]
@@ -962,6 +959,17 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         timeline=Timeline("contact", "Contact details captured", deal.id, contact.id),
     )
     return contact
+
+
+def _typed(value: str | None, kind: Literal["phone", "email"]) -> str | None:
+    """#231 (16 Dec): a typed phone or email as stored; a bad one is refused with reason `invalid` and a
+    plain message saying how to write it (it used to be the normaliser's own words, with no reason)."""
+    if not value:
+        return None
+    try:
+        return normalise_phone(value) if kind == "phone" else normalise_email(value)
+    except ValueError as exc:
+        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
 
 
 def _contact_facts(contact: Contact) -> dict[str, str | None]:

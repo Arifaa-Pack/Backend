@@ -101,7 +101,11 @@ def check_transition(
         raise RuleViolation(f"deal cannot move from {current} to {target}", current=current, target=target)
     if target is S.LOST:
         if lost_reason not in LOST_REASONS:
-            raise RuleViolation("LOST needs a lost_reason", allowed=sorted(LOST_REASONS))
+            raise RuleViolation(  # #312: what is missing and where to choose it
+                "choose why the deal was lost (lost_reason) before moving it to LOST",
+                reason="needs_lost_reason",
+                allowed=sorted(LOST_REASONS),
+            )
         return
     fact, refusal = STAGE_GATES[target]
     if not getattr(facts, fact):

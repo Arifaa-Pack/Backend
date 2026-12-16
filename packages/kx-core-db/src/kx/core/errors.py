@@ -186,6 +186,12 @@ def install_problem_handlers(app: FastAPI) -> None:
             "instance": str(request.url.path),
             **exc.extra,
         }
+        # #274 (16 Dec): a lock-out or rate limit that knows its wait says it the standard way too
+        wait = exc.extra.get("retry_after")
+        headers = {"Retry-After": str(wait)} if isinstance(wait, int) and wait > 0 else None
         return Response(
-            orjson.dumps(body, default=str), status_code=exc.status, media_type="application/problem+json"
+            orjson.dumps(body, default=str),
+            status_code=exc.status,
+            media_type="application/problem+json",
+            headers=headers,
         )

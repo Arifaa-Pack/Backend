@@ -197,13 +197,23 @@ document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
    `totp_enrolled: false`: offer `POST /v1/auth/totp/enrol` (returns `secret` + `otpauth_uri` to show as a QR
    code), then `POST /v1/auth/totp/confirm {code}`; the next sign-in can use the authenticator.
 6. 5 wrong passwords or codes from one IP lock that IP out of the account for 15 minutes (`429`); 50 from all
-   IPs together lock the account (security review M3, 19 Nov). Sign-in, the email code and password recovery are
-   rate limited per IP and per typed address (`429`, the same for unknown addresses; show "too many attempts,
-   try again in a few minutes"). Forgotten password: `POST /v1/auth/password/reset/start {email}` (`202`;
-   at most 3 an hour per address), then `/reset/finish {email, code, new_password}`. Only the newest code works;
-   5 wrong codes lock recovery for 15 minutes. Limits: `KX_AUTH__MAX_FAILED_ATTEMPTS`,
-   `KX_AUTH__ACCOUNT_LOCK_FAILURES`, `KX_AUTH__RESET_MAX_WRONG_CODES`, `KX_AUTH__RATE_<ROUTE>__BURST` /
-   `__PER_MINUTE` (`kx.core.settings.AuthSettings`).
+   IPs together lock the account (security review M3, 19 Nov). 16 Dec (#274 / #277): the three numbers are CRM
+   settings the manager, the MD or the admin change (`PUT /v1/settings/auth.max_failed_attempts`,
+   `auth.account_lock_failures`, `auth.lockout_minutes`), and a lock-out answers `429` with "too many failed
+   attempts; try again in N minutes" and a `Retry-After` header (seconds): show the wait. `GET
+   /v1/users/{id}/lockouts` lists the PCs (IP addresses) locked out of an account; `POST /v1/users/{id}/unlock`
+   clears them all. Sign-in, the email code and password recovery are rate limited per IP and per typed
+   address (`429`, the same for unknown addresses). Forgotten password: `POST /v1/auth/password/reset/start
+   {email}` (`202`; at most 3 an hour per address), then `/reset/finish {email, code, new_password}`. Only the
+   newest code works; 5 wrong codes lock recovery for the lock-out minutes. Rate limits:
+   `KX_AUTH__RESET_MAX_WRONG_CODES`, `KX_AUTH__RATE_<ROUTE>__BURST` / `__PER_MINUTE`
+   (`kx.core.settings.AuthSettings`).
+7. 16 Dec (#280): a one-time password works 24 hours (`temp_password_expires_at` on `GET /v1/users`); after
+   that the sign-in answers `401` "your one-time password has expired: ask your manager for a new one".
+   `POST /v1/users/{id}/one-time-password` issues a new one (shown once, with `expires_at`): the manager or the
+   MD at any time, the admin once the last one has expired (`403` with the reason before). #270: a refused
+   authenticator code says why in `detail`: "this code was already used ...", "... your phone's clock seems
+   off ...", "this code comes from an older QR code ... scan the newest QR code" (show it as it is).
 
 Public key for verifying tokens elsewhere: `GET /.well-known/jwks.json`.
 

@@ -7,7 +7,12 @@ Flow (platform docs: Recommendation "Staff login + MFA", Fallback plan "Staff lo
    but approvals, price-list edits and settings wait for the TOTP factor; NIST SP 800-63B-4, OPEN #49).
 3. Access token: RS256, 15 minutes. Refresh token: random, only its hash stored, rotated on every use.
 * 5 wrong passwords or codes from one client IP lock that IP out of the account for 15 minutes; 50 from all
-  IPs lock the account (M3: one attacker cannot keep a staff member out from everywhere). Sign-in, the email
+  IPs lock the account (M3: one attacker cannot keep a staff member out from everywhere). #274 / #277
+  (16 Dec): the three numbers are CRM settings (`auth.*`) the manager, the MD or the admin change, and a
+  lock-out says how many minutes to wait (`Retry-After`).
+* #280 (16 Dec): a one-time password works 24 hours; the manager and the MD issue a new one at any time, the
+  admin once it has expired. #270: a refused authenticator code says why (already used, the phone's clock,
+  an older QR code). Sign-in, the email
   code and password recovery have per-IP and per-account rate limits (`kx.crm.auth.throttle`). Every login,
   failure, lock and MFA change is audited.
 * A break-glass admin still needs its TOTP (no MFA bypass) and every use notifies the MD and the manager.
@@ -33,6 +38,7 @@ from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id, normalise_email
 from kx.core.logging import get_logger
 from kx.core.passwords import (
+    CodeRefusal,
     hash_password,
     new_numeric_code,
     new_token,
@@ -41,6 +47,7 @@ from kx.core.passwords import (
     password_problem,
     temporary_password,
     token_hash,
+    totp_refusal,
     verify_password,
     verify_totp,
 )
@@ -59,6 +66,20 @@ BUSY: Final = "too many requests; try again later"  # M3 rate limit (never says 
 # bucket, so attempts on the account from elsewhere cannot keep the staff member out (lockout DoS)
 KNOWN_IP_SECONDS: Final = 30 * 24 * 3600
 LOCKED: Final = "too many failed attempts; try again later"
+TEMP_PASSWORD_HOURS: Final = 24  # #280 (16 Dec): a one-time password works this long
+TEMP_EXPIRED: Final = "your one-time password has expired: ask your manager for a new one"
+# #270 (16 Dec): what a refused authenticator code tells the person (the cause also goes to the log)
+CODE_HINTS: Final[dict[str, str]] = {
+    "wrong_code": "the code is not correct",
+    "code_reused": "this code was already used: wait for the next code in your authenticator app",
+    "clock_drift": (
+        "the code does not match the time: your phone's clock seems off; set it to set the time "
+        "automatically, then use the newest code"
+    ),
+    "stale_enrolment": (
+        "this code comes from an older QR code: setting up again made a new one; scan the newest QR code"
+    ),
+}
 _DUMMY_HASH: Final = hash_password("dummy-password-for-timing")  # same work whether or not the user exists
 
 
@@ -67,6 +88,33 @@ class Refused:
     status: Literal[401, 403, 429]
     detail: str
     cause: str | None = None  # 10 Dec: the real reason, for the log only (kx.core.causes.FIXES)
+    retry_after: int | None = None  # #274: seconds until a lock-out ends (the Retry-After header)
+
+
+@dataclass(frozen=True, slots=True)
+class Lockout:
+    """#274 / #277 (16 Dec): the lock-out numbers, from the CRM settings (the manager, the MD or the admin
+    change them): wrong tries from one PC, from all PCs together, and the minutes a lock-out lasts."""
+
+    per_pc: int
+    account: int
+    minutes: int
+
+
+async def lockout_rules(session: AsyncSession, deps: CrmDeps) -> Lockout:
+    s = await deps.settings.get(session)
+    return Lockout(s.auth_max_failed_attempts, s.auth_account_lock_failures, s.auth_lockout_minutes)
+
+
+def locked_refusal(cause: str, seconds: int) -> Refused:
+    """#274 / #277: a lock-out says how long to wait (the same words for an address that does not exist)."""
+    minutes = max(1, -(-seconds // 60))
+    return Refused(
+        429,
+        f"too many failed attempts; try again in {minutes} minute{'s' if minutes != 1 else ''}",
+        cause,
+        retry_after=max(1, seconds),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,14 +172,21 @@ def _known_key(email: str, ip: str | None) -> str:
 
 
 async def _locked(
-    deps: CrmDeps, cred: StaffCredential | None, email: str, ip: str | None, now: datetime
-) -> str | None:
+    deps: CrmDeps,
+    rules: Lockout,
+    cred: StaffCredential | None,
+    *,
+    email: str,
+    ip: str | None,
+    now: datetime,
+) -> Refused | None:
     """M3: locked for this client IP (per account + IP failures) or, as the backstop, for every IP. Says which
-    (`account_locked` / `ip_locked`, 10 Dec), else None."""
+    (`account_locked` / `ip_locked`, 10 Dec) and, #274, for how long; else None."""
     if cred is not None and cred.locked_until is not None and cred.locked_until > now:
-        return "account_locked"
-    if await deps.throttle.count(_fail_key(email, ip)) >= deps.auth.max_failed_attempts:
-        return "ip_locked"
+        return locked_refusal("account_locked", int((cred.locked_until - now).total_seconds()))
+    key = _fail_key(email, ip)
+    if await deps.throttle.count(key) >= rules.per_pc:
+        return locked_refusal("ip_locked", await deps.throttle.seconds_left(key) or rules.minutes * 60)
     return None
 
 
@@ -149,18 +204,22 @@ async def login(
     user = await _user_by_email(session, email)
     cred = await session.get(StaffCredential, user.id, with_for_update=True) if user else None
     who = str(user.email) if user else email
-    if lock := await _locked(deps, cred, who, ip, now):  # an unknown address locks the same way
-        return Refused(429, LOCKED, lock)
+    rules = await lockout_rules(session, deps)
+    if lock := await _locked(deps, rules, cred, email=who, ip=ip, now=now):  # an unknown address too
+        return lock
     if user is None or cred is None or not user.is_active:
         verify_password(password, _DUMMY_HASH)
-        await deps.throttle.bump(_fail_key(who, ip), a.lockout_minutes * 60)
+        await deps.throttle.bump(_fail_key(who, ip), rules.minutes * 60)
         why = (
             "unknown_email" if user is None else "user_inactive" if not user.is_active else "no_password_set"
         )
         return Refused(401, GENERIC, why)
     if not verify_password(password, cred.password_hash):
-        await _failed(session, deps, user, cred, now=now, what="password", ip=ip)
+        await _failed(session, deps, rules, user, cred, now=now, what="password", ip=ip)
         return Refused(401, GENERIC, "wrong_password")
+    expiry = cred.temp_password_expires_at if cred.must_change_password else None
+    if expiry is not None and expiry <= now:  # #280: the right one-time password, too late
+        return Refused(401, TEMP_EXPIRED, "temp_password_expired")
     token = new_token()
     expires = now + timedelta(seconds=deps.auth.code_ttl_seconds)
     session.add(
@@ -176,6 +235,7 @@ async def login(
 async def _failed(
     session: AsyncSession,
     deps: CrmDeps,
+    rules: Lockout,
     user: User,
     cred: StaffCredential,
     *,
@@ -183,16 +243,16 @@ async def _failed(
     what: str,
     ip: str | None,
 ) -> None:
-    """M3: a wrong password or code counts for this account + client IP (`max_failed_attempts` locks that IP
-    out for `lockout_minutes`) and toward the account-wide backstop (`account_lock_failures`)."""
-    lock_seconds = deps.auth.lockout_minutes * 60
+    """M3: a wrong password or code counts for this account + client IP (`rules.per_pc` locks that IP out for
+    `rules.minutes`) and toward the account-wide backstop (`rules.account`; #274: CRM settings)."""
+    lock_seconds = rules.minutes * 60
     from_ip = await deps.throttle.bump(_fail_key(str(user.email), ip), lock_seconds)
     cred.failed_attempts += 1
-    account_locked = cred.failed_attempts >= deps.auth.account_lock_failures
+    account_locked = cred.failed_attempts >= rules.account
     if account_locked:
-        cred.locked_until = now + timedelta(minutes=deps.auth.lockout_minutes)
+        cred.locked_until = now + timedelta(minutes=rules.minutes)
         cred.failed_attempts = 0
-    ip_locked = from_ip >= deps.auth.max_failed_attempts
+    ip_locked = from_ip >= rules.per_pc
     await session.flush()
     await record(
         session,
@@ -270,17 +330,18 @@ async def verify_second_step(
     user = await session.get(User, challenge.user_id)
     cred = await session.get(StaffCredential, challenge.user_id, with_for_update=True)
     assert user is not None and cred is not None  # FK
-    if lock := await _locked(deps, cred, str(user.email), ip, now):  # wrong codes count toward the lock too
-        return Refused(429, LOCKED, lock)
+    rules = await lockout_rules(session, deps)
+    if lock := await _locked(deps, rules, cred, email=str(user.email), ip=ip, now=now):  # codes count too
+        return lock
     challenge.tries += 1
     if challenge.tries > deps.auth.code_max_tries:
         challenge.consumed_at = now
         await session.flush()
         return Refused(429, "too many codes tried; sign in again", "too_many_codes")
-    ok = _check_factor(deps, cred, code=code, factor=factor, challenge=challenge, now=now)
-    if not ok:
-        await _failed(session, deps, user, cred, now=now, what=factor, ip=ip)
-        return Refused(401, "the code is not correct", "wrong_code")
+    refusal = _check_factor(deps, cred, code=code, factor=factor, challenge=challenge, now=now)
+    if refusal is not None:
+        await _failed(session, deps, rules, user, cred, now=now, what=factor, ip=ip)
+        return Refused(401, CODE_HINTS[refusal], refusal)  # #270: says why (the cause is logged too)
     challenge.consumed_at = now
     amr = ("pwd", "otp") if factor == "totp" else ("pwd", "email")
     await deps.throttle.clear(_fail_key(str(user.email), ip))  # signed in from here: this IP starts afresh
@@ -297,16 +358,29 @@ def _check_factor(
     factor: Factor,
     challenge: AuthChallenge,
     now: datetime,
-) -> bool:
+) -> CodeRefusal | None:
+    """None when the code is right; else why not (#270: an authenticator code says what to do)."""
     if factor == "email":
-        return challenge.code_hash is not None and challenge.code_hash == token_hash(code.strip())
+        ok = challenge.code_hash is not None and challenge.code_hash == token_hash(code.strip())
+        return None if ok else "wrong_code"
     if cred.totp_secret_enc is None or cred.totp_enabled_at is None or deps.seed_box is None:
-        return False
-    step = verify_totp(deps.seed_box.open(cred.totp_secret_enc), code, now, last_step=cred.totp_last_step)
+        return "wrong_code"
+    secret = deps.seed_box.open(cred.totp_secret_enc)
+    step = verify_totp(secret, code, now, last_step=cred.totp_last_step)
     if step is None:
-        return False
+        return _why_refused(deps, cred, secret, code, now)
     cred.totp_last_step = step  # a code can never be replayed
-    return True
+    return None
+
+
+def _why_refused(deps: CrmDeps, cred: StaffCredential, secret: str, code: str, now: datetime) -> CodeRefusal:
+    previous = None
+    if cred.totp_previous_enc is not None and deps.seed_box is not None:
+        try:
+            previous = deps.seed_box.open(cred.totp_previous_enc)
+        except Exception:  # an old seed sealed with a key since rotated: no hint, never an error
+            previous = None
+    return totp_refusal(secret, code, now, last_step=cred.totp_last_step, previous=previous)
 
 
 async def _issue(
@@ -476,6 +550,8 @@ async def begin_totp(
             "sign in with your authenticator app to replace it; if you lost it, ask an admin to reset it"
         )
     secret = new_totp_secret()
+    if cred.totp_secret_enc is not None:  # #270: kept only to say "scan the newest QR code"
+        cred.totp_previous_enc = cred.totp_secret_enc
     cred.totp_secret_enc, cred.totp_enabled_at, cred.totp_last_step = deps.seed_box.seal(secret), None, None
     await session.flush()
     if replacing:
@@ -487,17 +563,22 @@ async def begin_totp(
     )
 
 
-async def confirm_totp(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, code: str) -> bool:
+async def confirm_totp(
+    session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, code: str
+) -> CodeRefusal | None:
+    """The first code from the app switches TOTP on: None, or why the code was refused (#270: the code of
+    an older QR code, a phone clock that is off)."""
     user, cred = await _user_and_cred(session, user_id)
     if cred.totp_secret_enc is None or deps.seed_box is None:
-        return False
-    step = verify_totp(deps.seed_box.open(cred.totp_secret_enc), code, deps.now())
+        return "wrong_code"
+    secret = deps.seed_box.open(cred.totp_secret_enc)
+    step = verify_totp(secret, code, deps.now())
     if step is None:
-        return False
+        return _why_refused(deps, cred, secret, code, deps.now())
     cred.totp_enabled_at, cred.totp_last_step = deps.now(), step
     await session.flush()
     await record(session, _as_user(user), "auth.totp_enrolled", "user", user.id)
-    return True
+    return None
 
 
 async def change_password(
@@ -514,7 +595,8 @@ async def change_password(
     API now checks sessions on every request, so ending it too would sign the user out mid-way)."""
     user, cred = await _user_and_cred(session, user_id)
     if not verify_password(current, cred.password_hash):
-        await _failed(session, deps, user, cred, now=deps.now(), what="password_change", ip=ip)
+        rules = await lockout_rules(session, deps)
+        await _failed(session, deps, rules, user, cred, now=deps.now(), what="password_change", ip=ip)
         return Refused(401, "the current password is not correct", "wrong_current_password")
     keep = await _chain_head(session, keep_session) if keep_session is not None else None
     await _set_password(session, deps, user, cred, new, must_change=False, keep=keep)
@@ -549,6 +631,8 @@ async def _set_password(
         deps.now(),
         must_change,
     )
+    if not must_change:  # #280: the person's own password: no one-time password is waiting any more
+        cred.temp_password_expires_at = None
     await _revoke_all(session, user.id, deps.now(), keep=keep)  # the other sessions end with the old password
     await session.flush()
     await record(session, _system(), "auth.password_changed", "user", user.id)
@@ -624,9 +708,10 @@ async def finish_reset(
     if await _reset_refused(deps, email, ip, "finish"):
         return Refused(429, BUSY, "rate_limited")
     wrong = _reset_wrong_key(email)
+    lock_seconds = (await lockout_rules(session, deps)).minutes * 60
     user = await _user_by_email(session, email)
     if user is None:
-        await deps.throttle.bump(wrong, deps.auth.lockout_minutes * 60)
+        await deps.throttle.bump(wrong, lock_seconds)
         return Refused(401, "the code is not correct or has expired", "unknown_email")
     row = (
         await session.execute(
@@ -643,14 +728,14 @@ async def finish_reset(
         )
     ).scalar_one_or_none()
     if row is None:
-        await deps.throttle.bump(wrong, deps.auth.lockout_minutes * 60)
+        await deps.throttle.bump(wrong, lock_seconds)
         return Refused(401, "the code is not correct or has expired", "reset_code_wrong")
     row.tries += 1
     if row.tries > deps.auth.code_max_tries or row.code_hash != token_hash(code.strip()):
         if row.tries > deps.auth.code_max_tries:
             row.consumed_at = now
         await session.flush()
-        await deps.throttle.bump(wrong, deps.auth.lockout_minutes * 60)
+        await deps.throttle.bump(wrong, lock_seconds)
         why = "too_many_codes" if row.tries > deps.auth.code_max_tries else "reset_code_wrong"
         return Refused(401, "the code is not correct or has expired", why)
     row.consumed_at = now
@@ -685,13 +770,57 @@ async def create_user(
     await session.flush()
     password = temporary_password()
     session.add(
-        StaffCredential(user_id=user.id, password_hash=hash_password(password), is_break_glass=break_glass)
+        StaffCredential(
+            user_id=user.id,
+            password_hash=hash_password(password),
+            is_break_glass=break_glass,
+            temp_password_expires_at=deps.now() + timedelta(hours=TEMP_PASSWORD_HOURS),  # #280
+        )
     )
     await session.flush()
     await record(
         session, actor, "user.created", "user", user.id, after={"role": role, "break_glass": break_glass}
     )
     return user, password
+
+
+async def transfer_md(
+    session: AsyncSession, deps: CrmDeps, to_email: str, actor: Actor
+) -> tuple[User, User | None]:
+    """#169 (16 Dec): the one MD changes. Only on the server (`kx md transfer --to`), never from a screen;
+    logged in the audit. The new MD must be an active staff user; the old MD becomes a manager. Every session
+    of both ends, so each signs in again with the new role. Returns (new MD, old MD)."""
+    new = await _user_by_email(session, to_email)
+    if new is None or not new.is_active or new.deleted_at is not None:
+        raise NotFound("no active staff user with this email: create the user first (kx create-user)")
+    old = (
+        await session.execute(select(User).where(User.role == "md").with_for_update())
+    ).scalar_one_or_none()
+    if old is not None and old.id == new.id:
+        raise RuleViolation("this user is already the MD", reason="already_md")
+    now = deps.now()
+    if old is not None:
+        old.role = "manager"
+        await session.flush()  # `users_one_md`: the old MD steps down before the new one steps up
+        await _revoke_all(session, old.id, now)
+    before_role = new.role
+    new.role = "md"
+    await _revoke_all(session, new.id, now)
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "user.md_transferred",
+        "user",
+        new.id,
+        before={"md_user_id": str(old.id) if old else None, "role": before_role},
+        after={"md_user_id": str(new.id), "old_md_role": "manager" if old else None},
+    )
+    return new, old
+
+
+async def the_md(session: AsyncSession) -> User | None:
+    return (await session.execute(select(User).where(User.role == "md").limit(1))).scalar_one_or_none()
 
 
 async def md_exists(session: AsyncSession) -> bool:
@@ -702,7 +831,7 @@ async def md_exists(session: AsyncSession) -> bool:
 async def reset_mfa(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor: Actor) -> None:
     """A lost authenticator: the person signs in with the email code and enrols a new one."""
     user, cred = await _user_and_cred(session, user_id)
-    cred.totp_secret_enc = cred.totp_enabled_at = cred.totp_last_step = None
+    cred.totp_secret_enc = cred.totp_enabled_at = cred.totp_last_step = cred.totp_previous_enc = None
     await _revoke_all(session, user.id, deps.now())
     await session.flush()
     await record(session, actor, "auth.mfa_reset", "user", user.id)
@@ -717,6 +846,53 @@ async def unlock(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor
     await deps.throttle.reset("login_account", account_key(str(user.email)))
     await session.flush()
     await record(session, actor, "auth.unlocked", "user", user.id)
+
+
+async def reissue_password(
+    session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, actor: Actor, *, by_admin: bool
+) -> tuple[str, datetime]:
+    """#280 (16 Dec): a new one-time password (24 hours). The manager and the MD may issue one at any time;
+    the admin only once the last one has expired (or was used). Every session of the person ends; they
+    choose their own password at the next sign-in. Returns (password, expires at): shown once, never
+    stored."""
+    user, cred = await _user_and_cred(session, user_id)
+    now = deps.now()
+    waiting = cred.must_change_password and (cred.temp_password_expires_at or now) > now
+    if by_admin and waiting:
+        raise Forbidden(
+            "a one-time password is still valid: the admin can issue a new one once it has expired; the "
+            "manager or the MD can issue one now",
+            cause="temp_password_still_valid",
+        )
+    password = temporary_password()
+    expires = now + timedelta(hours=TEMP_PASSWORD_HOURS)
+    cred.password_hash, cred.must_change_password = hash_password(password), True
+    cred.password_changed_at, cred.temp_password_expires_at = now, expires
+    await _revoke_all(session, user.id, now)
+    await session.flush()
+    await record(session, actor, "auth.password_reissued", "user", user.id, after={"expires_at": expires})
+    return password, expires
+
+
+@dataclass(frozen=True, slots=True)
+class PcLockout:
+    """#274: one PC's wrong tries on an account (the Users screen)."""
+
+    ip: str
+    failures: int
+    locked: bool
+    seconds_left: int
+
+
+async def pc_lockouts(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID) -> list[PcLockout]:
+    """#274 (16 Dec): the PCs with wrong passwords or codes on this account, those locked out first."""
+    user = await session.get(User, user_id)
+    if user is None:
+        raise NotFound("staff user not found")
+    rules = await lockout_rules(session, deps)
+    rows = await deps.throttle.entries(f"fail:{account_key(str(user.email))}:")
+    found = [PcLockout(ip, n, n >= rules.per_pc, left) for ip, n, left in rows]
+    return sorted(found, key=lambda x: (not x.locked, -x.failures, x.ip))
 
 
 async def _user_and_cred(session: AsyncSession, user_id: uuid.UUID) -> tuple[User, StaffCredential]:

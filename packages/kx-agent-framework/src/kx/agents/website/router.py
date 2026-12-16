@@ -162,6 +162,14 @@ class VoiceOut(BaseModel):
     expires_at: datetime
 
 
+# #231 / #312 (16 Dec): what the visitor reads (what is wrong, how to put it right)
+_NO_ADDRESS: Final = "Please type a phone number (with the country code) or an email address."
+_BAD_ADDRESS: Final = (
+    "That phone number or email does not look right: write the phone with the country code (for example "
+    "+971 50 123 4567) and the email in full (for example name@company.com)."
+)
+
+
 class IdentifyIn(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=320)
@@ -497,10 +505,10 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
 
     async def save_contact(session_id: uuid.UUID, patch: ContactPatch) -> None:
         deal_id = await deal_of(session_id)
-        try:
+        try:  # #231: the CRM refuses a bad phone or email itself, with reason `invalid` and how to write it
             await deps.gateway.set_contact(deal_id, patch, WEBSITE_ROLE)
         except ValueError as exc:
-            raise RuleViolation("that phone number or email does not look right", reason="invalid") from exc
+            raise RuleViolation(_BAD_ADDRESS, reason="invalid", cause="contact_invalid") from exc
 
     @r.post("/sessions/{session_id}/identify", response_model=IdentifyOut)
     async def identify(
@@ -515,7 +523,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         await limit("ip", _ip(request, deps.trusted_ip_header))
         await limit("session", str(session_id))
         if not (body.phone or body.email):
-            raise RuleViolation("give a phone number or an email", reason="empty")
+            raise RuleViolation(_NO_ADDRESS, reason="empty")
         await save_contact(session_id, ContactPatch(phone=body.phone, email=body.email, name=body.name))
         return IdentifyOut()
 
@@ -544,7 +552,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
                 await save_contact(session_id, ContactPatch(name=body.name, company=body.company))
             return IdentifyOut()
         if not (body.phone or body.email):
-            raise RuleViolation("give a phone number or an email", reason="empty")
+            raise RuleViolation(_NO_ADDRESS, reason="empty")
         # WP-H2 (15 Dec): one tick is the visitor's choice of channel for the quotation; with both (or none)
         # ticked the assistant asks which one
         chosen: Literal["whatsapp", "email"] | None = None
@@ -608,12 +616,12 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
             await limit("ip_sessions", ip)  # an enquiry without a session counts like a new session
             visitor_ref = uuid.uuid7()
         if not (body.phone or body.email):
-            raise RuleViolation("give a phone number or an email", reason="empty")
+            raise RuleViolation(_NO_ADDRESS, reason="empty")
         manifest = await turns.manifest()
         try:
             deal_id = await deps.gateway.website_enquiry(visitor_ref, to_enquiry(body, manifest))
         except ValueError as exc:
-            raise RuleViolation("that phone number or email does not look right", reason="invalid") from exc
+            raise RuleViolation(_BAD_ADDRESS, reason="invalid", cause="contact_invalid") from exc
         # WP-H7: the form's fields are saved as typed; a mistyped-looking email is asked about (chat) or noted
         pending = None
         try:

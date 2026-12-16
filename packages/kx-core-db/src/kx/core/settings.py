@@ -48,8 +48,10 @@ class AuthSettings(BaseModel):
     refresh_ttl_seconds: int = Field(default=43_200, ge=600)  # 12 h sliding, rotated on every use
     # M3: wrong passwords / codes are counted per account AND client IP: one attacker locks only their own
     # address out, never the staff member everywhere. The account-wide lock stays as a much higher backstop.
-    max_failed_attempts: int = Field(default=5, ge=1)  # per account + IP, then that IP is locked out
-    account_lock_failures: int = Field(default=50, ge=1)  # from all IPs together, then the account is locked
+    # #274 / #277 (16 Dec): these three are CRM settings now (`auth.*`, crm_0035), changed in the CRM by the
+    # manager, the MD or the admin; the fields stay only so an older .env that sets them still starts.
+    max_failed_attempts: int = Field(default=5, ge=1)
+    account_lock_failures: int = Field(default=50, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
     # M3: Redis token buckets (per client IP and per account) on the unauthenticated auth routes
     rate_login_ip: RateLimit = RateLimit(burst=20, per_minute=10)

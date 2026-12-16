@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import MD_ID, Seed
+from conftest import MD_ID, Seed, set_setting
 from fastapi import FastAPI
 from sqlalchemy import select, update
 
@@ -546,19 +546,21 @@ async def test_a_known_ip_is_not_held_back_by_attempts_from_elsewhere(env: Env) 
 
 
 async def test_account_wide_lock_is_a_backstop_across_many_ips(env: Env) -> None:
-    """M3: failures from many IPs together still lock the account (`account_lock_failures`)."""
-    auth = AuthSettings(cookie_secure=False, account_lock_failures=6)
-    async with _client_with(env, auth) as client:
+    """M3: failures from many IPs together still lock the account (`auth.account_lock_failures`, a CRM
+    setting since #274)."""
+    await set_setting(env.databases, "auth.account_lock_failures", 6)
+    try:
         email, password, _ = await new_user(env, "sales")
         for n in range(6):
             body = {"email": email, "password": "nope-nope"}
             assert (
-                await client.post("/v1/auth/login", json=body, headers=_from(f"192.0.2.{n}"))
+                await env.client.post("/v1/auth/login", json=body, headers=_from(f"192.0.2.{n}"))
             ).status_code == 401
         body = {"email": email, "password": password}
-        assert (
-            await client.post("/v1/auth/login", json=body, headers=_from("192.0.2.99"))
-        ).status_code == 429
+        locked = await env.client.post("/v1/auth/login", json=body, headers=_from("192.0.2.99"))
+        assert locked.status_code == 429 and locked.headers["Retry-After"] == "900"  # 15 minutes
+    finally:
+        await set_setting(env.databases, "auth.account_lock_failures", 50)
 
 
 async def test_login_is_rate_limited_per_ip_and_per_account(env: Env) -> None:

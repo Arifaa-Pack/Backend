@@ -774,6 +774,19 @@ def name_from_email_address(address: str) -> str | None:
     return " ".join(p.capitalize() for p in parts)
 
 
+# #231 / #312 (16 Dec): what a person reads when a phone, email or Telegram id is refused (what is wrong and
+# how to put it right); the log line keeps the cause (`phone_invalid` ...)
+BAD_PHONE: Final = (
+    "That phone number does not look right: write it with the country code, for example +971 50 123 4567."
+)
+BAD_EMAIL: Final = "That email address does not look right: check it, for example name@company.com."
+BAD_TELEGRAM: Final = (
+    "That Telegram chat id does not look right: it is the number of the buyer's chat with our bot "
+    "(digits only)."
+)
+BAD_DETAIL: Final[dict[str, str]] = {"phone": BAD_PHONE, "email": BAD_EMAIL, "telegram": BAD_TELEGRAM}
+
+
 def country_name(code: str, language: str = "en") -> str:
     """#179 (16 Dec): a country as the buyer reads it in the contact check ("AE" -> "United Arab Emirates",
     in Arabic for an Arabic chat), from the names the phone-number library ships; the code itself when

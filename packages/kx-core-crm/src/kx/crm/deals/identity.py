@@ -25,6 +25,7 @@ from sqlalchemy import ColumnElement, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.causes import FIXES
+from kx.core.contact_text import BAD_DETAIL
 from kx.core.errors import Conflict, RuleViolation
 from kx.core.identity import normalise_email, normalise_phone, normalise_telegram
 from kx.core.logging import get_logger
@@ -242,8 +243,8 @@ def normalised(kind: str, raw: str) -> str:
         if kind == "email":
             return normalise_email(raw)
         return normalise_telegram(raw)
-    except ValueError as exc:
-        raise RuleViolation(f"{kind}: {exc}") from exc
+    except ValueError as exc:  # #231 / #312: what is wrong and how to write it
+        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
 
 
 async def owner_of(session: AsyncSession, kind: str, value: str) -> Contact | None:

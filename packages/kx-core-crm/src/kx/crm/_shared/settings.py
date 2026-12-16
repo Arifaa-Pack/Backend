@@ -127,6 +127,11 @@ class BusinessSettings(BaseModel):
     report_recipients: tuple[ReportRecipient, ...] = _alias("reports.recipients", ("manager", "md"))
     # 18 Nov: letterhead, logo and bank details staff edit in the CRM (empty = company.yaml)
     company_profile: CompanyProfile = _alias("company.profile", CompanyProfile())
+    # #274 / #277 (16 Dec): the staff sign-in lock-outs, changed by the manager, the MD or the admin
+    # (crm_0035): wrong passwords or codes from one PC lock that PC out; from all PCs, the whole account
+    auth_max_failed_attempts: int = _alias("auth.max_failed_attempts", 5, ge=1, le=100)
+    auth_account_lock_failures: int = _alias("auth.account_lock_failures", 50, ge=1, le=10_000)
+    auth_lockout_minutes: int = _alias("auth.lockout_minutes", 15, ge=1, le=1440)
     flags: dict[str, bool] = Field(default_factory=dict)
 
     @property
@@ -146,6 +151,10 @@ class BusinessSettings(BaseModel):
             raise ValueError("assignment.rules lists a rule twice")
         if any(len(k) != 2 or len(v) != 3 for k, v in self.currency_by_country.items()):
             raise ValueError("quote.currency_by_country maps ISO-2 countries to ISO-3 currencies")
+        if self.auth_account_lock_failures < self.auth_max_failed_attempts:
+            raise ValueError(
+                "auth.account_lock_failures (all PCs) must be at least auth.max_failed_attempts (one PC)"
+            )
         return self
 
     def quote_currency(self, country: str | None, fallback: str = "AED") -> str:

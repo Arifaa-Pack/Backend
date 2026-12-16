@@ -108,6 +108,11 @@ class AppSettings(BaseSettings):
     speech_url: str | None = None  # free STT / TTS server (services/speech), e.g. http://speech:8100
     voice_max_concurrent_free: int = 3  # free-version calls at once (CPU speech-to-text, OPEN_QUESTIONS #72)
     voice_idle_processes: int = 2  # warm LiveKit job processes
+    # #228 / #314 (16 Dec): the pause before the AI takes its turn on a call, LiveKit's local end-of-turn
+    # model instead (both tried in real calls), and when the spoken filler starts
+    voice_pause_seconds: float = Field(default=1.2, ge=0.3, le=5.0)
+    voice_turn_detector: bool = False
+    voice_filler_seconds: float = Field(default=1.5, ge=0.5, le=10.0)
 
     # ---- caps (D34)
     spend_ai_usd_per_day: Decimal = Decimal(25)  # defaults = Heavy column / 30 (OPEN_QUESTIONS #52)

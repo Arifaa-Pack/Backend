@@ -99,6 +99,10 @@ class StaffCredential(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(TZ)
     is_break_glass: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+    # #280 (16 Dec): a one-time password works 24 hours (empty once the person set their own password)
+    temp_password_expires_at: Mapped[datetime | None] = mapped_column(TZ)
+    # #270: the seed a new set-up replaced, only for the hint "scan the newest QR code" (never signs in)
+    totp_previous_enc: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(Base):

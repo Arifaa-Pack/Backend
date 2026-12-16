@@ -118,6 +118,28 @@ _define(
     zh="确认一下我们登记的您的信息\uff1a\n{details}\n以上信息都正确吗\uff1f",
     si="තහවුරු කිරීමට, අප සතුව ඇති ඔබගේ විස්තර:\n{details}\nසියල්ල නිවැරදිද?",
 )
+_define(
+    "ai.voice_filler",
+    "ai",
+    "One moment, let me check that for you.",
+    "#314 (16 Dec): said at once on a call when the answer takes over 1.5 s; the reply follows.",
+    ar="لحظة من فضلك، دعني أتحقق من ذلك.",
+    hi="एक पल, मैं आपके लिए यह देख लेता हूँ।",
+    ta="ஒரு நிமிடம், நான் உங்களுக்காக அதைச் சரிபார்க்கிறேன்.",
+    zh="请稍等\uff0c我帮您查一下。",
+    si="මොහොතක්, මම ඔබ වෙනුවෙන් එය පරීක්ෂා කරන්නම්.",
+)
+_define(
+    "ai.voice_filler_product",
+    "ai",
+    "One moment, let me check the {product} for you.",
+    "#314: the same filler when the deal names a product. {product} = the product on the deal.",
+    ar="لحظة من فضلك، دعني أتحقق من {product}.",
+    hi="एक पल, मैं आपके लिए {product} देख लेता हूँ।",
+    ta="ஒரு நிமிடம், நான் உங்களுக்காக {product} சரிபார்க்கிறேன்.",
+    zh="请稍等\uff0c我帮您查一下 {product}。",
+    si="මොහොතක්, මම ඔබ වෙනුවෙන් {product} පරීක්ෂා කරන්නම්.",
+)
 _CHECK_LABEL = "#179: a label in the contact check, before the stored value."
 _define("ai.check_name", "ai", "Name", _CHECK_LABEL, ar="الاسم", hi="नाम", ta="பெயர்", zh="姓名", si="නම")
 _define(
