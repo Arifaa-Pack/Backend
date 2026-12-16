@@ -39,7 +39,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.agents.memory.service import TurnStore
-from kx.agents.orm import Visitor
+from kx.agents.orm import Conversation, Visitor
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import ModelTier, Phrase
 from kx.agents.runtime.service import AgentService, InboundTurn, TurnResult
@@ -273,6 +273,7 @@ class WebsiteTurns:
         channel: Literal["web_chat", "web_voice"] = "web_chat",
         emit: Emit | None = None,
     ) -> WebTurn:
+        await self._probable_buyer(session_id, deal_id)  # #182: before `remember` marks the first turn
         context = await self.remember(session_id, context, engaged=True, turn=True)
         await self._greeting_into_chat(session_id, deal_id, language or "en")  # #233
         on_status = _status_sender(emit)
@@ -324,6 +325,22 @@ class WebsiteTurns:
                 await emit("delta", {"text": piece})
             await emit("done", {"language": result.language, "handed_over": handed_over})
         return WebTurn(reply, result.language, handed_over, tuple(sink.sent))
+
+    async def _probable_buyer(self, session_id: uuid.UUID, deal_id: uuid.UUID) -> None:
+        """#182 (15 Dec): on a visit's first message, the deals of the same browser's earlier visits (90 days)
+        go to the CRM, which notes "probably <buyer>" for the salesperson when one belongs to a saved buyer.
+        The AI is told nothing: a phone or email the visitor types must still match (D-4). Never fails the
+        turn."""
+        try:
+            async with self.databases.transaction(LogicalDb.AGENTS) as s:
+                visitor = await s.get(Visitor, session_id)
+                if visitor is None or visitor.last_turn_at is not None or visitor.via_link:
+                    return
+                earlier = await _earlier_deals(s, visitor, self.clock())
+            if earlier:
+                await self.gateway.note_probable_buyer(deal_id, earlier, AiRole.CONCIERGE)
+        except Exception:
+            log.warning("website.probable_buyer_failed", session=str(session_id), exc_info=True)
 
     async def _read_contact(
         self, session_id: uuid.UUID, deal_id: uuid.UUID, text: str, language: str | None, channel: str
@@ -629,6 +646,26 @@ def _status_sender(emit: Emit | None) -> Callable[[str, str], Awaitable[None]] |
         await send("status", {"step": step, "text": text})
 
     return status
+
+
+async def _earlier_deals(s: AsyncSession, visitor: Visitor, now: datetime) -> tuple[uuid.UUID, ...]:
+    """#182: the deals of the same browser's earlier visits in the last 90 days (newest first)."""
+    if not visitor.visitor_key_hash:
+        return ()
+    earlier = select(Visitor.id).where(
+        Visitor.visitor_key_hash == visitor.visitor_key_hash,
+        Visitor.id != visitor.id,
+        Visitor.first_seen_at >= now - timedelta(days=RETURNING_DAYS),
+    )
+    ids = [visit_thread(v) for v in (await s.execute(earlier)).scalars()]
+    if not ids:
+        return ()
+    rows = await s.execute(
+        select(Conversation.deal_ref)
+        .where(Conversation.langgraph_thread_id.in_(ids), Conversation.deal_ref.is_not(None))
+        .order_by(Conversation.last_activity_at.desc())
+    )
+    return tuple(dict.fromkeys(ref for ref in rows.scalars() if ref is not None))
 
 
 async def _seen_before(s: AsyncSession, visitor: Visitor, now: datetime) -> bool:

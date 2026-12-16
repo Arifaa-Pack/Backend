@@ -30,6 +30,7 @@ from kx.crm.models import (
     ChangeRequest,
     Company,
     Contact,
+    ContactExpiredDetail,
     Deal,
     Payment,
     Quote,
@@ -101,6 +102,13 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
     for attr in IDENTIFYING:
         setattr(contact, attr, None)
     contact.anonymised_at = now
+    contact.confirmed_at, contact.contact_check = None, {}  # #179: the check's hashes of the details
+    # #216 / #297: the buyer's expired phones, emails and Telegram ids (the notes may name the buyer)
+    await session.execute(
+        update(ContactExpiredDetail)
+        .where(ContactExpiredDetail.contact_id == contact.id)
+        .values(value=None, note="[removed under retention policy]")
+    )
     await session.execute(
         update(TimelineEvent)
         .where(TimelineEvent.contact_id == contact.id, TimelineEvent.kind.in_(MESSAGE_KINDS))

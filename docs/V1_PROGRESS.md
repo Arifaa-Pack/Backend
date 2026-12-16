@@ -2295,3 +2295,36 @@ merged with step 2 and finished here.
   saved buyer's); non-database 1,392 passed; database: agents and scenarios 121, CRM 251, automation 130, root 41
   (1 skipped) passing; ruff, mypy --strict, import-linter clean.
 
+## 16 Dec: step 7 built (WP-H8 part b): who the buyer is, in the CRM
+
+* **The contact check (#179, #187):** once the CRM holds the buyer's name, a phone or an email, and the delivery
+  country, the backend adds one message after the reply (`ai.contact_check` with the labels `ai.check_*`, six
+  languages; the country by name) with the stored values, only those not confirmed yet and never the same ones
+  twice (`contacts.contact_check`: short hashes of what was shown and confirmed, crm_0034). The AI's own history
+  keeps only which details were shown, never the values; on the buyer's next message one FAST reading (#301)
+  says which they confirmed and which they say are wrong (`CrmGateway.confirm_contact`). A full yes is the double
+  tick (`contacts.confirmed_at`; `confirmed` on the contact, the deal and the board); a changed detail loses it
+  and only that detail is shown again. The quotation never waits. Not on calls, after a hand-over, or when a
+  detail in doubt is asked that turn. **To confirm:** the check needs a phone OR an email (not both).
+* **The board by buyer (#180):** `GET /v1/deals/buyers` (one card per buyer with their deals; `identified` false
+  for a website visitor not identified yet); every deal row carries `contact_id`, `buyer_name`, `buyer_confirmed`,
+  `buyer_identified`; `GET /v1/deals?contact_id=`.
+* **Staff corrections (#216, #217) and "these details now belong to a new buyer" (#297):** `PATCH
+  /v1/contacts/{id}` takes the phone, email and Telegram id (and a note); another buyer's value gets 409 with the
+  reason (D-4, never merged). `POST /v1/contacts/{id}/claim-details` (note required) moves a detail from the buyer
+  that held it, kept there as an expired detail (`contact_expired_details`, crm_0034; not readable by the
+  reporting role) and listed on the contact (`expired_details`). Anonymising a buyer clears their check hashes and
+  their expired values.
+* **"Probably <buyer>" (#182):** the first message of a visit from a browser that came before sends the earlier
+  visits' deals to the CRM (`CrmGateway.note_probable_buyer`), which notes "Probably <name> ..." once on the new
+  deal (timeline kind `probable_buyer`) when one belongs to a saved buyer; nothing moves, the AI is told nothing.
+* **Already there:** a typed detail registered to another buyer is never copied (only the other one is kept,
+  step 6).
+* **Tests:** the check's message, history line and reading, when it is not added; the CRM check (once, the double
+  tick, only the changed detail, a wrong detail), the board by buyer (rows, cards, pages, a salesperson's view),
+  the staff edit (409), claim and expired history with anonymising, the probable-buyer note once; the website end
+  to end (the visitor reads the values, the stored turn does not hold them; the yes is confirmed; the earlier
+  deal sent on the first message only); scenario 10 now ends with the check. Non-database 1,402 passed; database:
+  CRM 256, agents and scenarios 123, automation 130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict
+  (389 files), import-linter clean.
+

@@ -10,7 +10,7 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Select, exists, or_, select
+from sqlalchemy import Select, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
@@ -19,9 +19,11 @@ from kx.core.errors import Conflict, Forbidden, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
-from kx.crm._shared.pagination import Page, keyset, page_of
+from kx.crm._shared.pagination import Page, decode_cursor, keyset, page_of
 from kx.crm._shared.schemas import (
     AiToggleIn,
+    BuyerCard,
+    CompanyRef,
     DealDetail,
     DealSummary,
     FinalQuoteIn,
@@ -38,12 +40,13 @@ from kx.crm._shared.schemas import (
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.change_requests import api as change_requests
-from kx.crm.deals import followups, takeover
+from kx.crm.deals import followups, identity, takeover
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals.views import deal_detail, visible_to
 from kx.crm.models import (
     Approval,
     ChangeRequest,
+    Company,
     Deal,
     DealRequirement,
     Product,
@@ -79,6 +82,7 @@ class DealFilters(BaseModel):
 
     stage: DealStage | None = None
     owner_user_id: uuid.UUID | None = None
+    contact_id: uuid.UUID | None = None  # #180: one buyer's deals
     country: str | None = Field(default=None, min_length=2, max_length=2)
     product_id: uuid.UUID | None = None
     sku: str | None = None
@@ -119,6 +123,8 @@ def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
         stmt = stmt.where(Deal.stage == f.stage.value)
     if f.owner_user_id is not None:
         stmt = stmt.where(Deal.owner_user_id == f.owner_user_id)
+    if f.contact_id is not None:
+        stmt = stmt.where(Deal.primary_contact_id == f.contact_id)
     if f.opted_out is not None:
         stmt = stmt.where(Deal.opted_out_at.is_not(None) if f.opted_out else Deal.opted_out_at.is_(None))
     if f.unassigned is not None:
@@ -146,6 +152,14 @@ def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
     return stmt
 
 
+async def records_companies(s: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, CompanyRef]:
+    """The companies of a page of buyers, in one query (CRM-15: id and name)."""
+    if not ids:
+        return {}
+    found = await s.execute(select(Company.id, Company.name).where(Company.id.in_(set(ids))))
+    return {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
+
+
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per deal action
     r = APIRouter(prefix="/deals", tags=["deals"])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
@@ -168,12 +182,62 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), f.limit, lambda d: (d.updated_at, d.id))
         deals = cast(list[Deal], rows)
-        waiting = await deal_svc.quotation_in_progress(s, [d.id for d in deals])  # #320: the board's badge
-        items = [
-            DealSummary.model_validate(d).model_copy(update={"quotation_in_progress": d.id in waiting})
+        return Page(items=await _summaries(s, deals), next_cursor=nxt)
+
+    async def _summaries(s: AsyncSession, deals: list[Deal]) -> list[DealSummary]:
+        """Board rows: #320's "Quotation in progress" badge and #180's buyer, read for the page at once."""
+        waiting = await deal_svc.quotation_in_progress(s, [d.id for d in deals])
+        buyers = await identity.buyers_of(s, [d.primary_contact_id for d in deals])
+        return [
+            DealSummary.model_validate(d).model_copy(
+                update={
+                    "quotation_in_progress": d.id in waiting,
+                    **(identity.buyer_fields(b) if (b := buyers.get(d.primary_contact_id)) else {}),
+                }
+            )
             for d in deals
         ]
-        return Page(items=items, next_cursor=nxt)
+
+    @r.get("/buyers", response_model=Page[BuyerCard])
+    async def buyers_board(s: Session, p: Staff, f: Annotated[DealFilters, Query()]) -> Page[BuyerCard]:
+        """#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once
+        they confirmed their details, #179) holding their deals, one per product (#115), each with its stage.
+        A website visitor not identified yet has `identified` false ("Website visitor (not identified)"); once
+        identified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts
+        cards, newest activity first. A salesperson sees only the buyers of their own deals (§3)."""
+        deals_q = filtered(visible_to(select(Deal), p), f).subquery()
+        last = func.max(deals_q.c.updated_at)
+        stmt = select(deals_q.c.primary_contact_id, last).group_by(deals_q.c.primary_contact_id)
+        if f.cursor:
+            at, cid = decode_cursor(f.cursor, 2)
+            key = tuple_(last, deals_q.c.primary_contact_id)
+            stmt = stmt.having(key < tuple_(datetime.fromisoformat(at), uuid.UUID(cid)))
+        stmt = stmt.order_by(last.desc(), deals_q.c.primary_contact_id.desc()).limit(f.limit + 1)
+        page, nxt = page_of(list((await s.execute(stmt)).tuples()), f.limit, lambda row: (row[1], row[0]))
+        ids = [cid for cid, _ in page]
+        rows = filtered(visible_to(select(Deal), p), f).where(Deal.primary_contact_id.in_(ids))
+        found = await s.execute(rows.order_by(Deal.updated_at.desc(), Deal.id.desc()))
+        deals = cast(list[Deal], list(found.scalars()))
+        summaries = await _summaries(s, deals)
+        buyers = await identity.buyers_of(s, ids)
+        companies = await records_companies(s, [b.company_id for b in buyers.values() if b.company_id])
+        cards = []
+        for cid, at in page:
+            b = buyers[cid]
+            cards.append(
+                BuyerCard(
+                    contact_id=cid,
+                    name=b.full_name,
+                    company=companies.get(b.company_id) if b.company_id else None,
+                    phone=b.phone_e164 or b.whatsapp_e164,
+                    email=b.email,
+                    confirmed=identity.is_confirmed(b),
+                    identified=identity.identified(b),
+                    last_activity_at=at,
+                    deals=[x for x in summaries if x.contact_id == cid],
+                )
+            )
+        return Page(items=cards, next_cursor=nxt)
 
     @r.post("", response_model=DealDetail, status_code=201)
     async def create_deal(body: ManualDealIn, s: Session, p: Staff) -> DealDetail:

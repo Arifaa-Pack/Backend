@@ -13,7 +13,7 @@ import uuid
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 from decimal import Decimal
-from typing import Final, Literal
+from typing import Final, Literal, TypeGuard
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,8 @@ from kx.core.contracts import (
     ChangeField,
     ChangeType,
     Channel,
+    CheckKind,
+    ContactCheckView,
     ContactOutcome,
     ContactPatch,
     ContactView,
@@ -55,7 +57,7 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
-from kx.crm.deals import followups, takeover
+from kx.crm.deals import followups, identity, takeover
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -100,7 +102,12 @@ def contact_view(c: Contact, company: Company | None) -> ContactView:
         quote_channel=_quote_channel(c),
         email_ref=_ref("email", c.email),
         phone_ref=_ref("phone", c.whatsapp_e164 or c.phone_e164),
+        confirmed=identity.is_confirmed(c),  # #179: the double tick
     )
+
+
+def _is_check_kind(kind: str) -> TypeGuard[CheckKind]:
+    return kind in identity.CHECK_KINDS
 
 
 def _ref(kind: Literal["email", "phone"], address: str | None) -> str | None:
@@ -280,6 +287,32 @@ class CrmGatewayImpl:
             contact = await deal_svc.patch_contact(s, deal, patch, Actor.ai(actor))
             return await deal_svc.contact_outcome(
                 s, deal, contact, patch, moved=deal.primary_contact_id != before, actor=Actor.ai(actor)
+            )
+
+    async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
+        """#179 (16 Dec): the details the buyer is shown to confirm, from the CRM (the AI never sees them)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            contact = await deal_svc.contact_of(s, deal)
+            show = await identity.contact_check(s, deal, contact, Actor.ai(actor))
+            return ContactCheckView(details=tuple((k, v) for k, v in show.items() if _is_check_kind(k)))
+
+    async def note_probable_buyer(
+        self, deal_id: uuid.UUID, earlier_deals: tuple[uuid.UUID, ...], actor: AiRole
+    ) -> None:
+        """#182: "probably <buyer>" for the salesperson, from the same browser's earlier visits."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id)
+            contact = await deal_svc.contact_of(s, deal)
+            await identity.note_probable_buyer(s, deal, contact, earlier_deals, Actor.ai(actor))
+
+    async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
+        """#179: the buyer's answer to the check (read by the AI from their message, #301)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            contact = await deal_svc.contact_of(s, deal)
+            return await identity.confirm_contact(
+                s, deal, contact, wrong, actor=Actor.ai(actor), now=self._deps.now()
             )
 
     async def try_qualify(

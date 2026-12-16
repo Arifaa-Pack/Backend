@@ -64,6 +64,11 @@ class Contact(SoftDeleted, Base):
     telegram_chat_id: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str] = mapped_column(Text)
     visitor_ref: Mapped[uuid.UUID | None] = mapped_column()
+    # #179 (16 Dec): when the buyer last confirmed their details (the double tick); empty again once a
+    # confirmed detail changes. `contact_check`: short hashes of the details the check last showed and the
+    # buyer confirmed ({"shown": {...}, "confirmed": {...}}), never the values (crm_0034)
+    confirmed_at: Mapped[datetime | None] = mapped_column(TZ)
+    contact_check: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     anonymised_at: Mapped[datetime | None] = mapped_column(TZ)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
@@ -91,4 +96,20 @@ class Consent(Base):
     wording: Mapped[str] = mapped_column(Text)
     evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     captured_via: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+
+
+class ContactExpiredDetail(Base):
+    """#216 / #297 (16 Dec): a phone, email or Telegram id taken off a buyer by staff ("these details now
+    belong to a new buyer", or a correction), kept in the buyer's history with the reason given (crm_0034)."""
+
+    __tablename__ = "contact_expired_details"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    contact_id: Mapped[uuid.UUID] = mapped_column(ref("contacts.id"))
+    kind: Mapped[str] = mapped_column(Text)  # phone | email | telegram
+    value: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(Text)
+    new_contact_id: Mapped[uuid.UUID | None] = mapped_column(ref("contacts.id"))
+    by_user_id: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)

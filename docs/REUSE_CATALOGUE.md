@@ -34,6 +34,9 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Metrics (D46) | `kx.core.metrics`: `emit_metric` (OpenTelemetry API; no-op until the app installs a provider) | exported to SigNoz |
 | No prices in content (D54) | `kx.core.no_prices`: `is_price_key`, `drop_price_keys`, `find_price` | CMS saves, product mirror |
 | Phone parsing without exceptions | `kx.core.identity.try_normalise_phone` | webhooks must never 500 on a bad number |
+| A country by name in the buyer's language (#179, 16 Dec) | `kx.core.contact_text.country_name` | "AE" -> "United Arab Emirates" (Arabic in an Arabic chat), from `phonenumbers`' names; the code when unknown |
+| The contact check and ✓✓ (#179, 16 Dec) | `CrmGateway.contact_check` / `confirm_contact` (CRM: `kx.crm.deals.identity`); `kx.agents.runtime.contact_check` (`check_message`, `history_line`, `shown_in`, `CheckAnswer`) | the values go only to the buyer's message, never into the AI's history |
+| Who a buyer is, for staff (#180, #216, #297, #182, 16 Dec) | `kx.crm.deals.identity`: `buyers_of`, `buyer_fields`, `is_confirmed`, `identified`, `edit_identity`, `claim_details`, `expired_details`, `note_probable_buyer` | another buyer's phone or email is refused or moved with a note, never merged silently (D-4) |
 
 ## Planned in docs/V1_CHANGE_PLAN.md (do not build twice; add them here when done)
 
@@ -41,7 +44,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 |---|---|
 | The AI reads a stop or a deletion request with the history (#301; the confirm step before a stop #302, a deletion request #303; the router and the deal graph's reading are built, 16 Dec, above) | `kx.core.optout` keeps only the exact STOP / UNSUBSCRIBE words; the confirm question in the conversation agent (step 10, WP-H12a) |
 | Thinking-step lines on the website stream (#313); one greeting before a new visitor writes (#233, #308) | `kx.agents.website` (a `status` event, a greeting nudge), texts in `kx.core.texts` (WP-H9) |
-| Contact details read on every channel; a name from an email signature or address (#176, #185) | `kx.core.contact_text` and the inbound paths (WP-H8) |
+| Contact details read on every channel (#176; a name from an email address is built, 16 Dec: `kx.core.contact_text.name_from_email_address`) | `kx.core.contact_text` and the inbound paths (WP-H8) |
 | A "continue the chat" link (30 days) and a wa.me short code (#299, #165) | `kx.core.signed` (WP-H8) |
 | Per-channel kill switches (#278) | the keys `kx.core.killswitch` already reads; API in `kx.crm.operations.router` (WP-H12) |
 | Import history (#288); deleted items with details and history (#199) | `GET /v1/catalogue/imports` in `kx.crm.catalogue`; `GET /v1/deleted` in `kx.crm.trash` (WP-H12) |

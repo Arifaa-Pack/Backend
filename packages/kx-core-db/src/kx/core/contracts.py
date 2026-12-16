@@ -270,6 +270,19 @@ class ContactOutcome(_Frozen):
     salesperson_email: str | None = None
 
 
+# #179 (16 Dec): the details the contact check shows the buyer
+CheckKind = Literal["name", "email", "phone", "country"]
+
+
+class ContactCheckView(_Frozen):
+    """#179 / #187 (15-16 Dec): the buyer's details for the contact check, from the CRM, in the order name,
+    email, phone, country (the country as its ISO code). The backend writes them into the buyer's message;
+    they never go to the model (its history keeps only which details were shown). Empty: nothing to check
+    now."""
+
+    details: tuple[tuple[CheckKind, str], ...] = ()
+
+
 class QualifyResult(_Frozen):
     qualified: bool
     missing_fields: tuple[str, ...]  # what is still missing for the automatic quotation (D68)
@@ -420,6 +433,23 @@ class CrmGateway(Protocol):
         ...
 
     async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome: ...
+    async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
+        """#179: the details to show the buyer now (they count as shown from here: never twice)."""
+        ...
+
+    async def note_probable_buyer(
+        self, deal_id: uuid.UUID, earlier_deals: tuple[uuid.UUID, ...], actor: AiRole
+    ) -> None:
+        """#182: a website visit from a browser that came before: the salesperson reads "probably <buyer>" on
+        the deal (once) when an earlier visit's deal belongs to a saved buyer. Staff only: the AI uses nothing
+        of that buyer's until a phone or email the visitor types matches (D-4)."""
+        ...
+
+    async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
+        """#179: the buyer answered the check: every detail shown is confirmed except `wrong`; True once
+        the buyer has the double tick."""
+        ...
+
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
     ) -> QualifyResult: ...

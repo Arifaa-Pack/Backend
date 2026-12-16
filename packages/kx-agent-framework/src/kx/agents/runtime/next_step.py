@@ -77,14 +77,6 @@ def known_details(deal: DealContext, channel: str) -> frozenset[str]:
     return frozenset(kind for kind, on in have.items() if on)
 
 
-def contact_check_due(deal: DealContext) -> bool:
-    """#179 (15 Dec): name, email, phone and country are known and the buyer has not confirmed them yet: the
-    AI shows them back in one message and asks the buyer to confirm (the quotation never waits, #187)."""
-    c = deal.contact
-    country = any(r.delivery_country for r in deal.requirements)
-    return bool(c.name) and c.has_email and c.has_phone and country and not c.confirmed
-
-
 def _address_question(deal: DealContext) -> tuple[str, Phrase] | None:
     """#184 on the website: first where the quotation should go, then that channel's address."""
     c = deal.contact

@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
 from kx.crm._shared.schemas import CompanyRef, ContactOut, DealDetail, DealSummary, RequirementOut
+from kx.crm.deals import identity, takeover
 from kx.crm.deals import service as deal_svc
-from kx.crm.deals import takeover
 from kx.crm.models import Company, Deal, User
 
 
@@ -25,9 +25,13 @@ async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
     return DealDetail.model_validate(
         {
             **DealSummary.model_validate(deal).model_dump(),
+            **identity.buyer_fields(contact),  # #180: the buyer first, with #179's double tick
             # CRM-15 (§20 item 4 "buyer and company"): the company's name with the contact
             "contact": ContactOut.model_validate(contact).model_copy(
-                update={"company": CompanyRef.model_validate(company) if company else None}
+                update={
+                    "company": CompanyRef.model_validate(company) if company else None,
+                    "confirmed": identity.is_confirmed(contact),
+                }
             ),
             "requirements": [RequirementOut.model_validate(x) for x in reqs],
             "missing_fields": list(await deal_svc.missing_for(s, deal)),

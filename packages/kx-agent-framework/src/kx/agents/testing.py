@@ -30,6 +30,8 @@ from kx.core.contracts import (
     ChangeField,
     ChangeType,
     Channel,
+    CheckKind,
+    ContactCheckView,
     ContactOutcome,
     ContactPatch,
     ContactView,
@@ -211,6 +213,8 @@ class FakeCrmGateway:
         self.refuse_update: str | None = None  # a RuleViolation reason update_requirement answers with
         self.resolved_current: uuid.UUID | None = None  # the `current` deal the last resolve_deal was given
         self.outcome: ContactOutcome | None = None  # #175 / #297: what set_contact answers (None = saved)
+        # #179: what the contact check shows next (once: as the CRM, the same details are never shown twice)
+        self.check: ContactCheckView = ContactCheckView()
 
     async def resolve_deal(
         self,
@@ -324,6 +328,26 @@ class FakeCrmGateway:
         return ContactOutcome(
             phone="saved" if patch.phone else "none", email="saved" if patch.email else "none"
         )
+
+    async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
+        """#179: the details a test set in `check`, shown once."""
+        shown, self.check = self.check, ContactCheckView()
+        if shown.details:
+            self.calls.append(("contact_check", tuple(kind for kind, _ in shown.details)))
+        return shown
+
+    async def note_probable_buyer(
+        self, deal_id: uuid.UUID, earlier_deals: tuple[uuid.UUID, ...], actor: AiRole
+    ) -> None:
+        self.calls.append(("note_probable_buyer", earlier_deals))
+
+    async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
+        self.calls.append(("confirm_contact", wrong))
+        ticked = not wrong
+        if ticked:
+            c = self.deal.contact
+            self.deal = self.deal.model_copy(update={"contact": c.model_copy(update={"confirmed": True})})
+        return ticked
 
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False

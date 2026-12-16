@@ -105,6 +105,44 @@ _define(
     zh="我是 {company} 的 AI 助手。",
     si="මම {company} හි AI සහායකයා වෙමි.",
 )
+_define(
+    "ai.contact_check",
+    "ai",
+    "Just to check the details we have for you:\n{details}\nIs everything correct?",
+    "#179 (15 Dec): the contact check, once we hold the buyer's name, a phone or an email and the country: "
+    "the backend fills {details} with the stored values, one per line (the labels below), and only the "
+    "details not confirmed yet (after a correction, only the changed one). The AI never sees the values.",
+    ar="للتأكد فقط، هذه بياناتك المسجلة لدينا:\n{details}\nكل شيء صحيح؟",
+    hi="बस पुष्टि के लिए, हमारे पास आपकी ये जानकारी है:\n{details}\nक्या सब कुछ सही है?",
+    ta="உறுதிப்படுத்த, உங்களைப் பற்றி எங்களிடம் உள்ள விவரங்கள்:\n{details}\nஎல்லாம் சரியா?",
+    zh="确认一下我们登记的您的信息\uff1a\n{details}\n以上信息都正确吗\uff1f",
+    si="තහවුරු කිරීමට, අප සතුව ඇති ඔබගේ විස්තර:\n{details}\nසියල්ල නිවැරදිද?",
+)
+_CHECK_LABEL = "#179: a label in the contact check, before the stored value."
+_define("ai.check_name", "ai", "Name", _CHECK_LABEL, ar="الاسم", hi="नाम", ta="பெயர்", zh="姓名", si="නම")
+_define(
+    "ai.check_email",
+    "ai",
+    "Email",
+    _CHECK_LABEL,
+    ar="البريد الإلكتروني",
+    hi="ईमेल",
+    ta="மின்னஞ்சல்",
+    zh="邮箱",
+    si="ඊමේල්",
+)
+_define(
+    "ai.check_phone",
+    "ai",
+    "Phone",
+    _CHECK_LABEL,
+    ar="الهاتف",
+    hi="फ़ोन",
+    ta="தொலைபேசி",
+    zh="电话",
+    si="දුරකථනය",
+)
+_define("ai.check_country", "ai", "Country", _CHECK_LABEL, ar="الدولة", hi="देश", ta="நாடு", zh="国家", si="රට")
 _REGISTERED_NOTE = (
     "#188 (15 Dec): a detail the visitor typed belongs to another saved buyer; the visitor checked it and it "
     "stays the same. Never says whose it is."

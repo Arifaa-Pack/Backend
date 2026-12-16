@@ -183,6 +183,12 @@ FIXES: Final[dict[str, str]] = {
     "connection dropped): the answer still goes out; nothing to do",
     "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "
     "got the next question, as for any reply that asks nothing; the llm.error lines give the vendor's reason",
+    "contact_check_read_failed": "the AI could not read the buyer's answer to the contact check (#179): "
+    "nothing was confirmed, so the deal shows no double tick; the buyer can confirm later, or the "
+    "salesperson checks the details; the llm.error lines give the vendor's reason",
+    "detail_of_other_buyer": "staff tried to give a buyer a phone, email or Telegram id another buyer holds "
+    "(D-4: never merged silently): if it really is this buyer's now, use 'these details now belong to a new "
+    "buyer' (POST /v1/contacts/{id}/claim-details) with a note",
     "cover_note_not_written": "the AI could not write the line for the quotation message: the CRM uses one "
     "of its approved lines instead (the quote is not held up); the llm.error lines give the vendor's reason",
     "first_quote_not_drafted": "the quote could not be drafted when the deal was fully qualified: open the "

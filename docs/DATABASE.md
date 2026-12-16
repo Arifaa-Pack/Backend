@@ -168,17 +168,18 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 | the salesperson's preferred alert channel | crm | WhatsApp or email, for the 30-minute below-minimum reminder (#101) | WP-D4 |
 | retention settings | crm, automation, agents, cms | "keep" values; the §22 rules switched off (#73, #106, #108) | done 2 Dec (WP-D15, crm_0027) |
 
-**Planned by the 15–16 Dec decisions (not built yet; one revision per database per WP, `docs/V1_CHANGE_PLAN.md`
-"16 Dec build plan", OPEN_QUESTIONS part 3).** Built on 15 Dec: `agents.visitors.pending_contact` (agents_0010,
-above).
+**Planned by the 15–16 Dec decisions (one revision per database per WP, `docs/V1_CHANGE_PLAN.md` "16 Dec build
+plan", OPEN_QUESTIONS part 3; a row says when it is built).** Built on 15 Dec: `agents.visitors.pending_contact`
+(agents_0010, above).
 
 | Change | Database | What | WP |
 | --- | --- | --- | --- |
-| the stage list without PAYMENT | crm | `deals.stage` check constraint and the stage history lose `PAYMENT`; deals in PAYMENT move back to READY_TO_CLOSE (#321); payments are recorded on READY_TO_CLOSE and WON deals, dated `paid_on` (#193) | WP-H9 |
-| delivery terms, freight line | crm | a delivery-terms field on the requirement (collect or delivery); a freight line type on the quotation, added by the salesperson (#322) | WP-H9 |
-| the contact's confirmation time | crm | when the buyer confirmed their contact details in the chat (✓✓ in the CRM, #179) | WP-H8 |
-| the visitor's browser key | crm | the website widget's 90-day key, kept on the contact, links a new chat to the buyer (#182) | WP-H8 |
-| consent in the buyer's words | crm | the buyer's own words, the channel and the time as the opt-in proof instead of a tick (#177; `crm.consents` already has `wording`, `captured_via`, `at`) | WP-H8 |
+| the stage list without PAYMENT | crm | `deals.stage` check constraint and the stage history lose `PAYMENT`; deals in PAYMENT move back to READY_TO_CLOSE (#321); payments are recorded on READY_TO_CLOSE and WON deals, dated `paid_on` (#193) | WP-H9, built 16 Dec (crm_0033) |
+| delivery terms, freight line | crm | a delivery-terms field on the requirement (collect or delivery); a freight line type on the quotation, added by the salesperson (#322) | WP-H9: `deal_requirements.delivery_terms` built 16 Dec (crm_0032); the freight line with the quotes step (WP-H12) |
+| the contact's confirmation time | crm | `contacts.confirmed_at` (when the buyer confirmed their details in the chat, ✓✓, #179) and `contacts.contact_check` (short hashes of the details shown and confirmed, never the values) | WP-H8, built 16 Dec (crm_0034) |
+| expired contact details | crm | `contact_expired_details`: a phone, email or Telegram id taken off a buyer by staff (a correction, or "these details now belong to a new buyer"), with the note and who did it (#216, #297); denied to the reporting role; values cleared when the buyer is anonymised | WP-H8, built 16 Dec (crm_0034); grows only with staff corrections |
+| the visitor's browser key | agents | only the hash of the website widget's 90-day key, on the visit (`agents.visitors.visitor_key_hash`, agents_0011); a new visit from that browser is a returning visitor, and its first message sends the earlier visits' deals to the CRM for the "probably <buyer>" note (#182) | WP-H8 / WP-H9, built 16 Dec (agents_0011; the note needs no table) |
+| consent in the buyer's words | crm | the buyer's own words, the channel and the time as the opt-in proof instead of a tick (#177; `crm.consents` already has `wording`, `captured_via`, `at`) | WP-H8, built 16 Dec (no revision needed) |
 | units per carton | crm | `units_per_carton` on the product (workbook and product screen); carton fields on a deal line (#284) | WP-H12 |
 | the ERP Category column | crm | the ERP file's optional Category column on each item, with a warning listing the rows without one (#283); `products.erp_category` exists since crm_0018 but the import does not fill it today | WP-H12 |
 | one-time password expiry | crm | a one-time password works 24 hours and can be re-issued (#280) | WP-H12 |

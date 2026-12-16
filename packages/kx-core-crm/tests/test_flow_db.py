@@ -180,7 +180,8 @@ async def test_orm_matches_ddl(databases: Databases) -> None:
     # + channel_takeovers (2 Dec, D65: a channel a person took over, crm_0022)
     # + notifications, push_subscriptions (2 Dec, D71: the CRM bell and browser push, crm_0025)
     # + erp_costs, erp_link_rules (2 Dec, WP-D12: the ERP cost #112 and the client's link rules #110, crm_0026)
-    assert len(m.metadata.tables) == 58
+    # + contact_expired_details (16 Dec, #216 / #297: a buyer's old phone, email or Telegram id, crm_0034)
+    assert len(m.metadata.tables) == 59
     problems = []
     for table in m.metadata.tables.values():
         cols = db[table.name]

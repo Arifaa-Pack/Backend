@@ -14,6 +14,7 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.deals.followups import on_quote_sent, restart_if_waiting, stop_followups
+    from kx.crm.deals.identity import claim_details, edit_identity, expired_details, is_confirmed
     from kx.crm.deals.service import (
         add_note,
         contact_of,
@@ -40,11 +41,15 @@ _EXPORTS: dict[str, str] = {
     "BUYER_CHANNELS": "kx.crm.deals.takeover",
     "add_note": "kx.crm.deals.service",
     "channel_state": "kx.crm.deals.takeover",
+    "claim_details": "kx.crm.deals.identity",
     "close_open_requests": "kx.crm.deals.takeover",
     "contact_of": "kx.crm.deals.service",
     "deal_detail": "kx.crm.deals.views",
+    "edit_identity": "kx.crm.deals.identity",
+    "expired_details": "kx.crm.deals.identity",
     "get_deal": "kx.crm.deals.service",
     "hand_over": "kx.crm.deals.service",
+    "is_confirmed": "kx.crm.deals.identity",
     "move_stage": "kx.crm.deals.service",
     "on_quote_sent": "kx.crm.deals.followups",
     "open_request": "kx.crm.deals.takeover",
@@ -63,11 +68,15 @@ __all__ = [
     "BUYER_CHANNELS",
     "add_note",
     "channel_state",
+    "claim_details",
     "close_open_requests",
     "contact_of",
     "deal_detail",
+    "edit_identity",
+    "expired_details",
     "get_deal",
     "hand_over",
+    "is_confirmed",
     "move_stage",
     "on_quote_sent",
     "open_request",

@@ -48,6 +48,14 @@ from kx.agents.roles.registry import (
     team_member,
 )
 from kx.agents.router.service import Route, route
+from kx.agents.runtime.contact_check import (
+    CHECK_CHANNELS,
+    CHECK_READ,
+    CheckAnswer,
+    check_message,
+    history_line,
+    shown_in,
+)
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.next_step import (
@@ -183,11 +191,19 @@ def with_confirm_question(reply: str, question: str | None, value: str | None) -
         return reply  # the model asked it word for word (live replay: it came twice)
     if value and value.lower() in head.lower() and head.endswith(QUESTION_MARKS):
         return reply  # it asks about the value itself
-    pieces = [p for p in _SENTENCE_END.split(head) if p.strip()]
-    if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
-        head = head[: head.rfind(pieces[-1])].rstrip()
+    head = without_closing_question(head)
     log.info("turn.confirm_question_added")
     return f"{head} {question}" if head else question
+
+
+def without_closing_question(text: str) -> str:
+    """The reply without its closing question sentence, when it has other sentences: a fixed question of the
+    system (a contact in doubt, the contact check) is then the reply's one question."""
+    head = text.rstrip()
+    pieces = [p for p in _SENTENCE_END.split(head) if p.strip()]
+    if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
+        return head[: head.rfind(pieces[-1])].rstrip()
+    return head
 
 
 def is_model_error(exc: BaseException) -> bool:
@@ -1219,24 +1235,17 @@ class AgentService:
         assert rt.graph is not None
         started = time.perf_counter()
         config = self._config(ctx, rt.graph.value, run_id)
+        kept: str | None = None  # #179: what the AI's history keeps of the reply (the check without values)
         try:
+            if text is not None:
+                await self._read_check_answer(ctx, text, history)
             reply, graph_status = await self._answer_in_time(
                 ctx, rt, text, history, config=config, outcome=outcome
             )
             if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
                 reply = None
             if reply:
-                reply = without_site_ids(reply, ctx.manifest)
-                reply = self._with_promised_link(ctx, reply)
-                if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
-                    reply = await self._with_follow_up(ctx, text, reply, history)
-                reply = one_emoji(reply, ctx.channel)  # #295
-                if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
-                    reply = self._with_intro(ctx, reply, history)
-                _log_long(reply, ctx.channel)
-                reply = clip_for_channel(reply, ctx.channel)
-                # after the cut for voice, so the question is never cut off (WP-H7 review)
-                reply = with_confirm_question(reply, ctx.confirm_question, ctx.confirm_value)
+                reply, kept = await self._finished(ctx, rt, text, reply, history)
                 if deliver is not None:
                     await deliver(reply, ctx.language)
         except Exception as exc:
@@ -1249,7 +1258,12 @@ class AgentService:
                 await TurnStore.set_deal(s, ctx.conversation_id, ctx.log.moved_to)  # #115, 4 Dec
             if reply and ctx.conversation_id is not None:
                 await TurnStore.append(
-                    s, ctx.conversation_id, "ai", reply, role=ctx.spec.role.value, language=ctx.language
+                    s,
+                    ctx.conversation_id,
+                    "ai",
+                    kept or reply,
+                    role=ctx.spec.role.value,
+                    language=ctx.language,
                 )
             await RunStore.finish(
                 s,
@@ -1285,6 +1299,86 @@ class AgentService:
             # §7A.2: the deal page summary (refreshed every few turns and at hand-over)
             await self._refresh_deal_summary(ctx.conversation_id, ctx.deal_id, force=status == "handoff")
         return TurnResult(reply, rt, status, ctx.language, run_id, ctx.log)
+
+    async def _finished(
+        self, ctx: AgentContext, rt: Route, text: str | None, reply: str, history: Sequence[BaseMessage]
+    ) -> tuple[str, str | None]:
+        """The graph's answer as the buyer reads it, and what the AI's history keeps (None: the same)."""
+        reply = without_site_ids(reply, ctx.manifest)
+        reply = self._with_promised_link(ctx, reply)
+        if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
+            reply = await self._with_follow_up(ctx, text, reply, history)
+        reply = one_emoji(reply, ctx.channel)  # #295
+        if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
+            reply = self._with_intro(ctx, reply, history)
+        _log_long(reply, ctx.channel)
+        reply = clip_for_channel(reply, ctx.channel)
+        # after the cut for voice, so the question is never cut off (WP-H7 review)
+        reply = with_confirm_question(reply, ctx.confirm_question, ctx.confirm_value)
+        if text is None:
+            return reply, None
+        return await self._with_contact_check(ctx, reply)
+
+    async def _with_contact_check(self, ctx: AgentContext, reply: str) -> tuple[str, str | None]:
+        """#179 / #187 (15-16 Dec): when the CRM has details for the buyer to confirm, the backend's check
+        goes after the reply as its one question (the quotation never waits for it). Returns the reply the
+        buyer reads and what the AI's history keeps (the details' names, never their values; None: the reply
+        itself). Never on a call, a stop, a hand-over or with a contact question in doubt this turn."""
+        if (
+            ctx.channel not in CHECK_CHANNELS
+            or ctx.deal.contact.confirmed
+            or ctx.confirm_question
+            or ctx.log.handoff
+        ):
+            return reply, None
+        try:
+            view = await self.gateway.contact_check(ctx.log.moved_to or ctx.deal_id, ctx.spec.role)
+        except Exception:  # the check is a courtesy: never fail the buyer's turn for it
+            log.warning("turn.contact_check_failed", deal_ref=str(ctx.deal_id), exc_info=True)
+            return reply, None
+        if not view.details:
+            return reply, None
+        head = without_closing_question(reply)
+        log.info("turn.contact_check_added", kinds=",".join(kind for kind, _ in view.details))
+        message = check_message(view.details, self.prompts, ctx.language)
+        return f"{head}\n\n{message}", f"{head}\n\n{history_line(view.details)}"
+
+    async def _read_check_answer(self, ctx: AgentContext, text: str, history: Sequence[BaseMessage]) -> None:
+        """#179 (#301: the AI reads it, no word list): the buyer's answer to the check our last reply
+        showed. Every detail shown is confirmed except those they say are wrong; a correction itself is saved
+        by the conversation (set_contact) and shown again on its own. One FAST reading, only right after a
+        check; when it fails nothing is confirmed (the salesperson sees no double tick)."""
+        last = next((m for m in reversed(history) if isinstance(m, AIMessage)), None)
+        kinds = shown_in(last.text) if last is not None else None
+        if kinds is None:
+            return
+        messages = [SystemMessage(CHECK_READ.format(kinds=kinds)), HumanMessage(text.strip()[:600])]
+        try:
+            read = await (
+                self.runner.models.for_tier(ModelTier.FAST)
+                .structured(CheckAnswer)
+                .ainvoke(messages, {"callbacks": [UsageMeter(ctx.log)], "run_name": "contact_check_read"})
+            )
+        except Exception as exc:
+            log.warning(
+                "turn.contact_check_read_failed",
+                error=type(exc).__name__,
+                cause="contact_check_read_failed",
+                fix=FIXES["contact_check_read_failed"],
+            )
+            return
+        log.info("turn.contact_check_read", answered=read.answered, wrong=",".join(read.wrong) or None)
+        if not read.answered:
+            return
+        try:
+            ticked = await self.gateway.confirm_contact(ctx.deal_id, tuple(read.wrong), ctx.spec.role)
+        except Exception:
+            log.warning("turn.contact_confirm_failed", deal_ref=str(ctx.deal_id), exc_info=True)
+            return
+        if ticked:
+            ctx.deal = ctx.deal.model_copy(
+                update={"contact": ctx.deal.contact.model_copy(update={"confirmed": True})}
+            )
 
     async def _timeline(
         self, deal_ref: uuid.UUID, direction: Literal["in", "out"], channel: Channel, text: str, role: AiRole

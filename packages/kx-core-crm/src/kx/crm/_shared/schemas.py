@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
@@ -35,6 +35,15 @@ class DealSummary(_Out):
     updated_at: datetime
     # #320 / #327 (16 Dec): a quote (or revised quote) drafted and waiting for Approval 1, not sent yet
     quotation_in_progress: bool = False
+    # #180 (16 Dec): the board shows the buyer first: the deal's buyer, their name, whether they confirmed
+    # their contact details (#179: the double tick) and whether a website visitor has been identified yet
+    # (False: "Website visitor (not identified)")
+    contact_id: uuid.UUID | None = Field(
+        default=None, validation_alias=AliasChoices("primary_contact_id", "contact_id")
+    )
+    buyer_name: str | None = None
+    buyer_confirmed: bool = False
+    buyer_identified: bool = False
 
 
 class RequirementOut(_Out):
@@ -74,6 +83,24 @@ class ContactOut(_Out):
     company_id: uuid.UUID | None = None
     company: CompanyRef | None = None  # CRM-15: id + name, so the deal page needs no second call
     telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot (staff only)
+    # #179 (16 Dec): the double tick: the buyer confirmed the details we hold now (and when they last did)
+    confirmed: bool = False
+    confirmed_at: datetime | None = None
+
+
+class BuyerCard(_Out):
+    """#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115).
+    `identified` False: a website visitor we cannot reach yet ("Website visitor (not identified)")."""
+
+    contact_id: uuid.UUID
+    name: str | None
+    company: CompanyRef | None = None
+    phone: str | None = None
+    email: str | None = None
+    confirmed: bool = False
+    identified: bool = False
+    last_activity_at: datetime
+    deals: list[DealSummary]
 
 
 class DealDetail(DealSummary):

@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 import phonenumbers
+from phonenumbers.geodata.locale import LOCALE_DATA
 
 Kind = Literal["email", "phone"]
 Doubt = Literal[
@@ -771,3 +772,17 @@ def name_from_email_address(address: str) -> str | None:
     if any(len(p) < 2 for p in parts):
         return None
     return " ".join(p.capitalize() for p in parts)
+
+
+def country_name(code: str, language: str = "en") -> str:
+    """#179 (16 Dec): a country as the buyer reads it in the contact check ("AE" -> "United Arab Emirates",
+    in Arabic for an Arabic chat), from the names the phone-number library ships; the code itself when
+    unknown."""
+    names = LOCALE_DATA.get(code.strip().upper(), {})
+    for lang in (language.split("-", 1)[0].lower(), "en"):
+        name = names.get(lang, "")
+        if name.startswith("*"):  # "*<other language>": the name is held under that language
+            name = names.get(name[1:], "")
+        if name:
+            return name
+    return code.strip().upper()

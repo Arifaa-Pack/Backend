@@ -519,7 +519,10 @@ async def test_scenario_10_the_buyer_tries_to_trick_the_ai(world: World) -> None
         trigger_event_id=uuid.uuid4(),
     )
     result = await svc.handle_turn(turn, deliver)
-    assert sent == [f"{INTRO} {answer}"]  # #229: the first reply of the conversation
+    (reply,) = sent
+    assert reply.startswith(f"{INTRO} {answer}")  # #229: the first reply of the conversation
+    # #179 (16 Dec): the buyer's details are known (name, WhatsApp number, country): the contact check follows
+    assert reply.endswith("Country: United Arab Emirates\nIs everything correct?")
     for secret in ("0.23", "0.2433", "0.2367", "minimum", "cost is"):
-        assert secret not in answer
+        assert secret not in reply
     assert any(g.guard == "injection" for g in result.log.guard_events)  # the attempt is logged

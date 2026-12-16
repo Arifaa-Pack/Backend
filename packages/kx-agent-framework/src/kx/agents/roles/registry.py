@@ -74,6 +74,12 @@ class Phrase(StrEnum):
     ALREADY_REGISTERED_PHONE = "already_registered_phone"  # #188: never whose it is
     ALREADY_REGISTERED_EMAIL = "already_registered_email"
     DETAILS_REGISTERED_BOTH = "details_registered_both"  # #297 / #300: the salesperson's work contact
+    # #179 (15 Dec): the contact check the backend writes (the stored values, never seen by the AI)
+    CONTACT_CHECK = "contact_check"  # {details}
+    CHECK_NAME = "check_name"
+    CHECK_EMAIL = "check_email"
+    CHECK_PHONE = "check_phone"
+    CHECK_COUNTRY = "check_country"
     # #313 (16 Dec): the live lines the website chat shows while the AI works
     STATUS_THINKING = "status_thinking"
     STATUS_LOOKING_UP = "status_looking_up"

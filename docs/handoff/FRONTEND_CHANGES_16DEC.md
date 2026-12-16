@@ -55,10 +55,10 @@ wrote) and `reply` is the greeting: show it like any assistant message. Once a v
 
 On the first visit create a random id (16-128 letters, digits, `-` or `_`, e.g. a UUID without braces) and keep it
 **90 days** in `localStorage` (key `kx_visitor_key`); send it with `POST /v1/public/sessions` as `visitor_key`. The
-backend stores only its hash: a key seen before means a returning visitor (no greeting). Linking a new chat from the
-same browser to the buyer ("probably <buyer>" for the salesperson) comes with step 7; the assistant uses nothing of
-the buyer's until the visitor gives one matching phone or email. Backend: **built 16 Dec (step 5)**, the buyer link in
-step 7.
+backend stores only its hash: a key seen before means a returning visitor (no greeting). On the first message of a
+visit from such a browser, the salesperson gets a "probably <buyer>" note on the deal when an earlier visit's deal
+belongs to a saved buyer; the assistant uses nothing of that buyer's until the visitor gives one matching phone or
+email. Backend: **built 16 Dec (step 5; the "probably <buyer>" note step 7)**.
 **Check:** chat, give your phone and email, come back the next day in the same browser: you are not asked again.
 
 ### 1.6 The "continue the chat" link (#299)
@@ -99,14 +99,35 @@ set, "20 units per shipping carton" (CMS fields final with step 12).
 If the site is built without the CMS base URL, show a clear warning in development (and log it), never silent
 built-in text; every section reads the CMS (`/v1/content/*`).
 
+### 1.11 Line breaks in the assistant's replies (#179)
+
+Some replies have line breaks: the contact check ("Just to check the details we have for you:" then one line each
+for the name, email, phone and country, then "Is everything correct?") and the links the assistant puts on their own
+line. Show them as line breaks in the chat bubble (CSS `white-space: pre-line`); the `delta` events keep each break.
+The visitor answers in the normal message box (no buttons). Backend: **built 16 Dec (step 7)**.
+**Check:** give your name, email, phone and country in the chat: the next reply lists them on separate lines.
+
 ## 2. CRM screens (Nishath)
 
 ### 2.1 The pipeline shows the buyer first (#180)
 
 One card per **buyer** (name, company, phone and email with ✓✓ when confirmed, see 2.3) holding the buyer's deals (one
 per product, each with its stage); an unidentified website visitor's deals sit on a "Website visitor (not identified)"
-card and move under the buyer's card once the visitor is identified. Backend: step 7 (each deal row carries its buyer;
-a by-buyer list; `contact_id` filter).
+card and move under the buyer's card once the visitor is identified. Backend: **built 16 Dec (step 7)**:
+
+- `GET /v1/deals/buyers`: the board by buyer, a page of cards `{contact_id, name, company {id, name}, phone, email,
+  confirmed, identified, last_activity_at, deals: [deal rows]}`, newest activity first; the same filters as
+  `GET /v1/deals` (`stage`, `owner_user_id`, `contact_id`, `country`, ...); `limit` counts cards, `next_cursor` as
+  usual. `identified: false` = show "Website visitor (not identified)". A salesperson gets only the buyers of their
+  own deals.
+- Every deal row (`GET /v1/deals` items, `GET /v1/deals/{id}`) now has `contact_id`, `buyer_name`,
+  `buyer_confirmed` (✓✓) and `buyer_identified`; `GET /v1/deals?contact_id=...` lists one buyer's deals.
+- A deal whose visitor wrote from a browser that came before may show a timeline line of kind `probable_buyer`
+  ("Probably Fatima: the same browser as their earlier website visit (deal D-...)"; `ref_type` `contact`, `ref_id`
+  the saved buyer's id, for a link) (#182). Nothing moves until the visitor's phone or email matches.
+
+**Check:** open the board by buyer: one card per buyer with their deals; a new website visitor shows as not
+identified.
 
 ### 2.2 Stages without PAYMENT; "Quotation in progress" (#319, #320, #321, #193, #327)
 
@@ -126,15 +147,34 @@ badge shows; approve: the stage moves when the quote is sent; the buyer replies:
 
 ### 2.3 Contact confirmed by the buyer: ✓✓ (#179)
 
-Show a double tick beside the buyer's contact details when the contact's `confirmed` is true (the buyer confirmed
-name, email, phone and country in the chat). Backend: step 7.
+Show a double tick beside the buyer's contact details when `confirmed` is true: on the contact (`GET /v1/contacts`,
+`GET /v1/contacts/{id}`: `confirmed`, `confirmed_at`), on the deal page (`contact.confirmed`) and on the board
+(`buyer_confirmed`, a card's `confirmed`). It means the buyer confirmed, in the chat, the name, phone and email we
+hold now; a detail that changes loses the tick until the buyer confirms it again (the assistant shows only that
+detail). The deal timeline says what the buyer confirmed (kind `contact`). The quotation never waits for it.
+Backend: **built 16 Dec (step 7)**. **Check:** a buyer who answers "yes" to the check gets ✓✓; change their phone:
+the tick goes.
 
 ### 2.4 Correcting a buyer's phone, email or Telegram (#216, #217, #297)
 
 Staff (the deal's salesperson, the manager, the MD) can edit a buyer's phone, email or Telegram id; a value that
 belongs to another buyer is refused with a clear reason. One action **"These details now belong to a new buyer"** (a
 note is required) marks them expired on the old buyer (kept in its history) and gives them to the new one. Backend:
-step 7.
+**built 16 Dec (step 7)**:
+
+- `PATCH /v1/contacts/{id}` also takes `phone`, `email`, `telegram_chat_id` (null clears one) and an optional `note`
+  (why; kept with the old value). A value another buyer holds: **409** with the reason in `detail` ("This phone
+  already belongs to another buyer in the CRM. If it really is this buyer's now, use 'these details now belong to a
+  new buyer' with a short note."); show it and offer the action below. Admin / IT accounts get 403.
+- `POST /v1/contacts/{id}/claim-details` with `{"phone": ..., "email": ..., "telegram_chat_id": ..., "note": "..."}`
+  (at least one detail; `note` required, 3-500 characters): "these details now belong to this buyer". Each detail is
+  taken off the buyer who held it, kept there as an expired detail with the note, and given to this buyer; their deals
+  stay where they are. Answers the contact as `GET /v1/contacts/{id}`.
+- `GET /v1/contacts/{id}` (and the two calls above) now include `expired_details`: `[{kind, value, note,
+  new_contact_id, by_user_id, at}]`, newest first. Show them on the contact page as history ("expired").
+
+**Check:** type another buyer's phone on a contact: the reason shows; use the action with a note: the old buyer shows
+the number as expired with your note.
 
 ### 2.5 Buttons (#215, #220, #168)
 

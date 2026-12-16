@@ -5,9 +5,10 @@ CRM-owned fields), orders, FX rates.
 * §7 / D22: the CMS owns a product's description (name, specification, photos); the CRM owns prices, MOQ for
   quoting, the default delivery time and whether it may be quoted. Only those CRM fields are editable here.
 * §10 / D38: "the manager can override" the daily FX rate; the latest rate per currency wins.
-* Phone and email are not edited here: they are the buyer's identity (merge rules, phone status, opt-out
-  list) and change through the deal (`ContactPatch`, §8.2). The Telegram chat id (#116) is never typed: it
-  comes only from the buyer's own message to the bot.
+* #216 / #217 (16 Dec): staff correct a buyer's phone, email or Telegram id here. An address that belongs to
+  another buyer is refused with the reason, never merged silently (D-4); "these details now belong to a new
+  buyer" (#297, `claim-details`, a note required) moves it and keeps it on the old buyer as an expired detail.
+  Every old value stays in the buyer's history (`expired_details`).
 """
 
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
@@ -15,7 +16,7 @@ CRM-owned fields), orders, FX rates.
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -30,6 +31,7 @@ from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor, record
 from kx.crm._shared.pagination import Page, keyset, page_of
 from kx.crm._shared.schemas import CompanyRef
+from kx.crm.deals import api as deals
 from kx.crm.deals.api import visible_to
 from kx.crm.models import Company, Contact, Deal, FxRate, Order, Product
 from kx.crm.pricing.api import current_tiers_many
@@ -57,6 +59,24 @@ class ContactRow(_Row):
     created_at: datetime
     telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot
     company: CompanyRef | None = None  # CRM-15: the company's id and name (null: no company linked)
+    # #179 (16 Dec): the double tick: the buyer confirmed the details we hold now (and when they last did)
+    confirmed: bool = False
+    confirmed_at: datetime | None = None
+
+
+class ExpiredDetailOut(_Row):
+    """#216 / #297: a phone, email or Telegram id taken off this buyer, with the reason staff gave."""
+
+    kind: str
+    value: str | None
+    note: str
+    new_contact_id: uuid.UUID | None
+    by_user_id: uuid.UUID | None
+    at: datetime
+
+
+class ContactDetailRow(ContactRow):
+    expired_details: list[ExpiredDetailOut] = []  # newest first
 
 
 async def _contact_rows(s: AsyncSession, contacts: list[Contact]) -> list[ContactRow]:
@@ -68,7 +88,10 @@ async def _contact_rows(s: AsyncSession, contacts: list[Contact]) -> list[Contac
         names = {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
     return [
         ContactRow.model_validate(c).model_copy(
-            update={"company": names.get(c.company_id) if c.company_id else None}
+            update={
+                "company": names.get(c.company_id) if c.company_id else None,
+                "confirmed": deals.is_confirmed(c),
+            }
         )
         for c in contacts
     ]
@@ -81,6 +104,12 @@ class ContactEditIn(BaseModel):
     preferred_channel: Literal["whatsapp", "email", "phone", "telegram"] | None = None
     language: str | None = Field(default=None, max_length=16)
     timezone: str | None = Field(default=None, max_length=64)
+    # #216 / #217 (16 Dec): staff correct the buyer's addresses (null clears one); one that belongs to another
+    # buyer is refused (409), see `claim-details`. `note`: why, kept with the old value in the history.
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=320)
+    telegram_chat_id: str | None = Field(default=None, max_length=40)
+    note: str | None = Field(default=None, max_length=500)
 
     @field_validator("language")
     @classmethod
@@ -101,6 +130,19 @@ class ContactEditIn(BaseModel):
         if not valid_timezone(v.strip()):
             raise ValueError("unknown time zone (use an IANA name such as Asia/Dubai)")
         return v.strip()
+
+
+class ClaimDetailsIn(BaseModel):
+    """#297 step 3: "these details now belong to a new buyer". At least one address, and a note of what
+    happened (kept on the old buyer with the expired detail)."""
+
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=320)
+    telegram_chat_id: str | None = Field(default=None, max_length=40)
+    note: str = Field(min_length=3, max_length=500)
+
+
+_IDENTITY: Final = {"phone": "phone", "email": "email", "telegram_chat_id": "telegram"}
 
 
 class CompanyRow(_Row):
@@ -251,27 +293,66 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             raise NotFound("contact not found")
         return found
 
-    @r.get("/contacts/{contact_id}", response_model=ContactRow)
-    async def contact(contact_id: uuid.UUID, s: Session, p: Staff) -> ContactRow:
-        """§20.6 one contact (a salesperson only for contacts of their own deals), with its company."""
-        (row,) = await _contact_rows(s, [await _contact(s, p, contact_id)])
-        return row
+    async def _detail_row(s: AsyncSession, c: Contact) -> ContactDetailRow:
+        (row,) = await _contact_rows(s, [c])
+        expired = [ExpiredDetailOut.model_validate(x) for x in await deals.expired_details(s, c.id)]
+        return ContactDetailRow.model_validate({**row.model_dump(), "expired_details": expired})
 
-    @r.patch("/contacts/{contact_id}", response_model=ContactRow)
-    async def edit_contact(contact_id: uuid.UUID, body: ContactEditIn, s: Session, p: Staff) -> ContactRow:
-        """Edit name, designation, company, preferred channel, language, time zone (phone / email change
-        through the deal)."""
-        c = await _contact(s, p, contact_id)
+    @r.get("/contacts/{contact_id}", response_model=ContactDetailRow)
+    async def contact(contact_id: uuid.UUID, s: Session, p: Staff) -> ContactDetailRow:
+        """§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the
+        ✓✓ (#179) and the expired details (#216 / #297)."""
+        return await _detail_row(s, await _contact(s, p, contact_id))
+
+    @r.patch("/contacts/{contact_id}", response_model=ContactDetailRow)
+    async def edit_contact(
+        contact_id: uuid.UUID, body: ContactEditIn, s: Session, p: Staff
+    ) -> ContactDetailRow:
+        """Edit name, designation, company, preferred channel, language, time zone, and (#216 / #217, 16
+        Dec) the phone, email or Telegram id: one that belongs to another buyer gets 409 with the reason
+        (use `claim-details`); the old value is kept in the history. A changed detail loses the ✓✓."""
         changes = body.model_dump(exclude_unset=True)
+        addresses = {_IDENTITY[k]: changes.pop(k) for k in list(changes) if k in _IDENTITY}
+        note = changes.pop("note", None)
+        if addresses and p.role is Role.ADMIN:
+            raise Forbidden("Admin / IT accounts cannot change a buyer's phone, email or Telegram id")
+        c = await _contact(s, p, contact_id)
         if changes.get("company_id") is not None:  # L3: only a company this salesperson may see
             await _company(s, p, changes["company_id"])
         before = {k: getattr(c, k) for k in changes}
         for k, v in changes.items():
             setattr(c, k, v)
+        moved = await deals.edit_identity(s, c, addresses, note, Actor.user(p)) if addresses else {}
         await s.flush()
-        await record(s, Actor.user(p), "contact.updated", "contact", c.id, before=before, after=changes)
-        (row,) = await _contact_rows(s, [c])
-        return row
+        await record(
+            s, Actor.user(p), "contact.updated", "contact", c.id, before=before, after={**changes, **moved}
+        )
+        return await _detail_row(s, c)
+
+    @r.post("/contacts/{contact_id}/claim-details", response_model=ContactDetailRow)
+    async def claim_details(
+        contact_id: uuid.UUID, body: ClaimDetailsIn, s: Session, p: Staff
+    ) -> ContactDetailRow:
+        """#297 step 3 (16 Dec): "these details now belong to a new buyer". After talking to the buyer, the
+        salesperson (or the manager / MD) moves a phone, email or Telegram id that another buyer holds to this
+        buyer: it is marked expired on the other buyer, kept in their history with the note, and their deals
+        stay where they are. A detail nobody holds is simply added."""
+        if p.role is Role.ADMIN:
+            raise Forbidden("Admin / IT accounts cannot change a buyer's phone, email or Telegram id")
+        details = {_IDENTITY[k]: v for k, v in body.model_dump(exclude={"note"}).items() if v is not None}
+        if not details:
+            raise RuleViolation("give the phone, email or Telegram id that now belongs to this buyer")
+        c = await _contact(s, p, contact_id)
+        moved = await deals.claim_details(s, c, details, body.note.strip(), Actor.user(p))
+        await record(
+            s,
+            Actor.user(p),
+            "contact.details_claimed",
+            "contact",
+            c.id,
+            after={**moved, "note": body.note.strip()},
+        )
+        return await _detail_row(s, c)
 
     # ---------------------------------------------------------------- companies (§20.6)
     async def _company(s: AsyncSession, p: Principal, company_id: uuid.UUID) -> Company:
