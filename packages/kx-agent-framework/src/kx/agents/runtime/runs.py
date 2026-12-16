@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,9 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.agents.orm import SCHEMA, AgentRun, GuardEvent, ToolCall
 from kx.agents.runtime.context import RunLog
 from kx.core import events as ev
+from kx.core.causes import FIXES
 from kx.core.event_payloads import AgentRunCompleted, make_event
 from kx.core.events import Outbox
 from kx.core.identity import new_id
+from kx.core.logging import get_logger
 
 RunStatus = Literal["ok", "failed", "blocked", "handoff"]
 _EVENT_STATUS: Final[dict[str, Literal["ok", "guard_blocked", "error", "handoff"]]] = {
@@ -61,31 +64,77 @@ class TokenPrices:
     output: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class ModelPrice:
+    """A model's prices; `long` applies to prompts above `long_from` tokens (Haiku 100K, Gemini Pro 200K)."""
+
+    base: TokenPrices
+    long: TokenPrices | None = None
+    long_from: int = 100_000
+
+
+log = get_logger(__name__)
 _M: Final = Decimal(1_000_000)
-LONG_PROMPT: Final = 100_000
+
+
+def _usd(*per_m: str | int) -> TokenPrices:
+    """USD per 1M tokens: uncached input, 5-minute cache write, cache read, output."""
+    a, b, c, d = (Decimal(x) for x in per_m)
+    return TokenPrices(a, b, c, d)
+
+
 # Platform docs, Official sources.md "Claude API prices" (verified 11 Nov), USD per 1M tokens
-PRICES: Final[dict[str, tuple[TokenPrices, TokenPrices | None]]] = {
+PRICES: Final[dict[str, ModelPrice]] = {
     # 2 Dec (before the budgeted Claude live test): the JUDGE tier had no price, so an Opus call would have
     # cost money the daily AI cap (D34) never saw. Anthropic's price list: $4 in / $20 out, cache read $0.20.
-    "claude-opus-5-5": (TokenPrices(Decimal(4), Decimal(5), Decimal("0.20"), Decimal(20)), None),
-    "claude-sonnet-5-5": (TokenPrices(Decimal(2), Decimal("2.50"), Decimal("0.10"), Decimal(10)), None),
-    "claude-haiku-5-5": (
-        TokenPrices(Decimal("0.10"), Decimal("0.125"), Decimal("0.01"), Decimal("0.50")),
-        TokenPrices(Decimal("0.50"), Decimal("0.625"), Decimal("0.05"), Decimal("2.50")),  # prompts > 100K
+    "claude-opus-5-5": ModelPrice(_usd(4, 5, "0.20", 20)),
+    "claude-sonnet-5-5": ModelPrice(_usd(2, "2.50", "0.10", 10)),
+    "claude-haiku-5-5": ModelPrice(
+        _usd("0.10", "0.125", "0.01", "0.50"),
+        _usd("0.50", "0.625", "0.05", "2.50"),  # prompts > 100K
     ),
 }
+# #328 (16 Dec, Hamthan): Gemini answers first on the test stack and stands by in production, so the daily AI
+# cap (D34) counts it too. Gemini reports the model's version ("gemini-3.1-pro-preview" for the alias
+# gemini-pro-latest), so a Gemini model is priced by its family. Official sources.md and
+# ai.google.dev/gemini-api/docs/pricing (16 Dec): Flash $1.50 in / $0.15 cached / $7.50 out from 1 Jan 2027
+# (the higher price, used now too: the cap never counts less than the bill); Flash-Lite $0.30 / $2.50; Pro
+# (3.1 Pro preview) $2 / $12, above 200K prompt tokens $4 / $18. A cached-input price the sources do not
+# give counts as uncached input, and Gemini has no cache-write charge (it counts as input; never less).
+GEMINI_FAMILIES: Final[tuple[tuple[re.Pattern[str], ModelPrice], ...]] = (
+    (re.compile(r"^gemini-(?:[\d.]+-)?flash-lite"), ModelPrice(_usd("0.30", "0.30", "0.30", "2.50"))),
+    (re.compile(r"^gemini-(?:[\d.]+-)?flash"), ModelPrice(_usd("1.50", "1.50", "0.15", "7.50"))),
+    (re.compile(r"^gemini-(?:[\d.]+-)?pro"), ModelPrice(_usd(2, 2, 2, 12), _usd(4, 4, 4, 18), 200_000)),
+)
+_UNPRICED_SEEN: set[str] = set()
+
+
+def price_of(model: str) -> ModelPrice | None:
+    """The model's prices: by its exact name (Claude), else by its Gemini family; None when unknown."""
+    name = model.strip().lower().removeprefix("models/")
+    if (exact := PRICES.get(name)) is not None:
+        return exact
+    return next((price for family, price in GEMINI_FAMILIES if family.match(name)), None)
 
 
 def call_cost(model: str, *, uncached: int, cache_write: int, cache_read: int, output: int) -> Decimal | None:
     """One model call's cost in USD, or None for a model without a price in the official sources."""
-    tiers = PRICES.get(model)
-    if tiers is None:
+    price = price_of(model)
+    if price is None:
         return None
-    base, long = tiers
-    p = long if long is not None and uncached + cache_write + cache_read > LONG_PROMPT else base
+    long = price.long is not None and uncached + cache_write + cache_read > price.long_from
+    p = price.long if long and price.long is not None else price.base
     return (
         uncached * p.input + cache_write * p.cache_write + cache_read * p.cache_read + output * p.output
     ) / _M
+
+
+def _unpriced(model: str) -> None:
+    """#328: a model with no price is not counted by the daily AI cap; say so once per model and process."""
+    if model in _UNPRICED_SEEN:
+        return
+    _UNPRICED_SEEN.add(model)
+    log.warning("agent.model_unpriced", model=model, cause="model_unpriced", fix=FIXES["model_unpriced"])
 
 
 class UsageMeter(AsyncCallbackHandler):
@@ -118,6 +167,8 @@ class UsageMeter(AsyncCallbackHandler):
                 )
                 if cost is not None:
                     self._log.cost_usd += cost
+                elif model:
+                    _unpriced(model)
 
 
 class RunStore:

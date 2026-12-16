@@ -15,7 +15,11 @@ from kx.core.contracts import AiRole
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# D27: Sonnet (SMART) on turns that may discuss money; Haiku (FAST) on the rest.
+# D27: Sonnet (SMART) on turns that may discuss money; Haiku (FAST) on the rest. #326 (16 Dec, Hamthan): a
+# money turn makes ONE SMART call, the deal graph's reading of the buyer's intent and numbers; the FAST tier
+# writes the replies, so the quotation role (no price before the quote is sent) and the role that answers
+# other questions on an open quote moved to FAST. The backend sets every price and the price guard checks
+# every reply, whatever the tier.
 FAST_ROLES = {
     AiRole.ORCHESTRATOR,
     AiRole.CONCIERGE,
@@ -24,31 +28,31 @@ FAST_ROLES = {
     AiRole.LEAD_QUALIFICATION,
     AiRole.CONTACT_CAPTURE,
     AiRole.FOLLOW_UP,
+    AiRole.QUOTATION,
+    AiRole.COMMUNICATION,
 }
 SMART_ROLES = {
-    AiRole.QUOTATION,
     AiRole.COMMERCIAL_APPROVAL,
-    AiRole.COMMUNICATION,
     AiRole.DEAL_CLOSER,
     AiRole.REPEAT_SALES,
 }
 
 
 @pytest.mark.parametrize("role", sorted(FAST_ROLES | SMART_ROLES, key=lambda r: r.value))
-def test_model_tier_matches_d27(role: AiRole) -> None:
+def test_model_tier_matches_d27_and_326(role: AiRole) -> None:
     tier = AgentRegistry().get(role).tier
     assert tier == (ModelTier.FAST if role in FAST_ROLES else ModelTier.SMART)
 
 
-def test_every_price_role_runs_on_the_smart_tier() -> None:
-    """A role that may quote prices must never be on the cheap model (D27): money turns get Sonnet."""
+def test_a_price_role_on_the_fast_tier_is_one_326_moved() -> None:
+    """A role that may quote prices stays on the SMART tier (D27) unless #326 moved it: there the deal
+    graph's SMART reading decides the money and the FAST tier only writes the reply."""
     reg = AgentRegistry()
+    moved = {AiRole.QUOTATION, AiRole.COMMUNICATION}
     for role in AiRole:
         spec = reg.get(role)
-        if (
-            spec.may_quote_prices and role is not AiRole.FOLLOW_UP
-        ):  # follow-up only re-engages, never quotes live
-            assert spec.tier == ModelTier.SMART, role
+        if spec.may_quote_prices and role is not AiRole.FOLLOW_UP:  # follow-up never quotes live
+            assert spec.tier == ModelTier.SMART or role in moved, role
 
 
 def _request(

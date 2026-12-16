@@ -248,33 +248,22 @@ async def test_a_specialist_answers_the_assistant_from_approved_facts_only() -> 
 
 
 @pytest.mark.parametrize(
-    ("text", "role"),
+    "text",
     [
-        ("what is the capacity of the 8325 container?", AiRole.PRODUCT),
-        ("is your foil safe in the oven?", AiRole.PRODUCT),
-        ("هل عندكم حاويات ألمنيوم مع غطاء؟", AiRole.PRODUCT),
-        ("what is your monthly production capacity?", AiRole.MANUFACTURING),
-        ("do you have ISO or halal certificates?", AiRole.MANUFACTURING),
+        "what is the capacity of the 8325 container?",
+        "هل عندكم حاويات ألمنيوم مع غطاء؟",
+        "what is your monthly production capacity?",
+        "كم السعر؟",
     ],
 )
-def test_arifas_words_pick_the_role(text: str, role: AiRole) -> None:
-    from arifaa_pack.topics import ARIFA_TOPICS
-
+def test_no_word_list_picks_the_role_before_a_quote(text: str) -> None:
+    """#301 (16 Dec): Arifa's router words are gone (they picked the product or manufacturing role). Before a
+    quote the qualifying role answers every message; it reads the question itself and asks the product or
+    manufacturing specialist when it needs one (D56)."""
     deal = make_deal(missing=["quantity"])
-    assert route(text, deal, topics=ARIFA_TOPICS).role is role
-
-
-@pytest.mark.parametrize(
-    ("text", "price"),
-    [
-        ("هل عندكم حاويات ألمنيوم؟", False),  # "do you have": the كم inside عندكم is no price ask
-        ("شكرا لكم", False),
-        ("كم السعر؟", True),
-        ("بكم الكرتون؟", True),
-        ("how much for 10,000?", True),
-    ],
-)
-def test_arabic_how_much_is_a_word_of_its_own(text: str, price: bool) -> None:
-    from kx.agents.router.service import asks_price
-
-    assert asks_price(text) is price
+    rt = route(deal)
+    assert (
+        rt.role is AiRole.LEAD_QUALIFICATION
+        and "ask_product_specialist" in AgentRegistry().get(rt.role).tools
+    )
+    assert text  # the buyer's words play no part in the route

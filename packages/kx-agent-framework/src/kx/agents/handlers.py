@@ -37,6 +37,7 @@ from kx.core.event_payloads import (
     QuoteApproved,
     QuoteCorrectionRequested,
     QuoteRejected,
+    QuoteSubmitted,
     SpecialPriceSet,
     parse_payload,
 )
@@ -70,6 +71,7 @@ SPECIAL_PRICE_INSTRUCTION = (
 
 HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.MESSAGE_RECEIVED: "agents.reply",
+    ev.QUOTE_SUBMITTED: "agents.cover_note",  # D9 / #246 (16 Dec): the AI's line for the quote message
     ev.QUOTE_APPROVED: "agents.quotation_resume",
     ev.QUOTE_REJECTED: "agents.quotation_resume",
     ev.QUOTE_CORRECTION_REQUESTED: "agents.quotation_resume",
@@ -125,6 +127,7 @@ class AgentHandlers:
     def handlers(self) -> dict[str, EventHandler]:
         impl: dict[str, EventHandler] = {
             ev.MESSAGE_RECEIVED: self._message,
+            ev.QUOTE_SUBMITTED: self._cover_note,
             ev.QUOTE_APPROVED: self._quote,
             ev.QUOTE_REJECTED: self._quote,
             ev.QUOTE_CORRECTION_REQUESTED: self._quote,
@@ -290,6 +293,17 @@ class AgentHandlers:
             event_id=str(event.event_id),
             cause="ai_turn_failed",
             fix=FIXES["ai_turn_failed"],
+        )
+
+    async def _cover_note(self, event: Event) -> None:
+        """D9 / #246 (16 Dec): Approval 1 of a quote opened (the CRM drafted it at full qualification, or the
+        AI's or a salesperson's request): the AI writes the line for the message that will carry it. Not for
+        the final quote (Approval 2) or a special price: those carry no such line."""
+        p = parse_payload(event, QuoteSubmitted)
+        if p.kind != "commercial":
+            return
+        await self.service.write_cover_note(
+            p.deal_ref, trigger_event=event.event_type, trigger_event_id=event.event_id
         )
 
     async def _quote(self, event: Event) -> None:

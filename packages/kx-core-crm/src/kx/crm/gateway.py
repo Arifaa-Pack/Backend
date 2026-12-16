@@ -174,6 +174,8 @@ log = get_logger(__name__)
 _NO_FOLLOW_UPS: Final = frozenset(
     {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
 )
+# #246: a version drafted and not yet approved (a new draft would supersede it)
+_WAITING_APPROVAL: Final = ("draft", "pending_approval", "overdue")
 
 
 class CrmGatewayImpl:
@@ -271,8 +273,16 @@ class CrmGatewayImpl:
         """Draft the quote. A product the AI may not price (custom, printed, unpriced: D8) becomes a
         "Pricing needed" task; a quantity below the MOQ or outside the tiers becomes a change request (D12).
         Either way the buyer is told the sales team prepares the quotation; the AI never guesses a price.
-        The same code drafts the first quote of a deal a salesperson entered by hand (WP-E6, #103)."""
+        The same code drafts the first quote of a deal a salesperson entered by hand (WP-E6, #103).
+        #246 (16 Dec): the CRM drafts the first quote itself at full qualification (`jobs.on_deal_qualified`),
+        so a version still waiting for approval is never drafted again (a second draft would supersede it);
+        both take the deal row first."""
         async with self._tx() as s:
+            await deal_svc.get_deal(s, deal_id, lock=True)
+            latest = await quotes.latest_version(s, deal_id)
+            if latest is not None and latest.status in _WAITING_APPROVAL:
+                log.info("gateway.quote_already_waiting", deal_ref=str(deal_id), status=latest.status)
+                return
             await quotes.draft_first_quote(s, self._deps, deal_id, Actor.ai(actor))
 
     async def evaluate_counter(

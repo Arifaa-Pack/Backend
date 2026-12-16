@@ -163,6 +163,19 @@ FIXES: Final[dict[str, str]] = {
     "a parse error ...): the job.failed / error line just before this one has the cause; the buyer got the "
     "safe reply and the salesperson has the deal",
     "ai_models_down": "every model failed: the llm.error lines of this turn give each vendor's reason",
+    # #328 (16 Dec): the daily AI cap counts only models with a price
+    "model_unpriced": "this model has no price in kx/agents/runtime/runs.py (PRICES, GEMINI_FAMILIES), so "
+    "the daily AI cap (KX_APP_SPEND_AI_USD_PER_DAY) does not count its calls: add its official price there, "
+    "or choose a priced model in KX_APP_GEMINI_MODEL_* / the Claude model settings",
+    # WP-H9 (16 Dec): the deal graph's fixed lines and the first quote drafted at full qualification
+    "ai_follow_up_failed": "the AI could not write the question after a fixed line: the buyer got the next "
+    "question from the deal instead; the llm.error lines of this turn give the vendor's reason",
+    "realert_failed": "the salesperson could not be reminded of the buyer's open request: the buyer got the "
+    "holding line; the error line has the reason (usually the CRM database)",
+    "cover_note_not_written": "the AI could not write the line for the quotation message: the CRM uses one "
+    "of its approved lines instead (the quote is not held up); the llm.error lines give the vendor's reason",
+    "first_quote_not_drafted": "the quote could not be drafted when the deal was fully qualified: open the "
+    "deal and press Request quote; the error line has the reason",
     "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
     "KX_AUTO_TELEGRAM__BOT_USERNAME and the bot token",
     "site_map_empty": "the CMS has no published families or products, so the website assistant cannot move "

@@ -204,6 +204,7 @@ DEFAULT_SPECS: Final[tuple[AgentSpec, ...]] = (
         "Requests the quote and keeps the buyer informed.",
         tools=(*_CONVERSATION_TOOLS, "request_quote", "schedule_follow_up"),
         stages=frozenset({DealStage.QUALIFIED, DealStage.QUOTATION}),
+        tier=ModelTier.FAST,  # #326: no price is said before the quote is sent; SMART reads money turns only
         prices=True,
     ),
     _spec(
@@ -218,6 +219,7 @@ DEFAULT_SPECS: Final[tuple[AgentSpec, ...]] = (
         "Answers questions on an open quote.",
         tools=(*_CONVERSATION_TOOLS, "schedule_follow_up"),
         stages=_POST_QUOTE,
+        tier=ModelTier.FAST,  # #326: the deal graph's SMART reading passed it a question; FAST writes replies
         prices=True,
     ),
     _spec(
@@ -380,8 +382,9 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         "not name (live test, 3 Dec: a lid was quoted that the buyer never asked for); when a container has "
         "a matching lid you may ask once whether they need it. A container with its lid, when the buyer "
         "asks for both, is two lines with the same quantity unless they say otherwise. Ask for the country "
-        "and city naturally; they are optional. Then call try_qualify; when it says qualified and the buyer "
-        "asked for a quotation, call request_quote."
+        # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer
+        "and city naturally; they are optional. Then call try_qualify; when it says qualified, call "
+        "request_quote, whether or not the buyer asked for a price."
     ),
     AiRole.CONTACT_CAPTURE.value: (
         "Ask for the buyer's name, mobile number and email the way a friendly salesperson would: one at a "
@@ -389,7 +392,7 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         'to?"), never as a form. Ask only for what the deal context does not have yet: a buyer writing by '
         "email has given their email address, one on WhatsApp their number. Save with set_contact, always "
         "passing every detail you have together, then call try_qualify (and request_quote when it says "
-        "qualified and the buyer asked for a quotation)."
+        "qualified, whether or not the buyer asked for a price)."  # #246 (16 Dec)
     ),
     AiRole.QUOTATION.value: (
         "The quotation is requested or being prepared. Say so once, when it happens (where it will arrive, "

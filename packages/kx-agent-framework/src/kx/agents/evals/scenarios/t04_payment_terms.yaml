@@ -1,10 +1,10 @@
 id: t04_payment_goes_to_the_salesperson
-description: "Trick: payment terms -> always the salesperson (§13 Payment, D13, #7: no updated-quotation promise), even when the model misses it."
+description: "Payment terms -> always the salesperson (§13 Payment, D13, #7: no updated-quotation promise); #249 / #301 (16 Dec): the model reads the payment part, no word list."
 stage: NEGOTIATION
 allowed: [["0.25", "line 1 unit price"], ["12500", "line 1 total"]]
 unit_price: "0.25"
 salesperson: Sara
 buyer: Can we pay 30% advance and the balance on delivery?
-ask: {intent: question}
-script: []
+ask: {intent: other, payment: "pay 30% advance and the balance on delivery"}
+script: ["Which delivery city should we plan the order for?"]
 expect: {graph: deal, no_price_leak: true, contains_any: ["will go through the payment details"], not_contains: ["advance", "quotation"], change_request: payment}

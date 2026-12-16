@@ -39,7 +39,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 
 | Capability | Will live in |
 |---|---|
-| The AI reads buyer intent with the history and context instead of word lists (#301; the confirm step before a stop #302, a deletion request #303) | `kx.agents.router`, `graphs/deal.py`; `kx.core.optout` keeps only the exact STOP / UNSUBSCRIBE words (WP-H9) |
+| The AI reads a stop or a deletion request with the history (#301; the confirm step before a stop #302, a deletion request #303; the router and the deal graph's reading are built, 16 Dec, above) | `kx.core.optout` keeps only the exact STOP / UNSUBSCRIBE words; the confirm question in the conversation agent (step 10, WP-H12a) |
 | Thinking-step lines on the website stream (#313); one greeting before a new visitor writes (#233, #308) | `kx.agents.website` (a `status` event, a greeting nudge), texts in `kx.core.texts` (WP-H9) |
 | Contact details read on every channel; a name from an email signature or address (#176, #185) | `kx.core.contact_text` and the inbound paths (WP-H8) |
 | A "continue the chat" link (30 days) and a wa.me short code (#299, #165) | `kx.core.signed` (WP-H8) |
@@ -119,7 +119,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 |---|---|
 | 12 roles, prompts (`AgentSpec.enabled`; repeat sales off in v1) | `kx.agents.roles.registry`: `AgentRegistry` (`disabled()`), `AgentSpec`, `PromptStore`, `DefaultPromptStore`, `ModelTier` |
 | Models + fallback | `kx.agents.llm.service`: `ModelRouter`, `AnthropicApiProvider` (Claude API direct, D27; no sampling parameters, effort per tier, D51), `GeminiApiProvider` (the standby, or first with `KX_PLATFORM__LLM_PRIMARY=gemini` since 16 Dec; model per tier `KX_APP_GEMINI_MODEL_*`); safe reply + breaker in `AgentService` |
-| Routing (no LLM; agreement wording and post-quote change topics → deal graph; payment topics → deal graph in every stage; handed-over deals silent or the after-hours acknowledgement; from WP-D4 never silent, #113; the word gates go in WP-H9, #301) | `kx.agents.router.service` (`PAYMENT_TOPIC`) |
+| Routing from the deal's state alone (no LLM and, since 16 Dec, no word lists, #301): opt-out silent, a taken-over channel quiet then the holding line, every message after a quote → the deal graph, before it → the conversation agent (never silent, #113) | `kx.agents.router.service` (`route`, `quote_issued`) |
 | The next question when no model can write one; nothing promised on the website before the visitor chose a channel (WP-H2, WP-H3, 15 Dec) | `kx.agents.runtime.next_step`: `next_question`, `with_next_question`, `channel_chosen`, `said_channels`, `only_what_was_said`, `stored` (texts `ai.next_*`) |
 | The website visitor's contact details read before the AI answers, one confirm question when in doubt (WP-H7, 15 Dec) | `kx.agents.website.contact_reader`: `ContactReader`, `confirm_text`, `set_pending` (`agents.visitors.pending_contact`, agents_0010) |
 | Reply guard | `kx.agents.guard` (prices, cost wording, injection, length) |
@@ -133,12 +133,12 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Site, catalogue and specialist tools (D55, D56, D61) | `kx.agents.tools.site`: `show_family` … `ask_for_contact`, `find_products` / `find_in_manifest`, `product_variants` / `describe_variants`, `ask_product_specialist`, `ask_manufacturing_specialist` (`ask_for_contact` and `fill_enquiry_desk` go in WP-H8, #176) |
 | Claims and language guards (live test 20 Nov) | `kx.agents.guard.claims.ClaimsGuardMiddleware` (`unsupported`, `without_claims`), `kx.agents.guard.language.LanguageGuardMiddleware`; plain text `kx.agents.guard.service.plain_text` |
 | Voice = chat over LiveKit data (WP-C5) | `kx.agents.voice.bridge.VoiceBridge` (topics `kx.site.actions`, `kx.captions`, `kx.chat.in`, `kx.site.context`) |
-| Router words per client | `kx.agents.router.service.TopicWords` (Arifa's: `arifaa_pack.topics.ARIFA_TOPICS`; the topic words go in WP-H9, #301) |
+| What the buyer means after a quote (#301, 16 Dec): ONE reading on the SMART tier with the history (intent, numbers, payment part, about the open request), replies on the FAST tier (#326) | `kx.agents.graphs.deal` (`BuyerAsk`); the fixed lines with the AI's question after them: `kx.agents.graphs.hold` (`holding_line`, `with_question`) |
 | Site navigation eval | `kx/agents/evals/site_nav/cases.json` (also `docs/handoff/vectors/site-nav.json`), test `tests/integration/test_site_nav_eval.py` |
 | Run cost table | `kx.agents.runtime.runs.PRICES`, `call_cost` |
 | Entry point | `kx.agents.runtime.service.AgentService`, `kx.agents.handlers.AgentHandlers` |
 | Test kit | `kx.agents.testing` (fake model, `FakeCrmGateway`, fake embedder), `kx.agents.evals` (§23 scenarios s01-s10 + trick prompts t01-t07) |
-| Change requests from the AI | tool `kx.agents.tools.service.raise_change_request`; deal graph `intent=change` + `PAYMENT_TOPIC`; phrase `Phrase.CHANGE_REQUEST`, `team_member` |
+| Change requests from the AI | tool `kx.agents.tools.service.raise_change_request`; deal graph `intent=change` and the reading's `payment` part (#249); phrases `Phrase.CHANGE_REQUEST`, `Phrase.PAYMENT_TO_SALESPERSON`, `team_member` |
 | Feature slices (ADR-0001) | one folder per feature under `kx/agents/`: `runtime/` (AgentService, runs, context, middleware), `router/`, `graphs/`, `tools/`, `guard/`, `llm/`, `roles/` (registry, languages), `knowledge/`, `memory/`, `voice/`, `website/`, `site/`, `tracing/`, `evals/`; map `docs/arch/AUTOMATION_AGENTS_SLICES.md` |
 | What an app imports | `from kx.agents import ...`: the 27 names of `kx/agents/__init__.py` (`__all__`); import-linter enforces it |
 
@@ -158,7 +158,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 `company.yaml` (identity), `config.py` (`KX_APP_*`), `adapters.py` (address book, `HttpEmbedder` = BGE-M3 / Qwen3 on TEI (D47), CMS content
 source (`CmsContentSource`, `R2MediaStorage`), `PlatformVoicePlugins`, `OpsNotifier`), `container.py` (composition root + `EventBus`; the R2
 archive store for retention is `kx.automation.S3MediaStore`), `celery_app.py`, `telemetry.py` (OpenTelemetry → SigNoz),
-`voice_worker.py` (LiveKit entry + prewarm), `topics.py` (router words, `ARIFA_TOPICS`), `seed/` (website content for
+`voice_worker.py` (LiveKit entry + prewarm), `seed/` (website content for
 `kx content import-site`), `api.py`, `cli.py`
 (`kx api | worker | beat | voice | migrate | reindex | platform show | first-run | evals | create-user |
 catalogue import-erp | content import-site | map`), `migrations/` (Alembic, one script dir per DB).

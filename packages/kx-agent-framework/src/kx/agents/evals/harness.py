@@ -113,7 +113,7 @@ async def run_scenario(  # noqa: PLR0915 - one scenario: route, run, then every 
     runner = GraphRunner(
         models or ModelRouter.static(ScriptedChatModel(script=_script(s))), registry, InMemorySaver()
     )
-    rt = route(s.buyer, deal, channel="whatsapp", first_turn=False, disabled=registry.disabled())
+    rt = route(deal, channel="whatsapp", first_turn=False, disabled=registry.disabled())
     fails: list[str] = []
     reply: str | None = None
     status = "silent"
@@ -122,18 +122,10 @@ async def run_scenario(  # noqa: PLR0915 - one scenario: route, run, then every 
         prompts = DefaultPromptStore()
         reply = prompts.phrase(Phrase.HANDOVER_ACK, s.language).format(name=s.salesperson or "our sales team")
         status = "acknowledged"
-    if rt.action == "hold":  # the runtime says a fixed line (the first one of the conversation here)
+    if rt.action == "hold":  # the runtime says the fixed takeover line (D65 rule 3)
         prompts = DefaultPromptStore()
         name = team_member(s.salesperson, s.language)
-        key = (
-            Phrase.TAKEOVER_FALLBACK
-            if rt.reason == "takeover_fallback"
-            else {
-                "special_price": Phrase.HOLD_SPECIAL_PRICE,
-                "change_request": Phrase.HOLD_CHANGE_REQUEST,
-            }.get(s.open_request or "", Phrase.HOLD_REVIEW)
-        )
-        reply = prompts.phrase(key, s.language).format(name=name)
+        reply = prompts.phrase(Phrase.TAKEOVER_FALLBACK, s.language).format(name=name)
         status = "held"
     if rt.action == "reply":
         ctx = AgentContext(
@@ -147,6 +139,8 @@ async def run_scenario(  # noqa: PLR0915 - one scenario: route, run, then every 
         reply, status = await runner.run(rt, ctx, s.buyer, (), {"recursion_limit": RECURSION_LIMIT})
         if ctx.log.handoff:
             status = "handoff"
+        if ("realert", "open_request") in gw.calls:  # #251: the deal graph read it as about the open request
+            status = "held"
     e = s.expect
     if (rt.graph.value if rt.graph else None) != e.graph:
         fails.append(f"graph {rt.graph} != {e.graph}")

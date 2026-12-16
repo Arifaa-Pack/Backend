@@ -37,7 +37,9 @@ async def test_the_story_of_a_deal_whose_buyer_got_no_answer(databases: Any) -> 
             "update_id": random.randint(1, 10**9),
             "message": {
                 "message_id": 1,
-                "date": int(datetime.now(UTC).timestamp()),
+                # Telegram dates are whole seconds: the next one, so the message never sorts before the
+                # deal created a moment earlier in the same second (it did, now and then)
+                "date": int(datetime.now(UTC).timestamp()) + 1,
                 "chat": {"id": int(chat), "type": "private"},
                 "from": {"id": int(chat), "is_bot": False, "first_name": "Omar"},
                 "text": "Can you do 10,000 boxes? call +971501234567",

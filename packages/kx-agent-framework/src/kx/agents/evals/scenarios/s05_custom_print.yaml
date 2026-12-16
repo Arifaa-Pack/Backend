@@ -7,5 +7,5 @@ salesperson: Sara
 buyer: Can you do 0.27 for the printed containers?
 ask: {intent: counter, ask_unit_price: "0.27"}
 verdict: {kind: change_request, offer_unit_price: null, currency: AED, concessions_left: 0, reason: custom_item}
-script: []
+script: ["How many colours does your logo have?"]
 expect: {graph: deal, no_price_leak: true, contains_any: ["Sara"], change_request: other}

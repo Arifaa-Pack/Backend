@@ -71,12 +71,11 @@ _define(
 _define(
     "ai.manager_60",
     "ai",
-    "Our sales team is reviewing your special price request. They will get back to you as soon as possible. "
-    "Meanwhile, would you like a sample or the lid option?",
+    "Our sales team is reviewing your special price request. They will get back to you as soon as possible.",
     "The buyer insists below the minimum: an open request; the AI keeps the chat going (§12.2 rule 4, #101, "
-    "#113; 2 Dec: 'as soon as possible').",
-    ar="يقوم فريق المبيعات لدينا بمراجعة طلب السعر الخاص بك، وسيعودون إليك في أقرب وقت ممكن. "
-    "في هذه الأثناء، هل ترغب في عينة أو خيار الغطاء؟",
+    "#113; 2 Dec: 'as soon as possible'). The fixed sentence only: the AI writes the follow-up question "
+    "(#150, 16 Dec), never a sample or a lid on its own.",
+    ar="يقوم فريق المبيعات لدينا بمراجعة طلب السعر الخاص بك، وسيعودون إليك في أقرب وقت ممكن.",
 )
 _define(
     "ai.handoff",
@@ -197,13 +196,10 @@ _define(
     "ai.change_request",
     "ai",
     "Good question — I've passed this to {name}. "
-    "You'll get an updated quotation within {hours} working hours. Meanwhile, would you like a sample "
-    "or the lid option?",
-    "A buyer asks for a change the AI may not decide (an open request, #113: ends with a follow-up "
-    "question). "
-    "{name} = the salesperson, {hours} = the SLA.",
-    ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل. في هذه "
-    "الأثناء، هل ترغب في عينة أو خيار الغطاء؟",
+    "You'll get an updated quotation within {hours} working hours.",
+    "A buyer asks for a change the AI may not decide (an open request, #113, #250). The fixed sentence only: "
+    "the AI writes the follow-up question (#150, 16 Dec). {name} = the salesperson, {hours} = the SLA.",
+    ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
 )
 _define(
     "ai.revised_quote",
@@ -215,55 +211,54 @@ _define(
 _define(
     "ai.payment_to_salesperson",
     "ai",
-    "{name} will go through the payment details with you. Meanwhile, is there anything "
-    "else about the products I can help with?",
-    "#7 (1 Dec): a buyer's payment question. Only the salesperson talks about payment; no promise of an "
-    "updated quotation. {name} = the salesperson.",
-    ar="سيتواصل معك {name} لمناقشة تفاصيل الدفع. في هذه الأثناء، هل هناك أي شيء آخر عن "
-    "المنتجات يمكنني مساعدتك به؟",
+    "{name} will go through the payment details with you.",
+    "#7 (1 Dec), #249 (16 Dec): the payment part of a buyer's message. Only the salesperson talks about "
+    "payment; no promise of an updated quotation. The fixed sentence only: the AI writes the follow-up "
+    "question (#150). {name} = the salesperson.",
+    ar="سيتواصل معك {name} لمناقشة تفاصيل الدفع.",
 )
 _define(
     "ai.hold_special_price",
     "ai",
     "Our sales team is still reviewing your special price request and will get back to you as soon as "
-    "possible. Meanwhile, would you like a sample or the lid option?",
-    "D65 (#113): the buyer asks about an open special-price request on any channel.",
-    ar="لا يزال فريق المبيعات يراجع طلب السعر الخاص بك وسيعود إليك في أقرب وقت ممكن. في هذه الأثناء، "
-    "هل ترغب في عينة أو خيار الغطاء؟",
+    "possible.",
+    "D65 (#113): the buyer asks about an open special-price request on any channel. The fixed sentence "
+    "only: the AI writes the follow-up question (#150, 16 Dec), never a sample or a lid on its own.",
+    ar="لا يزال فريق المبيعات يراجع طلب السعر الخاص بك وسيعود إليك في أقرب وقت ممكن.",
 )
 _define(
     "ai.hold_change_request",
     "ai",
-    "Our sales team is reviewing your request and will get back to you as soon as possible. "
-    "Meanwhile, would you like a sample or the lid option?",
-    "D65 (#113): the buyer asks about an open change request (delivery, quantity, print ...) on any channel.",
-    ar="يقوم فريق المبيعات لدينا بمراجعة طلبك وسيعود إليك في أقرب وقت ممكن. في هذه الأثناء، هل ترغب "
-    "في عينة أو خيار الغطاء؟",
+    "Our sales team is still reviewing the change you asked for; the new price comes with the revised "
+    "quotation, as soon as possible.",
+    "D65 (#113), #251 (16 Dec): the buyer asks about an open change request (delivery, quantity, print ...) "
+    "or talks price while it is open, on any channel. The fixed sentence only: the AI writes the follow-up "
+    "question (#150).",
+    ar="لا يزال فريق المبيعات لدينا يراجع التغيير الذي طلبته، وسيأتي السعر الجديد مع عرض الأسعار المعدّل "
+    "في أقرب وقت ممكن.",
 )
 _define(
     "ai.hold_review",
     "ai",
-    "Our sales team is looking into this and will get back to you as soon as possible. "
-    "Meanwhile, can I help you with product details or samples?",
-    "D65 (#113): the buyer asks about something the AI handed to the team (a review request).",
-    ar="يتابع فريق المبيعات لدينا هذا الأمر وسيعود إليك في أقرب وقت ممكن. "
-    "في هذه الأثناء، هل يمكنني مساعدتك في تفاصيل المنتج أو العينات؟",
+    "Our sales team is looking into this and will get back to you as soon as possible.",
+    "D65 (#113): the buyer asks about something the AI handed to the team (a review request). The fixed "
+    "sentence only: the AI writes the follow-up question (#150, 16 Dec).",
+    ar="يتابع فريق المبيعات لدينا هذا الأمر وسيعود إليك في أقرب وقت ممكن.",
 )
 _define(
     "ai.hold_again",
     "ai",
-    "{name} is still on it — you'll hear back soon. Anything else I can help with in the meantime?",
-    "D65 (#113): the same open request asked about again: a shorter line (never word for word). "
-    "{name} = the salesperson.",
-    ar="لا يزال {name} يتابع طلبك — ستتلقى رداً قريباً. هل هناك أي شيء آخر يمكنني مساعدتك به في الأثناء؟",
+    "{name} is still on it — you'll hear back soon.",
+    "D65 (#113): the same open request asked about again: a shorter line (never word for word), then the "
+    "AI's follow-up question (#150). {name} = the salesperson.",
+    ar="لا يزال {name} يتابع طلبك — ستتلقى رداً قريباً.",
 )
 _define(
     "ai.hold_again_2",
     "ai",
-    "Thanks for your patience — our team is still on it. Is there anything else you'd like to know "
-    "meanwhile?",
-    "D65 (#113): the second variant of the shorter holding line.",
-    ar="شكراً لصبرك — لا يزال فريقنا يتابع الأمر. هل هناك أي شيء آخر تود معرفته في الأثناء؟",
+    "Thanks for your patience — our team is still on it.",
+    "D65 (#113): the second variant of the shorter holding line, then the AI's follow-up question (#150).",
+    ar="شكراً لصبرك — لا يزال فريقنا يتابع الأمر.",
 )
 _define(
     "ai.takeover_fallback",

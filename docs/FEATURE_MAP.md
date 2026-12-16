@@ -122,7 +122,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `quote.not_delivered.v1` | `kx.core.event_payloads:QuoteNotDelivered` | `crm: kx.crm.jobs:on_quote_not_delivered` |
 | `quote.rejected.v1` | `kx.core.event_payloads:QuoteRejected` | `agents: kx.agents.handlers:AgentHandlers._quote` |
 | `quote.resend_requested.v1` | `kx.core.event_payloads:QuoteResendRequested` | `automation: kx.automation.handlers:EventHandlers._quote_resend` |
-| `quote.submitted.v1` | `kx.core.event_payloads:QuoteSubmitted` | `automation: kx.automation.handlers:EventHandlers._quote_submitted`<br>`crm: kx.crm.jobs:on_staff_alert` |
+| `quote.submitted.v1` | `kx.core.event_payloads:QuoteSubmitted` | `agents: kx.agents.handlers:AgentHandlers._cover_note`<br>`automation: kx.automation.handlers:EventHandlers._quote_submitted`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `settings.changed.v1` | `kx.core.event_payloads:SettingsChanged` | `none, on purpose: audit: CRM processes re-read settings within 30 s; other packages keep no copy` |
 | `staff.notice_requested.v1` | `kx.core.event_payloads:StaffNotice` | `automation: kx.automation.handlers:EventHandlers._staff_notice`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `texts.text_changed.v1` | `kx.core.event_payloads:MessageTextChanged` | `app: arifaa_pack.texts_sync:translate_text` |
@@ -349,7 +349,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | --- | --- | --- | --- |
 | `app.heartbeat` | 0:00:30 | `arifaa_pack.container:_periodic.<locals>.beat_heartbeat` | `arifaa_pack.telemetry:heartbeat` |
 | `app.retention` | <crontab: 11 23 * * * (m/h/dM/MY/d)> | `arifaa_pack.container:_periodic.<locals>.retention_plumbing` | `kx.agents.retention:run_retention`<br>`kx.automation.retention:plumbing_rules`<br>`kx.cms.retention:plumbing_rules`<br>`kx.crm.retention.service:plumbing_rules` |
-| `automation.mail_poll` | 0:00:30 | `kx.automation.jobs:periodic_jobs.<locals>.mail_poll` | `kx.automation.email.stalwart:raw_key` |
+| `automation.mail_poll` | 0:00:10 | `kx.automation.jobs:periodic_jobs.<locals>.mail_poll` | `kx.automation.email.stalwart:raw_key` |
 | `automation.price_scrapes` | <crontab: 0 2 * * * (m/h/dM/MY/d)> | `kx.automation.jobs:periodic_jobs.<locals>.scrapes` | - |
 | `automation.requeue_outbound` | <crontab: */5 * * * * (m/h/dM/MY/d)> | `kx.automation.jobs:periodic_jobs.<locals>.requeue` | `kx.automation._shared.outbox:emit` |
 | `crm.approval_sweep` | <crontab: */5 * * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.sweep` | `kx.crm.approvals.service:sweep_overdue`<br>`kx.crm.change_requests.service:sweep_escalations` |
@@ -360,9 +360,9 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `crm.retention` | <crontab: 41 23 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.retention_` | `kx.crm.retention.service:run_retention` |
 | `crm.scheduled_reports` | <crontab: */15 * * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.reports` | `kx.crm.reports.scheduled:send_due` |
 | `jobs.dispatch_due` | 0:00:30 | `arifaa_pack.container:_periodic.<locals>.dispatch_due` | - |
-| `relay.agents` | 0:00:05 | `arifaa_pack.container:_periodic.<locals>.relay_agents` | - |
-| `relay.automation` | 0:00:05 | `kx.automation.jobs:periodic_jobs.<locals>.relay` | - |
-| `relay.cms` | 0:00:05 | `arifaa_pack.container:_periodic.<locals>.relay_cms` | - |
-| `relay.crm` | 0:00:05 | `kx.crm.jobs:periodic_jobs.<locals>.relay` | - |
+| `relay.agents` | 0:00:02 | `arifaa_pack.container:_periodic.<locals>.relay_agents` | - |
+| `relay.automation` | 0:00:02 | `kx.automation.jobs:periodic_jobs.<locals>.relay` | - |
+| `relay.cms` | 0:00:02 | `arifaa_pack.container:_periodic.<locals>.relay_cms` | - |
+| `relay.crm` | 0:00:02 | `kx.crm.jobs:periodic_jobs.<locals>.relay` | - |
 
 <!-- END GENERATED -->

@@ -2108,3 +2108,53 @@ when the safe loader is committed, #259). Next: WP-H9.
   owner, with the backend step it waits for), `ARIFA_TICKETS_STATUS.md` (the 102 items of the 5 Dec lists with their
   decisions), notes in the older pages and the API heads, the generated API documents regenerated. Not regenerated
   yet: the Word copies (after the product is built).
+
+## 16 Dec: step 2 built (WP-H9 part a): the AI reads the buyer's words; no word list decides (#301)
+
+Started from the partial work of the stopped agent run (its patch, reviewed and finished here).
+
+* **The router** (`kx/agents/router/service.py`) routes from the deal's state alone: an opt-out is silent, a
+  channel a person took over is quiet (then the holding line after the fallback hours), every message after a
+  quote goes to the deal graph, before it to the conversation agent; won and lost deals keep their roles. The
+  price, counter, agreement, payment, change and topic words are gone with `arifaa_pack/topics.py`,
+  `TopicWords` and `PAYMENT_TOPIC` (#244-#250, the tester's K-1 ... K-5).
+* **The deal graph** (`graphs/deal.py`) makes ONE reading of each message after a quote on the SMART tier, with
+  the conversation's last turns and the quotation as the buyer saw it: the intent (counter, acceptance in any
+  wording, question, change, refusal, closing, other), the numbers the buyer wrote (a price the buyer never
+  wrote is dropped), the payment part, and whether it is about the request our team is deciding (#247-#251);
+  the FAST tier writes the reply (#326). A message about something else goes to the conversation agent. The
+  fixed lines (holding, change request, payment, special price) keep only their fixed sentence and the AI writes
+  the question after it, never a sample or a lid on its own (#150; `graphs/hold.py`); when the model fails, the
+  question comes from what the deal still needs.
+* **The first quote at full qualification** (#246): the CRM drafts it when the deal is fully qualified and has a
+  channel (`jobs.on_deal_qualified`), with no price word from the buyer; the AI's own request in the same turn
+  and a replayed event find the version waiting and never draft twice (both take the deal row first).
+* **The cover line (D9)**: the quotation graph wrote it in the turn that asked for the quote; now that the CRM
+  drafts the quote, the AI writes it when Approval 1 opens (`quote.submitted.v1`, new handler
+  `agents.cover_note`), on the FAST tier, once per event, never with an amount; a line already on the version is
+  never replaced. Without it the CRM's approved variants are used, as before.
+* **Payment before a quote** goes to the salesperson with the payment line ("{name} will go through the
+  payment details with you"), not the change-request line that promised an updated quotation (#7).
+* **Model tiers (#326):** the quotation role and the role that answers other questions on an open quote moved to
+  the FAST tier (the money is read once on SMART); the price second opinion, a hard read, moved to SMART. To
+  measure at checkpoint 2 (step 14): a priced reply can now take a SMART reading, a FAST reply and a SMART
+  second opinion; the target is under 10 s.
+* **The daily AI cap counts Gemini (#328):** `kx/agents/runtime/runs.py` prices Gemini by family (Gemini reports
+  the version it ran, e.g. `gemini-3.1-pro-preview` for the alias `gemini-pro-latest`): Flash $1.50 / $0.15
+  cached / $7.50 per 1M (its 2027 price, so the cap never counts less than the bill), Flash-Lite $0.30 / $2.50,
+  Pro $2 / $12 (above 200K prompt tokens $4 / $18; Google's price page, 16 Dec). A model without a price logs
+  `agent.model_unpriced` once (cause `model_unpriced`).
+* **Also:** `docs/FEATURE_MAP.md` regenerated (stale since WP-H6: relay every 2 s, mail read every 10 s; the new
+  `quote.submitted.v1` subscriber); the lint note on CRM migration 0031 (its table names are a constant); the
+  Linux test runner no longer copies `.claude/` (Claude Code's agent worktrees, 764 MB) or `data/`.
+* **Tests:** the scenario tests, the stop-reading tests and the tier tests follow the new flow (the quote is
+  asked for with `request_quote`, the reading comes first after a quote, the fixed lines end with the AI's
+  question, D27 tiers as #326 changed them); new: `test_ai_router.py` (the reading, the hold, the tiers),
+  `test_cover_note_db.py` (the cover line), the Gemini costs, the AI deal drafted once at full qualification.
+  Non-database: 1,377 passed, 0 failed. Database (Linux runner, one session per package, as their `conftest`
+  imports need): scenarios and agents 129, CRM 241, automation 131, CMS 15, root db and integration 41 (1
+  skipped), all passing; `test_debug_story_db` made deterministic (its Telegram message, dated in whole seconds,
+  sorted before the deal created in the same second now and then). Ruff, mypy --strict, import-linter clean.
+* **Not done here:** the translation review workbook still shows the old endings of the fixed lines (the
+  sample / lid question): it is refreshed with the other text changes in step 15.
+

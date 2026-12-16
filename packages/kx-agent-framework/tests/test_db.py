@@ -14,8 +14,8 @@ from kx.agents.llm.service import ModelRouter
 from kx.agents.memory.service import open_checkpointer
 from kx.agents.orm import Base
 from kx.agents.runtime.service import AgentService, InboundTurn
-from kx.agents.testing import FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal
-from kx.core.contracts import DealStage
+from kx.agents.testing import FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal, tool_call
+from kx.core.contracts import AiRole, DealStage
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -214,15 +214,17 @@ async def test_content_published_while_embeddings_are_down_still_reaches_the_ai(
     assert result.hits[0].title == "Foil rolls" and result.hits[0].similarity > 0
 
 
-async def test_quotation_waits_durably_and_resumes(databases: Any, pg_databases: dict[str, str]) -> None:
+async def test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_waits(
+    databases: Any, pg_databases: dict[str, str]
+) -> None:
+    """#246 (16 Dec): the CRM drafts the first quote at full qualification (`jobs.on_deal_qualified`). The
+    buyer's turn on a qualified deal, with no price word, goes to the conversation agent as the quotation role
+    (its request_quote never drafts twice) and no graph waits for the approval: automation sends the approved
+    quote, as for a deal entered by hand. An approval outcome with nothing waiting says nothing."""
     deal = make_deal(DealStage.QUALIFIED)
     gw = FakeCrmGateway(deal)
     model = ScriptedChatModel(
-        script=[
-            "Happy to look at better pricing for bigger or repeat orders, just reply here.",
-            "Your quotation is being prepared.",
-            "Our team will contact you shortly.",
-        ]
+        script=[tool_call("request_quote"), "Your quotation is being prepared. Anything else I can note?"]
     )
     sent: list[str] = []
 
@@ -239,14 +241,17 @@ async def test_quotation_waits_durably_and_resumes(databases: Any, pg_databases:
         )
         turn = InboundTurn(
             channel="whatsapp",
-            text="please send the price",
+            text="That is all for now, thanks",
             deal_id=deal.deal_id,
             thread_key=f"whatsapp:{uuid.uuid7()}",
             trigger_event="message.received.v1",
             trigger_event_id=uuid.uuid7(),
         )
         first = await svc.handle_turn(turn, deliver)
-        assert first.route.graph and first.route.graph.value == "quotation"
+        assert first.route.graph and (first.route.graph.value, first.route.role) == (
+            "conversation",
+            AiRole.QUOTATION,
+        )
         assert ("request_quote", None) in gw.calls
     async with open_checkpointer(pg_databases["agents"], setup=False) as saver2:  # fresh process
         svc2 = AgentService(
@@ -259,8 +264,8 @@ async def test_quotation_waits_durably_and_resumes(databases: Any, pg_databases:
             trigger_event_id=uuid.uuid7(),
             deliver=deliver,
         )
-    assert done is not None and done.status == "handoff"
-    assert sent == ["Your quotation is being prepared.", "Our team will contact you shortly."]
+    assert done is not None and done.reply is None and done.status == "ok"
+    assert sent == ["Your quotation is being prepared. Anything else I can note?"]
 
 
 # ---------------------------------------------------------------- D65 (#113, #7): READY_TO_CLOSE takeover

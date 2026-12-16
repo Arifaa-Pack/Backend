@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import update
 
 from kx.agents.graphs.deal import BuyerAsk
+from kx.agents.testing import tool_call
 from kx.core.auth import Principal, Role
 from kx.core.contracts import AiRole, ContactPatch
 from kx.core.db import Databases
@@ -65,8 +66,13 @@ async def decide(w: World, deal_id: uuid.UUID, who: Principal, decision: str = "
 
 
 async def request_quote(w: World, deal_id: uuid.UUID) -> None:
-    reply = await w.ai(deal_id, "Please send me the price.", [COVER, PREPARING])
+    """#246 (16 Dec): the qualified deal's first quote needs no price word. In production the CRM drafts it at
+    full qualification (`on_deal_qualified`); this world runs no CRM jobs, so the AI's request_quote drafts it
+    in the buyer's turn, as it does when it is first. Approval 1 opens (quote.submitted) and the AI's cover
+    line (D9) is stored as `AgentHandlers._cover_note` stores it."""
+    reply = await w.ai(deal_id, "Please send me the price.", [tool_call("request_quote"), PREPARING])
     assert reply == PREPARING
+    await w.gw.set_cover_note(deal_id, COVER, AiRole.QUOTATION)
 
 
 async def setting(w: World, key: str, value: Any) -> None:
@@ -209,12 +215,13 @@ async def test_scenario_3_buyer_insists_below_the_minimum(world: World) -> None:
         )
         assert reply and offer in reply
     seen = len(w.sender.sent)
+    question = "Is the 120,000 pieces for one delivery or spread over the year?"
     reply = await w.ai(
-        deal, "0.20 or I go elsewhere.", [BuyerAsk(intent="counter", ask_unit_price=D("0.20"))]
+        deal, "0.20 or I go elsewhere.", [BuyerAsk(intent="counter", ask_unit_price=D("0.20")), question]
     )
     assert reply == (  # #101 / #113: an open request, never silent; "as soon as possible" (2 Dec)
         "Our sales team is reviewing your special price request. They will get back to you as soon as "
-        "possible. Meanwhile, would you like a sample or the lid option?"
+        f"possible. {question}"  # #150 (16 Dec): the AI's own question after the fixed sentence
     )
     calls = len(w.caller.calls)
     await w.run_ladder_until(w.now)  # #101 at 0 min: the salesperson and the manager, by WhatsApp
@@ -248,11 +255,16 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
     reply = await w.ai(
         deal,
         "Can you deliver in 5 days?",
-        [BuyerAsk(intent="change", change_type="delivery", change_field="delivery_time", requested="5 days")],
+        [
+            BuyerAsk(
+                intent="change", change_type="delivery", change_field="delivery_time", requested="5 days"
+            ),
+            "Is the 5 days for the first delivery only?",
+        ],
     )
-    assert reply == (
+    assert reply == (  # #150 / #250 (16 Dec): the fixed sentence, then the AI's own question
         "Good question — I've passed this to Sara from our sales team. You'll get an updated quotation "
-        "within 4 working hours. Meanwhile, would you like a sample or the lid option?"
+        "within 4 working hours. Is the 5 days for the first delivery only?"
     )
     (cr,) = await w.sql("SELECT id, fields FROM crm.change_requests WHERE deal_id = :d", d=deal)
     assert cr[1] == [
@@ -387,10 +399,7 @@ async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
         reply = await w.ai(
             deal_id,
             "أرسل لي السعر من فضلك",
-            [
-                "إذا كانت لديكم كمية أكبر أو طلبات متكررة، راسلنا لنتفق على السعر.",
-                "شكراً لك! يتم الآن إعداد عرض السعر ومراجعته من فريق المبيعات.",
-            ],
+            [tool_call("request_quote"), "شكراً لك! يتم الآن إعداد عرض السعر ومراجعته من فريق المبيعات."],
         )
         assert reply and "عرض السعر" in reply
         await decide(w, deal_id, SARA)

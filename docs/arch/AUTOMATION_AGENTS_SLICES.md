@@ -51,7 +51,7 @@ schedule table), `models.py` (ORM), `repo.py` (queries), `retention.py`, `__init
 | Slice | What it is (SRS) | Files | Was |
 | --- | --- | --- | --- |
 | `runtime/` | The turn engine: one inbound buyer turn → route → one idempotent run → guarded reply; run bookkeeping, per-run context, the role middleware; the next question from the deal when no model can write one, and the website's channel step (WP-H2, WP-H3, 15 Dec) | `service.py` (AgentService, GraphRunner), `runs.py`, `context.py`, `middleware.py`, `next_step.py` (15 Dec) | `service.py`, `runs.py`, `context.py`, `middleware.py` |
-| `router/` | The deterministic router (the Orchestrator role): which graph answers; no LLM decides. Planned (decided 16 Dec, WP-H9, #301): its word gates go and the model reads each message's intent with the history and context | `service.py` | `orchestrator.py` |
+| `router/` | The deterministic router (the Orchestrator role): which graph answers, from the deal's state alone; no LLM and, since 16 Dec (#301, WP-H9a), no word list decides: the graph that answers reads the buyer's words (the deal graph's one SMART reading after a quote) | `service.py` | `orchestrator.py` |
 | `graphs/` | LangGraph graphs: conversation, quotation (interrupt / resume), deal | `conversation.py`, `quotation.py`, `deal.py`, `compose.py` | (unchanged) |
 | `tools/` | Agent tools over the CrmGateway and the knowledge base; the site, catalogue and specialist tools (D55, D56, D61) | `service.py`, `site.py` | `tools.py` |
 | `guard/` | The reply guard: prices, cost wording, injection, length (§11.1; fails closed); the claims guard (no invented certificates or capacities) and the language guard (live test 20 Nov) | `service.py`, `claims.py`, `language.py` | `guard.py` |

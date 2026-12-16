@@ -23,8 +23,10 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.causes import FIXES
 from kx.core.contracts import DealStage
 from kx.core.db import Databases
+from kx.core.errors import RuleViolation
 from kx.core.event_payloads import (
     ConversationSummaryUpdated,
     DealQualified,
@@ -345,22 +347,57 @@ async def on_message_status(session: AsyncSession, deps: CrmDeps, event: Event) 
 @once("crm.requirement_summary")
 async def on_deal_qualified(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """§5 step 3 / §6.5 / §17 row 1: the qualified deal's Requirement Summary goes to the buyer; a deal a
-    salesperson entered by hand also gets its first quote (#103, WP-E6)."""
+    salesperson entered by hand also gets its first quote (#103, WP-E6), an AI deal at full qualification
+    (#246)."""
     p = parse_payload(event, DealQualified)
     deal = await session.get(Deal, p.deal_ref)
     if deal is not None:
         await summary.send_requirement_summary(session, deps, deal)
         await _first_quote_of_manual_deal(session, deps, deal)
+        await _first_quote_at_full_qualification(session, deps, deal)
+
+
+async def _first_quote_at_full_qualification(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
+    """#246 (16 Dec, Hamthan): an AI deal gets its first quote as soon as it is fully qualified and the
+    quotation channel is known, with no price word from the buyer; it still goes out only after Approval 1,
+    and the AI tells the buyer it is being prepared. The deal row is locked first, as the AI's own request
+    takes it (`CrmGatewayImpl.request_quote`), so the two never draft twice. A BASIC deal keeps the AI's
+    request (the "Pricing needed" task). In its own savepoint, like the manual deal's."""
+    if deal.source == "manual":  # _first_quote_of_manual_deal
+        return
+    deal = await deal_svc.get_deal(session, deal.id, lock=True)
+    if DealStage(deal.stage) is not DealStage.QUALIFIED or deal.qualification != "full":
+        return
+    if await quotes.latest_version(session, deal.id) is not None:
+        return
+    try:
+        quotes.recipient(await deal_svc.contact_of(session, deal))
+    except RuleViolation:  # no WhatsApp, Telegram or email yet: the AI asks where, then requests the quote
+        log.info("crm.first_quote.no_channel", deal_ref=str(deal.id))
+        return
+    deal_id = deal.id
+    try:
+        async with session.begin_nested():
+            await quotes.draft_first_quote(session, deps, deal_id, Actor.system("full_qualification"))
+    except Exception as exc:  # the summary still goes out; the salesperson can request the quote by hand
+        log.warning(
+            "crm.first_quote_failed",
+            deal_ref=str(deal_id),
+            error=type(exc).__name__,
+            cause="first_quote_not_drafted",
+            fix=FIXES["first_quote_not_drafted"],
+            exc_info=True,
+        )
 
 
 async def _first_quote_of_manual_deal(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
     """#103 (SRS §8 qualification levels; CRM-10): a deal entered by hand has no AI conversation, so nobody
     asked for its quote. FULL gets the automatic quotation (approval 1 by the salesperson, as usual), BASIC
     the "Pricing needed" task: the same code as the AI's quotation tool (`quotes.draft_first_quote`).
-    Only a manual deal still QUALIFIED with no quote version: an AI deal is quoted by the AI in its own turn
-    (drafting here as well would race it and draft twice), and a salesperson who pressed "Request quote"
-    first already has a version. In its own savepoint: if drafting fails, the Requirement Summary still goes
-    out and the salesperson can press "Request quote"."""
+    Only a manual deal still QUALIFIED with no quote version (an AI deal is drafted by
+    `_first_quote_at_full_qualification`, #246); a salesperson who pressed "Request quote" first already has a
+    version. In its own savepoint: if
+    drafting fails, the Requirement Summary still goes out and the salesperson can press "Request quote"."""
     if deal.source != "manual" or DealStage(deal.stage) is not DealStage.QUALIFIED:
         return
     if await quotes.latest_version(session, deal.id) is not None:

@@ -29,7 +29,8 @@ from pydantic import BaseModel
 from kx.agents.graphs.compose import compose
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import build_deal_graph
-from kx.agents.graphs.quotation import build_quotation_graph
+from kx.agents.graphs.hold import holding_line
+from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
@@ -44,7 +45,7 @@ from kx.agents.roles.registry import (
     PromptStore,
     team_member,
 )
-from kx.agents.router.service import GENERIC_TOPICS, Route, TopicWords, route
+from kx.agents.router.service import Route, route
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.next_step import WEBSITE_CHANNELS, next_question, topic_of, with_next_question
@@ -70,13 +71,12 @@ from kx.core.optout import StopMatch, is_deletion_request, where_said
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
-# D65 (#113): the first holding line per open request, then the shorter ones in turn
-_FIRST_HOLD: Final[dict[str, Phrase]] = {
-    "special_price": Phrase.HOLD_SPECIAL_PRICE,
-    "change_request": Phrase.HOLD_CHANGE_REQUEST,
-    "review": Phrase.HOLD_REVIEW,
+# Channels a quotation goes out on (the CRM's `ContactView.quote_channel`), as the reply channel type
+_QUOTE_CHANNELS: Final[dict[str, Channel]] = {
+    "whatsapp": "whatsapp",
+    "email": "email",
+    "telegram": "telegram",
 }
-_AGAIN: Final = (Phrase.HOLD_AGAIN, Phrase.HOLD_AGAIN_2)
 # #117: these guards rewrite one sentence; they never hand the deal over
 _NO_HANDOVER: Final = frozenset({"citation"})
 Deliver = Callable[[str, str], Awaitable[None]]  # (reply text, language)
@@ -238,7 +238,9 @@ class GraphRunner:
         self._agents = {
             t: build_conversation_agent(models.for_tier(t)) for t in (ModelTier.FAST, ModelTier.SMART)
         }
-        self._deal = build_deal_graph(models.for_tier(ModelTier.SMART), models.for_tier(ModelTier.FAST))
+        # #326 (16 Dec): a money turn makes ONE SMART call (the reading of the buyer's intent and numbers);
+        # the FAST tier writes the reply
+        self._deal = build_deal_graph(models.for_tier(ModelTier.FAST), models.for_tier(ModelTier.SMART))
         # D27: the quotation turn is a money turn (Sonnet); the backend still builds every price (§11.1)
         self.quotation = build_quotation_graph(models.for_tier(ModelTier.SMART), checkpointer)
         self.has_checkpointer = checkpointer is not None
@@ -247,8 +249,12 @@ class GraphRunner:
         self, rt: Route, ctx: AgentContext, text: str, history: Sequence[BaseMessage], config: RunnableConfig
     ) -> tuple[str | None, RunStatus]:
         if rt.graph is GraphName.DEAL:
-            out = await self._deal.ainvoke({"text": text}, config, context=ctx)
-            return out.get("reply"), out.get("status", "ok")
+            out = await self._deal.ainvoke({"text": text, "history": list(history)}, config, context=ctx)
+            if out.get("status") != "conversation":
+                return out.get("reply"), out.get("status", "ok")
+            # #247: not about the quotation (a product, the factory ...): the conversation agent answers it
+            # with its tools and approved content, as the role that answers on an open quote
+            ctx.spec = self.registry.get(AiRole.COMMUNICATION)
         if rt.graph is GraphName.QUOTATION and self.has_checkpointer:
             cfg: RunnableConfig = {**config, "configurable": {"thread_id": str(ctx.deal_id)}}
             if not (await self.quotation.aget_state(cfg)).interrupts:  # never restart a pending approval
@@ -386,7 +392,6 @@ class AgentService:
         price_second_opinion: bool = False,
         site_manifest: SiteManifestSource | None = None,
         specialists: bool = False,
-        topics: TopicWords = GENERIC_TOPICS,
         channel_links: ChannelLinks | None = None,
     ) -> None:
         self.db = databases
@@ -407,15 +412,15 @@ class AgentService:
         self.public_budget_left = public_budget_left
         self.deal_summaries = deal_summaries  # §7A.2 deal-page summary (one fast-model call when due)
         self.runner = GraphRunner(models, self.registry, checkpointer)
-        self.topics = topics  # the client's product / factory words for the router
         self.channel_links = channel_links  # 4 Dec: website -> Telegram deep links
         self.site_manifest = site_manifest  # D55 / D61: the published site map (kx.cms), cached there
         # D56: the product / manufacturing specialists answer with the fast model (the app turns them on)
         self.specialist_model: ModelSet | None = models.for_tier(ModelTier.FAST) if specialists else None
         # M7 layer 3: the app turns it on (KX_APP_PRICE_SECOND_OPINION, default on); off by default here, so
-        # tests with scripted models do not spend a script line on it unless they ask for it
+        # tests with scripted models do not spend a script line on it unless they ask for it. #326 (16 Dec):
+        # a hard read, so the SMART tier (it runs only on a reply with money words the checks passed)
         self.price_check: PriceCheck | None = (
-            PriceSecondOpinion(models.for_tier(ModelTier.FAST)) if price_second_opinion else None
+            PriceSecondOpinion(models.for_tier(ModelTier.SMART)) if price_second_opinion else None
         )
 
     def _config(self, ctx: AgentContext, graph: str, run_id: uuid.UUID) -> RunnableConfig:
@@ -511,13 +516,12 @@ class AgentService:
             )
             history = await self.turns.history(s, conv_id)
             others = await TurnStore.other_channels(s, deal.deal_id, conv_id)
+            # #301 (16 Dec): the deal's state routes; the graph that answers reads the buyer's words
             rt = route(
-                turn.text,
                 deal,
                 channel=turn.channel,
                 first_turn=history.turn_count == 0,
                 disabled=self.registry.disabled(),
-                topics=self.topics,
             )
             _log_route(rt, conv_id, turn, history, others)
             if rt.action in ("silent", "acknowledge", "hold"):
@@ -603,18 +607,12 @@ class AgentService:
     def _holding_line(
         self, rt: Route, deal: DealContext, history: Sequence[BaseMessage], language: str
     ) -> str:
-        """#113 rule 1 / rule 3: the full holding line once in this conversation, then the two shorter lines
-        in turn, so the buyer never gets the same sentence twice in a row (word for word)."""
+        """#113 rule 3: a taken-over channel nobody answered within the fallback hours. An open request is
+        held by the deal graph, which reads whether the message is about it (#251); its line is the same."""
         name = team_member(deal.salesperson_name, language)  # "Sara from our sales team"
         if rt.reason == "takeover_fallback":
             return self.prompts.phrase(Phrase.TAKEOVER_FALLBACK, language).format(name=name)
-        first = _FIRST_HOLD.get(deal.open_request or "review", Phrase.HOLD_REVIEW)
-        lines = [self.prompts.phrase(p, language).format(name=name) for p in (first, *_AGAIN)]
-        said = [m.content for m in history if isinstance(m, AIMessage)]
-        held = sum(1 for c in said if c in lines)
-        if held == 0:
-            return lines[0]
-        return lines[1 + (held - 1) % len(_AGAIN)]
+        return holding_line(self.prompts, deal.open_request, history, language, name)
 
     async def _manifest(self) -> SiteManifest | None:
         """The site map for a non-website turn (find_products on WhatsApp, Telegram or email); None when
@@ -750,6 +748,80 @@ class AgentService:
             result = await self._execute(ctx, rt, claim.run_id, None, (), deliver=deliver, outcome=outcome)
             Tracer.finish(trail, reply=result.reply, outcome=result.status, run_log=result.log)
             return result
+
+    async def write_cover_note(
+        self, deal_id: uuid.UUID, *, trigger_event: str, trigger_event_id: uuid.UUID
+    ) -> str | None:
+        """D9 / §11.4: the one natural line for the message that will carry the buyer's quotation (never the
+        PDF), written per buyer when Approval 1 opens, so the salesperson sees it while approving. #246 (16
+        Dec): the CRM drafts the first quote itself at full qualification, so the line no longer comes from
+        the quotation graph's turn; without it (a model failure, the guard, the spend cap) the CRM uses one of
+        its approved variants. FAST tier, no amount allowed; once per event; never after an opt-out."""
+        deal = await self.gateway.deal_context(deal_id)
+        if not deal.ai_enabled:
+            return None
+        if self.budget_left is not None and not await self.budget_left():
+            log.info("agents.cover_note_skipped", deal_ref=str(deal_id), cause="spend_cap")
+            return None
+        spec = self.registry.get(AiRole.QUOTATION)
+        language = deal.contact.language
+        # the quote's channel sets the line's form (#116: plain text on Telegram)
+        channel: Channel = _QUOTE_CHANNELS.get(deal.contact.quote_channel or "", "whatsapp")
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            claim = await RunStore.claim(
+                s,
+                trigger_event=trigger_event,
+                trigger_event_id=trigger_event_id,
+                graph=GraphName.QUOTATION.value,
+                role=spec.role.value,
+                deal_ref=deal_id,
+                conversation_id=None,
+                model=self.runner.models.for_tier(ModelTier.FAST).name,
+                prompt_version=self.prompts.system_prompt(spec, language).version,
+            )
+        if claim is None:
+            return None
+        ctx = AgentContext(
+            deal=deal,
+            spec=spec,
+            channel=channel,
+            language=language,
+            gateway=self.gateway,
+            prompts=self.prompts,
+            price_check=self.price_check,
+        )
+        started = time.perf_counter()
+        config = self._config(ctx, GraphName.QUOTATION.value, claim.run_id)
+        try:
+            note = (
+                await compose(self.runner.models.for_tier(ModelTier.FAST), ctx, "", COVER_NOTE, (), config)
+            ).strip()
+        except Exception as exc:  # the approved variant goes out instead; the quote itself is not held up
+            async with self.db.transaction(LogicalDb.AGENTS) as s:
+                await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
+            log.warning(
+                "agents.cover_note_failed",
+                deal_ref=str(deal_id),
+                error=type(exc).__name__,
+                cause="cover_note_not_written",
+                fix=FIXES["cover_note_not_written"],
+            )
+            return None
+        if note and not ctx.log.blocked:
+            await self.gateway.set_cover_note(deal_id, note, spec.role)
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            await RunStore.finish(
+                s,
+                claim.run_id,
+                status=_status(ctx.log, "ok"),
+                log=ctx.log,
+                graph=GraphName.QUOTATION.value,
+                deal_ref=deal_id,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                cost_usd=ctx.log.cost_usd,
+            )
+        log.info("agents.cover_note", deal_ref=str(deal_id), written=bool(note) and not ctx.log.blocked)
+        return note if note and not ctx.log.blocked else None
 
     async def tell_buyer(
         self,

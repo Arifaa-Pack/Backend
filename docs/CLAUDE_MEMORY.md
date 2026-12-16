@@ -680,7 +680,7 @@ Partial unit work from the agent runs is backed up: scratchpad unit_wt3.patch (A
 unit_wt5.patch (AI runtime, 4 files); the worktrees .claude/worktrees/wf_37ef68d2-bc2-3 and -5 still hold them.
 kxlocal stack and the user's SigNoz are stopped (restart for checkpoints).
 
-**Progress:** step 1 (documents) done 16 Dec: hand-off FRONTEND_CHANGES_16DEC.md (by owner), ARIFA_TICKETS_STATUS.md 5 Dec section generated from OQ rows 189-290 by scratchpad tickets_5dec.py (re-run after OQ changes), notes in README/FRONTEND_GUIDE/BUGFIX1 and the API heads, gen_handoff re-run. `kx map --write` picks up .env intervals (relay 2 s, mail 10 s): don't commit FEATURE_MAP changes that come only from .env. Next: step 2 (WP-H9a AI router).
+**Progress:** step 1 (documents) done 16 Dec: hand-off FRONTEND_CHANGES_16DEC.md (by owner), ARIFA_TICKETS_STATUS.md 5 Dec section generated from OQ rows 189-290 by scratchpad tickets_5dec.py (re-run after OQ changes), notes in README/FRONTEND_GUIDE/BUGFIX1 and the API heads, gen_handoff re-run. `kx map --write` uses the code defaults (relay 2 s, mail 10 s since WP-H6, config.py): the committed map was stale; regenerate and commit it with wiring changes. Next: step 2 (WP-H9a AI router).
 
 ---
 

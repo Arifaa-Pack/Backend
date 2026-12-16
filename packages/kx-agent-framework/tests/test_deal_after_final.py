@@ -1,7 +1,8 @@
 """4 Dec SRS review (§5, §7A.1, §12.3, §14.2), the deal graph:
 
-* after the final quote (READY_TO_CLOSE, PAYMENT) a price counter is the salesperson's: a change request, never
-  a ladder step or a second final quote (before, the AI reopened the price on the buyer's other channels);
+* after the final quote (READY_TO_CLOSE) a price counter is the salesperson's: a change request, never a ladder
+  step or a second final quote (before, the AI reopened the price on the buyer's other channels); an agreement
+  there is already recorded, so it is thanked for, never drafted again (#248, 16 Dec);
 * the AI confirms the quantity the CRM's answer is for (the final quote's), not the buyer's words or the
   quote's line alone (before: "Deal at 0.2367" after trading up to 70,000 was confirmed as 50,000 pcs).
 """
@@ -10,7 +11,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-import pytest
 from test_change_requests import ctx_for
 
 from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
@@ -19,16 +19,13 @@ from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage
 
 
-@pytest.mark.parametrize("stage", [DealStage.READY_TO_CLOSE, DealStage.PAYMENT])
-@pytest.mark.parametrize("intent", ["counter", "accept"])
-async def test_after_the_final_quote_a_price_talk_goes_to_the_salesperson(
-    stage: DealStage, intent: str
-) -> None:
-    deal = make_deal(stage, allowed=[("0.2367", "unit")], unit_price="0.2367").model_copy(
+async def test_after_the_final_quote_a_price_talk_goes_to_the_salesperson() -> None:
+    deal = make_deal(DealStage.READY_TO_CLOSE, allowed=[("0.2367", "unit")], unit_price="0.2367").model_copy(
         update={"salesperson_name": "Sara"}
     )
     gw = FakeCrmGateway(deal)
-    model = ScriptedChatModel(script=[BuyerAsk(intent=intent, ask_unit_price=Decimal("0.22"))])  # type: ignore[arg-type]
+    question = "Which delivery city should we plan for?"
+    model = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.22")), question])
     text = "Can you do 0.22?"
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(deal, gw))
     names = [c[0] for c in gw.calls]
@@ -36,7 +33,20 @@ async def test_after_the_final_quote_a_price_talk_goes_to_the_salesperson(
     ((name, (kind, words, fields)),) = gw.calls
     assert (name, kind, words) == ("raise_change_request", "other", text)
     assert fields[0].field == "price"
-    assert "Sara" in out["reply"] and "0.22" not in out["reply"]
+    assert "Sara" in out["reply"] and "0.22" not in out["reply"] and out["reply"].endswith(question)
+
+
+async def test_after_the_final_quote_an_agreement_is_thanked_for_and_never_drafted_again() -> None:
+    """#248 (16 Dec): the agreement is already recorded (Approval 2 approved the final quotation). Before, an
+    "OK, confirmed" here raised a price change request and promised an updated quotation."""
+    deal = make_deal(DealStage.READY_TO_CLOSE, allowed=[("0.2367", "unit")], unit_price="0.2367").model_copy(
+        update={"salesperson_name": "Sara"}
+    )
+    gw = FakeCrmGateway(deal)
+    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Thank you! Sara takes it from here."])
+    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK confirmed"}, context=ctx_for(deal, gw))
+    assert gw.calls == [] and out["reply"] == "Thank you! Sara takes it from here."
+    assert "updated quotation" not in out["reply"]
 
 
 async def test_the_ai_confirms_the_quantity_the_crm_drafts_the_final_with() -> None:

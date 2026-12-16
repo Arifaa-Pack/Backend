@@ -115,8 +115,8 @@ _SECOND_OPINION: Final = (
 
 
 class PriceSecondOpinion:
-    """M7 layer 3: the FAST model judges a reply the deterministic checks passed. True = fail closed (it
-    said yes, or the call failed)."""
+    """M7 layer 3: the SMART model (#326, 16 Dec: a hard read) judges a reply with money words that the
+    deterministic checks passed. True = fail closed (it said yes, or the call failed)."""
 
     def __init__(self, models: ModelSet) -> None:
         self._models = models

@@ -89,8 +89,9 @@ WP-H12 in `docs/V1_CHANGE_PLAN.md` "16 Dec build plan"). These change the rules 
 then the rules below describe the code. Nothing counts as closed until the whole application passes several
 end-to-end scenarios (#316).
 
-- **No word lists decide what a buyer means** (#301, WP-H9): the router's price, counter, agreement, payment, change
-  and topic words go; the model reads each message with the conversation's history and context. Kept fixed: a
+- **No word lists decide what a buyer means** (#301): the router's price, counter, agreement, payment, change
+  and topic words are gone (built 16 Dec, WP-H9a: the router reads the deal's state, the deal graph makes one SMART
+  reading of each message after a quote); the model reads each message with the conversation's history and context. Kept fixed: a
   message that is exactly STOP / UNSUBSCRIBE (and the Arabic words), answered with one confirm question before that
   channel stops (#302); the checks on the AI's own replies (#304, #311); the instant page moves (#305); the voice
   pause words (#307); the Telegram link check (#310); reading contact details.

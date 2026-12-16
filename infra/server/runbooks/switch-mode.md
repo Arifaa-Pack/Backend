@@ -24,7 +24,7 @@ Claude, then Gemini only with `KX_PLATFORM__LLM_STANDBY=gemini`; `gemini` = Gemi
 2. Redeploy `api`, `worker`, `worker-ai`, `beat` and `voice`.
 3. Check: `kx platform show` gives `llm` = `gemini -> claude` (or `claude`, `claude -> gemini`) and the `llm_primary`
    row; the `platform.resolved` log line.
-4. Spend: the daily AI cap (`KX_APP_SPEND_AI_USD_PER_DAY`, D34) counts only models with a price in
-   `kx/agents/runtime/runs.py` `PRICES` (the Claude models today), so Gemini calls are not counted yet: watch the
-   Gemini bill in Google's console. Decided 16 Dec (#328): the Gemini prices go into that table so the cap counts
-   them too (step WP-H9a, not built yet).
+4. Spend: the daily AI cap (`KX_APP_SPEND_AI_USD_PER_DAY`, D34) counts every model with a price in
+   `kx/agents/runtime/runs.py`: the Claude models by name, Gemini by family since 16 Dec (#328: Flash, Flash-Lite,
+   Pro; Flash at its 2027 price, so the cap never counts less than the bill). A model without a price is not
+   counted and logs `agent.model_unpriced` once (cause `model_unpriced`): add its official price before using it.

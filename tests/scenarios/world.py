@@ -271,7 +271,7 @@ class World:
     async def ai(self, deal_id: uuid.UUID, buyer: str, script: list[Any]) -> str | None:
         """One buyer message through the real router + graph with the fake model; guard-checked."""
         deal = await self.gw.deal_context(deal_id)
-        rt = route(buyer, deal, channel="whatsapp", disabled=REG.disabled())  # D65: a taken channel is quiet
+        rt = route(deal, channel="whatsapp", disabled=REG.disabled())  # D65: a taken channel is quiet
         if rt.action != "reply":
             return None
         assert rt.graph is not None

@@ -323,9 +323,8 @@ async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
     # live test 2 Dec: the buyer's "please prepare the quotation" qualified the deal in the same turn, but the
     # turn still saw the stage it started with, so no quote was requested until the buyer wrote again
     ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
-    return (
-        result.model_dump_json() + "\nQualified: if the buyer asked for a quotation, call request_quote now."
-    )
+    # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer
+    return result.model_dump_json() + "\nQualified: call request_quote now."
 
 
 @tool
@@ -495,10 +494,18 @@ async def raise_change_request(
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, buyer_words, (ChangeField(field=field, requested=requested),), ctx.spec.role
     )
-    reply = ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
-        name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
+    name = team_member(ctx.deal.salesperson_name, ctx.language)
+    if type == "payment":  # #7 / #249: the salesperson goes through payment; no updated quotation promised
+        reply = ctx.prompts.phrase(Phrase.PAYMENT_TO_SALESPERSON, ctx.language).format(name=name)
+    else:
+        reply = ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
+            name=name, hours=ctx.deal.change_request_hours
+        )
+    # #150 / #250 (16 Dec): the fixed sentence, then a question the AI writes (never a sample or lid offer)
+    return (
+        f"raised; tell the buyer exactly: {reply} Then ask ONE short follow-up question that fits the "
+        "conversation; never offer a sample or a lid yourself."
     )
-    return f"raised; tell the buyer exactly: {reply}"
 
 
 ALL_TOOLS: Final[tuple[BaseTool, ...]] = (

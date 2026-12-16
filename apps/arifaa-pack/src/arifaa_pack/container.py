@@ -44,7 +44,6 @@ from arifaa_pack.adapters import (
 from arifaa_pack.config import AppSettings, Company, app_settings, company
 from arifaa_pack.jobqueue import CeleryKicker
 from arifaa_pack.telemetry import heartbeat
-from arifaa_pack.topics import ARIFA_TOPICS
 from kx.agents import (
     AgentHandlers,
     AgentService,
@@ -607,7 +606,6 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             price_second_opinion=s.price_second_opinion,  # M7 layer 3
             site_manifest=site_manifest,  # D61: find_products on every channel
             specialists=True,  # D56: product / manufacturing specialists on the fast model
-            topics=ARIFA_TOPICS,
             # 4 Dec: the website's Telegram deep link (the bot's username; none = no Telegram offered)
             channel_links=ChannelLinks(
                 core.service_token_secret.get_secret_value(),

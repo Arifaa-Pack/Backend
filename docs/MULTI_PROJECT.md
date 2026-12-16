@@ -48,10 +48,10 @@ A new project = copy `infra/server/stacks/compose.app.yml` with a new company co
 
 - The five `kx-*` packages (`kx-core-db`, `kx-core-crm`, `kx-core-automation`, `kx-agent-framework`, `kx-cms`) get semantic versions and are published as wheels to a private index (GitHub Packages or a Coolify-hosted index); this repo becomes the platform repo.
 - Each project repo holds only its app package (`apps/<project>`): `company.yaml`, prompts, its LangGraph graphs and business rules, migrations for its own settings rows, and the pinned `kx-*` versions in its `uv.lock`.
-- Since 20 Nov a project also brings its router words (`topics.py`, the products it sells, `TopicWords`) and the
-  seed of its website content (`seed/`: catalogue, page layouts with section ids, synonyms, `erp_match`), loaded with
-  `kx content import-site`. Planned (decided 16 Dec, WP-H9, #301): the router's word lists go and the model reads
-  each message's intent, so a project will no longer bring router words; its catalogue and site map stay.
+- A project also brings the seed of its website content (`seed/`: catalogue, page layouts with section ids,
+  synonyms, `erp_match`), loaded with `kx content import-site`. From 20 Nov to 16 Dec it also brought its router words
+  (`topics.py`, `TopicWords`); since 16 Dec (#301, WP-H9a) the router reads no words and the model reads each
+  message's intent with the conversation's history, so a project brings no router words.
 - A platform fix is released once and each project upgrades on its own schedule.
 - Business-flow differences live in the app layer or in `crm.settings` rows, never as `if company == …` in the platform.
 

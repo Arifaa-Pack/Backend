@@ -883,9 +883,11 @@ async def draft_first_quote(
 
 async def set_cover_note(session: AsyncSession, deal_id: uuid.UUID, note: str, actor: Actor) -> None:
     """Store the AI's cover line on the version waiting for approval (the salesperson sees it there; the
-    send grant hashes it with the rest of the message at approval)."""
+    send grant hashes it with the rest of the message at approval). #246 (16 Dec): written once per version,
+    from quote.submitted: a line already there (a redelivered event, a revised version that kept its base's
+    line, a staff edit) is never replaced."""
     version = await latest_version(session, deal_id, ("pending_approval", "overdue"))
-    if version is None or not note.strip():
+    if version is None or not note.strip() or version.cover_note:
         return
     version.cover_note = note.strip()[:500]
     await session.flush()

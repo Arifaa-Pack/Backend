@@ -27,7 +27,7 @@ depends_on = None
 TABLES = ("deals", "deal_requirements", "contacts", "companies", "products", "tasks", "users")
 
 SQL = (
-    "SET search_path = crm, public;\n"
+    "SET search_path = crm, public;\n"  # noqa: S608 - the table names are the constant TABLES
     + "".join(
         f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS deleted_at timestamptz, "
         f"ADD COLUMN IF NOT EXISTS deleted_by text, ADD COLUMN IF NOT EXISTS delete_reason text;\n"

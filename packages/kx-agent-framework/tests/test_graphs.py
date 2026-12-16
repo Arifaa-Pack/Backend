@@ -260,9 +260,11 @@ async def test_deal_needs_manager_holds_and_hallucinated_ask_is_dropped() -> Non
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")], unit_price="0.25")
     gw = FakeCrmGateway(deal)  # default verdict: NEEDS_MANAGER
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
-    model = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.10"))])
+    question = "Is the quantity in the quotation still what you need?"
+    model = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.10")), question])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "I'd pay AED 0.10"}, context=ctx)
     assert "reviewing your special price request" in out["reply"]  # #101 / #113 holding line
+    assert out["reply"].endswith(question) and "sample" not in out["reply"]  # #150: the AI's own question
     assert out["status"] == "handoff" and ctx.log.handoff
     # the model claims 0.09 but the buyer never wrote it: no CRM call is made
     gw2 = FakeCrmGateway(deal)
