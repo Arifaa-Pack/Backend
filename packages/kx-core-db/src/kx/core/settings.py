@@ -88,6 +88,7 @@ class PlatformModes(BaseModel):
     calls: Plan | None = None  # 'free' is refused until an Asterisk adapter exists
     whatsapp: Plan | None = None  # 'free' is refused: Meta only
     llm_standby: str = "none"  # none | gemini (paid, used only when Claude fails; D27, OPEN #74)
+    llm_primary: str = "claude"  # claude | gemini: the vendor that answers first (#315: tests on Gemini)
     embeddings: str = "bge-m3"  # bge-m3 | qwen3 (both free; a change needs `kx reindex`)
     ai_trace: str = "phoenix"  # phoenix | langfuse (both free, both OTLP)
 
@@ -191,6 +192,7 @@ class CoreSettings(BaseSettings):
             llm_standby=p.llm_standby,
             embeddings=p.embeddings,
             ai_trace=p.ai_trace,
+            llm_primary=p.llm_primary,
         )
 
     def dsn_for(self, db: LogicalDb) -> str:

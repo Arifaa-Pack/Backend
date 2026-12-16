@@ -70,6 +70,12 @@ class AppSettings(BaseSettings):
     # ---- AI (D27, D51: Claude API direct; Gemini standby via KX_PLATFORM__LLM_STANDBY)
     anthropic_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+    # #315 / #186 (16 Dec): the Gemini model per tier, so a test stack on Gemini
+    # (KX_PLATFORM__LLM_PRIMARY=gemini) answers hard turns with a stronger model than routine ones;
+    # defaults = the 18 Nov standby model
+    gemini_model_fast: str = "gemini-3.8-flash"
+    gemini_model_smart: str = "gemini-3.8-flash"
+    gemini_model_judge: str = "gemini-3.8-flash"
     llm_effort_fast: Effort | None = None  # None = kx.agents.llm.service.DEFAULT_OPTIONS (OPEN_QUESTIONS #76)
     llm_effort_smart: Effort | None = None
     llm_effort_judge: Effort | None = None

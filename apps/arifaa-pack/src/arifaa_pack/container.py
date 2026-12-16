@@ -56,6 +56,7 @@ from kx.agents import (
     LiveKitConfig,
     ModelProvider,
     ModelRouter,
+    ModelTier,
     Tracer,
     VoiceRoute,
     VoiceRouter,
@@ -245,17 +246,29 @@ def _model_router(
     alert: Alert | None = None,
 ) -> ModelRouter:
     """D27 / D51: Claude Sonnet 5.5 on money turns, Haiku 5.5 on the rest, directly through the Claude API.
-    Gemini 3.8 Flash is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the
-    eval suite against it first, `kx evals --vendor gemini`); when every model fails the agents give the
-    safe reply and hand over. A standby that answers is alerted like any vendor switch (API-05)."""
+    Gemini is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the eval suite
+    against it first, `kx evals --vendor gemini`), or answers first with KX_PLATFORM__LLM_PRIMARY=gemini
+    (#315, 16 Dec: the test stack runs on Gemini; Claude, when its key is set, is then the standby). When
+    every model fails the agents give the safe reply and hand over. A standby that answers is alerted like
+    any vendor switch (API-05)."""
+    if modes.llm_primary == "gemini" and s.gemini_api_key is None:
+        raise RuntimeError(  # fail at start-up, never run silently on Claude instead
+            "KX_PLATFORM__LLM_PRIMARY=gemini needs KX_APP_GEMINI_API_KEY (a paid key); "
+            "set the key or remove KX_PLATFORM__LLM_PRIMARY"
+        )
+    gemini_ids = {
+        ModelTier.FAST: s.gemini_model_fast,
+        ModelTier.SMART: s.gemini_model_smart,
+        ModelTier.JUDGE: s.gemini_model_judge,
+    }
     providers: list[ModelProvider] = []
     for vendor in order(Field.LLM, modes, configured) or ("claude",):
         if vendor == "claude":
             providers.append(AnthropicApiProvider(s.anthropic_api_key))
-        elif vendor == "gemini":  # 18 Nov: the client's standby when Claude is down
+        elif vendor == "gemini":  # 18 Nov: the client's standby; #315: or the first vendor on a test stack
             if s.gemini_api_key is None:
                 raise RuntimeError("KX_PLATFORM__LLM_STANDBY=gemini needs KX_APP_GEMINI_API_KEY (a paid key)")
-            providers.append(GeminiApiProvider(s.gemini_api_key))
+            providers.append(GeminiApiProvider(s.gemini_api_key, gemini_ids))
     options = tier_options(s.llm_effort_fast, s.llm_effort_smart, s.llm_effort_judge)
     return ModelRouter(providers, options, alert=alert, company=company)
 

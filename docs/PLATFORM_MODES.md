@@ -16,6 +16,7 @@ Every field has a **main platform** (usually paid) and, where one exists, a **fr
 | `KX_PLATFORM__CALLS` | `paid` | `paid` | Staff alert calls. `free` is refused until an Asterisk adapter exists |
 | `KX_PLATFORM__WHATSAPP` | `paid` | `paid` | WhatsApp. `free` is refused: Meta is the only route |
 | `KX_PLATFORM__LLM_STANDBY` | `none`, `gemini` | `none` | Gemini 3.8 Flash after Claude (paid, used only when Claude fails; needs D27 + OPEN #74) |
+| `KX_PLATFORM__LLM_PRIMARY` | `claude`, `gemini` | `claude` | The AI that answers first (#315, 16 Dec). `gemini` = Gemini first, Claude (when its key is set) the standby: the local test stack runs this way to keep Claude spend small. The model per tier: `KX_APP_GEMINI_MODEL_FAST` / `_SMART` / `_JUDGE`. Production keeps `claude` until the side-by-side test (#294) |
 | `KX_PLATFORM__EMBEDDINGS` | `bge-m3`, `qwen3` | `bge-m3` | Knowledge-search model (both free). A change needs `kx reindex` |
 | `KX_PLATFORM__AI_TRACE` | `phoenix`, `langfuse` | `phoenix` | AI audit trail backend (both free, both OTLP) |
 

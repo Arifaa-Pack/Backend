@@ -33,6 +33,39 @@ log = get_logger(__name__)
 
 BEAT_STALE_SECONDS: Final = 120.0  # Fallback plan: Beat heartbeat missing 2 min = alert
 _installed: dict[str, bool] = {}
+# #154 (16 Dec): while the collector is unreachable the exporter retries every few seconds and logs each
+# try ("Transient error ... retrying", "Failed to export batch"), which buried the real lines. One line per
+# kind of message every 5 minutes says the same thing.
+EXPORT_LOGGERS: Final = ("opentelemetry.exporter.otlp", "opentelemetry.sdk")
+EXPORT_REPEAT_SECONDS: Final = 300.0
+
+
+class OncePerWindow(logging.Filter):
+    """Lets a message through once per window per (logger, first 60 characters): an outage shows as one line
+    at its start and one every few minutes while it lasts, never hundreds."""
+
+    def __init__(self, window_s: float = EXPORT_REPEAT_SECONDS, clock: Any = time.monotonic) -> None:
+        super().__init__()
+        self._window = window_s
+        self._clock = clock
+        self._last: dict[tuple[str, str], float] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        key = (record.name, str(record.msg)[:60])
+        now = self._clock()
+        last = self._last.get(key)
+        if last is not None and now - last < self._window:
+            return False
+        self._last[key] = now
+        return True
+
+
+def quiet_export_retries() -> None:
+    """Install `OncePerWindow` on the exporter's own loggers (idempotent)."""
+    for name in EXPORT_LOGGERS:
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, OncePerWindow) for f in logger.filters):
+            logger.addFilter(OncePerWindow())
 
 
 def init_telemetry(s: AppSettings, *, component: str, company: str, environment: str) -> bool:
@@ -63,6 +96,7 @@ def init_telemetry(s: AppSettings, *, component: str, company: str, environment:
     tracer.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{base}/v1/traces")))
     trace.set_tracer_provider(tracer)
     _install_logs(base, resource, s.otlp_library_log_level)
+    quiet_export_retries()
     _installed["done"] = True
     log.info("telemetry.installed", component=component, endpoint=base)
     return True

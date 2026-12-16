@@ -1,20 +1,22 @@
-# Run the whole backend from scratch on this PC, then test it with Postman (3 Dec 2026, evening)
+# Run the whole product from scratch on this PC, exactly as it runs on the server (16 Dec 2026)
 
 For Hamthan (and any tester on a Windows PC with Docker Desktop). Every command is typed in **Windows PowerShell**,
 one line at a time, in the order below. Nothing here changes the code.
 
-**Starting point (3 Dec evening).** Every Kairox and SigNoz container and image was deleted on purpose, so you build
-and start everything yourself with the commands below. The data volumes were kept; the project name of this guide
-(`kxuser`) never had any, so your stack starts empty. SigNoz (monitoring) is not needed on this PC: it is installed
-on the server at go-live (`infra/server/README.md` §5).
+**What changed on 16 Dec (#315, "test the real product"):** the stack is now the repo's own `docker-compose.yml`,
+the **same image and the same processes as the server** (api, worker, worker-ai, beat, migrate). Only your `.env`
+differs from the server. Nothing sits between the product and the outside world any more:
 
-You get your own copy of the code, your own database and your own containers (project name `kxuser`), separate from
-the developer's working folder and test stack (`kxlive`). Both stacks use the same ports (API on 38000), so only one
-of them runs at a time.
+- the AI calls **Gemini** (your paid key) directly, with **Claude** as the standby (capped at 4 USD a day);
+- e-mail goes through the product's own **mail server (Stalwart)**, which sends real mail out through Hostinger;
+- **Telegram** delivers the bot's messages to the product's real webhook through a tunnel;
+- files go to **MinIO**, the same S3 interface as Cloudflare R2 on the server;
+- **WhatsApp and calls are off** (no settings) until their real accounts exist.
 
-What runs: the API, the background workers, PostgreSQL, Redis, a mail server (Stalwart), MinIO (file storage),
-Phoenix (AI trace viewer), pgAdmin (database viewer), the real AI models (Groq / Gemini through a small proxy) and
-stand-ins ("fakes") for WhatsApp, Telnyx calls, SES and Telegram, so nothing reaches a real buyer.
+The old test stack (`live.yml`: an AI proxy, a "fakes" container and a mail bridge) is in `live-test/archive/`.
+
+Your stack's project name is **`kxlocal`** (containers `kxlocal-api-1` ...). Only one stack runs at a time on a PC:
+stop any other first (`docker ps` shows them).
 
 ## 0. Before you start (once)
 
@@ -25,71 +27,48 @@ stand-ins ("fakes") for WhatsApp, Telnyx calls, SES and Telegram, so nothing rea
 | `git --version` | Checks Git is installed. |
 | `py -m pip install --user httpx` | Installs the one Python library the mail set-up script needs. |
 
-## 1. Get the code
+## 1. Get the code and your settings
 
 | Command | What it does |
 |---|---|
-| `cd F:\arifaPack\Backend` | Your code folder (any clone of the branch works the same, for example `F:\kairox-user`). Every later command runs from this folder. First time on a PC: `git clone -b Hamthan_Dev https://github.com/Arifaa-Pack/Backend.git F:\arifaPack\Backend`. |
-| `git status` | Shows your own changes. If `docker-compose.yml` is listed (your `54321:54321` port edit), undo it with `git checkout -- docker-compose.yml`: the port is now a setting (`KX_DEV_PG_PORT`, section 9). |
-| `git checkout Hamthan_Dev` then `git pull` | Takes the newest code of `Hamthan_Dev`. |
-| `git fetch origin` then `git checkout Bug_Fix_1` then `git pull` | **The 4 Dec fixes (5 Dec):** the branch with the fixes for your 4 Dec report (WP-F1 … F11 in `docs/V1_CHANGE_PLAN.md`). Rebuild the images (section 2); the `migrate` step adds `crm_0031` and `cms_0003` (soft delete, one MD). What the frontends must change: `docs/handoff/BUGFIX1_FRONTEND_CHANGES.md`. New Postman requests: CRM "Deleted items", deal requirements (add / edit / delete); CMS delete / deleted / restore; Website "renew". |
-| `Copy-Item "C:\Users\head user\Desktop\Hamthan\Clinets\client-4-aluminium-coil\kairox-platform-v1\kairox-platform\.env" .env` | Copies your settings file with the keys the stack needs: `GEMINI_API_KEY`, `GROQ_API_KEY` (AI replies), `KX_MAIL_USER`, `KX_MAIL_PASSWORD` (the Hostinger mailbox that sends real e-mail). Starting from `.env.example` instead works too; then add those four lines yourself. `.env` is never committed. |
+| `cd F:\kairox-user` | Your code folder. Every later command runs from this folder. First time on a PC: `git clone -b Debug_Logs https://github.com/Arifaa-Pack/Backend.git F:\kairox-user`. |
+| `git fetch origin` then `git checkout Debug_Logs` then `git pull` | Takes the newest code (the branch is pushed at the end of the current build, #6 of 16 Dec). |
+| `notepad .env` | Your settings file (never committed). **Once:** paste the whole of `live-test\local-stack.env.example` at its end and fill the lines marked "yours": the Gemini key, the Claude key, the Telegram bot token, its webhook secret and name, the mailbox password, and two secrets of your own (the file says how to make them). Keep the keys you already had. |
+| `$dc = @('compose','-p','kxlocal','--profile','mail','--profile','storage','--profile','obs')` | Saves the Docker Compose options in `$dc`, so the next commands stay short (`docker @dc ...`). The three profiles add the mail server, the file store (MinIO) and Phoenix (AI traces). Type it again in every new PowerShell window. |
 
-## 2. Build every image and start
+## 2. Build the image and start
 
-Only **one** image is built from the code: `kxlive/app:local`. The API, the workers, Beat, the one-off `migrate` job
-and the two test helpers (`fakes`, `llmproxy`) all run it. The other six are ready-made and Docker downloads them by
-itself on the first start: Postgres 18 with pgvector, Redis 8.2, Stalwart (mail), MinIO (files), Phoenix (AI traces)
-and pgAdmin 9.19 (about 4.5 GB in all).
+Only **one** image is built from the code: `kairox/app:local`, the same `Dockerfile` the server builds. The API, both
+workers, Beat and the one-off `migrate` job all run it. The others are ready-made and Docker downloads them by
+itself on the first start: Postgres 18 with pgvector, Redis 8.2, Stalwart (mail), MinIO (files), Phoenix (AI
+traces), pgAdmin (database viewer).
 
 | Command | What it does |
 |---|---|
-| `docker build -t kxlive/app:local .` | Builds the backend image from the code: Python 3.14, every package, Chromium for quote PDFs. 5-15 minutes the first time; faster now because Docker kept its build cache (add `--no-cache` to build from zero). **Build before `up`**: otherwise Docker tries to download `kxlive/app:local` from the internet and stops with "pull access denied". |
-| `$dc = @('compose','-p','kxuser','-f','live-test/compose/live.yml','-f','live-test/compose/frontends.yml','--env-file','.env')` | Saves the long Docker Compose options in `$dc`, so the next commands stay short (`docker @dc ...`). Type it again in every new PowerShell window. |
-| `docker @dc up -d` | Downloads the six ready-made images the first time, then creates and starts the stack in the background: postgres, redis, minio, stalwart, fakes, llmproxy, phoenix, pgadmin, then `migrate` (creates every table once and stops), then api, worker, worker-ai, beat. |
+| `docker @dc build api` | Builds the product image from the code: Python 3.14, every package, Chromium for quote PDFs. 5-15 minutes the first time. |
+| `docker @dc up -d` | Creates and starts the stack in the background: postgres, redis, minio, stalwart, phoenix, pgadmin, then `migrate` (creates every table once and stops), then api, worker, worker-ai, beat. |
+| If `up` stops with "ports are not available ... 5432" | Windows or another PostgreSQL holds port 5432 on this PC: add `KX_DEV_PG_PORT=54321` to `.env` and run `docker @dc up -d` again (inside Docker the database keeps 5432). |
 | `docker @dc ps -a` | Shows each service. Expected: `migrate` "Exited (0)", the others "Up" / "healthy" (give it about a minute). |
-| `curl.exe http://localhost:38000/healthz` | The API answers `{"status":"ok"}` when it is up. (Use `curl.exe`: plain `curl` in PowerShell is a different command.) |
-| `docker images` | Lists the images: `kxlive/app:local` and the six downloaded ones. |
+| `curl.exe http://localhost:38000/healthz` | The API answers `{"status":"ok"}` when it is up (38000 = `KX_DEV_API_PORT` in `.env`). Use `curl.exe`: plain `curl` in PowerShell is a different command. |
+| `docker exec kxlocal-api-1 kx platform show` | The vendors the product uses, per field. Expected for `llm`: `gemini -> claude`; `llm_primary gemini`. WhatsApp and calls show no vendor (off). |
 
-## 3. Mail, so sign-in codes reach your inbox
-
-| Command | What it does |
-|---|---|
-| `py live-test\scripts\stalwart_setup.py admin:live-test-admin` | Sets up the local mail server once. On a new stack it first gives Stalwart its name and domain (a new Stalwart answers nothing else until then) and restarts it once by itself: you see "First set-up saved … restarting …". Then it creates the `hamthan` mailbox the app sends from and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). Stalwart's own admin login is saved to `live-test\.local\stalwart_admin.txt` (you do not need it). After this set-up Stalwart's admin page **does not open at http://localhost:38090** ("Unknown client id": Stalwart then believes its address is https://mail.kairoxaitech.com); open it at https://stalwart.localhost/admin instead, after the two commands just below. Nothing needs the page: the scripts do every setting, and `docker @dc logs stalwart` shows what Stalwart does. Safe to run again ("primaryKeyViolation" then only means the mailbox exists). `admin:live-test-admin` is the test admin set in `live.yml`. |
-
-**Stalwart's admin page (optional):**
+## 3. Mail, so sign-in codes and quotes reach real inboxes
 
 | Command | What it does |
 |---|---|
-| `Get-Content live-test\scripts\stalwart_webadmin.py \| docker exec -i kxuser-api-1 python - admin:live-test-admin` | Runs inside the api container: makes a certificate for `stalwart.localhost` (self-made, 825 days) and gives Stalwart that address. Every browser sends `*.localhost` to this PC, so nothing else to set up. Safe to run again. |
-| `docker @dc up -d stalwart` | Recreates Stalwart with port 443 open (this PC only) and the new address. Its data stays. |
-| Browser: https://stalwart.localhost/admin | The browser warns once about the self-made certificate: **Advanced -> Proceed to stalwart.localhost**. Sign in as `admin` / `live-test-admin`. |
+| `$env:STALWART_URL = 'http://localhost:8090/jmap'` | Tells the set-up script where this stack's mail server answers. |
+| `py live-test\scripts\stalwart_setup.py admin:local-dev-only` | Sets up the mail server once, like an admin on the server: its name and domain, the `hamthan` mailbox the product sends from (its password = `KX_AUTO_STALWART__PASSWORD` in `.env`), and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). On a new stack it restarts the mail server once by itself ("First set-up saved ... restarting ..."). Safe to run again. `admin:local-dev-only` is the local admin of `docker-compose.yml`. |
+| `docker @dc restart api worker worker-ai beat` | The app reads the mailbox now that it exists. |
 
-**Never open Stalwart's mail port (32525) in a browser** (Docker Desktop shows it as a link): a browser speaks
-HTTP, Stalwart reads every line as a bad mail command, counts it as a port scan and, after 30, bans the sender for
-good. Inside Docker every connection from this PC comes from one address (the stack network's gateway), so the
-whole PC is then refused by Stalwart (`stalwart_setup.py` and any other connection from the PC). The app and
-Postman keep working (the app has its own address; Postman talks to the API). Since 3 Dec `stalwart_setup.py` puts
-the private address ranges on Stalwart's never-ban list, so a stack set up with it cannot ban the PC. If the PC is
-banned already (log lines "Banned due to scan" / "Blocked IP address"):
+A buyer's e-mail cannot reach a PC from the internet (no public mail address), so an e-mail buyer is tested by
+sending **to this mail server** (port 2525) from a test script or a mail program; the product then reads it exactly
+as on the server. Replies and quotes go out to real addresses.
 
-| Command | What it does |
-|---|---|
-| `Get-Content live-test\scripts\stalwart_unban.py \| docker exec -i kxuser-api-1 python - admin:live-test-admin` | Runs the unban script **inside the api container** (not banned): removes every ban and adds the private ranges to the never-ban list. Prints the ban it removed. |
-| `docker @dc restart stalwart` | Stalwart reads its ban list again (the change applies on restart). Then the PC reaches Stalwart again. |
+**Never open the mail port (2525) in a browser**: the mail server reads it as a port scan and bans the PC. If that
+happened (log lines "Banned due to scan"): `Get-Content live-test\scripts\stalwart_unban.py | docker exec -i
+kxlocal-api-1 python - admin:local-dev-only`, then `docker @dc restart stalwart`.
 
-## 4. Company data the platform needs
-
-| Command | What it does |
-|---|---|
-| `Get-Content live-test\scripts\e2e_seed_channels.sql \| docker exec -i kxuser-postgres-1 psql -U postgres -d pack_automation` | Adds the company's channel accounts for this test stack in one step: the WhatsApp number of the stand-in, the alerts number, the sales e-mail address and the message templates. Without them, buyer WhatsApp messages are dropped. (A real install uses `kx channels add` and `kx templates import` instead, or `POST /v1/admin/channel-accounts`: `docs/GO_LIVE_CHECKLIST.md`.) |
-| `docker exec kxuser-api-1 kx channels list` | Shows the channel accounts the platform now has (channel, purpose, address, status). Expected: the WhatsApp sales and alerts numbers and the sales e-mail. |
-| `docker exec kxuser-api-1 kx content import-site` | Loads the current website into the CMS and CRM: the product catalogue, pages, chapters and Arabic text (from the copy inside the image). |
-| `powershell -ExecutionPolicy Bypass -File data\load_data.ps1` | **Or all of this section in one step (4 Dec):** the website content into the CMS (this also fills the AI's site map and knowledge base, which the chat needs to move the pages), Arifa's ERP stock list, **test** prices for every for-sale item, and the test channels and templates. Safe to run again. What each file is: `data\README.md`. |
-
-The ERP stock list and the prices are loaded through Postman in section 6.7, with a manager or MD login (or by `data\load_data.ps1` above, with test prices).
-
-## 5. Staff logins: there is no sign-up page
+## 4. Staff logins first: there is no sign-up page
 
 Nobody signs up. **Staff logins are made for people**: the first ones with the commands below, later ones by an
 admin or the MD in Postman (folder 02, "Create a QA staff user"). Each new login gets a **one-time password**,
@@ -98,16 +77,16 @@ printed once; at the first sign-in the person replaces it and sets up an authent
 e-mail or the website chat.
 
 Use real mailboxes you can open. One Gmail address with `+` names gives every role its own login, and all the codes
-land in the same inbox. Do not use `@kairoxaitech.com` addresses here: the local mail server keeps those instead of
-delivering them.
+land in the same inbox. Do not use `@kairoxaitech.com` addresses yet: the local mail server keeps those instead of
+delivering them (#290, fixed in this build's mail set-up step later).
 
 | Command | What it does |
 |---|---|
-| `docker exec kxuser-api-1 kx create-user --email yourname+md@gmail.com --name "Test MD" --role md` | Creates the Managing Director login and prints `temporary password: ...` once. **Copy it now**: it is not shown again. |
-| `docker exec kxuser-api-1 kx create-user --email yourname+manager@gmail.com --name "Test Manager" --role manager` | Sales manager. |
-| `docker exec kxuser-api-1 kx create-user --email yourname+sales@gmail.com --name "Test Sales" --role sales` | Salesperson. Add `--phone +9715XXXXXXXX` if you want click-to-call and WhatsApp alerts for this person. |
-| `docker exec kxuser-api-1 kx create-user --email yourname+admin@gmail.com --name "Test Admin" --role admin` | Admin. |
-| `docker exec kxuser-api-1 kx create-user --email yourname+editor@gmail.com --name "Test Editor" --role content_editor` | CMS editor (website content). |
+| `docker exec kxlocal-api-1 kx create-user --email yourname+md@gmail.com --name "Test MD" --role md` | Creates the Managing Director login and prints `temporary password: ...` once. **Copy it now**: it is not shown again. |
+| `docker exec kxlocal-api-1 kx create-user --email yourname+manager@gmail.com --name "Test Manager" --role manager` | Sales manager. |
+| `docker exec kxlocal-api-1 kx create-user --email yourname+sales@gmail.com --name "Test Sales" --role sales` | Salesperson. Add `--phone +9715XXXXXXXX` if you want click-to-call and WhatsApp alerts for this person. |
+| `docker exec kxlocal-api-1 kx create-user --email yourname+admin@gmail.com --name "Test Admin" --role admin` | Admin. |
+| `docker exec kxlocal-api-1 kx create-user --email yourname+editor@gmail.com --name "Test Editor" --role content_editor` | CMS editor (website content). |
 
 | Role | What this login is for |
 |---|---|
@@ -120,6 +99,28 @@ delivering them.
 A lost one-time password: run `kx create-user` again with another e-mail, or use "Forgot password" (folder 01,
 requests 11 and 12). A lost phone (authenticator): an admin or the MD runs "Reset a user's authenticator" (folder 02).
 
+On a new stack create at least the **MD** and the **manager** before section 5: the ERP import there sends its
+report to them and stops when nobody holds those roles.
+
+## 5. Company data the platform needs
+
+| Command | What it does |
+|---|---|
+| `powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project kxlocal` | Loads everything the product needs, in order: the website content into the CMS (this also fills the AI's site map and knowledge base, which the chat needs to move the pages), Arifa's ERP stock list, **test** prices for every for-sale item, and the channels and message templates. Safe to run again. What each file is: `data\README.md`. |
+| `docker exec kxlocal-api-1 kx channels list` | Shows the channel accounts (channel, purpose, address, status): the sales e-mail and Telegram. |
+
+## 5a. Telegram, through the real bot (optional, any time after section 2)
+
+| Command / action | What it does |
+|---|---|
+| `docker @dc --profile tunnel up -d cloudflared` | Starts a Cloudflare quick tunnel: a temporary public HTTPS address for this PC's API (free, no account). |
+| `powershell -ExecutionPolicy Bypass -File live-test\scripts\telegram_tunnel.ps1` | Reads the tunnel's address and runs the product's own `kx telegram set-webhook` with it, so **Telegram itself** delivers the bot's messages to the product. Prints the address and the bot's webhook state. A quick tunnel gets a new address at every start: run this again after each start of `cloudflared`. |
+| Telegram -> search the bot (`KX_AUTO_TELEGRAM__BOT_USERNAME`) -> **Start** | Opens the chat; from now on the bot answers through your stack. |
+| `docker exec kxlocal-api-1 kx telegram info` | Shows the bot and its webhook (the tunnel address). |
+
+**Before the server goes live**, the server's own address replaces the tunnel (`kx telegram set-webhook` on the
+server, `docs/GO_LIVE_CHECKLIST.md` A13).
+
 ## 6. Postman, step by step
 
 ### 6.1 Import (once)
@@ -127,7 +128,7 @@ requests 11 and 12). A lost phone (authenticator): an admin or the MD runs "Rese
 1. Postman -> **Import** (in a normal workspace, not a Local Mode one) -> select both files:
    `docs\handoff\postman\Kairox.postman_collection.json` and `docs\handoff\postman\Kairox-local.postman_environment.json`
    from your code folder.
-2. Top-right drop-down: select the environment **"Kairox - local live-test stack"**. Every request uses it.
+2. Top-right drop-down: select the environment **"Kairox - local live-test stack"** (its port 38000 matches `KX_DEV_API_PORT`). Every request uses it.
 
 ### 6.2 The variables
 
@@ -138,15 +139,15 @@ are yours to type; the requests fill in all the others by themselves.
 
 | Variable | What to put in it | When |
 |---|---|---|
-| `staff_email` | the e-mail of the login you want to sign in with (section 5) | before 6.3, and each time you change who is signed in (6.5) |
+| `staff_email` | the e-mail of the login you want to sign in with (section 4) | before 6.3, and each time you change who is signed in (6.5) |
 | `staff_password` | that login's password: first the one-time password, after the change the new one | same |
 | `new_password` | the password you want instead of the one-time password (at least 12 characters) | before 6.3, round 1 |
 | `email_code` | the 6-digit code from the e-mail "Your sign-in code" (valid 10 minutes; each "Send" makes a new code, use the newest) | after request 2 |
 | `totp_code` | the 6-digit code your authenticator app shows right now (it changes every 30 s; the same code twice is refused) | before requests 6 and 7 |
 | `run_destructive` | `yes`: requests that change data for good (price tiers, approvals, orders) refuse to run otherwise. Your stack is a test stack, so this is safe | once |
 | `turnstile_token` | `XXXX.DUMMY.TOKEN.XXXX` (the stack uses Cloudflare's always-pass test key) | once, for folder 10 |
-| `wa_verify_token` | `live-wa-verify` (the test value in `live-test\compose\live.yml`) | once, for folder 09 |
-| `telnyx_callback_secret` | `live-telnyx-callback-secret` (test value, same file) | once, for folder 13 |
+| `wa_verify_token` | not used now: WhatsApp is off on this stack until the real account exists (folder 09 waits) | — |
+| `telnyx_callback_secret` | not used now: calls are off on this stack until the Telnyx account exists (folder 13 waits) | — |
 | `quote_sku`, `quote_quantity` | already `8325-01-ARF-1X1000-PCS` and `10000`; change them to the product you priced in 6.7 | optional |
 
 **Filled in by the requests (never type these):** `access_token`, `refresh_token`, `access_expires_at`,
@@ -196,10 +197,10 @@ stay in the environment, so the manager continues on the same deal.
 | 06 Payment, won and orders | salesperson or manager with the authenticator | |
 | 07 Dashboards and exports | manager or MD; a salesperson sees his own | |
 | 08 Channels admin | admin with the authenticator | |
-| 09 Buyer simulation - WhatsApp | nobody: the collection signs the message like Meta would | needs `wa_verify_token` |
+| 09 Buyer simulation - WhatsApp | (waits for the real WhatsApp account) | WhatsApp is off on this stack |
 | 10 Buyer simulation - Website chat | nobody: a website visitor session (the folder saves it) | needs `turnstile_token` |
 | 12 Unsubscribe link | nobody: the buyer's signed link | |
-| 13 Telnyx call webhooks | nobody: Telnyx's signed URL | needs `telnyx_callback_secret` |
+| 13 Telnyx call webhooks | (waits for the real Telnyx account) | calls are off on this stack |
 | 14 Negative and security tests | needs three saved sessions: the salesperson with the authenticator (6.4), the salesperson with an e-mailed code only (round 1 requests 1-3 of 6.3, after the first sign-in), the admin with an e-mailed code only | each request should be refused (401 / 403 / 422): that is the pass |
 | 15 CMS: website content and editors | content editor, admin, manager or MD | the public requests need nobody |
 
@@ -253,26 +254,29 @@ Folders 03 to 15, in order. Each request's description says who may call it and 
 
 | Command | What it does |
 |---|---|
-| `docker @dc logs -f api worker worker-ai` | Follows the backend's logs live (Ctrl+C to stop following). |
-| `docker @dc -f live-test/compose/debug.yml up -d --force-recreate api worker worker-ai beat` | Debug mode (8 Dec): every step of every flow in the logs, with the buyer's text and the AI's answer. Without `debug.yml` the same command switches it off. How to read it: `live-test/DEBUGGING.md`. |
-| `docker exec kxuser-api-1 kx debug deal <deal id or number> --texts` | One deal's whole story from the databases, and what it is waiting for ("why did it freeze?"). `kx debug recent` lists the latest deals. |
+| `docker @dc logs -f api worker worker-ai` | Follows the product's logs live (Ctrl+C to stop following). |
+| In `.env`: `KX_LOG_LEVEL=DEBUG`, `KX_LOG_CONTENT=true`, `KX_LOG_MASK=false`, then `docker @dc up -d --force-recreate api worker worker-ai beat` | Debug mode: every step of every flow in the logs, with the buyer's text and the AI's answer. Remove the lines (and recreate) to switch it off. Or, without a restart: `docker exec kxlocal-api-1 kx log debug --all --minutes 60` (or `--deal D-2026-00042`; at most 240 minutes; `--off` closes it, `--status` shows it). How to read the logs: `live-test/DEBUGGING.md`. |
+| `docker exec kxlocal-api-1 kx debug deal <deal id or number> --texts` | One deal's whole story from the databases, and what it is waiting for ("why did it freeze?"). `kx debug recent` lists the latest deals. |
 | `powershell -File live-test\scripts\capture_logs.ps1 -Name <run> -Deal <deal id>` | Saves a test run's logs (all containers, in time order) to `live-test\results\logs\`, and that deal's lines on their own. |
 | `docker @dc stop` | Stops your stack; the data stays. |
 | `docker @dc start` | Starts it again as it was. |
-| `git pull` then `docker build -t kxlive/app:local .` then `docker @dc up -d` | Takes the newest code: pull, rebuild the image, recreate the app containers (the database migrates itself). |
-| `docker @dc down -v` | Deletes your stack **and its data** (database, mail, files), to start again from step 2. |
+| `git pull` then `docker @dc build api` then `docker @dc up -d` | Takes the newest code: pull, rebuild the image, recreate the app containers (the database migrates itself). |
+| `docker @dc down -v` | Deletes your stack **and its data** (database, mail, files), to start again from section 2. |
 
-Other addresses while it runs: **pgAdmin (the database viewer) http://localhost:35050**: sign in `admin@example.com` /
-`admin`, open Servers → "Kairox local Postgres", password `postgres` (tick "Save password"); the four databases are
-`pack_crm`, `pack_automation`, `pack_agents`, `pack_cms`. Phoenix (AI traces) http://localhost:36006, MinIO console http://localhost:39501
-(user `kxlive`), how many messages each stand-in (WhatsApp, Telnyx, SES) received http://localhost:39000/_stats,
-the Telegram stand-in's messages http://localhost:39000/_telegram.
+Other addresses while it runs: **pgAdmin (the database viewer) http://localhost:5050**: sign in `admin@example.com` /
+`admin`, open Servers -> "Kairox local Postgres", password `postgres` (tick "Save password"); the four databases are
+`pack_crm`, `pack_automation`, `pack_agents`, `pack_cms`. **Phoenix (every AI turn step by step) http://localhost:6006**.
+**MinIO console http://localhost:9001** (user `kxlocal`, password `kxlocal-minio-secret`). The mail server's admin
+http://localhost:8090 (`admin` / `local-dev-only`). **SigNoz (logs and traces)** runs on its own, as on the server:
+`powershell -File live-test\signoz\start.ps1`, then set `KX_APP_OTLP_ENDPOINT=http://host.docker.internal:4318` in
+`.env` and recreate the app containers; without it the product does not export and writes no "export failed" lines.
 
-## 8. The real Telegram test (3 Dec)
+## 8. The real Telegram test
 
-You are the **salesperson** (Postman, your `+sales` login); a colleague is the **buyer** on his own phone, writing
-to the bot **@ArifaPackbot**. Put both mobiles in `.env`, in E.164 with the country code (read only by the live-test
-scripts, never by the platform):
+You are the **salesperson** (the CRM or Postman, your `+sales` login); a colleague is the **buyer** on his own phone,
+writing to the bot. Do sections 2 to 5a first (stack up, mail set up, logins made, data loaded, the bot pointed at your stack).
+Everything is real: Telegram, the AI (Gemini first, Claude as standby), e-mail. Put both mobiles in `.env`, in E.164
+with the country code (read only by the test scripts, never by the product):
 
 | Variable | Whose number | Used for |
 |---|---|---|
@@ -280,33 +284,20 @@ scripts, never by the platform):
 | `LIVE_BUYER_PHONE` | your colleague's (the buyer) | the number the buyer gives in the chat; the test checks the deal got it |
 
 On Telegram every message reaches the buyer **from the bot**, never from a personal number, and a bot can write
-to someone only after they opened it and pressed **Start** once; from then on the bot sends the quotes and the
-follow-ups and waits for the buyer's replies. Everything runs on your stack: the real Telegram, the real Claude, the real e-mail.
-Do sections 2 to 6.4 first (stack up, signed in as the salesperson with the authenticator).
+to someone only after they opened it and pressed **Start** once. Your alerts as salesperson come by **e-mail** (your
+`+sales` Gmail) and in the CRM inbox (#149: Telegram alerts for staff come with WP-H12).
 
-| Command / action | What it does |
-|---|---|
-| `docker @dc -f live-test/compose/claude.yml -f live-test/compose/telegram.yml up -d --force-recreate api worker worker-ai beat` | Points the app at the real Claude (spend cap 4 USD a day) and the real Telegram bot from `.env` instead of the stand-ins. |
-| `docker exec kxuser-api-1 kx telegram info` | Shows the bot's name and "webhook: (none)". A webhook must not be set for the next step. |
-| Second PowerShell window, in the same folder: `py live-test\scripts\telegram_forward.py` | Telegram cannot reach this PC, so this window collects the bot's new messages and hands each one to your stack, exactly as Telegram would. It prints one line per message (no text). Keep it open during the test; Ctrl+C stops it. |
-| Your colleague: Telegram → search `@ArifaPackbot` → **Start** | Opens the chat with the bot. |
-
-Then the scenarios, in order. Your alerts as salesperson come by **e-mail** (your `+sales` Gmail) and in Postman
-folder 03 "My inbox"; staff WhatsApp alerts go to the stand-in until real WhatsApp exists.
-
-| # | The buyer writes in Telegram | You do (Postman) | Expected |
+| # | The buyer writes in Telegram | You do (CRM / Postman) | Expected |
 |---|---|---|---|
-| 1 | "Hi, I need 750 ml aluminium containers with lids, 20,000 pcs, delivery Dubai", then his name and a phone number when asked | — | Plain-text answers, no price, no stock words; the Requirement Summary PDF arrives in Telegram (no prices). A quote needs a phone or e-mail (#116). |
-| 2 | — | "My inbox" → the approval → approve (folder 05, MFA) | The quote PDF arrives in Telegram; the message says "at our prices of <date>" and has **no** "valid until" (rule A). |
-| 3 | "Can you do a better price?" | — | An in-range step if the price list has one, otherwise a holding line; never below the minimum. |
+| 1 | "Hi, I need 750 ml aluminium containers with lids, 20 units, delivery Dubai", then his name and a phone number or e-mail when asked | — | Short plain-text answers with one follow-up question, no price, no stock words; the Requirement Summary PDF arrives in Telegram (no prices). |
+| 2 | — | "My inbox" -> the approval -> approve (MFA) | The quote PDF arrives in Telegram; the deal moves to QUOTATION when it is sent (#319). |
+| 3 | "It's a bit much, can you reduce it?" | — | The AI reads it as a counter-offer (no fixed words, #301): an in-range step, or a holding line; never below the minimum. |
 | 4 | A much lower price than offered | "My inbox" shows the special-price request; you get the e-mail alert | The buyer gets a holding line and a follow-up question; the AI keeps answering other questions (never silent). |
-| 5 | "OK, I accept" | Approval 2 of the final quote in "My inbox" → approve (MFA) | The final quote PDF in Telegram; the deal is READY_TO_CLOSE. Leave it 2 working days: "Waiting for payment" appears in your inbox (#128). |
-| 6 | On a second deal: you take the Telegram chat over first, then he writes "I agree" | "Staff make the final quote" (folder 03) | "Final quote needed" in your inbox; your final quote goes to Approval 2 like the AI's (#138). |
-| 7 | "STOP" | — | One message "You're unsubscribed from Arifaa Pack messages on this channel…"; nothing more on Telegram. His e-mail (if given) still works: a stop counts only where it is said (#147). |
-| 8 | In the website chat (http://localhost:3000), "stop" | — | The chat carries on; nothing is stopped from the website. |
+| 5 | "Okay, let's close the deal" | Approval 2 of the final quote -> approve (MFA) | The final quote PDF in Telegram; the deal is READY_TO_CLOSE. |
+| 6 | "STOP" | — | The AI asks once whether to stop messaging on Telegram (#302); after "yes", nothing more on Telegram; his e-mail (if given) still works. |
+| 7 | In the website chat (http://localhost:3000), "stop" | — | The chat carries on; nothing is stopped from the website. |
 
-**Switch back** to the stand-ins: `docker @dc up -d --force-recreate api worker worker-ai beat` (without the two
-files). (The e-mail to outside addresses, #143, was tested earlier.)
+Rows 3, 5 and 6 behave as written once WP-H9 is built (16 Dec decisions); until then the earlier keyword rules apply.
 
 ## 9. Run the backend from a terminal (Windows, without the app containers)
 

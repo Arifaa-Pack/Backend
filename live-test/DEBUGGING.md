@@ -1,6 +1,6 @@
 # Debugging a local end-to-end test: full step-by-step logs (8 Dec 2026)
 
-For Hamthan, testing the whole product on this PC with the `kxuser` stack (`live-test/RUN_FROM_SCRATCH.md`).
+For Hamthan, testing the whole product on this PC with the `kxlocal` stack (`live-test/RUN_FROM_SCRATCH.md`).
 Every command is typed in **Windows PowerShell** in your `F:\kairox-user` folder, after `$dc` is set (section 2
 of RUN_FROM_SCRATCH). Built on branch `Debug_Logs` (work packages WP-G1 … WP-G7, `docs/V1_CHANGE_PLAN.md`).
 
@@ -37,11 +37,11 @@ The code is on branch `Debug_Logs`. Take it into your clone and rebuild the imag
 | Command | What it does |
 |---|---|
 | `git fetch` then `git checkout Debug_Logs` | Takes the branch with the new logging. |
-| `docker build -t kxlive/app:local .` | Rebuilds the backend image with the new code. |
-| `docker @dc -f live-test/compose/debug.yml up -d --force-recreate api worker worker-ai beat` | Restarts the four app containers in debug mode. Add `-f live-test/compose/claude.yml` / `telegram.yml` before `up` if you use them. |
-| `docker @dc up -d --force-recreate api worker worker-ai beat` | Back to normal logging (the same command without `debug.yml`). |
+| `docker @dc build api` | Rebuilds the product image with the new code. |
+| In `.env`: `KX_LOG_LEVEL=DEBUG`, `KX_LOG_JSON=false`, `KX_LOG_CONTENT=true`, `KX_LOG_MASK=false`, `KX_LOG_LOCALS=true`, then `docker @dc up -d --force-recreate api worker worker-ai beat` | Restarts the four app containers in debug mode (16 Dec: these `.env` lines replace the old `debug.yml`). Without a restart: `docker exec kxlocal-api-1 kx log debug --all --minutes 60`. |
+| Remove those lines from `.env`, then `docker @dc up -d --force-recreate api worker worker-ai beat` | Back to normal logging. |
 
-What `debug.yml` switches on:
+What those debug lines switch on:
 
 - `KX_LOG_LEVEL=DEBUG`: every step of our code (libraries stay at INFO, so no noise from them)
 - `KX_LOG_JSON=false`: readable lines instead of JSON
@@ -55,7 +55,7 @@ What `debug.yml` switches on:
 Since 9 Dec (WP-G10) the server uses `KX_LOG_CONTENT`, `KX_LOG_MASK=false` and `KX_LOG_LOCALS` too (section 9);
 only `KX_LOG_SQL` stays local. **Secrets are always replaced by `[secret]`**, here and on the server (WP-G9): API
 keys, bot tokens, passwords, one-time codes, DSN passwords, the `?t=` tokens of unsubscribe and callback links.
-Error and warning messages are always shown in full, with or without `debug.yml`. Every line of ours also says
+Error and warning messages are always shown in full, with or without debug mode. Every line of ours also says
 **where** it was written (`where=module:function:line`); a line with an exception says where it was **raised**
 (`raised_at=`), and a staff request says **who** (`user_id=`, `user_role=`).
 
@@ -64,13 +64,13 @@ Error and warning messages are always shown in full, with or without `debug.yml`
 **Find the deal id** (or use the number the CRM shows, e.g. `D-2026-00042`):
 
 ```
-docker exec kxuser-api-1 kx debug recent
+docker exec kxlocal-api-1 kx debug recent
 ```
 
 **Its story and what it waits for** (add `--texts` for the messages; `--since-hours 2` for the last 2 hours):
 
 ```
-docker exec kxuser-api-1 kx debug deal D-2026-00042 --texts
+docker exec kxlocal-api-1 kx debug deal D-2026-00042 --texts
 ```
 
 It ends with **"Waiting for:"**, for example:
@@ -181,7 +181,7 @@ messages that were blocked or not sent ("Jobs still open or failed", "Waiting fo
 | open http://localhost:8080 | **Create the admin account first.** Until then SigNoz does not open port 4318 and nothing arrives. |
 | `powershell -File live-test\signoz\start.ps1 -Stop` | Stops it (the data stays). |
 
-The stack already sends to it (`KX_APP_OTLP_ENDPOINT=http://host.docker.internal:4318` in `live.yml`). In SigNoz:
+The stack sends to it once `.env` has `KX_APP_OTLP_ENDPOINT=http://host.docker.internal:4318` (16 Dec: empty by default, so no export noise without SigNoz, #154). In SigNoz:
 
 - **Logs** → filter `deal_ref = <deal id>`: one deal's whole story across api, worker and worker-ai.
 - **Logs** → `severity_text IN (WARNING, ERROR)`: every refusal and every failure.
@@ -252,7 +252,7 @@ The stack already sends to it (`KX_APP_OTLP_ENDPOINT=http://host.docker.internal
 
 ## 8. Local test vs the server (after WP-G9 … G15, 9 Dec)
 
-| | Local test with `debug.yml` | Server (`pack.env`) |
+| | Local test in debug mode | Server (`pack.env`) |
 |---|---|---|
 | Level of our lines | DEBUG | INFO; DEBUG for everything or one deal with `kx log debug` (at most 4 h, no restart) |
 | Format of `docker logs` | readable: `time [level] event key=value` | one JSON object per line |
