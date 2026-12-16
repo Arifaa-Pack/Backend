@@ -258,7 +258,9 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "ARIFA'S PRODUCT RANGE (when the buyer asks what we make or for a product list, name these "
             "plainly, then ask which one and how many): "
             + ", ".join(f.name for f in ctx.manifest.families)
-            + "."
+            + ". These are families, not every product: before telling a buyer we do not make or sell "
+            "something, search for it first (live test 17 Dec: both models told a buyer asking for plastic "
+            "containers that we only make aluminium)."
         )
     lines.extend(_site_lines(ctx))
     lines.extend(ctx.turn_notes)  # WP-H7: what the contact reader saved from the visitor's own words

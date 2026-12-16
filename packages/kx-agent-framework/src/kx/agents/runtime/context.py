@@ -15,10 +15,11 @@ from typing import Any, Literal
 
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelSet
-from kx.agents.roles.registry import AgentSpec, PromptStore
+from kx.agents.roles.registry import AgentSpec, Phrase, PromptStore
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.core.contracts import AllowedPrice, Channel, CrmGateway, DealContext, SiteManifest
+from kx.core.money import plain
 
 GuardKind = Literal["price_number", "injection", "disclosure", "cost_leak", "language", "citation"]
 # (reply, allowed prices, run log) -> True when the reply states or implies a price not in the allowed list
@@ -42,6 +43,27 @@ class GuardEventRecord:
     detail: dict[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class OfferMade:
+    """#243 (17 Dec live test): the counter-offer the CRM made during this turn (a ladder step). The buyer
+    must hear it before they can accept it, also when the AI's own reply never comes (`amount` is per unit
+    when `pieces` > 1, else per piece; the CRM's figure, never the AI's)."""
+
+    amount: Decimal
+    currency: str
+    pieces: int = 1
+
+    def line(self, prompts: PromptStore, language: str) -> str:
+        """The offer in the fixed, editable words: "Our offer is AED 52.65 per unit of 500 pcs."."""
+        if self.pieces > 1:
+            return prompts.phrase(Phrase.OFFER_PER_UNIT, language).format(
+                currency=self.currency, amount=plain(self.amount), pieces=f"{self.pieces:,}"
+            )
+        return prompts.phrase(Phrase.OFFER_PER_PIECE, language).format(
+            currency=self.currency, amount=plain(self.amount)
+        )
+
+
 @dataclass(slots=True)
 class RunLog:
     tool_calls: list[ToolCallRecord] = field(default_factory=list)
@@ -61,6 +83,9 @@ class RunLog:
     # the reply goes with that deal, so the buyer's thread follows it
     moved_to: uuid.UUID | None = None
     statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
+    offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
+    # 17 Dec live test: the models that actually answered (a standby too), not only the primary's name
+    models: set[str] = field(default_factory=set)
 
     @property
     def blocked(self) -> bool:

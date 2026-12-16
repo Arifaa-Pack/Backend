@@ -193,6 +193,18 @@ async def test_a_delivery_wish_before_any_quotation_is_the_requirement_not_a_cha
     assert result.startswith("not raised") and "update_requirement" in result and "needed_by" in result
 
 
+@pytest.mark.parametrize("stage", [DealStage.NEW, DealStage.QUALIFIED])
+async def test_printing_before_any_quotation_is_saved_on_the_requirement(stage: DealStage) -> None:
+    """§23 scenario 5 (17 Dec live test, Gemini Pro): a logo on the lid was raised as a change request three
+    times ("an updated quotation within 4 working hours", before any quotation existed) and the CRM then
+    quoted the plain container at list price. Saved on the requirement, the CRM makes it a Pricing needed task."""
+    gw, result = await _call_before_a_quote(stage, "printing", "2-colour logo on the lid, red and black")
+    assert "raise_change_request" not in [c[0] for c in gw.calls]
+    (patch,) = [c[1] for c in gw.calls if c[0] == "update_requirement"]
+    assert patch.spec == {"printing": "2-colour logo on the lid, red and black"}
+    assert result.startswith("saved on the requirement") and "4 working hours" not in result
+
+
 async def test_samples_before_any_quotation_still_go_to_the_salesperson() -> None:
     gw, result = await _call_before_a_quote(DealStage.NEW, "samples", "Can I get 2 samples first?")
     assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "samples"

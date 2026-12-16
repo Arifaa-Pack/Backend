@@ -90,6 +90,10 @@ _SQL: Final[dict[str, str]] = {
         "UPDATE {t} SET run_at = :now, updated_at = :now WHERE dedup_key = :k AND status = 'todo' "
         "RETURNING id, task"
     ),
+    "pull_prefix": (
+        "UPDATE {t} SET run_at = :now, updated_at = :now "
+        "WHERE starts_with(dedup_key, :k) AND status = 'todo' RETURNING id, task"
+    ),
     "dispatched": "UPDATE {t} SET dispatched_at = :now WHERE id = ANY(:ids)",
     "due": (
         "SELECT id, task, dispatched_at IS NOT NULL AS resend FROM {t} "
@@ -267,10 +271,14 @@ class JobStore:
         await self._kick_if_due(job_id, job)
         return job_id
 
-    async def pull_forward(self, dedup_key: str) -> int:
-        """Run the waiting job with this key now (e.g. the approver pressed 2: escalate at once)."""
+    async def pull_forward(self, dedup_key: str | None = None, *, dedup_prefix: str | None = None) -> int:
+        """Run the waiting job with this key (or key prefix) now (e.g. the approver pressed 2: escalate at
+        once; the §16 ladder's key carries the step, so its waiting step is found by the prefix)."""
+        if (dedup_key is None) == (dedup_prefix is None):
+            raise ValueError("give exactly one of dedup_key / dedup_prefix")
+        query = self._q["pull"] if dedup_key is not None else self._q["pull_prefix"]
         async with self._db.transaction(self._logical) as s:
-            rows = (await s.execute(self._q["pull"], {"k": dedup_key, "now": self._now()})).all()
+            rows = (await s.execute(query, {"k": dedup_key or dedup_prefix, "now": self._now()})).all()
         await self._kick([Kick(r.id, r.task) for r in rows])
         return len(rows)
 

@@ -93,6 +93,23 @@ _define(
     ar="دعني أتحقق من ذلك لك.",
 )
 _define(
+    "ai.offer_per_unit",
+    "ai",
+    "Our offer is {currency} {amount} per unit of {pieces} pcs.",
+    "#151 / #243 (17 Dec live test): the counter-offer the CRM made this turn, in fixed words, when the AI's "
+    "own reply left it out, did not come within the website's time limit, or every model failed: the buyer "
+    "always hears an offer before they can accept it. {currency} {amount} = the offer per unit, {pieces} = "
+    "the pieces in one unit.",
+    ar="عرضنا هو {amount} {currency} للوحدة ({pieces} قطعة).",
+)
+_define(
+    "ai.offer_per_piece",
+    "ai",
+    "Our offer is {currency} {amount} per piece.",
+    "The same for an item sold by the piece. {currency} {amount} = the offer per piece.",
+    ar="عرضنا هو {amount} {currency} للقطعة.",
+)
+_define(
     "ai.assistant_intro",
     "ai",
     "I'm {company}'s AI assistant.",

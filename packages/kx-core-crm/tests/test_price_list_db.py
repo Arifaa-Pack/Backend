@@ -6,7 +6,9 @@ and the negotiation state is no longer built from cost in price-list mode.
 
 from __future__ import annotations
 
+import random
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
@@ -31,6 +33,21 @@ pytestmark = [pytest.mark.db, pytest.mark.usefixtures("price_list")]
 CRM = LogicalDb.CRM
 AI = AiRole.QUOTATION
 K = CounterVerdictKind
+
+
+@pytest.fixture(autouse=True)
+async def cartons_of_500(databases: Databases, price_list: str) -> AsyncIterator[None]:
+    """#151 (17 Dec live test): the §23 product comes in cartons of 500 pcs, so its ladder is worked out per
+    unit of 500 (the SRS's own steps). Set for each test here, and put back after: before, these tests saw
+    whatever another file had left on the shared product (`test_e2e_fixes_3dec_db` sets 500)."""
+    async with databases.transaction(CRM) as s:
+        product = await s.get(m.Product, LIST_PRODUCT_ID)
+        assert product is not None
+        before = product.carton_qty
+        product.carton_qty = 500
+    yield
+    async with databases.transaction(CRM) as s:
+        await s.execute(update(m.Product).where(m.Product.id == LIST_PRODUCT_ID).values(carton_qty=before))
 
 
 async def list_deal(
@@ -167,19 +184,22 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
     ctx = await gw.deal_context(deal_id)
-    # #151 (16 Dec): steps in whole fils: AED 0.25 -> 0.24 -> 0.23 (0.2433 / 0.2367 before), so 2 steps
-    assert ctx.concessions_left == 2
+    # #151 (17 Dec live test): the steps in whole fils per unit of 500 pcs, AED 125.00 -> 121.67 -> 118.33 ->
+    # 115.00 (0.25 -> 0.24334 -> 0.23666 -> 0.23 per piece): the SRS's own §23 scenario 2 ladder, 3 steps
+    assert ctx.concessions_left == 3
     assert {p.amount for p in ctx.allowed_prices} >= {D("0.25"), D("12500.0000")}
-    for secret in (D("0.23"), D("0.24")):  # minimum and steps: not before they are offered
+    for secret in (D("0.23"), D("0.24334"), D("0.23666")):  # minimum and steps: not before they are offered
         assert secret not in {p.amount for p in ctx.allowed_prices}
 
     v1 = await gw.evaluate_counter(deal_id, D("0.21"), None, "whatsapp")  # below the minimum, 1st time
-    assert (v1.kind, v1.offer_unit_price, v1.reason) == (K.COUNTER, D("0.24"), "ask_for_quantity")
+    assert (v1.kind, v1.offer_unit_price, v1.reason) == (K.COUNTER, D("0.24334"), "ask_for_quantity")
     assert (await gw.deal_context(deal_id)).stage is DealStage.NEGOTIATION
-    v2 = await gw.evaluate_counter(deal_id, D("0.23"), D(70_000), "whatsapp")  # 70,000 at 0.23
-    assert (v2.kind, v2.offer_unit_price, v2.traded_for) == (K.ACCEPT, D("0.23"), "quantity_increase")
+    v2 = await gw.evaluate_counter(deal_id, D("0.23"), D(70_000), "whatsapp")  # 70,000 at 0.23: step 2
+    assert (v2.kind, v2.offer_unit_price) == (K.COUNTER, D("0.23666"))
+    v3 = await gw.evaluate_counter(deal_id, D("0.23666"), D(70_000), "whatsapp")  # the buyer accepts it
+    assert (v3.kind, v3.offer_unit_price) == (K.ACCEPT, D("0.23666"))
     ctx = await gw.deal_context(deal_id)
-    assert ctx.ai_enabled and ctx.concessions_left == 0
+    assert ctx.ai_enabled and ctx.concessions_left == 1
 
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     async with databases.transaction(CRM) as s:
@@ -188,8 +208,8 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
         ((line, snap),) = await quotes.tiers_of(s, v.id)
         assert (line.quantity, line.unit_price, display(line.line_total, "AED")) == (
             D(70_000),
-            D("0.23"),
-            D("16100.00"),
+            D("0.23666"),
+            D("16566.20"),  # 140 units x AED 118.33 (the SRS's 16,569.00 rounded the piece price to 0.2367)
         )
         assert snap is not None and snap.min_price == D("0.23")
         assert v.delivery_time_text == "10–14 working days after order confirmation"
@@ -225,8 +245,9 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
     deal_id = await list_deal(gw, qty=50_000)
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
-    for ask, qty, offer in (  # #151: 0.25 -> 0.24 -> 0.23, two steps in whole fils
-        (D("0.235"), 50_000, "0.24"),
+    for ask, qty, offer in (  # #151 (17 Dec): the three steps per unit of 500 pcs (§23 scenario 3: "all 3")
+        (D("0.235"), 50_000, "0.24334"),
+        (D("0.232"), 55_000, "0.23666"),
         (D("0.225"), 60_000, "0.23"),
     ):
         v = await gw.evaluate_counter(deal_id, ask, D(qty), "whatsapp")
@@ -235,7 +256,7 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
     assert (v.kind, v.reason, v.concessions_left) == (K.NEEDS_MANAGER, "concessions_exhausted", 0)
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id)
-        assert (deal.ai_enabled, deal.concessions_used) == (True, 2)
+        assert (deal.ai_enabled, deal.concessions_used) == (True, 3)
         (task,) = (
             await s.execute(
                 select(m.Task).where(m.Task.deal_id == deal_id, m.Task.kind == "below_range_review")
@@ -289,8 +310,8 @@ async def test_open_quote_keeps_its_prices_when_the_price_list_changes(
         )
     try:
         v = await gw.evaluate_counter(deal_id, D("0.235"), None, "whatsapp")
-        # still the 0.25 / 0.23 ladder of the open quote (step 0.24); the new 0.26 / 0.20 list would accept
-        assert (v.kind, v.offer_unit_price) == (K.COUNTER, D("0.24"))
+        # still the 0.25 / 0.23 ladder of the open quote (step 0.24334); the new 0.26 / 0.20 list would accept
+        assert (v.kind, v.offer_unit_price) == (K.COUNTER, D("0.24334"))
         new_deal = await list_deal(gw)
         await gw.request_quote(new_deal, AI)
         async with databases.transaction(CRM) as s:
@@ -357,3 +378,31 @@ async def test_current_tiers_many_matches_one_product_at_a_time(databases: Datab
             assert many[pid] == await current_tiers(s, pid, now)
         assert many[LIST_PRODUCT_ID]  # the seeded price list has tiers
         assert await current_tiers_many(s, [], now) == {}
+
+
+# ---------------------------------------------------------------- §23 scenario 9: the buyer's own hours
+async def test_the_buyers_country_gives_their_contact_hours(databases: Databases, deps: CrmDeps) -> None:
+    """17 Dec live test: a Jeddah buyer who gave only an email kept the default Dubai zone, so the follow-ups
+    were set for 09:00 Dubai, an hour before Riyadh's 09:00. A +966 phone, else the delivery country, now gives
+    the zone; a UAE phone keeps Dubai (the person's own country first); a zone set on purpose stays."""
+    gw = CrmGatewayImpl(databases, deps)
+
+    async def zone(deal_id: uuid.UUID) -> str:
+        async with databases.transaction(CRM) as s:
+            return (await deals.contact_of(s, await deals.get_deal(s, deal_id))).timezone
+
+    by_email = await gw.resolve_deal("email", f"buyer.{uuid.uuid4().hex[:10]}@example.com", None)
+    assert await zone(by_email) == "Asia/Dubai"
+    await gw.update_requirement(by_email, RequirementPatch(delivery_country="SA"), AI)
+    assert await zone(by_email) == "Asia/Riyadh"
+
+    saudi = await gw.resolve_deal("whatsapp", f"+9665{random.randrange(10_000_000, 99_999_999)}", None)
+    assert await zone(saudi) == "Asia/Riyadh"  # a +966 number from the first message
+
+    uae = await list_deal(gw, country="SA")  # a UAE number delivering to Saudi Arabia: the UAE number wins
+    assert await zone(uae) == "Asia/Dubai"
+
+    own = await gw.resolve_deal("email", f"buyer.{uuid.uuid4().hex[:10]}@example.com", None)
+    await gw.set_contact(own, ContactPatch(timezone="Europe/London"), AiRole.CONTACT_CAPTURE)
+    await gw.update_requirement(own, RequirementPatch(delivery_country="SA"), AI)
+    assert await zone(own) == "Europe/London"

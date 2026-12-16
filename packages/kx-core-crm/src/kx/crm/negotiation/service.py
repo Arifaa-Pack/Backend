@@ -35,7 +35,15 @@ from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Deal, MarginRuleRow, NegotiationRound, QuoteLine, QuoteLineCost, QuoteVersion, Task
+from kx.crm.models import (
+    Deal,
+    MarginRuleRow,
+    NegotiationRound,
+    QuoteLine,
+    QuoteLineCost,
+    QuoteVersion,
+    Task,
+)
 from kx.crm.pricing.api import (
     CostInputs,
     LadderState,
@@ -51,7 +59,15 @@ from kx.crm.pricing.api import (
 )
 from kx.crm.pricing.api import evaluate_counter as engine_counter
 from kx.crm.quotes import api as quotes
-from kx.crm.quotes.api import ISSUED, costs_of, create_final_version, latest_version, local_today, tiers_of
+from kx.crm.quotes.api import (
+    ISSUED,
+    costs_of,
+    create_final_version,
+    latest_version,
+    local_today,
+    pieces_per_unit,
+    tiers_of,
+)
 from kx.crm.rules import PauseReason, round_verdict
 
 THOUSAND = Decimal(1000)
@@ -76,8 +92,12 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
     line, snap = (await tiers_of(session, version.id))[0]
     if snap is None:
         return LadderNegotiation(version, line, None, ())
-    # top = the line's own price, so a quote the salesperson edited inside the range never re-opens higher
-    ladder = ladder_between(line.unit_price, min(snap.min_price, line.unit_price), snap.max_steps)
+    # top = the line's own price, so a quote the salesperson edited inside the range never re-opens higher;
+    # #151: worked out per ERP unit (the product's pieces per unit) when the line is priced per piece
+    pack = await pieces_per_unit(session, line)
+    ladder = ladder_between(
+        line.unit_price, min(snap.min_price, line.unit_price), snap.max_steps, per_unit=Decimal(pack)
+    )
     rounds = list(
         (
             await session.execute(
@@ -114,6 +134,7 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
         low_ask_count=deal.low_ask_count,
         tier_id=snap.price_tier_id,
         currency=version.currency,
+        pieces_per_unit=pack,
     )
     return LadderNegotiation(version, line, state, tiers)
 

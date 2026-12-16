@@ -20,7 +20,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Protocol
 
 from sqlalchemy import func, select
@@ -77,6 +77,11 @@ _MEDIA_EXT: Final = {
     "application/pdf": ".pdf",
     "video/mp4": ".mp4",
 }
+
+
+def ladder_key(ref: uuid.UUID, step: int, at: datetime) -> str:
+    """The §16 ladder's job key: the approval (or change request), the step and the minute it runs."""
+    return f"ladder:{ref}:{step}:{at.astimezone(UTC):%Y%m%d%H%M}"
 
 
 class MediaDownloader(Protocol):
@@ -397,16 +402,20 @@ class JobScheduler:
         )
 
     async def schedule_ladder_step(self, ticket: LadderTicket, step: int, at: datetime) -> None:
+        """§16: one row per step and time. A step schedules the next one (or itself, waiting for the alert
+        hours) while its own row is still `running`, and the store keeps one live job per key: with one key
+        per approval every step after the first was dropped, so no reminder, call or escalation ever came
+        (live test 17 Dec). A redelivered step still finds its own row (same step, same minute)."""
         await self.store.enqueue(
             LADDER,
             {"ticket": ticket.model_dump(mode="json"), "step": step},
-            dedup_key=f"ladder:{ticket.ref}",
+            dedup_key=ladder_key(ticket.ref, step, at),
             run_at=at,
         )
 
     async def pull_ladder_forward(self, ref: uuid.UUID) -> None:
         """Approver pressed 2: run the waiting ladder step now (it escalates to the manager)."""
-        await self.store.pull_forward(f"ladder:{ref}")
+        await self.store.pull_forward(dedup_prefix=f"ladder:{ref}:")
 
     async def schedule_followup(self, action: DealNextActionSet, at: datetime) -> None:
         """D62 / #97: one pending job per deal AND reason, so day 2 never cancels day 5 (before 1 Dec one

@@ -35,7 +35,7 @@ from kx.agents.graphs.compose import compose
 from kx.agents.graphs.hold import holding_line, with_question
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
-from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.context import AgentContext, OfferMade
 from kx.core.causes import FIXES
 from kx.core.contracts import (
     AllowedPrice,
@@ -52,7 +52,8 @@ from kx.core.price_guard import extract_prices
 log = get_logger(__name__)
 _RULES = (
     "Never offer a longer delivery time as a concession. Never mention payment, an advance, credit or "
-    "bank details. Do not mention any other price."
+    "bank details. Do not mention any other price, and never repeat the buyer's own figure: it is not a "
+    "price we offered (live test 17 Dec)."
 )
 # D67 (#9): how the offer names what the buyer gave for it (goodwill: nothing to name)
 _TRADE: dict[str, str] = {
@@ -123,7 +124,9 @@ _OPEN_REQUEST: Final[dict[str, str]] = {
 _HOW: Final[dict[str, str]] = {
     "counter": "The buyer wants a better price but named no figure: ask warmly what quantity or target they "
     "have in mind. Offer no new price.",
-    "question": "Answer the buyer's question about the quotation.",
+    "question": "Answer the buyer's question about the quotation. When they ask about their price request "
+    "and a newer quotation was sent, tell them its price exactly as listed under ALLOWED PRICES; never recap "
+    "the earlier asks or offers (live test 17 Dec).",
     "reject": "The buyer declined; thank them, ask what would work for them.",
     "closing": "Reply in one or two short, warm sentences: thank the buyer; our sales team takes care of the "
     "next step when there is one.",
@@ -302,7 +305,8 @@ def _confirm_terms(
     line = quote.lines[0] if quote and quote.lines else None
     # the CRM's quantity (the final quote's), never the buyer's words alone (4 Dec audit, §12.3)
     qty = v.quantity or ask.ask_quantity or (line.quantity if line else None)
-    parts = [f"unit price {v.currency} {plain(v.offer_unit_price)}"]
+    priced = _offer_words(v) if _per_unit_offer(v) else f"{v.currency} {plain(v.offer_unit_price)}"
+    parts = [f"unit price {priced}"]
     agreed: tuple[AllowedPrice, ...] = ()
     if qty is not None:
         total = q(v.offer_unit_price * qty, MONEY_PLACES)
@@ -322,6 +326,26 @@ def _confirm_terms(
         "confirmed by our sales team and sent shortly. Do not mention payment."
     )
     return how, agreed
+
+
+def _per_unit_offer(v: CounterVerdict) -> tuple[AllowedPrice, ...]:
+    """#151 (17 Dec live test): the offer per ERP unit, in fils, the way the CRM's ladder counts it."""
+    if v.offer_unit_price is None or not v.pieces_per_unit or v.pieces_per_unit <= 1:
+        return ()
+    unit = q(v.offer_unit_price * v.pieces_per_unit, MONEY_PLACES)
+    return (
+        AllowedPrice(amount=unit, currency=v.currency, label=f"offer per unit of {v.pieces_per_unit} pcs"),
+    )
+
+
+def _offer_words(v: CounterVerdict) -> str:
+    """#151 / #282: an offer is stated per unit (2 decimals) with the pieces beside, never as a piece price
+    with five decimals; an item sold by the piece keeps its piece price."""
+    assert v.offer_unit_price is not None
+    per_unit = _per_unit_offer(v)
+    if not per_unit:
+        return f"{v.currency} {plain(v.offer_unit_price)} per piece"
+    return f"{v.currency} {plain(per_unit[0].amount)} per unit of {v.pieces_per_unit:,} pcs"
 
 
 def _confirm_items(ctx: AgentContext) -> str:
@@ -383,7 +407,7 @@ async def _by_verdict(
         ctx.log.handoff = True  # the CRM paused the AI and alerted the salesperson when it returned this
         return _Reply(ctx.prompts.phrase(Phrase.MANAGER_60, ctx.language), "handoff", fixed=True)
     offer = AllowedPrice(amount=v.offer_unit_price, currency=v.currency, label="offer per piece")
-    allowed: tuple[AllowedPrice, ...] = (offer,)
+    allowed: tuple[AllowedPrice, ...] = (offer, *_per_unit_offer(v))
     if v.kind is CounterVerdictKind.ACCEPT:
         await ctx.gateway.mark_agreed(ctx.deal_id, ctx.spec.role)
         agreed: tuple[AllowedPrice, ...] = ()
@@ -391,7 +415,7 @@ async def _by_verdict(
             how = _confirm_items(ctx)
         else:
             how, agreed = _confirm_terms(ctx, v, ask)
-        allowed = (offer, *agreed, *ctx.deal.allowed_prices)
+        allowed = (offer, *_per_unit_offer(v), *agreed, *ctx.deal.allowed_prices)
     else:
         trade = _TRADE.get(v.traded_for or "", "")
         ask_more = (
@@ -399,9 +423,30 @@ async def _by_verdict(
             if v.reason == "ask_for_quantity"
             else ""
         )
-        offer_text = f"Offer exactly {v.currency} {plain(v.offer_unit_price)} per piece{trade}."
+        offer_text = f"Offer exactly {_offer_words(v)}{trade}."
         how = f"{offer_text} Be warm and brief.{ask_more}"
-    return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", allowed))
+    reply = await compose(models, ctx, text, f"{how} {_RULES}", allowed)
+    if v.kind is CounterVerdictKind.COUNTER and not ctx.log.blocked and not _says_offer(reply, v):
+        # #243 (17 Dec live test): the CRM recorded this offer, so the buyer must read it before they can
+        # accept it ("your last offer"); the fixed words go first when the model's reply left it out
+        log.warning("deal.offer_not_said", cause="offer_not_in_reply", fix=FIXES["offer_not_in_reply"])
+        reply = f"{_offer_made(v).line(ctx.prompts, ctx.language)} {reply}"
+    return _Reply(reply)
+
+
+def _offer_made(v: CounterVerdict) -> OfferMade:
+    """The CRM's counter-offer as the buyer is told it: per unit with its pieces, else per piece."""
+    per_unit = _per_unit_offer(v)
+    if per_unit:
+        return OfferMade(per_unit[0].amount, v.currency, v.pieces_per_unit or 1)
+    assert v.offer_unit_price is not None
+    return OfferMade(v.offer_unit_price, v.currency)
+
+
+def _says_offer(reply: str, v: CounterVerdict) -> bool:
+    """The reply states the offer: per piece or per unit, in any script the price guard reads."""
+    said = {m.amount for m in extract_prices(reply, default_currency=v.currency)}
+    return bool(said & {v.offer_unit_price, *(p.amount for p in _per_unit_offer(v))})
 
 
 async def _by_intent(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk) -> _Reply:
@@ -458,6 +503,8 @@ def build_deal_graph(
         verdict = await ctx.gateway.evaluate_counter(
             ctx.deal_id, ask.ask_unit_price, ask.ask_quantity, ctx.channel, basis
         )
+        if verdict.kind is CounterVerdictKind.COUNTER and verdict.offer_unit_price is not None:
+            ctx.log.offer = _offer_made(verdict)  # #243: said in fixed words if the reply never comes
         return {"verdict": _logged(verdict).model_dump(mode="json")}
 
     async def respond(state: DealState, runtime: Runtime[AgentContext]) -> DealState:

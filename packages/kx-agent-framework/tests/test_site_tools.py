@@ -145,6 +145,15 @@ def test_every_channel_knows_the_range_from_the_site_map() -> None:
     assert "PRODUCT RANGE" not in deal_facts(ctx("telegram", manifest=None))  # never invented
 
 
+def test_the_range_is_families_and_a_product_is_searched_before_it_is_denied() -> None:
+    """Live test 17 Dec: asked for plastic containers, both models answered that Arifa makes only aluminium
+    (the families' names say "Aluminium"; the plastic ones are "Microwave Products") without searching."""
+    for channel in ("telegram", "whatsapp", "web_chat"):
+        assert "before telling a buyer we do not make or sell something, search for it first" in deal_facts(
+            ctx(channel)
+        )
+
+
 def test_a_later_reply_is_told_not_to_greet_again() -> None:
     """Live Telegram test, 3 Dec: the fast model began its third reply with "Hello again"."""
     c = ctx("telegram")

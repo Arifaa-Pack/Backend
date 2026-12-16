@@ -266,7 +266,12 @@ def _model_router(
     providers: list[ModelProvider] = []
     for vendor in order(Field.LLM, modes, configured) or ("claude",):
         if vendor == "claude":
-            providers.append(AnthropicApiProvider(s.anthropic_api_key))
+            claude_ids = {
+                ModelTier.FAST: s.claude_model_fast,
+                ModelTier.SMART: s.claude_model_smart,
+                ModelTier.JUDGE: s.claude_model_judge,
+            }
+            providers.append(AnthropicApiProvider(s.anthropic_api_key, claude_ids))
         elif vendor == "gemini":  # 18 Nov: the client's standby; #315: or the first vendor on a test stack
             if s.gemini_api_key is None:
                 raise RuntimeError("KX_PLATFORM__LLM_STANDBY=gemini needs KX_APP_GEMINI_API_KEY (a paid key)")

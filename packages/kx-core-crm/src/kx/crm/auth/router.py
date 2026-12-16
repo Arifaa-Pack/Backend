@@ -90,7 +90,7 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: Literal["Bearer"] = "Bearer"  # noqa: S105 - the OAuth token type name, not a secret
     expires_in: int
-    mfa: bool  # true only after the authenticator-app step: approvals need it
+    mfa: bool  # #333: true after the two-step sign-in (authenticator or email code): approvals need it
     amr: list[str]
     must_change_password: bool
     totp_enrolled: bool

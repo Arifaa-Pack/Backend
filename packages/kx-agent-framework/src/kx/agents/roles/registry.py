@@ -40,6 +40,8 @@ class Phrase(StrEnum):
     RECORDING_NOTICE = "recording_notice"
     HANDOFF = "handoff"
     SAFE_REPLY = "safe_reply"  # D27 last resort when every model fails
+    OFFER_PER_UNIT = "offer_per_unit"  # #243: the CRM's offer of this turn, when the AI's reply never said it
+    OFFER_PER_PIECE = "offer_per_piece"
     QUOTE_IN_PREPARATION = "quote_in_preparation"
     QUOTE_REJECTED = "quote_rejected"
     CHANGE_REQUEST = "change_request"  # §13.1: "... updated quotation within {hours} working hours"

@@ -1369,9 +1369,16 @@ class AgentService:
             cause="website_turn_slow",
             fix=FIXES["website_turn_slow"],
         )
-        line = self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
+        line = self._fallback_line(ctx)
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
         return with_next_question(line, ctx.deal, ctx.channel, self.prompts, ctx.language, topic=topic)
+
+    def _fallback_line(self, ctx: AgentContext) -> str:
+        """The safe line; #243 (17 Dec live test): when the CRM made a counter-offer during this turn, the
+        offer in fixed words instead, so the buyer never accepts "your last offer" without having read it."""
+        if ctx.log.offer is not None and not ctx.log.blocked:
+            return ctx.log.offer.line(self.prompts, ctx.language)
+        return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
 
     def _with_intro(self, ctx: AgentContext, reply: str, history: Sequence[BaseMessage]) -> str:
         """#229 (16 Dec): the first reply of a conversation (on any channel) says it is the company's AI
@@ -1391,7 +1398,7 @@ class AgentService:
         except Exception:  # the safe reply must not fail: the deal as the turn started
             log.warning("agents.safe_reply_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
             deal = ctx.deal
-        line = self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
+        line = self._fallback_line(ctx)
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
         return with_next_question(line, deal, ctx.channel, self.prompts, ctx.language, topic=topic), "handoff"
 

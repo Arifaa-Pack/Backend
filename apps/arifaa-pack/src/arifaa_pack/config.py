@@ -76,6 +76,11 @@ class AppSettings(BaseSettings):
     gemini_model_fast: str = "gemini-3.8-flash"
     gemini_model_smart: str = "gemini-3.8-flash"
     gemini_model_judge: str = "gemini-3.8-flash"
+    # #336 (17 Dec): the Claude model per tier, the same way (defaults = kx.agents ANTHROPIC_MODEL_IDS: Haiku,
+    # Sonnet, Opus), so a test stack can compare models (e.g. Sonnet for every tier)
+    claude_model_fast: str = "claude-haiku-5-5"
+    claude_model_smart: str = "claude-sonnet-5-5"
+    claude_model_judge: str = "claude-opus-5-5"
     llm_effort_fast: Effort | None = None  # None = kx.agents.llm.service.DEFAULT_OPTIONS (OPEN_QUESTIONS #76)
     llm_effort_smart: Effort | None = None
     llm_effort_judge: Effort | None = None

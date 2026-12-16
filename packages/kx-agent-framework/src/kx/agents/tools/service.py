@@ -541,6 +541,20 @@ async def raise_change_request(
     four are the requirement (update_requirement). Pass the buyer's exact words and what they asked for.
     Promise nothing yourself."""
     ctx = runtime.context
+    if type == "printing" and ctx.deal.stage in _BEFORE_QUOTE:
+        # §23 scenario 5 (17 Dec live test): before the first quotation a printed item is part of the
+        # requirement: saved on it, the CRM never prices it from the list (its quotation becomes a Pricing
+        # needed task for the salesperson). Raised as a change request, it promised "an updated quotation
+        # within 4 working hours" before any existed, and the CRM quoted the plain item at list price.
+        await ctx.gateway.update_requirement(
+            ctx.deal_id, RequirementPatch(spec={"printing": requested}), ctx.spec.role
+        )
+        return (
+            "saved on the requirement: a printed item is priced by hand by our sales team, who will send "
+            "the quotation. Promise no price and no time. Collect what the team needs, one question at a "
+            "time: the artwork, the colours, where the print goes, the quantity; then carry on towards the "
+            "quotation as usual (it becomes the team's task to price)"
+        )
     if type in _REQUIREMENT_TYPES and ctx.deal.stage in _BEFORE_QUOTE:
         # §13: a change request changes an issued quotation ("current value on the quote", "an updated
         # quotation"). Live test 2 Dec: a delivery wish raised before any quote opened a request whose

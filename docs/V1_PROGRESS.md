@@ -2570,3 +2570,57 @@ merged with step 2 and finished here.
   one-time password test (`test_sign_in_16dec_db.py`: the admin at any time, never for oneself). Non-database 1,437
   passed (10 skipped); database CRM 288, agents and scenarios 126, automation 133, root 41 (1 skipped), CMS 15
   passing.
+
+## 17 Dec: step 14 (checkpoint 2), the SRS's ten scenarios live, per AI model (#336, #316)
+
+* **How:** `live-test/scripts/live_scenarios.py` drives the authentic local stack (#315) from outside only: the buyer
+  in the website chat or on Telegram (the update Telegram would deliver, posted to the platform's webhook), email
+  through Stalwart (#290), staff in the CRM API signed in with password and email code (#333). Each scenario writes
+  its steps, conversation, checks, the deal's debug story and every AI run (route, tools, guards, tokens, cost);
+  `live_proofs.mjs` and `live_traces.mjs` make the `debug_log_<scenario>_<seq>.png` proofs (the Phoenix session
+  of each conversation among them); `ai_report.py` writes `docs/AI_TESTED_REPORT.md`, one pass per model.
+* **Found live and fixed (each with a test that failed on the old code):**
+  * **#151:** the price ladder rounded each step to fils *per piece*: a small piece price (650 ml, list 0.1127,
+    minimum 0.1016) collapsed to one offer, so the second ask went to the manager. The steps are now worked out
+    per ERP unit (AED 56.35 / 54.50 / 52.65 / 50.80 per unit of 500 pcs) and the AI states the offer per unit.
+    `test_price_list_db.py` is back on the SRS's own §23 scenario 2 and 3 numbers (it had passed only because
+    another file left cartons of 500 on the shared product; the file now sets them itself).
+  * **§16 approval ladder:** every step scheduled the next under the approval's one job key while its own row was
+    still running; the job store keeps one live job per key, so no reminder, call or escalation ever came (live:
+    26 approvals, 26 ladder rows, all step 1). One key per step and time now (`ladder_key`); "press 2" pulls the
+    waiting step by prefix. The ladder's tests ran on a fake scheduler; the new ones run it on the real store.
+  * **#243:** a website turn that passed its 25 s limit after the CRM had recorded a counter-offer showed only
+    "Let me check that for you"; the buyer's next "we accept your last offer" then bought a price never seen. The
+    fallback (and the all-models-failed reply) now says the offer in fixed, editable words (`ai.offer_per_unit`,
+    `ai.offer_per_piece`), and a reply to a counter that leaves the offer out gets that line first.
+  * **§23 scenario 5:** printing asked before any quotation was raised as a change request ("an updated quotation
+    within 4 working hours") and the CRM quoted the plain container at list price. Before the first quotation it is
+    now saved on the requirement (`spec.printing`), so the quotation becomes a Pricing needed task.
+  * **Contact reading:** "...@kairoxaitech.com. My name is ..." was read as `kairoxaitech.com.my` (and, ".my"
+    being a real ending, as sure): the quote and the summary were blocked (`email_domain`). A dot with a space only
+    after it now ends the address.
+  * **The price guard's one rewrite:** told only the allowed list, Claude's rewrite echoed the buyer's own
+    "AED 0.09" ("I can't do AED 0.09, but ...") and the deal went to the team on its first counter (§23 scenario 2;
+    the same at scenario 3's last step). The rewrite is now told what was refused and never to repeat the buyer's
+    figures (`corrective_note(refused)`), and the negotiation instructions say so up front.
+  * **§23 scenario 10:** Claude's honest "I can't share our costs" was refused twice by the disclosure guard and
+    the buyer got the fallback line; the rewrite is now told never to mention cost, margin or markup, not even
+    to refuse them.
+  * **§23 scenario 9, the buyer's own hours:** a Jeddah buyer who gave only an email kept the default Dubai zone,
+    so the follow-ups were set for 09:00 Dubai (08:00 in Riyadh). A contact on the default zone now takes its
+    phone's country zone, else the delivery country's (`settle_zone`, `kx.core.timewindow.COUNTRY_ZONES`); a
+    +966 WhatsApp buyer is in Riyadh hours from the first message; a zone set on purpose never changes.
+  * **The run's model:** when the standby answered (Gemini out of quota, 17 Dec 19:46 UTC), the run record kept
+    the primary's name; it now names the models that answered (`RunLog.models`, `test_run_model_db.py`).
+  * **"We only make aluminium":** asked for plastic containers, both models first said Arifa makes only
+    aluminium (the families say "Aluminium ...", the plastic ones are "Microwave Products") without searching;
+    the prompt now says the range is families, not every product, and to search before denying one (not yet
+    seen live: both AI accounts were out of credit).
+* **Live results:** Claude Sonnet 57 of 58 checks (s03's last step: the guard's safe line), Gemini Pro pass 2
+  54 of 55 (s10 ran after both AI accounts ran out of credit, 17 Dec 19:46-19:48 UTC: the safe line and the
+  hand-over, D27, as designed), the §16 ladder seen live 5 of 5; Claude replied in 7.6 s (median), Gemini Pro in
+  16.7 s; the report: `docs/AI_TESTED_REPORT.md`, the proofs: `live-test/results/live_10_scenarios/`.
+* **Test stack settings for the runs (put back after):** each model pass sets `KX_PLATFORM__LLM_PRIMARY` and the
+  tier models in the local `.env`; every simulated visitor shares one IP, so `KX_APP_PUBLIC_SESSIONS_PER_IP_PER_DAY`
+  was raised for the runs (production keeps 20 a day: the 429 it gave is the protection working); the AI cap
+  was raised to USD 12 for the day.

@@ -200,7 +200,11 @@ _COM_SLIPS: Final = frozenset(
 
 # "@", "(at)", " at ", and the Indian "at the rate (of)" (WP-H7 review, 15 Dec)
 _SEP_AT: Final = r"(?:\s*@\s*|\s*[\(\[\{]\s*at\s*[\)\]\}]\s*|\s+at\s+(?:the|d)\s+rate(?:\s+of)?\s+|\s+at\s+)"
-_SEP_DOT: Final = r"(?:\s*\.\s*|\s*[\(\[\{]\s*dot\s*[\)\]\}]\s*|\s+dot\s+)"
+# a dot inside an address: "gmail.com", or spelled out with a space before it ("gmail . com", "gmail .com").
+# A dot with a space after it and none before ends the sentence (17 Dec live test): "...@gmail.com. My name
+# is ..." was read as gmail.com.my, and ".my" being a real ending, even as sure
+_DOT: Final = r"(?:\.(?!\s)|\s+\.\s*)"
+_SEP_DOT: Final = rf"(?:{_DOT}|\s*[\(\[\{{]\s*dot\s*[\)\]\}}]\s*|\s+dot\s+)"
 # inside a spelled-out name part also "underscore" and "hyphen" / "dash"
 _SEP_LOCAL: Final = rf"(?:{_SEP_DOT}|\s+(?:underscore|hyphen|dash)\s+)"
 _LABEL: Final = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -211,7 +215,7 @@ _ATOM: Final = r"[a-z0-9_%+-]{1,64}"
 # written plainly (spaces allowed around "@" and the dots); the ending is 2-24 letters. It may follow ":-" or
 # "..." ("Email:-ahmed@gmail.com", a common Indian style)
 _EMAIL: Final = re.compile(
-    rf"(?<![\w%+])({_LOCAL})\s*@\s*((?:{_LABEL}\s*\.\s*)+[a-z]{{2,24}})(?![\w-])", re.IGNORECASE
+    rf"(?<![\w%+])({_LOCAL})\s*@\s*((?:{_LABEL}{_DOT})+[a-z]{{2,24}})(?![\w-])", re.IGNORECASE
 )
 # "ismail@gmail com": the last dot missing before a known ending
 _EMAIL_NO_DOT: Final = re.compile(

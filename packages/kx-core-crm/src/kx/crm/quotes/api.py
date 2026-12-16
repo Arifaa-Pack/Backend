@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.quotes.allowed import allowed_prices_for
+    from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
@@ -56,6 +56,7 @@ _EXPORTS: dict[str, str] = {
     "SummaryDocument": "kx.crm.quotes.pdf",
     "SummaryLine": "kx.crm.quotes.pdf",
     "allowed_prices_for": "kx.crm.quotes.allowed",
+    "pieces_per_unit": "kx.crm.quotes.allowed",
     "buyer_country": "kx.crm.quotes.issuing",
     "costs_of": "kx.crm.quotes.service",
     "create_final_version": "kx.crm.quotes.service",
@@ -104,6 +105,7 @@ __all__ = [
     "local_today",
     "manual_quote",
     "outdated_quotes",
+    "pieces_per_unit",
     "plain_spec",
     "recipient",
     "recipient_on",

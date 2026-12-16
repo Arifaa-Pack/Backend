@@ -37,6 +37,20 @@ from kx.core.contact_text import answer_to_check, check_email, distance, read_co
         ("sales@gmx.de and my whatsapp is +971 50 123 4567", "sales@gmx.de", "+971501234567", None),
         ("not old@x.com, use new@x.com", "new@x.com", None, None),
         ("اسمي محمد وبريدي m.ali@gmail.com", "m.ali@gmail.com", None, "محمد"),
+        (  # 17 Dec live test: the sentence's full stop is not a dot of the address (was gmail.com.my, "sure")
+            "Please send the quotation to ahmed.k@gmail.com. My name is Ahmed Khan.",
+            "ahmed.k@gmail.com",
+            None,
+            "Ahmed Khan",
+        ),
+        (
+            "Email me at karim@beanstreet.ae. Karim Nasser, Bean Street Cafes.",
+            "karim@beanstreet.ae",
+            None,
+            None,
+        ),
+        ("ali@arifa.co.ae. Thanks", "ali@arifa.co.ae", None, None),
+        ("my email is ismail @ gmail .com", "ismail@gmail.com", None, None),
     ],
 )
 def test_what_is_clear_is_sure(text: str, email: str | None, phone: str | None, name: str | None) -> None:

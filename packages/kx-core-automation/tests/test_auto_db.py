@@ -39,6 +39,7 @@ from kx.core.event_payloads import (
 )
 from kx.core.events import Event
 from kx.core.identity import recipient_hash
+from kx.core.jobs import Job, JobRunner, JobSpec, JobStore
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -332,6 +333,81 @@ async def test_press_2_escalates_to_the_manager_now(auto_db: Any, clock: Clock) 
     await ladder.step(t, 3)  # the pulled-forward step
     assert caller.calls[-1][0] == MANAGER.phone
     assert sender.requests[-1].template_name == "approval_escalation"
+
+
+class NoKicks:
+    async def kick(self, queued: Any, *, resend: bool = False) -> list[uuid.UUID]:
+        return [k.job_id for k in queued]
+
+
+def ladder_through_the_store(
+    db: Any, clock: Clock
+) -> tuple[ApprovalLadder, JobStore, JobRunner, RecordingSender]:
+    """The real ladder on the real job store and runner (the fake scheduler above hid the 17 Dec bug)."""
+    store, sender = JobStore(db, kicker=NoKicks(), clock=clock), RecordingSender()
+    ladder = ApprovalLadder(
+        databases=db,
+        settings=SETTINGS,
+        approvals=Approvals(),
+        voice=VoiceAlerts(db, SETTINGS, Caller(), clock),
+        sender=sender,
+        scheduler=jobs.JobScheduler(store),
+        clock=clock,
+    )
+    runner = JobRunner(store)
+
+    async def step(job: Job) -> None:  # the app's handler (kx.automation.jobs.register_jobs)
+        await ladder.step(LadderTicket.model_validate(job.args["ticket"]), int(job.args["step"]))
+
+    runner.register(jobs.LADDER, JobSpec(step))
+    return ladder, store, runner, sender
+
+
+async def waiting_steps(db: Any) -> list[Any]:
+    return await sql(db, "SELECT id, (args->>'step')::int, run_at FROM scheduled_jobs WHERE status = 'todo'")
+
+
+async def test_every_ladder_step_comes_through_the_job_store(auto_db: Any, clock: Clock) -> None:
+    """Live test 17 Dec: each step queued the next under the approval's one key while its own row was still
+    `running`; the store keeps one live job per key, so no reminder, call or escalation ever came."""
+    ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+    start = clock.now
+    await ladder.start(ticket(clock))
+    ran = []
+    for _ in range(4):
+        [(job_id, step, run_at)] = await waiting_steps(auto_db)
+        clock.now = max(clock.now, run_at)
+        assert await runner.run(job_id) == "done"
+        ran.append((step, run_at - start))
+    assert ran == [
+        (1, timedelta(0)),
+        (2, timedelta(minutes=30)),
+        (3, timedelta(minutes=60)),
+        (4, timedelta(hours=2)),
+    ]
+    assert await waiting_steps(auto_db) == []
+    assert [r.template_name for r in sender.requests] == [
+        "approval_request",
+        "approval_reminder",
+        "approval_escalation",
+    ]
+
+
+async def test_a_step_due_at_night_waits_for_the_morning_through_the_job_store(
+    auto_db: Any, clock: Clock
+) -> None:
+    """A step that falls after 22:00 Dubai re-queues itself for 08:00 while it is running (same bug)."""
+    ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+    clock.now = clock.now.replace(hour=17, minute=45)  # 21:45 Dubai: the reminder falls at 22:15
+    await ladder.start(ticket(clock))
+    [(first, _, _)] = await waiting_steps(auto_db)
+    assert await runner.run(first) == "done"
+    [(second, step, run_at)] = await waiting_steps(auto_db)
+    clock.now = run_at
+    assert await runner.run(second) == "done"  # 22:15 Dubai: outside the alert hours
+    [(_, step_after, morning)] = await waiting_steps(auto_db)
+    assert (step, step_after) == (2, 2) and morning.isoformat() == "2026-11-04T04:00:00+00:00"
+    assert [r.template_name for r in sender.requests] == ["approval_request"]
 
 
 async def test_change_request_runs_the_same_ladder_with_its_own_script(auto_db: Any, clock: Clock) -> None:

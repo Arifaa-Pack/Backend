@@ -184,6 +184,9 @@ FIXES: Final[dict[str, str]] = {
     "and can still write first; the llm.error lines give the vendor's reason",
     "website_turn_failed": "a website turn failed for a reason other than a refused rule: the visitor was "
     "asked to send the message again; the stack trace on this line says where it failed",
+    "offer_not_in_reply": "the AI's reply to a counter left out the offer the CRM had just recorded (#243): "
+    "the fixed offer line went first, so the buyer still read it; if it repeats with one model, see that "
+    "model's reply in the turn's trace",
     "website_turn_slow": "a website turn passed its limit (KX_APP_WEB_TURN_SECONDS, 25 s): the visitor got "
     "the short line and the next question; the models named here were too slow: see the llm.call times of "
     "the turn's trace and the vendor's status",

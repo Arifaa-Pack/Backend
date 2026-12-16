@@ -311,7 +311,10 @@ class CounterVerdictKind(StrEnum):
 
 class CounterVerdict(_Frozen):
     kind: CounterVerdictKind
-    offer_unit_price: Decimal | None
+    offer_unit_price: Decimal | None  # per piece
+    # #151 (17 Dec live test): the ERP unit the offer was worked out in; the AI states the price per unit (2
+    # decimals) with the pieces beside, never a 5-decimal piece price. None = per piece only
+    pieces_per_unit: int | None = None
     currency: str
     concessions_left: int
     # D67 (#9): a step is tied to more quantity, goodwill (step 1), or what the AI judged from the chat

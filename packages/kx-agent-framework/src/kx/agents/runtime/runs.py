@@ -158,6 +158,8 @@ class UsageMeter(AsyncCallbackHandler):
                 model = str(
                     msg.response_metadata.get("model_name") or msg.response_metadata.get("model") or ""
                 )
+                if model:
+                    self._log.models.add(model)
                 cost = call_cost(
                     model,
                     uncached=max(usage.get("input_tokens", 0) - read - write, 0),
@@ -217,10 +219,14 @@ class RunStore:
         error: str | None = None,
         trace_id: str | None = None,
     ) -> None:
+        # 17 Dec live test: when the standby answered (the primary out of credit), the run names the models
+        # that did answer, not only the primary it started under
+        answered = {"model": " + ".join(sorted(log.models))} if log.models else {}
         await s.execute(
             update(AgentRun)
             .where(AgentRun.id == run_id)
             .values(
+                **answered,
                 status=status,
                 input_tokens=log.input_tokens,
                 output_tokens=log.output_tokens,

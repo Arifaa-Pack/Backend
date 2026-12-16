@@ -157,6 +157,21 @@ def test_steps_that_round_to_the_same_fils_collapse() -> None:
     assert all(p == p.quantize(D("0.01")) for p in ladder_between(D(406), D("371.70"), 3)[1:])
 
 
+def test_a_piece_price_ladder_is_worked_out_per_erp_unit() -> None:
+    """#151 (17 Dec live test): a line priced per piece negotiates per ERP unit. AED 0.25 down to 0.23 a
+    piece in a 500-piece unit is 125.00, 121.67, 118.33, 115.00 per unit: 0.25, 0.24334, 0.23666, 0.23 a piece
+    (the SRS's scenario 2), never collapsed. The live case: 0.1127 down to 0.1016 (a 500-piece unit) keeps
+    its three steps instead of becoming one offer of 0.11, above the minimum."""
+    srs = ladder_between(D("0.25"), D("0.23"), 3, per_unit=D(500))
+    assert srs == (D("0.25"), D("0.24334"), D("0.23666"), D("0.23"))
+    assert [p * 500 for p in srs] == [D("125.00"), D("121.67000"), D("118.33000"), D("115.00")]
+    live = ladder_between(D("0.1127"), D("0.1016"), 3, per_unit=D(500))
+    assert len(live) == 4 and live[-1] == D("0.1016") and all(a > b for a, b in itertools.pairwise(live))
+    assert all((p * 500) == (p * 500).quantize(D("0.01")) for p in live[1:])  # whole fils per unit
+    odd = ladder_between(D("0.1"), D("0.0901"), 3, per_unit=D(7))  # a unit price that does not divide evenly
+    assert odd[-1] >= D("0.0901") and all(p == p.quantize(D("0.000001")) for p in odd)
+
+
 def test_ladder_edge_cases() -> None:
     assert ladder_between(D("0.25"), D("0.25"), 3) == (D("0.25"),)  # no room
     assert ladder_between(D("0.25"), D("0.23"), 0) == (D("0.25"),)

@@ -30,8 +30,9 @@ from kx.core.contracts import (
 from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import DealNextActionSet, DealQualified, DealStageChanged
 from kx.core.followups import as_reason
-from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram
+from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram, phone_region
 from kx.core.logging import get_logger
+from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.catalogue import api as catalogue
@@ -94,6 +95,18 @@ async def contact_of(session: AsyncSession, deal: Deal) -> Contact:
     contact = await session.get(Contact, deal.primary_contact_id)
     assert contact is not None  # FK guarantees it
     return contact
+
+
+def settle_zone(contact: Contact, delivery_country: str | None = None) -> None:
+    """SRS §23 scenario 9 (17 Dec live test): a buyer's follow-ups go in their own hours, a Saudi buyer's
+    within 09:00-18:00 Riyadh time. A contact still on the default zone takes the zone of the country they
+    are known by: their phone's, else where the goods go (a Jeddah buyer who gave only an email kept Dubai
+    hours, an hour early for Riyadh). A zone set otherwise (the buyer's own, staff's) is never changed."""
+    if contact.timezone not in (None, DEFAULT_ZONE):
+        return
+    zone = zone_for_country(phone_region(contact.phone_e164 or contact.whatsapp_e164) or delivery_country)
+    if zone is not None and zone != contact.timezone:
+        contact.timezone = zone
 
 
 async def requirements_of(session: AsyncSession, deal_id: uuid.UUID) -> list[DealRequirement]:
@@ -196,7 +209,7 @@ async def _insert_contact(
         "whatsapp_e164": phone if channel == "whatsapp" else None,
         "preferred_channel": first_preference(channel, kind),
         "language": "en",
-        "timezone": "Asia/Dubai",
+        "timezone": zone_for_country(phone_region(phone)) or DEFAULT_ZONE,  # §23 scenario 9: a +966 buyer
         # §8.2: "The buyer replies from that number -> Verified": a WhatsApp first message is such a reply
         "phone_status": "verified" if channel == "whatsapp" and phone else "unknown",
         "phone_status_at": func.now() if channel == "whatsapp" and phone else None,
@@ -459,6 +472,8 @@ async def patch_requirement(
         same_deal=same_deal,
         separate_order=separate_order,
     )
+    if patch.delivery_country:
+        settle_zone(await contact_of(session, deal), patch.delivery_country)
     if req is None:  # delivery details for every line of a multi-product deal
         for line in reqs:
             await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
@@ -949,6 +964,8 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
             contact.whatsapp_e164 = phone
     if email and not (known_only and contact.email):
         contact.email = email
+    if phone and patch.timezone is None:
+        settle_zone(contact)  # SRS §23 scenario 9: a +966 number means Riyadh hours
     if patch.name is not None and not (known_only and contact.full_name):
         contact.full_name = patch.name
     for attr, key in (

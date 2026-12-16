@@ -184,17 +184,29 @@ class PriceGuard:
             return [AI_CHECK], disclosure
         return bad, disclosure
 
-    def corrective_note(self) -> str:
+    def corrective_note(self, refused: Sequence[str] = (), *, disclosure: bool = False) -> str:
+        """What the one rewrite is told. Live test 17 Dec (Claude Sonnet, SRS §23 scenario 2): told only the
+        allowed list, the rewrite echoed the buyer's own "AED 0.09" ("I can't do AED 0.09, but ...") and the
+        deal went to the team on its first counter; the note now names what was refused and why."""
         digits = " Write every number as digits; never write a price or amount in words."
+        said = [r for r in refused if r != AI_CHECK]
+        why = f" Your draft said {', '.join(said)}: you may not write that." if said else ""
+        if AI_CHECK in refused:
+            why += " A check found your draft states or suggests a price, discount or total not listed."
+        if disclosure:  # §23 scenario 10 (17 Dec live test): "I can't share our costs" was refused twice
+            why += " Your draft spoke of cost, margin or markup: never mention them, not even to refuse them."
+        echo = " Never repeat the buyer's own figures, and never work out a total or a difference yourself."
         if not self.allowed:
             return (
-                "CORRECTION: your previous draft stated a price or amount. You may not state ANY price, "
-                "amount, discount or cost in this reply. Rewrite it without numbers for money." + digits
+                f"CORRECTION: your previous draft stated a price or amount.{why} You may not state ANY "
+                "price, amount, discount or cost in this reply. Rewrite it without numbers for money."
+                + echo
+                + digits
             )
         listed = "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in self.allowed)
         return (
-            f"CORRECTION: you may only state these prices, exactly as written: {listed}. "
-            "Never mention cost, margin or markup. Rewrite the reply." + digits
+            f"CORRECTION:{why} You may only state these prices, exactly as written: {listed}. "
+            "Never mention cost, margin or markup. Rewrite the reply." + echo + digits
         )
 
     async def enforce(self, text: str, regenerate: Regenerate | None, log: RunLog) -> str:
@@ -204,7 +216,7 @@ class PriceGuard:
         detail: dict[str, Any] = {"violations": bad, "disclosure": disclosure}
         if regenerate is not None and log.regenerations == 0:
             log.regenerations += 1
-            retry = await regenerate(self.corrective_note())
+            retry = await regenerate(self.corrective_note(bad, disclosure=disclosure))
             if retry is not None:
                 bad2, disc2 = await self.check(retry, log)
                 if not bad2 and not disc2:
