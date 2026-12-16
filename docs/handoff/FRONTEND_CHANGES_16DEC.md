@@ -193,7 +193,15 @@ the number as expired with your note.
 ### 2.6 Quotes page, approver names (#218, #214)
 
 The deal's quotes page shows every version side by side with its lines, the approval result, who decided and when it
-was sent; approvals show the approver's **name**, not an id. Backend: step 11.
+was sent; approvals show the approver's **name**, not an id. Backend: **built 16 Dec (step 11)**:
+
+- `GET /v1/deals/{id}/quotes` (newest first) and `GET /v1/quote-versions/{id}`: each version has `lines` (as the PDF
+  prints them; `line_type` is `product` or `freight`), `approval` (`kind`, `status`, `decided_by`, `decided_by_name`,
+  `decided_at`, `decision_note`; null before any approval), `sent_at` (null until sent) and `sent_channels` (for
+  example `["whatsapp", "email"]`).
+- `GET /v1/approvals` and `POST /v1/approvals/{id}/decision`: `assigned_user_name`, `approver_name` and
+  `decided_by_name` beside the ids ("Approved by Sara").
+- Check: approve and send a quote, open the deal's quotes page: "Approved by Sara, sent 16 Dec 14:05 on WhatsApp".
 
 ### 2.7 Create, edit and delete almost every field (#317, #318, #205, #199)
 
@@ -207,7 +215,18 @@ was sent; approvals show the approver's **name**, not an id. Backend: step 11.
 
 A file with bad rows answers **422** with every bad row and what is wrong; show them. A **preview** step shows every
 tier with its old and new price and the open quotes that would expire; then **Apply**; a price that moves more than a
-set percentage needs an extra confirm. Backend: step 11.
+set percentage needs an extra confirm. Backend: **built 16 Dec (step 11)**:
+
+- Upload the file to `POST /v1/price-list/import?dry_run=true` first: nothing is saved. The answer lists `tiers`
+  (each uploaded tier: `sku`, `min_qty`, `max_qty`, `old_price`, `new_price`, `old_min_price`, `new_min_price`,
+  `move_pct`, `big`), `errors` (the bad rows), `expiring_quotes` (`deal_number`, `version_no`, `changed_lines`,
+  `direction`, `negotiated`: a negotiated one keeps its own end date) and `needs_confirm`.
+- **Apply** sends the same file to `POST /v1/price-list/import`, with `confirm=true` when `needs_confirm` was true.
+  Bad rows answer 422 `price_list_rows` with `errors` (row, field, error); a big move without the confirm answers 422
+  `price_list_big_change` with `big_changes`. The percentage is the setting `pricing.big_change_pct` (30).
+- A price tier edit that overlaps another tier answers 422 `tier_overlap` naming it ("overlaps the tier 10,000 -
+  49,999 units") with its `tier_id`: show the text and highlight that tier. Tier quantities are in the item's units.
+- Check: a file with one bad row lists that row and changes nothing; a price 40 % higher shows the confirm step.
 
 ### 2.9 ERP screen, import history, units (#287, #283, #288, #282, #284)
 
@@ -267,6 +286,29 @@ on again.
 - Message texts: the placeholders (`{hours}`, `{name}` …) shown as chips that must be kept (backend: exists today,
   `GET /v1/texts` lists them).
 - Errors: show the API's `detail` text plainly (backend: clearer texts in step 9).
+
+### 2.12 Quotes: freight, terms, failures, the email copy (#322, #219, #206, #148, #209, #151)
+
+Backend: **built 16 Dec (step 11)**.
+
+- **Freight line (#322):** "Revise quote" gets a Freight amount (in the quote currency) and an optional description:
+  `freight`, `freight_description` on `POST /v1/deals/{id}/quotes/revise` (and on the change request's revise); 0
+  removes it, no value keeps it. The quote's lines show it with `line_type: "freight"`. With delivery, pick the
+  Incoterm too (for example DAP).
+- **Terms (#219):** Settings > Message texts lists `buyer.quote_terms_validity`, `buyer.quote_terms_delivery` and
+  `buyer.quote_terms_exw` (the validity line prints only on a quotation that has an end date); Settings shows
+  `quote.extra_terms` (an English and an Arabic text printed last; no amounts). Bank details: Settings > Company
+  (`PATCH /v1/company`). Until the real ones are typed the quotation prints the mock ones, and production refuses to
+  send a quote: 422 `letterhead_incomplete` with `fields`.
+- **A quote that cannot be made (#206):** "Request quote" (`POST /v1/deals/{id}/quotes`) answers 422 with the line and
+  the cause (`reason`: line_not_matched, line_no_quantity, priced_by_hand, price_missing, below_moq, outside_tiers;
+  `requirement_id`, `sku`, `detail`): show the detail and a **Quote by hand** button
+  (`POST /v1/deals/{id}/quotes/manual`).
+- **Hand prices (#209):** a manual quotation at or above the minimum goes straight to the salesperson's approval;
+  below it, or with no minimum known, to the manager first. No screen change.
+- **"Here and by email" (#148):** no screen change. The deal's timeline says the same quotation goes to the buyer's
+  email, and the quotes page's `sent_channels` lists both.
+- **Two decimals (#151):** the AI's offers have 2 decimals per unit. No screen change.
 
 ## 3. CMS screens (Nishath)
 

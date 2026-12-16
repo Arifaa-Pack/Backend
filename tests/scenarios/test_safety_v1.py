@@ -69,10 +69,10 @@ async def test_ai_never_sees_the_minimum_cost_or_steps(world: World) -> None:
             assert word not in dumped, (step, word)
         offered = {p.amount for p in (await w.gw.deal_context(deal)).allowed_prices}
         assert D("0.23") not in offered  # the floor is never an allowed price before it is offered
-        await w.ai(
+        await w.ai(  # #151: the first step is AED 0.24 (whole fils), never the 0.23 floor
             deal,
-            "Can you do 0.24?",
-            [BuyerAsk(intent="counter", ask_unit_price=D("0.24")), "I can offer AED 0.2433 per piece."],
+            "Can you do 0.235?",
+            [BuyerAsk(intent="counter", ask_unit_price=D("0.235")), "I can offer AED 0.24 per piece."],
         )
 
 
@@ -84,7 +84,7 @@ async def test_a_reply_naming_the_minimum_is_blocked(world: World) -> None:
     for leak in (
         "Our floor is AED 0.23 per piece.",
         "The minimum is 0.23 AED.",
-        "Next step would be AED 0.2367.",
+        "Next step would be AED 0.24.",
     ):
         assert not check_prices(leak, ctx.allowed_prices, default_currency="AED").ok, leak
     reply = await w.ai(

@@ -188,7 +188,8 @@ async def test_excel_export_and_import(api: tuple[httpx.AsyncClient, Auth], data
             [("ALC-750-L", 5000, None, "0.30", "0.35", "AED"), ("UNKNOWN", 1, None, "1", None, "AED")]
         ),
     )
-    assert bad.status_code == 200 and bad.json()["saved"] == 0
+    # #210 (16 Dec): a file with bad rows answers 422 with every bad row; nothing is saved
+    assert bad.status_code == 422 and bad.json()["reason"] == "price_list_rows"
     assert {(e["row"], e["field"]) for e in bad.json()["errors"]} == {(2, "min_price"), (3, "sku")}
     async with databases.transaction(CRM) as s:
         before = len(list((await s.execute(select(m.ProductPriceTier.id))).scalars()))
@@ -198,7 +199,7 @@ async def test_excel_export_and_import(api: tuple[httpx.AsyncClient, Auth], data
             [("ALU-750", 1000, 9999, "0.40", "0.36", "AED"), ("ALU-750", 10000, None, "0.35", None, "AED")]
         ),
     )
-    assert good.json() == {"saved": 2, "errors": []}
+    assert (good.json()["saved"], good.json()["errors"], good.json()["dry_run"]) == (2, [], False)
     async with databases.transaction(CRM) as s:
         assert len(list((await s.execute(select(m.ProductPriceTier.id))).scalars())) == before + 2
     auth.as_(Role.SALES, SALES_ID)

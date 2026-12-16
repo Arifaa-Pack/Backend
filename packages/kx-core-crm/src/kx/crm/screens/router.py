@@ -5,6 +5,7 @@ services do the work."""
 # alias; PEP 649 (Python 3.14) lazy annotations resolve it, string annotations would not.
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -22,6 +23,7 @@ from kx.crm.inbox import api as inbox
 from kx.crm.models import AuditEvent, Product, StockItem
 from kx.crm.orders import api as orders
 from kx.crm.pricing import api as price_lists
+from kx.crm.quotes import api as quotes
 from kx.crm.reports.api import PRICE_LIST_ACTIONS
 
 # §3 "Edit price list: manager and admin" (a person with MFA: prices are money)
@@ -94,9 +96,44 @@ class RowErrorOut(BaseModel):
     error: str
 
 
+class TierMoveOut(BaseModel):
+    """#212 (16 Dec): one uploaded tier against today's price for the same quantity (units)."""
+
+    row: int
+    sku: str
+    min_qty: Decimal
+    max_qty: Decimal | None
+    old_price: Decimal | None  # null: no price yet for this quantity
+    new_price: Decimal
+    old_min_price: Decimal | None
+    new_min_price: Decimal | None
+    move_pct: Decimal | None  # + rise / - drop, in %
+    big: bool  # moves more than `big_change_pct`: the upload needs confirm=true
+
+
+class ExpiringQuoteOut(BaseModel):
+    """#212: a sent quotation this upload would make outdated. A list-price one expires at once and its
+    re-quote is drafted (#131); a negotiated one keeps its own end date (`negotiated`, #130)."""
+
+    deal_id: uuid.UUID
+    deal_number: str
+    version_id: uuid.UUID
+    version_no: int
+    changed_lines: list[str]
+    direction: str
+    negotiated: bool
+
+
 class ImportOut(BaseModel):
     saved: int
     errors: list[RowErrorOut]
+    # #212 (16 Dec): the preview (`dry_run=true`) and the saved upload both list each tier's old and new
+    # price; the preview also lists the sent quotations the upload would make outdated
+    dry_run: bool = False
+    big_change_pct: Decimal | None = None
+    needs_confirm: bool = False
+    tiers: list[TierMoveOut] = []
+    expiring_quotes: list[ExpiringQuoteOut] = []
 
 
 class ChangeOut(_Out):
@@ -131,6 +168,66 @@ class StockIn(BaseModel):
     material_code: str | None = None
     quantity: Decimal = Field(ge=0, max_digits=16, decimal_places=3)
     unit: str = "pcs"
+
+
+def _import_out(
+    saved: int,
+    errors: Sequence[price_lists.RowError],
+    moves: Sequence[price_lists.TierMove],
+    pct: Decimal,
+    *,
+    dry_run: bool,
+    expiring: list[ExpiringQuoteOut] | None = None,
+) -> ImportOut:
+    return ImportOut(
+        saved=saved,
+        errors=[RowErrorOut(row=e.row, field=e.field, error=e.error) for e in errors],
+        dry_run=dry_run,
+        big_change_pct=pct,
+        needs_confirm=any(m.big for m in moves),
+        tiers=[
+            TierMoveOut(
+                row=m.row,
+                sku=m.sku,
+                min_qty=m.min_qty,
+                max_qty=m.max_qty,
+                old_price=m.old_price,
+                new_price=m.new_price,
+                old_min_price=m.old_min_price,
+                new_min_price=m.new_min_price,
+                move_pct=m.move_pct,
+                big=m.big,
+            )
+            for m in moves
+        ],
+        expiring_quotes=expiring or [],
+    )
+
+
+async def _preview(s: AsyncSession, data: bytes, now: datetime, actor: Actor, pct: Decimal) -> ImportOut:
+    """#212: the upload checked and compared, nothing saved. The quotations it would make outdated are found
+    by saving it inside a savepoint, reading them, and rolling the savepoint back."""
+    prepared = await price_lists.prepare_import(s, data, at=now, big_change_pct=pct)
+    expiring: list[ExpiringQuoteOut] = []
+    if not prepared.errors:
+        before = {o.version_id for o in await quotes.outdated_quotes(s, now)}
+        async with s.begin_nested() as trial:
+            await price_lists.save_import(s, prepared, valid_from=now, actor=actor)
+            expiring = [
+                ExpiringQuoteOut(
+                    deal_id=o.deal_id,
+                    deal_number=o.deal_number,
+                    version_id=o.version_id,
+                    version_no=o.version_no,
+                    changed_lines=list(o.changed_lines),
+                    direction=o.direction,
+                    negotiated=o.negotiated,
+                )
+                for o in await quotes.outdated_quotes(s, now)
+                if o.version_id not in before
+            ]
+            await trial.rollback()
+    return _import_out(0, prepared.errors, prepared.moves, pct, dry_run=True, expiring=expiring)
 
 
 def router(ctx: ApiContext) -> APIRouter:
@@ -199,16 +296,28 @@ def router(ctx: ApiContext) -> APIRouter:
         await price_lists.delete_tier(s, tier_id, Actor.user(p), deps.now())
 
     @r.post("/price-list/import", response_model=ImportOut, tags=["price list"])
-    async def import_price_list(request: Request, s: Session, p: PriceEditor) -> ImportOut:
-        """Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency). All rows are
-        validated first; any error saves nothing and returns the row errors (§10)."""
-        result = await price_lists.import_xlsx(
-            s, await request.body(), valid_from=deps.now(), actor=Actor.user(p)
-        )
-        return ImportOut(
-            saved=result.saved,
-            errors=[RowErrorOut(row=e.row, field=e.field, error=e.error) for e in result.errors],
-        )
+    async def import_price_list(
+        request: Request,
+        s: Session,
+        p: PriceEditor,
+        dry_run: Annotated[bool, Query()] = False,
+        confirm: Annotated[bool, Query()] = False,
+    ) -> ImportOut:
+        """Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency; quantities
+        in the item's units). #212 (16 Dec): first `dry_run=true`, the preview, which saves nothing: every
+        tier with its old and new price, the bad rows, and the sent quotations the change would make
+        outdated. Then the same file without `dry_run` saves it ("Apply"). #210: a file with bad rows answers
+        422 `price_list_rows` with every bad row (`errors`: row, field, error) and saves nothing. A price that
+        moves more than the setting `pricing.big_change_pct` (30 %) answers 422 `price_list_big_change`
+        (`big_changes`) until it is sent with `confirm=true`."""
+        data, now, actor = await request.body(), deps.now(), Actor.user(p)
+        pct = (await deps.settings.get(s)).pricing_big_change_pct
+        if not dry_run:
+            result = await price_lists.import_xlsx(
+                s, data, valid_from=now, actor=actor, confirm=confirm, big_change_pct=pct
+            )
+            return _import_out(result.saved, result.errors, result.moves, pct, dry_run=False)
+        return await _preview(s, data, now, actor, pct)
 
     @r.get("/price-list/export", tags=["price list"])
     async def export_price_list(s: Session, _: Staff) -> Response:

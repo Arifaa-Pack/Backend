@@ -127,6 +127,7 @@ _CONVERSATION_TOOLS: Final = (
     "offer_telegram_link",  # 4 Dec: the website buyer continues on Telegram (deep link)
     "offer_whatsapp_link",  # #165 (16 Dec): the website buyer continues on WhatsApp (wa.me, signed ref)
     "set_contact",
+    "quote_by_email_too",  # #148 (16 Dec): "here and by email"
     "try_qualify",
     "delivery_estimate",
     "add_timeline",

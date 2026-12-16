@@ -167,21 +167,19 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
     ctx = await gw.deal_context(deal_id)
-    assert ctx.concessions_left == 3
+    # #151 (16 Dec): steps in whole fils: AED 0.25 -> 0.24 -> 0.23 (0.2433 / 0.2367 before), so 2 steps
+    assert ctx.concessions_left == 2
     assert {p.amount for p in ctx.allowed_prices} >= {D("0.25"), D("12500.0000")}
-    for secret in (D("0.23"), D("0.2433"), D("0.2367")):  # minimum and steps: not before they are offered
+    for secret in (D("0.23"), D("0.24")):  # minimum and steps: not before they are offered
         assert secret not in {p.amount for p in ctx.allowed_prices}
 
     v1 = await gw.evaluate_counter(deal_id, D("0.21"), None, "whatsapp")  # below the minimum, 1st time
-    assert (v1.kind, v1.offer_unit_price, v1.reason) == (K.COUNTER, D("0.2433"), "ask_for_quantity")
+    assert (v1.kind, v1.offer_unit_price, v1.reason) == (K.COUNTER, D("0.24"), "ask_for_quantity")
     assert (await gw.deal_context(deal_id)).stage is DealStage.NEGOTIATION
     v2 = await gw.evaluate_counter(deal_id, D("0.23"), D(70_000), "whatsapp")  # 70,000 at 0.23
-    assert (v2.kind, v2.offer_unit_price, v2.traded_for) == (K.COUNTER, D("0.2367"), "quantity_increase")
-    v3 = await gw.evaluate_counter(deal_id, D("0.2367"), D(70_000), "whatsapp")  # deal at 0.2367
-    assert (v3.kind, v3.offer_unit_price) == (K.ACCEPT, D("0.2367"))
+    assert (v2.kind, v2.offer_unit_price, v2.traded_for) == (K.ACCEPT, D("0.23"), "quantity_increase")
     ctx = await gw.deal_context(deal_id)
-    assert ctx.ai_enabled and ctx.concessions_left == 1
-    assert D("0.23") not in {p.amount for p in ctx.allowed_prices}  # the floor was never offered
+    assert ctx.ai_enabled and ctx.concessions_left == 0
 
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     async with databases.transaction(CRM) as s:
@@ -190,8 +188,8 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
         ((line, snap),) = await quotes.tiers_of(s, v.id)
         assert (line.quantity, line.unit_price, display(line.line_total, "AED")) == (
             D(70_000),
-            D("0.2367"),
-            D("16569.00"),
+            D("0.23"),
+            D("16100.00"),
         )
         assert snap is not None and snap.min_price == D("0.23")
         assert v.delivery_time_text == "10–14 working days after order confirmation"
@@ -227,10 +225,9 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
     deal_id = await list_deal(gw, qty=50_000)
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
-    for ask, qty, offer in (
-        (D("0.24"), 50_000, "0.2433"),
-        (D("0.235"), 60_000, "0.2367"),
-        (D("0.23"), 70_000, "0.23"),
+    for ask, qty, offer in (  # #151: 0.25 -> 0.24 -> 0.23, two steps in whole fils
+        (D("0.235"), 50_000, "0.24"),
+        (D("0.225"), 60_000, "0.23"),
     ):
         v = await gw.evaluate_counter(deal_id, ask, D(qty), "whatsapp")
         assert v.offer_unit_price == D(offer)
@@ -238,7 +235,7 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
     assert (v.kind, v.reason, v.concessions_left) == (K.NEEDS_MANAGER, "concessions_exhausted", 0)
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id)
-        assert (deal.ai_enabled, deal.concessions_used) == (True, 3)
+        assert (deal.ai_enabled, deal.concessions_used) == (True, 2)
         (task,) = (
             await s.execute(
                 select(m.Task).where(m.Task.deal_id == deal_id, m.Task.kind == "below_range_review")
@@ -291,8 +288,9 @@ async def test_open_quote_keeps_its_prices_when_the_price_list_changes(
             )
         )
     try:
-        v = await gw.evaluate_counter(deal_id, D("0.24"), None, "whatsapp")
-        assert v.offer_unit_price == D("0.2433")  # still the 0.25 / 0.23 ladder of the open quote
+        v = await gw.evaluate_counter(deal_id, D("0.235"), None, "whatsapp")
+        # still the 0.25 / 0.23 ladder of the open quote (step 0.24); the new 0.26 / 0.20 list would accept
+        assert (v.kind, v.offer_unit_price) == (K.COUNTER, D("0.24"))
         new_deal = await list_deal(gw)
         await gw.request_quote(new_deal, AI)
         async with databases.transaction(CRM) as s:
@@ -321,7 +319,7 @@ async def test_deal_context_never_carries_the_minimum(databases: Databases, deps
     dumped = (await gw.deal_context(deal_id)).model_dump_json().lower()
     for word in ("minimum", "min_price", "floor", "ladder", "tier", "cost", "markup"):
         assert word not in dumped, word
-    for secret in ('"0.23"', '"0.2300"', '"0.2367"', '"0.230000"'):
+    for secret in ('"0.23"', '"0.2300"', '"0.230000"'):
         assert secret not in dumped, secret
 
 

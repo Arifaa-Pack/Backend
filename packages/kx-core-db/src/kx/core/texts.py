@@ -579,6 +579,30 @@ _define(
     "{what} in the quote message, first quote.",
     ar="عرض السعر",
 )
+# #219 (16 Dec, Hamthan): the terms printed under "Terms" on every quotation, edited by the manager (the
+# quotation prints in English or Arabic); Arifa's own extra terms are the setting quote.extra_terms
+_define(
+    "buyer.quote_terms_validity",
+    "buyer",
+    "Prices are valid for {days} days from the quotation date.",
+    "Quotation terms: printed only on a quotation that has an end date (a negotiated price, #129-#131). "
+    "{days} = how many days it stays valid.",
+    ar="الأسعار صالحة لمدة {days} أيام من تاريخ عرض السعر.",
+)
+_define(
+    "buyer.quote_terms_delivery",
+    "buyer",
+    "Delivery dates are estimates and are confirmed by our team when the order is placed.",
+    "Quotation terms: printed on every quotation.",
+    ar="مواعيد التسليم تقديرية ويؤكدها فريقنا عند تأكيد الطلب.",
+)
+_define(
+    "buyer.quote_terms_exw",
+    "buyer",
+    "Ex works (EXW) factory; freight can be quoted separately.",
+    "Quotation terms: printed when the buyer collects from the factory (EXW).",
+    ar="تسليم من المصنع (EXW)؛ يمكن تسعير الشحن بشكل منفصل.",
+)
 _define(
     "buyer.open_to_discuss_1",
     "buyer",

@@ -309,6 +309,7 @@ class TimelineOut(_Out):
 
 class QuoteLineOut(_Out):
     line_no: int
+    line_type: str = "product"  # #322: product | freight (the transport line the salesperson adds)
     description: str
     quantity: Decimal
     unit: str
@@ -321,6 +322,17 @@ class QuoteLineOut(_Out):
     carton_qty: int | None = None
     cartons: Decimal | None = None
     carton_price: Decimal | None = None
+
+
+class ApprovalBrief(BaseModel):
+    """#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided."""
+
+    kind: str
+    status: str
+    decided_by: uuid.UUID | None = None
+    decided_by_name: str | None = None
+    decided_at: datetime | None = None
+    decision_note: str | None = None
 
 
 class QuoteVersionOut(_Out):
@@ -352,6 +364,11 @@ class QuoteVersionOut(_Out):
     pdf_s3_key: str | None
     created_at: datetime
     lines: list[QuoteLineOut] = []
+    # #218 (16 Dec): the version's newest approval, when it was sent and where (filled by the quotes page and
+    # the version screen; null / empty elsewhere)
+    approval: ApprovalBrief | None = None
+    sent_at: datetime | None = None
+    sent_channels: list[str] = []
 
 
 class LineCostOut(_Out):
@@ -383,6 +400,10 @@ class ApprovalOut(_Out):
     decided_by: uuid.UUID | None
     decided_at: datetime | None
     decision_note: str | None
+    # #214 (16 Dec): the names beside the ids ("Approved by Zaabir")
+    assigned_user_name: str | None = None
+    approver_name: str | None = None
+    decided_by_name: str | None = None
 
 
 class LineEditIn(BaseModel):
@@ -407,6 +428,10 @@ class QuoteEditsIn(BaseModel):
     buyer_note: str | None = Field(default=None, max_length=500)  # e.g. "Updated: delivery in 5 working days"
     cover_note: str | None = Field(default=None, max_length=500)
     currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")  # the buyer asked for e.g. USD
+    # #322 (16 Dec): the freight as its own line of the quotation, in the quote currency (the salesperson
+    # prices it; never inside a product price). 0 removes it; null keeps the freight line as it is.
+    freight: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    freight_description: str | None = Field(default=None, min_length=1, max_length=300)
 
     def to_edits(self, note: str | None) -> QuoteEdits:
         """The service's QuoteEdits (review D8: the revise and change-request routes built it twice).
@@ -427,6 +452,8 @@ class QuoteEditsIn(BaseModel):
             cover_note=self.cover_note,
             note=note,
             currency=self.currency,
+            freight=self.freight,
+            freight_description=self.freight_description,
         )
 
 

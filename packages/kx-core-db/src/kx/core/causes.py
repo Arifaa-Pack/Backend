@@ -226,6 +226,25 @@ FIXES: Final[dict[str, str]] = {
     "no_quantity": "agree the quantity with the buyer first, then price it",
     "line_not_matched": "the line is not matched to a catalogue product: pick the product on the deal",
     "erp_file": "the ERP file has no usable rows: check it is the stock export with the expected columns",
+    # step 11 (16 Dec, WP-H12b): quotes and pricing
+    "line_no_quantity": "the deal line has no quantity yet: add it on the deal (PATCH "
+    "/v1/deals/{id}/requirements/{line})",
+    "priced_by_hand": "the item is priced by hand by design (custom or printed): make a manual quotation "
+    "(POST /v1/deals/{id}/quotes/manual)",
+    "price_missing": "the catalogue item has no price list: the manager adds its price tiers (Catalogue > "
+    "Products); meanwhile the salesperson quotes it by hand",
+    "below_moq": "the quantity is below the item's minimum order: agree a larger quantity with the buyer, or "
+    "quote it by hand",
+    "outside_tiers": "no price tier covers this quantity: the manager adds one (Catalogue > Products); "
+    "meanwhile the salesperson quotes it by hand",
+    "tier_overlap": "the tier's quantities overlap another tier of the same price list (the answer names "
+    "it): change that tier first, or choose quantities outside it",
+    "tier_bounds": "the tier's highest quantity is below its lowest: correct max_qty (empty = no upper "
+    "limit)",
+    "price_list_rows": "the uploaded price list has bad rows (the answer lists row, field and error): "
+    "correct them and upload again; nothing was saved",
+    "price_list_big_change": "a price moves more than the setting pricing.big_change_pct (30 %): check the "
+    "preview (dry_run=true), then upload again with confirm=true",
 }
 
 # a refusal with no known cause: what each status usually means

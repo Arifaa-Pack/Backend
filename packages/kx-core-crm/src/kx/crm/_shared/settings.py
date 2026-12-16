@@ -24,6 +24,7 @@ from kx.core.currencies import currency_of
 from kx.core.db import get_or_404
 from kx.core.errors import NotFound, RuleViolation
 from kx.core.event_payloads import SettingsChanged
+from kx.core.price_guard import extract_prices
 from kx.core.timewindow import Window
 from kx.crm._shared.company_profile import CompanyProfile
 from kx.crm._shared.journal import Actor, Emit, record
@@ -132,6 +133,11 @@ class BusinessSettings(BaseModel):
     auth_max_failed_attempts: int = _alias("auth.max_failed_attempts", 5, ge=1, le=100)
     auth_account_lock_failures: int = _alias("auth.account_lock_failures", 50, ge=1, le=10_000)
     auth_lockout_minutes: int = _alias("auth.lockout_minutes", 15, ge=1, le=1440)
+    # #212 (16 Dec): a price-list upload that moves a list price by more than this % needs an extra confirm
+    pricing_big_change_pct: Decimal = _alias("pricing.big_change_pct", Decimal(30), gt=0, le=1000)
+    # #219 (16 Dec): Arifa's own extra terms or disclaimer, printed last under "Terms" on every quotation
+    # ({"en": ..., "ar": ...}; an empty text prints nothing); crm_0037
+    quote_extra_terms: dict[str, str] = _alias("quote.extra_terms", {})
     flags: dict[str, bool] = Field(default_factory=dict)
 
     @property
@@ -155,7 +161,24 @@ class BusinessSettings(BaseModel):
             raise ValueError(
                 "auth.account_lock_failures (all PCs) must be at least auth.max_failed_attempts (one PC)"
             )
+        self._check_extra_terms()
         return self
+
+    def _check_extra_terms(self) -> None:
+        """#219: English and Arabic only, short, and never an amount (prices come only from the quote)."""
+        terms = self.quote_extra_terms
+        if set(terms) - {"en", "ar"}:
+            raise ValueError("quote.extra_terms holds an English (en) and an Arabic (ar) text only")
+        if any(len(t) > 1000 for t in terms.values()):
+            raise ValueError("quote.extra_terms: at most 1,000 characters per language")
+        amounts = [m for t in terms.values() for m in extract_prices(t)]
+        if any(m.currency is not None and not m.is_percentage for m in amounts):
+            raise ValueError("quote.extra_terms may not contain an amount with a currency")
+
+    def extra_terms(self, language: str) -> str | None:
+        """#219: the extra terms in the quotation's language (English when that one is empty), or None."""
+        text = (self.quote_extra_terms.get(language) or self.quote_extra_terms.get("en") or "").strip()
+        return text or None
 
     def quote_currency(self, country: str | None, fallback: str = "AED") -> str:
         """§8 / #6 (1 Dec): the delivery country's own currency (ISO 4217, `kx.core.currencies`); the

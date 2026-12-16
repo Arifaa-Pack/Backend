@@ -236,6 +236,9 @@ def _quote_facts(ctx: AgentContext) -> str:
             for ln in quote.lines
         )
         out.append(f"Our quotation has {len(quote.lines)} line(s): {lines}.")
+        if quote.freight is not None:  # #322: priced by our salesperson, never by the AI
+            freight = f"{quote.currency} {plain(quote.freight)}"
+            out.append(f"Freight, a separate line priced by our salesperson: {freight}.")
     if d.allowed_prices:
         seen = "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in d.allowed_prices)
         out.append(f"Amounts the buyer has seen from us: {seen}.")

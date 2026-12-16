@@ -44,7 +44,8 @@ from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Approval, Deal, Product, Quote, QuoteLine, QuoteLineTier, QuoteVersion
 from kx.crm.pricing.api import (
-    PriceMissing,
+    PricingNeeded,
+    QuantityOutsideTiers,
     TierPrice,
     category_min_pct,
     convert_tier,
@@ -259,8 +260,8 @@ async def _requote(
             version.change_summary = summary
     except RuleViolation as exc:
         await quotes.pricing_needed(session, deps, deal.id, f"quote expired, prices changed: {exc}", actor)
-        if isinstance(exc, PriceMissing):  # #126
-            await quotes.warn_price_missing(session, deps, deal.id, exc, actor)
+        if isinstance(exc, PricingNeeded | QuantityOutsideTiers):  # #126 / #206: a catalogue gap
+            await quotes.warn_catalogue_gap(session, deps, deal.id, exc, actor)
         return
     await record(
         session,

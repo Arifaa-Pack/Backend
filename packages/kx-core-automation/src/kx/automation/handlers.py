@@ -155,8 +155,10 @@ class EventHandlers:
             await self._final_quote_notices(event, p)
 
     async def _quote_resend(self, _: AsyncSession, event: Event) -> None:
-        """D32: the same approved quote, by email, with the CRM's new single-use email grant."""
+        """D32: the same approved quote, by email, with the CRM's new single-use email grant; #148: also the
+        copy the buyer asked for by email."""
         p = parse_payload(event, QuoteResendRequested)
+        why = "quote_also_email" if p.why == "also_email" else "quote_not_delivered"
         await _send_or_skip(
             self.sender,
             OutboundRequest(
@@ -172,7 +174,7 @@ class EventHandlers:
                 contact_ref=p.contact_ref,
                 buyer_timezone=p.buyer_timezone,
                 language=p.language,
-                requested_by="system:quote_not_delivered",
+                requested_by=f"system:{why}",
                 idempotency_key=f"quote-resend:{p.grant_ref}",
             ),
         )

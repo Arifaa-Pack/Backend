@@ -159,6 +159,9 @@ class QuoteView(_Frozen):
     lines: tuple[QuoteLineView, ...]
     delivery_time_text: str | None = None  # §14.2: confirmed back to the buyer on agreement
     incoterm: str | None = None
+    # #322 (16 Dec): the freight the salesperson added as its own line (not in `lines`); the AI never
+    # prices it
+    freight: Decimal | None = None
 
 
 class OtherDeal(_Frozen):
@@ -372,6 +375,10 @@ class WebEnquiry(_Frozen):
 
 
 # ---------------- protocols implemented by packages, wired by the app -----------------------------
+# #148 (16 Dec): what became of a buyer's "send it by email too"
+QuoteEmailCopy = Literal["now", "on_approval", "already", "no_email"]
+
+
 @runtime_checkable
 class CrmGateway(Protocol):
     """What agents may ask of the CRM. Implemented by kx.crm.
@@ -454,6 +461,12 @@ class CrmGateway(Protocol):
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
     ) -> QualifyResult: ...
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None: ...
+    async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
+        """#148 (16 Dec): the buyer asked for the quotation by email as well: "now" (the approved one goes by
+        email at once), "on_approval" (each approved version also goes by email), "already" (it went by
+        email), "no_email" (ask for the address first)."""
+        ...
+
     async def evaluate_counter(
         self,
         deal_id: uuid.UUID,

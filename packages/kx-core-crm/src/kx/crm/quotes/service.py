@@ -71,6 +71,7 @@ from kx.crm.pricing.api import (
 )
 from kx.crm.quotes import grants
 from kx.crm.quotes.issuing import lines_of
+from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import QUOTABLE_STAGES
 
 log = get_logger(__name__)
@@ -85,18 +86,6 @@ _REVISABLE: Final = frozenset({DealStage.QUALIFIED, DealStage.QUOTATION, DealSta
 
 # #7 (1 Dec): no payment or advance on the quote: the salesperson discusses payment (bank details stay as
 # company information on the PDF)
-CLAUSES: Final[dict[str, tuple[str, ...]]] = {
-    "en": (
-        "Prices are valid for {days} days from the quotation date.",
-        "Delivery dates are estimates and are confirmed by our team when the order is placed.",
-        "Ex works (EXW) factory; freight can be quoted separately.",
-    ),
-    "ar": (
-        "الأسعار صالحة لمدة {days} أيام من تاريخ عرض السعر.",
-        "مواعيد التسليم تقديرية ويؤكدها فريقنا عند تأكيد الطلب.",
-        "تسليم من المصنع (EXW)؛ يمكن تسعير الشحن بشكل منفصل.",
-    ),
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +98,7 @@ class LineValues:
     unit_price: Decimal
     line_total: Decimal
     product_id: uuid.UUID | None = None
+    line_type: str = "product"  # #322: or "freight", the transport line the salesperson prices
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,12 +121,6 @@ class VersionTerms:
     fx_rate: Decimal | None = None
     fx_rate_date: date | None = None
     signed_by_user_id: uuid.UUID | None = None
-
-
-def clauses_for(language: str, validity_days: int, exw: bool) -> list[str]:
-    texts = CLAUSES.get(language, CLAUSES["en"])
-    chosen = texts[:2] + (texts[2:] if exw else ())  # validity, delivery estimate (+ EXW)
-    return [t.format(days=validity_days) for t in chosen]
 
 
 def _cost_snapshot(inp: PricingInputs, pl: PricedLine) -> QuoteLineCost:
@@ -314,7 +298,9 @@ async def _insert_version(
         incoterm=incoterm,
         freight_lane_id=lane_id,
         validity_days=s.quote_validity_days,
-        clauses=clauses_for(language, s.quote_validity_days, incoterm == "EXW"),
+        clauses=clauses_for(
+            language, s.quote_validity_days, incoterm == "EXW", extra=s.extra_terms(terms_language(language))
+        ),
         approver_summary=summary,
         delivery_estimate_id=estimate_id,
         created_by_type="ai" if actor.type == "ai" else "user",
@@ -343,6 +329,7 @@ async def _insert_version(
             unit=p.unit,
             unit_price=p.unit_price,
             line_total=p.line_total,
+            line_type=getattr(p, "line_type", "product"),
         )
         session.add(line)
         await session.flush()
@@ -480,6 +467,11 @@ async def _request_list_quote(
         )
         for i in inputs
     ]
+    # #322: a re-quote (a price change, #131) keeps the freight line the salesperson added before
+    if (prior := await latest_version(session, deal.id, (*LIVE, "expired"))) is not None and (
+        freight := _freight_line(await lines_of(session, prior.id), QuoteEdits(), prior.fx_rate_to_aed, fx)
+    ) is not None:
+        drafts.append(freight)
     contact = await deal_svc.contact_of(session, deal)
     quote = await quote_for(session, deal)
     note = await _supersede_live(session, quote, now)
@@ -639,7 +631,8 @@ async def create_final_version(
         tier_snap = None if tier is None else QuoteLineTier(**{c: getattr(tier, c) for c in _TIER_COLS})
         drafts.append(
             DraftLine(
-                LineValues(line.description, qty, line.unit, price, total, line.product_id), tier=tier_snap
+                LineValues(line.description, qty, line.unit, price, total, line.product_id, line.line_type),
+                tier=tier_snap,
             )
         )
     contact = await deal_svc.contact_of(session, deal)
@@ -708,9 +701,11 @@ async def manual_quote(
     buyer_note: str | None = None,
 ) -> QuoteVersion:
     """§10 / D8 / §23 scenario 5: the salesperson builds the quote by hand (unit price and delivery time).
-    The manager approves the hand price first (special_price, D-5), then the salesperson approves the quote.
-    The lines carry no price-list snapshot, so the AI never negotiates them. Closes the open "Pricing needed"
-    tasks of the deal."""
+    #209 (16 Dec, Hamthan; changes D-5 of 18 Nov): the manager approves the hand price first
+    (special_price) only when it is below the item's minimum price, or when no minimum is known (no catalogue
+    item, or no price tier for the quantity, e.g. custom printing); at or above the minimum it goes to the
+    salesperson's Approval 1 like any quote. The lines carry no price-list snapshot, so the AI never
+    negotiates them. Closes the open "Pricing needed" tasks of the deal."""
     if not lines:
         raise RuleViolation("a quote needs at least one line")
     now = deps.now()
@@ -725,6 +720,7 @@ async def manual_quote(
     deal.currency = currency
     fx, fx_date = await fx_with_date(session, currency, now.date())
     drafts = []
+    special = False
     for ln in lines:
         if ln.quantity <= 0 or ln.unit_price <= 0:
             raise RuleViolation("quantity and unit price must be positive")
@@ -732,6 +728,7 @@ async def manual_quote(
         drafts.append(
             DraftLine(LineValues(ln.description, ln.quantity, ln.unit, ln.unit_price, total, ln.product_id))
         )
+        special = special or await _below_minimum(session, ln, fx=fx, s=s, now=now)
     contact = await deal_svc.contact_of(session, deal)
     quote = await quote_for(session, deal)
     await _supersede_live(session, quote, now)
@@ -768,12 +765,21 @@ async def manual_quote(
         .values(status="done", done_at=now, done_by=actor.user_id)
     )
     await session.flush()
-    # D7 + client decision 18 Nov (D-5): every price typed by hand goes to the manager first, with or without
-    # a product link. Before, a "custom item" line without a product skipped the manager, so a catalogue
-    # product could be sold below its minimum on the salesperson's approval alone (live test 18 Nov).
+    # #209 (16 Dec): the manager first only below the minimum or without one (was D-5: every hand price)
     return await _after_draft(
-        session, deps, s, deal=deal, version=version, stage=stage, actor=actor, now=now, special=True
+        session, deps, s, deal=deal, version=version, stage=stage, actor=actor, now=now, special=special
     )
+
+
+async def _below_minimum(
+    session: AsyncSession, line: ManualLine, *, fx: Decimal, s: BusinessSettings, now: datetime
+) -> bool:
+    """#209: a hand price needs the manager when it is below the item's minimum for that quantity (in the
+    quote currency), or when no minimum is known: no catalogue item, or no price tier holds the quantity."""
+    if line.product_id is None:
+        return True
+    snap = await _tier_snapshot(session, line.product_id, line.quantity, fx=fx, s=s, now=now)
+    return snap is None or line.unit_price < snap.min_price
 
 
 async def pricing_needed(
@@ -815,11 +821,24 @@ async def pricing_needed(
     return task
 
 
-async def warn_price_missing(
-    session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, exc: PriceMissing, actor: Actor
-) -> None:
-    """#126 (decided 3 Dec): every product must have a price; when one has none the manager and the MD are
-    warned (once a day per product, the notice key), so the catalogue gets fixed and not only this deal."""
+async def warn_catalogue_gap(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal_id: uuid.UUID,
+    exc: PricingNeeded | QuantityOutsideTiers,
+    actor: Actor,
+) -> bool:
+    """#126 (decided 3 Dec) / #206 (16 Dec): when the catalogue stopped a quote (an item with no price, or
+    price tiers that do not cover the quantity) the manager and the MD are warned which product and what is
+    missing (once a day per product and gap, the notice key), so the catalogue gets fixed and not only this
+    deal. False when the cause is not a catalogue gap (an item priced by hand by design, a quantity below the
+    minimum order, a deal line not matched yet)."""
+    if isinstance(exc, PriceMissing):
+        gap, what, todo = "price-missing", "has no price", "Every product needs a price: add its price tiers"
+    elif isinstance(exc, QuantityOutsideTiers) and exc.extra.get("reason") == "outside_tiers":
+        gap, what, todo = "tiers-gap", "has no price tier for the quantity asked", "Add a tier that covers it"
+    else:
+        return False
     deal = await deal_svc.get_deal(session, deal_id)
     people = {
         u.id: staff.staff_contact(u)
@@ -828,10 +847,10 @@ async def warn_price_missing(
     await record(
         session,
         actor,
-        "catalogue.price_missing",
+        "catalogue.price_missing" if gap == "price-missing" else "catalogue.tiers_gap",
         "product",
         exc.product_id,
-        after={"sku": exc.sku, "deal_id": deal.id},
+        after={"sku": exc.sku, "deal_id": deal.id, "cause": str(exc.extra.get("reason") or gap)},
         emit=Emit(
             ev.STAFF_NOTICE,
             "deal",
@@ -839,12 +858,13 @@ async def warn_price_missing(
             StaffNotice(
                 deal_ref=deal.id,
                 notify=tuple(people.values()),
-                text=f"{exc.sku} ({exc.name}) has no price, so deal {deal.number} could not be quoted "
-                "automatically. Every product needs a price: add its price tiers in Catalogue > Products.",
-                key=f"price-missing:{exc.product_id}:{deps.now().date().isoformat()}",
+                text=f"{exc.sku} ({exc.name}) {what}, so deal {deal.number} could not be quoted "
+                f"automatically. {todo} in Catalogue > Products.",
+                key=f"{gap}:{exc.product_id}:{deps.now().date().isoformat()}",
             ),
         ),
     )
+    return True
 
 
 async def draft_first_quote(
@@ -863,10 +883,10 @@ async def draft_first_quote(
         # WP-G4c: no draft; a person prices it (the "Pricing needed" task)
         log.info("quote.needs_person", why=type(exc).__name__, **content(detail=str(exc)))
         await pricing_needed(session, deps, deal_id, str(exc), actor)
-        if isinstance(exc, PriceMissing):
-            await warn_price_missing(session, deps, deal_id, exc, actor)
+        await warn_catalogue_gap(session, deps, deal_id, exc, actor)
     except QuantityOutsideTiers as exc:
-        log.info("quote.needs_person", why="quantity_outside_tiers")  # a quantity change request instead
+        log.info("quote.needs_person", why=str(exc.extra.get("reason") or "quantity_outside_tiers"))
+        await warn_catalogue_gap(session, deps, deal_id, exc, actor)  # #206: tiers that do not cover it
         reqs = await deal_svc.requirements_of(session, deal_id)
         qty = reqs[0].quantity if reqs else None
         await change_requests.raise_change_request(
@@ -899,6 +919,72 @@ async def set_cover_note(session: AsyncSession, deal_id: uuid.UUID, note: str, a
         version.id,
         after={"cover_note": version.cover_note},
     )
+
+
+async def _revised_line(
+    session: AsyncSession,
+    line: QuoteLine,
+    old_snap: QuoteLineTier | None,
+    e: LineEdit,
+    *,
+    old_fx: Decimal,
+    fx: Decimal,
+    s: BusinessSettings,
+    now: datetime,
+) -> tuple[DraftLine, bool]:
+    """One product line of a revision with the salesperson's edit, and whether its price needs the manager
+    (below the minimum, or a catalogue product with no tier, D7)."""
+    rebased = fx != old_fx
+    snap = old_snap
+    old_price = q(line.unit_price * old_fx / fx, Decimal("0.000001")) if rebased else line.unit_price
+    price = old_price if e.unit_price is None else e.unit_price
+    qty = line.quantity if e.quantity is None else e.quantity
+    if price <= 0 or qty <= 0:
+        raise RuleViolation(f"line {line.line_no}: price and quantity must be positive")
+    if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
+        # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
+        snap = await _tier_snapshot(session, line.product_id, qty, fx=fx, s=s, now=now)
+    new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
+    total = (
+        line.line_total
+        if not rebased and (price, qty) == (line.unit_price, line.quantity)
+        else q(price * qty, MONEY_PLACES)
+    )
+    new_snap: QuoteLineTier | None = None
+    special = False
+    if snap is not None:
+        # in another tier its list price is the ceiling; in the same tier a price already above it stays
+        ceiling = snap.list_price if new_tier else max(snap.list_price, old_price)
+        if price > ceiling:
+            raise RuleViolation(f"line {line.line_no}: the unit price may not exceed the list price")
+        special = price < snap.min_price
+        new_snap = QuoteLineTier(**{c: getattr(snap, c) for c in _TIER_COLS})
+    elif line.product_id is not None:
+        special = True  # D7: a catalogue product with no tier is priced by hand -> the manager approves
+    values = LineValues(line.description, qty, line.unit, price, total, line.product_id)
+    return DraftLine(values, tier=new_snap), special
+
+
+FREIGHT_TEXT: Final = "Freight"
+
+
+def _freight_line(
+    lines: Sequence[QuoteLine], edits: QuoteEdits, old_fx: Decimal, fx: Decimal
+) -> DraftLine | None:
+    """#322 (16 Dec): the freight as its own line, priced by the salesperson in the quote currency (never
+    inside a product price): an amount in the edit adds or changes it, 0 removes it, no amount keeps the base
+    version's line (converted when the currency changed)."""
+    old = next((ln for ln in lines if ln.line_type == "freight"), None)
+    if edits.freight is not None:
+        amount = edits.freight
+    elif old is not None:
+        amount = old.line_total if old_fx == fx else q(old.line_total * old_fx / fx, MONEY_PLACES)
+    else:
+        return None
+    if amount <= 0:
+        return None
+    text = (edits.freight_description or (old.description if old else "") or FREIGHT_TEXT).strip()
+    return DraftLine(LineValues(text, Decimal(1), "lot", amount, amount, None, "freight"))
 
 
 async def _tier_snapshot(
@@ -982,41 +1068,18 @@ async def revise_quote(
         currency = edits.currency.upper()
         fx, fx_date = await fx_with_date(session, currency, now.date())
         deal.currency = currency
-    rebased = fx != base.fx_rate_to_aed
-    for line, old_snap in await tiers_of(session, base.id):
-        snap = old_snap
+    based = await tiers_of(session, base.id)
+    for line, old_snap in based:
+        if line.line_type == "freight":  # #322: carried or replaced below, after the product lines
+            continue
         e = by_no.get(line.line_no, LineEdit(line.line_no))
-        old_price = (
-            q(line.unit_price * base.fx_rate_to_aed / fx, Decimal("0.000001")) if rebased else line.unit_price
+        draft, below = await _revised_line(
+            session, line, old_snap, e, old_fx=base.fx_rate_to_aed, fx=fx, s=s, now=now
         )
-        price = old_price if e.unit_price is None else e.unit_price
-        qty = line.quantity if e.quantity is None else e.quantity
-        if price <= 0 or qty <= 0:
-            raise RuleViolation(f"line {line.line_no}: price and quantity must be positive")
-        if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
-            # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
-            snap = await _tier_snapshot(session, line.product_id, qty, fx=fx, s=s, now=now)
-        new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
-        total = (
-            line.line_total
-            if not rebased and (price, qty) == (line.unit_price, line.quantity)
-            else q(price * qty, MONEY_PLACES)
-        )
-        new_snap: QuoteLineTier | None = None
-        if snap is not None:
-            # in another tier its list price is the ceiling; in the same tier a price already above it stays
-            ceiling = snap.list_price if new_tier else max(snap.list_price, old_price)
-            if price > ceiling:
-                raise RuleViolation(f"line {line.line_no}: the unit price may not exceed the list price")
-            special = special or price < snap.min_price
-            new_snap = QuoteLineTier(**{c: getattr(snap, c) for c in _TIER_COLS})
-        elif line.product_id is not None:
-            special = True  # D7: a catalogue product with no tier is priced by hand -> the manager approves
-        drafts.append(
-            DraftLine(
-                LineValues(line.description, qty, line.unit, price, total, line.product_id), tier=new_snap
-            )
-        )
+        drafts.append(draft)
+        special = special or below
+    if (freight := _freight_line([ln for ln, _ in based], edits, base.fx_rate_to_aed, fx)) is not None:
+        drafts.append(freight)
     incoterm = edits.incoterm or base.incoterm
     contact = await deal_svc.contact_of(session, deal)
     await _supersede_live(session, quote, now)
@@ -1045,7 +1108,7 @@ async def revise_quote(
             delivery_time_text=edits.delivery_time_text or base.delivery_time_text,
             delivery_place=edits.delivery_place or base.delivery_place,
             payment_terms_text=edits.payment_terms_text or base.payment_terms_text,
-            fx_rate=(None if fx == 1 else fx) if rebased else base.fx_rate,
+            fx_rate=(None if fx == 1 else fx) if fx != base.fx_rate_to_aed else base.fx_rate,
             fx_rate_date=fx_date,
             signed_by_user_id=deal.owner_user_id or base.signed_by_user_id,
         ),
@@ -1086,7 +1149,6 @@ _TIER_COLS: Final = ("price_tier_id", "list_price", "min_price", "max_steps", "f
 
 
 __all__ = [
-    "CLAUSES",
     "ISSUED",
     "DraftLine",
     "costs_of",

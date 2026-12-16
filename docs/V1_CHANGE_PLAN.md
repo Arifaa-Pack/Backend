@@ -89,7 +89,7 @@ describe until its work package is done.
 | 8 | Checkpoint 1 | full lint, types and database tests; rebuild; the real stack; the live website test (done 16 Dec: 13 of 13 live checks; two fixes; the mail test #290 waits for the addresses) | 2.5 |
 | 9 | WP-H10 | voice (speech-to-text fix, pause setting, filler, sentence by sentence, one call measured); sign-in (lock-out settings, 24 h one-time passwords, authenticator hints, unlock, MD command); clear errors (built 16 Dec; the real calls with a person on the call move to checkpoint 2) | 4.5 |
 | 10 | WP-H12 a | stops with one confirm (no answer is not a stop), deletion soft then erase (reminder the day before), per-channel kill switch, the manager's rights (built 16 Dec) | 3 |
-| 11 | WP-H12 b | quotes and pricing: preview, approver names, quotes page, the hand-price rule, terms and bank details, 2 decimals per unit, freight line, summary PDF, two channels | 4.5 |
+| 11 | WP-H12 b | quotes and pricing: preview, approver names, quotes page, the hand-price rule, terms and bank details, 2 decimals per unit, freight line, summary PDF, two channels, quote failures that name the cause (built 16 Dec) | 4.5 |
 | 12 | WP-H12 c | records, catalogue, CMS: add product, company page, deleted items, flags, v2 routes hidden, ERP category / Excel names / import history, units, units per carton, ERP items as CMS drafts | 4.5 |
 | 13 | WP-H12 d | automation: MX check, junk mail, staff Telegram alerts, webhook 403, wa.me code, win-back, translations for the salesperson, the day-10 reason (#330) | 4.5 |
 | 14 | Checkpoint 2 | every test; rebuild; the live scenarios (website, email in and out, Telegram through the tunnel, voice timing); fixes (#316) | 3.5 |

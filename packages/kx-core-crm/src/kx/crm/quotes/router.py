@@ -22,34 +22,21 @@ from kx.crm._shared.schemas import (
     DecisionIn,
     LineCostOut,
     OutdatedQuoteOut,
-    QuoteLineOut,
     QuoteVersionOut,
     RepriceIn,
     RepriceOut,
 )
 from kx.crm.approvals import api as approvals
 from kx.crm.deals import api as deal_svc
-from kx.crm.models import Approval, Quote, QuoteLine, QuoteVersion
-from kx.crm.quotes import expiry
+from kx.crm.models import Approval, Quote, QuoteVersion
+from kx.crm.quotes import expiry, views
 from kx.crm.quotes import service as quotes
-from kx.crm.quotes.issuing import line_packs, lines_of
-from kx.crm.quotes.pdf import PdfReader, carton_figures
+from kx.crm.quotes.pdf import PdfReader
 
 # D1: the salesperson, the manager or the MD on takeover; the service checks which deal (access.py)
 Approver = Annotated[Principal, Depends(require_human_mfa(Role.SALES, Role.MANAGER, Role.MD))]
 # D64: the one-click re-price after a price-list change approves quotes: the manager or MD, with MFA
 PriceManager = Annotated[Principal, Depends(require_human_mfa(Role.MANAGER, Role.MD))]
-
-
-def _line_out(
-    line: QuoteLine, packs: dict[uuid.UUID, tuple[int | None, str | None]], currency: str
-) -> QuoteLineOut:
-    """CRM-03: the line as the PDF prints it, with the brand, pieces per carton, cartons and carton price."""
-    per, brand = packs.get(line.product_id, (None, None)) if line.product_id else (None, None)
-    cartons, carton_price = carton_figures(line.quantity, line.unit_price, per, currency)
-    return QuoteLineOut.model_validate(line).model_copy(
-        update={"brand": brand, "carton_qty": per, "cartons": cartons, "carton_price": carton_price}
-    )
 
 
 def router(ctx: ApiContext) -> APIRouter:
@@ -63,15 +50,13 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.get("/quote-versions/{version_id}", response_model=QuoteVersionOut)
     async def get_version(version_id: uuid.UUID, s: Session, p: Staff) -> QuoteVersionOut:
-        """§11.3 quote approval screen: one quote version with its lines, terms, delivery and totals."""
+        """§11.3 quote approval screen: one quote version with its lines, terms, delivery and totals; #218
+        (16 Dec) also its newest approval with who decided, and when and where it was sent."""
         v = await version_or_404(s, version_id)
         quote = await s.get(Quote, v.quote_id)
         assert quote is not None  # FK
         await access.check_view(s, p, await deal_svc.get_deal(s, quote.deal_id))  # §3: own deals only
-        rows = await lines_of(s, v.id)
-        packs = await line_packs(s, rows)
-        lines = [_line_out(ln, packs, v.currency) for ln in rows]
-        return QuoteVersionOut.model_validate(v).model_copy(update={"lines": lines})
+        return (await views.versions_out(s, [v]))[0]
 
     @r.get(
         "/quote-versions/{version_id}/pdf",
@@ -135,7 +120,7 @@ def router(ctx: ApiContext) -> APIRouter:
             parse=(datetime.fromisoformat, uuid.UUID),
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda a: (a.submitted_at, a.id))
-        return Page(items=[ApprovalOut.model_validate(a) for a in rows], next_cursor=nxt)
+        return Page(items=await views.approvals_out(s, rows), next_cursor=nxt)
 
     @r.get("/quotes/outdated", response_model=list[OutdatedQuoteOut])
     async def outdated(s: Session, p: Manager) -> list[OutdatedQuoteOut]:
@@ -170,9 +155,9 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/approvals/{approval_id}/decision", response_model=ApprovalOut)
     async def decide(approval_id: uuid.UUID, body: DecisionIn, s: Session, p: Approver) -> ApprovalOut:
-        """Human + MFA only. Whose deal it is, takeover and special price are checked in the service."""
-        return ApprovalOut.model_validate(
-            await approvals.decide(s, ctx.deps, approval_id, p, decision=body.decision, note=body.note)
-        )
+        """Human + MFA only. Whose deal it is, takeover and special price are checked in the service.
+        #214: the answer names who decided."""
+        decided = await approvals.decide(s, ctx.deps, approval_id, p, decision=body.decision, note=body.note)
+        return (await views.approvals_out(s, [decided]))[0]
 
     return r

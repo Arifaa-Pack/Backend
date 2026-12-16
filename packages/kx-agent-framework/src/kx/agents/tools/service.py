@@ -416,10 +416,30 @@ async def request_quote(runtime: Runtime) -> str:
     where = quote_destination((await ctx.gateway.deal_context(ctx.deal_id)).contact, ctx.channel)
     return (
         f"Quotation requested; our team reviews it and then sends it once, {where}. Tell the buyer exactly "
-        "that, once. Never promise it on a second channel or 'by email as well': it goes to one channel "
-        "only. "
+        "that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say "
+        "it also goes by email. "
         "If they want it on a different channel instead, save that with set_contact preferred_channel."
     )
+
+
+# #148 (16 Dec, Hamthan): "here and by email": the same approved quotation also goes by email
+_EMAIL_COPY: Final[dict[str, str]] = {
+    "now": "Done: the same quotation is going to their email now. You may tell them so, once.",
+    "on_approval": "Noted: once our team approves the quotation it goes to them here and by email as well. "
+    "You may tell them so, once.",
+    "already": "The quotation already went to their email. Tell them so, once.",
+    "no_email": "We have no email address for them yet: ask for it and save it with set_contact, then call "
+    "quote_by_email_too again. Until then never promise an email copy.",
+}
+
+
+@tool
+async def quote_by_email_too(runtime: Runtime) -> str:
+    """The buyer asked, in any words and any language, to get the quotation by email as well as here ("here
+    and by email", "send it to my email too"; #148). The same approved quotation then also goes by email. Not
+    for a buyer who wants email INSTEAD of this channel: save that with set_contact preferred_channel."""
+    ctx = runtime.context
+    return _EMAIL_COPY[await ctx.gateway.quote_by_email_too(ctx.deal_id, ctx.spec.role)]
 
 
 # WP-H2 (live website test, 15 Dec): the visitor gave a phone and an email, never chose, and read "our team
@@ -556,6 +576,7 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     search_knowledge,
     delivery_estimate,
     request_quote,
+    quote_by_email_too,  # #148
     schedule_follow_up,
     record_stop,
     add_timeline,

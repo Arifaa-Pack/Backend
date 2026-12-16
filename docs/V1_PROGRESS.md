@@ -2410,3 +2410,46 @@ merged with step 2 and finished here.
   image's HOME is /tmp (uv's cache volume was never used) and Docker Desktop stalls on many parallel downloads:
   `UV_CACHE_DIR` and `UV_CONCURRENT_DOWNLOADS=3` (a full package sync now takes about 90 s).
 
+## 16 Dec: step 11 built (WP-H12 part b): quotes and pricing
+
+* **Quotes page and names (#218, #214):** each quote version on the deal's quotes page and on the approval screen
+  carries its lines (as the PDF prints them), its newest approval with the name of who decided, and when and on
+  which channels it was sent; every approval names the people beside their ids (`kx/crm/quotes/views.py`, one
+  query per kind of row).
+* **Price tiers (#192, #197):** an edited tier that overlaps another is refused before anything is written, naming
+  that tier ("overlaps the tier 10,000 - 49,999 units"); before, only a new tier did, and an edit got the
+  database's generic message.
+* **Price-list upload (#212, #210):** `dry_run=true` previews the file and saves nothing: each tier against today's
+  price for the same quantity, the bad rows, and the sent quotations the change would make outdated (found by
+  saving inside a savepoint and rolling it back); saving a file with bad rows answers 422 with every row; a price
+  moving more than `pricing.big_change_pct` (30 %, crm_0037) needs `confirm=true`.
+* **Hand prices (#209):** a hand-typed price goes to the manager only below the item's minimum, or when no minimum
+  is known (no catalogue item, no tier for the quantity); at or above it the salesperson approves it like any quote.
+* **Two decimals per unit (#151):** every ladder step is rounded to fils, never below the minimum (250.00 / 243.33 /
+  236.67 / 230.00 per unit). With the per-piece test price list the steps become 0.25 / 0.24 / 0.23 (equal fils
+  collapse), so scenarios 2 and 3 and the negotiation tests were updated; a buyer's own ask between two steps is
+  still accepted as written.
+* **Freight line (#322):** `quote_lines.line_type` ('product' / 'freight', crm_0037); the salesperson adds,
+  changes or removes the freight when revising; revisions, the final quotation and a re-quote after a price change
+  keep it; the AI sees it apart from the products (`QuoteView.freight`), so a one-product quote is still one item.
+* **Terms and bank details (#219):** the quotation's standard lines are editable texts (`buyer.quote_terms_*`); the
+  extra terms are the setting `quote.extra_terms` (English and Arabic, no amounts); the validity line prints only on
+  a quotation that has an end date (set when the quote is issued, `kx/crm/quotes/terms.py`); `company.yaml` carries
+  mock bank details marked REPLACE, which production refuses on a quote.
+* **Requirement Summary (#286):** units with the pieces, the buyer's own specifications in plain words, the shipping
+  cartons once planned; the CRM's own keys never reach the PDF.
+* **Quote failures (#206):** every pricing refusal names the line, the cause (`reason`) and the way out (quote it by
+  hand); the staff button answers 422 and still keeps the manager's and the MD's notice about a catalogue gap (no
+  price, or no tier for the quantity), through `kx.core.errors.problem_response` (the refusal is returned, not
+  raised, so the transaction commits); new `cause` / `fix` entries for every new reason.
+* **"Here and by email" (#148):** the AI's `quote_by_email_too` marks the deal (`deals.quote_also_email`); each
+  approved version then also goes by email with its own single-use grant (`QUOTE_RESEND_REQUESTED`, `why`
+  also_email); one already sent goes at once.
+* **Tests:** the quotes page and names, the overlap message, the preview (old and new price, expiring quotes,
+  nothing saved, the confirm), the freight line through revisions and the AI's view, the email copy (on approval and
+  at once), a quote failure that keeps the manager's notice (`test_quotes_pricing_16dec_db.py`); the terms, the
+  extra-terms setting, the mock bank details, the plain summary and the tier comparison
+  (`test_quotes_pricing_16dec.py`). The scenario harness now also allows a price the CRM accepted in that turn
+  (agreeing drafts the final quotation, which supersedes the sent one). Non-database 1,405 passed; database CRM
+  273, agents and scenarios 126, automation 130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict (394
+  files), import-linter clean.

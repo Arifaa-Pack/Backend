@@ -177,21 +177,28 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(DomainError)
     async def _domain(request: Request, exc: DomainError) -> Response:
-        _log_refusal(request, exc)
-        body = {
-            "type": f"https://errors.kairox.ai/{exc.code}",
-            "title": exc.title,
-            "status": exc.status,
-            "detail": exc.detail,
-            "instance": str(request.url.path),
-            **exc.extra,
-        }
-        # #274 (16 Dec): a lock-out or rate limit that knows its wait says it the standard way too
-        wait = exc.extra.get("retry_after")
-        headers = {"Retry-After": str(wait)} if isinstance(wait, int) and wait > 0 else None
-        return Response(
-            orjson.dumps(body, default=str),
-            status_code=exc.status,
-            media_type="application/problem+json",
-            headers=headers,
-        )
+        return problem_response(request, exc)
+
+
+def problem_response(request: Request, exc: DomainError) -> Response:
+    """The problem+json answer to a refusal, logged like every other (`http.refused` with cause and fix). A
+    route that must keep what it wrote before refusing (#206, 16 Dec: the manager's catalogue warning when a
+    quote cannot be made) returns this instead of raising, so its transaction still commits."""
+    _log_refusal(request, exc)
+    body = {
+        "type": f"https://errors.kairox.ai/{exc.code}",
+        "title": exc.title,
+        "status": exc.status,
+        "detail": exc.detail,
+        "instance": str(request.url.path),
+        **exc.extra,
+    }
+    # #274 (16 Dec): a lock-out or rate limit that knows its wait says it the standard way too
+    wait = exc.extra.get("retry_after")
+    headers = {"Retry-After": str(wait)} if isinstance(wait, int) and wait > 0 else None
+    return Response(
+        orjson.dumps(body, default=str),
+        status_code=exc.status,
+        media_type="application/problem+json",
+        headers=headers,
+    )

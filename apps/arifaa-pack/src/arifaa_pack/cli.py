@@ -221,7 +221,8 @@ def _first_run(args: argparse.Namespace) -> None:
                     else ""
                 )
                 print(f"   {field:<8} {value or '-'}{flag}")
-            print(f"   logo {'yes' if lh.logo else 'no'}, bank details {'yes' if lh.iban else 'no'}")
+            bank = "mock: set the real ones in the CRM" if "REPLACE" in lh.iban.upper() else "yes"  # #219
+            print(f"   logo {'yes' if lh.logo else 'no'}, bank details {bank if lh.iban else 'no'}")
 
     aio.run(run())
     core = get_settings()

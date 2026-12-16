@@ -15,7 +15,7 @@ import asyncio
 import pathlib
 import re
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import date
 from decimal import Decimal
@@ -472,6 +472,10 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "next": "Next steps",
         "next_text": "Our sales team is preparing your quotation. You'll receive it on WhatsApp shortly.",
         "no_prices": "This summary lists what you asked for. Prices follow in your quotation.",
+        # #286 (16 Dec): the quantity and the packing in plain words
+        "units": "units",
+        "packing": "Packing",
+        "cartons_of": "{cartons} cartons of {pcs} pcs",
     },
     "ar": {
         "title": "ملخص الطلب",
@@ -486,8 +490,27 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "next": "الخطوات التالية",
         "next_text": "يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك على واتساب قريباً.",
         "no_prices": "يعرض هذا الملخص ما طلبته. ستصلك الأسعار في عرض السعر.",
+        "units": "وحدة",
+        "packing": "التعبئة",
+        "cartons_of": "{cartons} كرتونة، في كل منها {pcs} قطعة",
     },
 }
+
+# #286 (16 Dec): what the CRM keeps on a requirement line for itself (the units, the carton plan, the website
+# link): never printed as a specification on the buyer's summary
+INTERNAL_SPEC_KEYS: Final = frozenset(
+    {"erp_units", "units_pending", "website_product", "carton_pcs", "cartons", "carton_plan", "carton_source"}
+)
+
+
+def plain_spec(spec: Mapping[str, object] | None) -> tuple[tuple[str, str], ...]:
+    """#286: the buyer's own specifications in plain words ("Printing: 2-colour logo"), internal keys left
+    out."""
+    return tuple(
+        (str(k).replace("_", " ").strip().capitalize(), str(v))
+        for k, v in (spec or {}).items()
+        if v not in (None, "") and str(k) not in INTERNAL_SPEC_KEYS and not str(k).startswith("_")
+    )
 
 
 def summary_labels(lang: str) -> dict[str, str]:
@@ -510,7 +533,10 @@ class SummaryLine:
     code: str | None
     quantity: Decimal | None
     unit: str
-    spec: tuple[tuple[str, str], ...] = ()
+    spec: tuple[tuple[str, str], ...] = ()  # plain words only (`plain_spec`)
+    units: Decimal | None = None  # #286: the item's units ("8 units (8,000 pcs)"), when sold in units
+    cartons: int | None = None  # #286: the shipping cartons ("Packing: 25 cartons of 320 pcs")
+    carton_pcs: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -106,6 +106,9 @@ class QuoteLine(Base):
     unit: Mapped[str] = mapped_column(Text, default="pcs")
     unit_price: Mapped[Decimal] = mapped_column(UnitPrice)
     line_total: Mapped[Decimal] = mapped_column(Money)
+    # #322 (16 Dec): 'freight' = the transport the salesperson adds as its own line, never inside a product
+    # price (crm_0037); the AI never prices it
+    line_type: Mapped[str] = mapped_column(Text, default="product")
 
 
 class QuoteLineCost(Base):

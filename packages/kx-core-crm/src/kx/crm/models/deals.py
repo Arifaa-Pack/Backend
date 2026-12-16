@@ -60,6 +60,8 @@ class Deal(SoftDeleted, Base):
     followups_paused_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     followup_fresh_at: Mapped[datetime | None] = mapped_column(TZ)  # D63: the one fresh sequence's start
     auto_refresh_quote: Mapped[bool] = mapped_column(Boolean, default=False)  # D64 (crm_0021)
+    # #148 (16 Dec): the buyer asked for the quotation "here and by email" (crm_0037)
+    quote_also_email: Mapped[bool] = mapped_column(Boolean, default=False)
     expiry_requoted_at: Mapped[datetime | None] = mapped_column(TZ)  # D64: one re-quote on expiry
     qualification: Mapped[str | None] = mapped_column(Text)  # D68 (#103): basic | full (crm_0023)
     ai_summary: Mapped[str | None] = mapped_column(Text)  # §7A.2: short AI summary on the deal page

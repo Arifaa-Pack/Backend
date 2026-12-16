@@ -396,7 +396,8 @@ class QuoteNotDelivered(EventPayload):
 
 
 class QuoteResendRequested(EventPayload):
-    """D32: the CRM granted the same approved quote on email; automation sends it (nothing else reacts)."""
+    """D32: the CRM granted the same approved quote on email; automation sends it (nothing else reacts).
+    #148 (16 Dec): also the copy a buyer asked for "here and by email" (`why` also_email)."""
 
     grant_ref: uuid.UUID
     deal_ref: uuid.UUID
@@ -410,6 +411,7 @@ class QuoteResendRequested(EventPayload):
     content_sha256: str
     buyer_timezone: str | None = None
     language: str | None = None
+    why: Literal["not_delivered", "also_email"] = "not_delivered"
 
 
 class ConversationSummaryUpdated(EventPayload):

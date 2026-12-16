@@ -5,6 +5,9 @@
 * Excel import: one row per product per tier. Every row is validated before anything is saved (minimum <=
   list, tiers do not overlap, product codes exist); any error -> nothing is saved and the row errors come
   back. A valid file becomes the products' next price-list version (one `valid_from` for the whole file).
+* #212 / #210 (16 Dec, Hamthan): the upload is first previewed (`prepare_import`, nothing saved): every tier
+  with its old and new price; a price moving more than `pricing.big_change_pct` (30 %) needs an extra
+  confirm; saving a file with bad rows answers 422 with every bad row (as the product workbook does).
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Final, Literal
 
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]  # types-openpyxl not in uv.lock
@@ -32,6 +35,7 @@ from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import PriceListChanged
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import Product, ProductPriceTier, QuoteLineTier
+from kx.crm.pricing.price_list import PriceTier
 from kx.crm.pricing.service import current_tiers_many
 
 COLUMNS: Final = ("sku", "min_qty", "max_qty", "list_price", "min_price", "currency")
@@ -181,7 +185,8 @@ async def _refuse_overlap(
     skip: uuid.UUID | None = None,
 ) -> None:
     """§10 "tiers never overlap" (ARIFA-002): refused with the tier it overlaps, before the database's
-    exclusion constraint answers with a generic message."""
+    exclusion constraint answers with a generic message; #192 / #197 (16 Dec): an edit (PATCH) too, not only a
+    new tier. Tier quantities are in the item's units (#192)."""
     for old in (
         await session.execute(
             select(ProductPriceTier).where(
@@ -192,7 +197,8 @@ async def _refuse_overlap(
         if old.id != skip and _overlaps(old.min_qty, old.max_qty, min_qty, max_qty):
             upper = f"{old.max_qty:,.0f}" if old.max_qty is not None else "and more"
             raise RuleViolation(
-                f"this tier overlaps the tier {old.min_qty:,.0f} - {upper} (a product's tiers never overlap)",
+                f"this tier overlaps the tier {old.min_qty:,.0f} - {upper} units (a product's tiers never "
+                "overlap): change that tier first, or pick quantities outside it",
                 reason="tier_overlap",
                 tier_id=str(old.id),
             )
@@ -291,14 +297,23 @@ async def _tiers_of(
 async def update_tier(
     session: AsyncSession, tier_id: uuid.UUID, changes: dict[str, Any], actor: Actor
 ) -> ProductPriceTier:
-    """Edit in place with the old and new value in the audit log (§3). Open quotes keep their snapshot."""
+    """Edit in place with the old and new value in the audit log (§3). Open quotes keep their snapshot.
+    #192 / #197 (16 Dec): the new quantities are checked before anything is written, so an edit that would
+    overlap another tier names that tier (before, the database refused it with a generic message)."""
     tier = await get_or_404(session, ProductPriceTier, tier_id, f"price tier {tier_id} not found", lock=True)
     before = _snapshot(tier)
-    for key in ("min_qty", "max_qty", "list_price", "min_price"):
-        if key in changes:
-            setattr(tier, key, changes[key])
-    if tier.min_price is not None and tier.min_price > tier.list_price:
+    new = {k: changes.get(k, getattr(tier, k)) for k in ("min_qty", "max_qty", "list_price", "min_price")}
+    if new["max_qty"] is not None and new["max_qty"] < new["min_qty"]:
+        raise RuleViolation(
+            "the tier's highest quantity is below its lowest quantity", reason="tier_bounds", field="max_qty"
+        )
+    if new["min_price"] is not None and new["min_price"] > new["list_price"]:
         raise RuleViolation("the minimum may not exceed the list price")
+    await _refuse_overlap(
+        session, tier.product_id, tier.valid_from, new["min_qty"], new["max_qty"], skip=tier.id
+    )
+    for key, value in new.items():
+        setattr(tier, key, value)
     tier.updated_by = actor.user_id
     await _flush(session)
     await record(
@@ -338,9 +353,40 @@ async def delete_tier(session: AsyncSession, tier_id: uuid.UUID, actor: Actor, n
 
 
 @dataclass(frozen=True, slots=True)
+class TierMove:
+    """#212 (16 Dec): one uploaded tier against the price in force today for the same quantity."""
+
+    row: int
+    sku: str
+    min_qty: Decimal
+    max_qty: Decimal | None
+    old_price: Decimal | None  # None: no price yet for this quantity (a new product or a new band)
+    new_price: Decimal
+    old_min_price: Decimal | None
+    new_min_price: Decimal | None
+    move_pct: Decimal | None  # (new - old) / old in %, one decimal; None without an old price
+    big: bool  # moves more than `pricing.big_change_pct`: the upload needs `confirm`
+
+
+@dataclass(frozen=True, slots=True)
 class ImportResult:
     saved: int
     errors: tuple[RowError, ...]
+    moves: tuple[TierMove, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedImport:
+    """#212: an uploaded price list read and checked, nothing saved yet."""
+
+    rows: tuple[TierRow, ...]
+    products: dict[str, uuid.UUID]
+    errors: tuple[RowError, ...]
+    moves: tuple[TierMove, ...]
+
+    @property
+    def big(self) -> tuple[TierMove, ...]:
+        return tuple(m for m in self.moves if m.big)
 
 
 XLSX_MAX_UNPACKED: Final = 100 * 1024 * 1024  # a real price list or catalogue is a few MB unpacked
@@ -370,15 +416,101 @@ def _read_rows(data: bytes) -> list[tuple[Any, ...]]:
     return list(sheet.iter_rows(min_row=2, values_only=True))
 
 
-async def import_xlsx(
-    session: AsyncSession, data: bytes, *, valid_from: datetime, actor: Actor
-) -> ImportResult:
-    """§10 Excel import: validate every row, then save all of them as one new price-list version."""
+_PCT: Final = Decimal("0.1")
+
+
+def tier_move(r: TierRow, tiers: Sequence[PriceTier], big_change_pct: Decimal) -> TierMove:
+    """#212: the uploaded tier against today's tier holding the same lowest quantity (pure)."""
+    old = next(
+        (t for t in tiers if t.min_qty <= r.min_qty and (t.max_qty is None or r.min_qty <= t.max_qty)), None
+    )
+    pct = (
+        None
+        if old is None
+        else ((r.list_price - old.list_price) * 100 / old.list_price).quantize(_PCT, ROUND_HALF_UP)
+    )
+    return TierMove(
+        row=r.row,
+        sku=r.sku,
+        min_qty=r.min_qty,
+        max_qty=r.max_qty,
+        old_price=None if old is None else old.list_price,
+        new_price=r.list_price,
+        old_min_price=None if old is None else old.min_price,
+        new_min_price=r.min_price,
+        move_pct=pct,
+        big=pct is not None and abs(pct) > big_change_pct,
+    )
+
+
+async def prepare_import(
+    session: AsyncSession, data: bytes, *, at: datetime, big_change_pct: Decimal
+) -> PreparedImport:
+    """#212 / #210: read and check the whole file and compare each tier with today's price; saves nothing."""
     rows = await asyncio.to_thread(_read_rows, data)  # review B2: openpyxl parsing off the event loop
     products = {p.sku: p.id for p in (await session.execute(select(Product))).scalars()}
     parsed, errors = parse_rows(rows, set(products))
-    if errors:
-        return ImportResult(0, tuple(errors))
+    known = [r for r in parsed if r.sku in products]
+    current = await current_tiers_many(session, list({products[r.sku] for r in known}), at)
+    moves = tuple(tier_move(r, current.get(products[r.sku], ()), big_change_pct) for r in known)
+    return PreparedImport(tuple(parsed), products, tuple(errors), moves)
+
+
+def refuse_bad_rows(prepared: PreparedImport) -> None:
+    """#210 (16 Dec): saving a file with bad rows answers 422 with every bad row and what is wrong in it."""
+    if prepared.errors:
+        bad = len({e.row for e in prepared.errors})
+        raise RuleViolation(
+            f"the price list has {bad} bad row{'s' if bad != 1 else ''}: nothing was saved; correct "
+            f"{'them' if bad != 1 else 'it'} and upload the file again",
+            reason="price_list_rows",
+            errors=[{"row": e.row, "field": e.field, "error": e.error} for e in prepared.errors],
+        )
+
+
+def refuse_unconfirmed(prepared: PreparedImport, big_change_pct: Decimal, *, confirm: bool) -> None:
+    """#212 (16 Dec): a price that moves more than the setting needs the manager's extra confirm."""
+    if prepared.big and not confirm:
+        raise RuleViolation(
+            f"{len(prepared.big)} price{'s' if len(prepared.big) != 1 else ''} move more than "
+            f"{big_change_pct:f} %: check them in the preview, then upload again with confirm=true",
+            reason="price_list_big_change",
+            big_changes=[
+                {
+                    "row": m.row,
+                    "sku": m.sku,
+                    "min_qty": str(m.min_qty),
+                    "old_price": str(m.old_price),
+                    "new_price": str(m.new_price),
+                    "move_pct": str(m.move_pct),
+                }
+                for m in prepared.big
+            ],
+        )
+
+
+async def import_xlsx(
+    session: AsyncSession,
+    data: bytes,
+    *,
+    valid_from: datetime,
+    actor: Actor,
+    confirm: bool = False,
+    big_change_pct: Decimal = Decimal(30),
+) -> ImportResult:
+    """§10 Excel import: validate every row, then save all of them as one new price-list version. #210: bad
+    rows answer 422 with every one; #212: a big price move needs `confirm`."""
+    prepared = await prepare_import(session, data, at=valid_from, big_change_pct=big_change_pct)
+    refuse_bad_rows(prepared)
+    refuse_unconfirmed(prepared, big_change_pct, confirm=confirm)
+    return await save_import(session, prepared, valid_from=valid_from, actor=actor)
+
+
+async def save_import(
+    session: AsyncSession, prepared: PreparedImport, *, valid_from: datetime, actor: Actor
+) -> ImportResult:
+    """Save a checked upload as the products' next price-list version (one `valid_from` for the file)."""
+    parsed, products = prepared.rows, prepared.products
     for r in parsed:
         session.add(
             ProductPriceTier(
@@ -402,7 +534,7 @@ async def import_xlsx(
         after={"rows": len(parsed), "products": sorted({r.sku for r in parsed}), "valid_from": valid_from},
         emit=Emit(ev.PRICE_LIST_CHANGED, "price_list", valid_from.isoformat(), PriceListChanged()),
     )
-    return ImportResult(len(parsed), ())
+    return ImportResult(len(parsed), (), prepared.moves)
 
 
 def _qty(q: Decimal) -> int | str:

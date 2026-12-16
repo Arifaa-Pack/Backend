@@ -28,7 +28,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Vendor fallback (D30) | `kx.core.fallback`: `CircuitBreaker`, `FallbackChain`, `AllVendorsFailed` | switch metric `VendorSwitch`; `alert` hook = app `OpsNotifier` |
 | Retention, partitions, archive (D48) | `kx.core.retention`: `prune_batches`, `ensure_month_partitions`, `drop_old_partitions`, `archive_query`; `kx.core.contracts.BlobStore` | `docs/DATABASE.md` |
 | Spend caps (D34) | `kx.core.spend`: `SpendMeter`, `SpendCaps` | integers in Redis, 80 % / 100 % alerts |
-| Kill-switch ladder (D35) | `kx.core.killswitch`: `KillSwitchLadder`, `KillLevel`, `engaged_at` | |
+| Kill-switch ladder (D35); one channel on its own (#278, 16 Dec) | `kx.core.killswitch`: `KillSwitchLadder`, `KillLevel`, `engaged_at`; `CHANNELS`, `KillChannel`, `channels`, `set_channel` | API: `PUT /v1/admin/kill-switch/channels/{channel}` |
 | STOP rules (§8.1) | `kx.core.optout`: `match` (only an exact STOP / UNSUBSCRIBE, #302), `match_voice`, `confirmation_text`, `where_said` | the confirm step is the AI's: `kx.agents.runtime.service` `_stop_flow` (one question, only a yes stops; #302 / #303, 16 Dec) |
 | Signed public tokens | `kx.core.signed`: `sign`, `verify` | website sessions |
 | Metrics (D46) | `kx.core.metrics`: `emit_metric` (OpenTelemetry API; no-op until the app installs a provider) | exported to SigNoz |
@@ -45,7 +45,6 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Thinking-step lines on the website stream (#313); one greeting before a new visitor writes (#233, #308) | `kx.agents.website` (a `status` event, a greeting nudge), texts in `kx.core.texts` (WP-H9) |
 | Contact details read on every channel (#176; a name from an email address is built, 16 Dec: `kx.core.contact_text.name_from_email_address`) | `kx.core.contact_text` and the inbound paths (WP-H8) |
 | A "continue the chat" link (30 days) and a wa.me short code (#299, #165) | `kx.core.signed` (WP-H8) |
-| Per-channel kill switches (#278) | the keys `kx.core.killswitch` already reads; API in `kx.crm.operations.router` (WP-H12) |
 | Import history (#288); deleted items with details and history (#199) | `GET /v1/catalogue/imports` in `kx.crm.catalogue`; `GET /v1/deleted` in `kx.crm.trash` (WP-H12) |
 | English translation of each non-English message for the salesperson (#323) | `kx.agents.memory` (WP-H12) |
 | MX check of a new email domain (#144; `dnspython` 2.9.2 added 16 Dec) | `kx.automation.email` (WP-H12) |
@@ -58,6 +57,12 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Price-list I/O | `kx.crm.pricing.service`: `list_pricing_inputs`, `current_tiers`, `tiers_of_version`, `lead_time_text`, `fx_with_date`, `PricingNeeded`, `QuantityOutsideTiers` |
 | Pricing maths (pure; cost-based = **v2**) | `kx.crm.pricing.engine`: `unit_cost_per_1000`, `freight_per_1000`, `resolve_band`, `price_line`, `quote_totals`, `concession_ladder`, `evaluate_counter`, `estimate_delivery` |
 | Business rules (pure) | `kx.crm.rules` (stage machine, §15 LOST reasons, `lost_proposal_due`, staleness 3/7 days = v2, qualification fields) |
+| Quote screens read once per page (#218, #214, 16 Dec) | `kx.crm.quotes.api`: `versions_out` (lines, newest approval with names, `sent_at`, `sent_channels`), `approvals_out` (names beside the ids) |
+| The quotation's terms (#219, 16 Dec) | `kx.crm.quotes.terms`: `clauses_for` (the validity line only with an end date; the manager's texts `buyer.quote_terms_*`; the extra terms setting), `terms_language` |
+| Price-list preview (#212, #210, 16 Dec) | `kx.crm.pricing.api`: `prepare_import` (nothing saved), `tier_move`, `refuse_bad_rows`, `refuse_unconfirmed`, `save_import`; the quotes it would expire: `kx.crm.quotes.api.outdated_quotes` |
+| A catalogue gap that stopped a quote, told to the manager and the MD (#126, #206, 16 Dec) | `kx.crm.quotes.api.warn_catalogue_gap` |
+| A refusal that keeps what the route wrote first (#206, 16 Dec) | `kx.core.errors.problem_response`: return it instead of raising, so the transaction commits |
+| The plain words of a requirement on the buyer's summary (#286, 16 Dec) | `kx.crm.quotes.api.plain_spec` (internal keys left out) |
 | Advance → PAYMENT, WON with the re-order date + order, order statuses | `kx.crm.orders.service`: `record_payment`, `mark_won`, `update_order_status` |
 | LOST proposal after silence (task, never automatic) | `kx.crm.deals.lost_proposals.propose_lost` (daily job `lost_proposals`) |
 | Audit + timeline + outbox in one call | `kx.crm._shared.journal.record()` |

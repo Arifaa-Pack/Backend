@@ -38,6 +38,7 @@ from kx.core.contracts import (
     DeliveryTerms,
     OptOutScope,
     QualifyResult,
+    QuoteEmailCopy,
     QuoteLineView,
     QuoteView,
     RequirementPatch,
@@ -79,7 +80,7 @@ from kx.crm.pricing.service import (
     current_costing,
     lead_time_text,
 )
-from kx.crm.quotes import grants
+from kx.crm.quotes import grants, issuing
 from kx.crm.quotes import service as quotes
 from kx.crm.quotes.allowed import issued_offer
 from kx.crm.rules import pause_reason
@@ -184,7 +185,10 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
                 line_total=ln.line_total,
             )
             for ln in lines
+            if ln.line_type != "freight"
         ),
+        # #322: the freight line apart, so a one-product quote with freight is still one item for the AI
+        freight=sum((ln.line_total for ln in lines if ln.line_type == "freight"), Decimal(0)) or None,
     )
 
 
@@ -342,6 +346,14 @@ class CrmGatewayImpl:
                 log.info("gateway.quote_already_waiting", deal_ref=str(deal_id), status=latest.status)
                 return
             await quotes.draft_first_quote(s, self._deps, deal_id, Actor.ai(actor))
+
+    async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
+        """#148 (16 Dec): the buyer asked for the quotation by email as well (the AI read it in any words)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            outcome = await issuing.quote_by_email_too(s, self._deps, deal, Actor.ai(actor))
+        log.info("gateway.quote_email_copy", deal_ref=str(deal_id), outcome=outcome)
+        return outcome
 
     async def evaluate_counter(
         self,

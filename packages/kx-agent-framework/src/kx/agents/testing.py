@@ -43,6 +43,7 @@ from kx.core.contracts import (
     OptOutScope,
     OutboundRequest,
     QualifyResult,
+    QuoteEmailCopy,
     QuoteLineView,
     QuoteView,
     RequirementPatch,
@@ -360,6 +361,10 @@ class FakeCrmGateway:
 
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("request_quote", None))
+
+    async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
+        self.calls.append(("quote_by_email_too", None))
+        return "on_approval"
 
     async def evaluate_counter(
         self,

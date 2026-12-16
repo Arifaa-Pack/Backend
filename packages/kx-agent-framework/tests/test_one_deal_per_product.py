@@ -137,11 +137,12 @@ def _with_contact(gw: FakeCrmGateway, **contact: Any) -> None:
 
 async def test_the_quote_request_says_the_one_channel_the_quotation_goes_to() -> None:
     """Live Telegram test, 3 Dec: the AI promised the quotation by email; the CRM sent it to Telegram only
-    (one channel: the buyer's preferred one). The tool now names that channel and forbids a second one."""
+    (one channel: the buyer's preferred one). The tool now names that channel; #148 (16 Dec): an email copy
+    only through quote_by_email_too, never promised on the AI's own word."""
     gw = FakeCrmGateway(make_deal(DealStage.QUALIFIED))
     _with_contact(gw, quote_channel="whatsapp")  # the CRM's answer; this turn is on WhatsApp
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "sends it once, here in this chat" in results[0] and "second channel" in results[0]
+    assert "sends it once, here in this chat" in results[0] and "call quote_by_email_too" in results[0]
     _with_contact(gw, quote_channel="email", preferred_channel="phone")  # never the AI's own guess
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
     assert "sends it once, by email" in results[0]
@@ -238,3 +239,12 @@ def test_every_turn_shows_the_line_ids_and_the_buyers_other_deals() -> None:
     facts = deal_facts(ctx_for(gw))
     assert f"Requirement line {line.requirement_id}: 8325 container, qty 20,000 PCS" in facts
     assert "OTHER open deals" in facts and "D-2026-00042 (cling film x 50 rolls)" in facts
+
+
+async def test_here_and_by_email_goes_through_the_crm() -> None:
+    """#148 (16 Dec): "send it here and by email": the AI calls quote_by_email_too and may say what the CRM
+    answered (the fake gateway answers on_approval: the email copy follows the approval)."""
+    gw = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    _, results = await _turn(gw, tool_call("quote_by_email_too", {}), "It will come by email too.")
+    assert ("quote_by_email_too", None) in gw.calls
+    assert results[0].startswith("Noted: once our team approves the quotation")

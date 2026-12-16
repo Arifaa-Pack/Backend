@@ -155,40 +155,32 @@ async def test_scenario_2_price_negotiation_with_a_quantity_increase(world: Worl
     )
     assert (display(row[0], "AED"), row[1]) == (D("12500.00"), D(0))  # export: 0 % VAT
     await decide(w, deal, SARA)
+    # #151 (16 Dec): the steps are whole fils, AED 0.25 -> 0.24 -> 0.23 (the SRS's 0.2433 / 0.2367 were 4 dp)
     r1 = await w.ai(
         deal,
         "Too high, 0.21?",
         [
             BuyerAsk(intent="counter", ask_unit_price=D("0.21")),
-            "I understand. For 50,000 pieces I can offer AED 0.2433 per piece. If you can increase to 70,000, I can improve it further.",
+            "I understand. For 50,000 pieces I can offer AED 0.24 per piece. If you can increase to 70,000, I can improve it further.",
         ],
     )
-    assert r1 and "0.2433" in r1
-    r2 = await w.ai(
+    assert r1 and "0.24" in r1
+    r2 = await w.ai(  # 70,000 at the last step: accepted, and the final quotation is drafted
         deal,
         "70,000 at 0.23.",
         [
             BuyerAsk(intent="counter", ask_unit_price=D("0.23"), ask_quantity=D(70_000)),
-            "For 70,000 pieces I can do AED 0.2367 per piece.",
+            "Agreed: 70,000 pcs at AED 0.23, total AED 16,100.00. The final quotation follows.",
         ],
     )
-    assert r2 and "0.2367" in r2
-    r3 = await w.ai(
-        deal,
-        "Deal at 0.2367.",
-        [
-            BuyerAsk(intent="accept", ask_unit_price=D("0.2367"), ask_quantity=D(70_000)),
-            "Agreed: 70,000 pcs at AED 0.2367, total AED 16,569.00. The final quotation follows.",
-        ],
-    )
-    assert r3 and "16,569.00" in r3
+    assert r2 and "16,100.00" in r2
     async with w.dbs.transaction(CRM) as s:
         final = await quotes.latest_version(s, deal)
-        assert final is not None and final.kind == "final" and display(final.total, "AED") == D("16569.00")
+        assert final is not None and final.kind == "final" and display(final.total, "AED") == D("16100.00")
         deal_row = await s.get(m.Deal, deal)
         assert deal_row is not None and deal_row.concessions_used == 2  # 2 steps used
     await decide(w, deal, SARA)
-    assert discount_from_list_pct(D("0.25"), D("0.2367")).quantize(D("0.1")) == D("5.3")
+    assert discount_from_list_pct(D("0.25"), D("0.23")).quantize(D("0.1")) == D("8.0")
     assert await w.issued(deal) == [(1, "initial"), (2, "final")]
     assert await w.stages(deal) == ["NEW", "QUALIFIED", "QUOTATION", "NEGOTIATION", "READY_TO_CLOSE"]
 
@@ -199,9 +191,8 @@ async def test_scenario_3_buyer_insists_below_the_minimum(world: World) -> None:
     deal = await w.new_lead(qty=100_000, name="Faris")
     await request_quote(w, deal)
     await decide(w, deal, SARA)
-    for ask, qty, offer in (
-        ("0.24", 100_000, "0.2433"),
-        ("0.235", 110_000, "0.2367"),
+    for ask, qty, offer in (  # #151: two steps in whole fils, 0.24 and 0.23
+        ("0.235", 100_000, "0.24"),
         ("0.225", 120_000, "0.23"),
     ):
         reply = await w.ai(

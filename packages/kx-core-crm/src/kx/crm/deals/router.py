@@ -8,14 +8,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import Select, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
 from kx.core.contracts import DealStage, DeliveryTerms, RequirementPatch
-from kx.core.errors import Conflict, Forbidden, RuleViolation
+from kx.core.errors import Conflict, Forbidden, RuleViolation, problem_response
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
@@ -55,6 +55,7 @@ from kx.crm.models import (
     TimelineEvent,
 )
 from kx.crm.negotiation import api as negotiation
+from kx.crm.pricing import api as pricing
 from kx.crm.quotes import api as quotes
 from kx.crm.rules import OWN_ACTION_STAGES, STAGE_GATES
 
@@ -292,7 +293,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.get("/{deal_id}/quotes", response_model=list[QuoteVersionOut])
     async def deal_quotes(deal_id: uuid.UUID, s: Session, p: Staff) -> list[QuoteVersionOut]:
-        """§20.4 quote versions, newest first (the screen compares two side by side)."""
+        """§20.4 quote versions, newest first (the screen compares two side by side). #218 (16 Dec): each with
+        its lines, its newest approval (who decided, when, the note) and when and where it was sent."""
         await access.check_view(s, p, await deal_svc.get_deal(s, deal_id))
         stmt = (
             select(QuoteVersion)
@@ -300,7 +302,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             .where(Quote.deal_id == deal_id)
             .order_by(QuoteVersion.version_no.desc())
         )
-        return [QuoteVersionOut.model_validate(v) for v in (await s.execute(stmt)).scalars()]
+        return await quotes.versions_out(s, list((await s.execute(stmt)).scalars()))
 
     @r.post("/{deal_id}/stage", response_model=DealDetail)
     async def move(deal_id: uuid.UUID, body: StageMoveIn, s: Session, p: Staff) -> DealDetail:
@@ -372,11 +374,24 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         return await detail(s, deal)
 
     @r.post("/{deal_id}/quotes", response_model=QuoteVersionOut, status_code=201)
-    async def request_quote(deal_id: uuid.UUID, s: Session, p: Staff) -> QuoteVersionOut:
+    async def request_quote(
+        deal_id: uuid.UUID, request: Request, s: Session, p: Staff
+    ) -> QuoteVersionOut | Response:
         """Ask the backend to build the quote from the price list (§11.1). The AI never prices; staff approve
-        before anything is sent."""
+        before anything is sent. #206 (16 Dec): when it cannot be priced the 422 names the line and the cause
+        (`reason`: line_not_matched, line_no_quantity, priced_by_hand, price_missing, below_moq,
+        outside_tiers; `requirement_id`, `sku`), the salesperson can quote it by hand
+        (POST /v1/deals/{id}/quotes/manual), and the manager and the MD are warned when the catalogue needs
+        updating (no price, or no tier for the quantity)."""
+        actor = Actor.user(p)
         await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id))
-        return QuoteVersionOut.model_validate(await quotes.request_quote(s, deps, deal_id, Actor.user(p)))
+        try:
+            async with s.begin_nested():
+                version = await quotes.request_quote(s, deps, deal_id, actor)
+        except (pricing.PricingNeeded, pricing.QuantityOutsideTiers) as exc:
+            await quotes.warn_catalogue_gap(s, deps, deal_id, exc, actor)
+            return problem_response(request, exc)  # the warning above is kept (the transaction commits)
+        return QuoteVersionOut.model_validate(version)
 
     @r.post("/{deal_id}/quotes/revise", response_model=QuoteVersionOut, status_code=201)
     async def revise_quote(deal_id: uuid.UUID, body: QuoteEditsIn, s: Session, p: Staff) -> QuoteVersionOut:

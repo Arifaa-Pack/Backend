@@ -48,6 +48,7 @@ __all__ = [
 
 _CTX: Final = Context(prec=34, rounding=ROUND_HALF_UP)
 _Q4: Final = Decimal("0.0001")
+_FILS: Final = Decimal("0.01")  # #151: every offered price per unit has 2 decimals
 _Q6: Final = Decimal("0.000001")
 _ZERO: Final = Decimal(0)
 _TEN: Final = Decimal(10)
@@ -247,19 +248,21 @@ def evaluate_counter(
 def ladder_between(top: Decimal, floor: Decimal, steps: int) -> tuple[Decimal, ...]:
     """§12.1: at most ``steps`` equal steps from the list price (``top``) down to the minimum (``floor``).
 
-    Step 0 is the quoted list price as is; later steps are rounded to 4 dp half-up (0.243333 -> 0.2433),
-    the last step is the minimum rounded UP to 4 dp, and no step may sit below that floor. Steps that
-    round to the same price collapse, so the ladder is strictly decreasing (and may be shorter)."""
+    Step 0 is the quoted list price as is. #151 (16 Dec, Hamthan; SRS §12.1): prices are per unit and every
+    later step has 2 decimals (fils), rounded half-up (243.333 -> 243.33); the last step is the minimum
+    rounded UP to 2 decimals, and no step may sit below that floor (before: 4 decimals, "AED 0.4067"). Steps
+    that round to the same price collapse, so the ladder is strictly decreasing and may be shorter (AED 0.25
+    down to 0.23 a piece in 3 steps is 0.25, 0.24, 0.23)."""
     if floor > top:
         raise ValueError("the minimum is above the list price")
-    floor_up = _CEIL.quantize(floor, _Q4)
+    floor_up = _CEIL.quantize(floor, _FILS)
     if steps <= 0 or floor_up >= top:
         return (top,)
     span = top - floor
     out = [top]
     prev = top
     for i in range(1, steps + 1):
-        p = floor_up if i == steps else max(_quant(top - _div(span * i, steps), _Q4), floor_up)
+        p = floor_up if i == steps else max(_quant(top - _div(span * i, steps), _FILS), floor_up)
         if p < prev:
             out.append(p)
             prev = p
