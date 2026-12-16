@@ -672,8 +672,10 @@ _STOP_MAIL = (
 async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
     auto_db: Any, auth: bytes, verified: bool
 ) -> None:
-    """M8: "STOP" from a forged From address must not opt the real buyer out. The mail is still stored and
-    announced, flagged, without the buyer's contact or deal (never linked by the address alone)."""
+    """M8: "STOP" from a forged From address must not reach the stop flow. The mail is still stored and
+    announced, flagged, without the buyer's contact or deal (never linked by the address alone). #302 (16
+    Dec): a verified STOP stops nothing at once either: it is passed on as a stop word, and the AI asks the
+    buyer to confirm."""
     mid = uuid.uuid4().hex
     raw = auth + _STOP_MAIL.replace(b"{mid}", mid.encode())
     published: list[Event] = []
@@ -691,7 +693,7 @@ async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
         "SELECT count(*) FROM suppressions WHERE address_hash = :h",
         h=recipient_hash("email", "ahmed@buyer.ae"),
     )
-    assert (stops[0][0] > 0) is verified
+    assert stops[0][0] == 0  # nothing stops before the buyer confirms (#302)
     stored = await sql(
         auto_db,
         "SELECT raw->>'sender_verified' FROM inbound_messages WHERE provider_message_id = :m",
@@ -703,7 +705,8 @@ async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
     assert received.payload["sender_verified"] is verified
     assert (received.payload["deal_ref"] is not None) is verified
     assert (received.payload["contact_ref"] is not None) is verified
-    assert received.payload["opted_out"] is verified
+    assert received.payload["opted_out"] is False
+    assert received.payload["stop_word"] is verified  # only a verified sender's STOP reaches the stop flow
 
 
 # ---------------------------------------------------------------- WP7: final quote (§14.5, §17)

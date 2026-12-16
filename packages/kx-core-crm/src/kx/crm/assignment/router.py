@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.crm._shared import access
-from kx.crm._shared.api_context import ApiContext, Manager, MdOnly, Staff
+from kx.crm._shared.api_context import ApiContext, Manager, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm._shared.schemas import DealDetail, ManualQuoteIn, QuoteVersionOut, ReassignIn
 from kx.crm.assignment import service as assignment
@@ -30,13 +30,15 @@ def router(ctx: ApiContext) -> APIRouter:
         return await deal_detail(s, await assignment.reassign(s, deps, deal_id, body.user_id, p))
 
     @r.post("/{deal_id}/takeover", response_model=DealDetail)
-    async def take_over(deal_id: uuid.UUID, s: Session, p: MdOnly) -> DealDetail:
-        """§3: the MD takes the deal over; the salesperson is read-only until hand-back."""
+    async def take_over(deal_id: uuid.UUID, s: Session, p: Manager) -> DealDetail:
+        """§3: the MD (or, #168 16 Dec, the manager) takes the deal over; the salesperson is read-only until
+        hand-back."""
         return await deal_detail(s, await assignment.take_over(s, deps, deal_id, p))
 
     @r.post("/{deal_id}/handback", response_model=DealDetail)
-    async def hand_back(deal_id: uuid.UUID, s: Session, p: MdOnly) -> DealDetail:
-        """End an MD or manager takeover: the salesperson can edit and approve again (§3)."""
+    async def hand_back(deal_id: uuid.UUID, s: Session, p: Manager) -> DealDetail:
+        """End an MD or manager takeover: the salesperson can edit and approve again (§3). The person who took
+        it over hands it back, or the MD."""
         return await deal_detail(s, await assignment.hand_back(s, deps, deal_id, p))
 
     @r.post("/{deal_id}/quotes/manual", response_model=QuoteVersionOut, status_code=201)

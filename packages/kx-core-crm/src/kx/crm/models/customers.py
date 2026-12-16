@@ -69,6 +69,10 @@ class Contact(SoftDeleted, Base):
     # buyer confirmed ({"shown": {...}, "confirmed": {...}}), never the values (crm_0034)
     confirmed_at: Mapped[datetime | None] = mapped_column(TZ)
     contact_check: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # #303 (16 Dec): a confirmed deletion request: erased for good then (empty again when restored), and when
+    # the manager was told the day before (crm_0036)
+    erase_after: Mapped[datetime | None] = mapped_column(TZ)
+    erase_reminded_at: Mapped[datetime | None] = mapped_column(TZ)
     anonymised_at: Mapped[datetime | None] = mapped_column(TZ)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()

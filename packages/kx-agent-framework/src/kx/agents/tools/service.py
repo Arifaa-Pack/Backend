@@ -31,7 +31,7 @@ from kx.core.contracts import (
 )
 from kx.core.errors import NotFound, RuleViolation
 from kx.core.identity import try_normalise_phone
-from kx.core.logging import get_logger
+from kx.core.logging import content, get_logger
 from kx.core.optout import StopMatch, where_said
 
 Runtime = ToolRuntime[AgentContext]
@@ -470,31 +470,25 @@ async def add_timeline(summary: str, runtime: Runtime) -> str:
 
 @tool
 async def record_stop(words: str, runtime: Runtime, delete_data: bool = False) -> str:
-    """The buyer clearly asks us to stop messaging them on THIS channel, in any language (#42). A stop
-    counts only on the channel it is said on (decided 3 Dec): nothing is stopped in the website chat, and
-    another channel is stopped only there. delete_data=true when they ask for their data to be deleted
-    (#124): that stops every channel. You may add a stop, never remove one, and never argue."""
+    """The buyer asks, in any language and any words, to stop messaging them on THIS channel (#42), or to
+    delete their data (delete_data=true, #124 / #303). Nothing stops yet: the buyer is asked once to confirm
+    and only their yes stops it (#302). A stop counts only on the channel it is said on (3 Dec): nothing is
+    stopped in the website chat. Not a stop: "stop, let me check", a wish to use another channel ("email only"
+    is a preference: save it with set_contact). Never argue, never remove a stop."""
     ctx = runtime.context
     here = where_said(StopMatch("opt_out"), ctx.channel)
-    scope = "all" if delete_data else here.scope
     if not delete_data and here.kind == "none":
         return (
             "nothing is stopped in the website chat: carry on helping. If they want another channel "
             "stopped, tell them how: reply STOP on WhatsApp, /stop on Telegram, the unsubscribe link in our "
             "emails, or say it on a call."
         )
-    await ctx.gateway.record_opt_out(
-        ctx.deal_id,
-        scope=scope,
-        exact_words=words[:2000],
-        reason=None,
-        decided_by="ai:record_stop",
-        actor=ctx.spec.role,
-        deletion_request=delete_data,
-        channel=ctx.channel,
+    ctx.log.confirm = "delete" if delete_data else "stop"
+    log.info("tool.record_stop_confirm", kind=ctx.log.confirm, **content(words=words[:200]))
+    return (
+        "noted: the buyer is now asked once to confirm (the system writes that question as your reply); "
+        "say nothing else"
     )
-    ctx.log.stopped, ctx.log.stop_scope = True, scope
-    return "recorded: say nothing more (the buyer gets one confirmation from the system)"
 
 
 @tool

@@ -17,11 +17,20 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
+from kx.agents.graphs.deal import BuyerAsk
 from kx.agents.handlers import AgentHandlers, ReplyAddress
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation
-from kx.agents.runtime.service import AgentService, ClosingRead, InboundTurn, StopReading
-from kx.agents.testing import INTRO, INTRO_AR, FakeCrmGateway, RecordingSender, ScriptedChatModel, make_deal
+from kx.agents.runtime.service import AgentService, ClosingRead, ConfirmAnswer, InboundTurn
+from kx.agents.testing import (
+    INTRO,
+    INTRO_AR,
+    FakeCrmGateway,
+    RecordingSender,
+    ScriptedChatModel,
+    make_deal,
+    tool_call,
+)
 from kx.core import events as ev
 from kx.core.contracts import Channel, DealContext, DealStage, OutboundKind
 from kx.core.event_payloads import MessageReceived, make_event
@@ -175,53 +184,71 @@ async def test_an_arabic_buyer_on_telegram_is_answered_in_arabic(databases: Any)
     assert (out.channel, out.body, out.language) == ("telegram", f"{INTRO_AR} {arabic}", "ar")
 
 
-async def test_a_stop_in_a_telegram_sentence_is_recorded_with_channel_telegram(databases: Any) -> None:
+STOP_Q = "Do you want us to stop messaging you here?"
+DELETE_Q = "Do you want us to delete your data and stop contacting you?"
+
+
+async def test_stop_on_telegram_asks_first_and_a_yes_stops_telegram_only(databases: Any) -> None:
+    """#302 (16 Dec): the exact word is passed on as a stop word; the AI asks once on Telegram and only the
+    buyer's yes stops it, on Telegram only (3 Dec)."""
     deal = make_deal(DealStage.NEGOTIATION)
     gw = FakeCrmGateway(deal)
-    handlers, sender, _ = wired(databases, gw, StopReading(decision="opt_out", reason="found cheaper"))
-    words = "please stop sending me offers, found cheaper"
-    assert await handlers.dispatch(telegram_message(deal.deal_id, words, stop_in_sentence=True))
-    assert sender.sent == []  # automation sends the one confirmation on Telegram (§8.1 step 3)
-    # 3 Dec: a stop counts only on the channel it is said on: Telegram here
-    stop = {"scope": "telegram", "words": words, "reason": "found cheaper", "channel": "telegram"}
-    assert ("record_opt_out", stop) in gw.calls
+    handlers, sender, _ = wired(databases, gw, ConfirmAnswer(answer="yes"))
+    thread = uuid.uuid4()
+    assert await handlers.dispatch(telegram_message(deal.deal_id, "/stop", stop_word=True, thread_ref=thread))
+    assert [m.body for m in sender.sent] == [STOP_Q] and not [c for c in gw.calls if c[0] == "record_opt_out"]
+    assert await handlers.dispatch(telegram_message(deal.deal_id, "yes", thread_ref=thread))
+    stop = {"scope": "telegram", "words": "yes", "reason": None, "channel": "telegram"}
+    assert ("record_opt_out", stop) in gw.calls and len(sender.sent) == 1  # automation confirms
 
 
-async def test_email_instead_written_on_telegram_stops_telegram(databases: Any) -> None:
-    """The AI reads "email instead" as the chat channel (whatsapp in its prompt): on Telegram that is Telegram,
-    the same as the word rule (kx.core.optout.where_said)."""
+async def test_a_stop_in_other_words_on_telegram_is_read_by_the_ai_and_asked_first(databases: Any) -> None:
+    """#302: "stop the messages here" is read by the AI (no word list); it asks the same question."""
     deal = make_deal(DealStage.NEW)
     gw = FakeCrmGateway(deal)
+    words = "stop the messages here please"
     model = ScriptedChatModel(
-        script=[StopReading(decision="opt_out", scope="whatsapp"), "Of course, we will email you."]
+        script=[tool_call("record_stop", {"words": words}), "Sure.", ConfirmAnswer(answer="yes")]
     )
-    words = "stop the messages here and email me the details"
-    await service(databases, gw, model).handle_turn(
-        InboundTurn(
+    svc, thread = service(databases, gw, model), f"telegram:{uuid.uuid4()}"
+
+    def said(text: str) -> InboundTurn:
+        return InboundTurn(
             channel="telegram",
-            text=words,
+            text=text,
             deal_id=deal.deal_id,
-            thread_key=f"telegram:{uuid.uuid4()}",
+            thread_key=thread,
             trigger_event=ev.MESSAGE_RECEIVED,
             trigger_event_id=uuid.uuid4(),
-            stop_word=True,
         )
-    )
+
+    assert (await svc.handle_turn(said(words))).reply == STOP_Q
+    await svc.handle_turn(said("yes"))
     stops = [c[1] for c in gw.calls if c[0] == "record_opt_out"]
-    assert stops == [{"scope": "telegram", "words": words, "reason": None, "channel": "telegram"}]
+    assert stops == [{"scope": "telegram", "words": "yes", "reason": None, "channel": "telegram"}]
 
 
-async def test_a_deletion_request_on_telegram_stops_every_channel(databases: Any) -> None:
-    """#124: every channel stops and the manager deletes the data; the stop says where the buyer asked."""
+async def test_a_deletion_request_on_telegram_asks_then_stops_every_channel(databases: Any) -> None:
+    """#303 (16 Dec): the AI reads the request in any wording and asks once; on yes every channel stops (the
+    CRM hides the data at once and erases it after 30 days); the stop says where the buyer asked."""
     deal = make_deal(DealStage.NEGOTIATION)
     gw = FakeCrmGateway(deal)
-    handlers, sender, model = wired(databases, gw)  # no model call at all
     words = "Please delete my data"
-    assert await handlers.dispatch(telegram_message(deal.deal_id, words))
-    assert sender.sent == [] and model.calls == []
+    handlers, sender, _ = wired(
+        databases,
+        gw,
+        BuyerAsk(intent="other"),  # after a quote the deal graph reads first: not about the quotation
+        tool_call("record_stop", {"words": words, "delete_data": True}),
+        "Okay.",
+        ConfirmAnswer(answer="yes"),
+    )
+    thread = uuid.uuid4()
+    assert await handlers.dispatch(telegram_message(deal.deal_id, words, thread_ref=thread))
+    assert [m.body for m in sender.sent] == [DELETE_Q]
+    assert await handlers.dispatch(telegram_message(deal.deal_id, "yes", thread_ref=thread))
     assert (
         "record_opt_out",
-        {"scope": "all", "words": words, "reason": None, "channel": "telegram"},
+        {"scope": "all", "words": "yes", "reason": None, "channel": "telegram"},
     ) in gw.calls
 
 

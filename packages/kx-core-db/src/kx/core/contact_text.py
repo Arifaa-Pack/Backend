@@ -678,15 +678,18 @@ def read_contact(text: str, region: str = "AE") -> ContactText:
 
 
 def _theirs(text: str, found: tuple[Found, ...]) -> tuple[Found, ...]:
-    """A sure value in a sentence about someone else ("cc my colleague ali@firm.com") is a doubt."""
+    """A sure value in a sentence about someone else ("cc my colleague ali@firm.com") is a doubt. Only the
+    words around the value count, never the value itself (16 Dec: "cc@gmail.com" read its own "cc")."""
     out = []
     for item in found:
         f = item
         at = text.find(f.written)
-        sentence = (
-            re.split(r"[.!?\n]\s", text[:at])[-1] + text[at : at + len(f.written) + 40] if at >= 0 else ""
+        around = (
+            re.split(r"[.!?\n]\s", text[:at])[-1] + " " + text[at + len(f.written) : at + len(f.written) + 40]
+            if at >= 0
+            else ""
         )
-        if f.sure and _SOMEONE_ELSE.search(sentence):
+        if f.sure and _SOMEONE_ELSE.search(around):
             f = Found(f.kind, f.value, f.written, False, "not_theirs", f.suggestion)
         out.append(f)
     return tuple(out)

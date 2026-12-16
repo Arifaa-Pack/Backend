@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Visitor
-from kx.agents.runtime.service import AgentService
+from kx.agents.runtime.service import AgentService, ConfirmAnswer
 from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.agents.website.contact_reader import ContactReading
 from kx.agents.website.enquiry import quantity_of
@@ -293,12 +293,24 @@ CARRY_ON = "Of course. To stop our WhatsApp messages, reply STOP on WhatsApp. An
 
 
 @pytest.mark.db
-@pytest.mark.parametrize("env", [[CARRY_ON]], indirect=True)
+@pytest.mark.parametrize(
+    "env",
+    [
+        [
+            CARRY_ON,
+            tool_call("record_stop", {"words": "delete my data", "delete_data": True}),
+            "Okay.",
+            ConfirmAnswer(answer="yes"),
+        ]
+    ],
+    indirect=True,
+)
 async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confirmed_there(env: Env) -> None:
     """3 Dec (Hamthan): a stop counts only on the channel it is said on and the website chat is never
-    stopped: "stop messaging me" in the chat records nothing and the chat carries on. A request to delete
-    their data (#124, #132) still stops every channel and gets the one plain confirmation in the chat, naming
-    the company (live test 2 Dec: the visitor saw nothing), so automation sends no second one."""
+    stopped: "stop messaging me" in the chat records nothing and the chat carries on. #303 (16 Dec): a request
+    to delete their data is read by the AI and asked once in the chat; on yes every channel stops and the chat
+    shows the one plain confirmation, naming the company (live test 2 Dec: the visitor saw nothing), so
+    automation sends no second one."""
     sid, auth = await start(env)
     r = await env.client.post(
         f"/v1/public/sessions/{sid}/messages",
@@ -308,12 +320,17 @@ async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confi
     assert r.status_code == 200, r.text
     assert r.json()["reply"] == f"{INTRO} {CARRY_ON}"  # #229: the first reply
     assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
-    expected = confirmation_text("en", "Arifa Pack")
     sid, auth = await start(env)
-    r = await env.client.post(
+    asked = await env.client.post(
         f"/v1/public/sessions/{sid}/messages",
         json={"text": "Please delete my data and do not contact me again.", "context": PRODUCTS},
         headers=auth,
+    )
+    assert asked.json()["reply"] == "Do you want us to delete your data and stop contacting you?"
+    assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
+    expected = confirmation_text("en", "Arifa Pack")
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/messages", json={"text": "yes", "context": PRODUCTS}, headers=auth
     )
     assert r.status_code == 200, r.text
     assert r.json()["reply"] == expected and "Arifa Pack" in expected

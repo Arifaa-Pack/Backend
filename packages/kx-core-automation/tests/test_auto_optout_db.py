@@ -1,4 +1,4 @@
-"""WP14 (§8.1, D18) on Postgres: person-level suppression, the 24-hour no-answer timer, the unsubscribe link."""
+"""WP14 (§8.1, D18) on Postgres: person-level suppression, no answer is not a stop (#302), the unsubscribe link."""
 
 from __future__ import annotations
 
@@ -91,24 +91,10 @@ async def test_queued_messages_are_cancelled_but_not_the_confirmation(env: Env) 
     assert await env.service.send(confirm)
 
 
-async def test_no_answer_within_24_hours_is_an_opt_out_and_any_reply_answers(
-    auto_db: Any, clock: Clock
-) -> None:
-    """Step 6: the AI asked "should we stop messaging you?"; no answer by `answer_by` = opt-out."""
+async def test_no_answer_is_not_a_stop(auto_db: Any, clock: Clock) -> None:
+    """#302 (16 Dec, Hamthan): the 24-hour timer no longer turns no answer to "should we stop messaging you?"
+    into an opt-out: only the buyer's yes stops a channel. A timer still queued from before stops nothing."""
     deal, contact = uuid.uuid4(), uuid.uuid4()
-    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
-        account = (
-            await s.execute(text("SELECT id FROM channel_accounts WHERE external_account_id = 'PNID1'"))
-        ).scalar_one()
-        thread = (
-            await s.execute(
-                text(
-                    "INSERT INTO threads (channel_account_id, external_key, contact_ref, deal_ref, last_inbound_at) "
-                    "VALUES (:a, :k, :c, :d, :t) RETURNING id"
-                ),
-                {"a": account, "k": BUYER, "c": contact, "d": deal, "t": clock.now},
-            )
-        ).scalar_one()
     unclear = StopUnclear(
         contact_ref=contact,
         deal_ref=deal,
@@ -117,25 +103,12 @@ async def test_no_answer_within_24_hours_is_an_opt_out_and_any_reply_answers(
         asked_at=clock.now,
         answer_by=clock.now + timedelta(hours=24),
     )
-    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:  # the buyer answered: nothing stops
-        await s.execute(
-            text(
-                "INSERT INTO inbound_messages (thread_id, provider, provider_message_id, kind, text, raw, received_at) "
-                "VALUES (:t, 'meta_cloud', 'wamid.ANS', 'text', 'no, carry on', '{}', :at)"
-            ),
-            {"t": thread, "at": clock.now + timedelta(minutes=3)},
-        )
-        assert await stop_after_no_answer(s, unclear, clock.now + timedelta(hours=24)) is None
-    silent = unclear.model_copy(update={"asked_at": clock.now + timedelta(hours=1)})
-    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:  # no message after this question
-        log_ref = await stop_after_no_answer(s, silent, clock.now + timedelta(hours=25))
-        row = (
-            await s.execute(
-                text("SELECT source, scope, decided_by FROM opt_out_log WHERE id = :i"), {"i": log_ref}
-            )
-        ).one()
-    # 3 Dec: the stop counts on the channel it was said on (the buyer's WhatsApp thread here)
-    assert tuple(row) == ("no_answer", "whatsapp", "rule:no_answer_24h")
+    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:  # nobody answered
+        assert await stop_after_no_answer(s, unclear, clock.now + timedelta(hours=25)) is None
+        stopped = (
+            await s.execute(text("SELECT count(*) FROM opt_out_log WHERE source = 'no_answer'"))
+        ).scalar_one()
+    assert stopped == 0
 
 
 def test_buyer_emails_carry_one_click_unsubscribe_headers() -> None:

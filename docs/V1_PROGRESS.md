@@ -2381,3 +2381,32 @@ merged with step 2 and finished here.
   fallback built with the detector; lock-out settings with the wait and the PC list, the one-time password rules,
   the code hints, the MD transfer; non-database 1,408 passed.
 
+## 16 Dec: step 10 built (WP-H12 part a): stops confirmed by the buyer, deletion soft then erase, kill switch per channel, the manager's rights
+
+* **Stops (#302):** `kx.core.optout.match` reads only an exact STOP or UNSUBSCRIBE (or the Arabic words); the
+  phrase lists are gone (the AI reads every other wording, #301). Nothing stops at the webhook: the message goes
+  on as a stop word (`MessageReceived.stop_word`) and the AI asks once, "Do you want us to stop messaging you
+  here?" (`ai.stop_confirm`, six languages); the AI's own reading (`record_stop`) asks the same way. The buyer's
+  next message is read by the AI: only a yes stops (STOP again is a yes), only on the channel it was said on; no,
+  another topic or a failed reading stops nothing. The old 24-hour timer ("no answer = opt-out") stops nothing.
+* **Deletion (#303):** the deletion phrases are gone; the AI asks "Do you want us to delete your data and stop
+  contacting you?" (`ai.delete_confirm`); on yes every channel stops, the buyer and their deals are hidden at once
+  (soft delete), the manager hears the erase date; the nightly CRM job reminds the manager the day before and
+  erases (anonymises) the buyer after 30 days (`contacts.erase_after`, crm_0036); restoring the buyer cancels it
+  and brings their deals back.
+* **Kill switch per channel (#278):** `PUT /v1/admin/kill-switch/channels/{channel}` (WhatsApp, email, Telegram,
+  calls, website chat, website voice); the website assistant now has its own switch (`web_chat`).
+* **The manager's rights (#168):** the kill switch (levels and channels), the channel accounts, deal takeover and
+  hand-back.
+* **Found on the way:** the contact reader took the local part of `cc@gmail.com` for "cc" (a copy to someone
+  else); it now reads only the words around an address.
+* **Tests:** the confirm flow (an exact STOP, STOP again, no / another topic, a failed reading, the AI's reading,
+  a deletion, the website chat), on Telegram through the handlers, the webhook (nothing stops at once), no answer
+  is not a stop; the deletion lifecycle and the restore; the per-channel switch and the manager's rights; the
+  takeover by the manager. Non-database 1,397 passed; database CRM 264, agents and scenarios 126, automation
+  130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict (391 files), import-linter clean.
+* **Also fixed:** step 9's MD-transfer test left another user as the MD for the tests after it (two CRM
+  failures in the step 9 run); it now puts the seeded MD back. The database test runner was slow because the
+  image's HOME is /tmp (uv's cache volume was never used) and Docker Desktop stalls on many parallel downloads:
+  `UV_CACHE_DIR` and `UV_CONCURRENT_DOWNLOADS=3` (a full package sync now takes about 90 s).
+

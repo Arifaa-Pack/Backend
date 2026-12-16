@@ -15,7 +15,6 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
@@ -83,7 +82,7 @@ from kx.core.db import Databases
 from kx.core.fallback import CircuitBreaker
 from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
 from kx.core.metrics import emit_metric
-from kx.core.optout import StopMatch, is_deletion_request, where_said
+from kx.core.optout import CHANNEL_SCOPE, StopMatch, where_said
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 
@@ -166,6 +165,26 @@ WEBSITE_GREETING: Final = (
 )
 
 
+# #302 / #303 (16 Dec): the one confirm question before a stop or a deletion, tagged in the AI's history
+CONFIRM_ROLES: Final[dict[str, str]] = {"stop": "stop_confirm", "delete": "delete_confirm"}
+CONFIRM_KINDS: Final[dict[str, Literal["stop", "delete"]]] = {
+    "stop_confirm": "stop",
+    "delete_confirm": "delete",
+}
+CONFIRM_PHRASES: Final[dict[str, Phrase]] = {"stop": Phrase.STOP_CONFIRM, "delete": Phrase.DELETE_CONFIRM}
+CONFIRM_READ: Final = (
+    'Our last message asked the buyer: "{question}" Read the buyer\'s reply below, in any language, with '
+    "that in mind. answer: yes when they confirm (yes, please do, a thumbs up, or the same request again); "
+    "no when they say no or want to carry on; other when the reply is about something else."
+)
+
+
+class ConfirmAnswer(BaseModel):
+    """#302 / #303: the buyer's answer to our one confirm question."""
+
+    answer: Literal["yes", "no", "other"]
+
+
 class ClosingRead(BaseModel):
     """#309: the one reading of whether the buyer is closing the conversation."""
 
@@ -240,15 +259,6 @@ class InboundTurn:
     confirm_value: str | None = None
 
 
-class StopReading(BaseModel):
-    """§8.1 step 6: what a sentence containing a stop word means. The AI may add a stop, never remove one."""
-
-    decision: Literal["opt_out", "not_opt_out", "unclear"]
-    # "stop calling me" -> phone; "use email" -> whatsapp (telegram when written there: `scope_on_channel`)
-    scope: OptOutScope = "all"
-    reason: str | None = None  # only a reason the buyer wrote themselves ("found cheaper"), step 4
-
-
 def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None:
     """The AI's stop reading on the channel the buyer is in (decided 3 Dec): a stop counts only where it is
     said, so the reading's scope becomes this channel, or None (nothing to stop here: the website chat, or
@@ -256,18 +266,6 @@ def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None
     rules never stop different channels for the same words."""
     stop = where_said(StopMatch("opt_out" if scope == "all" else "channel_stop", scope), channel)
     return None if stop.kind == "none" else stop.scope
-
-
-STOP_PROMPT_VERSION: Final = "stop-v1"
-STOP_PROMPT: Final = (
-    "You read ONE buyer message that contains a word like 'stop'. Decide what the buyer means.\n"
-    "- opt_out: they want no more messages (e.g. 'stop sending me messages', 'please stop, not interested'). "
-    "scope=all, or phone if they only want no calls, or whatsapp if they ask for email instead.\n"
-    "- not_opt_out: 'stop' is about the conversation itself (e.g. 'stop, let me check', "
-    "'stop, I meant 5,000 not 50,000', 'stop, that's too expensive').\n"
-    "- unclear: you cannot tell.\n"
-    "reason: copy only a reason the buyer wrote themselves (e.g. 'found cheaper'); never invent one."
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -570,22 +568,7 @@ class AgentService:
     async def _handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
         deal = _log_context(await self.gateway.deal_context(turn.deal_id))
         language = reply_language(turn.text, turn.language or deal.contact.language)
-        if is_deletion_request(turn.text):  # #124: every channel stops; the manager deletes the data
-            await self.gateway.record_opt_out(
-                turn.deal_id,
-                scope="all",
-                exact_words=turn.text[:2000],
-                reason=None,
-                decided_by="rule:deletion_request",
-                actor=AiRole.COMMUNICATION,
-                deletion_request=True,
-                channel=turn.channel,
-            )
-            await self._log_buyer_turn(turn, language)
-            return TurnResult(
-                None, Route("silent", None, AiRole.COMMUNICATION, "deletion_request"), "silent", language
-            )
-        if turn.stop_word and (stopped := await self._read_stop(turn, language, deliver)) is not None:
+        if (stopped := await self._stop_flow(turn, language, deliver)) is not None:
             return stopped
         claim = None
         async with self.db.transaction(LogicalDb.AGENTS) as s:
@@ -709,13 +692,34 @@ class AgentService:
             log.warning("agents.manifest_unavailable", exc_info=True)
             return None
 
-    async def _read_stop(
+    async def _stop_flow(
         self, turn: InboundTurn, language: str, deliver: Deliver | None
     ) -> TurnResult | None:
-        """§8.1 step 6. Opt-out -> recorded, no reply (automation sends the one confirmation). Unclear ->
-        follow-ups pause; a live buyer (a turn within `live_minutes`) gets the one question, otherwise the
-        salesperson reviews it. Not an opt-out -> None: the turn continues as usual. A model failure is
-        read as unclear (never as "carry on messaging")."""
+        """#302 / #303 (16 Dec, Hamthan): nothing stops before the buyer confirms. An exact STOP / UNSUBSCRIBE
+        (the only fixed rule) gets the one question "Do you want us to stop messaging you here?"; a stop or a
+        deletion request in other words is read by the AI in the turn (`record_stop`), which asks the same
+        way. The buyer's next message is read as the answer (the AI reads it, #301): only a yes stops (STOP
+        again counts as yes); no answer is not a stop; anything else carries the conversation on. None: an
+        ordinary turn."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            role, _ = await TurnStore.last_reply(s, turn.thread_key)
+        pending = CONFIRM_KINDS.get(role or "")
+        if pending is not None:
+            if (pending == "stop" and turn.stop_word) or await self._confirmed_by(turn, pending, language):
+                return await self._record_confirmed(turn, pending, language)
+            if not turn.stop_word:
+                log.info("turn.stop_confirm_not_yes", kind=pending)
+                return None  # not a yes: nothing stopped, the conversation goes on
+        if not turn.stop_word or CHANNEL_SCOPE.get(turn.channel) is None:
+            return None  # the website chat is never stopped (3 Dec): the AI answers as usual
+        return await self._ask_confirm(turn, "stop", language, deliver)
+
+    async def _ask_confirm(
+        self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str, deliver: Deliver | None
+    ) -> TurnResult:
+        """The one confirm question, fixed and editable (`ai.stop_confirm` / `ai.delete_confirm`); the AI's
+        history keeps it tagged so the next message is read as the answer."""
+        question = self.prompts.phrase(CONFIRM_PHRASES[kind], language)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             conv_id = await TurnStore.open_conversation(
                 s,
@@ -725,48 +729,66 @@ class AgentService:
                 contact_ref=turn.contact_ref,
                 language=language,
             )
-            last_at = (await self.turns.history(s, conv_id)).last_at
-        fast = self.runner.models.for_tier(ModelTier.FAST)
-        try:
-            reading = await fast.structured(StopReading).ainvoke(
-                [SystemMessage(STOP_PROMPT), HumanMessage(turn.text)],
-                self.tracer.config("stop.reading", deal_ref=turn.deal_id, channel=turn.channel),
-            )
-        except Exception:
-            log.warning("agents.stop_reading_failed", deal_ref=str(turn.deal_id), exc_info=True)
-            reading = StopReading(decision="unclear")
-        log.info("turn.stop_reading", decision=reading.decision, scope=getattr(reading, "scope", None))
-        if reading.decision == "not_opt_out":
-            return None
-        silent = Route("silent", None, AiRole.COMMUNICATION, f"stop:{reading.decision}")
-        if reading.decision == "opt_out":
-            scope = scope_on_channel(reading.scope, turn.channel)
-            if scope is None:  # nothing to stop on this channel: the turn goes on (the AI explains where)
-                return None
-            await self.gateway.record_opt_out(
-                turn.deal_id,
-                scope=scope,
-                exact_words=turn.text,
-                reason=reading.reason,
-                decided_by=f"ai:{fast.name}:{STOP_PROMPT_VERSION}",
-                actor=AiRole.COMMUNICATION,
-                channel=turn.channel,
-            )
-            await self._log_buyer_turn(turn, language)
-            return TurnResult(None, silent, "silent", language)  # this channel stopped: one confirmation
-        live = last_at is not None and datetime.now(UTC) - last_at <= timedelta(minutes=self.live_minutes)
-        await self.gateway.flag_unclear_stop(
-            turn.deal_id, exact_words=turn.text, live=live, actor=AiRole.COMMUNICATION
-        )
-        await self._log_buyer_turn(turn, language)
-        if not live:
-            return TurnResult(None, silent, "silent", language)
-        question = self.prompts.phrase(Phrase.OPTOUT_CHECK, language)
+            await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
+            await TurnStore.append(s, conv_id, "ai", question, role=CONFIRM_ROLES[kind], language=language)
+        if turn.channel not in CRM_RECORDS_INBOUND:
+            await self._timeline(turn.deal_id, "in", turn.channel, turn.text, AiRole.ORCHESTRATOR)
         if deliver is not None:
             await deliver(question, language)
-        return TurnResult(
-            question, Route("reply", None, AiRole.COMMUNICATION, "stop:unclear"), "ok", language
+        await self._timeline(turn.deal_id, "out", turn.channel, question, AiRole.COMMUNICATION)
+        log.info("turn.stop_confirm_asked", kind=kind, rule="stop_word")
+        route = Route("reply", None, AiRole.COMMUNICATION, f"{kind}:confirm")
+        return TurnResult(question, route, "ok", language)
+
+    async def _confirmed_by(self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str) -> bool:
+        """The AI reads the buyer's answer to our confirm question (#301: no word list). Only a clear yes is a
+        yes; a failed reading is not (nothing ever stops on a guess)."""
+        question = self.prompts.phrase(CONFIRM_PHRASES[kind], language)
+        messages = [
+            SystemMessage(CONFIRM_READ.format(question=question)),
+            HumanMessage(turn.text.strip()[:600]),
+        ]
+        try:
+            read = await (
+                self.runner.models.for_tier(ModelTier.FAST)
+                .structured(ConfirmAnswer)
+                .ainvoke(messages, self.tracer.config("stop.confirm_read", deal_ref=turn.deal_id))
+            )
+        except Exception as exc:
+            log.warning(
+                "turn.stop_confirm_read_failed",
+                error=type(exc).__name__,
+                cause="stop_confirm_read_failed",
+                fix=FIXES["stop_confirm_read_failed"],
+            )
+            return False
+        log.info("turn.stop_confirm_read", kind=kind, answer=read.answer)
+        return read.answer == "yes"
+
+    async def _record_confirmed(
+        self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str
+    ) -> TurnResult | None:
+        """The buyer said yes. A stop: this channel only (3 Dec); a deletion: every channel, the manager is
+        told, the CRM hides the data at once and erases it after 30 days (#303). No reply: automation sends
+        the one confirmation (the website chat shows it for a deletion)."""
+        scope = "all" if kind == "delete" else CHANNEL_SCOPE.get(turn.channel)
+        if scope is None:
+            return None
+        await self.gateway.record_opt_out(
+            turn.deal_id,
+            scope=scope,
+            exact_words=turn.text[:2000],
+            reason=None,
+            decided_by=f"buyer_confirmed:{kind}",
+            actor=AiRole.COMMUNICATION,
+            deletion_request=kind == "delete",
+            channel=turn.channel,
         )
+        await self._log_buyer_turn(turn, language)
+        log.info("turn.stop_confirmed", kind=kind, scope=scope)
+        stopped = RunLog(stopped=True, stop_scope=scope)
+        route = Route("silent", None, AiRole.COMMUNICATION, f"{kind}:confirmed")
+        return TurnResult(None, route, "silent", language, log=stopped)
 
     async def _log_buyer_turn(self, turn: InboundTurn, language: str) -> None:
         async with self.db.transaction(LogicalDb.AGENTS) as s:
@@ -1249,8 +1271,8 @@ class AgentService:
                 await reading
             if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
                 reply = None
-            if reply:
-                reply, kept = await self._finished(ctx, rt, text, reply, history)
+            if reply or ctx.log.confirm is not None:  # #302: the confirm question goes out even without text
+                reply, kept = await self._finished(ctx, rt, text, reply or "", history)
                 if deliver is not None:
                     await deliver(reply, ctx.language)
         except Exception as exc:
@@ -1269,7 +1291,8 @@ class AgentService:
                     ctx.conversation_id,
                     "ai",
                     kept or reply,
-                    role=ctx.spec.role.value,
+                    # #302 / #303: a confirm question is tagged, so the next message is read as its answer
+                    role=CONFIRM_ROLES[ctx.log.confirm] if ctx.log.confirm else ctx.spec.role.value,
                     language=ctx.language,
                 )
             await RunStore.finish(
@@ -1311,6 +1334,8 @@ class AgentService:
         self, ctx: AgentContext, rt: Route, text: str | None, reply: str, history: Sequence[BaseMessage]
     ) -> tuple[str, str | None]:
         """The graph's answer as the buyer reads it, and what the AI's history keeps (None: the same)."""
+        if ctx.log.confirm is not None:  # #302 / #303: the AI read a stop or a deletion: the one question
+            return self.prompts.phrase(CONFIRM_PHRASES[ctx.log.confirm], ctx.language), None
         reply = without_site_ids(reply, ctx.manifest)
         reply = self._with_promised_link(ctx, reply)
         if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:

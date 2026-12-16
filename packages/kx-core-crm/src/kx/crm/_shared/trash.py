@@ -11,13 +11,17 @@ import uuid
 from datetime import datetime
 from typing import Any, Final
 
-from sqlalchemy import Select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.errors import Conflict, NotFound
 from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm.models import Company, Contact, Deal, DealRequirement, Product, Task, User
 from kx.crm.models.base import SoftDeleted
+
+# #303 (16 Dec): what hides a buyer and their deals after a confirmed data-deletion request (erased 30 days
+# later unless the manager restores the buyer, which brings back the deals hidden with them)
+DELETION_REASON: Final = "The buyer asked for their data to be deleted (#303)"
 
 KINDS: Final[dict[str, type[SoftDeleted]]] = {
     "deal": Deal,
@@ -96,6 +100,15 @@ async def restore(session: AsyncSession, kind: str, row: Any, *, actor: Actor) -
         "reason": row.delete_reason,
     }
     row.deleted_at, row.deleted_by, row.delete_reason = None, None, None
+    if kind == "contact" and row.erase_after is not None:  # #303: a restored buyer is never erased
+        row.erase_after, row.erase_reminded_at = None, None
+        hidden = select(Deal).where(
+            Deal.primary_contact_id == row.id,
+            Deal.deleted_at.is_not(None),
+            Deal.delete_reason == DELETION_REASON,
+        )
+        for deal in (await session.execute(hidden)).scalars().all():
+            await restore(session, "deal", deal, actor=actor)
     await session.flush()
     deal_id = row.id if kind == "deal" else getattr(row, "deal_id", None)
     await record(

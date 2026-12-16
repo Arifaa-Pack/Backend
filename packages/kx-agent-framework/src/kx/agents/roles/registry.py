@@ -74,6 +74,9 @@ class Phrase(StrEnum):
     ALREADY_REGISTERED_PHONE = "already_registered_phone"  # #188: never whose it is
     ALREADY_REGISTERED_EMAIL = "already_registered_email"
     DETAILS_REGISTERED_BOTH = "details_registered_both"  # #297 / #300: the salesperson's work contact
+    # #302 / #303 (16 Dec): the one question before a stop or a data deletion (only a yes stops)
+    STOP_CONFIRM = "stop_confirm"
+    DELETE_CONFIRM = "delete_confirm"
     # #314 (16 Dec): the short spoken filler when a voice answer takes over 1.5 s
     VOICE_FILLER = "voice_filler"
     VOICE_FILLER_PRODUCT = "voice_filler_product"  # {product}

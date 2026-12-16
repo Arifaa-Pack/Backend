@@ -23,7 +23,6 @@ from kx.automation._shared.settings import TelegramSettings
 from kx.automation.email.channel import InboundEmail
 from kx.automation.email.feedback import MailFeedback, candidate_ids
 from kx.automation.models import ChannelAccount, InboundMessage, OutboundMessage, OutboundStatus, Thread
-from kx.automation.optout import service as optout
 from kx.automation.repo import (
     ThreadRef,
     account_by_address,
@@ -140,6 +139,8 @@ async def _received(
     start_payload: str | None = None,
 ) -> None:
     stop = stop or StopMatch("none")
+    if stop.stops:  # #302: logged here; the AI asks the buyer to confirm before anything stops
+        log.info("optout.stop_word", channel=channel, rule=stop.rule)
     deal_ref = stored.thread.deal_ref if sender_verified else None
     # WP-G4a (8 Dec): the start of every buyer story; the ids stay on the rest of this webhook's / job's lines
     bind_ids(message_ref=stored.id, deal_ref=deal_ref, channel=channel)
@@ -168,47 +169,16 @@ async def _received(
             media_s3_keys=media,
             received_at=at,
             provider_message_id=provider_message_id,
-            # 3 Dec: a stop said here stops this channel, so the AI does not answer on it
-            opted_out=stop.stops,
-            stop_in_sentence=stop.kind == "context",
-            stop_language=stop.language if stop.kind != "none" else None,
+            # #302 (16 Dec): nothing stops before the buyer confirms: an exact STOP / UNSUBSCRIBE is passed on
+            # as a stop word and the AI asks once ("Do you want us to stop messaging you here?")
+            opted_out=False,
+            stop_word=stop.stops,
+            stop_language=stop.language if stop.stops else None,
             profile_name=profile_name,
             voice_note=voice_note,
             start_payload=start_payload,
         ),
     )
-
-
-async def _apply_rule_stop(
-    s: AsyncSession,
-    stop: StopMatch,
-    *,
-    channel: str,
-    address_hash: str,
-    thread: ThreadRef,
-    words: str,
-    at: datetime,
-) -> None:
-    """§8.1 steps 1-2: a rule matched, so the stop happens now, inside the webhook's transaction."""
-    if stop.stops:
-        log.info("optout.rule_stop", scope=stop.scope, rule=stop.rule, **content(reason=stop.reason))
-        await optout.apply_stop(
-            s,
-            optout.StopRecord(
-                scope=stop.scope,
-                source="rule",
-                channel=channel,
-                address_hashes=(address_hash,),
-                contact_ref=thread.contact_ref,
-                deal_ref=thread.deal_ref,
-                thread_ref=thread.id,
-                words=words,
-                reason=stop.reason,
-                decided_by=stop.rule,
-                language=stop.language,
-                at=at,
-            ),
-        )
 
 
 # ---------------------------------------------------------------- WhatsApp
@@ -241,15 +211,6 @@ async def record_whatsapp(s: AsyncSession, hook: wa.WaWebhook) -> list[uuid.UUID
             where_said(match(m.text), "whatsapp")
             if m.kind in {"text", "button", "interactive"}
             else StopMatch("none")
-        )
-        await _apply_rule_stop(
-            s,
-            stop,
-            channel="whatsapp",
-            address_hash=recipient_hash("whatsapp", m.from_e164),
-            thread=thread,
-            words=m.text,
-            at=m.received_at,
         )
         if m.media is not None:
             media_pending.append(stored.id)
@@ -296,15 +257,6 @@ async def record_telegram(s: AsyncSession, m: tg.TgInbound, settings: TelegramSe
     if stored is None:
         return []
     stop = where_said(match(m.text), tg.CHANNEL) if m.kind == "text" else StopMatch("none")
-    await _apply_rule_stop(
-        s,
-        stop,
-        channel=tg.CHANNEL,
-        address_hash=recipient_hash("telegram", m.chat_id),
-        thread=thread,
-        words=m.text,
-        at=m.received_at,
-    )
     if m.media is not None:
         return [stored.id]
     if m.kind == "text":
@@ -413,15 +365,6 @@ async def attach_transcript(s: AsyncSession, inbound_id: uuid.UUID, transcript: 
     chat = await _chat_of(s, row.thread_id)
     text = row.text or ""
     stop = where_said(match(text), chat.channel)  # §8.1: a spoken "stop" is a stop like a typed one
-    await _apply_rule_stop(
-        s,
-        stop,
-        channel=chat.channel,
-        address_hash=recipient_hash(chat.channel, chat.address),
-        thread=chat.ref,
-        words=text,
-        at=row.received_at,
-    )
     await _received(
         s,
         _Stored(row.id, chat.ref),
@@ -594,15 +537,6 @@ async def record_email(
         text = f"{mail.subject}\n\n{mail.text}".strip() if mail.subject else mail.text
         if mail.sender_verified:
             stop = where_said(match(mail.text or mail.subject or ""), "email")  # e-mail only (3 Dec)
-            await _apply_rule_stop(
-                s,
-                stop,
-                channel="email",
-                address_hash=recipient_hash("email", mail.from_address),
-                thread=thread,
-                words=mail.text or mail.subject or "",
-                at=mail.received_at,
-            )
         else:  # M8: anyone can write "STOP" from a forged address; staff review it instead
             stop = StopMatch("none")
             log.warning("inbound.email_sender_not_verified", message_ref=str(stored.id))

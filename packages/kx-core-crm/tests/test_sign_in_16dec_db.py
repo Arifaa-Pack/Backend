@@ -15,8 +15,8 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from conftest import set_setting
-from sqlalchemy import select
+from conftest import MD_ID, set_setting
+from sqlalchemy import select, update
 from test_auth_db import (
     Env,
     _mfa_session,
@@ -178,3 +178,8 @@ async def test_the_md_role_is_handed_on_only_by_the_server_command(env: Env) -> 
             manager = await s.get(User, manager_id)
             assert manager is not None
             await svc.transfer_md(s, env.deps, str(manager.email), Actor.system("cli"))
+    async with env.databases.transaction(LogicalDb.CRM) as s:  # the seeded MD back for the other tests
+        await s.execute(
+            update(User).where(User.id.in_([md_id, manager_id])).values(role="manager", is_active=False)
+        )
+        await s.execute(update(User).where(User.id == MD_ID).values(role="md"))

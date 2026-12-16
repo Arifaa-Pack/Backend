@@ -97,6 +97,24 @@ class TurnStore:
         return (await s.execute(stmt.returning(Conversation.id))).scalar_one()
 
     @staticmethod
+    async def last_reply(s: AsyncSession, thread_key: str) -> tuple[str | None, str | None]:
+        """#302 / #303 (16 Dec): what our side said last in this thread (the AI's role tag and the text; a
+        staff message gives (None, text)), so the buyer's next message can be read as the answer to a confirm
+        question that is still open. (None, None) before any reply."""
+        stmt = (
+            select(Turn.speaker, Turn.ai_role, Turn.text)
+            .join(Conversation, Conversation.id == Turn.conversation_id)
+            .where(Conversation.langgraph_thread_id == thread_key, Turn.speaker.in_(("ai", "human")))
+            .order_by(Turn.turn_no.desc())
+            .limit(1)
+        )
+        row = (await s.execute(stmt)).one_or_none()
+        if row is None:
+            return None, None
+        speaker, role, text = row
+        return (role if speaker == "ai" else None), text
+
+    @staticmethod
     async def deal_of_thread(s: AsyncSession, thread_key: str) -> uuid.UUID | None:
         """The deal this buyer thread is on now (#115: the AI may have moved it to another of the buyer's
         deals); None before the first turn."""

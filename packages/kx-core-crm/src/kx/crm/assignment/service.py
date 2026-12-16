@@ -299,14 +299,15 @@ async def reassign(
 
 
 async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p: Principal) -> Deal:
-    """§3 / D5: the MD takes the deal: AI paused, approvals come to the MD, the salesperson keeps view
-    access only. The salesperson and the manager are notified (§17)."""
-    if p.role is not Role.MD or p.user_id is None:
-        raise Forbidden("only the MD can take a deal over")
+    """§3 / D5: the MD (or, #168 16 Dec, the manager) takes the deal: AI paused, approvals come to them,
+    the salesperson keeps view access only. The salesperson is notified, and the manager (or, for the
+    manager's own takeover, the MD) (§17)."""
+    if p.role not in (Role.MD, Role.MANAGER) or p.user_id is None:
+        raise Forbidden("only the MD or the manager can take a deal over")
     deal = await _lock_deal(session, deal_id)
     if deal.taken_over_by is not None:
         return deal
-    md = await get_or_404(session, User, p.user_id, "MD user not found")
+    md = await get_or_404(session, User, p.user_id, "the staff user taking the deal over was not found")
     deal.taken_over_by, deal.taken_over_at = md.id, deps.now()
     await session.flush()
     actor = Actor.user(p)
@@ -320,7 +321,7 @@ async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p:
         previous=owner,
         reason="takeover",
         actor=actor,
-        notify=(await staff.manager_user(session),),
+        notify=(await (staff.md_user if p.role is Role.MANAGER else staff.manager_user)(session),),
     )
     await approvals.reroute_open(session, deps, deal, actor)
     await change_requests.reroute(session, deps, deal, actor)
@@ -328,13 +329,14 @@ async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p:
 
 
 async def hand_back(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p: Principal) -> Deal:
-    """The MD hands the deal back to the salesperson (for payment and the order, §23 scenario 8). The AI
-    stays as it is: the salesperson decides whether it resumes."""
+    """The person who took the deal over (the MD or, #168, the manager), or the MD, hands it back to the
+    salesperson (for payment and the order, §23 scenario 8). The AI stays as it is: the salesperson decides
+    whether it resumes."""
     deal = await _lock_deal(session, deal_id)
     if deal.taken_over_by is None:
         raise RuleViolation("this deal is not taken over")
-    if p.role is not Role.MD or p.user_id != deal.taken_over_by:
-        raise Forbidden("only the MD who took the deal over can hand it back")
+    if p.user_id != deal.taken_over_by and p.role is not Role.MD:
+        raise Forbidden("only the person who took the deal over, or the MD, can hand it back")
     md = await session.get(User, deal.taken_over_by)
     deal.taken_over_by, deal.taken_over_at = None, None
     await session.flush()

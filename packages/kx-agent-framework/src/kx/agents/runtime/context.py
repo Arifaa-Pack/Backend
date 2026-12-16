@@ -53,6 +53,8 @@ class RunLog:
     handoff: bool = False
     stopped: bool = False  # #42 / #118: the AI recorded the buyer's stop: no reply after it
     stop_scope: str | None = None  # "all" or the one channel stopped (the website confirms a full stop)
+    # #302 / #303 (16 Dec): the AI read a stop or a deletion request: the reply is the one confirm question
+    confirm: Literal["stop", "delete"] | None = None
     cost_usd: Decimal = Decimal(0)  # D34: summed per model call from the official price table
     site_actions: list[SiteAction] = field(default_factory=list)  # D55: what the website was asked to show
     # #115 (D6b): the AI moved the conversation to another of the buyer's deals (open_new_deal / switch_deal);

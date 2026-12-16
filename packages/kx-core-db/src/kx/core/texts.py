@@ -140,6 +140,30 @@ _define(
     zh="请稍等\uff0c我帮您查一下 {product}。",
     si="මොහොතක්, මම ඔබ වෙනුවෙන් {product} පරීක්ෂා කරන්නම්.",
 )
+_define(
+    "ai.stop_confirm",
+    "ai",
+    "Do you want us to stop messaging you here?",
+    "#302 (16 Dec): asked once before a channel is stopped (an exact STOP, or a stop the AI read); only the "
+    "buyer's yes stops it, no answer is not a stop. The lawyer checks it with the opt-out texts (#41).",
+    ar="هل تريد أن نتوقف عن مراسلتك هنا؟",
+    hi="क्या आप चाहते हैं कि हम आपको यहाँ संदेश भेजना बंद कर दें?",
+    ta="இங்கே உங்களுக்குச் செய்தி அனுப்புவதை நாங்கள் நிறுத்த வேண்டுமா?",
+    zh="您希望我们停止在这里给您发消息吗\uff1f",
+    si="අපි මෙහි ඔබට පණිවිඩ යැවීම නවත්වන්නද?",
+)
+_define(
+    "ai.delete_confirm",
+    "ai",
+    "Do you want us to delete your data and stop contacting you?",
+    "#303 (16 Dec): asked once before a data-deletion request is carried out; on yes every channel stops, "
+    "the manager is told, the data is hidden at once and erased after 30 days.",
+    ar="هل تريد أن نحذف بياناتك ونتوقف عن التواصل معك؟",
+    hi="क्या आप चाहते हैं कि हम आपका डेटा हटा दें और आपसे संपर्क करना बंद कर दें?",
+    ta="உங்கள் தரவை நீக்கி, உங்களைத் தொடர்புகொள்வதை நிறுத்த வேண்டுமா?",
+    zh="您希望我们删除您的数据并停止联系您吗\uff1f",
+    si="ඔබගේ දත්ත මකා දමා ඔබ හා සම්බන්ධ වීම නවත්වන්නද?",
+)
 _CHECK_LABEL = "#179: a label in the contact check, before the stored value."
 _define("ai.check_name", "ai", "Name", _CHECK_LABEL, ar="الاسم", hi="नाम", ta="பெயர்", zh="姓名", si="නම")
 _define(

@@ -255,7 +255,7 @@ class AgentHandlers:
                 trigger_event=event.event_type,
                 trigger_event_id=event.event_id,
                 contact_ref=m.contact_ref,
-                stop_word=m.stop_in_sentence,
+                stop_word=m.stop_word or m.stop_in_sentence,  # #302: an exact STOP: the AI asks first
                 # #115 (D6b): the same reply (same key) with the deal the AI moved to
                 retarget=(lambda moved: self._deliver(addr, moved, key)) if addr else None,
             ),

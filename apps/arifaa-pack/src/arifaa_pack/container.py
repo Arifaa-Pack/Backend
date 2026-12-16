@@ -841,6 +841,9 @@ def _website(
     async def ai_budget_left() -> bool:
         return await spend.left("ai_usd")
 
+    async def chat_allowed() -> bool:  # #278: the website assistant's own switch (and the ladder's `hold`)
+        return not await kill_switch.engaged("web_chat")
+
     async def voice_allowed() -> bool:  # D34 voice-minute cap, D35 kill switch at `text_only`, D52 slots
         return (
             await spend.left("voice_minutes")
@@ -862,6 +865,7 @@ def _website(
         limits=PublicLimiter(limiter, public_buckets(s)),
         ai_budget_left=ai_budget_left,
         voice_allowed=voice_allowed,
+        chat_allowed=chat_allowed,
         voice=VoiceRouter(routes),
         livekit=livekit,
         trusted_ip_header=core.trusted_client_ip_header,

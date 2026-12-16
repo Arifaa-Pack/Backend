@@ -232,9 +232,13 @@ class MessageReceived(EventPayload):
     media_s3_keys: tuple[str, ...] = ()
     received_at: datetime
     provider_message_id: str
-    opted_out: bool = False  # §8 / §17: STOP, unsubscribe, إيقاف ... (the address is already suppressed)
-    # §8.1 step 1 (rules first): a stop word inside a sentence -> the AI reads the meaning (step 6)
+    opted_out: bool = False  # §8 / §17: the address is already suppressed (no message sets it since #302)
+    # §8.1 step 1 (rules first): a stop word inside a sentence -> the AI reads the meaning (step 6); since
+    # #302 (16 Dec) the AI reads every wording itself and this is no longer set
     stop_in_sentence: bool = False
+    # #302 (16 Dec): the message is exactly STOP or UNSUBSCRIBE (or the Arabic word): nothing stopped yet, the
+    # AI asks the buyer once to confirm; only a yes stops (no answer is not a stop)
+    stop_word: bool = False
     stop_language: str | None = None  # language of the matched stop word (confirmation language)
     profile_name: str | None = None  # §8.2: the WhatsApp profile name shown when the buyer replies
     voice_note: bool = False  # #106: `text` is the transcript of a voice note (no audio is kept)

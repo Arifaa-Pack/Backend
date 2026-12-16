@@ -167,13 +167,17 @@ async def test_admin_adds_channel_accounts_without_sql(
         await c.post("/v1/admin/channel-accounts", json=ksa | {"provider": "stalwart"})
     ).status_code == 422
 
-    # admin with the authenticator only: a manager may read the list but not add a sending identity
+    # #168 (16 Dec): the manager manages the channel accounts too (with the authenticator); a salesperson
+    # never; nobody without the authenticator
     who[0] = Principal("manager", uuid.uuid4(), Role.MANAGER, mfa=True, is_human=True)
     assert (await c.get("/v1/admin/channel-accounts")).status_code == 200
     third = BOT | {"external_account_id": "7000003", "is_default": False}
-    assert (await c.post("/v1/admin/channel-accounts", json=third)).status_code == 403
+    assert (await c.post("/v1/admin/channel-accounts", json=third)).status_code == 201
+    who[0] = Principal("sales", uuid.uuid4(), Role.SALES, mfa=True, is_human=True)
+    fourth = BOT | {"external_account_id": "7000004", "is_default": False}
+    assert (await c.post("/v1/admin/channel-accounts", json=fourth)).status_code == 403
     who[0] = Principal("admin", uuid.uuid4(), Role.ADMIN, mfa=False, is_human=True)
-    assert (await c.post("/v1/admin/channel-accounts", json=third)).status_code == 403
+    assert (await c.post("/v1/admin/channel-accounts", json=fourth)).status_code == 403
 
 
 async def test_launch_day_template_import_is_safe_to_run_again(auto_db: Any) -> None:

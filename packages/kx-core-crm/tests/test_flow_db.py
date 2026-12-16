@@ -837,6 +837,10 @@ async def test_retention_anonymises_lost_leads(databases: Databases, seed: Seed,
         "lost": 0,
         "idle": 0,
         "won": 0,
+        # #303 (16 Dec): the requested erasures run every night, whatever the §22 switches
+        "erase_reminders": 0,
+        "erased": 0,
+        "erase_cancelled": 0,
     }
     async with databases.transaction(CRM) as s:
         c = await s.get(m.Contact, contact_id)

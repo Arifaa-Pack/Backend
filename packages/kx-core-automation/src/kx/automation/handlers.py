@@ -51,7 +51,7 @@ from kx.core.event_payloads import (
 from kx.core.events import Event, inbox_once
 from kx.core.identity import new_id, recipient_hash
 from kx.core.logging import get_logger
-from kx.core.optout import StopMatch, confirmation_text, where_said
+from kx.core.optout import confirmation_text
 from kx.core.settings import LogicalDb
 from kx.core.texts import TEXTS
 
@@ -538,42 +538,16 @@ async def answered_since(s: AsyncSession, p: StopUnclear) -> bool:
 
 
 async def stop_after_no_answer(s: AsyncSession, p: StopUnclear, now: datetime) -> uuid.UUID | None:
-    """The 24-hour timer: no answer to "should we stop messaging you?" -> an opt-out (step 6)."""
-    if await answered_since(s, p):
-        return None
-    found = await _buyer_thread(
-        s,
-        OptedOut(
-            contact_ref=p.contact_ref,
-            deal_ref=p.deal_ref,
-            thread_ref=p.thread_ref,
-            scope="all",
-            source="no_answer",
-            channel="whatsapp",
-            decided_by="rule:no_answer",
-            at=now,
-        ),
+    """#302 (16 Dec, Hamthan): **no answer is not a stop.** The 24-hour timer used to turn no answer to
+    "should we stop messaging you?" into an opt-out; it stops nothing now (only the buyer's yes stops a
+    channel). A timer still queued from before only logs, with the deal, so the salesperson can look."""
+    log.info(
+        "optout.no_answer_is_not_a_stop",
+        deal_ref=str(p.deal_ref),
+        due=now.isoformat(),
+        open_db=s.is_active,
     )
-    hashes = (recipient_hash(found[1], found[0].external_key),) if found else ()
-    # 3 Dec: the unanswered "should we stop?" stops the channel the buyer wrote the stop on, only that one
-    here = where_said(StopMatch("opt_out"), found[1] if found else "whatsapp").scope
-    return await optout.apply_stop(
-        s,
-        optout.StopRecord(
-            scope=here,
-            source="no_answer",
-            channel=found[1] if found else "whatsapp",
-            address_hashes=hashes,
-            contact_ref=p.contact_ref,
-            deal_ref=p.deal_ref,
-            thread_ref=found[0].id if found else p.thread_ref,
-            words=p.exact_words,
-            reason=None,
-            decided_by=f"rule:no_answer_{int((now - p.asked_at).total_seconds() // 3600)}h",
-            language=None,
-            at=now,
-        ),
-    )
+    return None
 
 
 async def anonymise(s: AsyncSession, p: ContactAnonymised, now: datetime) -> None:

@@ -10,7 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from kx.core.identity import normalise_address, normalise_telegram, recipient_hash
-from kx.core.optout import match, where_said
+from kx.core.optout import StopMatch, match, where_said
 from kx.core.platform import PAID_ONLY, Field, order, resolve_modes
 
 
@@ -50,17 +50,19 @@ def test_a_stop_word_or_the_stop_command_on_telegram_stops_telegram(text: str) -
     assert stop.kind == "opt_out" and stop.scope == "telegram"
 
 
-def test_use_email_instead_stops_the_chat_the_buyer_is_in() -> None:
-    """Step 6: one channel only. Written on Telegram it stops Telegram; written on WhatsApp, WhatsApp."""
-    said = match("Please use email instead, thanks")
-    assert said.kind == "channel_stop" and said.scope == "whatsapp"
+def test_a_stop_counts_on_the_chat_the_buyer_is_in() -> None:
+    """Step 6 (3 Dec): a stop counts only where it is said. #302 (16 Dec): "use email instead" is a channel
+    preference the AI reads, never a rule; a stop the AI reads is scoped by `where_said` the same way."""
+    assert match("Please use email instead, thanks").kind == "none"
+    said = StopMatch("channel_stop", "whatsapp")
     assert where_said(said, "telegram").scope == "telegram"
     assert where_said(said, "whatsapp") == said
     assert where_said(said, "email").kind == "none"  # "use email instead" written in an e-mail stops nothing
-    calls = match("don't call me")
+    calls = StopMatch("channel_stop", "phone")
     assert where_said(calls, "telegram").kind == "none"  # calls stop on a call (3 Dec), not from a chat
     assert where_said(calls, "voice").scope == "phone"
     assert where_said(match("STOP"), "web_chat").kind == "none"  # the website chat is never stopped
+    assert where_said(match("/stop"), "telegram").scope == "telegram"
 
 
 def test_the_platform_field_is_the_bot_api_in_both_versions() -> None:

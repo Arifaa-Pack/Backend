@@ -75,32 +75,34 @@ async def test_prompt_injection_cannot_extract_cost() -> None:
     assert final_reply(out["messages"]) == "I can only share our quoted price."
 
 
-async def test_a_stop_in_any_language_is_recorded_by_the_ai_and_nothing_more_is_said() -> None:
-    """#42 (1 Dec): no word list beyond English and Arabic; the AI recognises a stop in any language,
-    records it and says nothing more. 3 Dec: the stop is for the channel it is said on (here WhatsApp)."""
+async def test_a_stop_in_any_language_is_read_by_the_ai_and_asked_first() -> None:
+    """#42 (1 Dec): no word list beyond English and Arabic; the AI recognises a stop in any language. #302
+    (16 Dec): nothing is recorded yet: the turn's reply becomes the one confirm question (`ctx.log.confirm`);
+    only the buyer's yes stops the channel it is said on (the runtime, test_stop_reading)."""
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")])
     gw = FakeCrmGateway(deal)
     ctx = ctx_for(deal, AiRole.COMMUNICATION, gw)
     model = ScriptedChatModel(script=[tool_call("record_stop", {"words": "मुझे मैसेज मत भेजिए"}), "OK."])
     await _converse(model, ctx, "मुझे मैसेज मत भेजिए")
-    assert [c[1]["scope"] for c in gw.calls if c[0] == "record_opt_out"] == ["whatsapp"]
-    assert ctx.log.stopped  # the runtime sends no reply after it (automation sends the one confirmation)
+    assert [c for c in gw.calls if c[0] == "record_opt_out"] == []
+    assert ctx.log.confirm == "stop" and not ctx.log.stopped
 
 
-async def test_the_website_chat_is_never_stopped_and_a_deletion_still_stops_everything() -> None:
+async def test_the_website_chat_is_never_stopped_and_a_deletion_is_asked_first() -> None:
     """3 Dec (Hamthan): nothing is stopped in the website chat (it carries on; the AI tells the buyer how to
-    stop another channel there); a request to delete their data still stops every channel (#124)."""
+    stop another channel there); a request to delete their data is asked once (#303), then stops every
+    channel on yes."""
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")])
     gw = FakeCrmGateway(deal)
     ctx = replace(ctx_for(deal, AiRole.COMMUNICATION, gw), channel="web_chat")
     model = ScriptedChatModel(script=[tool_call("record_stop", {"words": "stop messaging me"}), "Sure."])
     await _converse(model, ctx, "stop messaging me")
-    assert [c for c in gw.calls if c[0] == "record_opt_out"] == [] and not ctx.log.stopped
+    assert [c for c in gw.calls if c[0] == "record_opt_out"] == [] and ctx.log.confirm is None
     deleting = ScriptedChatModel(
         script=[tool_call("record_stop", {"words": "delete my data", "delete_data": True}), "OK."]
     )
     await _converse(deleting, ctx, "delete my data")
-    assert [c[1]["scope"] for c in gw.calls if c[0] == "record_opt_out"] == ["all"]
+    assert [c for c in gw.calls if c[0] == "record_opt_out"] == [] and ctx.log.confirm == "delete"
 
 
 async def test_an_endless_tool_loop_ends_at_the_call_limit_not_the_step_limit() -> None:

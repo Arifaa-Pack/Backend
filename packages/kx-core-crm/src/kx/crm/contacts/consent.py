@@ -14,7 +14,7 @@ later") restarts a normal conversation; follow-ups resume only after a fresh, lo
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from sqlalchemy import select
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.event_payloads import ConsentScope, OptedOut, StaffNotice, StopSource, StopUnclear
-from kx.crm._shared import staff
+from kx.crm._shared import staff, trash
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deps import CrmDeps
@@ -237,6 +237,7 @@ async def record_opt_out(
         ),
     )
     if deletion_request:
+        erase_at = await _hide_for_deletion(session, deps, contact, actor)
         manager = await staff.manager_user(session)
         await record(
             session,
@@ -244,8 +245,14 @@ async def record_opt_out(
             "contact.deletion_requested",
             "contact",
             contact.id,
-            after={"words": words[:500]},
-            timeline=Timeline("opt_out", "The buyer asked for their data to be deleted", deal.id, contact.id),
+            after={"words": words[:500], "erase_after": erase_at.isoformat()},
+            timeline=Timeline(
+                "opt_out",
+                "The buyer asked for their data to be deleted and confirmed it: hidden now, erased for good "
+                f"on {erase_at:%d %b %Y}",
+                deal.id,
+                contact.id,
+            ),
             emit=Emit(
                 ev.STAFF_NOTICE,
                 "deal",
@@ -253,12 +260,37 @@ async def record_opt_out(
                 StaffNotice(
                     deal_ref=deal.id,
                     notify=(staff.staff_contact(manager),),
-                    text=f"Deal {deal.number}: the buyer asked for their data to be deleted. "
-                    'Every channel is stopped; use "Delete this buyer\'s data" on the deal.',
+                    text=f"Deal {deal.number}: the buyer asked for their data to be deleted and confirmed "
+                    f"it. Every channel is stopped; their data is hidden now and erased for good on "
+                    f"{erase_at:%d %b %Y}. If this was a mistake, restore the buyer from Deleted items "
+                    "before then.",
                     key=f"deletion-request:{contact.id}",
                 ),
             ),
         )
+
+
+ERASE_DAYS: Final = 30  # #303: a confirmed deletion request is erased for good after 30 days
+
+
+async def _hide_for_deletion(
+    session: AsyncSession, deps: CrmDeps, contact: Contact, actor: Actor
+) -> datetime:
+    """#303 (16 Dec, Hamthan): the buyer's data is hidden at once (the buyer and their deals, a soft delete
+    the manager can restore for 30 days) and erased for good after 30 days by the nightly job, which reminds
+    the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays."""
+    now = deps.now()
+    erase_at = now + timedelta(days=ERASE_DAYS)
+    deals = select(Deal).where(Deal.primary_contact_id == contact.id, Deal.deleted_at.is_(None))
+    for deal in (await session.execute(deals)).scalars().all():
+        await trash.soft_delete(session, "deal", deal, actor=actor, reason=trash.DELETION_REASON, now=now)
+    if contact.deleted_at is None:
+        await trash.soft_delete(
+            session, "contact", contact, actor=actor, reason=trash.DELETION_REASON, now=now
+        )
+    contact.erase_after, contact.erase_reminded_at = erase_at, None
+    await session.flush()
+    return erase_at
 
 
 async def flag_unclear_stop(

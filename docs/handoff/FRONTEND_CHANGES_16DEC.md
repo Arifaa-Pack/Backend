@@ -81,7 +81,9 @@ today. Please send your enquiry with the form on this page and our sales team wi
 **website texts built 16 Dec (step 5)**; #231 built 16 Dec (step 9): a phone or email the visitor typed that cannot
 be read (identify, the enquiry form) answers `422` with `reason` `invalid`, `field` (`phone` / `email`) and `detail`
 "That phone number does not look right: write it with the country code, for example +971 50 123 4567." (or the
-email's own line): show `detail` next to the field.
+email's own line): show `detail` next to the field. When the MD or the manager switches the website assistant off
+(#278, step 10), a message answers `503` with "Our online assistant is paused just now. Please send your enquiry with
+the form on this page and our sales team will reply.": show it and the form.
 
 ### 1.8 The page follows the product named (#293, #296, #305)
 
@@ -220,7 +222,17 @@ Backend: step 12.
 ### 2.10 Kill switch, rights, sign-in (#278, #168, #274, #277, #280, #270)
 
 - The kill switch gets **one switch per channel** (WhatsApp, email, Telegram, calls, website chat, website voice) next
-  to the levels, for the MD **and the manager**; the manager also manages channel accounts (backend: step 10).
+  to the levels, for the MD **and the manager**; the manager also manages channel accounts. Backend: **built 16 Dec
+  (step 10)**: `GET /v1/admin/kill-switch` now has `channels` (`{whatsapp, email, telegram, phone, web_chat, voice}`:
+  `true` = switched off); `PUT /v1/admin/kill-switch/channels/{channel}` with `{"off": true|false}` (admin, manager,
+  MD, with the authenticator; answers the whole state); the level stays `PUT /v1/admin/kill-switch`, now also for the
+  manager. The channel accounts (`/v1/admin/channel-accounts`) and **Take over / Hand back** on a deal (`POST
+  /v1/deals/{id}/takeover`, `/handback`) are open to the manager too; hand-back is for the person who took it over,
+  or the MD.
+- A buyer who asked for their data to be deleted and confirmed it (#303) is hidden at once with their deals; they
+  appear in **Deleted items** with the reason "The buyer asked for their data to be deleted (#303)", and the deal
+  timeline says the erase date. Restoring the buyer before that date (`POST /v1/deleted/contact/{id}/restore`) also
+  brings back the deals hidden with them and cancels the erase; the manager gets a reminder the day before.
 - Settings: the **lock-out** attempts and minutes; a locked sign-in shows "try again in N minutes" (`Retry-After`).
 - Users: a one-time password works **24 hours**; a **Re-issue** action (manager and MD at any time, the admin only after
   it expired); an authenticator code refused says why (code reused, phone clock off, scan the newest QR).
@@ -245,7 +257,8 @@ Backend: **sign-in built 16 Dec (step 9)**; the kill switch per channel and the 
   authenticator) on the server; both are in the audit.
 
 **Check:** set the attempts to 3 in Settings, type a wrong password 3 times: the wait shows; the Users screen lists
-the PC; Unlock clears it.
+the PC; Unlock clears it. Switch **website chat** off: the website's assistant answers with the form message; switch it
+on again.
 
 ### 2.11 Other languages, feature flags, message texts, errors (#323, #264, #271, #312)
 

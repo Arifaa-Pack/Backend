@@ -139,6 +139,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | PATCH | `/v1/admin/channel-accounts/{account_id}` | `kx.automation.admin.router:build_router.<locals>.edit_account` | `kx.automation.admin.service:flush_or_conflict` |
 | GET | `/v1/admin/kill-switch` | `kx.crm.operations.router:router.<locals>.get_level` | - |
 | PUT | `/v1/admin/kill-switch` | `kx.crm.operations.router:router.<locals>.set_level` | `kx.crm._shared.journal:record` |
+| PUT | `/v1/admin/kill-switch/channels/{channel}` | `kx.crm.operations.router:router.<locals>.set_channel` | `kx.crm._shared.journal:record` |
 | DELETE | `/v1/admin/logging/debug` | `arifaa_pack.logswitch_api:build_router.<locals>.close_debug` | `arifaa_pack.debugstory:find_deal`<br>`arifaa_pack.logswitch:aread`<br>`arifaa_pack.logswitch:awrite`<br>`arifaa_pack.logswitch:closed` |
 | GET | `/v1/admin/logging/debug` | `arifaa_pack.logswitch_api:build_router.<locals>.status` | `arifaa_pack.logswitch:aread` |
 | POST | `/v1/admin/logging/debug` | `arifaa_pack.logswitch_api:build_router.<locals>.open_debug` | `arifaa_pack.debugstory:find_deal`<br>`arifaa_pack.logswitch:aread`<br>`arifaa_pack.logswitch:awrite`<br>`arifaa_pack.logswitch:opened` |

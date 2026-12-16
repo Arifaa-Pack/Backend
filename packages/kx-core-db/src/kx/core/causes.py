@@ -200,6 +200,11 @@ FIXES: Final[dict[str, str]] = {
     "to set the time automatically",
     "stale_enrolment": "an authenticator code came from an older QR code (#270): the person scans the "
     "newest one (setting up again made a new one)",
+    "website_chat_switched_off": "the website assistant is switched off with the kill switch (#278: the "
+    "web_chat channel, or the ladder at hold): the MD or the manager switches it on again (CRM, kill switch)",
+    "stop_confirm_read_failed": "the AI could not read the buyer's answer to 'do you want us to stop "
+    "messaging you here?' (#302): nothing was stopped (only a clear yes stops); the buyer can say it again, "
+    "or the salesperson records the stop from the deal; the llm.error lines give the vendor's reason",
     "contact_check_read_failed": "the AI could not read the buyer's answer to the contact check (#179): "
     "nothing was confirmed, so the deal shows no double tick; the buyer can confirm later, or the "
     "salesperson checks the details; the llm.error lines give the vendor's reason",

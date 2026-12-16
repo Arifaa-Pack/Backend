@@ -39,6 +39,9 @@ from kx.core.settings import LogicalDb
 log = get_logger(__name__)
 Reader = Annotated[Principal, Depends(require_role(Role.ADMIN, Role.MANAGER, Role.MD))]
 Admin = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN))]
+# #168 (16 Dec): the manager also manages the channel accounts (WhatsApp numbers, email, Telegram); the MD
+# passes every role check
+AccountWriter = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role.MANAGER))]
 # client decision 18 Nov: manager, MD and admin edit message templates (a person with MFA)
 TemplateEditor = Annotated[Principal, Depends(require_human_mfa(Role.MANAGER, Role.MD, Role.ADMIN))]
 
@@ -91,7 +94,7 @@ def build_router(databases: Databases) -> APIRouter:
             return await list_channel_accounts(s)
 
     @r.post("/channel-accounts", response_model=ChannelAccountOut, status_code=201)
-    async def add_account(body: ChannelAccountIn, p: Admin) -> ChannelAccountOut:
+    async def add_account(body: ChannelAccountIn, p: AccountWriter) -> ChannelAccountOut:
         """WP-E7 (API-01): add a company sending identity on a fresh install: a WhatsApp number (Meta's
         phone_number_id), the sales e-mail address or the Telegram bot. `secret_ref` names where its token is
         kept, never the token. The same provider account twice, or a second default for the same channel and
@@ -102,7 +105,9 @@ def build_router(databases: Databases) -> APIRouter:
         return out
 
     @r.patch("/channel-accounts/{account_id}", response_model=ChannelAccountOut)
-    async def edit_account(account_id: uuid.UUID, body: ChannelAccountPatch, p: Admin) -> ChannelAccountOut:
+    async def edit_account(
+        account_id: uuid.UUID, body: ChannelAccountPatch, p: AccountWriter
+    ) -> ChannelAccountOut:
         """Regional routing for WhatsApp numbers: which countries a number serves, the default number. A
         second default for the same channel and purpose is a 409 (unset the other one first)."""
         async with databases.transaction(LogicalDb.AUTOMATION) as s:

@@ -102,6 +102,8 @@ class WebsiteDeps:
     ai_budget_left: Callable[[], Awaitable[bool]]  # D34 daily AI spend cap
     # D34 voice-minute cap and D35 kill switch at `text_only`: False -> the site uses chat instead
     voice_allowed: Callable[[], Awaitable[bool]] | None = None
+    # #278 (16 Dec): the website assistant's own switch (and the ladder's `hold`): False -> the form instead
+    chat_allowed: Callable[[], Awaitable[bool]] | None = None
     voice: VoiceRouter = field(default_factory=VoiceRouter)
     livekit: LiveKitConfig | None = None
     trusted_ip_header: str | None = None  # D53: "CF-Connecting-IP" on the server
@@ -446,6 +448,12 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
                 "Our online assistant has reached its limit for today. Please send your enquiry with the "
                 "form on this page and our sales team will reply.",
                 cause="ai_public_spend_cap",
+            )
+        if deps.chat_allowed is not None and not await deps.chat_allowed():
+            raise Unavailable(  # #278: switched off by the MD or the manager (the kill switch)
+                "Our online assistant is paused just now. Please send your enquiry with the form on this "
+                "page and our sales team will reply.",
+                cause="website_chat_switched_off",
             )
         deal_id = await deal_of(session_id)
         language = body.language or claims.get("lang")
