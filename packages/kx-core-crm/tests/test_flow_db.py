@@ -738,6 +738,7 @@ async def test_message_received_lands_on_timeline_once(
         ev.NEGOTIATION_PAUSED,
         ev.CHANGE_REQUESTED,
         ev.DEAL_ASSIGNED,
+        ev.STAFF_TELEGRAM_LINKED,  # #149 (16 Dec): a staff member's Telegram chat for their alerts
     }
     await dispatch(rt, event)
     await dispatch(rt, event)
@@ -944,3 +945,44 @@ async def test_ai_replies_are_recorded_on_the_timeline(
             )
         ).scalar_one()
     assert (row.direction, row.channel, row.actor_type) == ("out", "whatsapp", "ai")
+
+
+async def test_a_junk_email_is_shown_and_alerts_the_manager_and_the_salesperson(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """#145 (16 Dec): an email the spam filter filed as junk goes on the deal flagged "Filed as junk", never a
+    buyer reply, and the manager and the deal's salesperson are alerted to check it."""
+    gw = CrmGatewayImpl(databases, deps)
+    address = f"buyer-{uuid.uuid4().hex[:8]}@buyer.ae"
+    deal_id = await gw.resolve_deal("email", address, None)
+    await assign(databases, deal_id, SALES_ID)
+    message_ref = uuid.uuid4()
+    event = Event(
+        event_type=ev.MESSAGE_RECEIVED,
+        aggregate_type="inbound_message",
+        aggregate_id=str(message_ref),
+        payload={
+            "message_ref": str(message_ref),
+            "thread_ref": str(uuid.uuid4()),
+            "channel": "email",
+            "from_address_hash": recipient_hash("email", address),
+            "contact_ref": None,
+            "deal_ref": str(deal_id),
+            "text": "We accept the quotation, please proceed.",
+            "received_at": datetime.now(UTC).isoformat(),
+            "provider_message_id": "<junk-1@buyer.ae>",
+            "junk": True,
+        },
+    )
+    await dispatch(CrmRuntime(databases, deps, publish=_noop), event)
+    async with databases.transaction(CRM) as s:
+        rows = (
+            (await s.execute(select(m.TimelineEvent).where(m.TimelineEvent.deal_id == deal_id)))
+            .scalars()
+            .all()
+        )
+    flagged = [r for r in rows if r.kind == "message_in_unverified"]
+    assert len(flagged) == 1 and flagged[0].summary.startswith("Filed as junk: We accept")
+    assert not [r for r in rows if r.kind == "message_in"]  # never a buyer reply
+    (notice,) = await outbox(databases, ev.STAFF_NOTICE, deal_id)
+    assert "filed an email as junk" in notice["text"] and len(notice["notify"]) == 2

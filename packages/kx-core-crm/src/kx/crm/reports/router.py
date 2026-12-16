@@ -22,7 +22,9 @@ from decimal import Decimal
 from typing import Annotated, Any, Final, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 from openpyxl import Workbook  # type: ignore[import-untyped]  # types-openpyxl not in uv.lock
 from openpyxl.cell import WriteOnlyCell  # type: ignore[import-untyped]
 from pydantic import BaseModel
@@ -157,8 +159,32 @@ _EXPORTS: dict[str, tuple[Any, tuple[str, ...]]] = {
 }
 
 
+def _query_names(dependant: Dependant) -> set[str]:
+    """The query parameters a route takes, its dependencies' included."""
+    names = {f.alias for f in dependant.query_params}
+    for sub in dependant.dependencies:
+        names |= _query_names(sub)
+    return names
+
+
+async def known_parameters(request: Request) -> None:
+    """#257 (16 Dec): a dashboard or report given a query parameter it does not know answers 422 naming it, so
+    a misspelt date (`period_form`) is never ignored silently."""
+    route = request.scope.get("route")
+    if not isinstance(route, APIRoute):
+        return
+    known = _query_names(route.dependant)
+    if unknown := sorted(set(request.query_params) - known):
+        raise RuleViolation(
+            f"unknown query parameter{'s' if len(unknown) > 1 else ''} {', '.join(unknown)}: this report "
+            f"takes {', '.join(sorted(known)) or 'none'}",
+            reason="unknown_parameter",
+            fields=unknown,
+        )
+
+
 def router(ctx: ApiContext) -> APIRouter:
-    r = APIRouter(tags=["dashboards"])
+    r = APIRouter(tags=["dashboards"], dependencies=[Depends(known_parameters)])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 

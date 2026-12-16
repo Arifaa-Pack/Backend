@@ -309,11 +309,18 @@ on again.
 
 ### 2.11 Other languages, feature flags, message texts, errors (#323, #264, #271, #312)
 
-- Beside a buyer message or AI reply that is not in English, show its **English translation** (backend: step 13).
+- Beside a buyer message or AI reply that is not in English, show its **English translation**. Backend **built 16 Dec
+  (step 13)**: each line of `GET /v1/deals/{id}/timeline` has `summary_en` (null for an English line, or for a few
+  seconds while the AI writes it: show the original only, and the English when it is there); a buyer message in
+  `GET /v1/inbox` has `title_en`. The original (`summary`, `title`) stays as written; show both, the English
+  marked "Translated". Staff messages in another language get one too.
 - Feature flags show each switch's purpose and default: `GET /v1/feature-flags` gives `purpose` and `default`
   (built 16 Dec, step 12; the four unused switches are gone).
 - Message texts: the placeholders (`{hours}`, `{name}` …) shown as chips that must be kept (backend: exists today,
-  `GET /v1/texts` lists them).
+  `GET /v1/texts` lists them; **built 16 Dec, step 13**: an edit without one answers 422 "keep {hours} and {name} in
+  the text: they carry the real values", #271).
+- Dashboards and reports (#257, **built 16 Dec, step 13**): a query parameter the route does not know answers 422
+  `unknown_parameter` with `fields` naming it (a misspelt `date_form`); show the detail.
 - Errors: show the API's `detail` text plainly (backend: clearer texts in step 9).
 
 ### 2.12 Quotes: freight, terms, failures, the email copy (#322, #219, #206, #148, #209, #151)
@@ -339,10 +346,35 @@ Backend: **built 16 Dec (step 11)**.
   email, and the quotes page's `sent_channels` lists both.
 - **Two decimals (#151):** the AI's offers have 2 decimals per unit. No screen change.
 
+### 2.13 Win-back message after LOST, staff alerts on Telegram (#232, #149, #258)
+
+Backend: **built 16 Dec (step 13)**.
+
+- **Win-back (#232):** three days after a deal goes LOST, the salesperson's inbox gets an item of kind `winback`
+  (`ref_id` = the task). Open the deal's win-back panel: `GET /v1/deals/{id}/winback` gives `{task_id, status,
+  channel, draft, sent, lost_at, created_at}`; `status` is `drafting` (the AI is writing it: "the AI is writing the
+  message…"), `ready` (show `draft` in an editable box), `write` (the AI could not write it: an empty box), `sent` or
+  `skipped`. Buttons **Send** (`POST /v1/deals/{id}/winback` `{"action": "send", "text": <the edited text, or omit
+  for the draft as it is>}`) and **Skip** (`{"action": "skip"}`). Show refusals' `detail`: 422 `unapproved_price`
+  (no price, discount or percentage), `drafting`, `empty`, `opt_out`, `template` (WhatsApp's 24-hour window is
+  closed and the win-back template is not approved yet), `no_address`, `kill_switch`; 404 when no win-back waits.
+  The inbox item's **Done** answers 422 `closes_itself`: use Send or Skip. The deal stays LOST. Settings shows
+  `winback.enabled` (off = no win-back messages) and `winback.template`.
+- **Telegram alerts for staff (#149):** on the user's own profile, a **Get alerts on Telegram** button: `GET
+  /v1/auth/me/telegram-link` gives `{url, linked}` (the link is valid 24 hours; 503 `telegram_unset` while the bot is
+  not set up); open the `url` (t.me) and press Start in Telegram; the CRM tells them there, and `GET /v1/auth/me` then shows
+  `telegram_linked: true`. Email alerts are now on for everyone by default (each may turn them off in their alert
+  channels).
+- **The user list (#258):** admin, manager and MD may read it (no screen change).
+
+**Check:** mark a test deal LOST, run the daily check (or wait for 09:13): the inbox shows the win-back item; edit
+the text, add "AED 5": Send is refused; remove it and Send: the timeline shows the message out.
+
 ## 3. CMS screens (Nishath)
 
 - **Preview and media** (#275, #276): when the preview address or the media storage is not set, the API answers a clear
-  message; show it (backend: step 12).
+  message; show it (backend: **built 16 Dec, step 13**: 503 with `detail` "the website preview address is not set",
+  "media storage is not set" or "media storage cannot be reached").
 - **ERP items as draft products** (#173): for-sale ERP items with no website page arrive as **draft** products for the
   manager to check and publish; a warning lists website products that are not in the ERP (backend: steps 12-13).
 - **Deleted items** as in 2.7.

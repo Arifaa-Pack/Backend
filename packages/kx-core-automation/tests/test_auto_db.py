@@ -738,3 +738,29 @@ async def test_final_quote_is_sent_then_the_salesperson_alerted_and_the_manager_
     assert (alert.template_name, alert.to_address) == ("final_quote_alert", SALES.whatsapp)
     assert (notice.template_name, notice.to_address) == ("staff_notice", MANAGER.whatsapp)
     assert "Q-2026-00012" in alert.template_params[0] and alert.not_before is not None
+
+
+async def test_a_junk_email_is_kept_flagged_and_never_stops_or_moves_the_thread(auto_db: Any) -> None:
+    """#145 (16 Dec): an email the spam filter filed as junk is read too: stored and announced flagged `junk`
+    (the CRM alerts staff, the AI never answers it), never a stop by rule, and the buyer's thread is not moved
+    ("last heard from" picks the reply channel)."""
+    mid = uuid.uuid4().hex
+    raw = (
+        b"Authentication-Results: mail.arifapack.com; spf=pass; dkim=pass; dmarc=pass\n"
+        + _STOP_MAIL.replace(b"{mid}", mid.encode())
+    )
+    published: list[Event] = []
+    rt = runtime(auto_db, published, FakeMedia(), FakeMedia({"inbound/junk": raw}))
+    await sql(
+        auto_db,
+        "INSERT INTO threads (channel_account_id, external_key, contact_ref, deal_ref) "
+        "SELECT id, 'ahmed@buyer.ae', :c, :d FROM channel_accounts WHERE channel = 'email'",
+        c=uuid.uuid4(),
+        d=uuid.uuid4(),
+    )
+    await jobs._ingest_email(rt, "inbound/junk", junk=True)
+    await jobs.relay_all(rt)
+    (received,) = [e for e in published if e.event_type == ev.MESSAGE_RECEIVED]
+    assert received.payload["junk"] is True and received.payload["stop_word"] is False
+    moved = await sql(auto_db, "SELECT last_inbound_at FROM threads WHERE external_key = 'ahmed@buyer.ae'")
+    assert moved == [(None,)]

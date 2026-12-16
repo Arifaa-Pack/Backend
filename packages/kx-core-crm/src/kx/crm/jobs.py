@@ -38,22 +38,24 @@ from kx.core.event_payloads import (
     ProductPublished,
     QuoteNotDelivered,
     StaffNotice,
+    StaffTelegramLinked,
     parse_payload,
 )
 from kx.core.events import Event, Publisher, inbox_once, relay_once
 from kx.core.jobs import RetryLater
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
+from kx.core.signed import read_staff_link
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
-from kx.crm.deals import closing, followups, lost_proposals, summary, takeover
+from kx.crm.deals import closing, followups, lost_proposals, summary, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Contact, Deal, FxRate, StageHistory
+from kx.crm.models import Contact, Deal, FxRate, StageHistory, User
 from kx.crm.models.base import SCHEMA
 from kx.crm.negotiation import service as negotiation
 from kx.crm.notifications import alerts as staff_alerts
@@ -113,6 +115,12 @@ async def run_approval_sweep(rt: CrmRuntime) -> int:
 async def run_lost_proposals(rt: CrmRuntime) -> int:
     async with rt.databases.transaction(LogicalDb.CRM) as s:
         return await lost_proposals.propose_lost(s, rt.deps)
+
+
+async def run_winback(rt: CrmRuntime) -> int:
+    """Daily: #232 (16 Dec) a deal LOST 3 days ago gets one win-back message for its salesperson to check."""
+    async with rt.databases.transaction(LogicalDb.CRM) as s:
+        return await winback.propose(s, rt.deps)
 
 
 async def run_closing_reminders(rt: CrmRuntime) -> int:
@@ -186,7 +194,7 @@ UNMATCHED_RETRY_WINDOW: Final = timedelta(seconds=60)
 async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """Inbound buyer message -> deal timeline (text truncated; full chat stays in automation/agents)."""
     m = parse_payload(event, MessageReceived)
-    if not m.sender_verified:
+    if not m.sender_verified or m.junk:  # #145 (16 Dec): a junk email is shown and checked the same way
         await _unverified_message(session, deps, m)
         return
     deal = await _deal_for_message(session, m)
@@ -482,11 +490,13 @@ async def _latest_deal(session: AsyncSession, contact_id: uuid.UUID) -> Deal | N
 
 
 async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageReceived) -> None:
-    """M8: an email whose SPF/DKIM/DMARC did not pass. It goes on the timeline of the deal its address
+    """M8: an email whose SPF/DKIM/DMARC did not pass; #145 (16 Dec): or one the spam filter filed as junk.
+    It goes on the timeline of the deal its address
     claims, flagged and not attributed to the contact (no contact update, no buyer-reply signal), and the
     manager and that deal's salesperson are alerted. Automation already skipped the stop rule; the agents
     do not answer it. #138: after a sent quote it may be an acceptance, so the salesperson also gets the
     `final_quote_needed` task (a person checks it and makes the final quote; nothing changes on its own)."""
+    junk = m.junk and m.sender_verified  # #145: from the Junk folder (a forged one says so first)
     claimed = await _deal_for_message(session, m)  # by the address only: to show it, never to act on it
     manager = await staff.manager_user(session)
     owner = await staff.owner_of(session, claimed) if claimed is not None else None
@@ -496,14 +506,14 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
     await record(
         session,
         Actor.system("inbound"),
-        "message.received_unverified",
+        "message.received_junk" if junk else "message.received_unverified",
         entity[0],
         entity[1],
-        after={"sender_verified": False, "message_ref": str(m.message_ref)},
+        after={"sender_verified": m.sender_verified, "junk": m.junk, "message_ref": str(m.message_ref)},
         timeline=(
             Timeline(
                 UNVERIFIED_KIND,
-                f"Sender not verified: {m.text}"[:SUMMARY_CHARS],
+                f"{'Filed as junk' if junk else 'Sender not verified'}: {m.text}"[:SUMMARY_CHARS],
                 claimed.id,
                 None,  # not linked to the buyer's contact by the address alone
                 channel=m.channel,
@@ -523,9 +533,12 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
             StaffNotice(
                 deal_ref=claimed.id if claimed is not None else None,
                 notify=notify,
-                text=f"{where}: an email failed the sender checks (SPF/DKIM/DMARC) and may be forged. The AI "
+                text=f"{where}: the spam filter filed an email as junk. The AI did not answer it (it may be "
+                "spam) and nothing was changed automatically; please check it in the CRM."
+                if junk
+                else f"{where}: an email failed the sender checks (SPF/DKIM/DMARC) and may be forged. The AI "
                 "did not answer it and nothing was changed automatically; please check it.",
-                key=f"unverified-email:{m.message_ref}",
+                key=f"{'junk' if junk else 'unverified'}-email:{m.message_ref}",
             ),
         ),
     )
@@ -552,6 +565,52 @@ async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal |
     return await _latest_deal(session, contact_id)
 
 
+@once("crm.staff_telegram_linked")
+async def on_staff_telegram_linked(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
+    """#149 (16 Dec): a staff member started the bot from the CRM's link: that chat becomes their Telegram
+    alert channel (one chat, one user), and the chat is told so. A forged or expired link changes nothing."""
+    linked = parse_payload(event, StaffTelegramLinked)
+    user_id = read_staff_link(deps.link_secret, linked.payload, now=deps.now()) if deps.link_secret else None
+    user = await session.get(User, user_id) if user_id is not None else None
+    if user is None or not user.is_active:
+        log.warning(
+            "staff.telegram_link_refused",
+            cause="staff_link_invalid",
+            fix="the link is forged, older than 24 hours or for a deactivated user: open a new one in the "
+            "CRM (Profile > Telegram)",
+        )
+        return
+    await session.execute(
+        update(User)
+        .where(User.telegram_chat_id == linked.chat_id, User.id != user.id)
+        .values(telegram_chat_id=None)
+    )
+    before = user.telegram_chat_id is not None
+    user.telegram_chat_id = linked.chat_id
+    await session.flush()
+    only_telegram = staff.staff_contact(user).model_copy(update={"whatsapp": None, "email_alerts": False})
+    await record(
+        session,
+        Actor.system("telegram"),
+        "user.telegram_linked",
+        "user",
+        user.id,
+        before={"telegram_linked": before},
+        after={"telegram_linked": True},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "user",
+            user.id,
+            StaffNotice(
+                deal_ref=None,
+                notify=(only_telegram,),
+                text=f"{user.full_name}: Telegram alerts are on. CRM notices will also come to this chat.",
+                key=f"telegram-linked:{user.id}:{linked.chat_id}",
+            ),
+        ),
+    )
+
+
 @once("crm.staff_alert")
 async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """D71 (#2): the CRM bell and the browser push for a staff alert (automation sends WhatsApp / email)."""
@@ -569,6 +628,7 @@ HANDLERS: Final[dict[str, EventHandler]] = {
     ev.CATALOGUE_PRODUCT_PUBLISHED: on_product_published,
     ev.PRICE_LIST_CHANGED: on_price_list_changed,
     ev.QUOTE_NOT_DELIVERED: on_quote_not_delivered,
+    ev.STAFF_TELEGRAM_LINKED: on_staff_telegram_linked,  # #149
 }
 
 
@@ -607,6 +667,9 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
     async def closing_(_: datetime) -> int:
         return await run_closing_reminders(rt)
 
+    async def winback_(_: datetime) -> int:
+        return await run_winback(rt)
+
     async def retention_(_: datetime) -> dict[str, int]:
         return await run_retention(rt)
 
@@ -622,6 +685,7 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
         "crm.price_staleness": staleness,
         "crm.lost_proposals": lost,
         "crm.closing_reminders": closing_,
+        "crm.winback": winback_,
         "crm.retention": retention_,
         "crm.scheduled_reports": reports,
         "crm.fx_rates": fx_rates,

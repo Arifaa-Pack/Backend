@@ -38,6 +38,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.core.contracts:BlobStore` | `kx.automation._shared.media:S3MediaStore` | `packages/kx-core-automation/src/kx/automation/_shared/media.py` |
 | `kx.core.contracts:ClickToCall` | `kx.automation.alerts.service:CallBridge` | `packages/kx-core-automation/src/kx/automation/alerts/service.py` |
 | `kx.core.contracts:CrmGateway` | `kx.crm.gateway:CrmGatewayImpl` | `packages/kx-core-crm/src/kx/crm/gateway.py` |
+| `kx.core.contracts:FollowUpWriter` | `kx.agents.runtime.service:AgentService` | `packages/kx-agent-framework/src/kx/agents/runtime/service.py` |
 | `kx.core.contracts:GrantConsumer` | `kx.crm.gateway:GrantConsumerImpl` | `packages/kx-core-crm/src/kx/crm/gateway.py` |
 | `kx.core.contracts:MessageSender` | `kx.automation.outbound.service:OutboundService` | `packages/kx-core-automation/src/kx/automation/outbound/service.py` |
 | `kx.core.contracts:PushSender` | `arifaa_pack.adapters:WebPushSender` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
@@ -69,6 +70,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.automation.alerts.service:Caller` | `kx.automation.calls.channel:TelnyxCaller` | `packages/kx-core-automation/src/kx/automation/calls/channel.py` |
 | `kx.automation.alerts.service:KillSwitchReader` | `kx.core.killswitch:KillSwitchLadder` | `packages/kx-core-db/src/kx/core/killswitch.py` |
 | `kx.automation.email.channel:SesV2Client` | - | - |
+| `kx.automation.email.mx:DomainCheck` | `kx.automation.email.mx:DnsDomainCheck` | `packages/kx-core-automation/src/kx/automation/email/mx.py` |
 | `kx.automation.jobs:MediaDownloader` | `kx.automation.telegram.channel:TelegramClient`<br>`kx.automation.whatsapp.channel:WhatsAppClient` | `packages/kx-core-automation/src/kx/automation/telegram/channel.py`<br>`packages/kx-core-automation/src/kx/automation/whatsapp/channel.py` |
 | `kx.automation.outbound.service:KillSwitchReader` | `kx.core.killswitch:KillSwitchLadder` | `packages/kx-core-db/src/kx/core/killswitch.py` |
 | `kx.automation.outbound.service:RateLimiter` | `kx.automation.outbound.ratelimit:TokenBucketLimiter` | `packages/kx-core-automation/src/kx/automation/outbound/ratelimit.py` |
@@ -107,6 +109,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `deal.qualified.v1` | `kx.core.event_payloads:DealQualified` | `crm: kx.crm.jobs:on_deal_qualified` |
 | `deal.requirement_summary.v1` | `kx.core.event_payloads:RequirementSummary` | `automation: kx.automation.handlers:EventHandlers._requirement_summary` |
 | `deal.stage_changed.v1` | `kx.core.event_payloads:DealStageChanged` | `automation: kx.automation.handlers:EventHandlers._stage_changed` |
+| `deal.winback_due.v1` | `kx.core.event_payloads:WinbackDue` | `agents: kx.agents.handlers:AgentHandlers._winback` |
 | `deal.won.v1` | `kx.core.event_payloads:DealWon` | `automation: kx.automation.handlers:EventHandlers._deal_won` |
 | `kb.content_published.v1` | `kx.core.event_payloads:KbContentPublished` | `agents: kx.agents.handlers:AgentHandlers._kb` |
 | `lane.risk_assessed.v1` | `kx.core.event_payloads:LaneRiskAssessed` | `none, on purpose: v2 (D14): payload only, nothing publishes it yet (freight-lane risk)` |
@@ -125,7 +128,9 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `quote.submitted.v1` | `kx.core.event_payloads:QuoteSubmitted` | `agents: kx.agents.handlers:AgentHandlers._cover_note`<br>`automation: kx.automation.handlers:EventHandlers._quote_submitted`<br>`crm: kx.crm.jobs:on_staff_alert` |
 | `settings.changed.v1` | `kx.core.event_payloads:SettingsChanged` | `none, on purpose: audit: CRM processes re-read settings within 30 s; other packages keep no copy` |
 | `staff.notice_requested.v1` | `kx.core.event_payloads:StaffNotice` | `automation: kx.automation.handlers:EventHandlers._staff_notice`<br>`crm: kx.crm.jobs:on_staff_alert` |
+| `staff.telegram_linked.v1` | `kx.core.event_payloads:StaffTelegramLinked` | `crm: kx.crm.jobs:on_staff_telegram_linked` |
 | `texts.text_changed.v1` | `kx.core.event_payloads:MessageTextChanged` | `app: arifaa_pack.texts_sync:translate_text` |
+| `timeline.message_recorded.v1` | `kx.core.event_payloads:MessageRecorded` | `agents: kx.agents.handlers:AgentHandlers._english` |
 
 ## HTTP routes
 
@@ -151,6 +156,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/auth/login` | `kx.crm.auth.router:router.<locals>.login` | `kx.crm.auth.service:login` |
 | POST | `/v1/auth/logout` | `kx.crm.auth.router:router.<locals>.logout` | `kx.crm.auth.service:logout` |
 | GET | `/v1/auth/me` | `kx.crm.auth.router:router.<locals>.me` | - |
+| GET | `/v1/auth/me/telegram-link` | `kx.crm.auth.router:router.<locals>.telegram_link` | - |
 | POST | `/v1/auth/mfa/email/send` | `kx.crm.auth.router:router.<locals>.mfa_email_send` | `kx.crm.auth.service:send_email_code` |
 | POST | `/v1/auth/mfa/email/verify` | `kx.crm.auth.router:router.<locals>.mfa_email_verify` | `kx.crm.auth.service:verify_second_step` |
 | POST | `/v1/auth/mfa/totp` | `kx.crm.auth.router:router.<locals>.mfa_totp` | `kx.crm.auth.service:verify_second_step` |
@@ -256,6 +262,8 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/deals/{deal_id}/stage` | `kx.crm.deals.router:router.<locals>.move` | `kx.crm._shared.access:check_edit`<br>`kx.crm.assignment.service:assign`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.service:missing_for_basic`<br>`kx.crm.deals.service:move_stage`<br>`kx.crm.deals.service:try_qualify`<br>`kx.crm.deals.views:deal_detail` |
 | POST | `/v1/deals/{deal_id}/takeover` | `kx.crm.assignment.router:router.<locals>.take_over` | `kx.crm.assignment.service:take_over`<br>`kx.crm.deals.views:deal_detail` |
 | GET | `/v1/deals/{deal_id}/timeline` | `kx.crm.deals.router:router.<locals>.timeline` | `kx.crm._shared.access:check_view`<br>`kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.deals.service:get_deal` |
+| GET | `/v1/deals/{deal_id}/winback` | `kx.crm.deals.actions_router:router.<locals>.winback_message` | `kx.crm._shared.access:check_view`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.deals.winback:open_task`<br>`kx.crm.deals.winback:status_of` |
+| POST | `/v1/deals/{deal_id}/winback` | `kx.crm.deals.actions_router:router.<locals>.winback_decide` | `kx.crm.deals.service:get_deal`<br>`kx.crm.deals.winback:send`<br>`kx.crm.deals.winback:skip`<br>`kx.crm.deals.winback:status_of` |
 | POST | `/v1/deals/{deal_id}/won` | `kx.crm.deals.actions_router:router.<locals>.won` | `kx.crm._shared.access:check_edit`<br>`kx.crm.deals.service:get_deal`<br>`kx.crm.orders.service:mark_won`<br>`kx.crm.orders.service:record_payment` |
 | GET | `/v1/deleted` | `kx.crm.trash.router:router.<locals>.list_deleted` | `kx.crm.trash.service:deleted_items` |
 | GET | `/v1/deleted/{kind}/{row_id}` | `kx.crm.trash.router:router.<locals>.deleted_detail` | `kx.crm.trash.service:deleted_item`<br>`kx.crm.trash.service:history` |
@@ -368,6 +376,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `crm.price_staleness` | <crontab: 23 5 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.staleness` | `kx.crm.pricing.proposals:emit_stale`<br>`kx.crm.quotes.expiry:expire_quotes` |
 | `crm.retention` | <crontab: 41 23 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.retention_` | `kx.crm.retention.service:run_retention` |
 | `crm.scheduled_reports` | <crontab: */15 * * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.reports` | `kx.crm.reports.scheduled:send_due` |
+| `crm.winback` | <crontab: 13 5 * * * (m/h/dM/MY/d)> | `kx.crm.jobs:periodic_jobs.<locals>.winback_` | `kx.crm.deals.winback:propose` |
 | `jobs.dispatch_due` | 0:00:30 | `arifaa_pack.container:_periodic.<locals>.dispatch_due` | - |
 | `relay.agents` | 0:00:02 | `arifaa_pack.container:_periodic.<locals>.relay_agents` | - |
 | `relay.automation` | 0:00:02 | `kx.automation.jobs:periodic_jobs.<locals>.relay` | - |

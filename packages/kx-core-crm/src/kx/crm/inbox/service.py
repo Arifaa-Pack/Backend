@@ -41,10 +41,16 @@ ItemKind = Literal[
     "optout_review",  # §8.1 step 6: an unclear stop outside a live conversation; the salesperson reviews it
     "final_quote_needed",  # #138 (WP-E13): the buyer wrote after a sent quote and the AI did not answer
     "closing_reminder",  # #128 (WP-E17): READY_TO_CLOSE for 2 working days with no payment
+    "winback",  # #232 (16 Dec): the win-back message of a LOST deal to check and send (or skip)
     "buyer_message",
     "unverified_email",  # M8: an email that failed SPF/DKIM/DMARC, for staff to check
 ]
 UNVERIFIED_DAYS: Final = 7
+_WINBACK_TITLES: Final = {
+    "ready": "Win-back message for a LOST deal: check it, then send or skip it",
+    "write": "Win-back message for a LOST deal: the AI could not write it; write one or skip it",
+    "drafting": "Win-back message for a LOST deal: the AI is writing it",
+}
 _TASKS: Final[dict[str, ItemKind]] = {
     "below_range_review": "below_minimum",
     "ai_review": "ai_review",  # D65: the AI hit a limit; it holds the buyer
@@ -55,6 +61,7 @@ _TASKS: Final[dict[str, ItemKind]] = {
     "optout_review": "optout_review",
     "final_quote_needed": "final_quote_needed",  # #138: closes when a final version exists
     "closing_reminder": "closing_reminder",  # #128: closes on a payment or when the deal moves on
+    "winback": "winback",  # #232: closes when the salesperson sends or skips it (POST /deals/{id}/winback)
 }
 # The task kinds the inbox shows; the salesperson's "waiting for me" counts the same ones (CRM-04, WP-E5)
 TASK_KINDS: Final = frozenset(_TASKS)
@@ -70,6 +77,7 @@ class InboxItem:
     due_at: datetime | None
     created_at: datetime
     overdue: bool
+    title_en: str | None = None  # #323: the English of a buyer's message not written in English
 
 
 def _task_title(task: Task) -> str:
@@ -82,6 +90,8 @@ def _task_title(task: Task) -> str:
         return f"Unclear stop to review: “{str(payload.get('buyer_text') or '')[:120]}”"
     if task.kind == "closing_reminder":
         return "Waiting for payment at READY_TO_CLOSE: follow up with the buyer"
+    if task.kind == "winback":
+        return _WINBACK_TITLES.get(str(payload.get("status")), _WINBACK_TITLES["drafting"])
     return task.kind.replace("_", " ")
 
 
@@ -187,8 +197,11 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
         m_stmt = m_stmt.where(and_(Deal.owner_user_id.in_(who), Deal.taken_over_by.is_(None)))
     for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
         assert ev.deal_id is not None
+        english = ev.summary_en[:200] if ev.summary_en else None
         items.append(
-            InboxItem("buyer_message", str(ev.id), ev.deal_id, number, ev.summary[:200], None, ev.at, False)
+            InboxItem(
+                "buyer_message", str(ev.id), ev.deal_id, number, ev.summary[:200], None, ev.at, False, english
+            )
         )
 
     # M8: emails whose sender could not be verified (last 7 days), whatever the AI status of the deal

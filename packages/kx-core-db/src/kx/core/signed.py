@@ -77,6 +77,38 @@ def read_link_token(secret: str, token: str, *, now: datetime) -> uuid.UUID | No
     return uuid.UUID(bytes=body[:16])
 
 
+# #149 (16 Dec, Hamthan): a staff member starts the bot once from the CRM (t.me/<bot>?start=st_<token>) so
+# that staff notices also reach their Telegram; the token names the user, its HMAC has its own domain (a
+# buyer's link token never stands in for it), valid 24 hours
+STAFF_LINK_PREFIX = "st_"
+
+
+def staff_link_token(secret: str, user_id: uuid.UUID, *, now: datetime) -> str:
+    """The deep-link payload that tells the bot this chat is that staff member's (46 characters)."""
+    body = user_id.bytes + int(now.timestamp()).to_bytes(4, "big")
+    mac = bytes.fromhex(hmac_sha256_hex(secret.encode(), b"tg-staff:" + body))[:12]
+    return STAFF_LINK_PREFIX + _b64(body + mac)
+
+
+def read_staff_link(secret: str, payload: str, *, now: datetime) -> uuid.UUID | None:
+    """The staff user a link payload names, or None when it is forged, malformed or older than 24 hours."""
+    if not payload.startswith(STAFF_LINK_PREFIX):
+        return None
+    try:
+        raw = _unb64(payload.removeprefix(STAFF_LINK_PREFIX))
+    except ValueError:
+        return None
+    if len(raw) != 32:
+        return None
+    body, mac = raw[:20], raw[20:]
+    good = bytes.fromhex(hmac_sha256_hex(secret.encode(), b"tg-staff:" + body))[:12]
+    if not constant_time_equals(good.hex(), mac.hex()):
+        return None
+    if not 0 <= int(now.timestamp()) - int.from_bytes(body[16:], "big") <= _LINK_TTL_S:
+        return None
+    return uuid.UUID(bytes=body[:16])
+
+
 # #299 (15 Dec, Hamthan): the "continue the chat" link in the Requirement Summary and quotation messages opens
 # the website chat already as that buyer, on that deal, for 30 days. Its claim ("cont") is not a session's
 # ("sid"), so neither token stands in for the other.

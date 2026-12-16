@@ -34,10 +34,11 @@ from kx.automation.repo import (
 )
 from kx.automation.telegram import channel as tg
 from kx.automation.whatsapp import channel as wa
-from kx.core.event_payloads import MessageReceived, MessageStatus
+from kx.core.event_payloads import MessageReceived, MessageStatus, StaffTelegramLinked
 from kx.core.identity import recipient_hash
 from kx.core.logging import bind_ids, content, get_logger
 from kx.core.optout import StopMatch, match, where_said
+from kx.core.signed import STAFF_LINK_PREFIX
 
 log = get_logger(__name__)
 
@@ -137,6 +138,7 @@ async def _received(
     sender_verified: bool = True,
     voice_note: bool = False,
     start_payload: str | None = None,
+    junk: bool = False,
 ) -> None:
     stop = stop or StopMatch("none")
     if stop.stops:  # #302: logged here; the AI asks the buyer to confirm before anything stops
@@ -165,6 +167,7 @@ async def _received(
             contact_ref=stored.thread.contact_ref if sender_verified else None,
             deal_ref=stored.thread.deal_ref if sender_verified else None,
             sender_verified=sender_verified,
+            junk=junk,
             text=text,
             media_s3_keys=media,
             received_at=at,
@@ -240,6 +243,12 @@ async def record_telegram(s: AsyncSession, m: tg.TgInbound, settings: TelegramSe
     ("use email instead" written here stops Telegram), the CRM hears of it with the chat id hashed. Returns
     the inbound ids whose file must be fetched before they are announced."""
     if not await first_receipt(s, tg.PROVIDER, m.provider_message_id):
+        return []
+    if m.start_payload and m.start_payload.startswith(STAFF_LINK_PREFIX):  # #149: a staff member, not a buyer
+        log.info("telegram.staff_link", chat=m.chat_id[-4:])
+        await emit(
+            s, StaffTelegramLinked(payload=m.start_payload, chat_id=m.chat_id, profile_name=m.profile_name)
+        )
         return []
     account = await _telegram_account(s, settings)
     thread = await upsert_thread(s, account, m.chat_id, inbound_at=m.received_at)
@@ -506,14 +515,17 @@ async def record_email(
     s3_key: str | None,
     attachment_keys: tuple[str, ...],
     provider: str = "stalwart",
+    junk: bool = False,
 ) -> None:
+    """`junk` (#145, 16 Dec): from the Junk folder: stored and shown to staff like an unverified sender (no
+    AI answer, no stop by rule, the buyer's thread not moved), and staff are alerted to check it."""
     if not await first_receipt(s, provider, mail.message_id):
         return
     account = await account_by_address(s, "email", mail.to_addresses) or await channel_account(
         s, "email", "customer"
     )
     # M8: an unverified sender does not move the buyer's thread ("last heard from" picks the reply channel)
-    inbound_at = mail.received_at if mail.sender_verified else None
+    inbound_at = mail.received_at if mail.sender_verified and not junk else None
     thread = await upsert_thread(s, account, mail.from_address, inbound_at=inbound_at)
     raw = {
         "s3_key": s3_key,
@@ -521,6 +533,7 @@ async def record_email(
         "in_reply_to": mail.in_reply_to,
         "attachments": list(attachment_keys),
         "sender_verified": mail.sender_verified,  # M8
+        "junk": junk,  # #145
     }
     stored = await _store(
         s,
@@ -535,7 +548,7 @@ async def record_email(
     )
     if stored is not None:
         text = f"{mail.subject}\n\n{mail.text}".strip() if mail.subject else mail.text
-        if mail.sender_verified:
+        if mail.sender_verified and not junk:
             stop = where_said(match(mail.text or mail.subject or ""), "email")  # e-mail only (3 Dec)
         else:  # M8: anyone can write "STOP" from a forged address; staff review it instead
             stop = StopMatch("none")
@@ -551,6 +564,7 @@ async def record_email(
             provider_message_id=mail.message_id,
             stop=stop,
             sender_verified=mail.sender_verified,
+            junk=junk,
         )
 
 

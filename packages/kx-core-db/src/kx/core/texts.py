@@ -581,6 +581,16 @@ _define(
 )
 # #219 (16 Dec, Hamthan): the terms printed under "Terms" on every quotation, edited by the manager (the
 # quotation prints in English or Arabic); Arifa's own extra terms are the setting quote.extra_terms
+# #330 (16 Dec, Hamthan): the day-10 follow-up keeps its fixed opening (the approved template) and the AI
+# writes the reason line from the conversation; this line goes instead when the AI cannot write it
+_define(
+    "buyer.followup_reason",
+    "buyer",
+    "Is there anything else you would like to know about your quotation?",
+    "#330: the reason line of the day-10 follow-up when the AI does not write one (the AI paused, the daily "
+    "spend cap, a failure). Never a sample or a lid on its own: samples are the salesperson's decision.",
+    ar="هل هناك أي شيء آخر تود معرفته عن عرض السعر الخاص بك؟",
+)
 _define(
     "buyer.quote_terms_validity",
     "buyer",
@@ -775,8 +785,9 @@ def check_edit(key: str, text: str) -> list[str]:
         return [*problems, "a { or } is not closed; write placeholders like {name}"]
     if found != d.placeholders:
         missing, extra = sorted(d.placeholders - found), sorted(found - d.placeholders)
-        if missing:
-            problems.append("keep the placeholders " + ", ".join("{" + m + "}" for m in missing))
+        if missing:  # #271 (16 Dec): a plain message that says why
+            kept = " and ".join(", ".join("{" + m + "}" for m in missing).rsplit(", ", 1))
+            problems.append(f"keep {kept} in the text: they carry the real values")
         if extra:
             problems.append("unknown placeholders " + ", ".join("{" + e + "}" for e in extra))
     if any(m.currency is not None and not m.is_percentage for m in extract_prices(body)):

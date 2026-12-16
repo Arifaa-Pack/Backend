@@ -84,7 +84,7 @@ async def test_verify_challenge(hook: Hook) -> None:
     bad = await hook.http.get(
         "/webhooks/whatsapp", params={"hub.mode": "subscribe", "hub.verify_token": "x", "hub.challenge": "42"}
     )
-    assert bad.status_code == 401
+    assert bad.status_code == 403  # #273 (16 Dec): Meta's answer to a wrong verify token
 
 
 async def test_bad_signature_writes_nothing(hook: Hook) -> None:

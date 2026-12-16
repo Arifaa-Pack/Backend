@@ -1870,10 +1870,10 @@ def negative_items() -> list[dict[str, Any]]:
             body=json_body({"object": "whatsapp_business_account", "entry": []}),
         ),
         neg(
-            "N10 WhatsApp verify with a wrong verify token -> 401",
+            "N10 WhatsApp verify with a wrong verify token -> 403",  # #273 (16 Dec): Meta's answer
             "GET",
             "/webhooks/whatsapp",
-            [401],
+            [403],
             "Meta's subscription check with the wrong hub.verify_token.",
             auth="none",
             query=[

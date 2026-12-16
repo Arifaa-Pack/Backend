@@ -8,13 +8,14 @@ Thin: kx.crm.deals.service does the work.
 # alias; PEP 649 (Python 3.14) lazy annotations resolve it, string annotations would not.
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_role
-from kx.core.errors import Forbidden
+from kx.core.errors import Forbidden, NotFound
 from kx.crm._shared import access
 from kx.crm._shared.api_context import MANAGERS, ApiContext, HumanManager, HumanStaff, Staff
 from kx.crm._shared.journal import Actor
@@ -31,19 +32,37 @@ from kx.crm._shared.schemas import (
     ReopenIn,
     StaffMessageIn,
     StaffMessageOut,
+    WinbackIn,
+    WinbackOut,
     WonIn,
 )
 from kx.crm.contacts import api as consent
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals import winback
 from kx.crm.deals.views import deal_detail
 from kx.crm.handover import api as handover
+from kx.crm.models import Task
 from kx.crm.orders import api as orders
 from kx.crm.retention import api as retention
 
 OrderStaff = Annotated[Principal, Depends(require_role(Role.SALES, *MANAGERS))]  # not Admin / IT (§3)
 
 
-def router(ctx: ApiContext) -> APIRouter:
+def _winback_out(task: Task) -> WinbackOut:
+    payload = task.payload or {}
+    lost_at = payload.get("lost_at")
+    return WinbackOut(
+        task_id=task.id,
+        status=winback.status_of(task),
+        channel=payload.get("channel"),
+        draft=payload.get("draft"),
+        sent=payload.get("sent"),
+        lost_at=datetime.fromisoformat(lost_at) if lost_at else None,
+        created_at=task.created_at,
+    )
+
+
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per deal action
     r = APIRouter(prefix="/deals", tags=["deals"])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
@@ -85,6 +104,33 @@ def router(ctx: ApiContext) -> APIRouter:
             reopen_template=body.reopen_template,
         )
         return StaffMessageOut(message_id=message_id)
+
+    @r.get("/{deal_id}/winback", response_model=WinbackOut)
+    async def winback_message(deal_id: uuid.UUID, s: Session, p: Staff) -> WinbackOut:
+        """#232 (16 Dec): the newest win-back message of a LOST deal (the inbox item `winback` opens it):
+        the AI's draft to check, or what was sent or skipped. 404 when the deal never had one."""
+        deal = await deal_svc.get_deal(s, deal_id)
+        await access.check_view(s, p, deal)
+        task = await winback.open_task(s, deal)
+        if task is None:
+            raise NotFound("this deal has no win-back message")
+        return _winback_out(task)
+
+    @r.post("/{deal_id}/winback", response_model=WinbackOut)
+    async def winback_decide(deal_id: uuid.UUID, body: WinbackIn, s: Session, p: Staff) -> WinbackOut:
+        """#232: the salesperson sends the win-back message (the AI's draft, or `text` when edited) or skips
+        it. It goes through the outbound gate like a follow-up (contact hours, the weekly cap, the marketing
+        switch), on WhatsApp outside the 24-hour window as the approved win-back template. Refused: 422
+        `unapproved_price` (any amount or percentage), `opt_out`, `empty`, `drafting` (the AI is still writing
+        and no `text` was given), `template` (the window is closed and the template is not approved yet),
+        `no_address`; 404 when no win-back message waits. Who may write to the buyer: the deal's salesperson,
+        the manager, the MD."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        if body.action == "skip":
+            task = await winback.skip(s, deps, deal, p)
+        else:
+            task = await winback.send(s, deps, deal, p, text=body.text)
+        return _winback_out(task)
 
     @r.post("/{deal_id}/call", response_model=CallOut, status_code=202)
     async def call(deal_id: uuid.UUID, body: CallIn, s: Session, p: Staff) -> CallOut:

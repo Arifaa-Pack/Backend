@@ -52,6 +52,8 @@ DEAL_WON: Final = "deal.won.v1"  # §17 "Payment recorded / WON": manager + MD n
 CONSENT_OPTED_OUT: Final = "consent.opted_out.v1"
 CONSENT_STOP_UNCLEAR: Final = "consent.stop_unclear.v1"  # §8.1 step 6: follow-ups pause; ask or review
 STAFF_NOTICE: Final = "staff.notice_requested.v1"  # a one-line notice to named staff (alert hours)
+# #149 (16 Dec): a staff member started the bot from the CRM's link: their Telegram gets staff notices too
+STAFF_TELEGRAM_LINKED: Final = "staff.telegram_linked.v1"
 DEAL_REQUIREMENT_SUMMARY: Final = (
     "deal.requirement_summary.v1"  # §6.5 / §8.2: the PDF that confirms the number
 )
@@ -74,6 +76,10 @@ CONTENT_PUBLISHED: Final = "content.published.v1"
 DEAL_FOLLOWUPS_STOPPED: Final = "deal.followups_stopped.v1"
 # #156 (4 Dec): the manager (or MD) set a special price: the AI tells the buyer at once on their chat channel
 SPECIAL_PRICE_SET: Final = "negotiation.special_price_set.v1"
+# #323 (16 Dec): a message line on the deal timeline may not be in English: the agents write its English
+MESSAGE_RECORDED: Final = "timeline.message_recorded.v1"
+# #232 (16 Dec): a deal LOST 3 days ago: the AI drafts one win-back message for the salesperson to check
+DEAL_WINBACK_DUE: Final = "deal.winback_due.v1"
 
 # Events written to the outbox that nothing subscribes to, on purpose, and why. A unit test keeps the list
 # true both ways (tests/unit/test_featuremap.py): an event without a handler must be listed here, and a

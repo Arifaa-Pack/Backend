@@ -135,6 +135,28 @@ class StaffMessageOut(BaseModel):
     message_id: uuid.UUID  # automation outbound message; its delivery status arrives on the timeline
 
 
+class WinbackOut(BaseModel):
+    """#232 (16 Dec): the win-back message of a LOST deal. `status`: drafting (the AI is writing it), ready
+    (its draft waits for the salesperson), write (the AI could not write one: write it or skip it), sent,
+    skipped. `draft` is the AI's text; `sent` what went to the buyer."""
+
+    task_id: uuid.UUID
+    status: Literal["drafting", "ready", "write", "sent", "skipped"]
+    channel: Literal["whatsapp", "email", "telegram"] | None
+    draft: str | None
+    sent: str | None
+    lost_at: datetime | None
+    created_at: datetime
+
+
+class WinbackIn(BaseModel):
+    """#232: the salesperson sends the win-back message (the AI's draft, or `text` when they edited it or
+    wrote their own) or skips it. Nothing goes to the buyer without this."""
+
+    action: Literal["send", "skip"]
+    text: str | None = Field(default=None, max_length=1000)
+
+
 class CallIn(BaseModel):
     client_key: str = Field(min_length=8, max_length=80)
 
@@ -302,6 +324,9 @@ class TimelineOut(_Out):
     channel: str | None
     direction: str | None
     summary: str
+    # #323 (16 Dec): the English of a message line not written in English, shown next to the original (which
+    # stays as written); null for an English line, or for a few seconds while the AI writes it
+    summary_en: str | None = None
     actor_type: str
     actor_id: str | None
     at: datetime

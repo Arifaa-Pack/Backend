@@ -19,13 +19,14 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import JwtVerifier, Principal, bearer_principal, current_principal, token_verifier
 from kx.core.clientip import client_ip
 from kx.core.errors import Forbidden, TooManyRequests, Unauthorized, Unavailable
 from kx.core.settings import LogicalDb
+from kx.core.signed import staff_link_token
 from kx.crm._shared.api_context import ApiContext
 from kx.crm.auth import service as svc
 from kx.crm.models import User
@@ -69,6 +70,20 @@ class StaffUserOut(BaseModel):
     countries: list[str]
     category_codes: list[str]
     alert_channels: list[str]
+    telegram_chat_id: str | None = Field(default=None, exclude=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def telegram_linked(self) -> bool:
+        """#149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram."""
+        return self.telegram_chat_id is not None
+
+
+class TelegramLinkOut(BaseModel):
+    """#149: open this on the phone and press Start once; valid 24 hours."""
+
+    url: str
+    linked: bool
 
 
 class TokenOut(BaseModel):
@@ -262,6 +277,26 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             if user is None:
                 raise Unauthorized("unknown user", cause="token_user_gone")
             return StaffUserOut.model_validate(user)
+
+    @r.get("/me/telegram-link", response_model=TelegramLinkOut)
+    async def telegram_link(p: Signed) -> TelegramLinkOut:
+        """#149 (16 Dec): the signed-in staff member's link to the company's Telegram bot (24 hours). Opening
+        it and pressing Start once makes CRM notices (approval waiting, special price, pricing needed ...)
+        reach their Telegram too. 503 when the bot is not set up."""
+        uid = _uid(p)
+        if not deps.telegram_bot or not deps.link_secret:
+            raise Unavailable(
+                "Telegram is not set up for this CRM",
+                cause="telegram_unset",
+                fix="set KX_AUTO_TELEGRAM__BOT_TOKEN, __BOT_USERNAME and __WEBHOOK_SECRET, then restart",
+            )
+        async with tx() as s:
+            user = await s.get(User, uid)
+            linked = user is not None and user.telegram_chat_id is not None
+        token = staff_link_token(deps.link_secret, uid, now=deps.now())
+        return TelegramLinkOut(
+            url=f"https://t.me/{deps.telegram_bot.lstrip('@')}?start={token}", linked=linked
+        )
 
     @r.post("/totp/enrol", response_model=TotpEnrolOut)
     async def totp_enrol(p: Signed) -> TotpEnrolOut:

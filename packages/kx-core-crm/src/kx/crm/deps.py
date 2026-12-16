@@ -47,6 +47,10 @@ class CrmDeps:
     # #299 (16 Dec): the "continue the chat" link for a deal (the app signs it; None = no website set)
     continue_link: Callable[[uuid.UUID], str | None] | None = None
     push: PushSender | None = None  # D71 (#2): browser notifications for staff (None: VAPID not set)
+    # #149 (16 Dec): the company's Telegram bot (@username) and the secret that signs a staff member's link to
+    # it; None = Telegram is not set up
+    telegram_bot: str | None = None
+    link_secret: str | None = None
     # CRM-18 (WP-E9): production refuses to issue a quote while the printed letterhead has a placeholder;
     # local and staging send it (test data), as the startup check only warns there
     production: bool = False

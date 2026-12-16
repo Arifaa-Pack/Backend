@@ -5,7 +5,8 @@ Mount with `app.include_router(build_router(...))` -> /webhooks/whatsapp (Meta, 
 /webhooks/telegram (#116: the secret token given to setWebhook, echoed in X-Telegram-Bot-Api-Secret-Token) and
 /webhooks/telnyx/{gather,status}/{attempt} (D43: signed per-attempt URL token, plus the Ed25519 signature when
 the Telnyx public key is configured). Email has no webhook any more (D44: Stalwart's inbox is polled). Badly
-authenticated requests get 401 (kx.core problem handlers) and write nothing.
+authenticated requests get 401 (kx.core problem handlers) and write nothing; Meta's subscription check with a
+wrong verify token gets 403 (#273).
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from kx.automation.inbound import service as inbound
 from kx.automation.telegram import channel as telegram
 from kx.automation.whatsapp import channel as whatsapp
 from kx.core.db import Databases
-from kx.core.errors import Unauthorized
+from kx.core.errors import Forbidden, Unauthorized
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 
@@ -62,8 +63,8 @@ def _whatsapp_routes(router: APIRouter, deps: WebhookDeps) -> None:
             q.get("hub.verify_token"),
             q.get("hub.challenge"),
         )
-        if challenge is None:
-            raise Unauthorized(
+        if challenge is None:  # #273 (16 Dec): 403, as Meta's documentation answers a wrong verify token
+            raise Forbidden(
                 "verify token mismatch",
                 cause="webhook_bad_token (WhatsApp verify token)",
                 fix="the verify token typed in Meta's webhook settings differs from "

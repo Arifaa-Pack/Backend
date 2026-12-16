@@ -513,6 +513,18 @@ class CrmGateway(Protocol):
         deal). Inbound WhatsApp and email are recorded by the CRM from `message.received`."""
         ...
 
+    async def save_english(self, line_id: int, original: str, english: str) -> bool:
+        """#323 (16 Dec): the English of a message line not written in English, for the salesperson, stored
+        once beside the original; kept only while the line still holds `original` (an erased line stays
+        erased). False when nothing was stored."""
+        ...
+
+    async def save_winback(self, deal_id: uuid.UUID, task_ref: uuid.UUID, text: str | None) -> bool:
+        """#232 (16 Dec): the AI's win-back draft on the salesperson's inbox task (None: the AI could not
+        write it, the salesperson writes or skips it); the salesperson is alerted. Once per task; False when
+        the task is gone or already has its draft."""
+        ...
+
     async def raise_change_request(
         self,
         deal_id: uuid.UUID,
@@ -594,6 +606,17 @@ class MessageSender(Protocol):
     """Implemented by kx.automation (OutboundService). The only way anything leaves the platform."""
 
     async def send(self, request: OutboundRequest) -> uuid.UUID: ...
+
+
+@runtime_checkable
+class FollowUpWriter(Protocol):
+    """#330 (16 Dec): the AI's reason line for a follow-up whose reason the conversation decides (day 10).
+    Implemented by kx.agents, used by kx.automation when the follow-up is due: one short sentence from the
+    buyer's own conversation, in `language`, never a price, and never a sample or a lid the buyer did not ask
+    about (samples are the salesperson's decision). None: the fixed line goes instead (AI paused, the spend
+    cap, a model failure, a guard block)."""
+
+    async def followup_line(self, deal_ref: uuid.UUID, language: str) -> str | None: ...
 
 
 @runtime_checkable

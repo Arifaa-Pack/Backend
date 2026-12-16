@@ -121,6 +121,8 @@ class TimelineEvent(Base):
     channel: Mapped[str | None] = mapped_column(Text)
     direction: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str] = mapped_column(Text)
+    # #323 (crm_0041): the English of a message line not written in English, written once by the agents
+    summary_en: Mapped[str | None] = mapped_column(Text)
     ref_type: Mapped[str | None] = mapped_column(Text)
     ref_id: Mapped[str | None] = mapped_column(Text)
     actor_type: Mapped[str] = mapped_column(Text)

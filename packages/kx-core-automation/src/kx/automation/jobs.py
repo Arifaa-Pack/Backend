@@ -133,7 +133,7 @@ def register_jobs(runner: JobRunner, rt: AutomationRuntime) -> None:
         await _ingest_media(rt, uuid.UUID(job.args["inbound_id"]))
 
     async def email(job: Job) -> None:
-        await _ingest_email(rt, job.args["key"])
+        await _ingest_email(rt, job.args["key"], junk=bool(job.args.get("junk", False)))
 
     async def event(job: Job) -> None:
         await rt.handlers.dispatch(Event.model_validate(job.args["event"]))
@@ -211,7 +211,12 @@ async def poll_mailbox(rt: AutomationRuntime) -> int:
         await rt.inbound_mail.put(key, raw, "message/rfc822")
         await scheduler.enqueue_email_ingest(key)
 
-    return await rt.mail_poller.poll(handle)
+    async def handle_junk(_email_id: str, raw: bytes) -> None:  # #145 (16 Dec)
+        key = raw_key(raw)
+        await rt.inbound_mail.put(key, raw, "message/rfc822")
+        await scheduler.enqueue_email_ingest(key, junk=True)
+
+    return await rt.mail_poller.poll(handle) + await rt.mail_poller.poll(handle_junk, folder="junk")
 
 
 # ---------------------------------------------------------------- task bodies (plain functions: testable)
@@ -338,9 +343,10 @@ async def _download(rt: AutomationRuntime, found: inbound.MediaRef) -> tuple[byt
     return data, found.mime_type or mime
 
 
-async def _ingest_email(rt: AutomationRuntime, key: str) -> None:
+async def _ingest_email(rt: AutomationRuntime, key: str, *, junk: bool = False) -> None:
     """One stored inbox message: a bounce / complaint report (D44) updates suppression and the outbound row;
-    anything else is a buyer email for the deal."""
+    anything else is a buyer email for the deal. `junk` (#145): it came from the Junk folder: kept and shown
+    to staff, never answered by the AI."""
     raw = await rt.inbound_mail.get(key)
     if (feedback := parse_feedback(raw)) is not None:
         log.info("email.feedback", kind=feedback.kind, permanent=feedback.permanent)  # bounce / complaint
@@ -363,7 +369,7 @@ async def _ingest_email(rt: AutomationRuntime, key: str) -> None:
         keys.append(f"{folder}/{i}-{name}")
         await rt.media.put(keys[-1], attachment.data, attachment.content_type)
     async with rt.databases.transaction(LogicalDb.AUTOMATION) as s:
-        await inbound.record_email(s, mail, s3_key=key, attachment_keys=tuple(keys))
+        await inbound.record_email(s, mail, s3_key=key, attachment_keys=tuple(keys), junk=junk)
 
 
 # ---------------------------------------------------------------- TaskScheduler over the schedule table
@@ -433,8 +439,10 @@ class JobScheduler:
     async def enqueue_media_ingest(self, inbound_id: uuid.UUID) -> None:
         await self.store.enqueue(MEDIA, {"inbound_id": str(inbound_id)}, dedup_key=f"media:{inbound_id}")
 
-    async def enqueue_email_ingest(self, key: str) -> None:
-        await self.store.enqueue(EMAIL, {"key": key}, dedup_key=f"email:{sha256_hex(key.encode())}")
+    async def enqueue_email_ingest(self, key: str, *, junk: bool = False) -> None:
+        await self.store.enqueue(
+            EMAIL, {"key": key, "junk": junk}, dedup_key=f"email:{sha256_hex(key.encode())}"
+        )
 
     async def schedule_optout_check(self, unclear: StopUnclear, at: datetime) -> None:
         """§8.1 step 6: the "should we stop messaging you?" timer (any buyer message answers it)."""

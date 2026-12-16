@@ -14,6 +14,7 @@ from kx.core.event_payloads import (
     PriceProposed,
     ProductPublished,
     QuoteNotDelivered,
+    StaffTelegramLinked,
     make_event,
 )
 from kx.core.events import Outbox
@@ -27,6 +28,7 @@ AutomationPayload = (
     | ProductPublished
     | KbContentPublished
     | QuoteNotDelivered
+    | StaffTelegramLinked
 )
 
 _EVENT: dict[type[AutomationPayload], tuple[str, str]] = {
@@ -37,6 +39,7 @@ _EVENT: dict[type[AutomationPayload], tuple[str, str]] = {
     ProductPublished: (ev.CATALOGUE_PRODUCT_PUBLISHED, "cms_product"),  # §7: the CMS publish webhook
     KbContentPublished: (ev.KB_CONTENT_PUBLISHED, "cms_document"),  # §7: re-index the AI knowledge
     QuoteNotDelivered: (ev.QUOTE_NOT_DELIVERED, "outbound_message"),  # D32
+    StaffTelegramLinked: (ev.STAFF_TELEGRAM_LINKED, "telegram_chat"),  # #149: a staff member started the bot
 }
 
 
@@ -50,6 +53,8 @@ def _aggregate(payload: AutomationPayload) -> object:
             return payload.code
         case KbContentPublished():
             return f"{payload.collection}:{payload.doc_id}:{payload.locale}"
+        case StaffTelegramLinked():
+            return payload.chat_id
         case _:
             return payload.message_ref
 

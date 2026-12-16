@@ -9,6 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 import structlog
+from fastapi import Request  # #279 test: route annotations resolve at module level
 from pydantic import BaseModel
 
 from kx.core.logging import (
@@ -867,3 +868,49 @@ def test_python_warnings_become_warning_lines(capsys: pytest.CaptureFixture[str]
         assert line["category"] == "DeprecationWarning" and line["raised_at"] == "app.py:12"
     finally:
         logging.captureWarnings(False)
+
+
+async def test_bodies_are_in_the_request_line_with_secrets_hidden_files_sized_and_big_ones_cut() -> None:
+    """#279 (16 Dec, Hamthan): the request and the response body are on the `http.request` line; a password and
+    a sign-in code never are; an uploaded file is its type and size; a body over 64 KB is cut with a note."""
+    import httpx
+    from fastapi import FastAPI
+    from structlog.contextvars import merge_contextvars
+    from structlog.testing import capture_logs
+
+    from arifaa_pack.accesslog import BODY_MAX, AccessLog
+
+    app = FastAPI()
+    app.add_middleware(AccessLog)
+
+    @app.post("/v1/auth/login/verify")
+    async def verify(request: Request) -> dict[str, str]:
+        await request.body()
+        return {"access_token": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlLXZhbHVl", "role": "sales"}
+
+    @app.post("/v1/price-list/import")
+    async def upload(request: Request) -> dict[str, int]:
+        return {"bytes": len(await request.body())}
+
+    @app.post("/v1/notes")
+    async def notes(request: Request) -> dict[str, int]:
+        return {"bytes": len(await request.body())}
+
+    configure_logging("INFO", json=True, log_content=True)
+    transport = httpx.ASGITransport(app=app)
+    with capture_logs(processors=[merge_contextvars]) as logs:
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            await c.post("/v1/auth/login/verify", json={"challenge_token": "abc12345xyz", "code": "123456"})
+            await c.post(
+                "/v1/price-list/import", content=b"PK\x03\x04" + b"x" * 5000, headers={"content-type": XLSX}
+            )
+            await c.post("/v1/notes", content="y" * (BODY_MAX + 10), headers={"content-type": "text/plain"})
+    lines = {e["route"]: e for e in logs if e["event"] == "http.request"}
+    login = lines["/v1/auth/login/verify"]
+    assert login["request_body"]["code"] == "[secret]" and "123456" not in str(login)
+    assert login["response_body"]["role"] == "sales"
+    assert lines["/v1/price-list/import"]["request_body"] == {"file": XLSX, "bytes": 5004}
+    assert lines["/v1/notes"]["request_body"].endswith(f"[cut: {BODY_MAX + 10:,} bytes in all]")
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

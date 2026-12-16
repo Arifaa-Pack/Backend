@@ -24,6 +24,7 @@ def staff_contact(user: User) -> StaffContact:
         whatsapp=whatsapp,
         preferred="email" if user.preferred_alert_channel == "email" else "whatsapp",
         email_alerts="email" in user.alert_channels,
+        telegram=user.telegram_chat_id,  # #149: once they started the bot from the CRM's link
     )
 
 

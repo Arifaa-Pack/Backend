@@ -146,6 +146,11 @@ class BusinessSettings(BaseModel):
     # #219 (16 Dec): Arifa's own extra terms or disclaimer, printed last under "Terms" on every quotation
     # ({"en": ..., "ar": ...}; an empty text prints nothing); crm_0037
     quote_extra_terms: dict[str, str] = _alias("quote.extra_terms", {})
+    # #232 (16 Dec): one win-back message 3 days after LOST, drafted by the AI and sent only when the
+    # salesperson approves it (changes SRS §16, Arifa to approve: the switch); on WhatsApp outside the
+    # 24-hour window it goes as this approved template ({{1}} the buyer's name, {{2}} the message); crm_0042
+    winback_enabled: bool = _alias("winback.enabled", True)
+    winback_template: str = _alias("winback.template", "winback", min_length=1)
     flags: dict[str, bool] = Field(default_factory=dict)
 
     @property

@@ -47,6 +47,7 @@ from kx.agents.roles.registry import (
     team_member,
 )
 from kx.agents.router.service import Route, route
+from kx.agents.runtime import staff_english
 from kx.agents.runtime.contact_check import (
     CHECK_CHANNELS,
     CHECK_READ,
@@ -79,6 +80,7 @@ from kx.core.contracts import (
     SiteManifestSource,
 )
 from kx.core.db import Databases
+from kx.core.event_payloads import WinbackDue
 from kx.core.fallback import CircuitBreaker
 from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
 from kx.core.metrics import emit_metric
@@ -87,6 +89,27 @@ from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
+
+# #232 / #330 (16 Dec): messages the AI writes outside a buyer turn from the buyer's own conversation
+NO_CONVERSATION: Final = uuid.UUID(int=0)  # every conversation of the deal counts as "another channel"
+TRANSCRIPT_TURNS: Final = 12
+FOLLOWUP_LINE_CHARS: Final = 300
+WINBACK: Final = (
+    "This buyer's deal was closed as lost a few days ago. What our salesperson recorded about why (for you "
+    "only; never quote it): {why}. Write ONE short, warm message (at most three sentences) to win them back, "
+    "from their own conversation above: show that we remember what they were looking for and invite them to "
+    "tell us if their plans change or if we can help with anything now. Never push. Never offer or mention a "
+    "price, discount, percentage, sample, lid, delivery date or payment term, and never promise anything our "
+    "team has not approved. Do not sign it: our salesperson checks it before it is sent."
+)
+FOLLOWUP_LINE: Final = (
+    "Write ONE short sentence (at most 25 words) for our follow-up message to this buyer about their "
+    "quotation. Our fixed opening already greets them and mentions the quotation, so do not greet, "
+    "introduce yourself or sign. Give them one natural reason to reply that fits their own conversation "
+    "above, such as a question about their plans, the product or the quantity they asked about. Never offer "
+    "a sample or a lid unless the buyer asked about it themselves (samples are our salesperson's decision); "
+    "never mention a price, discount, percentage, delivery date or payment term."
+)
 # Channels a quotation goes out on (the CRM's `ContactView.quote_channel`), as the reply channel type
 _QUOTE_CHANNELS: Final[dict[str, Channel]] = {
     "whatsapp": "whatsapp",
@@ -928,6 +951,135 @@ class AgentService:
             )
         log.info("agents.cover_note", deal_ref=str(deal_id), written=bool(note) and not ctx.log.blocked)
         return note if note and not ctx.log.blocked else None
+
+    async def write_english(self, line_id: int, text: str, language: str | None) -> bool:
+        """#323 (16 Dec): the English of a message line on the deal timeline, for the salesperson, stored once
+        beside the original. No model call for an English line; skipped at the daily spend cap (D34), whose
+        cost it counts; a model failure leaves the line untranslated (logged with its cause), never the
+        buyer's conversation held up: this runs in its own job after the message was recorded."""
+        if not staff_english.wanted(text, language):
+            return False
+        if self.budget_left is not None and not await self.budget_left():
+            log.info("agents.english_skipped", line_id=line_id, cause="spend_cap")
+            return False
+        run = RunLog()
+        try:
+            english = await staff_english.translate(self.runner.models.for_tier(ModelTier.FAST), text, run)
+        except Exception as exc:
+            log.warning(
+                "agents.english_failed",
+                line_id=line_id,
+                error=type(exc).__name__,
+                cause="english_not_written",
+                fix=FIXES["english_not_written"],
+            )
+            return False
+        finally:
+            await self._count_spend(run.cost_usd)
+        saved = english is not None and await self.gateway.save_english(line_id, text, english)
+        log.info("agents.english", line_id=line_id, language=language, saved=saved)
+        return saved
+
+    async def _count_spend(self, cost: Decimal) -> None:
+        """D34: the daily AI spend cap counts work done outside a buyer turn too; metering never fails it."""
+        if self.on_spend is None or not cost:
+            return
+        try:
+            await self.on_spend(cost)
+        except Exception:
+            log.warning("agents.spend_record_failed", exc_info=True)
+
+    async def _transcript(self, deal_id: uuid.UUID) -> str | None:
+        """The buyer's own conversation on the deal: its latest turns on every channel, oldest first."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            return await TurnStore.other_channels(s, deal_id, NO_CONVERSATION, limit=TRANSCRIPT_TURNS)
+
+    async def _written_line(
+        self,
+        deal: DealContext,
+        instruction: str,
+        *,
+        channel: Channel,
+        language: str,
+        run_name: str,
+        cause: str,
+    ) -> str | None:
+        """One short message the AI writes outside a buyer turn, from the buyer's own conversation (#232 the
+        win-back draft, #330 the day-10 reason): the communication role on the FAST tier, no price at all
+        (the price guard regenerates once, then blocks), counted by the daily spend cap. None at the cap, on
+        a block or on a model failure (logged with `cause`): the caller has its own fallback."""
+        if self.budget_left is not None and not await self.budget_left():
+            log.info("agents.line_skipped", run=run_name, deal_ref=str(deal.deal_id), cause="spend_cap")
+            return None
+        ctx = AgentContext(
+            deal=deal,
+            spec=self.registry.get(AiRole.COMMUNICATION),
+            channel=channel,
+            language=language,
+            gateway=self.gateway,
+            prompts=self.prompts,
+            price_check=self.price_check,
+            summary=await self._transcript(deal.deal_id),
+        )
+        config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": run_name}
+        try:
+            text = await compose(
+                self.runner.models.for_tier(ModelTier.FAST), ctx, "", instruction, (), config
+            )
+        except Exception as exc:
+            log.warning(
+                "agents.line_failed",
+                run=run_name,
+                deal_ref=str(deal.deal_id),
+                error=type(exc).__name__,
+                cause=cause,
+                fix=FIXES[cause],
+            )
+            return None
+        finally:
+            await self._count_spend(ctx.log.cost_usd)
+        text = clip_for_channel(text.strip(), channel)
+        if not text or ctx.log.blocked:
+            log.info("agents.line_blocked", run=run_name, deal_ref=str(deal.deal_id), blocked=ctx.log.blocked)
+            return None
+        log.info("agents.line_written", run=run_name, deal_ref=str(deal.deal_id))
+        return text
+
+    async def write_winback(self, due: WinbackDue) -> str | None:
+        """#232 (16 Dec): the win-back draft for a deal LOST 3 days ago, in the buyer's language, for the
+        salesperson to check and send (it never goes to the buyer from here). None: they write it."""
+        deal = await self.gateway.deal_context(due.deal_ref)
+        reason = due.lost_reason.replace("_", " ") if due.lost_reason else None  # "bought competitor"
+        why = "; ".join(x for x in (reason, due.lost_note) if x) or "not recorded"
+        return await self._written_line(
+            deal,
+            WINBACK.format(why=" ".join(why.split())[:300]),
+            channel=due.channel,
+            language=due.language,
+            run_name="winback",
+            cause="winback_not_written",
+        )
+
+    async def followup_line(self, deal_ref: uuid.UUID, language: str) -> str | None:
+        """#330 (16 Dec), `FollowUpWriter`: the reason line of the day-10 follow-up, one line (a WhatsApp
+        template variable holds no line break). None, and the fixed line goes, while a person runs the deal
+        (the AI is off), at the spend cap, on a guard block or a failure."""
+        try:
+            deal = await self.gateway.deal_context(deal_ref)
+        except Exception:
+            log.warning("agents.followup_line_no_deal", deal_ref=str(deal_ref), exc_info=True)
+            return None
+        if not deal.ai_enabled:
+            return None
+        line = await self._written_line(
+            deal,
+            FOLLOWUP_LINE,
+            channel="whatsapp",
+            language=language,
+            run_name="followup_line",
+            cause="followup_line_not_written",
+        )
+        return " ".join(line.split())[:FOLLOWUP_LINE_CHARS] if line else None
 
     async def tell_buyer(
         self,

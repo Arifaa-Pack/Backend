@@ -334,3 +334,15 @@ def test_automation_0011_upgrades_downgrades_and_upgrades_again(pg_databases: di
     finally:
         with psycopg.connect(admin, autocommit=True) as c:
             c.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+async def test_a_staff_members_start_link_goes_to_the_crm_and_never_becomes_a_buyer(auto_db: Any) -> None:
+    """#149 (16 Dec): "/start st_<token>" from the CRM's staff link is passed to the CRM (which checks it): no
+    buyer thread, no inbound message, no AI turn."""
+    update = tg_update(tg_message(text="/start st_" + "A" * 43))
+    assert await record(auto_db, update) == []
+    assert await sql(auto_db, "SELECT count(*) FROM threads") == [(0,)]
+    assert await sql(auto_db, "SELECT count(*) FROM inbound_messages") == [(0,)]
+    (event,) = await sql(auto_db, "SELECT event_type, payload FROM outbox_events")
+    assert event[0] == "staff.telegram_linked.v1"
+    assert (event[1]["payload"], event[1]["chat_id"]) == ("st_" + "A" * 43, BUYER)

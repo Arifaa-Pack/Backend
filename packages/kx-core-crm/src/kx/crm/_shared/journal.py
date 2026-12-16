@@ -17,6 +17,7 @@ from kx.core.errors import Forbidden
 from kx.core.event_payloads import EventPayload, make_event
 from kx.core.events import Outbox
 from kx.core.logging import bound_ids, current_trace_id, get_logger, safe_fields
+from kx.crm._shared import english
 from kx.crm.models import AuditEvent, TimelineEvent
 from kx.crm.models.base import SCHEMA
 
@@ -86,8 +87,10 @@ async def record(
     after: dict[str, Any] | None = None,
     timeline: Timeline | None = None,
     emit: Emit | tuple[Emit, ...] = (),
-) -> None:
-    """Audit + timeline + events for one state change (same transaction as the change itself)."""
+) -> TimelineEvent | None:
+    """Audit + timeline + events for one state change (same transaction as the change itself); the timeline
+    line written, if any. #323 (16 Dec): a message line that may not be in English also asks the agents for
+    its English (whichever writer wrote it: the buyer's message, the AI's reply or a staff member's)."""
     session.add(
         AuditEvent(
             actor_type=actor.type,
@@ -102,22 +105,23 @@ async def record(
         )
     )
     _log_change(actor, action, entity_type, entity_id, before=before, after=after, timeline=timeline)
+    line: TimelineEvent | None = None
     if timeline is not None:
-        session.add(
-            TimelineEvent(
-                deal_id=timeline.deal_id,
-                contact_id=timeline.contact_id,
-                kind=timeline.kind,
-                channel=timeline.channel,
-                direction=timeline.direction,
-                summary=timeline.summary,
-                ref_type=timeline.ref_type,
-                ref_id=timeline.ref_id,
-                actor_type=timeline.actor_type or actor.type,
-                actor_id=actor.id,
-                **({"at": timeline.at} if timeline.at is not None else {}),
-            )
+        line = TimelineEvent(
+            deal_id=timeline.deal_id,
+            contact_id=timeline.contact_id,
+            kind=timeline.kind,
+            channel=timeline.channel,
+            direction=timeline.direction,
+            summary=timeline.summary,
+            ref_type=timeline.ref_type,
+            ref_id=timeline.ref_id,
+            actor_type=timeline.actor_type or actor.type,
+            actor_id=actor.id,
+            **({"at": timeline.at} if timeline.at is not None else {}),
         )
+        session.add(line)
+        await english.ask(session, line)
     for e in (emit,) if isinstance(emit, Emit) else emit:
         await Outbox.add(
             session,
@@ -126,6 +130,7 @@ async def record(
                 e.event_type, e.aggregate_type, e.aggregate_id, e.payload, correlation_id=e.correlation_id
             ),
         )
+    return line
 
 
 def _log_change(

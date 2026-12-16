@@ -1610,9 +1610,10 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
             reason=f"reopened: {reason}"[:500],
         )
     )
-    from kx.crm.deals import followups  # noqa: PLC0415 - import cycle; a reopened deal needs a person (#47)
+    from kx.crm.deals import followups, winback  # noqa: PLC0415 - import cycle; a reopened deal needs a person (#47)
 
     await followups.pause(session, deal, actor, now)
+    await winback.close_on_reopen(session, deal, now)  # #232: no win-back to a buyer the team talks to again
     await record(
         session,
         actor,

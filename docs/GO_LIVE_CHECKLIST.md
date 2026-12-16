@@ -147,9 +147,16 @@ New on 1 Dec (OPEN_QUESTIONS #36; the code sends them after WP-D1 / WP-D3 / WP-D
 12-hour holding line on a taken-over channel, #113).
 Staff: `approval_request`, `approval_reminder`, `approval_escalation`, `change_request`, `negotiation_paused` (from WP-D4 a below-minimum request no longer pauses the AI: rename it then, #113),
 `staff_notice`, `final_quote_alert`.
-New on 16 Dec (the code sends it after WP-H9): a buyer template for the **win-back** message (#232: one message on
-the third day after LOST, written by the AI from the buyer's conversation and approved by the salesperson; outside
-the 24-hour window it can only go as an approved template). Its name is set when WP-H9 is built.
+New on 16 Dec (built in step 13 of the 16 Dec plan): the buyer template **`winback`** (#232: one message on the
+third day after LOST, written by the AI from the buyer's conversation and approved by the salesperson; outside the
+24-hour window it can only go as this template). Two variables: `{{1}}` the buyer's name, `{{2}}` the approved
+message (one line), for example "Hello {{1}}, this is ARIFA Packing. {{2}} We are here whenever you need us." (Meta
+refuses a template that starts or ends with a variable). The CRM setting `winback.template` names it;
+`winback.enabled` switches the win-back off (it changes SRS §16, which Arifa must approve).
+Changed on 16 Dec (#330): **`followup_3`** (day 10) gets one variable, `{{1}}`, the reason line the AI writes from
+the conversation (for example "Hello, following up on your ARIFA Packing quotation. {{1}} Just reply here."). Until
+Meta approves the new version the old one keeps sending, without the line (the code sends only as many values as the
+approved text has).
 Record each in the CRM (Settings > WhatsApp templates) and mark it approved when Meta approves. A later edit
 creates a new version (`name_v2`) for Meta; the approved one keeps sending.
 (3 Dec, WP-E7) The whole set can also be loaded at once from the file used for the Meta / SES submission:

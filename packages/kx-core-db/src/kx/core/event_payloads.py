@@ -34,6 +34,39 @@ class StaffContact(EventPayload):
     # D66 (#101): where reminders go first (the 30-minute one of the below-minimum ladder)
     preferred: Literal["whatsapp", "email"] = "whatsapp"
     email_alerts: bool = False  # D71 (#2): the person added email to their alert channels
+    telegram: str | None = None  # #149 (16 Dec): the staff member's Telegram chat, once they started the bot
+
+
+class StaffTelegramLinked(EventPayload):
+    """#149 (16 Dec): "/start st_<token>" reached the bot: the CRM checks the token and keeps the chat as that
+    staff member's alert channel (automation never reads users)."""
+
+    payload: str  # the deep-link payload as received (the CRM verifies it)
+    chat_id: str
+    profile_name: str | None = None
+
+
+class MessageRecorded(EventPayload):
+    """#323 (16 Dec): a buyer message, AI reply or staff message on the deal timeline that may not be in
+    English. The agents write its English once (FAST model) beside the original for the salesperson."""
+
+    line_id: int  # crm.timeline_events.id
+    deal_ref: uuid.UUID | None
+    direction: Literal["in", "out"]
+    text: str  # the line as stored (the translation is kept only while the line still holds it)
+    language: str | None = None  # the buyer's stored language; the text's own script decides first
+
+
+class WinbackDue(EventPayload):
+    """#232 (16 Dec): the deal went LOST 3 days ago; the AI writes one short win-back message from the buyer's
+    own conversation for the salesperson to check and send (`task_ref`, their inbox task)."""
+
+    deal_ref: uuid.UUID
+    task_ref: uuid.UUID
+    channel: Literal["whatsapp", "email", "telegram"]
+    language: str = "en"
+    lost_reason: str | None = None  # what the salesperson recorded (staff text, never sent as written)
+    lost_note: str | None = None
 
 
 class DealQualified(EventPayload):
@@ -245,6 +278,9 @@ class MessageReceived(EventPayload):
     # M8: False = an email whose SPF/DKIM/DMARC did not pass. Stored and shown to staff flagged "sender not
     # verified"; the AI does not answer it, it never stops messages by rule and is not linked to a contact.
     sender_verified: bool = True
+    # #145 (16 Dec): an email the spam filter filed as junk: stored and shown to staff (who are alerted),
+    # never answered by the AI (it may be spam), never a stop by rule
+    junk: bool = False
     # 4 Dec (Telegram deep link): the payload of "/start <payload>" when the buyer tapped the website's
     # t.me link; it joins this chat to the website buyer's contact and deal (signed, expiring, kx.core.signed)
     start_payload: str | None = None
@@ -557,6 +593,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.CONSENT_OPTED_OUT: OptedOut,
     ev.CONSENT_STOP_UNCLEAR: StopUnclear,
     ev.STAFF_NOTICE: StaffNotice,
+    ev.STAFF_TELEGRAM_LINKED: StaffTelegramLinked,
     ev.DEAL_REQUIREMENT_SUMMARY: RequirementSummary,
     ev.CATALOGUE_PRODUCT_PUBLISHED: ProductPublished,
     ev.PRICE_LIST_CHANGED: PriceListChanged,
@@ -567,6 +604,8 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.QUOTE_NOT_DELIVERED: QuoteNotDelivered,
     ev.QUOTE_RESEND_REQUESTED: QuoteResendRequested,
     ev.CONTENT_PUBLISHED: ContentPublished,
+    ev.MESSAGE_RECORDED: MessageRecorded,
+    ev.DEAL_WINBACK_DUE: WinbackDue,
 }
 
 

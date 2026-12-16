@@ -68,6 +68,8 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | A deleted record in full with its history (#199, 16 Dec) | `kx.crm.trash.service`: `deleted_item`, `history` |
 | The website id proposed for an item with no website product (#173, #205, 16 Dec) | `kx.crm.catalogue.items.website_key` (the CMS makes the draft; `mirror_product` links it on publish) |
 | Shipping cartons counted in units (#284, 16 Dec) | `kx.crm.deals.service.plan_cartons` (units per carton; `CrmGateway.plan_cartons`, the AI's `shipping_cartons`) |
+| One win-back message after LOST, approved by the salesperson (#232, 16 Dec) | `kx.crm.deals.winback`: `propose` (daily job `crm.winback`), `save_draft` (`CrmGateway.save_winback`), `send` / `skip`, `reach` and `stopped_channels` (the first channel the buyer did not stop) |
+| The English of a message line for the salesperson (#323, 16 Dec) | `kx.crm._shared.english`: `ask` (written by `journal.record` for every message line), `save` (`CrmGateway.save_english`); the agents' `AgentService.write_english` |
 | Advance → PAYMENT, WON with the re-order date + order, order statuses | `kx.crm.orders.service`: `record_payment`, `mark_won`, `update_order_status` |
 | LOST proposal after silence (task, never automatic) | `kx.crm.deals.lost_proposals.propose_lost` (daily job `lost_proposals`) |
 | Audit + timeline + outbox in one call | `kx.crm._shared.journal.record()` |
@@ -122,7 +124,9 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | STOP flow, unsubscribe link | `kx.automation.optout`, `kx.automation.optout.router` |
 | Admin: regional numbers, templates | `kx.automation.admin.router.build_router` |
 | Price scraping → proposals | `kx.automation.scraping.service.PriceScraper` |
-| §16 follow-ups (day 2 / 5 / 10, re-order; days 2/5/10/17/24 from WP-D1, #32) | `kx.automation.followups.service.FollowUps` (scheduled by `EventHandlers`) |
+| §16 follow-ups (day 2 / 5 / 10, re-order; days 2/5/10/17/24 from WP-D1, #32) | `kx.automation.followups.service.FollowUps` (scheduled by `EventHandlers`); #330 (16 Dec): the day-10 reason line from a `FollowUpWriter` (the agents), else `buyer.followup_reason` |
+| Template values Meta accepts (#330, 16 Dec) | `kx.automation.outbound.service.template_values` (as many as the approved text has placeholders, one line each) |
+| Does a mail domain take email (#144, 16 Dec) | `kx.automation.DnsDomainCheck` (MX, else A/AAAA; a DNS failure never blocks; one day's cache); `OutboundService(mail_domains=...)` |
 | Feature slices (ADR-0001) | one folder per feature under `kx/automation/`: `outbound/`, `inbound/`, `optout/`, `webhooks/`, `whatsapp/`, `email/`, `calls/`, `alerts/`, `followups/`, `scraping/`, `cms/`, `admin/`; shared code in `_shared/` (outbox, ports, settings, media, channel errors, the send helper); map `docs/arch/AUTOMATION_AGENTS_SLICES.md` |
 | What an app imports | `from kx.automation import ...`: the 33 names of `kx/automation/__init__.py` (`__all__`); import-linter enforces it |
 
@@ -148,6 +152,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | What the buyer means after a quote (#301, 16 Dec): ONE reading on the SMART tier with the history (intent, numbers, payment part, about the open request), replies on the FAST tier (#326) | `kx.agents.graphs.deal` (`BuyerAsk`); the fixed lines with the AI's question after them: `kx.agents.graphs.hold` (`holding_line`, `with_question`) |
 | Site navigation eval | `kx/agents/evals/site_nav/cases.json` (also `docs/handoff/vectors/site-nav.json`), test `tests/integration/test_site_nav_eval.py` |
 | Run cost table | `kx.agents.runtime.runs.PRICES`, `call_cost` |
+| A short message written outside a buyer turn from the buyer's own conversation, price-guarded (#232, #330, 16 Dec) | `AgentService._written_line` (`write_winback`, `followup_line`); the English for staff: `kx.agents.runtime.staff_english` |
 | Entry point | `kx.agents.runtime.service.AgentService`, `kx.agents.handlers.AgentHandlers` |
 | Test kit | `kx.agents.testing` (fake model, `FakeCrmGateway`, fake embedder), `kx.agents.evals` (§23 scenarios s01-s10 + trick prompts t01-t07) |
 | Change requests from the AI | tool `kx.agents.tools.service.raise_change_request`; deal graph `intent=change` and the reading's `payment` part (#249); phrases `Phrase.CHANGE_REQUEST`, `Phrase.PAYMENT_TO_SALESPERSON`, `team_member` |

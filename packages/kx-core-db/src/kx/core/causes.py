@@ -130,6 +130,8 @@ FIXES: Final[dict[str, str]] = {
     "window_closed": "WhatsApp's 24-hour window is closed: only an approved template can open it again",
     "no_address": "the contact has no address on this channel: add the phone or email to the contact",
     "invalid_recipient": "the phone number or email is not valid: correct it on the contact",
+    "email_domain": "the email's domain has no mail server (it does not exist or takes no mail): the address "
+    "is probably mistyped; correct it on the contact (#144)",
     "unclear_contact": "the WhatsApp number is not reachable: confirm the number or add an email",
     "letterhead_incomplete": "the company details printed on quotes are incomplete: fill them in "
     "(PATCH /v1/company)",
@@ -148,6 +150,12 @@ FIXES: Final[dict[str, str]] = {
     "cms_no_draft": "save a draft first, then publish",
     "cms_family": "publish the product family first, then the product",
     "cms_media_missing": "upload the file to storage first, then confirm it",
+    # #275 / #276 (16 Dec): the CMS's website preview and media storage
+    "cms_preview_unset": "set the website's address for the CMS (KX_APP_WEBSITE_URL) and restart the API",
+    "cms_media_unset": "set the media storage (KX_STORAGE__*: the R2 or MinIO bucket and its keys) and "
+    "restart",
+    "cms_media_unreachable": "the media storage did not answer: check the bucket's address and keys "
+    "(KX_STORAGE__*) and that MinIO / R2 is up; the error line before this one names the storage's reason",
     # WP-H5 (15 Dec): why the AI handed a turn to the salesperson (turn.handover)
     "ai_circuit_open": "the AI vendor failed 3 times within 60 s, so AI replies pause for 5 minutes "
     "(D30): the llm.error lines before this one give the vendor's reason (rate limit, key, outage)",
@@ -213,6 +221,16 @@ FIXES: Final[dict[str, str]] = {
     "buyer' (POST /v1/contacts/{id}/claim-details) with a note",
     "cover_note_not_written": "the AI could not write the line for the quotation message: the CRM uses one "
     "of its approved lines instead (the quote is not held up); the llm.error lines give the vendor's reason",
+    "winback_not_written": "the AI could not write the win-back message (#232): the salesperson's inbox "
+    "task asks them to write it or skip it; the llm.error lines give the vendor's reason",
+    "followup_line_not_written": "the AI could not write the reason line of the day-10 follow-up (#330): the "
+    "fixed line (buyer.followup_reason) went instead; the llm.error lines give the vendor's reason",
+    "winback_template": "WhatsApp's 24-hour window is closed and the win-back template is not approved: "
+    "register the template named in the CRM setting winback.template with Meta ({{1}} the buyer's name, "
+    "{{2}} the message), or send the message on another channel",
+    "english_not_written": "the AI could not write the English of a message for the salesperson (#323): the "
+    "line shows only the original; the llm.error lines give the vendor's reason (the buyer's conversation "
+    "is not affected)",
     "first_quote_not_drafted": "the quote could not be drafted when the deal was fully qualified: open the "
     "deal and press Request quote; the error line has the reason",
     "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
@@ -234,6 +252,8 @@ FIXES: Final[dict[str, str]] = {
     "product_invalid": "the new product breaks a product workbook rule (the answer lists field and error): "
     "correct it and add it again",
     "carton_size": "the shipping-carton size must be more than 0 units per carton (#284)",
+    "unknown_parameter": "the report was given a query parameter it does not take (the answer lists the ones "
+    "it takes): check the spelling, e.g. period_from / period_to (#257)",
     # step 11 (16 Dec, WP-H12b): quotes and pricing
     "line_no_quantity": "the deal line has no quantity yet: add it on the deal (PATCH "
     "/v1/deals/{id}/requirements/{line})",

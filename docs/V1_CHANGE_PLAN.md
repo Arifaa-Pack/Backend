@@ -91,7 +91,7 @@ describe until its work package is done.
 | 10 | WP-H12 a | stops with one confirm (no answer is not a stop), deletion soft then erase (reminder the day before), per-channel kill switch, the manager's rights (built 16 Dec) | 3 |
 | 11 | WP-H12 b | quotes and pricing: preview, approver names, quotes page, the hand-price rule, terms and bank details, 2 decimals per unit, freight line, summary PDF, two channels, quote failures that name the cause (built 16 Dec) | 4.5 |
 | 12 | WP-H12 c | records, catalogue, CMS: add product, company page, deleted items, flags, v2 routes hidden, ERP category / Excel names / import history, units, units per carton, ERP items as CMS drafts, quantities read from the context (#331) (built 16 Dec) | 4.5 |
-| 13 | WP-H12 d | automation: MX check, junk mail, staff Telegram alerts, webhook 403, wa.me code, win-back, translations for the salesperson, the day-10 reason (#330) | 4.5 |
+| 13 | WP-H12 d | automation: MX check, junk mail, staff Telegram and email alerts, webhook 403, wa.me code (built in step 6), win-back, translations for the salesperson, the day-10 reason (#330), clear CMS errors, request and response bodies in the logs (built 16 Dec) | 4.5 |
 | 14 | Checkpoint 2 | every test; rebuild; the live scenarios (website, email in and out, Telegram through the tunnel, voice timing); fixes (#316) | 3.5 |
 | 15 | Hand-off and docs | the frontend changes per owner, the tester status, the regenerated API docs, feature map and Word copies | 2.5 |
 | 16 | Frontend code | pull the three frontend repos; the screen changes locally | 6-10 |

@@ -37,6 +37,7 @@ from kx.automation._shared.channels import Attachment, ChannelError, EmailTransp
 from kx.automation._shared.outbox import emit
 from kx.automation._shared.ports import Clock, MediaStore, TaskScheduler, utc_now
 from kx.automation._shared.settings import AutomationSettings
+from kx.automation.email.mx import DomainCheck
 from kx.automation.models import (
     ChannelAccount,
     InboundMessage,
@@ -139,6 +140,14 @@ def render_template(body: str, variables: list[str], params: tuple[str, ...]) ->
     return _PLACEHOLDER.sub(value, body)
 
 
+def template_values(body: str, params: tuple[str, ...]) -> tuple[str, ...]:
+    """The values Meta gets for an approved template: as many as its text has placeholders (Meta refuses
+    more), each on one line (Meta refuses a line break or a tab in a value). #330: a day-10 template
+    registered before its reason variable still goes, without the AI's line."""
+    wanted = len(set(_PLACEHOLDER.findall(body)))
+    return tuple(" ".join(p.split()) for p in params[:wanted])
+
+
 @dataclass(frozen=True, slots=True)
 class _Prepared:
     """Everything `send()` needs that comes from outside the database transaction."""
@@ -168,9 +177,11 @@ class OutboundService:
         unsubscribe_link: Callable[[str], str] | None = None,
         template_spend: TemplateSpend | None = None,
         telegram: TelegramTransport | None = None,  # #116; None = Telegram not configured
+        mail_domains: DomainCheck | None = None,  # #144: the MX check of an email's domain
     ) -> None:
         self._db = databases
         self._telegram = telegram
+        self._mail_domains = mail_domains
         self._settings = settings
         self._grants = grants
         self._kill = kill_switch
@@ -224,18 +235,23 @@ class OutboundService:
             log.debug("outbound.duplicate", outbound_id=str(existing))
             return existing
         address, rhash = _recipient(request)
-        if request.channel == "telegram" and request.kind in STAFF_KINDS:  # #116: a buyer channel only
-            raise RuleViolation("staff messages never go to Telegram", reason="channel")
+        # #149 (16 Dec): a staff notice may go to Telegram: only to the chat a staff member linked from the
+        # CRM (the CRM puts it in the notice), through the company's one bot; an approval alert stays WhatsApp
+        if request.channel == "telegram" and request.kind is OutboundKind.APPROVAL_ALERT:
+            raise RuleViolation("approval alerts never go to Telegram", reason="channel")
         held = await self._transient_checks(request.channel, rhash, request.kind)
         if request.kind in PROACTIVE_KINDS and await self._kill.engaged("marketing"):  # D35 step 1
             raise RuleViolation("marketing sends are switched off", reason="kill_switch")
+        takes_mail = await self._takes_mail(request.channel, address)  # #144: before the transaction
 
         message_id = new_id()
         async with self._db.transaction(LogicalDb.AUTOMATION) as s:
             account = await channel_account(
                 s,
                 request.channel,
-                "internal_alerts" if request.kind in STAFF_KINDS else "customer",
+                "internal_alerts"
+                if request.kind in STAFF_KINDS and request.channel != "telegram"
+                else "customer",
                 address=address,
                 country=request.buyer_country,
             )
@@ -245,7 +261,8 @@ class OutboundService:
             template = await self._template(s, request)
             await self._template_cap(request, template)
             prepared = await self._prepare(request, address, rhash, template)
-            reason = await self._block_reason(
+            reason = "email_domain" if takes_mail is False else None  # #144: a mistyped domain
+            reason = reason or await self._block_reason(
                 s, request=request, p=prepared, thread=thread, template=template, message_id=message_id
             )
             not_before = None if reason else await self._not_before(s, request, prepared)
@@ -410,6 +427,13 @@ class OutboundService:
         if request.kind in PRICED_KINDS:
             return await self._grant_refusal(request, p, message_id)
         return None
+
+    async def _takes_mail(self, channel: str, address: str) -> bool | None:
+        """#144 (16 Dec): an email's domain takes mail (MX); None when not an email, not checked, or DNS did
+        not answer (never a block)."""
+        if channel != "email" or self._mail_domains is None or "@" not in address:
+            return None
+        return await self._mail_domains.takes_mail(address.rsplit("@", 1)[1])
 
     def _session_open(self, thread: ThreadRef) -> bool:
         """Meta allows free-form messages only within 24 h of the buyer's last message."""
@@ -647,7 +671,11 @@ class OutboundService:
                 media_id = await self._whatsapp.upload_media(pdf, "application/pdf", filename)
                 document = DocumentRef(filename, media_id=media_id)
             return await self._whatsapp.send_template(
-                row.to_address, template.sent_as, template.language, params, document
+                row.to_address,
+                template.sent_as,
+                template.language,
+                template_values(template.body, params),
+                document,
             )
         if pdf is not None:
             media_id = await self._whatsapp.upload_media(pdf, "application/pdf", filename)

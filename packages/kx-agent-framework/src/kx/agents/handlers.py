@@ -34,11 +34,13 @@ from kx.core.event_payloads import (
     ContactAnonymised,
     KbContentPublished,
     MessageReceived,
+    MessageRecorded,
     QuoteApproved,
     QuoteCorrectionRequested,
     QuoteRejected,
     QuoteSubmitted,
     SpecialPriceSet,
+    WinbackDue,
     parse_payload,
 )
 from kx.core.events import Event, inbox_once
@@ -79,6 +81,8 @@ HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.SPECIAL_PRICE_SET: "agents.tell_special_price",
     ev.CONTACT_ANONYMISED: "agents.anonymise",
     ev.KB_CONTENT_PUBLISHED: "agents.kb_reindex",
+    ev.MESSAGE_RECORDED: "agents.english",  # #323 (16 Dec): the English of a message line for the salesperson
+    ev.DEAL_WINBACK_DUE: "agents.winback",  # #232 (16 Dec): the win-back draft for the salesperson to check
 }
 
 
@@ -135,6 +139,8 @@ class AgentHandlers:
             ev.SPECIAL_PRICE_SET: self._special_price,
             ev.CONTACT_ANONYMISED: self._anonymise,
             ev.KB_CONTENT_PUBLISHED: self._kb,
+            ev.MESSAGE_RECORDED: self._english,
+            ev.DEAL_WINBACK_DUE: self._winback,
         }
         return {t: self._once(HANDLERS[t], h) for t, h in impl.items()}
 
@@ -209,6 +215,9 @@ class AgentHandlers:
         if not m.sender_verified:  # M8: a forged sender gets no AI answer (staff review it)
             log.info("agents.unverified_sender_no_reply", message_ref=str(m.message_ref))
             return
+        if m.junk:  # #145 (16 Dec): filed as junk by the spam filter: staff check it, the AI never answers
+            log.info("agents.junk_email_no_reply", message_ref=str(m.message_ref))
+            return
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
         if (
@@ -271,7 +280,7 @@ class AgentHandlers:
         if event.event_type != ev.MESSAGE_RECEIVED:
             return
         m = parse_payload(event, MessageReceived)
-        if m.opted_out or not m.sender_verified or not m.text.strip():
+        if m.opted_out or not m.sender_verified or m.junk or not m.text.strip():
             return
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
@@ -308,6 +317,19 @@ class AgentHandlers:
         await self.service.write_cover_note(
             p.deal_ref, trigger_event=event.event_type, trigger_event_id=event.event_id
         )
+
+    async def _english(self, event: Event) -> None:
+        """#323 (16 Dec): a message line that may not be in English: its English beside it in the CRM."""
+        p = parse_payload(event, MessageRecorded)
+        await self.service.write_english(p.line_id, p.text, p.language)
+
+    async def _winback(self, event: Event) -> None:
+        """#232 (16 Dec): a deal LOST 3 days ago: the AI drafts one win-back message from the buyer's own
+        conversation; it goes on the salesperson's inbox task (they send, edit or skip it), never to the buyer
+        from here. No draft (a failure, the spend cap, a guard block): the task asks them to write it."""
+        p = parse_payload(event, WinbackDue)
+        text = await self.service.write_winback(p)
+        await self.service.gateway.save_winback(p.deal_ref, p.task_ref, text)
 
     async def _quote(self, event: Event) -> None:
         if event.event_type == ev.QUOTE_APPROVED:

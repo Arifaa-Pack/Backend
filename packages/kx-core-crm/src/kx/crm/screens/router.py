@@ -45,6 +45,7 @@ class InboxItemOut(_Out):
     due_at: datetime | None
     created_at: datetime
     overdue: bool
+    title_en: str | None = None  # #323 (16 Dec): the English of a buyer's message not written in English
 
 
 class TaskOut(_Out):

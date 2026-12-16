@@ -51,6 +51,7 @@ from kx.core.errors import RuleViolation
 from kx.core.identity import phone_kind, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
+from kx.crm._shared import english as message_english
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor
 from kx.crm.approvals import service as approvals
@@ -58,7 +59,7 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
-from kx.crm.deals import followups, identity, takeover
+from kx.crm.deals import followups, identity, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -482,6 +483,14 @@ class CrmGatewayImpl:
                 # and calls too (the written chats do it in `jobs`); before, a buyer who answered in the
                 # site chat still got the day-N follow-up (4 Dec SRS review)
                 await followups.on_buyer_message(s, await self._deps.settings.get(s), deal, self._deps.now())
+
+    async def save_english(self, line_id: int, original: str, english: str) -> bool:
+        async with self._tx() as s:
+            return await message_english.save(s, line_id, original, english)
+
+    async def save_winback(self, deal_id: uuid.UUID, task_ref: uuid.UUID, text: str | None) -> bool:
+        async with self._tx() as s:
+            return await winback.save_draft(s, deal_id, task_ref, text)
 
     async def raise_change_request(
         self,

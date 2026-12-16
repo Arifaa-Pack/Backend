@@ -2498,3 +2498,51 @@ merged with step 2 and finished here.
   units, the older pieces figure), ERP items as CMS drafts and their link on publish, the website products no ERP
   item has, the AI's wording and rule, the summary's packing in units. Non-database 1,407 passed; database CRM 281,
   agents and scenarios 126, automation 130, root 41 (1 skipped), CMS 15 passing.
+
+## 16 Dec: step 13 built (WP-H12 part d): automation, translations, win-back
+
+* **Webhook (#273):** a wrong WhatsApp verify token answers 403 (Meta's documentation); the tester pack expects 403.
+* **Who reads the user list (#258):** admin, manager and MD, named in the code.
+* **Reports (#257):** every dashboard and report route refuses a query parameter it does not know (422
+  `unknown_parameter`, naming it), so a misspelt date is never silently ignored.
+* **Message texts (#271):** an edit that drops a placeholder says "keep {hours} and {name} in the text: they carry
+  the real values".
+* **Sign-in code mailer (#256):** a test with a mail server that never answers (the send ends at the timeout).
+* **CMS errors (#275, #276):** the preview without a website address and the media upload without storage answer a
+  clear 503 (with `cause=` / `fix=` in the log) instead of an error 500.
+* **MX check (#144):** before an email to a new address, its domain is checked for mail servers with dnspython (a
+  null MX or a domain that does not exist blocks it with reason `email_domain`; a DNS failure never blocks; one day's
+  cache; `KX_AUTO_EMAIL_MX_CHECK`).
+* **Junk mail (#145):** the poller reads the Junk folder too; such an email is stored and shown ("Filed as junk"),
+  never answered by the AI, never a stop by rule, and the salesperson and the manager are alerted.
+* **Staff alerts (#149):** a staff member links their Telegram from the CRM (`GET /v1/auth/me/telegram-link`, a
+  signed link; crm_0040) and every staff notice also goes there (never an approval alert); email joins every staff
+  member's alert channels (crm_0043; each may turn it off).
+* **Request and response bodies in the logs (#279):** up to 64 KB, cut with a note; files by name and size; sign-in
+  codes and passwords hidden.
+* **English for the salesperson (#323):** each message line that may not be in English (a buyer's, the AI's or a
+  staff member's) asks the agents for its English (`timeline.message_recorded.v1`, written with the line by
+  `journal.record`); the FAST model writes it once (no model call for an English line), stored beside the original
+  (`timeline_events.summary_en`, crm_0041), shown as `summary_en` on the timeline and `title_en` in the inbox, and
+  erased with the buyer's data; the spend cap counts it.
+* **Win-back after LOST (#232):** a daily check (09:13 Dubai) opens one `winback` inbox task for the salesperson of
+  each deal LOST 3 to 10 days ago (never after a full stop, on the first channel the buyer did not stop); the AI
+  drafts the message from the buyer's own conversation (`deal.winback_due.v1`; price-guarded); the salesperson is
+  alerted and sends it, edits it or skips it (`GET` / `POST /v1/deals/{id}/winback`); it goes through the outbound
+  gate like a follow-up, on WhatsApp outside the 24-hour window as the approved template `winback`; switch
+  `winback.enabled` (crm_0042).
+* **Day-10 reason (#330):** the day-10 follow-up keeps its fixed opening and carries the AI's reason line, written
+  when it is due from the buyer's own conversation (`FollowUpWriter`; never a sample or a lid the buyer did not ask
+  about); without it the fixed `buyer.followup_reason` goes; a template gets only as many values as its text has
+  placeholders (one line each), so the old `followup_3` still goes until Meta approves the new one.
+* **Found on the way:** the Arifa table of OPEN_QUESTIONS part 1.10 still said "not built yet" for rows built in
+  steps 3, 4, 5 and 10 (corrected); #149 also says every staff member gets email alerts, which the first pass had
+  missed (crm_0043); a win-back waiting on a deal the manager reopens is dropped, and a buyer's erasure removes the
+  win-back text from the task too; the `tasks.kind` check names `winback` (crm_0042).
+* **Tests:** `test_automation_16dec_db.py` (the Telegram link, the English kept once and shown on the timeline and in
+  the inbox and erased with the buyer, the win-back from the daily check to send, skip, the salesperson's own text
+  and a reopened deal), `test_message_english.py`, `test_staff_english.py`, `test_written_lines.py`,
+  `test_followup_line.py`, `test_mx_check.py`, `test_mail_poller.py`, `test_staff_alert_channels.py`,
+  `test_staff_telegram_link.py`, `test_staff_code_mailer.py`, the junk-email and MX DB tests. Non-database 1,437
+  passed (10 skipped); database CRM 287, agents and scenarios 126, automation 133, root 41 (1 skipped), CMS 15
+  passing. About 72% of the 59-hour plan is done.

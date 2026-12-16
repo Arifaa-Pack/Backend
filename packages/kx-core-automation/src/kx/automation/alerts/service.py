@@ -492,6 +492,8 @@ async def _notify(
     email too when the person added email to their alert channels (D71, #2: every channel they have)."""
     if contact.email_alerts and contact.email:
         await _email(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
+    if contact.telegram:  # #149 (16 Dec): the staff member linked their Telegram from the CRM
+        await _telegram(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
     to = contact.whatsapp
     if to is None:
         return
@@ -545,6 +547,35 @@ async def _email(
         )
     except Exception:  # the WhatsApp and the call still go; a refused email must not stop them
         log.warning("alerts.email_refused", user_ref=str(contact.user_ref), exc_info=True)
+
+
+async def _telegram(
+    sender: MessageSender,
+    contact: StaffContact,
+    params: tuple[str, ...],
+    *,
+    key: str,
+    deal_ref: uuid.UUID | None,
+    not_before: datetime | None,
+) -> None:
+    """#149 (16 Dec): the notice on the staff member's own Telegram chat (useful before WhatsApp is live)."""
+    assert contact.telegram is not None
+    text = " — ".join(p for p in params if p)
+    try:
+        await sender.send(
+            OutboundRequest(
+                channel="telegram",
+                to_address=contact.telegram,
+                kind=OutboundKind.MD_NOTICE,
+                body=f"CRM alert: {text}\n\nOpen the CRM for the details.",
+                deal_ref=deal_ref,
+                not_before=not_before,
+                requested_by=_REQUESTED_BY,
+                idempotency_key=f"{key}:telegram",
+            )
+        )
+    except Exception:  # the WhatsApp, the email and the call still go; a refused Telegram must not stop them
+        log.warning("alerts.telegram_refused", user_ref=str(contact.user_ref), exc_info=True)
 
 
 def _stamp(at: datetime) -> str:

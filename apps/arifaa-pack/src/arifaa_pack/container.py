@@ -72,6 +72,7 @@ from kx.automation import (
     AutomationSettings,
     Bucket,
     CallBridge,
+    DnsDomainCheck,
     EmailChain,
     EmailSender,
     EmailVendor,
@@ -521,6 +522,9 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             else None,  # D71 (#2): browser notifications
             production=core.env is Environment.PRODUCTION,  # CRM-18: no quote with a placeholder letterhead
             continue_link=continue_link(s.website_url, core.service_token_secret.get_secret_value()),  # #299
+            # #149: a staff member's link to the bot, so CRM notices reach their Telegram too
+            telegram_bot=(auto_s.telegram.bot_username or None) if auto_s.telegram.enabled else None,
+            link_secret=core.service_token_secret.get_secret_value(),
         )
         media = S3MediaStore(s3, st.bucket, prefix="media/")
         whatsapp = WhatsAppClient(http, auto_s.whatsapp)
@@ -552,6 +556,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             unsubscribe_link=unsubscribe_links,
             template_spend=spend,  # D34 WhatsApp-template cap
             telegram=telegram,
+            mail_domains=DnsDomainCheck() if auto_s.email_mx_check else None,  # #144 the MX check
         )
         # §14 (D21): staff reply from the CRM inbox and click-to-call, both through the company number
         crm_deps = replace(
@@ -671,7 +676,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             outbound=outbound,
             ladder=ladder,
             pause_alerts=PauseAlerts(auto_s, voice, outbound),
-            followups=FollowUps(dbs, auto_s, outbound),
+            followups=FollowUps(dbs, auto_s, outbound, writer=agent_service),  # #330: the day-10 reason
             handlers=auto_handlers,
             scraper=PriceScraper(
                 databases=dbs, http=http, sources=auto_s.price_sources, timezone=core.company_timezone

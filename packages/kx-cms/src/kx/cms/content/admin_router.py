@@ -35,7 +35,7 @@ from kx.cms.content.service import DocumentView, VersionView
 from kx.cms.deps import CmsDeps
 from kx.cms.preview import service as preview
 from kx.core.auth import Principal, Role, require_role
-from kx.core.errors import NotFound
+from kx.core.errors import NotFound, Unavailable
 from kx.core.settings import LogicalDb
 
 TITLES: Final = {
@@ -232,6 +232,12 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small
         """A 30-minute token that makes the website show drafts (Next.js draft mode). Send the open document
         (`collection`, `key`, `locale`) and the link opens its page (`&path=`); without a body, or for a
         document not saved yet, it opens the home page."""
+        if not deps.website_url:  # #275 (16 Dec): a clear answer, never a crash, when the site is not set
+            raise Unavailable(
+                "the website preview address is not set: the preview cannot open the website",
+                cause="cms_preview_unset",
+                fix="set the website's address for the CMS (KX_APP_WEBSITE_URL) and restart the API",
+            )
         token, expires = preview.issue(deps.preview_secret, actor_of(p), deps.clock())
         path = await document_path(s, body) if body else None
         url = preview.preview_url(deps.website_url, token, path)

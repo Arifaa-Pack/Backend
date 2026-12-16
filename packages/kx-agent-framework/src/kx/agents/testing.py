@@ -206,6 +206,7 @@ class FakeCrmGateway:
         self.verdicts = list(verdicts)
         self.secret_unit_cost = Decimal("0.1234")  # never part of any DTO
         self.calls: list[tuple[str, Any]] = []
+        self.english: dict[int, str] = {}  # #323: the English saved per timeline line
         self.bases: list[str | None] = []  # D67: what each counter was tied to
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
         # #115 (D6b): the buyer's other deals, opened during a test (`deal` stays the live primary deal: tests
@@ -432,6 +433,15 @@ class FakeCrmGateway:
         actor: AiRole,
     ) -> None:
         self.calls.append(("record_message", direction))
+
+    async def save_english(self, line_id: int, original: str, english: str) -> bool:
+        self.calls.append(("save_english", line_id))
+        self.english[line_id] = english
+        return True
+
+    async def save_winback(self, deal_id: uuid.UUID, task_ref: uuid.UUID, text: str | None) -> bool:
+        self.calls.append(("save_winback", text))
+        return True
 
     async def raise_change_request(
         self,

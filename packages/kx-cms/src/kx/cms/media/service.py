@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Protocol, runtime_checkable
@@ -53,6 +54,17 @@ class MediaStorage(Protocol):
 
     async def presign_put(self, key: str, content_type: str, size: int) -> tuple[str, dict[str, str]]: ...
     async def exists(self, key: str) -> bool: ...
+
+
+async def _storage_call[T](call: Awaitable[T]) -> T:
+    """#276 (16 Dec): media storage that is set but cannot be reached answers a clear 503, never a crash."""
+    try:
+        return await call
+    except Exception as exc:
+        raise Unavailable(
+            "media storage cannot be reached right now: try again in a minute",
+            cause="cms_media_unreachable",
+        ) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,9 +108,9 @@ async def start_upload(
     if existing is not None and existing.confirmed:
         return UploadTicket(str(existing.id), existing.object_key, None, {}, already_uploaded=True)
     if storage is None:
-        raise Unavailable("media storage is not configured (KX_STORAGE__*)")
+        raise Unavailable("media storage is not set: no file can be uploaded", cause="cms_media_unset")
     key = object_key(sha256, content_type)
-    url, headers = await storage.presign_put(key, content_type, size)
+    url, headers = await _storage_call(storage.presign_put(key, content_type, size))
     if existing is None:
         existing = MediaAsset(
             id=new_id(),
@@ -137,8 +149,8 @@ async def confirm(
     asset = await _asset(s, asset_id)
     if not asset.confirmed:
         if storage is None:
-            raise Unavailable("media storage is not configured (KX_STORAGE__*)")
-        if not await storage.exists(asset.object_key):
+            raise Unavailable("media storage is not set: no file can be uploaded", cause="cms_media_unset")
+        if not await _storage_call(storage.exists(asset.object_key)):
             raise RuleViolation(
                 "the file has not arrived in storage yet; upload it, then confirm", reason="cms_media_missing"
             )

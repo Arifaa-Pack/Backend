@@ -27,7 +27,9 @@ from kx.crm.models import StaffCredential, User
 # D12(a) (17 Nov): the MD may also manage users, because only an MD may give or remove the MD role, deactivate
 # an MD or reset an MD's authenticator (the MD role reads cost data); nobody changes their own role. The first
 # MD is created on the server with `kx create-user --role md`.
-Reader = Annotated[Principal, Depends(require_role(Role.ADMIN, Role.MANAGER))]
+# #258 (16 Dec): the MD is named among the readers, so the code and the API docs say it plainly (the MD could
+# already read the list, #105)
+Reader = Annotated[Principal, Depends(require_role(Role.ADMIN, Role.MANAGER, Role.MD))]
 # 4 Dec (the owner): the manager has near-MD access, so the manager manages users too (never the MD's row)
 Admin = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role.MANAGER, Role.MD))]
 StaffRole = Literal["md", "manager", "admin", "sales", "content_editor"]  # content_editor: CMS only (D54)

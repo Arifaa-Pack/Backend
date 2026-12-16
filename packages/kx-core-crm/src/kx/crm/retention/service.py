@@ -59,8 +59,9 @@ BUYER_TEXT_KINDS: Final = (
     "ai_note",
     "ai_handoff",
 )
-# keys of task payloads that hold the buyer's words (the stop review, a message nobody answered, a reason)
-BUYER_TEXT_KEYS: Final = ("buyer_text", "buyer_reason", "message", "ask_unit_price_words")
+# keys of task payloads that hold the buyer's words (the stop review, a message nobody answered, a reason;
+# #232 the win-back message written from their conversation)
+BUYER_TEXT_KEYS: Final = ("buyer_text", "buyer_reason", "message", "ask_unit_price_words", "draft", "sent")
 REMOVED: Final = "[removed under retention policy]"
 BATCH: Final = 200
 
@@ -113,7 +114,7 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
     await session.execute(
         update(TimelineEvent)
         .where(TimelineEvent.contact_id == contact.id, TimelineEvent.kind.in_(MESSAGE_KINDS))
-        .values(summary="[removed under retention policy]")
+        .values(summary="[removed under retention policy]", summary_en=None)  # #323: its English too
     )
     # M8: unverified emails sit on the buyer's deal without the contact (never linked by address alone)
     await session.execute(
@@ -122,7 +123,7 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
             TimelineEvent.kind == "message_in_unverified",
             TimelineEvent.deal_id.in_(select(Deal.id).where(Deal.primary_contact_id == contact.id)),
         )
-        .values(summary="[removed under retention policy]")
+        .values(summary="[removed under retention policy]", summary_en=None)
         .execution_options(synchronize_session=False)
     )
     # D8: the AI's summary of the conversation is a copy of what the buyer said (the transcripts are deleted);
@@ -177,7 +178,7 @@ async def _erase_buyer_text(session: AsyncSession, contact: Contact) -> None:
             TimelineEvent.deal_id.in_(deals) | (TimelineEvent.contact_id == contact.id),
             TimelineEvent.kind.in_(BUYER_TEXT_KINDS),
         )
-        .values(summary=REMOVED)
+        .values(summary=REMOVED, summary_en=None)
         .execution_options(synchronize_session=False)
     )
     await session.execute(
