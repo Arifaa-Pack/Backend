@@ -11,7 +11,7 @@ import pytest
 from kx.agents.graphs.deal import BuyerAsk
 from kx.agents.llm.service import ModelRouter
 from kx.agents.runtime.service import AgentService, InboundTurn, StopReading
-from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
+from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.agents.voice.service import voice_stop
 from kx.core.contracts import DealStage
 
@@ -74,7 +74,7 @@ async def test_not_an_opt_out_continues_as_a_normal_turn(databases: Any) -> None
         "Sure, take your time. Shall I wait?",
     )
     result = await svc.handle_turn(turn(deal.deal_id, "stop, let me check with my boss"))
-    assert result.reply == "Sure, take your time. Shall I wait?" and not [
+    assert result.reply == f"{INTRO} Sure, take your time. Shall I wait?" and not [
         c for c in gw.calls if "opt" in c[0]
     ]
 
@@ -93,7 +93,7 @@ async def test_unclear_asks_once_when_live_and_hands_over_when_not(databases: An
     )
     plain = turn(deal.deal_id, "send me the catalogue", thread)
     first = await svc.handle_turn(dataclasses.replace(plain, stop_word=False))  # the buyer is chatting
-    assert first.reply == "Here is our catalogue. Which range interests you?"
+    assert first.reply == f"{INTRO} Here is our catalogue. Which range interests you?"  # #229
     live = await svc.handle_turn(turn(deal.deal_id, "ok stop it there", thread))
     assert live.reply == "Just to check, should we stop messaging you?"  # the SRS's own words
     assert gw.calls[-1] == ("flag_unclear_stop", {"words": "ok stop it there", "live": True})

@@ -20,8 +20,8 @@ from sqlalchemy.exc import IntegrityError
 from kx.agents.handlers import AgentHandlers, ReplyAddress
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation
-from kx.agents.runtime.service import AgentService, InboundTurn, StopReading
-from kx.agents.testing import FakeCrmGateway, RecordingSender, ScriptedChatModel, make_deal
+from kx.agents.runtime.service import AgentService, ClosingRead, InboundTurn, StopReading
+from kx.agents.testing import INTRO, INTRO_AR, FakeCrmGateway, RecordingSender, ScriptedChatModel, make_deal
 from kx.core import events as ev
 from kx.core.contracts import Channel, DealContext, DealStage, OutboundKind
 from kx.core.event_payloads import MessageReceived, make_event
@@ -117,7 +117,7 @@ async def test_a_telegram_message_is_answered_on_telegram_in_plain_text(database
 
     (out,) = sender.sent
     assert (out.channel, out.to_address, out.kind) == ("telegram", CHAT_ID, OutboundKind.REPLY)
-    assert out.body == "Yes, we make them.\nWhich size do you need?"  # sent without parse_mode: plain text
+    assert out.body == f"{INTRO} Yes, we make them.\nWhich size do you need?"  # plain text; #229 intro
     assert out.idempotency_key == f"agent-reply:{event.event_id}"
     assert "Telegram: short paragraphs in plain text" in str(model.calls[0][0].content)
     # the CRM records the inbound Telegram message itself (message.received); the reply goes on the timeline
@@ -138,7 +138,7 @@ async def test_a_price_the_deal_does_not_allow_never_reaches_telegram(databases:
     assert await handlers.dispatch(event)
     # WP-H3 (15 Dec): the guard's line, then the next question (the chat never stops on a fixed line)
     ((channel, body),) = [(o.channel, o.body) for o in sender.sent]
-    assert channel == "telegram" and body.startswith("Our team will confirm pricing shortly. ")
+    assert channel == "telegram" and body.startswith(f"{INTRO} Our team will confirm pricing shortly. ")
     assert body.endswith("?") and "0.1" not in body
     assert ("pause_ai", "exception") in gw.calls  # D27: the salesperson takes the deal
     assert await _run_status(databases, event) == "blocked"
@@ -157,7 +157,8 @@ async def test_an_invented_certificate_never_reaches_telegram(databases: Any) ->
     (out,) = sender.sent
     assert out.channel == "telegram" and "ISO" not in (out.body or "") and "BRC" not in (out.body or "")
     assert out.body == (
-        "How many pieces do you need? Our team will confirm the certificates and production details for you."
+        f"{INTRO} How many pieces do you need? Our team will confirm the certificates and production details "
+        "for you."
     )
     assert ("pause_ai", "exception") not in gw.calls  # #117: a claims rewrite never hands the deal over
 
@@ -171,7 +172,7 @@ async def test_an_arabic_buyer_on_telegram_is_answered_in_arabic(databases: Any)
     )
     assert await handlers.dispatch(telegram_message(deal.deal_id, "مرحبا، هل تصنعون علب الألمنيوم؟"))
     (out,) = sender.sent
-    assert (out.channel, out.body, out.language) == ("telegram", arabic, "ar")
+    assert (out.channel, out.body, out.language) == ("telegram", f"{INTRO_AR} {arabic}", "ar")
 
 
 async def test_a_stop_in_a_telegram_sentence_is_recorded_with_channel_telegram(databases: Any) -> None:
@@ -229,7 +230,10 @@ async def test_a_buyer_known_on_whatsapp_keeps_the_deal_context_on_telegram(data
     on the buyer's deal and sees what they told us on WhatsApp; each chat keeps its own conversation."""
     deal = make_deal(DealStage.NEW)
     gw = LinkedGateway(deal)
-    model = ScriptedChatModel(script=["Thank you, noted.", "Yes, I have your request. Anything else?"])
+    # #309: "Thank you, noted." asks nothing, so the AI reads whether the buyer is closing (here: not)
+    model = ScriptedChatModel(
+        script=["Thank you, noted.", ClosingRead(closing=False), "Yes, I have your request. Anything else?"]
+    )
     svc = service(databases, gw, model)
     await svc.handle_turn(
         InboundTurn(
@@ -248,7 +252,7 @@ async def test_a_buyer_known_on_whatsapp_keeps_the_deal_context_on_telegram(data
     assert gw.resolved == [("telegram", CHAT_ID)]
     assert "[whatsapp] Buyer: We need 20,000 pcs to Dubai" in str(model.calls[-1][0].content)
     assert [(o.channel, o.to_address, o.body) for o in sender.sent] == [
-        ("telegram", CHAT_ID, "Yes, I have your request. Anything else?")
+        ("telegram", CHAT_ID, f"{INTRO} Yes, I have your request. Anything else?")  # each chat's first reply
     ]
     async with databases.transaction(AGENTS) as s:
         rows = await s.execute(select(Conversation.channel).where(Conversation.deal_ref == deal.deal_id))

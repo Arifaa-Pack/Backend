@@ -13,7 +13,7 @@ from kx.agents.llm.service import ModelRouter
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore, GraphName, Phrase
 from kx.agents.router.service import Route
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.service import AgentService
+from kx.agents.runtime.service import AgentService, ClosingRead
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.core.contracts import AiRole, DealStage
 
@@ -52,21 +52,27 @@ async def test_a_looping_graph_hands_over_instead_of_failing(monkeypatch: pytest
 
 
 @pytest.mark.parametrize(
-    ("buyer", "reply", "asks"),
+    ("buyer", "reply", "reading", "asks"),
     [
-        ("i want the quatation in telegram", "Tap this link to carry on in Telegram.", True),
-        ("8325 please", "We can supply the 8325. How many units do you need?", False),  # has its question
-        ("thxs", "You're welcome!", False),  # thanks: nothing to ask
-        ("thank you so much", "You're welcome!", False),
+        ("i want the quatation in telegram", "Tap this link to carry on in Telegram.", False, True),
+        ("8325 please", "We can supply the 8325. How many units do you need?", None, False),  # has one
+        ("thxs", "You're welcome!", True, False),  # #309: the AI read a closing: nothing to ask
+        ("thank you so much", "You're welcome!", True, False),
+        ("thank you, and the 8345?", "You're welcome!", False, True),  # thanks, but it goes on
+        ("ok", "Noted.", "fails", True),  # the reading failed: the next question, as for any reply
     ],
 )
-async def test_every_reply_ends_with_a_follow_up_question(buyer: str, reply: str, asks: bool) -> None:
-    """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question")."""
+async def test_every_reply_ends_with_a_follow_up_question(
+    buyer: str, reply: str, reading: bool | str | None, asks: bool
+) -> None:
+    """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question"), unless the
+    buyer is closing the conversation; #309 (16 Dec): the AI reads that, not a word list."""
     deal = make_deal(DealStage.NEW)
+    script = [] if reading in (None, "fails") else [ClosingRead(closing=bool(reading))]
     svc = AgentService(
         databases=None,  # type: ignore[arg-type]  # never reached
         gateway=FakeCrmGateway(deal),
-        models=ModelRouter.static(ScriptedChatModel(script=[])),
+        models=ModelRouter.static(ScriptedChatModel(script=script)),
     )
     ctx = AgentContext(
         deal=deal,

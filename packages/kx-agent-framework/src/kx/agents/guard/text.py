@@ -43,3 +43,33 @@ def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str, *, add_c
         return f"{head}{sep}{confirm}{sep}{kept[-1].strip()}"
     sep = "\n" if "\n" in "".join(kept).strip() else " "
     return f"{''.join(kept).rstrip()}{sep}{confirm}"
+
+
+# #295 (15 Dec, Hamthan): at most one friendly emoji in a website, WhatsApp or Telegram reply, none in an
+# email. One emoji = a pictograph with its skin tone, variation selector and zero-width-joined parts, or a
+# flag (two regional letters). A check on the AI's own reply (#304), not on the buyer's words.
+_PICTO: Final = "\u2600-\u27bf\U0001f000-\U0001faff"
+_MODS: Final = "\ufe0f\U0001f3fb-\U0001f3ff"
+EMOJI: Final = re.compile(
+    rf"[\U0001f1e6-\U0001f1ff]{{2}}|[{_PICTO}][{_MODS}]*(?:\u200d[{_PICTO}][{_MODS}]*)*"
+)
+_LOOSE_SPACE: Final = re.compile(r"[ \t]{2,}")
+_SPACE_BEFORE_MARK: Final = re.compile(r"[ \t]+([.,!?\u061f\u060c])")
+
+
+def one_emoji(text: str, channel: str) -> str:
+    """The reply with its first emoji only (none on email): the model is asked for at most one; weaker models
+    sprinkle them. The spacing an emoji leaves behind is tidied."""
+    keep = 0 if channel == "email" else 1
+    seen = 0
+
+    def cut(match: re.Match[str]) -> str:
+        nonlocal seen
+        seen += 1
+        return match.group(0) if seen <= keep else ""
+
+    out = EMOJI.sub(cut, text)
+    if out == text:
+        return text
+    lines = (_SPACE_BEFORE_MARK.sub(r"\1", _LOOSE_SPACE.sub(" ", line)).strip() for line in out.split("\n"))
+    return "\n".join(lines).strip()

@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Visitor
 from kx.agents.runtime.service import AgentService
-from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
+from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.agents.website.router import LiveKitConfig, WebsiteDeps, build_router
 from kx.core.contracts import ContactPatch
 from kx.core.errors import install_problem_handlers
@@ -106,7 +106,7 @@ async def test_a_chat_turn_goes_through_the_same_agents(env: Env) -> None:
         headers=auth(session),
     )
     assert r.status_code == 200, r.text
-    assert r.json()["reply"] == "Welcome to Arifa Pack! What are you looking for?"
+    assert r.json()["reply"] == f"Welcome to Arifa Pack! {INTRO} What are you looking for?"  # #229
     async with env.databases.transaction(LogicalDb.AGENTS) as s:
         visitor = await s.get(Visitor, uuid.UUID(session["session_id"]))
     assert visitor is not None and visitor.voice_consent_at is not None and visitor.language == "en"

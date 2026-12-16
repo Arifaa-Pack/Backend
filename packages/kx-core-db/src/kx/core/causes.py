@@ -172,6 +172,8 @@ FIXES: Final[dict[str, str]] = {
     "question from the deal instead; the llm.error lines of this turn give the vendor's reason",
     "realert_failed": "the salesperson could not be reminded of the buyer's open request: the buyer got the "
     "holding line; the error line has the reason (usually the CRM database)",
+    "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "
+    "got the next question, as for any reply that asks nothing; the llm.error lines give the vendor's reason",
     "cover_note_not_written": "the AI could not write the line for the quotation message: the CRM uses one "
     "of its approved lines instead (the quote is not held up); the llm.error lines give the vendor's reason",
     "first_quote_not_drafted": "the quote could not be drafted when the deal was fully qualified: open the "

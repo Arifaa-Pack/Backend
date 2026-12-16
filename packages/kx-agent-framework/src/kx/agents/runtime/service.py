@@ -32,6 +32,7 @@ from kx.agents.graphs.deal import build_deal_graph
 from kx.agents.graphs.hold import holding_line
 from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
+from kx.agents.guard.text import one_emoji
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.memory.service import History, TurnStore
@@ -48,7 +49,13 @@ from kx.agents.roles.registry import (
 from kx.agents.router.service import Route, route
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.links import ChannelLinks
-from kx.agents.runtime.next_step import WEBSITE_CHANNELS, next_question, topic_of, with_next_question
+from kx.agents.runtime.next_step import (
+    WEBSITE_CHANNELS,
+    asked_details,
+    next_question,
+    topic_of,
+    with_next_question,
+)
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
 from kx.agents.site.actions import usable_manifest, without_site_ids
 from kx.agents.site.models import SiteAction, SiteContext
@@ -108,11 +115,32 @@ _HANDOVER_CAUSES: Final = {
 # WP-H3: a reply with a question already, and a buyer message that needs none (thanks, goodbye)
 QUESTION_MARKS: Final = ("?", "\u061f", "\uff1f")
 _SENTENCE_END: Final = re.compile(r"(?<=[.!?\u061f\u3002\uff1f\u0964])\s+|\n+")
-CLOSING: Final = re.compile(
-    r"^\W*(?:thanks?|thank you|thx|thxs|ty|bye|goodbye|good bye|cheers|شكرا|شكراً|"
-    r"مع السلامة|धन्यवाद|நன்றி|谢谢|ස්තූතියි)\b[\W\w]{0,20}$",
-    re.IGNORECASE,
+# #309 (16 Dec, Hamthan): no word list decides that the buyer is closing; when a reply asks nothing, one FAST
+# reading of the buyer's message and our reply does
+CLOSING_READ: Final = (
+    "You read the buyer's last message and our reply to it. Decide whether the buyer is ending the "
+    "conversation for now (thanking us, saying goodbye, needing nothing more at the moment), so that our "
+    "reply should ask nothing more. closing=true only then; false when the buyer still wants something, "
+    "asked something, or the conversation goes on."
 )
+# #229 (16 Dec): the first reply of a conversation says it is the company's AI assistant; a reply that says it
+# already (in any of the six languages) gets no second line. A check on the AI's own reply (#304).
+_SAYS_AI: Final = re.compile(
+    r"\bA\.?I\b|\bassistant\b|مساعد|الذكاء الاصطناعي|सहायक|உதவியாளர்|助手|සහායක", re.IGNORECASE
+)
+# a short first exclamation is a greeting ("Hello Ahmed!", "Welcome!"): the intro goes after it
+_GREETING_CHARS: Final = 40
+_EXCLAIMS: Final = ("!", "\uff01")
+LONG_REPLY: Final = 4  # #292: more sentences than three and the question is logged as a long reply
+CHAT_CHANNELS: Final = frozenset({"web_chat", "whatsapp", "telegram"})
+
+
+class ClosingRead(BaseModel):
+    """#309: the one reading of whether the buyer is closing the conversation."""
+
+    closing: bool
+
+
 # WP-H3: the one plain retry when the agent ended without a reply
 PLAIN_ANSWER: Final = (
     "Answer the buyer's last message helpfully in at most three sentences, using only the facts above and "
@@ -368,6 +396,17 @@ def _log_route(
     )
 
 
+def _log_long(reply: str, channel: str) -> None:
+    """#292 (15 Dec): a chat reply is one to three sentences and one question; a longer one is logged (the
+    model was asked; a list the buyer asked for is fine), so long replies can be found and the prompt
+    tuned."""
+    if channel not in CHAT_CHANNELS:
+        return
+    count = len([p for p in _SENTENCE_END.split(reply.strip()) if p.strip()])
+    if count > LONG_REPLY:
+        log.info("turn.reply_long", sentences=count, channel=channel)
+
+
 class AgentService:
     def __init__(
         self,
@@ -384,6 +423,7 @@ class AgentService:
         live_minutes: int = 10,
         deal_summaries: bool = True,
         company: str = "pack",
+        company_name: str = "the company",  # #229: the display name the AI introduces itself with
         llm_breaker: CircuitBreaker | None = None,
         on_spend: Callable[[Decimal], Awaitable[object]] | None = None,
         budget_left: Callable[[], Awaitable[bool]] | None = None,
@@ -403,6 +443,7 @@ class AgentService:
         self.turns = turns or TurnStore()
         self.live_minutes = live_minutes  # §8.1 step 6 (CRM setting optout.live_minutes)
         self.company = company
+        self.company_name = company_name
         self.llm_breaker = llm_breaker or CircuitBreaker()  # D30: 3 failures / 60 s -> 5 min
         self.on_spend = on_spend  # D34: the daily AI spend cap counts every run's cost
         self.budget_left = budget_left  # D34: at 100 % every channel degrades to hand-over
@@ -1002,12 +1043,16 @@ class AgentService:
         log.info("turn.telegram_link_added")
         return f"{reply.rstrip()}\n{url}"
 
-    async def _with_follow_up(self, ctx: AgentContext, buyer_text: str, reply: str) -> str:
+    async def _with_follow_up(
+        self, ctx: AgentContext, buyer_text: str, reply: str, history: Sequence[BaseMessage] = ()
+    ) -> str:
         """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question, relevant
         to the conversation"): a reply that asks nothing gets the next question from the deal, unless the
         buyer is only thanking us or saying goodbye. The prompt asks for the question; weaker models
         forget."""
-        if any(mark in reply for mark in QUESTION_MARKS) or CLOSING.search(buyer_text):
+        if any(mark in reply for mark in QUESTION_MARKS) or await self._buyer_is_closing(
+            ctx, buyer_text, reply
+        ):
             return reply
         try:
             deal = await self.gateway.deal_context(ctx.deal_id)  # a tool may have saved something this turn
@@ -1015,9 +1060,48 @@ class AgentService:
             log.warning("agents.follow_up_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
             deal = ctx.deal
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
-        question = next_question(deal, ctx.channel, self.prompts, ctx.language, topic)
+        said = [m.text for m in history if isinstance(m, AIMessage)]
+        asked = asked_details(said, self.prompts, ctx.language)  # #183: never the same detail twice
+        question = next_question(deal, ctx.channel, self.prompts, ctx.language, topic, asked=asked)
         log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
         return f"{reply.rstrip()} {question}"
+
+    async def _buyer_is_closing(self, ctx: AgentContext, buyer_text: str, reply: str) -> bool:
+        """#309 (16 Dec): the AI, not a word list, decides that the buyer is closing (thanks, goodbye, nothing
+        more for now): then the reply stays a warm goodbye with no question. One FAST reading, only for a
+        reply that asks nothing; when it fails the buyer still gets the next question (WP-H3)."""
+        messages = [
+            SystemMessage(CLOSING_READ),
+            HumanMessage(f"Buyer: {buyer_text.strip()[:600]}\nOur reply: {reply.strip()[:600]}"),
+        ]
+        try:
+            read = (
+                await self.runner.models.for_tier(ModelTier.FAST)
+                .structured(ClosingRead)
+                .ainvoke(messages, {"callbacks": [UsageMeter(ctx.log)], "run_name": "closing_read"})
+            )
+        except Exception as exc:
+            log.warning(
+                "turn.closing_read_failed",
+                error=type(exc).__name__,
+                cause="closing_read_failed",
+                fix=FIXES["closing_read_failed"],
+            )
+            return False
+        log.info("turn.closing_read", closing=read.closing)
+        return bool(read.closing)
+
+    def _with_intro(self, ctx: AgentContext, reply: str, history: Sequence[BaseMessage]) -> str:
+        """#229 (16 Dec): the first reply of a conversation (on any channel) says it is the company's AI
+        assistant. When the AI's own reply does not say it, the fixed, editable line goes in: after a short
+        greeting ("Hello Ahmed!"), else first."""
+        if any(isinstance(m, AIMessage) for m in history) or _SAYS_AI.search(reply):
+            return reply
+        intro = self.prompts.phrase(Phrase.ASSISTANT_INTRO, ctx.language).format(company=self.company_name)
+        first, *rest = _SENTENCE_END.split(reply.strip(), maxsplit=1)
+        if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
+            return f"{first} {intro} {rest[0]}"
+        return f"{intro} {reply.strip()}"
 
     async def _safe_handover(self, ctx: AgentContext, why: str) -> tuple[str, RunStatus]:
         """D27's last resort, then (WP-H3, 15 Dec) the next question from the deal, so the buyer is never left
@@ -1056,7 +1140,11 @@ class AgentService:
                 reply = without_site_ids(reply, ctx.manifest)
                 reply = self._with_promised_link(ctx, reply)
                 if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
-                    reply = await self._with_follow_up(ctx, text, reply)
+                    reply = await self._with_follow_up(ctx, text, reply, history)
+                reply = one_emoji(reply, ctx.channel)  # #295
+                if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
+                    reply = self._with_intro(ctx, reply, history)
+                _log_long(reply, ctx.channel)
                 reply = clip_for_channel(reply, ctx.channel)
                 # after the cut for voice, so the question is never cut off (WP-H7 review)
                 reply = with_confirm_question(reply, ctx.confirm_question, ctx.confirm_value)

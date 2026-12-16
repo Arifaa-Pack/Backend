@@ -2158,3 +2158,42 @@ Started from the partial work of the stopped agent run (its patch, reviewed and 
 * **Not done here:** the translation review workbook still shows the old endings of the fixed lines (the
   sample / lid question): it is refreshed with the other text changes in step 15.
 
+## 16 Dec: step 3 built (WP-H9 part b): how a chat reply reads
+
+Started from the partial work of the second stopped agent unit (prompts, question order, texts, contract fields),
+merged with step 2 and finished here.
+
+* **Short replies (#292):** the base prompt asks for one to three sentences and one follow-up question; a chat
+  reply longer than that is logged (`turn.reply_long`) so long replies can be found and the prompt tuned.
+* **One emoji (#295):** at most one in a website, WhatsApp or Telegram reply, none in an email: the prompt rule
+  and a check on the AI's own reply (`kx/agents/guard/text.py` `one_emoji`; a family or skin-tone emoji counts
+  as one).
+* **The AI says what it is (#229):** the first reply of every conversation, on every channel, says it is the
+  company's AI assistant: when the AI's own reply does not, the editable line `ai.assistant_intro` ("I'm
+  {company}'s AI assistant.", six languages) goes in, after a short greeting ("Hello Ahmed!") or first. The app
+  passes the company's name (`AgentService(company_name=...)`). This also applies to a first reply that is the
+  safe reply or a guard's line.
+* **Closing read by the AI (#309):** the fixed thanks / bye list is gone. When a reply asks nothing, one FAST
+  reading of the buyer's message and our reply decides whether the buyer is closing (then a warm goodbye with
+  no question); otherwise, or when the reading fails, the next question is added (WP-H3).
+* **What the AI asks, and when (#184, #183, #298, #238, #322):** product and quantity; on the website where the
+  quotation should go and that address; the name once; the delivery place; then by when (the needed-by date,
+  worked out from today's date, which the AI now sees in the buyer's time zone) and collect-or-deliver, each
+  once. The fallback question never asks a detail our earlier replies asked. On WhatsApp and Telegram a missing
+  email is asked once, after the Requirement Summary, with the reason. The check of the AI's own wording for a
+  known detail comes with step 6.
+* **Collect or deliver (#322):** `deal_requirements.delivery_terms` ('collect' / 'deliver', migration
+  `crm_0032`) on the deal, in the AI's facts and in the staff API (`RequirementIn` / `RequirementOut`); the AI
+  never prices freight, the salesperson adds it as a separate quotation line.
+* **No contact card, no form (#176, #177, #306):** the AI's `ask_for_contact` and `fill_enquiry_desk` tools are
+  gone; the AI reads the buyer's choice of channel (no word list), and the buyer's own message goes with it as
+  the consent proof (`consent_wording`, kept by the CRM with the channel and the time).
+* **Moved:** the contact check (#179) to step 7: it shows the buyer their stored phone and email, which the AI
+  never sees, so the backend builds that message with the ✓✓ storage.
+* **Tests:** the question order, ask once, the buyer's words as consent, no card, the closing reading, the
+  emoji check, the intro and the facts (`test_next_step.py`, `test_reply_style.py`, `test_step_limit_handover.py`);
+  the collect-or-deliver answer saved (`test_delivery_terms_db.py`); the tests of first replies now expect the
+  intro, and scripted turns whose reply asks nothing script the closing reading. Non-database 1,385 passed;
+  database: agents and scenarios 116, CRM 242, root 41 (1 skipped), all passing; ruff, mypy --strict,
+  import-linter clean.
+

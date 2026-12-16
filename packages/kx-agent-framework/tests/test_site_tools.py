@@ -120,7 +120,7 @@ async def test_the_instant_layer_and_the_agent_do_not_both_move_the_page() -> No
 
 def test_site_tools_only_on_the_website_with_a_map() -> None:
     web = available_tools(ctx("web_chat"))
-    assert {"show_product", "ask_for_contact", "find_products"} <= web
+    assert {"show_product", "find_products"} <= web and "ask_for_contact" not in web  # #176: no card
     assert "ask_product_specialist" not in web  # no fast model wired
     whatsapp = available_tools(ctx("whatsapp", fast=True))
     assert (

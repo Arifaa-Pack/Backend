@@ -17,7 +17,8 @@ its exact API (endpoint, field and event names) is added to this file and to the
 
 The assistant no longer shows a contact card, a form or tick boxes. It asks for the name, phone or email in plain words
 and the visitor types them in the normal message box, like any chat app. Remove the inline contact card; the
-`ask_contact` site action stops (backend: step 6, WP-H8; until then keep handling it). The **enquiry desk page stays**
+`ask_contact` and `fill_enquiry_desk` site actions are no longer sent (backend: **built 16 Dec, step 3**: the
+assistant has no such tools any more; old sessions may still carry one, so ignore it). The **enquiry desk page stays**
 for visitors who use it on their own; the assistant never sends anyone there and never fills it in. Consent is the
 visitor's own typed words ("yes, send it on WhatsApp"), kept by the backend.
 **Check:** ask for a quotation in the chat; no card appears; the details you type are used and never asked again.

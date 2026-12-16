@@ -102,6 +102,11 @@ class ContactView(_Frozen):
     # shown to the AI (get_deal_context leaves them out).
     email_ref: str | None = None
     phone_ref: str | None = None
+    confirmed: bool = False  # #179: the buyer confirmed the contact check (✓✓ in the CRM)
+
+
+# #322 (16 Dec): how the order reaches the buyer; quotes are EXW Ajman, freight is a separate line
+DeliveryTerms = Literal["collect", "deliver"]
 
 
 class RequirementView(_Frozen):
@@ -123,6 +128,7 @@ class RequirementView(_Frozen):
     carton_pcs: int | None = None
     cartons: int | None = None
     carton_plan: str | None = None
+    delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
 
 
 class CartonPlan(_Frozen):
@@ -216,6 +222,7 @@ class RequirementPatch(BaseModel):
     # #115 (D6b): a second product joins this deal only when the buyer asked to keep it here or it is the
     # matching lid of a product already on it; otherwise it is a new deal (open_new_deal)
     same_deal: bool | None = None
+    delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
 
 
 class ContactPatch(BaseModel):
@@ -234,6 +241,7 @@ class ContactPatch(BaseModel):
     consent_via: (
         Literal["web_chat", "web_voice", "web_form", "whatsapp", "email", "phone", "telegram"] | None
     ) = None
+    confirmed: bool | None = None  # #179: the buyer confirmed the contact check
 
     @field_validator("language", mode="after")
     @classmethod

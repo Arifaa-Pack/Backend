@@ -4,7 +4,7 @@ the website before the visitor has said how to reach them."""
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -18,7 +18,11 @@ PROMPTS = DefaultPromptStore()
 
 
 def _line(
-    product: str | None = "8325 container", qty: str | None = None, country: str | None = None
+    product: str | None = "8325 container",
+    qty: str | None = None,
+    country: str | None = None,
+    needed_by: date | None = None,
+    terms: str | None = None,
 ) -> RequirementView:
     return RequirementView(
         requirement_id=uuid.uuid7(),
@@ -30,7 +34,8 @@ def _line(
         application=None,
         delivery_country=country,
         delivery_city=None,
-        needed_by=None,
+        needed_by=needed_by,
+        delivery_terms=terms,  # type: ignore[arg-type]
     )
 
 
@@ -40,10 +45,11 @@ def _deal(
     email: bool = False,
     preferred: str | None = None,
     stage: DealStage = DealStage.NEW,
+    name: str | None = None,
 ) -> DealContext:
     deal = make_deal(stage)
     contact = deal.contact.model_copy(
-        update={"has_phone": phone, "has_email": email, "preferred_channel": preferred}
+        update={"has_phone": phone, "has_email": email, "preferred_channel": preferred, "name": name}
     )
     return deal.model_copy(update={"requirements": lines, "contact": contact})
 
@@ -53,14 +59,51 @@ def ask(deal: DealContext, channel: str = "web_chat") -> str:
 
 
 def test_the_question_follows_what_the_quotation_still_needs() -> None:
+    """#184 / #238 / #322 (15-16 Dec): product and quantity; on the website where the quotation goes and that
+    address; the name once; the delivery place; then by when, and collect or deliver; then more help."""
     assert ask(_deal()) == "Which of our products are you looking for?"
     assert ask(_deal(_line())) == "How many units of the 8325 container do you need?"
-    assert "phone number or email" in ask(_deal(_line(qty="2000")))
-    has_both = _deal(_line(qty="2000"), phone=True, email=True)
-    assert "WhatsApp, email or Telegram" in ask(has_both)  # the website: the visitor chooses
-    assert "Which city" in ask(has_both, channel="whatsapp")  # elsewhere the channel is where they wrote
-    done = _deal(_line(qty="2000", country="AE"), email=True, preferred="email")
-    assert ask(done) == "Is there anything else you would like to know about the 8325 container?"
+    sized = _line(qty="2000")
+    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, email=True))  # the visitor chooses
+    assert "email address" in ask(_deal(sized, preferred="email"))  # the chosen channel's address
+    assert ask(_deal(sized, email=True, preferred="email")) == "May I have your name?"
+    assert ask(_deal(sized, phone=True), channel="whatsapp") == "May I have your name?"  # no channel question
+    named = {"email": True, "preferred": "email", "name": "Ahmed"}
+    assert "Which city" in ask(_deal(sized, **named))  # type: ignore[arg-type]
+    placed = _line(qty="2000", country="AE")
+    assert ask(_deal(placed, **named)) == "By when do you need it?"  # type: ignore[arg-type]
+    dated = _line(qty="2000", country="AE", needed_by=date(2027, 1, 20))
+    assert "collect it from our Ajman factory" in ask(_deal(dated, **named))  # type: ignore[arg-type]
+    done = _line(qty="2000", country="AE", needed_by=date(2027, 1, 20), terms="collect")
+    assert ask(_deal(done, **named)) == (  # type: ignore[arg-type]
+        "Is there anything else you would like to know about the 8325 container?"
+    )
+
+
+def test_a_detail_asked_once_is_not_asked_again() -> None:
+    """#183 (15 Dec): each detail at most once in a conversation; the next missing one comes instead."""
+    deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed")
+    assert next_question(deal, "whatsapp", PROMPTS, "en") == "By when do you need it?"
+    later = next_question(deal, "whatsapp", PROMPTS, "en", asked={"needed_by"})
+    assert "collect it from our Ajman factory" in later
+
+
+def test_a_detail_our_earlier_reply_asked_counts_as_asked() -> None:
+    """#183: our own earlier replies tell which details were asked (never the buyer's words)."""
+    from kx.agents.runtime.next_step import asked_details
+
+    earlier = ["Thanks, Ahmed! By when do you need it?", "Great, the 8325 it is."]
+    assert asked_details(earlier, PROMPTS, "en") == {"needed_by"}
+    assert asked_details([], PROMPTS, "en") == frozenset()
+
+
+def test_on_whatsapp_a_missing_email_is_asked_once_after_the_summary() -> None:
+    """#298 (16 Dec): with the reason, once, after the Requirement Summary went out; never on the website."""
+    deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed", stage=DealStage.QUOTATION)
+    assert "send you documents by email" in next_question(deal, "whatsapp", PROMPTS, "en")
+    assert next_question(deal, "whatsapp", PROMPTS, "en", asked={"email"}).startswith(
+        "Is there anything else"
+    )
 
 
 def test_after_a_quote_it_offers_more_help() -> None:
@@ -91,37 +134,18 @@ def test_the_safe_reply_never_stands_alone() -> None:
     assert arabic.endswith("؟")
 
 
-@pytest.mark.parametrize(
-    ("words", "said"),
-    [
-        ("My name is Ismail and my email is ismail@gmail.com and phone is +91 7397737948", set()),
-        ("i want in email", {"email"}),
-        ("send it on WhatsApp please", {"whatsapp"}),
-        ("i want the quatation in telegram", {"telegram"}),
-        ("أرسله على الواتساب", {"whatsapp"}),
-    ],
-)
-def test_a_channel_is_chosen_only_in_the_visitors_own_words(words: str, said: set[str]) -> None:
-    """WP-H2 (live website test, 15 Dec): an address the visitor types is not a choice of channel."""
-    from kx.agents.runtime.next_step import said_channels
-
-    assert said_channels(words) == said
-
-
-def test_the_model_cannot_choose_a_channel_or_give_consent_for_the_visitor() -> None:
-    """WP-H2 (live test, 15 Dec): refused twice by request_quote, the model saved "email" and an email opt-in
-    itself. D59: consent is the visitor's own yes."""
+def test_the_buyers_own_words_go_with_a_channel_choice() -> None:
+    """#306 / #177 (16 Dec): the AI reads the choice of channel itself, with negation and context (no word
+    list); the buyer's own message goes with the choice, word for word, as the consent proof the CRM keeps."""
     from kx.agents.runtime.next_step import only_what_was_said
     from kx.core.contracts import ContactPatch
 
-    guessed = ContactPatch(
-        email="a@b.com", phone="+971501234567", preferred_channel="email", email_opt_in=True
-    )
-    kept, dropped = only_what_was_said(guessed, "my email is a@b.com and phone +971501234567")
-    assert kept.preferred_channel is None and kept.email_opt_in is None and kept.email == "a@b.com"
-    assert dropped == ["email_opt_in", "preferred_channel"]
-    chosen, none = only_what_was_said(guessed, "please email it to me")
-    assert chosen == guessed and none == []
+    chose = ContactPatch(email="a@b.com", preferred_channel="email", email_opt_in=True)
+    kept, dropped = only_what_was_said(chose, "please email the quotation to a@b.com")
+    assert kept.consent_wording == "please email the quotation to a@b.com" and dropped == []
+    assert kept.preferred_channel == "email" and kept.email_opt_in is True
+    details = ContactPatch(email="a@b.com", phone="+971501234567")
+    assert only_what_was_said(details, "my email is a@b.com")[0].consent_wording is None  # no choice made
 
 
 async def _web_turn(
@@ -166,13 +190,12 @@ async def test_on_the_website_nothing_is_qualified_or_requested_before_the_chann
     assert not [c for c in gw.calls if c[0] in ("try_qualify", "request_quote")]
 
 
-async def test_the_contact_card_is_not_shown_once_we_have_their_details() -> None:
-    """WP-H2: the visitor typed name, email and phone in the chat and was still sent to the card."""
-    from kx.agents.testing import FakeCrmGateway, tool_call
+def test_no_contact_card_and_no_enquiry_form_in_the_chat() -> None:
+    """#176 (15 Dec): the visitor types their details in the chat; the AI never shows a contact card or fills
+    the enquiry form for them, so neither tool is offered on the website any more."""
+    from kx.agents.roles.registry import SITE_TOOLS
 
-    gw = FakeCrmGateway(_deal(_line(qty="2000"), email=True, preferred="email"))
-    (result,), ctx = await _web_turn(gw, tool_call("ask_for_contact"), "Noted.")
-    assert result.startswith("Not shown") and not ctx.log.site_actions  # type: ignore[attr-defined]
+    assert "ask_for_contact" not in SITE_TOOLS and "fill_enquiry_desk" not in SITE_TOOLS
 
 
 @pytest.mark.parametrize(

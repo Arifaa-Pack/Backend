@@ -17,7 +17,7 @@ from pydantic import PrivateAttr
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.runtime.service import AgentService, InboundTurn
-from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
+from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.core.contracts import DealStage
 
 pytestmark = pytest.mark.db
@@ -60,8 +60,12 @@ def turn(deal_id: uuid.UUID) -> InboundTurn:
 
 
 def safe(reply: str | None) -> bool:
-    """WP-H3 (15 Dec): the safe line, then the next question from the deal."""
-    return reply is not None and reply.startswith("Let me check that for you. ") and reply.endswith("?")
+    """WP-H3 (15 Dec): the safe line, then the next question from the deal; #229: a conversation's first
+    reply starts with the AI assistant line."""
+    if reply is None:
+        return False
+    line = reply.removeprefix(f"{INTRO} ")
+    return line.startswith("Let me check that for you. ") and line.endswith("?")
 
 
 async def test_spend_cap_hands_over_before_spending_anything(databases: Any) -> None:
@@ -152,5 +156,6 @@ async def test_website_sub_cap_hands_over_website_turns_only(databases: Any) -> 
         ScriptedChatModel(script=["Welcome to Arifa Pack! What do you need?"]),
     )
     wa = await service(wa_gw, wa_model).handle_turn(turn(wa_gw.deal.deal_id))
-    assert wa.status != "handoff" and wa.reply == "Welcome to Arifa Pack! What do you need?"
+    welcome = f"Welcome to Arifa Pack! {INTRO} What do you need?"  # #229: after a short greeting
+    assert wa.status != "handoff" and wa.reply == welcome
     assert ("pause_ai", "exception") not in wa_gw.calls

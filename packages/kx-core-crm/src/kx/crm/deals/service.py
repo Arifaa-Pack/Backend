@@ -444,7 +444,9 @@ async def add_line(
     return await _apply(session, deal, line, data, patch=patch, actor=actor)
 
 
-_DELIVERY: Final = frozenset({"delivery_country", "delivery_city", "delivery_port", "needed_by", "incoterm"})
+_DELIVERY: Final = frozenset(
+    {"delivery_country", "delivery_city", "delivery_port", "needed_by", "incoterm", "delivery_terms"}
+)
 
 
 _MODEL_NO: Final = re.compile(r"\d{3,}")  # a model / reference number: 8325, 83120, 750 (ml)
@@ -851,6 +853,7 @@ def _req_snapshot(r: DealRequirement) -> dict[str, object]:
         "quantity": r.quantity,
         "delivery_country": r.delivery_country,
         "needed_by": r.needed_by,
+        "delivery_terms": r.delivery_terms,
     }
 
 

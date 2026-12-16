@@ -32,6 +32,7 @@ from kx.core.contracts import (
     DealContext,
     DealStage,
     DeliveryEstimateView,
+    DeliveryTerms,
     OptOutScope,
     QualifyResult,
     QuoteLineView,
@@ -120,6 +121,15 @@ def _quote_channel(c: Contact) -> str | None:
         return None
 
 
+def _delivery_terms(value: str | None) -> DeliveryTerms | None:
+    """#322: the stored answer as the contract's type (the column's check allows only these two)."""
+    if value == "collect":
+        return "collect"
+    if value == "deliver":
+        return "deliver"
+    return None
+
+
 def _int(value: object) -> int | None:
     return int(str(value)) if value not in (None, "") else None
 
@@ -138,6 +148,7 @@ def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = 
         delivery_country=r.delivery_country,
         delivery_city=r.delivery_city,
         needed_by=r.needed_by,
+        delivery_terms=_delivery_terms(r.delivery_terms),
         units=Decimal(str(units)) if units is not None else None,
         unit_label=packing,
         carton_pcs=_int(spec.get("carton_pcs")),

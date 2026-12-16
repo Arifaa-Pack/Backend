@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
@@ -49,6 +49,11 @@ from kx.core.contracts import (
 )
 from kx.core.errors import NotFound, RuleViolation
 from kx.core.identity import recipient_hash
+
+# #229 (16 Dec): the line the first reply of a conversation gets when it does not say it is the AI assistant
+# (AgentService's default company name; the app passes the real one)
+INTRO: Final = "I'm the company's AI assistant."
+INTRO_AR: Final = "أنا المساعد الذكي لشركة the company."
 
 
 class ScriptedChatModel(BaseChatModel):

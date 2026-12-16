@@ -3,15 +3,17 @@
 Live website test, 15 Dec (Hamthan): every model failed for a moment and the buyer read "Let me check with our
 sales team." and nothing more, again and again; "there must always be a follow-up question, relevant to the
 conversation". When no model can answer, nothing can write that question, so it comes from the deal: the
-first thing the quotation still needs, in the order a salesperson asks it (product, quantity, a way to reach
-the buyer, on the website where the quotation should go, the delivery place), else an offer to help further.
-Fixed, editable texts (`kx.core.texts` "ai.next_*"): no model, no price, nothing to guard.
+first thing the quotation still needs, in the order a salesperson asks it (#184, 15 Dec: product and quantity;
+on the website where the quotation should go and that address; the name once; the delivery place; then, once
+and optional, the needed-by date #238 and collect-or-deliver #322; on WhatsApp and Telegram a missing email
+once after the Requirement Summary #298), else an offer to help further. A detail the conversation already
+asked is skipped (#183: asked at most once). Fixed, editable texts (`kx.core.texts` "ai.next_*"): no model,
+no price, nothing to guard.
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Final
 
 from kx.agents.roles.registry import Phrase, PromptStore
@@ -28,6 +30,11 @@ from kx.core.identity import recipient_hash
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
+# #183: details the AI may ask again while still unknown (the quotation cannot go anywhere without a channel);
+# every other detail is asked at most once in a conversation
+REPEATABLE: Final = frozenset({"channel"})
+# #298: on these channels a missing email is asked once, after the Requirement Summary was sent
+_EMAIL_LATER: Final = frozenset({"whatsapp", "telegram"})
 
 
 def channel_chosen(deal: DealContext) -> bool:
@@ -45,11 +52,114 @@ def _product(r: RequirementView) -> str | None:
     return r.product_text or r.product_sku
 
 
+def summary_sent(deal: DealContext) -> bool:
+    """#298: the Requirement Summary goes out when the deal is qualified, so any stage after NEW has it."""
+    return deal.stage is not DealStage.NEW
+
+
+def known_details(deal: DealContext, channel: str) -> frozenset[str]:
+    """#183 (15 Dec): what the buyer's record already has, on any channel, plus the address of the channel in
+    use (never the WhatsApp number on WhatsApp, never the email on email). Kinds as `kx.agents.guard.asks`.
+    A phone in doubt (§8.2: a landline, an invalid number, a summary that did not arrive) is not "known":
+    the AI must be able to ask about it, and to offer email instead."""
+    c, lines = deal.contact, deal.requirements
+    doubt = c.phone_kind in ("landline", "invalid") or c.phone_status == "not_reached"
+    have = {
+        "name": bool(c.name),
+        "phone": (c.has_phone or channel == "whatsapp") and not doubt,
+        "email": (c.has_email or channel == "email") and not doubt,
+        "company": bool(c.company),
+        "delivery": any(r.delivery_country or r.delivery_city for r in lines),
+        "needed_by": any(r.needed_by for r in lines),
+        "transport": any(r.delivery_terms for r in lines),
+        "channel": channel in WEBSITE_CHANNELS and channel_chosen(deal),
+    }
+    return frozenset(kind for kind, on in have.items() if on)
+
+
+def contact_check_due(deal: DealContext) -> bool:
+    """#179 (15 Dec): name, email, phone and country are known and the buyer has not confirmed them yet: the
+    AI shows them back in one message and asks the buyer to confirm (the quotation never waits, #187)."""
+    c = deal.contact
+    country = any(r.delivery_country for r in deal.requirements)
+    return bool(c.name) and c.has_email and c.has_phone and country and not c.confirmed
+
+
+def _address_question(deal: DealContext) -> tuple[str, Phrase] | None:
+    """#184 on the website: first where the quotation should go, then that channel's address."""
+    c = deal.contact
+    if c.preferred_channel not in ("whatsapp", "email", "telegram"):
+        return "channel", Phrase.NEXT_CHANNEL
+    if c.preferred_channel == "whatsapp" and not c.has_phone:
+        return "phone", Phrase.NEXT_WHATSAPP
+    if c.preferred_channel == "email" and not c.has_email:
+        return "email", Phrase.NEXT_EMAIL
+    return None
+
+
+def _email_for_documents(deal: DealContext, channel: str) -> tuple[str, Phrase] | None:
+    """#298 (16 Dec): on WhatsApp and Telegram, a missing email, once the Requirement Summary was sent."""
+    if channel in _EMAIL_LATER and not deal.contact.has_email and summary_sent(deal):
+        return "email", Phrase.NEXT_EMAIL_DOCUMENTS
+    return None
+
+
+def _missing(deal: DealContext, channel: str) -> list[tuple[str, Phrase] | None]:
+    """The details still missing before the quotation, in the order of #184 / #238 / #322 / #298."""
+    lines = deal.requirements
+    return [
+        _address_question(deal) if channel in WEBSITE_CHANNELS else None,
+        None if deal.contact.name else ("name", Phrase.NEXT_NAME),
+        None
+        if any(r.delivery_country or r.delivery_city for r in lines)
+        else ("delivery", Phrase.NEXT_DELIVERY),
+        None if any(r.needed_by for r in lines) else ("needed_by", Phrase.NEXT_NEEDED_BY),
+        None if any(r.delivery_terms for r in lines) else ("transport", Phrase.NEXT_TRANSPORT),
+        _email_for_documents(deal, channel),
+    ]
+
+
+# #183: the fixed question for each detail; a detail counts as asked once its question is in an earlier reply
+DETAIL_QUESTIONS: Final[tuple[tuple[str, Phrase], ...]] = (
+    ("channel", Phrase.NEXT_CHANNEL),
+    ("phone", Phrase.NEXT_WHATSAPP),
+    ("email", Phrase.NEXT_EMAIL),
+    ("email", Phrase.NEXT_EMAIL_DOCUMENTS),
+    ("name", Phrase.NEXT_NAME),
+    ("delivery", Phrase.NEXT_DELIVERY),
+    ("needed_by", Phrase.NEXT_NEEDED_BY),
+    ("transport", Phrase.NEXT_TRANSPORT),
+)
+
+
+def asked_details(said: Sequence[str], prompts: PromptStore, language: str) -> frozenset[str]:
+    """#183 / #298 (15-16 Dec): the details this conversation already asked with their fixed question, read
+    from our own earlier replies (never the buyer's words), so the fallback question never asks twice."""
+    asked: set[str] = set()
+    for kind, phrase in DETAIL_QUESTIONS:
+        question = prompts.phrase(phrase, language)
+        if any(question in text for text in said):
+            asked.add(kind)
+    return frozenset(asked)
+
+
+def _first_unasked(candidates: Sequence[tuple[str, Phrase] | None], asked: Collection[str]) -> Phrase | None:
+    once = frozenset(asked) - REPEATABLE
+    return next((phrase for c in candidates if c is not None and (phrase := c[1]) and c[0] not in once), None)
+
+
 def next_question(
-    deal: DealContext, channel: str, prompts: PromptStore, language: str, topic: str | None = None
+    deal: DealContext,
+    channel: str,
+    prompts: PromptStore,
+    language: str,
+    topic: str | None = None,
+    *,
+    asked: Collection[str] = frozenset(),
 ) -> str:
     """One short question for the most useful thing still missing. `topic`: the product the visitor is
-    looking at (or the AI just showed) when none is saved on the deal yet, so the question fits the chat."""
+    looking at (or the AI just showed) when none is saved on the deal yet, so the question fits the chat.
+    `asked`: the details the AI already asked in this conversation (#183: never twice)."""
     lines = deal.requirements
     named = next((p for r in lines if (p := _product(r))), None) or topic
     if deal.stage in _BEFORE_QUOTE:
@@ -59,12 +169,16 @@ def next_question(
         if unsized is not None or not lines:  # not lines: only the topic is known
             what = _product(unsized) if unsized is not None else named
             return prompts.phrase(Phrase.NEXT_QUANTITY, language).format(product=what)
-        if not (deal.contact.has_phone or deal.contact.has_email):
-            return prompts.phrase(Phrase.NEXT_CONTACT, language)
-        if channel in WEBSITE_CHANNELS and not channel_chosen(deal):
-            return prompts.phrase(Phrase.NEXT_CHANNEL, language)
-        if not any(r.delivery_country or r.delivery_city for r in lines):
-            return prompts.phrase(Phrase.NEXT_DELIVERY, language)
+        if (detail := _first_unasked(_missing(deal, channel), asked)) is not None:
+            return prompts.phrase(detail, language)
+    elif (later := _first_unasked([_email_for_documents(deal, channel)], asked)) is not None:
+        return prompts.phrase(later, language)
+    return more_question(deal, prompts, language, topic)
+
+
+def more_question(deal: DealContext, prompts: PromptStore, language: str, topic: str | None = None) -> str:
+    """The offer to help further: after a holding line (#150) it asks for nothing the deal is missing."""
+    named = next((p for r in deal.requirements if (p := _product(r))), None) or topic
     if named is not None:
         return prompts.phrase(Phrase.NEXT_MORE, language).format(product=named)
     return prompts.phrase(Phrase.NEXT_MORE_GENERAL, language)
@@ -78,9 +192,10 @@ def with_next_question(
     language: str,
     *,
     topic: str | None = None,
+    asked: Collection[str] = frozenset(),
 ) -> str:
     """A fixed line, then the next question: the chat never stops on the fixed line."""
-    return f"{line.rstrip()} {next_question(deal, channel, prompts, language, topic)}"
+    return f"{line.rstrip()} {next_question(deal, channel, prompts, language, topic, asked=asked)}"
 
 
 def topic_of(
@@ -98,44 +213,22 @@ def topic_of(
     return product.name if product.ref in product.name else f"{product.name} ({product.ref})"
 
 
-# WP-H2 (live website test, 15 Dec): the model, refused twice by request_quote, saved "email" and an email
-# opt-in itself for a visitor who had only typed their addresses. A channel counts only when the visitor names
-# it; an address they type is not a choice (so it is removed before the words are read).
-_EMAIL_ADDRESS: Final = re.compile(r"\S+@\S+")
-# "my email is ...", "my WhatsApp number: ..." give an address, they choose nothing
-_GIVING_AN_ADDRESS: Final = re.compile(
-    r"\b(?:my|our|the)\s+(?:e-?\s?mail|mail|whats\s?app|telegram|phone|mobile)"
-    r"(?:\s+(?:address|id|number|no\.?|username))?\s*(?:is|:|=)",
-    re.IGNORECASE,
-)
-CHANNEL_WORDS: Final[dict[str, re.Pattern[str]]] = {
-    "whatsapp": re.compile(r"whats\s?app|\bwa\b|واتس|واتساب|व्हाट्सएप|வாட்ஸ்அப்", re.IGNORECASE),
-    "email": re.compile(
-        r"e-?\s?mail|\bmail\b|\bgmail\b|بريد|ايميل|إيميل|ईमेल|மின்னஞ்சல்|邮件|邮箱", re.IGNORECASE
-    ),
-    "telegram": re.compile(r"tele\s?gram|\btg\b|تيليجرام|تلغرام|تليجرام", re.IGNORECASE),
-    "phone": re.compile(r"\bcall\b|phone call|ring me|اتصل|اتصال", re.IGNORECASE),
-}
-
-
-def said_channels(text: str) -> frozenset[str]:
-    """The channels the visitor's own words name ("send it by email", "on WhatsApp please")."""
-    words = _GIVING_AN_ADDRESS.sub(" ", _EMAIL_ADDRESS.sub(" ", text))
-    return frozenset(c for c, pattern in CHANNEL_WORDS.items() if pattern.search(words))
+def with_buyer_words(contact: ContactPatch, buyer_words: str) -> ContactPatch:
+    """#306 / #177 (16 Dec, Hamthan): the AI reads the buyer's choice of channel itself, with negation and
+    context ("I don't use WhatsApp" chooses nothing); no word list decides it. When the patch carries a choice
+    or an opt-in, the buyer's own message goes with it, word for word, as the consent proof the CRM keeps
+    (with the channel it was said on and the time); never the model's paraphrase."""
+    chose = contact.preferred_channel is not None or contact.whatsapp_opt_in or contact.email_opt_in
+    words = buyer_words.strip()
+    if not chose or not words:
+        return contact
+    return contact.model_copy(update={"consent_wording": words[:500]})
 
 
 def only_what_was_said(contact: ContactPatch, buyer_words: str) -> tuple[ContactPatch, list[str]]:
-    """The website contact patch without a preferred channel or an opt-in the visitor did not name, and what
-    was dropped (D59: consent is the visitor's own yes, never the model's guess)."""
-    said = said_channels(buyer_words)
-    update: dict[str, object] = {}
-    if contact.preferred_channel is not None and contact.preferred_channel not in said:
-        update["preferred_channel"] = None
-    if contact.whatsapp_opt_in and "whatsapp" not in said:
-        update["whatsapp_opt_in"] = None
-    if contact.email_opt_in and "email" not in said:
-        update["email_opt_in"] = None
-    return (contact.model_copy(update=update) if update else contact), sorted(update)
+    """Kept for `set_contact` (tools/service.py): since #306 nothing is dropped any more; the patch carries
+    the buyer's own words as the consent proof (`with_buyer_words`). The list of dropped fields is empty."""
+    return with_buyer_words(contact, buyer_words), []
 
 
 def stored(contact: ContactView, kind: str, value: str) -> bool:

@@ -19,7 +19,7 @@ from sqlalchemy import select
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Visitor
 from kx.agents.runtime.service import AgentService
-from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
+from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.agents.website.contact_reader import ContactReading
 from kx.agents.website.enquiry import quantity_of
 from kx.agents.website.router import WebsiteDeps, build_router
@@ -167,7 +167,7 @@ async def test_a_clear_request_moves_the_page_and_the_place_is_kept(env: Env) ->
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["reply"] == "Here is our foil range. Which width do you need?"
+    assert body["reply"] == f"{INTRO} Here is our foil range. Which width do you need?"  # #229
     (action,) = body["actions"]
     assert action["type"] == "show_family" and action["family"] == "foil" and action["layer"] == "instant"
     assert action["resolved"]["path_ar"] == "/ar/products?family=foil" and action["id"]
@@ -204,7 +204,7 @@ async def test_the_stream_sends_the_action_before_the_words(env: Env) -> None:
     assert events[0][1]["family"] == "foil"
     assert (
         "".join(d["text"] for n, d in events if n == "delta")
-        == "Here is our foil range. Which width do you need?"
+        == f"{INTRO} Here is our foil range. Which width do you need?"
     )
 
 
@@ -304,7 +304,7 @@ async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confi
         headers=auth,
     )
     assert r.status_code == 200, r.text
-    assert r.json()["reply"] == CARRY_ON
+    assert r.json()["reply"] == f"{INTRO} {CARRY_ON}"  # #229: the first reply
     assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
     expected = confirmation_text("en", "Arifa Pack")
     sid, auth = await start(env)
@@ -422,7 +422,7 @@ async def test_the_agent_moves_the_page_while_it_answers(env: Env) -> None:
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["reply"] == "This is our 8325 container. How many units do you need?"
+    assert body["reply"] == f"{INTRO} This is our 8325 container. How many units do you need?"  # #229
     (action,) = body["actions"]
     assert (action["type"], action["product_id"], action["layer"]) == ("show_product", "ac-8325", "agent")
 
@@ -481,7 +481,7 @@ async def test_a_mistyped_email_is_asked_once_and_saved_on_yes(env: Env) -> None
     sid, auth = await start(env)
     reply = await _say(env, sid, auth, "my email is ismail@gmial.com")
     assert reply.endswith("did you mean ismail@gmail.com? You wrote ismail@gmial.com."), reply
-    assert reply.startswith("Here is our foil range.")  # the AI's answer stays
+    assert reply.startswith(f"{INTRO} Here is our foil range.")  # the AI's answer stays (#229 intro first)
     assert reply.count("?") == 1  # the one question of the turn (the model's own question gave way)
     assert not _emails(env.gateway)
     assert (await _pending(env, sid))["value"] == "ismail@gmail.com"

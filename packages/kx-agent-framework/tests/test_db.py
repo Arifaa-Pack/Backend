@@ -14,7 +14,7 @@ from kx.agents.llm.service import ModelRouter
 from kx.agents.memory.service import open_checkpointer
 from kx.agents.orm import Base
 from kx.agents.runtime.service import AgentService, InboundTurn
-from kx.agents.testing import FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal, tool_call
+from kx.agents.testing import INTRO, FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal, tool_call
 from kx.core.contracts import AiRole, DealStage
 from kx.core.settings import LogicalDb
 
@@ -265,14 +265,12 @@ async def test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_wa
             deliver=deliver,
         )
     assert done is not None and done.reply is None and done.status == "ok"
-    assert sent == ["Your quotation is being prepared. Anything else I can note?"]
+    assert sent == [f"{INTRO} Your quotation is being prepared. Anything else I can note?"]  # #229
 
 
 # ---------------------------------------------------------------- D65 (#113, #7): READY_TO_CLOSE takeover
-FALLBACK = (
-    "Thank you for your message. Sara from our sales team will get back to you as soon as possible. "
-    "Meanwhile, can I help you with product details or samples?"
-)
+# #150 (16 Dec): the fixed line no longer offers product details or samples
+FALLBACK = "Thank you for your message. Sara from our sales team will get back to you as soon as possible."
 
 
 @pytest.mark.parametrize(("taken", "expected"), [("quiet", None), ("fallback", FALLBACK)])

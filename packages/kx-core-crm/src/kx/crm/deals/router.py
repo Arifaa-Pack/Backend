@@ -14,7 +14,7 @@ from sqlalchemy import Select, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
-from kx.core.contracts import DealStage, RequirementPatch
+from kx.core.contracts import DealStage, DeliveryTerms, RequirementPatch
 from kx.core.errors import Conflict, Forbidden, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
@@ -68,6 +68,7 @@ class RequirementIn(BaseModel):
     delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
     delivery_city: str | None = Field(default=None, max_length=200)
     needed_by: date | None = None
+    delivery_terms: DeliveryTerms | None = None  # #322: collect from Ajman, or deliver / ship
 
     def to_patch(self) -> RequirementPatch:
         return RequirementPatch.model_validate(self.model_dump(exclude_unset=True))

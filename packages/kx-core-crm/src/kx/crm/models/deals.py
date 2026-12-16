@@ -90,6 +90,7 @@ class DealRequirement(SoftDeleted, Base):
     delivery_port: Mapped[str | None] = mapped_column(Text)
     needed_by: Mapped[date | None] = mapped_column(Date)
     incoterm: Mapped[str | None] = mapped_column(Text)
+    delivery_terms: Mapped[str | None] = mapped_column(Text)  # #322: 'collect' or 'deliver' (crm_0032)
     captured_by: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()

@@ -45,6 +45,7 @@ class RequirementOut(_Out):
     delivery_country: str | None
     delivery_city: str | None
     needed_by: date | None
+    delivery_terms: str | None = None  # #322: 'collect' or 'deliver'
 
 
 class CompanyRef(_Out):

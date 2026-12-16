@@ -92,6 +92,19 @@ _define(
     "alone ended the conversation).",
     ar="دعني أتحقق من ذلك لك.",
 )
+_define(
+    "ai.assistant_intro",
+    "ai",
+    "I'm {company}'s AI assistant.",
+    "#229 (16 Dec): the first reply of every conversation says it is the company's AI assistant; when the "
+    "AI's own first reply does not say it, this line goes in (after a short greeting). {company} = the "
+    "company's name.",
+    ar="أنا المساعد الذكي لشركة {company}.",
+    hi="मैं {company} का AI सहायक हूँ।",
+    ta="நான் {company}-இன் AI உதவியாளர்.",
+    zh="我是 {company} 的 AI 助手。",
+    si="මම {company} හි AI සහායකයා වෙමි.",
+)
 # WP-H7 (15 Dec): the one question when an email or number the visitor typed is in doubt (asked once)
 _define(
     "ai.confirm_email",
@@ -146,18 +159,33 @@ _define(
     ar="كم وحدة تحتاج من {product}؟",
 )
 _define(
-    "ai.next_contact",
-    "ai",
-    "May I have your name and a phone number or email, so we can prepare your quotation?",
-    "Next-step question: no way to reach the buyer yet.",
-    ar="هل يمكنني الحصول على اسمك ورقم هاتف أو بريد إلكتروني لنعدّ لك عرض السعر؟",
-)
-_define(
     "ai.next_channel",
     "ai",
     "How would you like to receive the quotation: WhatsApp, email or Telegram?",
     "Next-step question on the website: the visitor has not said where the quotation should go.",
     ar="كيف تفضّل أن يصلك عرض السعر: واتساب أم البريد الإلكتروني أم تيليجرام؟",
+)
+# #184 (15 Dec): after the channel, that channel's address, then the name once
+_define(
+    "ai.next_whatsapp",
+    "ai",
+    "What is your WhatsApp number, so we can send the quotation there?",
+    "Next-step question on the website: the visitor chose WhatsApp and we have no number yet (#184).",
+    ar="ما رقم واتساب الخاص بك، لنرسل لك عرض السعر عليه؟",
+)
+_define(
+    "ai.next_email",
+    "ai",
+    "What is your email address, so we can send the quotation there?",
+    "Next-step question on the website: the visitor chose email and we have no address yet (#184).",
+    ar="ما عنوان بريدك الإلكتروني، لنرسل لك عرض السعر عليه؟",
+)
+_define(
+    "ai.next_name",
+    "ai",
+    "May I have your name?",
+    "Next-step question: the buyer's name, asked once in a conversation, naturally (#184).",
+    ar="هل لي أن أعرف اسمك الكريم؟",
 )
 _define(
     "ai.next_delivery",
@@ -165,6 +193,30 @@ _define(
     "Which city and country should we deliver to?",
     "Next-step question: no delivery place yet (optional, asked naturally).",
     ar="إلى أي مدينة ودولة نوصل طلبك؟",
+)
+_define(
+    "ai.next_needed_by",
+    "ai",
+    "By when do you need it?",
+    "Next-step question: the needed-by date, asked once and optional, after product, quantity and delivery "
+    "place (#238).",
+    ar="متى تحتاج إلى الطلب؟",
+)
+_define(
+    "ai.next_transport",
+    "ai",
+    "Will you collect it from our Ajman factory, or should we deliver or ship it to you?",
+    "Next-step question: how the order reaches the buyer, asked once and optional (#322). Freight is never "
+    "priced by the AI: the salesperson adds it as a separate quotation line.",
+    ar="هل ستستلم الطلب من مصنعنا في عجمان، أم تفضّل أن نوصله أو نشحنه إليك؟",
+)
+_define(
+    "ai.next_email_documents",
+    "ai",
+    "Could you also share your email address, so we can send you documents by email too?",
+    "Next-step question on WhatsApp and Telegram: the buyer has no email with us; asked once, after the "
+    "Requirement Summary was sent, with the reason (#298).",
+    ar="هل يمكنك أيضاً مشاركة بريدك الإلكتروني، لنرسل لك المستندات عبر البريد الإلكتروني كذلك؟",
 )
 _define(
     "ai.next_more",
@@ -217,6 +269,8 @@ _define(
     "question (#150). {name} = the salesperson.",
     ar="سيتواصل معك {name} لمناقشة تفاصيل الدفع.",
 )
+# D65 (#113) holding lines. #150 (16 Dec, Hamthan): each keeps only its fixed sentence; the AI adds one
+# follow-up question that fits the conversation (never a sample or a lid on its own, never a price).
 _define(
     "ai.hold_special_price",
     "ai",
@@ -263,12 +317,10 @@ _define(
 _define(
     "ai.takeover_fallback",
     "ai",
-    "Thank you for your message. {name} will get back to you as soon as possible. "
-    "Meanwhile, can I help you with product details or samples?",
+    "Thank you for your message. {name} will get back to you as soon as possible.",
     "D65 (#113 rule 3): a channel a salesperson took over, no staff reply within the fallback working hours: "
     "a holding line only, never a price or decision. {name} = the salesperson.",
-    ar="شكراً لرسالتك. سيعود إليك {name} في أقرب وقت ممكن. "
-    "في هذه الأثناء، هل يمكنني مساعدتك في تفاصيل المنتج أو العينات؟",
+    ar="شكراً لرسالتك. سيعود إليك {name} في أقرب وقت ممكن.",
 )
 _define(
     "ai.handover_ack",

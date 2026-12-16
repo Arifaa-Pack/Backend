@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from langchain.agents.middleware import AgentMiddleware, AgentState, ModelRequest, ModelResponse
 from langchain_anthropic import ChatAnthropic
@@ -46,8 +48,9 @@ log = get_logger(__name__)
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 WEBSITE_GUIDE: Final = (
-    "You are on Arifa Pack's website and can move the visitor's page: show_family, show_product, go_to_page, "
-    "start_factory_tour, add_to_enquiry_list, fill_enquiry_desk. Show what you talk about, once, and refer "
+    "You are on the company's website and can move the visitor's page: show_family, show_product, "
+    "go_to_page, start_factory_tour, add_to_enquiry_list (#176: never a contact card or the enquiry form). "
+    "Show what you talk about, once, and refer "
     "to it in a few words; never describe the page. Get product ids from find_products; never invent one. "
     # WP-H4 (live test 15 Dec): "can you go to that page", "show the product", "foils page can you navigate"
     # got words only, or "I can't open that page here"
@@ -150,10 +153,29 @@ def _line_fact(r: RequirementView) -> str:
         if r.cartons and r.carton_pcs
         else ""
     )
+    # #238 / #322 (16 Dec): the date the buyer needs it and how it reaches them, so neither is asked again
+    when = f" Needed by {r.needed_by.isoformat()}." if r.needed_by else ""
+    terms = _TERMS.get(r.delivery_terms or "", "")
     return (
         f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, qty {qty}, "
-        f"to {r.delivery_country or '?'}.{cartons}"
+        f"to {r.delivery_country or '?'}.{when}{terms}{cartons}"
     )
+
+
+_TERMS: Final = {
+    "collect": " The buyer collects it from our Ajman factory.",
+    "deliver": " The buyer wants it delivered or shipped (our sales team adds the freight).",
+}
+
+
+def _today(d: DealContext) -> str:
+    """#238: today's date where the buyer is, so "within 3 weeks" becomes the right day (needed_by)."""
+    try:
+        where = ZoneInfo(d.contact.timezone)
+    except ZoneInfoNotFoundError, ValueError:  # an unknown zone: the factory's
+        where = ZoneInfo("Asia/Dubai")
+    now = datetime.now(where)
+    return f"Today is {now:%A} {now.date().isoformat()} (the buyer's time)."
 
 
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
@@ -163,6 +185,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     lines = [
         f"Deal {d.number}, stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
         _CHANNEL_STYLE.get(ctx.channel, ""),
+        _today(d),
     ]
     if d.missing_fields:
         lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")

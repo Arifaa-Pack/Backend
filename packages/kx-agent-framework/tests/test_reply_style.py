@@ -1,0 +1,114 @@
+"""WP-H9 b (step 3, 16 Dec): how a chat reply reads.
+
+* #295: at most one friendly emoji in a website, WhatsApp or Telegram reply, none in an email.
+* #229: the first reply of every conversation says it is the company's AI assistant.
+* #238 / #322: the AI sees today's date, the needed-by date and how the order reaches the buyer, so it never
+  asks for them again and works out "within 3 weeks" as the right day.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage
+
+from kx.agents.guard.text import one_emoji
+from kx.agents.llm.service import ModelRouter
+from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
+from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.middleware import deal_facts
+from kx.agents.runtime.service import AgentService
+from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
+from kx.core.contracts import AiRole, DealStage, RequirementView
+
+
+@pytest.mark.parametrize(
+    ("reply", "channel", "expected"),
+    [
+        (
+            "Great choice! 😊 We have 3 sizes 👍. Which one fits? 🙂",
+            "whatsapp",
+            "Great choice! 😊 We have 3 sizes. Which one fits?",
+        ),
+        ("Hello 👋🏽 there 👨‍👩‍👧 friend", "web_chat", "Hello 👋🏽 there friend"),  # a family is one emoji
+        ("Thanks 🙏 for your email 🇦🇪.", "email", "Thanks for your email."),  # none in an email
+        ("مرحباً 😊 كيف أساعدك؟ 👍", "telegram", "مرحباً 😊 كيف أساعدك؟"),
+        ("No emoji here. Which size?", "whatsapp", "No emoji here. Which size?"),
+    ],
+)
+def test_one_friendly_emoji_at_most_and_none_in_email(reply: str, channel: str, expected: str) -> None:
+    assert one_emoji(reply, channel) == expected
+
+
+def _service() -> tuple[AgentService, AgentContext]:
+    deal = make_deal(DealStage.NEW)
+    svc = AgentService(
+        databases=None,  # type: ignore[arg-type]  # never reached
+        gateway=FakeCrmGateway(deal),
+        models=ModelRouter.static(ScriptedChatModel(script=[])),
+        company_name="Arifa Pack",
+    )
+    ctx = AgentContext(
+        deal=deal,
+        spec=AgentRegistry().get(AiRole.CONCIERGE),
+        channel="whatsapp",
+        language="en",
+        gateway=svc.gateway,
+        prompts=DefaultPromptStore(),
+    )
+    return svc, ctx
+
+
+def test_the_first_reply_says_it_is_the_ai_assistant() -> None:
+    svc, ctx = _service()
+    intro = "I'm Arifa Pack's AI assistant."
+    assert svc._with_intro(ctx, "Hello Ahmed! Which size do you need?", []) == (
+        f"Hello Ahmed! {intro} Which size do you need?"  # after a short greeting
+    )
+    long_first = "We make aluminium containers in 12 sizes for restaurants and caterers. Which one?"
+    assert svc._with_intro(ctx, long_first, []) == f"{intro} {long_first}"
+    yes = "Yes, we make them. Which size?"
+    assert svc._with_intro(ctx, yes, []) == f"{intro} {yes}"  # no greeting: the intro goes first
+    said = "Hi, I'm the AI assistant of Arifa Pack. Which size?"
+    assert svc._with_intro(ctx, said, []) == said  # it said so already: no second line
+    later = [HumanMessage("hi"), AIMessage("Hello! I'm Arifa Pack's AI assistant. How can I help?")]
+    assert svc._with_intro(ctx, "Which size?", later) == "Which size?"  # only the first reply
+
+
+def test_the_intro_is_in_the_buyers_language() -> None:
+    svc, ctx = _service()
+    ctx.language = "ar"
+    out = svc._with_intro(ctx, "أهلاً بك في متجرنا ونحن سعداء بخدمتك دائماً. ما المنتج الذي تحتاجه؟", [])
+    assert out.startswith("أنا المساعد الذكي لشركة Arifa Pack.")
+
+
+def test_the_ai_sees_today_the_needed_by_date_and_the_delivery_terms() -> None:
+    deal = make_deal(DealStage.NEW)
+    line = RequirementView(
+        requirement_id=uuid.uuid7(),
+        product_sku=None,
+        product_text="8325 container",
+        spec={},
+        quantity=Decimal(2000),
+        unit="pcs",
+        application=None,
+        delivery_country="AE",
+        delivery_city=None,
+        needed_by=date(2027, 1, 20),
+        delivery_terms="deliver",
+    )
+    ctx = AgentContext(
+        deal=deal.model_copy(update={"requirements": (line,)}),
+        spec=AgentRegistry().get(AiRole.LEAD_QUALIFICATION),
+        channel="whatsapp",
+        language="en",
+        gateway=FakeCrmGateway(deal),
+        prompts=DefaultPromptStore(),
+    )
+    facts = deal_facts(ctx)
+    assert re.search(r"Today is \w+ \d{4}-\d{2}-\d{2} \(the buyer's time\)\.", facts)
+    assert "Needed by 2027-01-20." in facts and "delivered or shipped" in facts
