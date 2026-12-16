@@ -12,6 +12,12 @@ Companion files in this folder:
 
 ---
 
+> **16 Dec decisions (branch `Debug_Logs`, being built, owner of the screens: Nishath):** the buyer-first pipeline, no
+> PAYMENT stage (a payment is recorded at WON), the "Quotation in progress" badge, ✓✓ for a contact the buyer
+> confirmed, staff corrections of a buyer's details, separate take-over buttons, create / edit / delete on almost every
+> field, the import history, the kill switch, rights and sign-in changes: see `FRONTEND_CHANGES_16DEC.md` §2. Each item
+> says the backend step it waits for; the endpoints below show what is built today.
+>
 > **4 Dec fixes (branch `Bug_Fix_1`):** deal lines (add / edit / delete, item picker on `line_not_matched`), exactly one MD (`md_exists`, `md_protected`), soft delete with the deleted-items page (`GET /v1/deleted`, restore), ERP import `cms_products_updated`: see `BUGFIX1_FRONTEND_CHANGES.md` §1.
 
 ## 1. Working against a mock

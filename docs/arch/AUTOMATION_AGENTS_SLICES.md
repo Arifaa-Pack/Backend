@@ -50,17 +50,17 @@ schedule table), `models.py` (ORM), `repo.py` (queries), `retention.py`, `__init
 
 | Slice | What it is (SRS) | Files | Was |
 | --- | --- | --- | --- |
-| `runtime/` | The turn engine: one inbound buyer turn → route → one idempotent run → guarded reply; run bookkeeping, per-run context, the role middleware | `service.py` (AgentService, GraphRunner), `runs.py`, `context.py`, `middleware.py` | `service.py`, `runs.py`, `context.py`, `middleware.py` |
-| `router/` | The deterministic router (the Orchestrator role): which graph answers; no LLM decides | `service.py` | `orchestrator.py` |
+| `runtime/` | The turn engine: one inbound buyer turn → route → one idempotent run → guarded reply; run bookkeeping, per-run context, the role middleware; the next question from the deal when no model can write one, and the website's channel step (WP-H2, WP-H3, 15 Dec) | `service.py` (AgentService, GraphRunner), `runs.py`, `context.py`, `middleware.py`, `next_step.py` (15 Dec) | `service.py`, `runs.py`, `context.py`, `middleware.py` |
+| `router/` | The deterministic router (the Orchestrator role): which graph answers; no LLM decides. Planned (decided 16 Dec, WP-H9, #301): its word gates go and the model reads each message's intent with the history and context | `service.py` | `orchestrator.py` |
 | `graphs/` | LangGraph graphs: conversation, quotation (interrupt / resume), deal | `conversation.py`, `quotation.py`, `deal.py`, `compose.py` | (unchanged) |
 | `tools/` | Agent tools over the CrmGateway and the knowledge base; the site, catalogue and specialist tools (D55, D56, D61) | `service.py`, `site.py` | `tools.py` |
 | `guard/` | The reply guard: prices, cost wording, injection, length (§11.1; fails closed); the claims guard (no invented certificates or capacities) and the language guard (live test 20 Nov) | `service.py`, `claims.py`, `language.py` | `guard.py` |
-| `llm/` | Model factory: tier → chat model, the provider fallback (D27, D51) | `service.py` | `models.py` (the LLM router, not the ORM) |
+| `llm/` | Model factory: tier → chat model, the provider fallback (D27, D51); Claude or Gemini first, as `KX_PLATFORM__LLM_PRIMARY` says (#315, 16 Dec; the order is built in `arifaa_pack/container.py`) | `service.py` | `models.py` (the LLM router, not the ORM) |
 | `roles/` | The 12 sales roles as data, and the buyer languages (T17) | `registry.py`, `language.py` | `registry.py`, `language.py` |
 | `knowledge/` | Hybrid knowledge search over approved CMS content, and the indexer | `service.py` | `knowledge.py` |
 | `memory/` | Conversation memory: recent turns, rolling summary, the LangGraph checkpointer | `service.py` | `memory.py` |
 | `voice/` | Speech vendor routing by language, the LiveKit worker entrypoint (D52); the bridge that makes a call the visit's own turn (WP-C5) | `service.py`, `bridge.py` | `voice.py` |
-| `website/` | §6 website conversation API (D39 public-endpoint protection): context in, site actions out, SSE, events, contact card, enquiry desk (WP-C3) | `router.py`, `service.py` (the turn, nudges), `enquiry.py` (the desk's fields → CRM) | `website.py` |
+| `website/` | §6 website conversation API (D39 public-endpoint protection): context in, site actions out, SSE, events, contact card (to go in WP-H8, #176), enquiry desk (WP-C3); the visitor's contact details read by rules before the AI answers, one confirm question when in doubt (WP-H7, 15 Dec) | `router.py`, `service.py` (the turn, nudges), `enquiry.py` (the desk's fields → CRM), `contact_reader.py` (15 Dec) | `website.py` |
 | `site/` | The site map resolver and the site actions (D55, D57): the website's place, the instant layer, every action checked against the CMS site map | `models.py`, `resolver.py`, `actions.py` | (new, 20 Nov, WP-C3) |
 | `tracing/` | AI audit trail over OpenTelemetry (D46) | `service.py` | `tracing.py` |
 | `evals/` | §23 eval scenarios and trick prompts; the site navigation cases (`site_nav/cases.json`, checked by `tests/integration/test_site_nav_eval.py`) | `harness.py`, `scenarios/`, `site_nav/` | (unchanged) |

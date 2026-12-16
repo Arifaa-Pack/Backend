@@ -1,0 +1,184 @@
+# Frontend changes for the 15-16 Dec decisions (backend branch `Debug_Logs`)
+
+**Who reads what:** section 1 is for **Rizwan** (the website); sections 2 and 3 are for **Nishath** (the CRM and the
+CMS screens). Each change says what the user sees, the decision it comes from (`docs/OPEN_QUESTIONS.md` part 3,
+"#nnn"), the backend step that builds its API (`docs/V1_CHANGE_PLAN.md`, "16 Dec build plan", "Steps and hours") and a
+short check.
+
+**State on 16 Dec:** decided, **not built yet**, unless a line says "backend: exists today". The backend is built in
+this order: WP-H9 (steps 2-5), WP-H8 (steps 6-7), WP-H10 (step 9), WP-H12 (steps 10-13). When a backend part is built,
+its exact API (endpoint, field and event names) is added to this file and to the generated API documents
+(`CRM_API.md`, `WEBSITE_API.md`, `CMS_API.md`); until then the names below that say "final when built" may still change.
+**Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
+
+## 1. Website (Rizwan)
+
+### 1.1 No contact card in the chat (#176, #177)
+
+The assistant no longer shows a contact card, a form or tick boxes. It asks for the name, phone or email in plain words
+and the visitor types them in the normal message box, like any chat app. Remove the inline contact card; the
+`ask_contact` site action stops (backend: step 6, WP-H8; until then keep handling it). The **enquiry desk page stays**
+for visitors who use it on their own; the assistant never sends anyone there and never fills it in. Consent is the
+visitor's own typed words ("yes, send it on WhatsApp"), kept by the backend.
+**Check:** ask for a quotation in the chat; no card appears; the details you type are used and never asked again.
+
+### 1.2 Telegram on the enquiry card (#226)
+
+The enquiry card on the page gets a **Telegram** choice beside WhatsApp and email. After the enquiry is sent, show the
+Telegram link the API returns (tap to open the bot). Backend: step 5 (field names final when built).
+**Check:** choose Telegram, send, tap the link: the bot opens and continues the conversation.
+
+### 1.3 Thinking steps while the assistant works (#313)
+
+The chat stream gets a new SSE event **`status`** with `{"step": "<key>", "text": "<line>"}` ("Looking up aluminium
+containers…", "Preparing your answer…"). Show the text as a small grey line under the typing indicator; replace it
+with the next status, then with the reply; never keep it in the history. Backend: step 5.
+**Check:** ask about a product; one or two short lines appear, then the answer.
+
+### 1.4 One greeting for a new visitor (#233, #308)
+
+A visitor who has **not written** after about **40 seconds** gets **one** short greeting from the assistant, written for
+the page they are on. The widget runs the 40-second timer (from page load, paused while the chat is open and typing)
+and then sends a `greeting` event (event name final when built); the backend decides whether to answer (never for a
+returning visitor recognised by 1.5 or 1.6) and the widget shows the message like any assistant message. Once a visit.
+Backend: step 5. **Check:** open a product page in a fresh browser and wait 40 s: one greeting; reload: none again.
+
+### 1.5 Remember the visitor's browser for 90 days (#182)
+
+On the first visit create a random id (a UUID) and keep it **90 days** in `localStorage` (key `kx_visitor_key`); send it
+with `POST /v1/public/sessions` as `visitor_key`. The backend links a new chat from the same browser to the buyer;
+the assistant uses nothing of the buyer's until the visitor gives one matching phone or email. Backend: step 5.
+**Check:** chat, give your phone and email, come back the next day in the same browser: you are not asked again.
+
+### 1.6 The "continue the chat" link (#299)
+
+The Requirement Summary and quotation messages (WhatsApp, email, Telegram) carry a link to the website with a token
+(valid 30 days). When the site opens with that token, pass it to the session start (parameter name final when built)
+and open the chat: it continues as that buyer. Backend: step 5. **Check:** open the link on another device: the chat
+knows you.
+
+### 1.7 Show the real error, not "I'm not available right now" (#224, #312)
+
+When the API refuses a request (4xx with `application/problem+json`), show the visitor the problem's `detail` text
+(it is written for people: what is wrong and how to fix it, e.g. "That phone number is missing the country code").
+Keep the generic "I'm not available right now" only for a network failure or a 5xx. Backend: clearer texts in steps 5
+and 9; the format exists today.
+
+### 1.8 The page follows the product named (#293, #296, #305)
+
+The assistant moves the page when a product or a family is named, without "show me": a code opens that product, a
+family name opens the family page and the reply lists up to five products. The website's own copy of the move rules
+(layer 0) must follow `docs/handoff/vectors/site-nav.json` when it changes (backend: step 5; the file's new vectors are
+the test). **Check:** type "do you have aluminium containers?": the containers page opens.
+
+### 1.9 Units and cartons (#282, #284)
+
+A **unit** is the ERP pack (e.g. 1 unit = 1,000 pcs); quantities and prices are per unit; a **carton** is only the
+shipping carton (units per carton, set per product). Product pages show the packing as "1 unit = 1,000 pcs" and, when
+set, "20 units per shipping carton" (CMS fields final with step 12).
+
+### 1.10 A visible warning when the CMS address is missing (#254)
+
+If the site is built without the CMS base URL, show a clear warning in development (and log it), never silent
+built-in text; every section reads the CMS (`/v1/content/*`).
+
+## 2. CRM screens (Nishath)
+
+### 2.1 The pipeline shows the buyer first (#180)
+
+One card per **buyer** (name, company, phone and email with ✓✓ when confirmed, see 2.3) holding the buyer's deals (one
+per product, each with its stage); an unidentified website visitor's deals sit on a "Website visitor (not identified)"
+card and move under the buyer's card once the visitor is identified. Backend: step 7 (each deal row carries its buyer;
+a by-buyer list; `contact_id` filter).
+
+### 2.2 Stages without PAYMENT; "Quotation in progress" (#319, #320, #321, #193, #327)
+
+- Remove the **PAYMENT** stage everywhere (columns, filters, dashboards): **WON** comes straight from READY_TO_CLOSE.
+- Mark WON with the payment form (date `paid_on`, amount optional); a WON deal accepts later payments.
+- A QUALIFIED deal whose quote waits for Approval 1 shows a **"Quotation in progress"** badge (deal field
+  `quotation_in_progress`); the deal moves to QUOTATION only when the approved quote is **sent**, and to NEGOTIATION
+  when the buyer replies. A revised quote keeps the deal in NEGOTIATION, with the badge until it is sent.
+Backend: step 4. **Check:** a full enquiry drafts a quote by itself; the badge shows; approve: the stage moves when sent.
+
+### 2.3 Contact confirmed by the buyer: ✓✓ (#179)
+
+Show a double tick beside the buyer's contact details when the contact's `confirmed` is true (the buyer confirmed
+name, email, phone and country in the chat). Backend: step 7.
+
+### 2.4 Correcting a buyer's phone, email or Telegram (#216, #217, #297)
+
+Staff (the deal's salesperson, the manager, the MD) can edit a buyer's phone, email or Telegram id; a value that
+belongs to another buyer is refused with a clear reason. One action **"These details now belong to a new buyer"** (a
+note is required) marks them expired on the old buyer (kept in its history) and gives them to the new one. Backend:
+step 7.
+
+### 2.5 Buttons (#215, #220, #168)
+
+- MD **and manager**: "Take over" / "Hand back" (backend: exists today, `POST /v1/deals/{id}/takeover` and
+  `/handback`; the manager's right comes in step 10).
+- Salesperson: "Take over chat" / "Give back to AI" (backend: exists today, `POST /v1/deals/{id}/channels/takeover` and
+  `/channels/release`).
+- The **final quotation** gets the same approval screen as Approval 1: Approve / Correct / Reject, with MFA (backend:
+  exists today, the "final" approval through `POST /v1/approvals/{id}/decision`).
+
+### 2.6 Quotes page, approver names (#218, #214)
+
+The deal's quotes page shows every version side by side with its lines, the approval result, who decided and when it
+was sent; approvals show the approver's **name**, not an id. Backend: step 11.
+
+### 2.7 Create, edit and delete almost every field (#317, #318, #205, #199)
+
+- Staff can create, edit and soft-delete almost every field; **five records stay read-only** (a sent quotation: revise
+  it instead; approvals given; the audit history; consent proofs; the messages).
+- **Add product** (one product at a time; backend: step 12).
+- **Deleted items** for the manager and the MD only: each deleted record in full, who deleted it, when, why, its
+  history timeline, and Restore (backend: step 12).
+
+### 2.8 Price list upload (#210, #212)
+
+A file with bad rows answers **422** with every bad row and what is wrong; show them. A **preview** step shows every
+tier with its old and new price and the open quotes that would expire; then **Apply**; a price that moves more than a
+set percentage needs an extra confirm. Backend: step 11.
+
+### 2.9 ERP screen, import history, units (#287, #283, #288, #282, #284)
+
+- The ERP items screen shows the **Excel's own column names and values**: Part No, Item Description, Brand, Unit,
+  Quantity, and the new **Category**; the import report warns about rows with an empty category.
+- An **import history** list: every ERP import and product workbook upload, when, who, the file, rows, created,
+  updated, errors.
+- "Carton" labels that meant pieces per unit become **"Pieces per unit"**; a product field **units per shipping
+  carton**; a deal line can change its carton plan.
+Backend: step 12.
+
+### 2.10 Kill switch, rights, sign-in (#278, #168, #274, #277, #280, #270)
+
+- The kill switch gets **one switch per channel** (WhatsApp, email, Telegram, calls, website chat, website voice) next
+  to the levels, for the MD **and the manager**; the manager also manages channel accounts (backend: step 10).
+- Settings: the **lock-out** attempts and minutes; a locked sign-in shows "try again in N minutes" (`Retry-After`).
+- Users: a one-time password works **24 hours**; a **Re-issue** action (manager and MD at any time, the admin only after
+  it expired); an authenticator code refused says why (code reused, phone clock off, scan the newest QR).
+Backend: step 9.
+
+### 2.11 Other languages, feature flags, message texts, errors (#323, #264, #271, #312)
+
+- Beside a buyer message or AI reply that is not in English, show its **English translation** (backend: step 13).
+- Feature flags show each switch's purpose and default (backend: step 12).
+- Message texts: the placeholders (`{hours}`, `{name}` …) shown as chips that must be kept (backend: exists today,
+  `GET /v1/texts` lists them).
+- Errors: show the API's `detail` text plainly (backend: clearer texts in step 9).
+
+## 3. CMS screens (Nishath)
+
+- **Preview and media** (#275, #276): when the preview address or the media storage is not set, the API answers a clear
+  message; show it (backend: step 12).
+- **ERP items as draft products** (#173): for-sale ERP items with no website page arrive as **draft** products for the
+  manager to check and publish; a warning lists website products that are not in the ERP (backend: steps 12-13).
+- **Deleted items** as in 2.7.
+
+## 4. What these decisions replace in the older hand-off
+
+- `BUGFIX1_FRONTEND_CHANGES.md`, "15 Dec" section: the chat's `source` on `POST /v1/public/sessions/{id}/contact`
+  (card or chat copy) is no longer needed once the card is gone (#176).
+- `FRONTEND_GUIDE.md` step 5 (the contact card and the nudges): the contact card goes (#176); the nudges gain the
+  greeting for new visitors (#233, #308).
+- `WEBSITE_API.md`: the `ask_contact` action is retired with WP-H8.

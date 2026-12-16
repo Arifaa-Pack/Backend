@@ -16,9 +16,11 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Events | `kx.core.events`: `Event`, `Outbox.add`, `relay_once`, `inbox_once`, `InMemoryBus`, event names, `NO_SUBSCRIBER` (events nothing subscribes to, and why) | outbox in same transaction |
 | Typed event payloads | `kx.core.event_payloads`: `make_event`, `parse_payload`, 34 payload models (incl. `ChangeRequested`, `ChangeRequestClosed`, `DealAssigned`, `DealWon`) | |
 | HTTP errors | `kx.core.errors`: `NotFound`, `Conflict`, `Forbidden`, `Unauthorized`, `RuleViolation`, `install_problem_handlers` | RFC 9457 |
+| Why a refusal or error happened (10 Dec; hand-overs and model outages since 15 Dec, WP-H5) | `kx.core.causes`: `FIXES`, `fix_for`, `explain`, `with_why` | `cause=` / `fix=` go to the log only, never into the answer |
 | Auth | `kx.core.auth`: `current_principal`, `require_role`, `require_human_mfa`, `Role` | approvals need MFA |
-| Logging | `kx.core.logging`: `get_logger`, `configure_logging`, `mask_pii` | PII masked automatically |
-| Price safety | `kx.core.price_guard`: `check_prices`, `extract_prices` | contest winner C, fails closed |
+| Logging | `kx.core.logging`: `get_logger`, `configure_logging`, `mask_pii` | PII masked automatically; Python warnings as one `python.warning` line (WP-H5) |
+| Price safety | `kx.core.price_guard`: `check_prices`, `extract_prices` | contest winner C, fails closed; digits inside an email address are not an amount (WP-H7) |
+| Contact details in a message (WP-H7, 15 Dec) | `kx.core.contact_text`: `read_contact`, `check_email`, `answer_to_check` | pure rules: emails (plain, spaced, spelled out), phones (`phonenumbers`), a name said outright, yes / no; a doubt is asked, never corrected silently |
 | Cross-package contracts | `kx.core.contracts`: `CrmGateway`, `GrantConsumer`, `MessageSender`, `ClickToCall`, `StaffMailer`, DTOs | no cost/markup fields, ever |
 | Staff login (D26) | `kx.core.passwords` (Argon2id, TOTP, `SeedBox`), `kx.core.auth.TokenIssuer` (RS256, JWKS) | in-house, no Cognito |
 | Background jobs (D25) | `kx.core.jobs`: `JobStore`, `JobRunner`, `JobSpec` (PostgreSQL schedule table; Celery only in the app) | |
@@ -37,6 +39,14 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 
 | Capability | Will live in |
 |---|---|
+| The AI reads buyer intent with the history and context instead of word lists (#301; the confirm step before a stop #302, a deletion request #303) | `kx.agents.router`, `graphs/deal.py`; `kx.core.optout` keeps only the exact STOP / UNSUBSCRIBE words (WP-H9) |
+| Thinking-step lines on the website stream (#313); one greeting before a new visitor writes (#233, #308) | `kx.agents.website` (a `status` event, a greeting nudge), texts in `kx.core.texts` (WP-H9) |
+| Contact details read on every channel; a name from an email signature or address (#176, #185) | `kx.core.contact_text` and the inbound paths (WP-H8) |
+| A "continue the chat" link (30 days) and a wa.me short code (#299, #165) | `kx.core.signed` (WP-H8) |
+| Per-channel kill switches (#278) | the keys `kx.core.killswitch` already reads; API in `kx.crm.operations.router` (WP-H12) |
+| Import history (#288); deleted items with details and history (#199) | `GET /v1/catalogue/imports` in `kx.crm.catalogue`; `GET /v1/deleted` in `kx.crm.trash` (WP-H12) |
+| English translation of each non-English message for the salesperson (#323) | `kx.agents.memory` (WP-H12) |
+| MX check of a new email domain (#144; `dnspython` 2.9.2 added 16 Dec) | `kx.automation.email` (WP-H12) |
 
 ## kx.crm — sales CRM (any manufacturer)
 | Capability | Import |
@@ -108,8 +118,10 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Capability | Import |
 |---|---|
 | 12 roles, prompts (`AgentSpec.enabled`; repeat sales off in v1) | `kx.agents.roles.registry`: `AgentRegistry` (`disabled()`), `AgentSpec`, `PromptStore`, `DefaultPromptStore`, `ModelTier` |
-| Models + fallback | `kx.agents.llm.service`: `ModelRouter`, `AnthropicApiProvider` (Claude API direct, D27; no sampling parameters, effort per tier, D51); safe reply + breaker in `AgentService` |
-| Routing (no LLM; agreement wording and post-quote change topics → deal graph; payment topics → deal graph in every stage; handed-over deals silent or the after-hours acknowledgement; from WP-D4 never silent, #113) | `kx.agents.router.service` (`PAYMENT_TOPIC`) |
+| Models + fallback | `kx.agents.llm.service`: `ModelRouter`, `AnthropicApiProvider` (Claude API direct, D27; no sampling parameters, effort per tier, D51), `GeminiApiProvider` (the standby, or first with `KX_PLATFORM__LLM_PRIMARY=gemini` since 16 Dec; model per tier `KX_APP_GEMINI_MODEL_*`); safe reply + breaker in `AgentService` |
+| Routing (no LLM; agreement wording and post-quote change topics → deal graph; payment topics → deal graph in every stage; handed-over deals silent or the after-hours acknowledgement; from WP-D4 never silent, #113; the word gates go in WP-H9, #301) | `kx.agents.router.service` (`PAYMENT_TOPIC`) |
+| The next question when no model can write one; nothing promised on the website before the visitor chose a channel (WP-H2, WP-H3, 15 Dec) | `kx.agents.runtime.next_step`: `next_question`, `with_next_question`, `channel_chosen`, `said_channels`, `only_what_was_said`, `stored` (texts `ai.next_*`) |
+| The website visitor's contact details read before the AI answers, one confirm question when in doubt (WP-H7, 15 Dec) | `kx.agents.website.contact_reader`: `ContactReader`, `confirm_text`, `set_pending` (`agents.visitors.pending_contact`, agents_0010) |
 | Reply guard | `kx.agents.guard` (prices, cost wording, injection, length) |
 | Graphs | `kx.agents.graphs.conversation` / `quotation` (interrupt/resume) / `deal` |
 | Memory, checkpointer | `kx.agents.memory`: `open_checkpointer`, turn store |
@@ -118,10 +130,10 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | AI audit trail | `kx.agents.tracing.service.Tracer` (Phoenix or Langfuse over OTLP, PII-masked, D46) |
 | Website conversation API (§6; D55 / D57: context in, actions out, SSE, events, contact, enquiries) | `kx.agents.website.router.build_router(WebsiteDeps)`; the turn logic `kx.agents.website.service.WebsiteTurns`; the enquiry mapping `kx.agents.website.enquiry` |
 | Site map resolver and site actions (D55) | `kx.agents.site`: `resolver.instant_actions`, `actions.resolve_action`, `models` (`SiteContext`, the actions, `visit_thread`) |
-| Site, catalogue and specialist tools (D55, D56, D61) | `kx.agents.tools.site`: `show_family` … `ask_for_contact`, `find_products` / `find_in_manifest`, `product_variants` / `describe_variants`, `ask_product_specialist`, `ask_manufacturing_specialist` |
+| Site, catalogue and specialist tools (D55, D56, D61) | `kx.agents.tools.site`: `show_family` … `ask_for_contact`, `find_products` / `find_in_manifest`, `product_variants` / `describe_variants`, `ask_product_specialist`, `ask_manufacturing_specialist` (`ask_for_contact` and `fill_enquiry_desk` go in WP-H8, #176) |
 | Claims and language guards (live test 20 Nov) | `kx.agents.guard.claims.ClaimsGuardMiddleware` (`unsupported`, `without_claims`), `kx.agents.guard.language.LanguageGuardMiddleware`; plain text `kx.agents.guard.service.plain_text` |
 | Voice = chat over LiveKit data (WP-C5) | `kx.agents.voice.bridge.VoiceBridge` (topics `kx.site.actions`, `kx.captions`, `kx.chat.in`, `kx.site.context`) |
-| Router words per client | `kx.agents.router.service.TopicWords` (Arifa's: `arifaa_pack.topics.ARIFA_TOPICS`) |
+| Router words per client | `kx.agents.router.service.TopicWords` (Arifa's: `arifaa_pack.topics.ARIFA_TOPICS`; the topic words go in WP-H9, #301) |
 | Site navigation eval | `kx/agents/evals/site_nav/cases.json` (also `docs/handoff/vectors/site-nav.json`), test `tests/integration/test_site_nav_eval.py` |
 | Run cost table | `kx.agents.runtime.runs.PRICES`, `call_cost` |
 | Entry point | `kx.agents.runtime.service.AgentService`, `kx.agents.handlers.AgentHandlers` |

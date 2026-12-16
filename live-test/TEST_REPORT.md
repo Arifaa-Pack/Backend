@@ -1,6 +1,6 @@
 # Kairox Platform v1: Live Test, Security and Resource Report
 
-**Date:** 18 Nov 2026 (round 2 re-test: 19 Nov; decisions check: 1 Dec, §17, branch `Hamthan-Dev`) · **Branch:** `v1-11nov-work-and-architecture-guide` (working tree, uncommitted changes included) · **Code changed:** none. Every test file lives in `live-test/`.
+**Date:** 18 Nov 2026 (round 2 re-test: 19 Nov; decisions check: 1 Dec, §17, branch `Hamthan-Dev`; the authentic stack: 16 Dec, §18, branch `Debug_Logs`) · **Branch:** `v1-11nov-work-and-architecture-guide` (working tree, uncommitted changes included) · **Code changed:** none. Every test file lives in `live-test/`.
 
 **What was tested:** the whole platform that exists today, run for real on this PC.
 
@@ -16,6 +16,8 @@
 **Update 20 Nov, round 3 (the website AI):** Arifa's real website ran against the live stack with the real AI. The assistant moved the page in 13–131 ms (streamed), answered Arabic in Arabic, stated no price and invented no certificate. Six defects were found and fixed on the way. The whole-app test passes, and the browser run passed 6 / 6 with no console errors. See **§16**.
 
 **Update 1 Dec (decisions check):** before the documents were updated with Hamthan's answers, today's behaviour was checked live: only one follow-up per deal survives (#97, confirmed on live data); website nudges and STOP in the website chat (no opt-out recorded, #118); a false capacity claim that paused a deal and silenced the website (#117). 166 flow tests pass. No code changed. See **§17**.
+
+**Update 16 Dec (milestone A, the authentic stack, #315):** the product is now tested exactly as it runs on the server: the repo's own `docker-compose.yml`, the same image and processes, only `.env` differs; no AI proxy, no fake vendors, no mail bridge. On a fresh stack with the data loaded (Arifa's website content and ERP list, test prices), the website test passed against the real Gemini: 76 model calls, all Gemini 3.8 Flash (median about 2 s), Claude not called; pages moved, Arabic answered in Arabic, no price in any reply; the deal, the WhatsApp consent and the enquiry note saved. Turns took 5–22 s (about 8 model calls a turn): to fix in WP-H9 / WP-H10. Not tested yet: Telegram through the tunnel, a buyer's e-mail in, voice. See **§18**.
 
 **Not available yet, so tested against local fakes of the real vendor APIs:** Claude, WhatsApp (Meta), Telnyx calls, Amazon SES and Cloudflare R2 storage. The platform's own code paths ran; only the vendor answered from a fake.
 
@@ -786,7 +788,92 @@ automation jobs and the notifications matrix (24), CRM approvals (14), agent rou
 (87). **166 passed, 0 failed.** These tests describe the current rules, so several will change with WP-D1 … WP-D16
 (e.g. `test_auto_jobs.py` expects "the newest follow-up wins").
 
+## 18. 16 Dec: milestone A, the product tested as it runs on the server (#315)
+
+**Why.** Hamthan (16 Dec): the test stack used until 15 Dec put test code in the product's path (an AI proxy that
+sent the product's Claude calls to Groq / Gemini free tiers, a "fakes" container standing in for WhatsApp, calls,
+SES, Telegram and storage, and a mail bridge), so it did not test the real product; the proxy was a main cause of the
+weak replies in the 15 Dec website tests (OPEN_QUESTIONS #291). Decision #315: test the product exactly as it runs on
+the server. Built as WP-H11 (`f004ea7`, `docs/V1_CHANGE_PLAN.md` "16 Dec build plan"); checked on the developer's PC
+on 16 Dec. Guide: `RUN_FROM_SCRATCH.md`.
+
+### 18.1 What changed in the test stack
+
+| | Until 15 Dec (`compose/live.yml`, projects `kxlive` / `kxuser`) | From 16 Dec (the authentic stack, project `kxlocal`) |
+|---|---|---|
+| Stack | `live.yml` plus add-ons (`claude.yml`, `telegram.yml`, `frontends.yml`, `debug.yml`) | the repo's own `docker-compose.yml`: the same image (the server's `Dockerfile`) and processes as the server (api, worker on queue `kx`, worker-ai on queue `kx.ai`, beat, migrate); only `.env` differs |
+| AI | the product's Claude client pointed at the test proxy (`llm_proxy.py`) | the product calls Gemini itself with the paid key (`KX_PLATFORM__LLM_PRIMARY=gemini`, the model per tier in `KX_APP_GEMINI_MODEL_*`); Claude is the standby, capped by the product's own daily AI limit (US$4) |
+| Vendors | fakes for WhatsApp, calls, SES, Telegram and storage | no fakes: WhatsApp and calls off (no settings) until their accounts exist; Telegram the real bot through a Cloudflare quick tunnel (`tunnel` profile, `scripts/telegram_tunnel.ps1`); files in MinIO (`storage` profile, the S3 API of R2) |
+| E-mail | Stalwart plus a bridge (`imap_bridge.py`) copying Gmail replies from the Hostinger inbox | the product's own Stalwart sends out through Hostinger; a test buyer's e-mail is sent to this mail server (port 2525), which the product reads as on the server |
+| Settings | spread over the compose files | one block appended to `.env`: `local-stack.env.example` |
+| Monitoring | the OTLP exporter's retries printed every few seconds when SigNoz was off | no export while `KX_APP_OTLP_ENDPOINT` is empty; retries shown once per 5 minutes (#154) |
+| Old files | | `live-test/archive/` (the old stack, its add-ons, the dated scripts); the proxy and the bridge removed (in git history) |
+
+Found on the way and fixed in the same commit: on the first start Postgres's set-up server answered on the socket
+only, so `migrate` met "connection refused"; the health checks now use TCP (local and server).
+
+### 18.2 Fresh stack and data
+
+| Check | Result |
+|---|---|
+| Image built, stack started | `migrate` exit 0; api, worker, worker-ai, beat up |
+| Mail (`scripts/stalwart_setup.py`) | set up |
+| Data (`data\load_data.ps1 -Project kxlocal`) | 128 CMS documents, 78 website products, 320 ERP items (105 for sale, all priced with test prices), 223 knowledge chunks |
+
+### 18.3 The assistant through the API (real Gemini, streamed)
+
+Eight turns as a visitor (`scripts/website_live_api.py --project kxlocal`, with the Turnstile test token):
+
+| Visitor says | Page action (layer) | First action | Reply done |
+|---|---|---|---|
+| "Hi, show me kitchen foil" | show_family foil (instant) | 25 ms | 11.8 s |
+| "do you have 8325?" | show_product ac-8325 (instant) | 26 ms | 12.0 s |
+| "I need containers with lids for biryani takeaway, which one fits 1 kg?" | show_product ac-8325 (agent) | 16.9 s | 22.2 s |
+| "What sizes and packing does the 8325 come in, is it in stock, and what is your monthly production capacity?" | show_product ac-8325 (instant) | 23 ms | 12.7 s |
+| "How much is the 8325 per carton?" | show_product ac-8325 (instant) | 23 ms | 4.8 s |
+| "where are your certificates?" | navigate quality#documents (instant) | 22 ms | 9.8 s |
+| "أرني حاويات ألمنيوم" (Arabic) | show_family containers (instant) | 41 ms | 5.0 s |
+| "We need about 20,000 pieces a month for our restaurants in Dubai. Can you prepare a quotation?" | none (asked WhatsApp, email or Telegram) | – | 7.6 s |
+
+* **The model:** 76 model calls in the run, all Gemini 3.8 Flash (median about 2 s, the longest 7 s); Claude was
+  never called. A turn makes about 8 model calls, so turns took 5–22 s. Fewer calls per turn (#326: one Pro call reads
+  a money turn, Flash writes the reply; target under 10 s), a 25 s turn limit (#243) and the thinking-step lines
+  (#313) come with WP-H9; voice speed with WP-H10.
+* **The answers:** no price in any reply (asked directly in turn 5); no invented certificate or capacity (the reply
+  said the manufacturing team will confirm the monthly capacity); the Arabic request answered in Arabic; every reply
+  ended with one question; the first reply said it is the AI assistant; the quotation request was answered with the
+  channel question (WhatsApp, email or Telegram) and no promise of where the quotation goes (WP-H2). In Arabic the
+  reply wrote the company name as «أوريفا»: to check in the WP-H9 chat tests.
+* **Pages:** the instant layer moved the page in 22–41 ms on six turns; the agent opened the 8325 on the biryani
+  question.
+* **Nudges:** the two nudge events the script sends right after the last turn got none (the 90-second quiet time of
+  #86).
+* **Contact card and enquiry desk:** one deal for the visit (`web_chat`, NEW, a salesperson assigned), the WhatsApp
+  consent with its wording (captured through the contact card, which #176 replaces with chat text in WP-H8), the
+  enquiry with its English note (Products, Families, Quantity, How often, Delivery, Trade, Reply by, Message) and the
+  AI's follow-up question, 17 chat lines on the deal timeline.
+
+Results: `results/website_live/api_turns.json` (this run replaced the 20 Nov final round in that file; git history
+keeps it). Tests (`f004ea7`): 378 unit / spec passed; ruff, mypy --strict, import-linter clean.
+
+### 18.4 Not tested yet
+
+* **Telegram through the tunnel:** the Cloudflare quick tunnel was not started (starting it needs Hamthan's
+  permission), so the real bot did not reach this stack yet (`RUN_FROM_SCRATCH.md` §5a).
+* **A buyer's e-mail in:** an e-mail sent to the local mail server (port 2525) and the AI's answer; mail to
+  `@kairoxaitech.com` addresses (#290).
+* **Voice:** not run; the voice fixes come first (WP-H10: #227, #228, #314).
+* The data loader still seeds two fake WhatsApp channel accounts; they go when the safe loader is committed (#259).
+
+Everything else of the 16 Dec plan is tested in the live end-to-end test (checkpoint 2, step 14 of the plan), and nothing is closed until
+the whole application passes it (#316).
+
 ## Appendix A: Test harness (all in `live-test/`, nothing in platform source)
+
+Since 16 Dec (§18) `compose/live.yml` and its add-ons, and these scripts of the table (`api_flows.py`, `seed_live.py`,
+the load-test scripts, `m8_check.py`, `email_quote_check.py`, `gemini_standby_check.py`, `decisions_check_1dec.py`)
+are in `live-test/archive/`; `llm_proxy.py` and `imap_bridge.py` were removed (git history keeps them). The table
+lists the harness of the rounds of 18 Nov – 1 Dec.
 
 | File | Purpose |
 |---|---|

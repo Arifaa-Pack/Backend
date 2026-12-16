@@ -1,7 +1,7 @@
 # The `docs/` folder: what each document is for
 
 Every document in this folder, grouped by the question it answers, with who reads it and when. Superseded documents
-are in `archive/` (kept for history, not for review). Updated 21 Nov 2026; plans and decisions 1 Dec.
+are in `archive/` (kept for history, not for review). Updated 21 Nov 2026; plans, decisions and the test stack 16 Dec.
 
 ## The two documents people confuse: the SRS and the architecture guide
 
@@ -12,13 +12,15 @@ are in `archive/` (kept for history, not for review). Updated 21 Nov 2026; plans
 | Owner | Arifa (the client) with Kairox; Arifa signs it off | Kairox (the engineering team) |
 | Changes when | The business changes its mind (and Arifa approves) | The code changes |
 | Example | "A price below the minimum needs the manager's approval" (§11) | "`require_human_mfa` + a `special_price` approval in `kx.crm.approvals`; the price guard fails closed" |
-| In this repo | **Read-only**: changed only with the owner's explicit permission, each change dated and flagged "⚠ Arifa must approve" (16 Nov, 20 Nov, 1 Dec) | Updated with every work package |
+| In this repo | **Read-only**: changed only with the owner's explicit permission, each change dated and flagged "⚠ Arifa must approve" (16 Nov to 16 Dec, listed at its top) | Updated with every work package |
 | Use it to | Check that a feature does what was agreed; write test scenarios | Understand, review or change the code; onboard a developer |
 
 When the two disagree, the SRS wins on *what* and the architecture document says *how*. A change of *what* (for
 example D54, the CMS package instead of Payload) is built and flagged in `OPEN_QUESTIONS.md`. Where the owner has
 allowed it, the SRS line is updated as well, marked *(updated …)* and **⚠ Arifa must approve**; the list "Changes
-since 5 Nov" at the top of the SRS names every such line (1 Dec: Hamthan's answers to every open question, in §2–§26; 20 Nov: §2 ERP stock list, §4 CMS, §5 / §9 website
+since 5 Nov" at the top of the SRS names every such line (16 Dec: Hamthan's decisions of 15–16 Dec, marked
+*(updated 15 Dec)* or *(updated 16 Dec)*, decided and mostly not built yet: the 16 Dec plan in `V1_CHANGE_PLAN.md`;
+1 Dec: Hamthan's answers to every open question, in §2–§26; 20 Nov: §2 ERP stock list, §4 CMS, §5 / §9 website
 enquiries, §6 the AI's first messages, the contact card and the enquiry form, §7 product variants).
 
 ## Reading order for a review (before the code review)
@@ -36,7 +38,8 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 | `Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | **The SRS.** The master business flow of v1: users and roles, website, CMS, CRM, lead capture, quotes, negotiation, approvals, follow-ups, notifications, AI agents, consent, retention, the §23 scenarios. Every rule is quoted by § in commits | You need to know what a feature must do, or why |
 | `Arifaa Platform — Platforms, Pricing & Fallbacks/` | **The platform choice** agreed with Arifa IT. `… Accounts & Server Plan (for Arifa IT) v2.docx` wins (§2 platforms, §3 paid, §4 free, §5 server); `Recommendation.md` and `Fallback plan.md` follow it; `Options by field` (.md / .docx) and `Platform contest.md` are the comparison behind it; `Official sources.md` the price sources; the plan without "v2" is the earlier edition | You need to know which vendor or server is agreed, and its cost |
 | `ARIFAA_AUTO_NOTES.md` | The one note kept for the second client project (Arifaa Auto), parked | Arifaa Auto restarts |
-| `translations/Translation review 18 Nov.xlsx` | The message texts in each language for Arifa's reviewer | Before go-live (GO_LIVE_CHECKLIST E4) |
+| `translations/Translation review 18 Nov.xlsx` | The message texts in each language for Arifa's reviewer (rows for the texts of 15 Dec added 16 Dec) | Before go-live (GO_LIVE_CHECKLIST E4) |
+| `arifa-actual-current-stock.xlsx` | Arifa's real ERP stock list (AppSoft "Stock Status – Location", 27 Nov, 320 rows), the file the ERP import reads (the data loader of `RUN_FROM_SCRATCH.md` uses an unchanged copy); `Arifa ERP stock list 27 Nov 2026.xlsx` is an earlier partial export of another report (superseded) | Working on the ERP import or the catalogue |
 
 ## 2. How it is built (design)
 
@@ -46,7 +49,7 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 | `Architecture guide - pages changed since 18 Nov.pdf` | The 20 Nov update chapter of the guide, as a 2-page PDF | A quick read of what changed |
 | `ARCHITECTURE.md` | The design in short (one picture, layout, processes, a buyer turn, voice, the website assistant §5a, safety, observability, deployment, limits) | Day-to-day engineering; the first file a developer reads |
 | `DATABASE.md` | The four logical databases, tiers, retention, partitions, and the tables added 19–20 Nov | Schema or data questions |
-| `PLATFORM_MODES.md` | The paid / free switch per field (`KX_PLATFORM_PLAN`, `KX_PLATFORM__<FIELD>`) | Changing a vendor or the free version |
+| `PLATFORM_MODES.md` | The paid / free switch per field (`KX_PLATFORM_PLAN`, `KX_PLATFORM__<FIELD>`); since 16 Dec also which AI answers first (`KX_PLATFORM__LLM_PRIMARY`: `claude` in production, `gemini` on the local test stack, #315) | Changing a vendor or the free version |
 | `MULTI_PROJECT.md` | How the next client reuses the platform (one app per project) | Starting another client |
 | `adr/` | Architecture decision records: `0001` modular monolith with feature slices, `0002` split contracts and publish packages (later), `0003` the CMS package; `0000` the template; `README.md` the index | Why a structural decision was taken |
 | `arch/CRM_SLICES.md`, `arch/AUTOMATION_AGENTS_SLICES.md` | Where each feature folder is inside `kx.crm`, `kx.automation`, `kx.agents` and `kx.cms`, and the import rules | Finding the code of a feature; reviewing one feature |
@@ -64,18 +67,19 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 
 | Document | Purpose | Read it when |
 |---|---|---|
-| `V1_CHANGE_PLAN.md` | The work lists and the decisions: 5 Nov (WP1–12), 11 Nov (WP13–29, D17–D40), 16 Nov (WP-V2, D41–D53), 19 Nov (WP-C0–C9, D54–D61), 1 Dec (WP-D1–D16, D62–D77, not built yet), with each WP's state | What was decided and why; what is next |
-| `CLAUDE_MEMORY.md` | Working notes for Claude Code sessions: decisions and context to carry between sessions | Starting a new Claude Code session on this repo |
+| `V1_CHANGE_PLAN.md` | The work lists and the decisions: 5 Nov (WP1–12), 11 Nov (WP13–29, D17–D40), 16 Nov (WP-V2, D41–D53), 19 Nov (WP-C0–C9, D54–D61), 1 Dec (WP-D1–D16, D62–D77, built 2 Dec), 2-4 Dec (WP-E), 4 Dec (WP-F, branch `Bug_Fix_1`), 8-9 Dec (WP-G, logs), 15 Dec (WP-H1–H7, website chat quality, built), 16 Dec (**the build plan**: WP-H11 built, then WP-H9, WP-H8, WP-H10, the live end-to-end test, WP-H12; nothing closed until the end-to-end test passes, #316), with each WP's state | What was decided and why; what is next |
+| `CLAUDE_MEMORY.md` | Working notes for Claude Code sessions: decisions and context to carry between sessions (a copy of Claude Code's memory, refreshed 16 Dec) | Starting a new Claude Code session on this repo |
 | `V1_PROGRESS.md` | The work log, newest at the end: what each work package changed and how it was tested | Checking that something is done and tested |
-| `OPEN_QUESTIONS.md` | The open questions (part 1), go-live tasks (part 2), and every decision with the code it still needs (part 3; Hamthan answered all open questions on 1 Dec), #1–#137 | Before a client meeting; before changing a default |
+| `OPEN_QUESTIONS.md` | The open questions (part 1; part 1.10: the questions for Arifa, each with what is built meanwhile), go-live tasks (part 2), and every decision with the code it still needs (part 3; Hamthan answered every open question on 1 Dec, 3 Dec and 15-16 Dec, including the tester's 102 items), #1–#326 | Before a client meeting; before changing a default |
 
 ## 5. Running and shipping
 
 | Document | Purpose | Read it when |
 |---|---|---|
 | `LOCAL_DEV.md` | Laptop setup, tests, the free version, the website against the local stack | Setting up a machine; running the live test |
+| (repo) `live-test/RUN_FROM_SCRATCH.md` | **The authentic local test stack** (16 Dec, #315): the whole product on a Windows PC exactly as on the server (the root `docker-compose.yml`, the same image and processes, only `.env` differs; project `kxlocal`), every command explained; its settings are one block, `live-test/local-stack.env.example`; results in `live-test/TEST_REPORT.md` (§18: the 16 Dec test). The old test stack (AI proxy, fake vendors, mail bridge) and the dated scripts are in `live-test/archive/`, history only | Testing the product end to end; the tester's or a developer's own stack |
 | `DEPLOYMENT.md` | Services, run order, settings, first deploy, the website / CMS settings | Deploying |
-| `GO_LIVE_CHECKLIST.md` | Accounts, DNS, server, templates, data, the live tests, go-live day | The weeks before go-live |
+| `GO_LIVE_CHECKLIST.md` | Accounts, DNS, server, templates, data, the live tests, go-live day (with the go-live tasks of the 16 Dec decisions) | The weeks before go-live |
 
 ## 6. For the other developers and the tester: `handoff/` (mostly generated by `make handoff`)
 
@@ -87,6 +91,9 @@ enquiries, §6 the AI's first messages, the contact card and the enquiry form, �
 | `handoff/CMS_API.md` | the website developer, CMS editors' screens | The content model, how a publish reaches the site, preview, media; every endpoint |
 | `handoff/CRM_API.md` | the CRM screens developer | The staff API: sign-in, conventions, every endpoint |
 | `handoff/TESTER_HELPER.docx` | the QA tester | Setup, roles, 28 end-to-end scenarios, negative tests, the bug template |
+| `handoff/FRONTEND_CHANGES_16DEC.md` | Rizwan (website), Nishath (CRM and CMS screens) | Hand-written: every frontend change of the 15–16 Dec decisions (no contact card, the buyer-first pipeline, no PAYMENT stage, ✓✓, the status event, CRUD, the import history, the kill switch), each with the backend step it waits for; wins over the older pages where they differ |
+| `handoff/BUGFIX1_FRONTEND_CHANGES.md` | the CRM, CMS and website developers | Hand-written: what each frontend must change for the backend fixes since 4 Dec (deal lines, one MD, soft delete, Telegram links; 15 Dec: website contact details), with endpoints and `reason` codes; the 16 Dec plan's frontend work for Rizwan (website) and Nishath (CRM, CMS) is added to the hand-offs as each WP is built |
+| `handoff/E2E_TEST_REPORT.md`, `handoff/ARIFA_TICKETS_STATUS.md` | the tester, the frontend developers | Hand-written: the 2 Dec end-to-end test of the three frontends against the backend; the status of the tester's 2 Dec Postman tickets (4 Dec) and of the 102 items of the 5 Dec lists (Hamthan's decisions of 16 Dec). History: the tester's later lists are answered in OPEN_QUESTIONS (#189-#290) |
 | `handoff/postman/`, `handoff/openapi/` | tester, developers | Postman collections (one end-to-end, one per package, a short hand-made CRM quick start) and environments; OpenAPI files for mocks |
 | `handoff/website-adapter/arifa-site-actions.patch` | the website developer | The change the live test ran on the website (`git apply`) |
 | `handoff/vectors/site-nav.json` | the website developer | The 65 navigation cases (phrase → page action) |

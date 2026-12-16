@@ -8,6 +8,12 @@ endpoints, and the error `reason` codes to handle. Full schemas: `CRM_API.md`, `
 
 Before testing: pull `Bug_Fix_1`, rebuild the backend, run `kx migrate` (new revisions `crm_0031`, `cms_0003`).
 
+> **16 Dec:** Hamthan's decisions of 15–16 Dec replace some of this page. `FRONTEND_CHANGES_16DEC.md` wins where
+> the two differ; its §4 lists what it replaces. In short: the contact card goes, so the "15 Dec" section below
+> (the `source` of `POST /v1/public/sessions/{id}/contact`) is no longer needed (#176); the PAYMENT stage goes and a
+> payment is recorded at WON (#321, #193); deleted items are shown to the manager and the MD only (#205).
+> Each replaced item is still valid until its backend step is built (`docs/V1_CHANGE_PLAN.md`, "16 Dec build plan").
+
 **Already done on branch `hamthan_fixed_bugs` (5 Dec, type-checked and linted, not yet tested in a browser):**
 CRM (`ef0a560`): no MD in the role picker and the MD's role / active flag never sent (§1.3); the manager may manage
 users and Admin / IT may not create deals (§1.3); the deal header "+ N more" and the Quantity card "N lines" (§1.1,

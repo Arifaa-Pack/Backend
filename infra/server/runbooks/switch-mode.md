@@ -10,3 +10,21 @@ Decision D41; the matrix is in `docs/PLATFORM_MODES.md`.
 6. Embeddings only (`KX_PLATFORM__EMBEDDINGS`): first change `EMBEDDING_MODEL_ID` (a variable of `compose.ai.yml`, default `BAAI/bge-m3`; set it on the ai resource in Coolify) and redeploy `embeddings`, then switch the app setting, then run `kx reindex` (outside sales hours; BGE-M3 ≈ 30 min per 2,500 chunks). Search uses full-text for chunks not re-embedded yet.
 
 Going to the free speech version also caps voice calls at once (`KX_APP_VOICE_MAX_CONCURRENT_FREE`); above it visitors get chat.
+
+## Switch the AI's first vendor (Claude or Gemini; 16 Dec, #315)
+
+The AI has no free version. Which vendor answers first is `KX_PLATFORM__LLM_PRIMARY`: `claude` (the default) =
+Claude, then Gemini only with `KX_PLATFORM__LLM_STANDBY=gemini`; `gemini` = Gemini, then Claude when its key is set.
+**Production keeps `claude` until the side-by-side test (#294) decides the split**; the local test stack runs `gemini`.
+
+1. In `/opt/kx/secrets/pack.env`, set `KX_PLATFORM__LLM_PRIMARY`. For `gemini`, `KX_APP_GEMINI_API_KEY` must hold a
+   paid key, or start-up stops with a clear error (it never falls back to Claude silently). The Gemini model per tier
+   is `KX_APP_GEMINI_MODEL_FAST` / `_SMART` / `_JUDGE` (default `gemini-3.8-flash`). Run `kx evals --vendor gemini`
+   before Gemini answers buyers.
+2. Redeploy `api`, `worker`, `worker-ai`, `beat` and `voice`.
+3. Check: `kx platform show` gives `llm` = `gemini -> claude` (or `claude`, `claude -> gemini`) and the `llm_primary`
+   row; the `platform.resolved` log line.
+4. Spend: the daily AI cap (`KX_APP_SPEND_AI_USD_PER_DAY`, D34) counts only models with a price in
+   `kx/agents/runtime/runs.py` `PRICES` (the Claude models today), so Gemini calls are not counted yet: watch the
+   Gemini bill in Google's console. Decided 16 Dec (#328): the Gemini prices go into that table so the cap counts
+   them too (step WP-H9a, not built yet).

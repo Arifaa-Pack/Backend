@@ -1,9 +1,10 @@
-# Claude memory backup (3 Dec 2026, evening)
+# Claude memory backup (16 Dec 2026)
 
 Everything Claude Code has saved in its private memory folder for this project, copied here in one file so it
 survives a move to a new PC (the memory folder lives outside the repo, under `~/.claude/projects/…/memory/`, and
-is lost when that folder is not copied). Refreshed on 3 Dec from the memory as it stands (it replaces the 30 Nov
-copy, whose "decisions still to be coded" were all built on 2-3 Dec).
+is lost when that folder is not copied). Rebuilt on 16 Dec from the memory as it stands after the plan changed to a
+single session (docs first, then the backend step by step, then the frontend). Each note is copied as it was last
+written; `docs/V1_CHANGE_PLAN.md` and `docs/OPEN_QUESTIONS.md` win over an older note.
 
 **On a new PC:** tell Claude "read `docs/CLAUDE_MEMORY.md` and restore it into your memory". It can split it back
 into one memory file per section below. Until then, treat this file as standing instructions and decisions.
@@ -20,17 +21,26 @@ Contents:
 8. Frontend end-to-end test (2 Dec, done 3 Dec)
 9. Milestone updates (2 Dec)
 10. All open questions answered (1 Dec)
-11. Workflow usage limit (2 Dec)
+11. Workflow usage limit (2 + 16 Dec)
 12. Postman Local Mode YAML (3 Dec)
 13. User runs his own stack (3 Dec)
 14. Telegram live test (3 Dec)
-15. 3 Dec decisions (#126-#147)
+15. Data folder + loader (4 Dec)
+16. 3 Dec decisions (#126-#147)
+17. State changes need preconditions (4 Dec)
+18. Bug_Fix_1 run (4-5 Dec)
+19. Debug logging (8-9 Dec)
+20. Website chat quality (15 Dec)
+21. Contact capture by chat text only (15 Dec)
+22. Tester 5 Dec lists (15-16 Dec)
+23. Build plan + process decisions (16 Dec)
+24. Parallel-agent attempt 16 Dec (history)
 
 ---
 
 ## 1. Live-test harness (18 Nov)
 
-*live-test/ stack, report, scripts; network-name clash, Windows test, docker-stdin and Stalwart v1 gotchas* (`live-test-harness.md`)
+*The 18 Nov live-test harness in live-test/ (kxlive stack, Groq/Gemini proxy, Stalwart via Hostinger, load + security scripts) and the gotchas that cost time* (`live-test-harness.md`)
 
 `live-test/` (created 18 Nov 2026) holds a full live test of the platform with no platform code changed: `compose/live.yml`
 (project `kxlive`, ports 38000 api / 38090 Stalwart / 39100 LLM proxy / 35432 pg), report `TEST_REPORT.md` +
@@ -111,7 +121,7 @@ Learned 1 Dec (decisions check, TEST_REPORT §17):
 
 ## 2. Round-2 decisions 19 Nov
 
-*scope, M6/M7/M8 rules, arch branch layout, tester pack, re-test rules* (`round2-decisions-19nov.md`)
+*Client decisions of 19 Nov 2026 for the second fix round, the architecture restructure and the tester pack* (`round2-decisions-19nov.md`)
 
 Decisions the user took on 19 Nov 2026 (apply them; do not re-ask):
 
@@ -166,7 +176,7 @@ Later on 19 Nov (after the re-test), the user decided:
 
 ## 3. Answer questions, don't edit
 
-*a question or doubt gets an answer only; change code/docs only when asked* (`answer-questions-dont-edit.md`)
+*When the user asks a question or raises a doubt, answer it only; do not edit code or docs unless they ask for a change* (`answer-questions-dont-edit.md`)
 
 When the user asks a question or voices a doubt ("ONE DOUBT HERE IS...", "is X happening?"), answer and explain only. Do not create files, edit code or regenerate docs until they explicitly ask for the change.
 
@@ -178,7 +188,7 @@ When the user asks a question or voices a doubt ("ONE DOUBT HERE IS...", "is X h
 
 ## 4. Decision #91 stock words (27 Nov)
 
-*buyer never hears stock levels; "made to order" only; built 2 Dec (WP-D12)* (`decision-91-stock-words.md`)
+*OPEN_QUESTIONS #91 (stock words to buyers) decided 27 Nov; written into the doc; built 2 Dec (WP-D12)* (`decision-91-stock-words.md`)
 
 Decided by Hamthan 2026-11-27 and written into `docs/OPEN_QUESTIONS.md` part 3 row #91 (same day). Code NOT changed yet: wait until Hamthan says to build.
 
@@ -191,7 +201,7 @@ The buyer never hears about Arifa's stock (no "limited", no "not enough", no qua
 
 ## 5. ERP decisions #80/#92/#112 + real stock file (27 Nov)
 
-*PartNo+Brand+Unit key; docs/arifa-actual-current-stock.xlsx; cost manager/MD only; 28 Nov final: talk pcs, quote pcs + cartons; built 2 Dec (WP-D12)* (`decision-92-erp-website-links.md`)
+*27 Nov ERP decisions (#80 PartNo+Brand+Unit key, #92 model-number links, #112 cost manager/MD-only) and where the real ERP stock file is; doc updated; built 2 Dec (WP-D12)* (`decision-92-erp-website-links.md`)
 
 Arifa's real ERP stock file is `docs/arifa-actual-current-stock.xlsx` (AppSoft "Stock Status – Location": PartNo, Item Description, Brand, Unit, Quantity, CostPrice, CostValue; 320 rows). The current import cannot read it (0 rows). My earlier partial `docs/Arifa ERP stock list 27 Nov 2026.xlsx` is the other report (Stock Movement – Category) and is superseded.
 
@@ -212,7 +222,7 @@ Hamthan's answers 27 Nov, written into `docs/OPEN_QUESTIONS.md` (#80, #91, #92, 
 
 ## 6. AI pause never silent (28 Nov)
 
-*FINAL: never silent; special price stops follow-ups only; takeover silences that channel, 12 h fallback; sales/manager/MD resume; change requests same; cross-channel context; built 2 Dec (WP-D4)* (`decision-ai-pause-never-silent.md`)
+*28 Nov FINAL - AI never goes silent on a pause; holding line + follow-up question; special price stops only scheduled follow-ups; salesperson takeover silences only that channel (12 h fallback, no pricing); salesperson/manager/MD resume. Built 2 Dec (WP-D4); reopen follows it since 3 Dec (WP-E11).* (`decision-ai-pause-never-silent.md`)
 
 Hamthan's final rule (28 Nov 2026), proposed as OPEN_QUESTIONS #113 (he writes it in himself; replaces SRS "the AI stops replying", lines 864, 947, 962, so it needs Arifa's OK; SRS is read-only):
 1. AI can't decide (below minimum, special price, change request): salesperson alerted; buyer gets "Our sales team is reviewing your special price request. They will get back to you shortly." + a follow-up question; chat continues normally on every channel for any other question; the AI never decides price on that topic.
@@ -232,7 +242,7 @@ Code today: router `route` -> silent on all channels when ai_enabled is False; w
 
 ## 7. Website AI + CMS plan 19 Nov
 
-*approved WP-C0…C8, kx-cms separate package, sku=ref, branch/commit rules; user wants to be asked questions* (`website-ai-cms-plan-19nov.md`)
+*Approved 19 Nov plan for website AI navigation, separate kx-cms package, voice=chat, docs/handoff pack; user decisions and preference to be asked questions* (`website-ai-cms-plan-19nov.md`)
 
 On 19 Nov 2026 the user approved the plan in `~/.claude/plans/pasted-content-id-4672-here-there-pure-swing.md`
 (WP-C0…C8: docs/handoff merge, `packages/kx-cms` package, site import, Website API v2 with context/actions/SSE,
@@ -259,7 +269,7 @@ AskUserQuestion over guessing on decisions. Related: [[round2-decisions-19nov]]
 
 ## 8. Frontend end-to-end test (2 Dec, done 3 Dec)
 
-*report docs/handoff/E2E_TEST_REPORT.md; fixes WP-E1..E5; WP-E6..E13 built 3 Dec, pushed Hamthan_Dev 80649ef; Linux runner for DB tests* (`frontend-e2e-test-plan.md`)
+*2 Dec frontend + full-product live e2e test: DONE 3 Dec, report docs/handoff/E2E_TEST_REPORT.md, fixes WP-E1..E5; WP-E6..E13 built 3 Dec, pushed to Hamthan_Dev 80649ef* (`frontend-e2e-test-plan.md`)
 
 **Done 3 Dec 2026 (00:30 IST).** Report: `docs/handoff/E2E_TEST_REPORT.md` (for testers + frontend devs); evidence
 JSON in `live-test/results/e2e/` (screenshots git-ignored, local only); scripts `live-test/scripts/e2e/`.
@@ -281,11 +291,17 @@ WP-D1…D16) and `837fb6e` (the e2e test + fixes); pushed as a fast-forward to `
 crashed the website dev server; RAM ~1 GB, so one browser at a time; the account's 5-hour limit cut a workflow
 twice. See [[live-test-harness]], [[workflow-usage-limit]], [[postman-local-mode]].
 
+**4 Dec re-clone:** `frontend/` is now `CRM` (branch Nishath, :3100), `CMS` (Nishath, :3300), `Website` (rizwan,
+:3000); `live-test/FRONTEND_SETUP.md` still names the old lowercase clones. `.env.local` values = FRONTEND_SETUP §2,
+except `NEXT_PUBLIC_MEDIA_URL=http://localhost:39500/kx-live` (Node on Windows can't resolve the old host). With the
+`kxuser` stack up, free RAM is ~0.5–1.7 GB: three `npm ci` at once all crashed out of memory; run them **one at a
+time**. The user wants each dev server in its own visible PowerShell window.
+
 ---
 
 ## 9. Milestone updates (2 Dec)
 
-*short update after every finished piece + % pending; long silent runs feel stuck* (`milestone-updates.md`)
+*User wants a short update after every finished piece of work (milestone style) plus % pending; long silent tool runs feel like being stuck* (`milestone-updates.md`)
 
 Give a short milestone update (what finished, what's next, % pending) after each piece of work, and never run long
 silent commands without saying so first. On 2 Dec the user interrupted a multi-minute live-test script with "it feels
@@ -299,7 +315,7 @@ post one line per finished step; keep a running pending list with percentages. R
 
 ## 10. All open questions answered (1 Dec)
 
-*decisions in OPEN_QUESTIONS part 3, SRS updated, WP-D1..D16 built 2 Dec (commit 7592d84); don't re-ask answered points* (`decisions-1dec-all-answered.md`)
+*1 Dec 2026: Hamthan answered every open question; decisions in OPEN_QUESTIONS part 3, SRS updated, code plan WP-D1..D16; don't re-ask* (`decisions-1dec-all-answered.md`)
 
 On 1 Dec 2026 Hamthan answered every OPEN_QUESTIONS row (#2–#110) plus new decisions #113 (never silent), #114
 (pieces/cartons), #115 (one deal per product, several deals per buyer), #116 (Telegram = v1 buyer channel, added to
@@ -343,9 +359,9 @@ WP-D order when told to build. Related: [[decision-ai-pause-never-silent]], [[de
 
 ---
 
-## 11. Workflow usage limit (2 Dec)
+## 11. Workflow usage limit (2 + 16 Dec)
 
-*9-agent workflow hit the 5-hour cap and stalled everything; work directly, delegate to 1-3 agents max* (`workflow-usage-limit.md`)
+*Big multi-agent workflows hit the account's 5-hour usage limit on 2 Dec and stalled all work; keep delegation small; 16 Dec again: 14 agents used the 5-hour budget in ~20 min, Hamthan then chose a SINGLE session* (`workflow-usage-limit.md`)
 
 On 2 Dec a 9-agent Telegram build workflow used about 1M subagent tokens in 20 minutes and hit the account's
 5-hour usage limit; every agent died mid-edit (half-written files left on disk) and a second, read-only design
@@ -357,11 +373,13 @@ stall as being stuck (see [[milestone-updates]]).
 with narrow scopes, never fan-outs of eight or more. After any interrupted agent, check the files it touched
 (lint, mypy, tests) before building on them.
 
+**16 Dec again:** a docs sweep + an 11-unit build ran 14 agents at once and used the whole 5-hour budget in about 20 minutes (every agent failed with "You've hit your 5-hour limit"). After trying 4, 6 and 3 agents, Hamthan said: no agents, continue in a single session. Do not start agents or workflows unless he asks again.
+
 ---
 
 ## 12. Postman Local Mode YAML (3 Dec)
 
-*user keeps the YAML in docs/handoff/postman, git-ignored; the .json files stay the originals* (`postman-local-mode.md`)
+*The user's Postman app (Local Mode) writes YAML copies into docs/handoff/postman/; user keeps them, git-ignored; the generated .json files stay the originals* (`postman-local-mode.md`)
 
 On 2 Dec the user's Postman desktop app (Local Mode, workspace "arifa pack") converted `docs/handoff/postman/*.json`
 to v3 YAML (deleted the JSON once, wrote `.postman/` and `postman/collections/…`).
@@ -380,7 +398,7 @@ YAML sits in `F:\postman-arifa-local`. Related: [[frontend-e2e-test-plan]].
 
 ## 13. User runs his own stack (3 Dec)
 
-*Hamthan runs the backend from scratch himself (kxuser stack, F:\kairox-user clone) and tests with Postman by hand; every command must be explained; one stack at a time* (`user-runs-own-stack.md`)
+*Hamthan runs the backend from scratch himself (kxuser stack, F:\\kairox-user clone) and tests with Postman by hand; every command must be explained; one stack at a time* (`user-runs-own-stack.md`)
 
 Hamthan wants to type every command himself to run the app from scratch and test it with Postman by hand, with
 each command explained side by side ("I want to run the application from scratch myself, each and every
@@ -403,6 +421,10 @@ on the same ports clash.
   second clone `F:\arifaPack\Backend` (compose project `backend`; he had hand-edited Postgres to `54321:54321`).
   Since WP-E24 `kx` reads `./.env` itself and uses a Windows-safe event loop; `KX_DEV_PG_PORT` sets the host port.
   Steps in RUN_FROM_SCRATCH.md §9.
+- 3-4 Dec: at his request every Kairox + SigNoz container and image was deleted (data volumes kept, build cache
+  kept) so he rebuilds everything himself (RUN_FROM_SCRATCH §1-§2, project `kxuser`). Claude's `kxlive` stack is
+  gone too: rebuild `kxlive/app:local` before any live test of Claude's. He finds staff sign-in + Postman hard:
+  §5-§6 explain no sign-up, the three-round first sign-in, variables, role per folder, errors.
 - See [[live-test-harness]], [[frontend-e2e-test-plan]], [[milestone-updates]].
 
 ---
@@ -431,7 +453,29 @@ switch back to the real bot (`telegram.yml`) and restart the forwarder. See [[us
 
 ---
 
-## 15. 3 Dec decisions (#126-#147)
+## 15. Data folder + loader (4 Dec)
+
+*data/ folder + data/load_data.ps1 (4 Dec): CMS content, AI site map/KB, ERP, TEST prices, test channels; loaded into kxuser; not committed yet* (`data-folder-4dec.md`)
+
+4 Dec 2026: the website chat could not move pages because the kxuser stack's CMS was empty (fresh DB, `kx content
+import-site` never run), so the AI site map was empty and every action was dropped ("unknown family"). Built
+`data/` (README, `load_data.ps1`, `build/build_data.py`, `loaders/load_prices.py`) and loaded it into kxuser:
+128 CMS docs, 223 KB docs, 320 ERP items, 105 quotable, 3 channels, 32 templates. Chat actions verified working.
+
+User's choices (4 Dec): **TEST prices** for every for-sale item from the ERP cost (x1.30/x1.15, 10+ packs
+x1.22/x1.10), never Arifa's real prices; **test channel stand-ins** (same as e2e_seed_channels.sql).
+
+**Why it matters / how to apply:**
+- On a fresh stack, point the user at `data\load_data.ps1` (also in RUN_FROM_SCRATCH §4).
+- The api container's rootfs is read-only: `docker cp` fails; the loader streams a tar into /tmp via `cmd /c`
+  (PowerShell 5.1 corrupts piped bytes).
+- Only `add_tier` makes an item quotable; the bulk price-list import does not.
+- `data/` was not committed (user not asked yet); his F:\kairox-user clone needs it pushed or copied.
+- See [[frontend-e2e-test-plan]], [[user-runs-own-stack]].
+
+---
+
+## 16. 3 Dec decisions (#126-#147)
 
 *Hamthan's 3 Dec answers (#126-#147) - quote expiry rule A, a stop counts only where said, website chat never stopped, deletion deletes, Telegram first; built as WP-E14..E22* (`decisions-3dec.md`)
 
@@ -460,3 +504,239 @@ Decided by Hamthan on 3 Dec 2026 (recorded in OPEN_QUESTIONS part 3; built as WP
 **Why:** his business decisions; the SRS text still says the old rules. **How to apply:** don't re-ask these; when
 touching quotes or opt-outs follow these rules; ask before editing the SRS. See [[decisions-1dec-all-answered]],
 [[telegram-live-test-roles]].
+
+---
+
+## 17. State changes need preconditions (4 Dec)
+
+*Every state change (stage, status, payment, order) must check its SRS precondition from the DB; never write a test that asserts a move passes with no facts (WP-E28, 4 Dec)* (`state-changes-need-preconditions.md`)
+
+Hamthan spent 3 days of CRM testing finding that the stage button moved a deal with no product, contact or quote
+NEW → QUALIFIED → QUOTATION → NEGOTIATION (all 200). He was angry: "this kind of backend mistake should and must not
+happen ever again". Root cause: `check_transition` only checked the stage map, and `test_happy_path_is_allowed`
+asserted every move passes with no facts, so the test locked the hole in. Fixed in WP-E28 (`rules.STAGE_GATES`,
+`StageFacts` fail-closed, `next_stages`); the same audit found 6 more state changes without their SRS check.
+
+**Why:** the SRS gives each state a proof (§5 stage rules, §7A.1, §8, §13.4, §15); a generic "move" endpoint that
+skips it lets staff (and the AI) put records in states they have not earned, and the frontend can't save us.
+
+**How to apply:**
+- For any endpoint that changes a stage/status/flag: name the SRS precondition, read it from the database inside
+  the service (never trust the caller), fail closed, and give a 422 `reason` code the screen can switch on.
+- Tests must prove the refusal (no facts → refused) as well as the happy path; add a meta-test when there's a table
+  (every stage has a gate). Never write a happy-path test that passes with "nothing proven".
+- After a fix, sweep the sibling endpoints for the same kind of hole before saying done.
+- Related: [[frontend-e2e-test-plan]], [[milestone-updates]].
+
+---
+
+## 18. Bug_Fix_1 run (4-5 Dec)
+
+*4 Dec night run - Bug_Fix_1 branch, frontend repos, live test limits, soft delete + deleted-items view, Telegram deep link* (`bugfix1-4dec-decisions.md`)
+
+Decisions Hamthan gave on 4 Dec 2026 (23:13) before an overnight autonomous run:
+
+- Backend work goes on branch **Bug_Fix_1** (pushed), never Hamthan_Dev. Frontend fixes (optional) go on branch **hamthan_fixed_bugs** in the frontend repos.
+- Frontend repos: github.com/Arifaa-Pack/CRM, /CMS, /Website (branch VERCEL_VERSION1); local copy in `frontend/` inside the backend repo.
+- Live test: run from the Desktop repo with its .env; real email/Telegram only to the test contacts in `data/` (Claude plays the buyer). Never message real Arifa buyers.
+- Delete = **soft delete** everywhere, with audit; manager and MD see a "deleted items" view in CRM and CMS (what, who, when, how) and can restore. Only one MD, MD can never be deleted. Manager has near-MD access.
+- Telegram from website: website AI gives a t.me/<bot>?start=<token> deep link; tapping it joins the Telegram chat to the same contact and conversation context (bots can't message a phone number first).
+- Quantity is talked in the product's ERP unit (column D of docs/arifa-actual-current-stock.xlsx: PCS, 1*1000, KG...); cartons come in only at the shipping/packing step: AI suggests a carton count, buyer confirms or customises (e.g. 100 pcs/carton).
+- Doubts go to OPEN_QUESTIONS for later; he answers after 11:00 the next day.
+
+**Why:** he is asleep during the run and wants the work done without stopping.
+**How to apply:** follow these without re-asking; see [[decisions-3dec]], [[decision-92-erp-website-links]], [[workflow-usage-limit]].
+
+**Status 5 Dec (night run done):** WP-F1..F11 built, tested and pushed to `origin/Bug_Fix_1` (16 commits from
+3be639d; last c42938c). Questions for him: OPEN_QUESTIONS #158-#173. Frontend to-do: docs/handoff/BUGFIX1_FRONTEND_CHANGES.md
+(frontend: CRM ef0a560 and Website b586aa9 pushed on hamthan_fixed_bugs; the rest in the hand-off). SRS lines *(updated 5 Dec)*. Live harness:
+live-test/scripts/bugfix1_live.py + staff_reset.py (kxlive, image kxlive/app:bugfix1; kxlive stopped after the run).
+
+---
+
+## 19. Debug logging (8-9 Dec)
+
+*Debug_Logs branch (8-9 Dec) - step-by-step logging WP-G1..G7, kx debug deal, debug.yml; decisions and what is still pending* (`debug-logging-8dec.md`)
+
+Hamthan could not see why an email negotiation froze (SigNoz showed only request spans). Decided 8 Dec: docker logs **and** a local SigNoz; buyer texts / AI answers in logs only in local debug mode (KX_LOG_CONTENT, masked, 2,000 chars, production refuses); `kx debug deal` command; new branch `Debug_Logs` from `Bug_Fix_1`.
+
+Built 8-9 Dec, 9 commits WP-G1..G7 (2cde358..2bdbe02), not pushed: one log line per business step, ids bound per request/job (bind_ids / bound_ids / ids_of), `kx debug deal <id|number> [--texts]` + `kx debug recent`, `live-test/compose/debug.yml`, `live-test/signoz/start.ps1`, `live-test/scripts/capture_logs.ps1`, how-to `live-test/DEBUGGING.md`.
+
+**Why:** a freeze must be explainable from one deal id. **How to apply:** new code logs `<area>.<what>` at INFO per step, texts only via `content()`, state only via `safe_fields()`; never log prices/cost/min/ladder.
+
+9 Dec WP-G8 (1168c1b): Hamthan's rule "no restriction in local tests; on the server only secrets hidden" -> KX_LOG_MASK=false / KX_LOG_LOCALS / full state with KX_LOG_CONTENT (all prod-refused, on in debug.yml); library records in the same format; error messages always in the line; capture_logs writes _errors.log.
+
+9 Dec evening, server plan WP-G9..G15 built (21842fd..b245d6d, not pushed): Hamthan decided the SERVER shows the same as local (texts, unmasked, locals), only secrets hidden (scrubber always on; KX_LOG_SQL still refused), INFO + runtime DEBUG window (`kx log debug`, /v1/admin/logging/debug, max 4 h), where=/raised_at=/user_id on lines, SigNoz logs 30 d, SRS §22 changed with his one-time permission (OQ #174). He also asked that Phoenix show every AI detail: done as WP-G15 (turn trace with memory, router, LLM chat messages, tools, retriever, guards, errors+where). Collector transform not yet run on a real SigNoz (Docker off).
+
+Pending at the end of 9 Dec: the DB tests (incl. tests/db/test_debug_story_db.py) need Docker Desktop for the Linux runner ([[live-test-harness]]); push and merge only when Hamthan asks. Found: structlog JSON tracebacks carried frame locals (fixed in WP-G3).
+
+10 Dec WP-G16 (e2aacba, not pushed), after Hamthan's live login check in his local SigNoz (F:\kx-signoz\v129; its admin account was made by Claude on 16 Nov): the SigNoz body is now the whole docker-style line (event name also in attribute `event`, so saved views filter `event = '...'`, not `body = '...'`); every 4xx is WARNING, 5xx ERROR (he wants a 401 to stand out); the phone mask no longer cuts trace/span/request/job ids; route keeps /v1 (`route_of`). His kxuser stack runs from the Desktop repo (live.yml + frontends.yml + telegram.yml). Worker start-up lines every ~4 min are Celery's worker_max_tasks_per_child=200 recycling, not crashes.
+
+10 Dec WP-G17 (c99e3c1, not pushed): Hamthan wants every error to say WHY and HOW TO FIX, for the entire codebase and every endpoint. Built as kx.core.causes (FIXES catalogue + explain(exc) for crashes); DomainError takes log-only cause=/fix=; the problem handler, every exception line (ours + libraries), vendor.http (+vendor_said=), llm.error, failed jobs' last_error, Phoenix kx.error.cause/fix all carry it. New code must follow the CLAUDE.md rule "Errors say why". DB tests not yet run (Docker was off); his kxuser image not rebuilt with G17.
+
+---
+
+## 20. Website chat quality (15 Dec)
+
+*15 Dec website chat fixes WP-H1..H6 (channel-first rule, always a follow-up question, proxy Gemini fix, email speed); committed 16 Dec (0f08664, 1cfb2d3, local; push at the end); #175 decided* (`website-chat-quality-15dec.md`)
+
+15 Dec: Hamthan's live website tests (live.yml; later also the root docker-compose.yml stack) showed "Let me check with our sales team." loops, hold lines on "send me the quotation", contact promised before a channel, no page moves, visitors sent to the contact card after typing details in chat, slow email.
+
+Rules he set (apply to all future AI-chat work):
+- Never promise "our team will contact / send it on X" before the visitor has chosen WhatsApp / email / Telegram (ask it once, after product + quantity). An address typed is not a choice.
+- Every AI reply ends with one relevant follow-up question; never stop on a fixed line.
+- Nothing silent in logs: every issue / action / in-progress step and error with detail (cause= / fix=) in SigNoz and Phoenix.
+- Email send / receive must be as fast as possible.
+
+**Why:** visitors left with no answer and no next step; he debugs only from SigNoz / Phoenix.
+**How to apply:** built as WP-H1..H6 (docs/V1_CHANGE_PLAN.md "15 Dec", V1_PROGRESS); committed locally on 16 Dec (0f08664 code, 1cfb2d3 live-test tools; push to Debug_Logs at the very end). Root cause of the "Let me check" loops was the test proxy (live-test/scripts/llm_proxy.py): Groq free-tier 429 + Gemini 400 "missing thought_signature". OPEN_QUESTIONS #175 (visitor phone + email on two different contacts → no quotation channel, D-4) awaits his decision. Replay script used: scratchpad webchat_replay.py (not in repo). Related: [[decision-ai-pause-never-silent]], [[debug-logging-8dec]], [[live-test-harness]].
+
+---
+
+## 21. Contact capture by chat text only (15 Dec)
+
+*15 Dec rule from Hamthan: contact details only by plain chat text on every channel (no card/form/ticks), never ask again; summary check ✓✓; pipeline by buyer; OQ #175-#188 + #295-#300 all decided 15-16 Dec; built in WP-H8 (steps 6-7 of the single-session plan)* (`contact-capture-conversational.md`)
+
+Contact details (name, phone, email, company, channel) are captured like ChatGPT / Claude / Gemini: the AI asks in
+plain words, the buyer types them in the normal message box, the system reads them from the message. On every
+channel (website, WhatsApp, Telegram, email): no contact card, no form, no "ticks", no "fill the enquiry form",
+no sending the buyer to a page to type them. Once a detail is given it is never asked again (no loop). Extraction
+must be reliable for every contact detail, not only email.
+
+Decided 15 Dec (OPEN_QUESTIONS part 3, #175-#180, planned as WP-H8): consent from the buyer's typed words (D59,
+Arifa must approve); #175 option (b) but first tell the visitor the detail is already registered (never whose) and
+let them check; same phone + different email after confirming → new buyer + new deal; one short "Just to confirm,
+is X your email?" only when in doubt; enquiry desk page kept but the AI never sends anyone there; after gathering
+everything the AI shows a summary in chat and the buyer confirms ("double tick like WhatsApp" = confirmed by the
+buyer, shown ✓✓ in the CRM; he said it's a cross-check in words, not a button); CRM pipeline shows the buyer card
+first with their deals inside; anonymous visitor deals move under the buyer once identified.
+Decided 16 Dec (part 3; #181-#188, #295-#300, #327; all answered): shared phone storage, returning-visitor ideas (pitched: same-browser key + "continue
+the chat" link), second-detail ask, collect order, signature name, small model, does the quote wait for the yes,
+"already registered" wording.
+
+**Why:** live website tests (15 Dec): after typing everything in the chat the visitor was told again and again to
+share contact details / fill the card; it felt like a broken form loop.
+**How to apply:** he said "explain what you understood and what you will update; build only after I approve; ask
+as many questions as you want". Returning-visitor recognition: "pitch me, once I approve we do that". Update the
+frontend hand-off together with the backend change. Related: [[website-chat-quality-15dec]].
+
+---
+
+## 22. Tester 5 Dec lists (15-16 Dec)
+
+*Fathima's 5 Dec issue PDFs (102 items) checked vs code 15 Dec, all answered 16 Dec (OPEN_QUESTIONS part 3 rows 189-290); nothing closed before the full end-to-end test (#316)* (`tester-5dec-lists-oq.md`)
+
+Fathima Nishath's two 5 Dec PDFs ("ARIFA – Fixed Issues", "ARIFA – Not Fixed Issues", 102 items, not in the repo)
+were checked against the Debug_Logs code on 15 Dec (3 read-only agents) and written into docs/OPEN_QUESTIONS.md
+part 1.9, rows 189-290 (refs F-n, F-Rn, N-n, N-Rn, K-n; ★ = recommended option). Counts: fixed 21, partly 11, not
+fixed 12, not a bug 15, already decided 10, superseded 1 (N-67 by #176), needs decision 18, cannot check 14 (need
+WhatsApp Images 1-3, frontend or live server). Raw per-item results: workflow wf_61996f89-c0e journal.
+
+**Why:** Hamthan wants every tester item as a question he answers later.
+**How to apply:** when he asks, run the question rounds with AskUserQuestion: max 4 a round, recommended option
+first, each question self-contained (row #, ref, one line of context); open with #181-#188 and one batch "close
+the 21 fixed after re-test?"; write each answer into the doc right after the round (move to part 3, "Decided <date>
+(Hamthan)"), cross-checked with SRS / decisions / code; flag conflicts with the SRS instead of recording silently;
+no code changes during the rounds. Afterwards offer a tester-facing status file like
+docs/handoff/ARIFA_TICKETS_STATUS.md. Related: [[contact-capture-conversational]], [[bugfix1-4dec-decisions]].
+
+**Status 16 Dec:** all 102 answered in 29 rounds and recorded in part 3 (commit a29812c, local); nothing closes until the whole application passes multi-scenario end-to-end tests (#316). Client questions collected in OPEN_QUESTIONS part 1.10. Still open for Hamthan: 19 older rows from 2-5 Dec (#144 #145 #148-#151 #154 #157 #158 #161 #162 #164 #165 #167-#170 #172 #173).
+
+---
+
+## 23. Build plan + process decisions (16 Dec)
+
+*16 Dec plan: SINGLE session (no agents); order docs → backend steps 2-15 → frontend; Word copies last; decisions up to #330; step table in V1_CHANGE_PLAN; push at the end* (`build-plan-16dec.md`)
+
+Hamthan's answers on 16 Dec (after the WP-H1..H7 local commits 0f08664, 1cfb2d3, 6160b60 on Debug_Logs):
+
+1. **SRS:** seventh one-time permission: update the SRS lines the 15-16 Dec decisions change (greeting §6
+   step 2, no card + consent from words §6 step 8 / D59, STOP confirm §8.1, win-back after LOST §16, soft
+   delete then erase #303, …), each marked *(updated 16 Dec)* + "⚠ Arifa must approve", listed under
+   "Changes since 5 Nov"; add the permission to CLAUDE.md's exception list.
+2. **Build order:** A (test models) → WP-H9 (AI reads messages, no keywords, chat style) → WP-H8 (contact
+   flow) → WP-H10 (voice, clear errors) → live end-to-end test → tester CRM/platform fixes.
+3. **Authentic testing:** test the real product exactly as it runs in production: same images and compose,
+   only the .env differs, no source change and nothing inserted in the product path (live-test's llm_proxy,
+   fakes container and imap_bridge are not authentic). Test helpers may only act from outside like a buyer
+   or staff member.
+4. **Frontend owners:** website = Rizwan; CRM and CMS = Nishath. Pull the latest code of each frontend repo
+   locally, make the frontend changes locally if not too much so Hamthan can test the whole product, and
+   write crystal-clear hand-off documents per owner.
+5. **Push:** commit and push to Debug_Logs only at the very end. Frontend work goes to a `Hamthan_Fix` branch in the website, CRM and CMS repos (pushed at the end too).
+6. He wants the remaining question rounds done now, not left pending.
+
+**How to apply:** follow without re-asking; record product decisions in OPEN_QUESTIONS. Related:
+[[contact-capture-conversational]], [[tester-5dec-lists-oq]], [[bugfix1-4dec-decisions]].
+
+**Current plan (16 Dec, after the agent runs, Hamthan's words):** no agents, ONE session. Priority: (1) every .md
+document, the hand-off folder, Claude's memory notes + docs/CLAUDE_MEMORY.md and CLAUDE.md; (2) the backend step by
+step (V1_CHANGE_PLAN "Steps and hours": 2 AI router → 3 reply style → 4 CRM stages → 5 website → 6 AI contact tools →
+7 CRM identity → 8 checkpoint → 9 WP-H10 → 10-13 WP-H12 → 14 checkpoint 2 → 15 hand-off/docs); (3) then the frontend
+code (branch Hamthan_Fix in each frontend repo). Word copies (docs/word-documents, the Word architecture guide with
+its 16 Dec chapter moved to the front) only when the product is finished. Each step: tests pass, local commit, a
+short update with % done. All questions answered up to #330 (OPEN_QUESTIONS part 1 holds only Arifa's items).
+Partial unit work from the agent runs is backed up: scratchpad unit_wt3.patch (AI router, 27 files) and
+unit_wt5.patch (AI runtime, 4 files); the worktrees .claude/worktrees/wf_37ef68d2-bc2-3 and -5 still hold them.
+kxlocal stack and the user's SigNoz are stopped (restart for checkpoints).
+
+**Progress:** step 1 (documents) done 16 Dec: hand-off FRONTEND_CHANGES_16DEC.md (by owner), ARIFA_TICKETS_STATUS.md 5 Dec section generated from OQ rows 189-290 by scratchpad tickets_5dec.py (re-run after OQ changes), notes in README/FRONTEND_GUIDE/BUGFIX1 and the API heads, gen_handoff re-run. `kx map --write` picks up .env intervals (relay 2 s, mail 10 s): don't commit FEATURE_MAP changes that come only from .env. Next: step 2 (WP-H9a AI router).
+
+---
+
+## 24. Parallel-agent attempt 16 Dec (history)
+
+*HISTORY: 16 Dec parallel-agent attempt (14, 4, 6, 3 agents) stopped; now single session; the interface names and migration numbers designed for it still apply* (`parallel-build-16dec.md`)
+
+Hamthan (16 Dec, late) asked to build the code side by side with the docs sweep, up to 15 agents (overrides the
+2 Dec "1-3 agents" limit for this run). Base commit 14e81ea (Debug_Logs; dnspython 2.9.2 pinned, Linux test runner
+uses kairox/app:local). kxlocal stack and the user's SigNoz were STOPPED to free RAM (16 GB PC): restart them
+(`docker start` / `docker compose -p kxlocal ... up -d`) for live tests.
+
+**Workflows:** docs sweep `wf_415114de-ad1` (edits the main working tree's docs, CLAUDE.md, SRS, scripts/handoff_heads,
+live-test docs; regenerate after: gen_handoff.py, `kx map --write docs/FEATURE_MAP.md`, word docs with
+NODE_PATH=$TEMP/kxword/node_modules + CHROME=chrome.exe). Build `wf_f4df267b-a9a`: 11 units, each in its own git
+worktree/branch, then a reviewer fixing in that worktree. Units: crm-stages, crm-identity, ai-router,
+ai-runtime-style, ai-tools-contact, website-ux, optout-deletion-rights, crm-records-catalogue-cms,
+crm-quotes-pricing, automation-followups, voice-auth-errors.
+
+**Migration ids (all with down_revision = the db's head; chain them at integration):** crm_0032 stages,
+crm_0033 identity, crm_0034 deletion, crm_0035 catalogue/records, crm_0036 quotes/pricing, crm_0037 staff
+telegram/win-back, crm_0038 sign-in settings; agents_0011 visitor_key, agents_0012 translations; automation_0012
+stop confirm, automation_0013 (if any); cms_0004 (if any).
+
+**Fixed interfaces:** ContactPatch.confirmed / .probable_contact_ref, ContactView.confirmed, ContactOutcome
+(saved, registered_elsewhere, kept_as_new_buyer, note), no DealStage.PAYMENT, quotation_in_progress on deal DTOs,
+requirement delivery_terms collect|deliver, deal extra_quote_channels, kx.core.signed continue_token /
+whatsapp_code, SSE "status" event. Duplicate identical definitions from several units: keep one.
+
+**Integration (me):** merge branches in order crm-stages, crm-identity, crm-quotes-pricing,
+crm-records-catalogue-cms, optout-deletion-rights, ai-router, ai-runtime-style, ai-tools-contact, website-ux,
+automation-followups, voice-auth-errors; resolve shared-file conflicts; re-chain migrations; full ruff, mypy,
+lint-imports, unit+spec tests, DB tests via live-test/scripts/pytest_in_linux.sh with its own Postgres; rebuild
+image; rerun website_live_api.py; then docs for what was built; push to Debug_Logs only at the very end.
+Related: [[build-plan-16dec]].
+
+**STATUS 16 Dec 06:34 IST:** the account hit its 5-hour limit (resets 06:50 IST). Every docs agent failed with the
+limit; the build workflow was stopped by me before any builder wrote code (11 worktrees removed, 0 commits).
+Partial docs edits stay UNCOMMITTED in the main tree (8 files: SRS, ARCHITECTURE, CLAUDE_MEMORY, GO_LIVE_CHECKLIST,
+README, V1_CHANGE_PLAN, V1_PROGRESS, live-test/TEST_REPORT; backup patch scratchpad/docs_partial_16dec.patch):
+unverified, never commit them before the verifier runs. Hamthan chose (token use): **4 builders at a time**,
+priority order ai-router, ai-runtime-style, crm-stages, website-ux, then ai-tools-contact, crm-identity,
+optout-deletion-rights, crm-quotes-pricing, crm-records-catalogue-cms, automation-followups, voice-auth-errors;
+**no separate reviewer agents** (I review while merging); the docs agents finish. Restart after 06:50: resume the
+docs workflow (resumeFromRunId wf_415114de-ad1, its script path in the workflows/scripts folder) and relaunch the
+build script (workflows/scripts/build-16dec-wp-h8-h12-wf_f4df267b-a9a.js) edited to a 4-worker pool without the
+review stage. Tokens: 14 parallel sessions burned the 5-hour budget in about 20 minutes; keep agents few.
+
+**Restarted 16 Dec 06:40 IST** (Hamthan: max 4 agents at a time in total, no waiting): ONE combined workflow run `wf_f4d7d6ac-450` (script workflows/scripts/combined-16dec-pool4.js): a 4-worker pool, code units first (ai-router, ai-runtime-style, crm-stages, website-ux, ...), the 4 doc editors resuming from the partial edits, the 2 doc verifiers after their editors. Builders commit in worktrees .claude/worktrees/wf_f4d7d6ac-450-N; then integrate as above.
+
+**16 Dec 06:48 IST:** Hamthan asked for 2 more agents: run wf_f4d7d6ac-450 stopped (7 min in, nothing written), relaunched as `wf_a5f22598-497` with a 6-worker pool (same script file combined-16dec-pool4.js, edited to 6).
+
+**16 Dec 06:58 IST:** Hamthan reduced to 2-3 agents: relaunched as `wf_37ef68d2-bc2`, pool of 3, order: docs:srs+claude, docs:plans+progress, build:ai-router, docs:system, build:ai-runtime-style, docs:handoff, crm-stages, website-ux, verify:srs+plans, ai-tools-contact, crm-identity, verify:system+handoff, optout, quotes, records, automation, voice. Restarts so far lost nothing (no builder had written code).
+
+**Ended 16 Dec 07:28 IST:** Hamthan stopped the agents ("move to single session"). Done by agents: the docs editors
+for the SRS + CLAUDE.md, the plans / progress files and the system docs (checked and finished by me in the docs
+step). Not done: the hand-off editor, the verifiers, every code unit (the AI router and AI runtime builders left
+partial work, see [[build-plan-16dec]]). The fixed interface names and migration numbers above stay the design for
+the single-session build (renumber migrations sequentially as each step lands).

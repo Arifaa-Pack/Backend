@@ -17,6 +17,10 @@ npx @stoplight/prism-cli mock docs/handoff/openapi/openapi-cms.json --port 4012
 
 ---
 
+> **16 Dec decisions (branch `Debug_Logs`, being built, owner of the screens: Nishath):** clear preview and media
+> errors, the ERP items as draft products the manager publishes (with a warning for products not in the ERP), the
+> deleted items shown to the manager and the MD only: see `FRONTEND_CHANGES_16DEC.md` §3.
+>
 > **4 Dec fixes (branch `Bug_Fix_1`):** soft delete of documents and media, the deleted documents page and restore (manager / MD), `cms_deleted`, ERP packing drafts: see `BUGFIX1_FRONTEND_CHANGES.md` §2.
 
 ## 1. How a change reaches the website (and the AI, and the CRM)

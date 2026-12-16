@@ -65,6 +65,11 @@ months, run nightly by `kx/crm/retention/service.py` `run_retention`) are switch
 0 (= never), and a buyer's own deletion request (#124) is the one thing that still deletes. The AI-run partitions
 are kept, not archived and dropped.
 
+**Planned (decided 16 Dec, #303, WP-H9; not built yet):** a deletion request, confirmed once by the buyer, hides
+the buyer's data at once (the manager can restore it for 30 days, in case of a mistake) and a job erases it for good
+after 30 days; invoice numbers and amounts stay (VAT law), and `crm.audit_events` stays write-once with its full
+before / after values (#157).
+
 ### Archive
 
 Before a partition is dropped or old runs are deleted, the rows are written to R2 as gzipped CSV (`COPY … TO STDOUT`) with a JSON manifest (row count, columns, sha256):
@@ -150,7 +155,7 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 | `crm.products` ERP columns (crm_0018) | crm | `sellable`, `erp_category`, `erp_description`, `erp_packing`, `brand`; `cms_product_id` links a variant to its website product | one row per ERP item (every category kept) |
 | `agents.visitors` (agents_0006, 0007, 0010) | agents | `site_context`, `engaged_at`, `proactive_count`, `last_proactive_at`, `recording_notice_at`, `nudge_kinds`, `last_turn_at`, `voice_until`, `pending_contact` (WP-H7: the email / number the assistant asked the visitor to confirm, and the values already asked about this visit) | one row per website visit; `expires_at` 90 days (existing rule) |
 
-**Planned by the 1 Dec decisions (not built yet; one CRM / automation revision per WP, `docs/V1_CHANGE_PLAN.md`):**
+**Added by the 1 Dec decisions (built 2 Dec, WP-D1 … WP-D16; one CRM / automation revision per WP, `docs/V1_CHANGE_PLAN.md`; corrected 16 Dec: this said "not built yet"):**
 
 | Change | Database | What | WP |
 | --- | --- | --- | --- |
@@ -162,4 +167,22 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 | the contact's Telegram chat id; a `telegram` suppression scope | crm | Telegram as a buyer channel; a stop limited to one channel (#116, #118) | WP-D16, WP-D11 |
 | the salesperson's preferred alert channel | crm | WhatsApp or email, for the 30-minute below-minimum reminder (#101) | WP-D4 |
 | retention settings | crm, automation, agents, cms | "keep" values; the §22 rules switched off (#73, #106, #108) | done 2 Dec (WP-D15, crm_0027) |
+
+**Planned by the 15–16 Dec decisions (not built yet; one revision per database per WP, `docs/V1_CHANGE_PLAN.md`
+"16 Dec build plan", OPEN_QUESTIONS part 3).** Built on 15 Dec: `agents.visitors.pending_contact` (agents_0010,
+above).
+
+| Change | Database | What | WP |
+| --- | --- | --- | --- |
+| the stage list without PAYMENT | crm | `deals.stage` check constraint and the stage history lose `PAYMENT`; deals in PAYMENT move back to READY_TO_CLOSE (#321); payments are recorded on READY_TO_CLOSE and WON deals, dated `paid_on` (#193) | WP-H9 |
+| delivery terms, freight line | crm | a delivery-terms field on the requirement (collect or delivery); a freight line type on the quotation, added by the salesperson (#322) | WP-H9 |
+| the contact's confirmation time | crm | when the buyer confirmed their contact details in the chat (✓✓ in the CRM, #179) | WP-H8 |
+| the visitor's browser key | crm | the website widget's 90-day key, kept on the contact, links a new chat to the buyer (#182) | WP-H8 |
+| consent in the buyer's words | crm | the buyer's own words, the channel and the time as the opt-in proof instead of a tick (#177; `crm.consents` already has `wording`, `captured_via`, `at`) | WP-H8 |
+| units per carton | crm | `units_per_carton` on the product (workbook and product screen); carton fields on a deal line (#284) | WP-H12 |
+| the ERP Category column | crm | the ERP file's optional Category column on each item, with a warning listing the rows without one (#283); `products.erp_category` exists since crm_0018 but the import does not fill it today | WP-H12 |
+| one-time password expiry | crm | a one-time password works 24 hours and can be re-issued (#280) | WP-H12 |
+| sign-in lock-out settings | crm | the lock-out numbers move from `KX_AUTH__*` to `crm.settings`, changeable by the manager, MD or admin (#274, #277) | WP-H12 |
+| the four retired feature flags | crm | a revision deletes the rows `price_scraping`, `news_digest`, `indicative_price_range`, `ai_outbound_calls_uae` (#142, #264) | WP-H12 |
+| English translations | agents | one English translation per non-English buyer message and AI reply, stored once (#323) | WP-H12 |
 

@@ -129,6 +129,11 @@ The two consent ticks are separate, never pre-ticked, and `consent_wording` is t
 
 ## 5. The contact card and the nudges
 
+> **16 Dec, planned:** the contact card goes (#176, #177): the assistant asks for a phone or email in the chat
+> text itself and reads the answer. Keep the card until the backend drops `ask_contact` (step WP-H8a); then follow
+> `FRONTEND_CHANGES_16DEC.md` §1.1. The nudges below stay, and a new visitor gets one greeting after 40 seconds
+> (§1.4, #233, #308).
+
 * When an `ask_contact` action arrives, show a small card in the chat: name, phone, email, and the two ticks
   ("Send my quotation on WhatsApp", "Send it by email"). Send it with `POST /v1/public/sessions/{id}/contact`.
   The answer is always `{ok: true}` (it never reveals whether the person was known).

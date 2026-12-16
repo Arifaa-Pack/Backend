@@ -10,6 +10,12 @@ comes from), `CRM_API.md` (staff app).
 
 ---
 
+> **16 Dec decisions (branch `Debug_Logs`, being built, owner of the website: Rizwan):** no contact card (the
+> `ask_contact` action is retired when step WP-H8a is built), Telegram on the enquiry card, the `status` event while
+> the assistant works, one greeting for a new visitor, the browser remembered for 90 days, the continue link, the
+> real error instead of "I'm not available", units and cartons: see `FRONTEND_CHANGES_16DEC.md` §1. Each item says
+> the backend step it waits for; the endpoints below show what is built today.
+>
 > **4 Dec fixes (branch `Bug_Fix_1`):** renew the SAME session (`POST /v1/public/sessions/{id}/renew`) instead of starting a new visitor; deltas carry their own spacing; Telegram links in replies: see `BUGFIX1_FRONTEND_CHANGES.md` §3.
 
 ## 1. Working against a mock

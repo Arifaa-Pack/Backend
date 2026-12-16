@@ -2014,3 +2014,97 @@ AI answered (no card, no repeat). Found on the way: the price guard read the dig
 amount (blocked reply + hand-over), fixed in `kx.core.price_guard`. Tests: `tests/unit/test_contact_text.py`
 (table + hypothesis), the price guard spec, four website DB tests.
 
+## 15-16 Dec: Hamthan's answers in question rounds; the 16 Dec build plan
+
+No code changed in these rounds: each answer went into `docs/OPEN_QUESTIONS.md` part 3 ("Decided 15 Dec" /
+"Decided 16 Dec (Hamthan)") with the work package that builds it.
+
+* **15-16 Dec, the contact details and the chat:** #175-#180 decided on 15 Dec (contact details by chat text only on
+  every channel, no card, form or ticks; consent from the buyer's own typed words; one short check when in doubt;
+  the contact check with a double tick ✓✓; the CRM pipeline by buyer), then #181-#188 (the "already registered"
+  flow, returning visitors, what is asked and when, a name from an email signature, a strong model for doubts) and
+  the new decisions #291-#314 (test with paid models, chat style, page moves, no predefined keywords #301 and what
+  stays fixed, thinking steps, voice speed, clear errors).
+* **The tester's two 5 Dec lists** (Fathima Nishath, "ARIFA – Fixed Issues" and "ARIFA – Not Fixed Issues", 102
+  items, refs F- / N- / K-): checked against the code on 15 Dec (part 1.9, rows 189-290) and all answered by Hamthan
+  on 16 Dec in 29 rounds, with the new decisions #315-#325 (authentic testing, CRUD on almost every field and what
+  stays read-only, the stage flow without a PAYMENT stage, transport, translations for the salesperson, six buyer
+  languages, price tiers only). **Nothing is closed until the whole application passes several end-to-end scenarios
+  (#316).**
+* **The 19 older questions** of 2-5 Dec (#144, #145, #148-#151, #154, #157, #158, #161, #162, #164, #165,
+  #167-#170, #172, #173) answered on 16 Dec, and #326 (the test models: one Gemini Pro call reads a money turn, Flash
+  writes the reply; target under 10 s a money turn). #153, #159, #160, #163 and #166 were answered with the tester
+  items (the logging work of WP-G1 … G17, #282, #284, #267, #317).
+* **Questions for Arifa:** one list in OPEN_QUESTIONS part 1.10, each with what is built meanwhile; Hamthan asks
+  Arifa later (#289).
+* **The build plan** (`V1_CHANGE_PLAN.md`, "16 Dec build plan"): A = WP-H11 (the authentic test stack) → WP-H9 →
+  WP-H8 → WP-H10 → the live end-to-end test → WP-H12; frontend owners Rizwan (website) and Nishath (CRM, CMS);
+  everything pushed to `Debug_Logs` at the very end. Replaced later on 16 Dec by the 18 steps below.
+* **Commits** (local on `Debug_Logs`): `0f08664` WP-H1 … H7 (code), `1cfb2d3` the live-test proxy and mail bridge
+  (WP-H5, WP-H6), `6160b60` the WP-H1 … H7 plan and progress and the decisions of 15-16 Dec (#175-#188, #291-#314),
+  `a29812c` the 102 tester items, #315-#325 and part 1.10, `60cbe87` the 19 older questions and #326, `f004ea7`
+  WP-H11, `14e81ea` the `dnspython` 2.9.2 dependency for the MX check (#144, Hamthan's OK of 16 Dec; the check
+  itself comes with WP-H12) and the Linux test runner on the `kairox/app:local` image.
+
+## 16 Dec: milestone A built (WP-H11): the product tested as it runs on the server (#315)
+
+Hamthan (16 Dec): the live-test stack put test code in the product's path (an AI proxy that sent Claude calls to
+Groq / Gemini, a "fakes" container for WhatsApp, calls, SES, Telegram and storage, a mail bridge), so it was not an
+authentic test. Built in one commit (`f004ea7`):
+
+- **Product:** `KX_PLATFORM__LLM_PRIMARY` (claude | gemini), the AI that answers first; with gemini, Claude (when its
+  key is set) is the standby. The Gemini model per tier is a setting (`KX_APP_GEMINI_MODEL_FAST` / `_SMART` /
+  `_JUDGE`); start-up refuses gemini-first without its key; `kx platform show` lists it. Production keeps `claude`
+  until the side-by-side test (#294).
+- **Local stack = the root `docker-compose.yml`** with the server's processes: worker (queue `kx`) and worker-ai
+  (queue `kx.ai`, threads); a `storage` profile (MinIO, the S3 API of R2) and a `tunnel` profile (Cloudflare quick
+  tunnel, so Telegram calls the product's real webhook); the API port is a setting (`KX_DEV_API_PORT`).
+- **Postgres health checks over TCP** (local and server): on the first start the set-up server answered on the
+  socket only, so `migrate` met "connection refused".
+- **#154:** the OTLP exporter's retry messages show once per 5 minutes, not every few seconds; the local stack
+  exports nothing while `KX_APP_OTLP_ENDPOINT` is empty.
+- **live-test:** the AI proxy and the mail bridge removed; the old `live.yml` stack, its add-ons and the dated
+  one-off scripts moved to `live-test/archive/`; `local-stack.env.example` holds every setting of the authentic
+  stack; `RUN_FROM_SCRATCH.md` rewritten (project `kxlocal`; logins before the data load); `telegram_tunnel.ps1`;
+  `website_live_api.py` sends the Turnstile test token and takes `--project`.
+
+**Checked on the developer's PC (16 Dec):** a fresh stack built and started (`migrate` exit 0), mail set up, data
+loaded (128 CMS documents, 78 website products, 320 ERP items of which 105 for sale, all priced with test prices,
+223 knowledge chunks). The website test (`live-test/scripts/website_live_api.py`) passed against the real product:
+76 model calls, all Gemini 3.8 Flash (median about 2 s, the longest 7 s), Claude never called; the pages moved,
+Arabic was answered in Arabic, no price in any reply; the deal, the WhatsApp consent and the enquiry note were
+saved. Turns took 5-22 s because a turn makes about 8 model calls: fewer calls per turn (#326) and the 25 s turn
+limit (#243) come with WP-H9, voice speed with WP-H10. Report: `live-test/TEST_REPORT.md` §18.
+
+Tests: 378 unit / spec passed; ruff, mypy --strict, import-linter clean.
+
+Not done yet: the Cloudflare tunnel for the real Telegram test (starting it needs Hamthan's permission), a buyer's
+e-mail sent to the local mail server, voice; the data loader still seeds two fake WhatsApp channel accounts (they go
+when the safe loader is committed, #259). Next: WP-H9.
+
+## 16 Dec: one session, step by step; the last answers (#327-#330); the documents (step 1)
+
+* **Parallel agents tried and stopped.** To go faster the work was split into units for parallel agents (up to 14
+  at once). They hit the 5-hour usage limit within minutes; runs with 4, 6 and 3 agents followed, and Hamthan then
+  chose **one session, no agents**. No agent code was committed; the partial work of two units (the AI router, the
+  AI runtime) is kept as patches outside the repo and is the starting point of steps 2 and 3. The unit design (the
+  interface names, the migration numbers in order: `crm_0032` …, `agents_0011` …, `automation_0012` …, `cms_0004` …)
+  stays.
+* **How the work runs (Hamthan, 16 Dec):** documents first, then the backend step by step, then the frontend code;
+  the Word copies are made once the product is built; each step ends with its tests passing, a local commit and a
+  short update; push to `Debug_Logs` at the very end. The 18 steps with their hours: `V1_CHANGE_PLAN.md`, "Steps
+  and hours" (about 57-61 h).
+* **The last answers of 16 Dec:** #302 no answer is not a stop; #209 a hand-typed price goes to the manager only
+  below the minimum, a product with no tier still to the manager; #319 the delivery date is required for the full
+  QUALIFIED; #327 a revised quote keeps the deal in NEGOTIATION with the badge; #328 Gemini prices in the AI spend
+  cap; #329 no work-package numbers in the SRS; #330 the day-10 follow-up reason is written by the AI and never offers
+  a sample or a lid; #297, #303, #279 and #173 as Claude suggested. OPEN_QUESTIONS part 1 now holds only what waits
+  for Arifa (1.1, 1.10); sections 1.2-1.9 are one-line pointers to where their rows went.
+* **Step 1, the documents (16 Dec):** the SRS (7th one-time permission: the lines the 15-16 Dec decisions change,
+  marked *(updated 16 Dec)* and "⚠ Arifa must approve"), CLAUDE.md (two new rules: no predefined keyword lists,
+  #301; live tests run the real product, #315), CONTRACTS, ARCHITECTURE, DATABASE, PLATFORM_MODES, LOCAL_DEV,
+  DEPLOYMENT, REUSE_CATALOGUE, GO_LIVE_CHECKLIST, the server README and runbooks, the live-test guides and report
+  (§18), CLAUDE_MEMORY; the hand-off folder: `FRONTEND_CHANGES_16DEC.md` (new: every frontend change of 15-16 Dec, by
+  owner, with the backend step it waits for), `ARIFA_TICKETS_STATUS.md` (the 102 items of the 5 Dec lists with their
+  decisions), notes in the older pages and the API heads, the generated API documents regenerated. Not regenerated
+  yet: the Word copies (after the product is built).
