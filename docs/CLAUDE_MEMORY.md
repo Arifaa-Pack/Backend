@@ -3,7 +3,7 @@
 Everything Claude Code has saved in its private memory folder for this project, copied here in one file so it
 survives a move to a new PC (the memory folder lives outside the repo, under `~/.claude/projects/…/memory/`, and
 is lost when that folder is not copied). Rebuilt on 16 Dec from the memory as it stands after the plan changed to a
-single session (docs first, then the backend step by step, then the frontend); re-synced on 17 Dec (step 15). Each note is copied as it was last
+single session (docs first, then the backend step by step, then the frontend); re-synced on 17 Dec (steps 15 and 17). Each note is copied as it was last
 written; `docs/V1_CHANGE_PLAN.md` and `docs/OPEN_QUESTIONS.md` win over an older note.
 
 **On a new PC:** tell Claude "read `docs/CLAUDE_MEMORY.md` and restore it into your memory". It can split it back
@@ -471,9 +471,9 @@ switch back to the real bot (`telegram.yml`) and restart the forwarder. See [[us
 
 ---
 
-## 15. Data folder + loader (4 Dec)
+## 15. Data folder + loader (4 Dec, safe 17 Dec)
 
-*data/ folder + data/load_data.ps1 (4 Dec): CMS content, AI site map/KB, ERP, TEST prices, test channels; loaded into kxuser; not committed yet* (`data-folder-4dec.md`)
+*data/ folder + data/load_data.ps1: CMS content, AI site map/KB, ERP, TEST prices, test channels; committed safe 17 Dec (#259): no cost columns, made-up prices, no real address* (`data-folder-4dec.md`)
 
 4 Dec 2026: the website chat could not move pages because the kxuser stack's CMS was empty (fresh DB, `kx content
 import-site` never run), so the AI site map was empty and every action was dropped ("unknown family"). Built
@@ -488,10 +488,8 @@ x1.22/x1.10), never Arifa's real prices; **test channel stand-ins** (same as e2e
 - The api container's rootfs is read-only: `docker cp` fails; the loader streams a tar into /tmp via `cmd /c`
   (PowerShell 5.1 corrupts piped bytes).
 - Only `add_tier` makes an item quotable; the bulk price-list import does not.
-- `data/` was not committed (user not asked yet); his F:\kairox-user clone needs it pushed or copied.
+- **17 Dec (#259, commit 37a93c4):** `data/` is committed. `build_data.py` writes the ERP list WITHOUT CostPrice/CostValue (checked with the CRM's parser, fails closed) and made-up test prices (price points per unit by a hash of the PartNo stem; 650ML pinned to list 0.1127 / min 0.1016 for 5,000+ pcs because live_scenarios.py uses them); channels.json has `{sales_email}` (loader fills it from KX_AUTO_SES__FROM_ADDRESS or -SalesEmail); the loader runs in pwsh on macOS/Linux too; .gitignore re-includes data/build/. The 4 Dec cost-derived prices are gone.
 - See [[frontend-e2e-test-plan]], [[user-runs-own-stack]].
-
----
 
 ## 16. 3 Dec decisions (#126-#147)
 
@@ -664,7 +662,7 @@ docs/handoff/ARIFA_TICKETS_STATUS.md. Related: [[contact-capture-conversational]
 
 ## 23. Build plan + process decisions (16 Dec)
 
-*16 Dec plan: SINGLE session (no agents); docs → backend steps 2-15 → frontend; decisions up to #336; steps 0-15 committed locally (17 Dec); next step 16 frontend (GitHub access), 17 push* (`build-plan-16dec.md`)
+*16 Dec plan: SINGLE session (no agents); ALL steps 0-17 done 17 Dec: Debug_Logs pushed 7e803b1, Hamthan_Fix pushed in CRM/CMS/Website; left: Claude re-run (no credit), #290 SES, #316 full E2E* (`build-plan-16dec.md`)
 
 Hamthan's answers on 16 Dec (after the WP-H1..H7 local commits 0f08664, 1cfb2d3, 6160b60 on Debug_Logs):
 
@@ -702,7 +700,7 @@ kxlocal stack and the user's SigNoz are stopped (restart for checkpoints).
 
 **Progress (17 Dec):** step 13b `50eb69c` (#333 either sign-in step for everything, #334 one-time passwords by admin/manager/MD any time, #335 delivery asked once). Step 14 checkpoint 2 `2c0ea27` + `61dadc3` (local, not pushed): the SRS §23 scenarios live per model (live-test/scripts/live_scenarios.py s01..s10 + s06b ladder, results git-ignored in live-test/results/live_10_scenarios/run_gemini_pro_pass1 | run_claude_sonnet | run_gemini_pro | run_ladder_live, proofs debug_log_<scenario>_<seq>.png, report docs/AI_TESTED_REPORT.md from ai_report.py + live-test/ai_report_notes.md). 9 product fixes found live (ladder per ERP unit #151, §16 ladder job key per step, #243 offer said in fixed words, printing before a quote saved on the requirement, email dot rule, guard rewrite note, buyer zone from phone/delivery country, run names the answering model, range = families: search before denying). Results: Claude Sonnet 57/58 (s03 last step), Gemini Pro pass 2 54/55 (s10 ran after credit ran out), ladder live 5/5; Claude median reply 7.6 s vs Gemini Pro 16.7 s. **Both AI accounts ran out on 17 Dec 19:46-19:48 UTC** (Gemini "429 quota"; Anthropic "credit balance is too low"): no AI runs until Hamthan tops up. Local .env put back (primary gemini, FAST flash, cap 4); KX_APP_SPEND_PUBLIC_AI_SHARE=1 still set (added 16 Dec). ~80% of ~59 h. Next: step 15 (make handoff, Word docs, CLAUDE.md / CLAUDE_MEMORY re-sync), 16 frontend (GitHub 403 until Hamthan fixes access), 17 push.
 
-**Progress (17 Dec, step 15):** hand-off and docs done and committed locally: `make handoff` regenerated (CRM 127 paths,
+**Progress (17 Dec, step 15):** hand-off and docs done, committed locally `46e24ed` (DB agents+scen 128, non-DB 1,450): `make handoff` regenerated (CRM 127 paths,
 200 OpenAPI ops; the pack had not been regenerated since step 1); #333/#334 wording fixed in the generators, crm_head,
 the email-verify docstring; Postman SAVE_TOKEN now saves token_<role> always + token_<role>_emailcode when amr has
 email (N06 had an empty token); CRM_API explains #200-#203; TESTER_HELPER.docx rebuilt (build_tester_guide.js:
@@ -714,9 +712,28 @@ FRONTEND_CHANGES_16DEC 2.14 (step 14 screen items); FRONTEND_GUIDE step 5 no car
 RUN_FROM_SCRATCH (section 10: live scenarios) re-synced; Word guide: the 15-17 Dec chapter updated and moved to the
 front (scratchpad arch_17dec.py, python-docx via `uv run --no-project --with python-docx`; Word 2013 COM export
 checks it opens: scratchpad docx2pdf.ps1); word-docs builder lists 6 more docs. Flag for Hamthan:
-docs/arifa-actual-current-stock.xlsx in git holds CostPrice/CostValue. ~84% of ~60 h.
+docs/arifa-actual-current-stock.xlsx in git holds CostPrice/CostValue. ~84% of ~60 h. GitHub READ access to Arifaa-Pack/CRM, /CMS, /Website works again (ls-remote, 17 Dec); push still only at step 17.
 
----
+**Progress (17 Dec, steps 16-17):** step 16 frontend on local branch `Hamthan_Fix` (from CRM/CMS `vercel_version1`,
+website `rizwan`; earlier hamthan_fixed_bugs already merged): CRM `c5ca2b2` + docs `edf72d7` (API types, no PAYMENT/WON
+advance, Quotation in progress badge, ✓✓, time zone, #333 texts, one-time password, summary_en/title_en, win-back
+panel, Telegram alerts, kill switch per channel + manager, v2 rate panels removed), Website `9031e44` (status lines,
+40 s greeting, visitor_key, ?continue=, API detail errors, ask_contact ignored + source chat, pre-line), CMS `5a51975`
++ docs `24699a6`. All tsc/eslint/next build OK (website needed `npm ci` + clearing .next for Rizwan's Tailwind).
+Backend step 16 docs `f45d53a` (FRONTEND_CHANGES_16DEC.md section 0 = done vs left). Step 17: `git push -u origin
+Debug_Logs` → 403 "Permission to Arifaa-Pack/Backend.git denied to muhammadhamthan" (read works). Frontend branches
+not pushed (need Hamthan's go-ahead). Don't work around; Hamthan fixes access.
+
+**Progress (17 Dec, step 17, done):** Hamthan fixed GitHub write access and pushed Debug_Logs f45d53a himself; then
+everything was finished and pushed: backend `37a93c4` (#259 safe data loader), `8f58814` (pass 3: Gemini Pro on the
+pushed build 28/28, fix 9 seen live, script UTF-8 + exact scenario names), `7e803b1` (#180 `products` on deal rows,
+#182 timeline `ref_type`/`ref_id`, #199 CMS `GET /v1/cms/deleted/{collection}/{key}`); Debug_Logs = 7e803b1 on GitHub.
+Frontend `Hamthan_Fix` pushed (new branches): CRM `585414d` (every section 2 item), CMS `619cdd8`, Website `feb6d3d`.
+Claude account still "credit balance is too low" (17 Dec 11:20 UTC): Hamthan will give a new key at the end if asked;
+Claude's s03 re-run waits. Open for Hamthan: docs/arifa-actual-current-stock.xlsx (cost columns in git), the two
+stale `.claude/worktrees/wf_37ef68d2-bc2-3/-5` (they fail `ruff check .`; checks run with --extend-exclude .claude),
+GitHub's Dependabot notice on Backend and Website. Frontend edit helper: scratchpad fe_edit.js keeps each file's
+line endings (the repos mix CRLF and LF).
 
 ## 24. Parallel-agent attempt 16 Dec (history)
 
