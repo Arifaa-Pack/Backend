@@ -1,0 +1,41 @@
+{
+  "_note": "TEST stand-ins (no real WhatsApp numbers or SES identity yet): the same accounts as live-test/scripts/e2e_seed_channels.sql (runbook section 4). Loaded with `kx channels add`; an account already there is skipped. secret_ref names where a token would be kept, never the token. {sales_email} is filled in by load_data.ps1 with the stack's own sending address (KX_AUTO_SES__FROM_ADDRESS in its .env) or -SalesEmail, so no real address is kept here (#259). Replace with Arifa's real accounts at go-live (docs/GO_LIVE_CHECKLIST.md).",
+  "channels": [
+    {
+      "channel": "whatsapp",
+      "provider": "meta_cloud",
+      "external_id": "100000000000001",
+      "name": "Arifa Pack (test)",
+      "address": "+971400000001",
+      "purpose": "customer",
+      "secret_ref": "e2e",
+      "region": "gcc",
+      "countries": "AE,SA,OM,QA,KW,BH",
+      "default": true
+    },
+    {
+      "channel": "whatsapp",
+      "provider": "meta_cloud",
+      "external_id": "100000000000002",
+      "name": "Arifa alerts (test)",
+      "address": "+971400000002",
+      "purpose": "internal_alerts",
+      "secret_ref": "e2e",
+      "region": "gcc",
+      "countries": "",
+      "default": true
+    },
+    {
+      "channel": "email",
+      "provider": "ses",
+      "external_id": "{sales_email}",
+      "name": "Arifa Pack sales (test)",
+      "address": "{sales_email}",
+      "purpose": "customer",
+      "secret_ref": "e2e",
+      "region": "",
+      "countries": "",
+      "default": true
+    }
+  ]
+}

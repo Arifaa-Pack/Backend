@@ -16,6 +16,8 @@ infra/server/stacks/secrets/
 **/userlist.txt
 dist/
 build/
+# #259: the data folder's own build script (it writes the safe, committed data files)
+!data/build/
 # Office lock files (they hold the Windows account name)
 ~$*
 # local pytest runs of the round-2 fixes (evidence of record is in the reports)

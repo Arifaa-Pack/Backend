@@ -15,9 +15,14 @@ the endpoint reference at the end is always the server's real contract.
 npx @stoplight/prism-cli mock docs/handoff/openapi/openapi-cms.json --port 4012
 ```
 
+* Realistic content on a real stack (#259): `powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project
+  kxlocal` (macOS / Linux: `pwsh data/load_data.ps1 -Project kxlocal`) publishes the website's whole content (8
+  families, 78 products, the pages, the tour chapters, the clients, the Arabic) on the local stack of
+  `live-test/RUN_FROM_SCRATCH.md` (API `http://localhost:38000`); see `data/README.md`.
+
 ---
 
-> **16 Dec decisions (branch `Debug_Logs`, being built, owner of the screens: Nishath):** clear preview and media
+> **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the screens: Nishath):** clear preview and media
 > errors, the ERP items as draft products the manager publishes (with a warning for products not in the ERP), the
 > deleted items shown to the manager and the MD only: see `FRONTEND_CHANGES_16DEC.md` §3.
 >

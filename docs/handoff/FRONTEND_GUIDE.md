@@ -31,6 +31,15 @@ The backend must list the site's origin in `KX_APP_CORS_PUBLIC_ORIGINS`. Call `/
 Mock without a backend: `npx @stoplight/prism-cli mock docs/handoff/openapi/openapi-website.json --port 4011`
 (and `openapi-cms.json` on another port).
 
+**Fill a dev stack with realistic data (#259):** the backend repo's `live-test/RUN_FROM_SCRATCH.md` sections 1-4
+start the authentic local stack (the server's own image, Docker project `kxlocal`, API on `http://localhost:38000`).
+Section 5 fills it in one command, from the backend repo's root:
+`powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project kxlocal` (PowerShell 7 on macOS / Linux:
+`pwsh data/load_data.ps1 -Project kxlocal`). It publishes the website's content in the CMS, which also fills the
+assistant's site map and knowledge base (without them the assistant cannot move the pages), and loads Arifa's ERP
+stock list (without costs) and made-up test prices, so the chat can quote. About two minutes; safe to run again.
+What each file is: the backend's `data/README.md`.
+
 **Check:** Postman `Kairox-Website` → *1. Start a website chat session* returns `201` from your machine.
 
 ---

@@ -12,7 +12,7 @@ Companion files in this folder:
 
 ---
 
-> **16 Dec decisions (branch `Debug_Logs`, being built, owner of the screens: Nishath):** the buyer-first pipeline, no
+> **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the screens: Nishath):** the buyer-first pipeline, no
 > PAYMENT stage (a payment is recorded at WON), the "Quotation in progress" badge, ✓✓ for a contact the buyer
 > confirmed, staff corrections of a buyer's details, separate take-over buttons, create / edit / delete on almost every
 > field, the import history, the kill switch, rights and sign-in changes: see `FRONTEND_CHANGES_16DEC.md` §2. Each item
@@ -33,6 +33,13 @@ the login cookie (section 3) and the business refusals (section 6); build those 
 
 Real API locally: `make up && kx migrate && kx api` (see `README.md`), base URL `http://localhost:8000`.
 Create the first user with `kx create-user --role admin --email you@example.com --name "You"`.
+
+Realistic data (#259): the authentic local stack (`live-test/RUN_FROM_SCRATCH.md` sections 1-4: the server's own
+image, project `kxlocal`, base URL `http://localhost:38000`) is filled in one command from the repo root,
+`powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project kxlocal` (macOS / Linux:
+`pwsh data/load_data.ps1 -Project kxlocal`): the website content in the CMS, Arifa's ERP stock list (no costs, so
+the manager's cost view stays empty), made-up test prices (every for-sale item quotable), test channel accounts
+and message templates. Safe to run again; `data/README.md` says what each file is.
 
 ---
 

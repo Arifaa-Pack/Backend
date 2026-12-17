@@ -10,7 +10,7 @@ comes from), `CRM_API.md` (staff app).
 
 ---
 
-> **16 Dec decisions (branch `Debug_Logs`, being built, owner of the website: Rizwan):** no contact card (the
+> **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the website: Rizwan):** no contact card (the
 > `ask_contact` action is retired when step WP-H8a is built), Telegram on the enquiry card, the `status` event while
 > the assistant works, one greeting for a new visitor, the browser remembered for 90 days, the continue link, the
 > real error instead of "I'm not available", units and cartons: see `FRONTEND_CHANGES_16DEC.md` §1. Each item says

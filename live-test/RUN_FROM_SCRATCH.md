@@ -106,7 +106,7 @@ report to them and stops when nobody holds those roles.
 
 | Command | What it does |
 |---|---|
-| `powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project kxlocal` | Loads everything the product needs, in order: the website content into the CMS (this also fills the AI's site map and knowledge base, which the chat needs to move the pages), Arifa's ERP stock list, **test** prices for every for-sale item, and the channels and message templates. Safe to run again. What each file is: `data\README.md`. |
+| `powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project kxlocal` | Loads everything the product needs, in order: the website content into the CMS (this also fills the AI's site map and knowledge base, which the chat needs to move the pages), Arifa's ERP stock list (the committed copy has no costs, #259), made-up **test** prices for every for-sale item, and the channels and message templates (the test e-mail account is the stack's own sending address, `KX_AUTO_SES__FROM_ADDRESS`). Safe to run again. On macOS / Linux: `pwsh data/load_data.ps1 -Project kxlocal`. What each file is: `data\README.md`. |
 | `docker exec kxlocal-api-1 kx channels list` | Shows the channel accounts (channel, purpose, address, status): the sales e-mail and Telegram. |
 
 ## 5a. Telegram, through the real bot (optional, any time after section 2)
@@ -343,10 +343,10 @@ API). They use the real AI, so each run costs money: about USD 1 to 2.50 for the
 | Command | What it does |
 |---|---|
 | `uv run python live-test/scripts/live_staff_setup.py` | Once: a mailbox per staff member on the local mail server, then each person's own "Forgot password?", a new password and a sign-in with the e-mailed code, as people and IT would. |
-| `uv run python live-test/scripts/live_scenarios.py --run run_gemini_pro --models "Gemini Pro"` | All ten scenarios (or name some: `s01 s03`). Results, conversations and each deal's debug story go to `live-test/results/live_10_scenarios/<run>/` (git-ignored). `s06b` is the live approval ladder (it shortens the reminder minutes and restores them). |
+| `uv run python live-test/scripts/live_scenarios.py --run run_gemini_pro --models "Gemini Pro"` | All ten scenarios (or name some: `s01 s03`; a name matches exactly, so `s06` is not `s06b`). Results, conversations and each deal's debug story go to `live-test/results/live_10_scenarios/<run>/` (git-ignored). `s06b` is the live approval ladder (it shortens the reminder minutes and restores them). |
 | `$env:PW_DIR=...; node live-test/scripts/live_traces.mjs <run>` | The Phoenix AI trace of each conversation as images (needs `playwright-core` outside the repo in `PW_DIR` and a Chrome). |
 | `node live-test/scripts/live_proofs.mjs <run>` | The proof images `debug_log_<scenario>_<seq>.png` in `<run>/proofs/`. |
-| `uv run python live-test/scripts/ai_report.py run_gemini_pro="Gemini Pro" run_claude_sonnet="Claude Sonnet"` | `docs/AI_TESTED_REPORT.md`: every step of every run, each model's reply and actions, with the notes in `live-test/ai_report_notes.md`. |
+| `uv run python live-test/scripts/ai_report.py run_gemini_pro_pass1="Gemini Pro, pass 1" run_claude_sonnet="Claude Sonnet 5.5" run_gemini_pro="Gemini Pro, pass 2" run_ladder_live="No AI (s06b)" run_gemini_pro_pass3="Gemini Pro, pass 3"` (the report of 17 Dec: one `run=label` per column) | `docs/AI_TESTED_REPORT.md`: every step of every run, each model's reply and actions, with the notes in `live-test/ai_report_notes.md`. |
 
 Switch the model between runs in `.env` (`KX_PLATFORM__LLM_PRIMARY`, `KX_APP_GEMINI_MODEL_*`, `KX_APP_CLAUDE_MODEL_*`),
 then `docker @dc up -d api worker worker-ai beat`. The website allows 20 new chat sessions per PC a day: for a long
