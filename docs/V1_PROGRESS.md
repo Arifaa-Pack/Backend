@@ -2714,3 +2714,18 @@ out of credit (a one-token check at 11:20 UTC: "Your credit balance is too low")
   `-SalesEmail`); `load_data.ps1` also runs in PowerShell 7 on macOS / Linux. Run on `kxlocal`: nothing changed but
   the 11 #173 draft products the import had not sent before; prices and channels left alone. The 'fill a dev stack'
   step is in `FRONTEND_GUIDE.md` §0, `CRM_API.md` §1, `CMS_API.md` and `RUN_FROM_SCRATCH.md` §5.
+* **The frontend, finished (`FRONTEND_CHANGES_16DEC.md` section 0):** every item left after step 16 is built on the
+  `Hamthan_Fix` branches. Website `feb6d3d`: Telegram on the enquiry card, units and shipping cartons on product
+  pages, the missing-CMS warning (1.8 needs nothing: the site has no move rules of its own). CRM `5003fa9`: the board
+  by buyer (the default view), correcting a buyer's details, separate takeover buttons and Approval 2 for the manager
+  and the MD, approver names and sending on every quote version, Add product, deleted items in full, the price-list
+  preview, the ERP screen and import history, freight and the extra terms, the printing on a line. CMS `e27c11b`:
+  deleted documents in full, new products from the CRM to check, a "never published" filter. Each type-checks, lints
+  and builds; the sample backends follow.
+* **Backend, for those screens:** every deal row says what it is for (`products`, #180); a timeline line returns its
+  link (`ref_type` / `ref_id`, #182); the CMS gives a deleted document in full (`GET /v1/cms/deleted/{collection}/
+  {key}`, #199). Tests: the CRM's 289 and the CMS's 15 database tests, the root database tests (91) and the
+  non-database suite pass; lint, mypy (405 files) and the 13 import contracts too. The hand-off pack, the feature map
+  and the tester status (`ARIFA_TICKETS_STATUS.md`: 72 built, nothing left to build but #290's SES test) follow.
+* **Seen on this PC:** two leftover agent worktrees of 16 Dec in `.claude/worktrees/` (untracked) fail `ruff check .`;
+  the checks above ran without them. Left for Hamthan to remove.

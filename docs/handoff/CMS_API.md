@@ -539,6 +539,55 @@ Throw the open draft away (a document that was never published disappears with i
 
 ---
 
+#### `GET /v1/cms/deleted/{collection}/{key}`
+
+#199 (17 Dec), manager / MD: one deleted document in full: who deleted it, when and why, and every version, newest first (what it said, who saved or published it, when).
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `collection` | path | string | yes |  |
+| `key` | path | string | yes |  |
+
+**Response 200:** `DeletedDocumentDetailOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "collection": "<collection>",
+  "key": "<key>",
+  "deleted_at": "2026-12-15T09:00:00+04:00",
+  "deleted_by": "<deleted_by>",
+  "deleted_by_name": "<deleted_by_name>",
+  "delete_reason": "<delete_reason>",
+  "versions": [
+    {
+      "number": 1,
+      "status": "draft",
+      "revision": 1,
+      "data": {},
+      "author": "<author>",
+      "saved_at": "2026-12-15T09:00:00+04:00",
+      "published_at": "2026-12-15T09:00:00+04:00",
+      "published_by": "<published_by>",
+      "note": "<note>",
+      "author_name": "<author_name>",
+      "published_by_name": "<published_by_name>"
+    }
+  ]
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
 #### `POST /v1/cms/deleted/{collection}/{key}/restore`
 
 4 Dec, manager / MD: bring a deleted document back as a DRAFT (publish it to go live again).
@@ -1331,6 +1380,20 @@ One published document in one language. `data` follows the collection's schema (
 | `locale` | `en` \| `ar` | yes |  |
 | `revision` | integer | yes |  |
 | `items` | list of `ContentDoc` | yes |  |
+
+### `DeletedDocumentDetailOut`
+
+#199 (17 Dec): a deleted document in full: every version, newest first (its content, who, when).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `collection` | string | yes |  |
+| `key` | string | yes |  |
+| `deleted_at` | string (date-time) | yes |  |
+| `deleted_by` | string or null | yes |  |
+| `deleted_by_name` | string or null | yes |  |
+| `delete_reason` | string or null | yes |  |
+| `versions` | list of `VersionOut` | yes |  |
 
 ### `DeletedDocumentOut`
 

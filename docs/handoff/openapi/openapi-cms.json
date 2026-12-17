@@ -1419,6 +1419,89 @@
         }
       }
     },
+    "/v1/cms/deleted/{collection}/{key}": {
+      "get": {
+        "tags": [
+          "cms"
+        ],
+        "summary": "Deleted Document",
+        "description": "#199 (17 Dec), manager / MD: one deleted document in full: who deleted it, when and why, and every\nversion, newest first (what it said, who saved or published it, when).",
+        "operationId": "deleted_document_v1_cms_deleted__collection___key__get",
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Collection"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedDocumentDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/cms/deleted/{collection}/{key}/restore": {
       "post": {
         "tags": [
@@ -2429,6 +2512,75 @@
         },
         "type": "object",
         "title": "DeleteIn"
+      },
+      "DeletedDocumentDetailOut": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          },
+          "deleted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By"
+          },
+          "deleted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By Name"
+          },
+          "delete_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Reason"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection",
+          "key",
+          "deleted_at",
+          "deleted_by",
+          "deleted_by_name",
+          "delete_reason",
+          "versions"
+        ],
+        "title": "DeletedDocumentDetailOut",
+        "description": "#199 (17 Dec): a deleted document in full: every version, newest first (its content, who, when)."
       },
       "DeletedDocumentOut": {
         "properties": {

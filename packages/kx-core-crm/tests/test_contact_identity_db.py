@@ -115,6 +115,9 @@ async def test_the_board_by_buyer_holds_each_buyers_deals(
         False,
     )
     assert {d["id"] for d in card["deals"]} == {str(first), str(second)}
+    # #180 (17 Dec): each row says what the deal is for (the line's product, else the buyer's words)
+    assert {d["id"]: d["products"] for d in card["deals"]}[str(second)] == ["Paper cups"]
+    assert {r["id"]: r["products"] for r in rows}[str(second)] == ["Paper cups"]
     (lone,) = (await client.get("/v1/deals/buyers", params={"contact_id": str(unknown)})).json()["items"]
     assert lone["identified"] is False and [d["id"] for d in lone["deals"]] == [str(stranger)]
     page = await client.get("/v1/deals/buyers", params={"limit": 1})
@@ -182,7 +185,7 @@ async def test_staff_correct_a_phone_and_move_details_to_a_new_buyer(
 
 
 async def test_a_returning_browser_gives_the_salesperson_probably_the_buyer_once(
-    databases: Databases, deps: CrmDeps
+    api: Api, databases: Databases, deps: CrmDeps, seed: Seed
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
     earlier = await visitor(gw)
@@ -200,3 +203,9 @@ async def test_a_returning_browser_gives_the_salesperson_probably_the_buyer_once
         )
     assert len(notes) == 1 and notes[0].startswith("Probably Fatima")
     assert (await gw.deal_context(today)).contact.name is None  # nothing of hers is used (D-4)
+    client, auth = api  # the line links to the saved buyer (17 Dec: the API now returns ref_type / ref_id)
+    auth.as_(Role.MD, MD_ID)
+    lines = (await client.get(f"/v1/deals/{today}/timeline")).json()["items"]
+    (line,) = [x for x in lines if x["kind"] == "probable_buyer"]
+    saved = (await gw.deal_context(earlier)).contact.contact_id
+    assert (line["ref_type"], line["ref_id"]) == ("contact", str(saved))

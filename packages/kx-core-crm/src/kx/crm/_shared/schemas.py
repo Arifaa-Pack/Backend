@@ -44,6 +44,8 @@ class DealSummary(_Out):
     buyer_name: str | None = None
     buyer_confirmed: bool = False
     buyer_identified: bool = False
+    # #180 (17 Dec): what the deal is for: each line's product name, else the buyer's own words, in line order
+    products: list[str] = Field(default_factory=list)
 
 
 class RequirementOut(_Out):
@@ -330,6 +332,10 @@ class TimelineOut(_Out):
     actor_type: str
     actor_id: str | None
     at: datetime
+    # #182 (17 Dec): what the line points to, for a link (a `probable_buyer` line: `contact` and the saved
+    # buyer's id); null for most lines
+    ref_type: str | None = None
+    ref_id: str | None = None
 
 
 class QuoteLineOut(_Out):

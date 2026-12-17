@@ -65,8 +65,9 @@ every message, the contact details, voice and clear errors, the live end-to-end 
 
 **State on 17 Dec:** steps 0 to 16 are built (16-17 Dec; the log is `docs/V1_PROGRESS.md`) and `Debug_Logs` is
 pushed (Hamthan, `f45d53a`); the SRS's ten scenarios passed live on 17 Dec (step 14, and pass 3 on the pushed build:
-`docs/AI_TESTED_REPORT.md`); #259 (the safe data loader) is built; the rest of the frontend list
-(`FRONTEND_CHANGES_16DEC.md` section 0) is being done on `Hamthan_Fix` in the three frontend repos, pushed at the end.
+`docs/AI_TESTED_REPORT.md`); #259 (the safe data loader) is built; every screen change of the 15-17 Dec decisions is
+built on `Hamthan_Fix` in the three frontend repos (`FRONTEND_CHANGES_16DEC.md` section 0). Left: Claude's live
+re-run (its account has no credit), the SES test (#290, the credentials) and the full end-to-end test (#316).
 
 ### How the work runs (Hamthan, 16 Dec)
 
@@ -98,7 +99,7 @@ pushed (Hamthan, `f45d53a`); the SRS's ten scenarios passed live on 17 Dec (step
 | 13b | Hamthan's 17 Dec review | either second sign-in step for everything (#333), one-time passwords from the admin, manager or MD (#334), the delivery asked once (#335) (built 17 Dec) | 1 |
 | 14 | Checkpoint 2 | every test; rebuild; the live scenarios (website, email in and out, Telegram through the tunnel, voice timing); fixes (#316) (done 17 Dec, #336: the SRS's ten scenarios live per AI model, Claude Sonnet 57/58 and Gemini Pro 54/55 checks, the approval ladder 5/5; nine defects fixed; the real calls with a person and the SES mail test still to run) | 3.5 |
 | 15 | Hand-off and docs | the frontend changes per owner, the tester status, the regenerated API docs, feature map and Word copies (done 17 Dec) | 2.5 |
-| 16 | Frontend code | pull the three frontend repos; the screen changes locally (done 17 Dec for the smaller ones: branch `Hamthan_Fix`, CRM `c5ca2b2`, website `9031e44`, CMS `5a51975`, not pushed; the rest is in `FRONTEND_CHANGES_16DEC.md` section 0) | 6-10 |
+| 16 | Frontend code | pull the three frontend repos; the screen changes on branch `Hamthan_Fix` (done 17 Dec: every item; CRM `c5ca2b2`, `5003fa9`; website `9031e44`, `feb6d3d`; CMS `5a51975`, `e27c11b`; `FRONTEND_CHANGES_16DEC.md` section 0) | 6-10 |
 | 17 | Push | `Debug_Logs`, and the frontend branches if Hamthan approves (`Debug_Logs` pushed by Hamthan on 17 Dec, `f45d53a`; the later commits and the frontend branches at the end) | 0.5 |
 | | **Total** | backend and docs about 51 h; frontend 6-10 h | **about 57-61 h** |
 

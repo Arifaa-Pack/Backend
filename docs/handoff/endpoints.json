@@ -3122,6 +3122,22 @@
     },
     {
       "folder": "15 CMS: website content and editors",
+      "name": "Deleted document",
+      "method": "GET",
+      "path": "/v1/cms/deleted/{collection}/{key}",
+      "who": "manager, md",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#199 (17 Dec), manager / MD: one deleted document in full: who deleted it, when and why, and every version, newest first (what it said, who saved or published it, when).",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
       "name": "Undelete",
       "method": "POST",
       "path": "/v1/cms/deleted/{collection}/{key}/restore",

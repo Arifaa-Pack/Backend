@@ -48,6 +48,7 @@ async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
             "next_stages": await deal_svc.next_stages_of(s, deal),
             # #320 / #327: the "Quotation in progress" badge
             "quotation_in_progress": deal.id in await deal_svc.quotation_in_progress(s, [deal.id]),
+            "products": (await deal_svc.products_of(s, [deal.id])).get(deal.id, []),  # #180
         }
     )
 

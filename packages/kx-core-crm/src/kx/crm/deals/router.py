@@ -189,13 +189,16 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         return Page(items=await _summaries(s, deals), next_cursor=nxt)
 
     async def _summaries(s: AsyncSession, deals: list[Deal]) -> list[DealSummary]:
-        """Board rows: #320's "Quotation in progress" badge and #180's buyer, read for the page at once."""
+        """Board rows: #320's "Quotation in progress" badge and #180's buyer and products, read for the
+        page at once."""
         waiting = await deal_svc.quotation_in_progress(s, [d.id for d in deals])
         buyers = await identity.buyers_of(s, [d.primary_contact_id for d in deals])
+        products = await deal_svc.products_of(s, [d.id for d in deals])  # #180: what each deal is for
         return [
             DealSummary.model_validate(d).model_copy(
                 update={
                     "quotation_in_progress": d.id in waiting,
+                    "products": products.get(d.id, []),
                     **(identity.buyer_fields(b) if (b := buyers.get(d.primary_contact_id)) else {}),
                 }
             )

@@ -1434,6 +1434,25 @@ async def quotation_in_progress(session: AsyncSession, deal_ids: list[uuid.UUID]
     return set(rows)
 
 
+async def products_of(session: AsyncSession, deal_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """#180 (17 Dec): what each deal is for, so a card on the board by buyer reads at a glance: each live
+    line's product name, else the buyer's own words, in line order (one deal per product, #115). One query a
+    page."""
+    if not deal_ids:
+        return {}
+    rows = await session.execute(
+        select(DealRequirement.deal_id, Product.name, DealRequirement.product_text)
+        .outerjoin(Product, Product.id == DealRequirement.product_id)
+        .where(DealRequirement.deal_id.in_(deal_ids), DealRequirement.deleted_at.is_(None))
+        .order_by(DealRequirement.deal_id, DealRequirement.created_at, DealRequirement.id)
+    )
+    out: dict[uuid.UUID, list[str]] = {}
+    for deal_id, name, text in rows.tuples():
+        if label := (name or text or "").strip():
+            out.setdefault(deal_id, []).append(label)
+    return out
+
+
 async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStage, ...]) -> StageFacts:
     """WP-E28: what the deal can prove for the given target stages (`rules.STAGE_GATES`), read from the
     database. Only the facts those stages need are looked up (one small query each)."""

@@ -3,7 +3,7 @@
 Run from the repo root with the project venv, whenever the website or the ERP file changes:
 
     .venv/Scripts/python.exe data/build/build_data.py
-    .venv/Scripts/python.exe data/build/build_data.py --website F:/somewhere/Website --erp "docs/Arifa ERP.xlsx"
+    .venv/Scripts/python.exe data/build/build_data.py --website F:/somewhere/Website --erp "docs/ERP.xlsx"
     .venv/Scripts/python.exe data/build/build_data.py --only crm     # only the two CRM files
 
 It (re)writes:
@@ -17,8 +17,8 @@ It (re)writes:
   data/crm/erp-stock.xlsx   Arifa's ERP stock list (docs/arifa-actual-current-stock.xlsx) WITHOUT its cost
                             columns: the cost is for the manager and the MD only (#112), and this folder is
                             committed for the frontend developers (#259)
-  data/crm/test-prices.xlsx made-up TEST prices for every for-sale ERP item (see TEST_POINTS): never worked out
-                            from the cost, so they say nothing about Arifa's costs or prices
+  data/crm/test-prices.xlsx made-up TEST prices for every for-sale ERP item (see TEST_POINTS): never worked
+                            out from the cost, so they say nothing about Arifa's costs or prices
 
 data/automation/*.json (test channels and message templates) are written by hand, not here.
 Without a website clone the app's seed copies of catalogue.json and clients.json are used.
@@ -31,24 +31,25 @@ import hashlib
 import json
 import re
 import shutil
-from datetime import date
+from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
-from kx.crm.catalogue.erp_import import parse
-from kx.crm.catalogue.items import for_sale, is_retail, item_code, measure, pack_size
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]
 from openpyxl.styles import Font  # type: ignore[import-untyped]
+
+from kx.crm.catalogue.erp_import import parse
+from kx.crm.catalogue.items import for_sale, is_retail, item_code, measure, pack_size
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
 SEED = REPO / "apps/arifaa-pack/src/arifaa_pack/seed"
 
-# #259 (16 Dec): the committed data holds no cost and nothing worked out from one. TEST prices are made up: each
-# for-sale item gets one of these prices for one piece (or kg, roll ...) of what a buyer orders, chosen by a hash
-# of its PartNo without the variant number and its unit, so an item gets the same price on every PC and its colour
-# or brand variants share it (500ML-01 clear, 500ML-02 black). NOT Arifa's prices.
+# #259 (16 Dec): the committed data holds no cost and nothing worked out from one. TEST prices are made
+# up: each for-sale item gets one of these prices for one piece (or kg, roll ...) of what a buyer orders,
+# chosen by a hash of its PartNo without the variant number and its unit, so an item gets the same price on
+# every PC and its colour or brand variants share it (500ML-01 clear, 500ML-02 black). NOT Arifa's prices.
 TEST_POINTS: dict[str, tuple[str, ...]] = {
     "pcs": ("0.05", "0.07", "0.09", "0.12", "0.15", "0.19", "0.24", "0.30", "0.38", "0.48"),
     "retail": ("0.60", "0.85", "1.10", "1.50", "2.00", "2.75"),  # packs of 20 pieces or fewer (#92)
@@ -62,18 +63,27 @@ TIERS: tuple[tuple[int, Decimal, Decimal], ...] = (
     (1, Decimal("1.00"), Decimal("0.90")),
     (10, Decimal("0.94"), Decimal("0.846")),
 )
-# The live scenarios (live-test/scripts/live_scenarios.py: MIN_650 and the buyers' asks in s02 and s03) quote the
-# 650 ml clear container at these TEST figures, the ones the test stacks were loaded with: (list, minimum) per tier.
+# The live scenarios (live-test/scripts/live_scenarios.py: MIN_650 and the buyers' asks in s02 and s03)
+# quote the 650 ml clear container at these TEST figures, the ones the test stacks were loaded with:
+# (list, minimum) per tier.
 PINNED: dict[str, tuple[tuple[str, str], ...]] = {
     "650ML|1*500 PCS": (("0.1200", "0.1080"), ("0.1127", "0.1016")),
 }
 _VARIANT = re.compile(r"-\d{1,2}$")  # 500ML-01 / 500ML-02: one product in two colours
 COST_HEADER = re.compile(r"cost", re.IGNORECASE)  # CostPrice, CostValue: never in the committed copy
 PRICE_STEP = Decimal("0.0001")  # AED per piece, 4 decimals
-PRICE_COLUMNS = ("sku", "min_qty", "max_qty", "list_price", "min_price", "currency")  # the CRM's import format
+PRICE_COLUMNS = (
+    "sku",
+    "min_qty",
+    "max_qty",
+    "list_price",
+    "min_price",
+    "currency",
+)  # the CRM's import format
 INFO_COLUMNS = ("erp_part_no", "brand", "erp_unit", "description", "note")
 
-# "  \"English\": \"Arabic\",": one entry of the website's TS dictionaries (comments and code lines are skipped)
+# "  \"English\": \"Arabic\",": one entry of the website's TS dictionaries (comments and code lines are
+# skipped)
 _TS_ENTRY = re.compile(r'^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")\s*,?\s*$')
 
 
@@ -137,8 +147,8 @@ def _test_point(family: str, kind: str) -> Decimal:
 
 
 def _test_prices(part_no: str, description: str, unit: str) -> list[tuple[Decimal, Decimal]]:
-    """(list, minimum) per tier of TIERS: the pinned figures of the live scenarios, else a made-up point shared
-    by the item's colour and brand variants (same PartNo without its variant number, same unit)."""
+    """(list, minimum) per tier of TIERS: the pinned figures of the live scenarios, else a made-up point
+    shared by the item's colour and brand variants (same PartNo without its variant number, same unit)."""
     family = f"{_VARIANT.sub('', part_no.strip().upper())}|{unit}"
     if family in PINNED:
         return [(Decimal(lst), Decimal(mn)) for lst, mn in PINNED[family]]
@@ -172,19 +182,34 @@ def build_prices(erp_file: Path) -> dict[str, int]:
         for i, (lo, lst, mn) in enumerate(tiers):
             hi = _qty(tiers[i + 1][0] - step) if i + 1 < len(tiers) else None
             ws.append(
-                (code, lo, hi, lst, mn, "AED", r.part_no, r.brand or "", r.unit, r.description, "made-up TEST price")
+                (
+                    code,
+                    lo,
+                    hi,
+                    lst,
+                    mn,
+                    "AED",
+                    r.part_no,
+                    r.brand or "",
+                    r.unit,
+                    r.description,
+                    "made-up TEST price",
+                )
             )
         priced += 1
     about = wb.create_sheet("About")
     for line in (
         "TEST PRICES - NOT ARIFA'S PRICES. For testing quotes on a test stack only; never send to a buyer.",
-        f"Made {date.today().isoformat()} by data/build/build_data.py from {erp_file.name}.",
-        "Made up, never worked out from a cost (#259): each item gets one of a few fixed prices per piece (kg,"
-        " roll, carton, packet), chosen by a hash of its PartNo without the variant number (colour variants"
-        " share it); 1 to 9 packs: that price, minimum 90% of it; 10 packs or more: 94% of it, minimum 84.6%.",
-        "The 650 ml container keeps the figures the live scenarios use (live-test/scripts/live_scenarios.py).",
+        f"Made {datetime.now(UTC).date().isoformat()} by data/build/build_data.py from {erp_file.name}.",
+        "Made up, never worked out from a cost (#259): each item gets one of a few fixed prices per piece"
+        " (kg, roll, carton, packet), chosen by a hash of its PartNo without the variant number (colour"
+        " variants share it); 1 to 9 packs: that price, minimum 90% of it; 10 packs or more: 94% of it,"
+        " minimum 84.6%.",
+        "The 650 ml container keeps the figures the live scenarios use"
+        " (live-test/scripts/live_scenarios.py).",
         "Quantities are in pieces (or kg), like the quotes. Every for-sale item is listed.",
-        "Columns A-F are the CRM's price-list import format; G-K only help people and the loader find the item.",
+        "Columns A-F are the CRM's price-list import format; G-K only help people and the loader find"
+        " the item.",
         "Replace this file with Arifa's real price list when it exists (same columns A-F).",
     ):
         about.append((line,))
@@ -192,7 +217,12 @@ def build_prices(erp_file: Path) -> dict[str, int]:
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out)
     stock_rows = write_erp_copy(erp_file, DATA / "crm/erp-stock.xlsx")
-    return {"erp rows": len(rows), "priced items": priced, "not for sale": not_for_sale, "stock rows": stock_rows}
+    return {
+        "erp rows": len(rows),
+        "priced items": priced,
+        "not for sale": not_for_sale,
+        "stock rows": stock_rows,
+    }
 
 
 def write_erp_copy(source: Path, out: Path) -> int:
@@ -225,8 +255,12 @@ def write_erp_copy(source: Path, out: Path) -> int:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--website", default=str(REPO / "frontend/Website"), help="the website clone")
-    ap.add_argument("--erp", default=str(REPO / "docs/arifa-actual-current-stock.xlsx"), help="ERP stock list")
-    ap.add_argument("--only", choices=("cms", "crm"), help="rebuild only the website content or the CRM files")
+    ap.add_argument(
+        "--erp", default=str(REPO / "docs/arifa-actual-current-stock.xlsx"), help="ERP stock list"
+    )
+    ap.add_argument(
+        "--only", choices=("cms", "crm"), help="rebuild only the website content or the CRM files"
+    )
     args = ap.parse_args()
     website = Path(args.website)
     if args.only in (None, "cms"):

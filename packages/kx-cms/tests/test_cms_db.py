@@ -15,7 +15,7 @@ from kx.cms import CmsDeps, ContentService, ManifestCache, build_public_router, 
 from kx.cms.content.drafts import save_erp_packings, save_product_draft
 from kx.cms.preview.service import issue
 from kx.core.db import Databases
-from kx.core.errors import Conflict, RuleViolation, install_problem_handlers
+from kx.core.errors import Conflict, NotFound, RuleViolation, install_problem_handlers
 from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.settings import LogicalDb
 
@@ -394,6 +394,11 @@ async def test_a_delete_is_soft_listed_and_restored_as_a_draft(dbs: Databases) -
         assert "ac-8342" not in {d.key for d in await svc.list_documents(s, "products")}
         gone = [d for d in await svc.deleted(s) if d.key == "ac-8342"]
         assert gone and (gone[0].deleted_by_name, gone[0].delete_reason) == ("Manager One", "old model")
+        # #199 (17 Dec): the deleted document in full, every version kept (newest first)
+        doc, versions = await svc.deleted_document(s, "products", "ac-8342")
+        assert doc.delete_reason == "old model" and versions and versions[0].data["en"]["ref"] == "8342"
+        with pytest.raises(NotFound):  # a live document is not in the deleted items
+            await svc.deleted_document(s, "families", "containers")
         with pytest.raises(Conflict):  # the key is kept: no new document over a deleted one
             await svc.save_draft(s, "products", "ac-8342", product("8342"), actor=ACTOR)
     async with dbs.transaction(LogicalDb.CMS) as s:

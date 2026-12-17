@@ -8,22 +8,21 @@ short check.
 **State on 17 Dec:** the **backend of every change below is built** (16-17 Dec, steps 2-13b of the 16 Dec build plan)
 and passed the live end-to-end scenarios of 17 Dec (step 14, `docs/AI_TESTED_REPORT.md`); each change names the step
 that built it, and its exact API (endpoints, fields, events) is in the regenerated `CRM_API.md`, `WEBSITE_API.md` and
-`CMS_API.md` (17 Dec). What step 14 changed for the screens is in 2.14. The screens themselves are still to do (step
-16: Claude makes the small ones locally on a `Hamthan_Fix` branch for Hamthan's test; the rest is for Rizwan and
-Nishath). **Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
+`CMS_API.md` (17 Dec). What step 14 changed for the screens is in 2.14. **The screens are made too** (steps 16-17, 17
+Dec), on a `Hamthan_Fix` branch in each frontend repo: section 0 says which commit has what. Rizwan and Nishath take
+them over from there. **Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
 
-## 0. Made locally by Claude for Hamthan's test (17 Dec, branch `Hamthan_Fix`, not pushed)
+## 0. Made by Claude on branch `Hamthan_Fix` (17 Dec: every item of this page)
 
-Step 16 of the plan: the smaller screen changes, so Hamthan can test the whole product. Each repo has one local
-commit on a new branch `Hamthan_Fix` (from the newest branch: CRM and CMS `vercel_version1`, website `rizwan`); it
-type-checks, lints and builds. **Pushed only with Hamthan's go-ahead (step 17).** Take what is useful, change what you
-like: the rest of this page is still yours.
+Steps 16 and 17 of the plan, so Hamthan can test the whole product. Each repo has a branch `Hamthan_Fix` (from the
+newest branch: CRM and CMS `vercel_version1`, website `rizwan`); every commit type-checks, lints and builds, and the
+sample backend (`lib/demo`) follows each change. Take what is useful, change what you like.
 
-| Repo (owner) | Commit | Done there | Still to do (this page) |
-|---|---|---|---|
-| Website (Rizwan) | `9031e44` | 1.3 thinking-step lines; 1.4 the 40-second greeting; 1.5 `visitor_key` (90 days); 1.6 `?continue=` with "Welcome back"; 1.7 the API's own error words (`detail`); 1.1 `ask_contact` ignored, the chat copy sends `source: "chat"`; 1.11 line breaks | 1.2 Telegram on the enquiry card; 1.8 the site's own move rules against `vectors/site-nav.json`; 1.9 units per carton on product pages; 1.10 the missing-CMS warning. (The 10 Dec Tailwind setup needs `npm ci` once.) |
-| CRM (Nishath) | `c5ca2b2` | API types and `docs/handoff` from 17 Dec; 2.2 no PAYMENT (Mark WON takes the advance), the "Quotation in progress" badge; 2.3 ✓✓ on the deal; 2.10 kill switch per channel (the manager too), New one-time password; 2.10a the email-code texts; 2.11 `summary_en` in the timeline and `title_en` in the inbox; 2.13 the win-back panel, Get alerts on Telegram; 2.14 the buyer's time zone; the v2 material-rate panels removed (their routes answer 404 in v1) | 2.1 the buyer-first board; 2.4 correcting phone / email / Telegram; 2.5 separate takeover buttons and Approval 2's buttons; 2.6 the quotes page; 2.7 create / edit / delete; 2.8 the price-list preview; 2.9 the ERP screen; 2.11 the text chips, flags and the dashboards' 422; 2.12 freight, terms, Quote by hand; 2.14 `spec.printing` on the requirement |
-| CMS (Nishath) | `5a51975` | API types from 17 Dec; the sign-in note (#333); section 3's 503 texts already show (the client shows the API's `detail`) | 3: ERP items as draft products, deleted items (as 2.7) |
+| Repo (owner) | Commits | Done there |
+|---|---|---|
+| Website (Rizwan) | `9031e44`, `feb6d3d` | 1.1 `ask_contact` ignored, the chat copy sends `source: "chat"`; 1.2 Telegram on the enquiry card ("Continue on Telegram" from `telegram_url`); 1.3 thinking-step lines; 1.4 the 40-second greeting; 1.5 `visitor_key` (90 days); 1.6 `?continue=` with "Welcome back"; 1.7 the API's own error words (`detail`); 1.9 "1 unit = 1,000 pcs" and "20 units per shipping carton" on product pages; 1.10 no CMS address is logged and shown in development; 1.11 line breaks. 1.8 needs nothing in the site: it has no move rules of its own (every turn and every page move is the backend's, whose instant resolver follows `vectors/site-nav.json`). The 10 Dec Tailwind setup needs `npm ci` once. |
+| CRM (Nishath) | `c5ca2b2`, `edf72d7`, `5003fa9` | 2.1 the board by buyer (the default view), what each deal is for (`products`), the link from a "Probably ..." line; 2.2 no PAYMENT, "Quotation in progress"; 2.3 ✓✓; 2.4 correcting phone / email / Telegram with "These details now belong to this buyer" and the expired details; 2.5 separate takeover buttons (the manager too) and Approve / Correct / Reject for the manager and the MD on Approval 2; 2.6 the approver's name and the sending on every version; 2.7 Add product, deleted items in full, one company; 2.8 the price-list check, preview and apply, the overlapping tier marked; 2.9 the ERP file's own columns, the import warnings, the import history, pieces per unit and units per shipping carton, a line's carton plan; 2.10 / 2.10a kill switch per channel, one-time passwords, the email-code texts; 2.11 translations, the flags' purpose and default, the boards' refusals (the text chips were there); 2.12 freight, the extra terms in English and Arabic, Quote by hand; 2.13 win-back, Telegram alerts; 2.14 the buyer's local time, the printing on the line |
+| CMS (Nishath) | `5a51975`, `24699a6`, `e27c11b` | 3: the 503 texts (the API's `detail`); the sign-in note (#333); deleted documents in full (every version, `GET /v1/cms/deleted/{collection}/{key}`, 17 Dec); a new product from the CRM (an ERP item with no website page, or one the manager added) named "CRM catalogue" with "check it and publish"; a "Never published" filter on every list |
 
 ## 1. Website (Rizwan)
 
@@ -144,9 +143,12 @@ card and move under the buyer's card once the visitor is identified. Backend: **
   own deals.
 - Every deal row (`GET /v1/deals` items, `GET /v1/deals/{id}`) now has `contact_id`, `buyer_name`,
   `buyer_confirmed` (✓✓) and `buyer_identified`; `GET /v1/deals?contact_id=...` lists one buyer's deals.
+  **17 Dec:** and `products`: what the deal is for (each line's product name, else the buyer's words, in line
+  order), so a card reads at a glance.
 - A deal whose visitor wrote from a browser that came before may show a timeline line of kind `probable_buyer`
   ("Probably Fatima: the same browser as their earlier website visit (deal D-...)"; `ref_type` `contact`, `ref_id`
-  the saved buyer's id, for a link) (#182). Nothing moves until the visitor's phone or email matches.
+  the saved buyer's id, for a link: on `GET /v1/deals/{id}/timeline` since 17 Dec) (#182). Nothing moves until the
+  visitor's phone or email matches.
 
 **Check:** open the board by buyer: one card per buyer with their deals; a new website visitor shows as not
 identified.
@@ -438,7 +440,8 @@ printing and the inbox a Pricing needed task; Settings > Message texts lists the
   "media storage is not set" or "media storage cannot be reached").
 - **ERP items as draft products** (#173): for-sale ERP items with no website page arrive as **draft** products for the
   manager to check and publish; a warning lists website products that are not in the ERP (backend: steps 12-13).
-- **Deleted items** as in 2.7.
+- **Deleted items** as in 2.7: `GET /v1/cms/deleted/{collection}/{key}` (manager / MD, built 17 Dec) gives a deleted
+  document in full, every version newest first with its content, who saved or published it and when.
 
 ## 4. What these decisions replace in the older hand-off
 

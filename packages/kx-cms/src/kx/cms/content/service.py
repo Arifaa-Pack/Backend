@@ -343,6 +343,19 @@ class ContentService:
         )
         return list(rows.scalars())
 
+    async def deleted_document(
+        self, s: AsyncSession, collection: str, key: str
+    ) -> tuple[Document, list[VersionView]]:
+        """#199 (17 Dec): a deleted document in full, for the manager and the MD: who deleted it, when and
+        why, and every version, newest first (what it said, who saved or published it, when)."""
+        doc = await self._document(s, collection, key, deleted=True)
+        if doc.deleted_at is None:
+            raise NotFound(f"{collection}/{key} is not deleted")
+        rows = await s.execute(
+            select(Version).where(Version.document_id == doc.id).order_by(Version.number.desc())
+        )
+        return doc, [v for v in (_view(r) for r in rows.scalars()) if v is not None]
+
     async def undelete(self, s: AsyncSession, collection: str, key: str, *, actor: str) -> VersionView | None:
         """Bring a deleted document back: its latest content as a DRAFT (publish it to go live again)."""
         doc = await self._document(s, collection, key, lock=True, deleted=True)

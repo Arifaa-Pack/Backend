@@ -14445,6 +14445,13 @@
             "title": "Buyer Identified",
             "default": false
           },
+          "products": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Products"
+          },
           "contact": {
             "$ref": "#/components/schemas/ContactOut"
           },
@@ -14749,6 +14756,13 @@
             "type": "boolean",
             "title": "Buyer Identified",
             "default": false
+          },
+          "products": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Products"
           }
         },
         "type": "object",
@@ -20837,6 +20851,28 @@
             "type": "string",
             "format": "date-time",
             "title": "At"
+          },
+          "ref_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Type"
+          },
+          "ref_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
           }
         },
         "type": "object",

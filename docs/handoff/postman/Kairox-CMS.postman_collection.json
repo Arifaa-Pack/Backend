@@ -1563,6 +1563,38 @@
           ]
         },
         {
+          "name": "Deleted document",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/deleted/{{collection}}/{{key}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "deleted",
+                "{{collection}}",
+                "{{key}}"
+              ]
+            },
+            "description": "#199 (17 Dec), manager / MD: one deleted document in full: who deleted it, when and why, and every version, newest first (what it said, who saved or published it, when).\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Undelete",
           "request": {
             "method": "POST",

@@ -36,14 +36,13 @@ on 16 Dec. The full answer, the reason and the code files are in `docs/OPEN_QUES
 * **State on 17 Dec:** the backend of the 16 Dec build plan is done (`docs/V1_CHANGE_PLAN.md`, "Steps and
   hours", steps 2-14) and passed the live end-to-end scenarios of 17 Dec (`docs/AI_TESTED_REPORT.md`).
   "built (step N)" names the step; "no code change" means the rule is kept and the test changes;
-  "frontend" waits for the screens (step 16: `FRONTEND_CHANGES_16DEC.md`).
+  the screens are on a `Hamthan_Fix` branch in each frontend repo (steps 16-17: `FRONTEND_CHANGES_16DEC.md` §0).
 * **Re-test** on the authentic local stack (`live-test/RUN_FROM_SCRATCH.md`) with the updated
-  `TESTER_HELPER.docx` and Postman files (17 Dec). The CRM screens for the new rules come with step 16; until
-  then test them through Postman.
+  `TESTER_HELPER.docx` and Postman files (17 Dec), and the CRM, CMS and website of the `Hamthan_Fix` branches.
 * **Nothing is closed** until the whole application passes several end-to-end scenarios (#316), even an item
   whose re-test passes.
 
-Totals: built: 68; no code change: 19; fixed earlier: 3; re-test only: 3; frontend (step 16): 3; test runs: 2; to check in the end-to-end test: 2; still to do: 1; waits for the SES credentials: 1.
+Totals: built: 72; no code change: 19; fixed earlier: 3; re-test only: 3; test runs: 2; to check in the end-to-end test: 2; waits for the SES credentials: 1.
 
 ### "Fixed Issues" list (33 items)
 
@@ -62,7 +61,7 @@ Totals: built: 68; no code change: 19; fixed earlier: 3; re-test only: 3; fronte
 | F-24 | Product lead days min > max gives 500 | Keep; closed only after the full end-to-end test (#316). No code change. | no code change (rule kept); re-test | 195 |
 | F-28 | Product price history: unknown id returns 200 [] | Keep; closed only after the full end-to-end test (#316). No code change. | no code change (rule kept); re-test | 196 |
 | F-38 | Product delete API missing | Soft delete only, plus a 'Deleted items' section for the manager and the MD only (CRM and CMS) | built (step 12); re-test | 199 |
-| F-17 | Website pages do not load their content from the CMS | Rizwan checks it, with a visible warning | frontend (Rizwan) | 254 |
+| F-17 | Website pages do not load their content from the CMS | Rizwan checks it, with a visible warning | built (the website logs a missing CMS address and shows it in development, Hamthan_Fix); re-test | 254 |
 | F-19 | CMS product search with Arabic or emoji answered 500 (ETag) | Keep; closed only after the full end-to-end test (#316). No code change. | no code change (rule kept); re-test | 255 |
 | F-26 | Email sign-in code hangs over 30 s when SMTP is unreachable | Keep, and add an automated test with a mail server that never answers, so a slow send cannot come back unnoticed | built (step 13); re-test | 256 |
 | F-27 | Manager dashboard accepted an end date before the start date | Also refuse unknown parameters | built (step 13); re-test | 257 |
@@ -81,7 +80,7 @@ Totals: built: 68; no code change: 19; fixed earlier: 3; re-test only: 3; fronte
 | F-65 | Website link endpoint: purpose unconfirmed (review) | Keep, and explain in the API docs | no code change; explained in CRM_API.md (17 Dec) | 203 |
 | F-66 | Price proposal endpoint: role unclear (review) | Hide in v1 with N-7 (#207) | built (step 12); re-test | 204 |
 | F-R4 | Per-carton calculation or display is wrong (WhatsApp Image 1) | No image exists; checked during the end-to-end test. The carton message shows whole pieces and units ('2,000 pieces', never '2,000.00'); cartons are counted in units per carton (#284). Code … | check in the end-to-end test | 266 |
-| F-50 | Frontend developers lack mock data | Commit a safe data loader | to do: the safe data loader (WP-H11 follow-up) | 259 |
+| F-50 | Frontend developers lack mock data | Commit a safe data loader | built (step 17); re-test | 259 |
 
 ### "Not Fixed Issues" list (69 items)
 
@@ -135,8 +134,8 @@ Totals: built: 68; no code change: 19; fixed earlier: 3; re-test only: 3; fronte
 | N-31 | Every manual quote goes to the manager first | A hand-typed price goes to the manager only when it is below the minimum price | built (step 11); re-test | 209 |
 | N-R10 | Deal quotes page review | Add the lines and the approval details | built (step 11); re-test | 218 |
 | N-R15 | Final quotation disclaimer or special terms | Editable terms, and Arifa's bank details on the quotation | built (step 11); re-test | 219 |
-| N-47 | One button for takeover and handover | Separate buttons in the CRM (the backend already has separate actions) | frontend (Nishath, step 16); the backend has both actions | 215 |
-| N-R25 | No Approve / Reject button for the final quotation | The CRM shows Approve / Correct / Reject for the final quotation (Approval 2, with MFA), the same approval screen as Approval 1, for the deal's salesperson, the manager and the MD (backend … | frontend (Nishath, step 16); the backend has the approval | 220 |
+| N-47 | One button for takeover and handover | Separate buttons in the CRM (the backend already has separate actions) | built (the CRM's separate buttons on Hamthan_Fix, steps 16-17); re-test | 215 |
+| N-R25 | No Approve / Reject button for the final quotation | The CRM shows Approve / Correct / Reject for the final quotation (Approval 2, with MFA), the same approval screen as Approval 1, for the deal's salesperson, the manager and the MD (backend … | built (Approve / Correct / Reject on Approval 2 for the salesperson, manager and MD, CRM Hamthan_Fix); re-test | 220 |
 | N-34 | WhatsApp webhook wrong verify token answers 401, test expects 403 | Change to 403: a wrong WhatsApp verify token answers 403 (Meta's documentation); the test report and the smoke test follow. Code to change (not done yet, WP-H12): … | built (step 13); re-test | 273 |
 | N-46 | Kill switch cannot control each AI feature on its own | Per-channel switches: next to the five-level ladder, the MD can switch each channel on or off on its own (WhatsApp, email, Telegram, calls, website chat, website voice), as SRS §19 says … | built (step 10); re-test | 278 |
 | N-6 | Quote creation fails although stock and catalogue exist | Without the details the AI can neither quote nor negotiate | built (step 11); re-test | 206 |

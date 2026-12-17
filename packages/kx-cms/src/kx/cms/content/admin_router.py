@@ -98,6 +98,12 @@ class DeletedDocumentOut(BaseModel):
     delete_reason: str | None
 
 
+class DeletedDocumentDetailOut(DeletedDocumentOut):
+    """#199 (17 Dec): a deleted document in full: every version, newest first (its content, who, when)."""
+
+    versions: list[VersionOut]
+
+
 def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small handler per route
     r = APIRouter(prefix="/v1/cms", tags=["cms"])
     session = deps.databases.dependency(LogicalDb.CMS)
@@ -194,6 +200,16 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small
     async def deleted(s: Session, _: Manager) -> list[DeletedDocumentOut]:
         """4 Dec, manager / MD: every deleted document, newest first: what, who, when, why."""
         return [DeletedDocumentOut.model_validate(d, from_attributes=True) for d in await svc.deleted(s)]
+
+    @r.get("/deleted/{collection}/{key}", response_model=DeletedDocumentDetailOut)
+    async def deleted_document(collection: str, key: str, s: Session, _: Manager) -> DeletedDocumentDetailOut:
+        """#199 (17 Dec), manager / MD: one deleted document in full: who deleted it, when and why, and every
+        version, newest first (what it said, who saved or published it, when)."""
+        doc, versions = await svc.deleted_document(s, collection, key)
+        listed = DeletedDocumentOut.model_validate(doc, from_attributes=True)
+        return DeletedDocumentDetailOut(
+            **listed.model_dump(), versions=[VersionOut.model_validate(v) for v in versions]
+        )
 
     @r.post("/deleted/{collection}/{key}/restore", status_code=204)
     async def undelete(collection: str, key: str, s: Session, p: Manager) -> Response:
