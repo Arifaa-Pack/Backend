@@ -117,7 +117,7 @@ def who(route: APIRoute) -> str:
                 names.append("md")
             text = ", ".join(names) if names else "any staff"
             if qual.startswith("require_human_mfa."):
-                text += " (signed in with the authenticator app: `mfa=true`)"
+                text += " (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)"
             found.append(text)
         elif qual == "current_principal":
             found.append("any signed-in staff")

@@ -170,12 +170,14 @@ Folder **01 Staff sign-in and MFA**. Fill `staff_email`, `staff_password` (the o
 | **2. Set up the authenticator** | **1** Login -> **2** Send the email sign-in code -> new code into `email_code` -> **3** Verify -> **5** Enrol your authenticator app -> open the response's **Visualize** tab, scan the QR code with Google or Microsoft Authenticator (or type the key shown) -> put the app's 6-digit code in `totp_code` -> **6** Confirm the authenticator code | 6 answers 204: the authenticator is active for this login. |
 | **3. Sign in with the authenticator** | wait until the app shows a **new** code -> put it in `totp_code` -> **1** Login -> **7** Second step with the authenticator code -> **8** Who am I | 7's test says "Signed in as <role> (mfa=true)"; 8 shows the user. You are signed in. |
 
-Why the authenticator: approvals, prices, settings and user changes need a session signed in with it (`mfa=true`).
-A session from an e-mailed code (round 1) gets **403** there, as designed.
+Since 17 Dec (#333) the e-mailed code is a full two-step sign-in too (`mfa=true`): approvals, prices, settings and
+user changes work with either second step, so round 2 is optional. The authenticator is still worth setting up: only
+an authenticator sign-in can replace a working authenticator, and the break-glass admin account needs it.
 
 ### 6.4 Every next sign-in
 
-Put the app's current code in `totp_code`, then **1** Login -> **7** Second step -> **8** Who am I. That is all.
+Put the app's current code in `totp_code`, then **1** Login -> **7** Second step -> **8** Who am I. That is all. Or
+use the e-mailed code: **1** Login -> **2** Send the email sign-in code -> **3** Verify (#333).
 
 ### 6.5 Changing who is signed in
 
@@ -185,6 +187,8 @@ salesperson drafts a quote, then the manager approves the special price), change
 stay in the environment, so the manager continues on the same deal.
 
 ### 6.6 Which login each folder needs
+
+"With the authenticator" below: since 17 Dec (#333) a sign-in with the e-mailed code works the same.
 
 | Folder | Sign in as | Notes |
 |---|---|---|
@@ -201,7 +205,7 @@ stay in the environment, so the manager continues on the same deal.
 | 10 Buyer simulation - Website chat | nobody: a website visitor session (the folder saves it) | needs `turnstile_token` |
 | 12 Unsubscribe link | nobody: the buyer's signed link | |
 | 13 Telnyx call webhooks | (waits for the real Telnyx account) | calls are off on this stack |
-| 14 Negative and security tests | needs three saved sessions: the salesperson with the authenticator (6.4), the salesperson with an e-mailed code only (round 1 requests 1-3 of 6.3, after the first sign-in), the admin with an e-mailed code only | each request should be refused (401 / 403 / 422): that is the pass |
+| 14 Negative and security tests | needs two saved sessions: the salesperson (6.4), and the admin signed in with the e-mailed code (1, 2, 3 of 6.3) once the admin's authenticator is set up: N06 checks that such a session cannot replace the authenticator (#333), N07 that nobody issues a one-time password for themselves (#334) | each request should be refused (401 / 403 / 422): that is the pass |
 | 15 CMS: website content and editors | content editor, admin, manager or MD | the public requests need nobody |
 
 ### 6.7 Load the data (signed in as the manager or the MD, with the authenticator)
@@ -285,7 +289,8 @@ with the country code (read only by the test scripts, never by the product):
 
 On Telegram every message reaches the buyer **from the bot**, never from a personal number, and a bot can write
 to someone only after they opened it and pressed **Start** once. Your alerts as salesperson come by **e-mail** (your
-`+sales` Gmail) and in the CRM inbox (#149: Telegram alerts for staff come with WP-H12).
+`+sales` Gmail) and in the CRM inbox; on Telegram too once you open your profile's "Get alerts on Telegram" link (#149,
+built 16 Dec).
 
 | # | The buyer writes in Telegram | You do (CRM / Postman) | Expected |
 |---|---|---|---|
@@ -297,7 +302,7 @@ to someone only after they opened it and pressed **Start** once. Your alerts as 
 | 6 | "STOP" | — | The AI asks once whether to stop messaging on Telegram (#302); after "yes", nothing more on Telegram; his e-mail (if given) still works. |
 | 7 | In the website chat (http://localhost:3000), "stop" | — | The chat carries on; nothing is stopped from the website. |
 
-Rows 3, 5 and 6 behave as written once WP-H9 is built (16 Dec decisions); until then the earlier keyword rules apply.
+Rows 3, 5 and 6 behave as written: WP-H9 is built (16 Dec), the AI reads each message with its history (no fixed words).
 
 ## 9. Run the backend from a terminal (Windows, without the app containers)
 
@@ -328,3 +333,21 @@ exit 0 from a folder holding only `.env`; `kx api` started and served the CMS ho
 `kx worker --pool solo` connected to Redis and reported ready. Not checked from a terminal: quote PDFs (they need
 Chromium, which the Docker image has; a Windows terminal run logs "using WeasyPrint only") and the voice worker.
 For those, use the Docker stack (sections 2 to 7).
+
+## 10. The SRS's ten scenarios, live (step 14, 17 Dec, #336)
+
+The SRS's section 23 scenarios and the section 16 approval ladder, driven by scripts from outside only (a buyer in
+the website chat, a Telegram update on the real webhook, e-mail through the local mail server, staff through the CRM
+API). They use the real AI, so each run costs money: about USD 1 to 2.50 for the ten.
+
+| Command | What it does |
+|---|---|
+| `uv run python live-test/scripts/live_staff_setup.py` | Once: a mailbox per staff member on the local mail server, then each person's own "Forgot password?", a new password and a sign-in with the e-mailed code, as people and IT would. |
+| `uv run python live-test/scripts/live_scenarios.py --run run_gemini_pro --models "Gemini Pro"` | All ten scenarios (or name some: `s01 s03`). Results, conversations and each deal's debug story go to `live-test/results/live_10_scenarios/<run>/` (git-ignored). `s06b` is the live approval ladder (it shortens the reminder minutes and restores them). |
+| `$env:PW_DIR=...; node live-test/scripts/live_traces.mjs <run>` | The Phoenix AI trace of each conversation as images (needs `playwright-core` outside the repo in `PW_DIR` and a Chrome). |
+| `node live-test/scripts/live_proofs.mjs <run>` | The proof images `debug_log_<scenario>_<seq>.png` in `<run>/proofs/`. |
+| `uv run python live-test/scripts/ai_report.py run_gemini_pro="Gemini Pro" run_claude_sonnet="Claude Sonnet"` | `docs/AI_TESTED_REPORT.md`: every step of every run, each model's reply and actions, with the notes in `live-test/ai_report_notes.md`. |
+
+Switch the model between runs in `.env` (`KX_PLATFORM__LLM_PRIMARY`, `KX_APP_GEMINI_MODEL_*`, `KX_APP_CLAUDE_MODEL_*`),
+then `docker @dc up -d api worker worker-ai beat`. The website allows 20 new chat sessions per PC a day: for a long
+day of runs raise `KX_APP_PUBLIC_SESSIONS_PER_IP_PER_DAY` and put it back afterwards.

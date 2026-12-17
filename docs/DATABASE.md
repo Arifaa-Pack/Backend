@@ -65,7 +65,7 @@ months, run nightly by `kx/crm/retention/service.py` `run_retention`) are switch
 0 (= never), and a buyer's own deletion request (#124) is the one thing that still deletes. The AI-run partitions
 are kept, not archived and dropped.
 
-**Planned (decided 16 Dec, #303, WP-H9; not built yet):** a deletion request, confirmed once by the buyer, hides
+**Built 16 Dec (decided 16 Dec, #303, step 10; crm_0036):** a deletion request, confirmed once by the buyer, hides
 the buyer's data at once (the manager can restore it for 30 days, in case of a mistake) and a job erases it for good
 after 30 days; invoice numbers and amounts stay (VAT law), and `crm.audit_events` stays write-once with its full
 before / after values (#157).

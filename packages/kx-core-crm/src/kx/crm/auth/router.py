@@ -224,7 +224,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/mfa/email/verify", response_model=TokenOut)
     async def mfa_email_verify(body: CodeIn, request: Request, response: Response) -> TokenOut:
-        """Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP is used)."""
+        """Step 2 with the email code: `mfa=true` like the authenticator (#333, 17 Dec), except the
+        break-glass admin; replacing a working authenticator still needs an authenticator sign-in."""
         ip, ua = who(request)
         async with tx() as s:
             result = await svc.verify_second_step(

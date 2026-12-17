@@ -1,9 +1,9 @@
-# Claude memory backup (16 Dec 2026)
+# Claude memory backup (17 Dec 2026)
 
 Everything Claude Code has saved in its private memory folder for this project, copied here in one file so it
 survives a move to a new PC (the memory folder lives outside the repo, under `~/.claude/projects/…/memory/`, and
 is lost when that folder is not copied). Rebuilt on 16 Dec from the memory as it stands after the plan changed to a
-single session (docs first, then the backend step by step, then the frontend). Each note is copied as it was last
+single session (docs first, then the backend step by step, then the frontend); re-synced on 17 Dec (step 15). Each note is copied as it was last
 written; `docs/V1_CHANGE_PLAN.md` and `docs/OPEN_QUESTIONS.md` win over an older note.
 
 **On a new PC:** tell Claude "read `docs/CLAUDE_MEMORY.md` and restore it into your memory". It can split it back
@@ -116,6 +116,24 @@ Learned 1 Dec (decisions check, TEST_REPORT §17):
 - `python -I` ignores PYTHONIOENCODING: write results to a UTF-8 file, never print non-ASCII to the Windows console.
 - Package test files must run one package per pytest run (their `conftest` modules clash).
 - Some docs in "docs/Arifaa Platform — …" can't be renamed over (os.replace → Access denied): `cp` the new file over.
+- 16 Dec, slow DB test runs found and fixed: (1) the app image sets HOME=/tmp, so uv cached in /tmp/.cache/uv and
+  the kxlive-uvcache volume (mounted at /root/.cache/uv) was never used: every run downloaded ~1 GB; fixed with
+  `-e UV_CACHE_DIR=/root/.cache/uv` in pytest_in_linux.sh. (2) Through Docker Desktop, uv's many parallel
+  downloads stall (a single 12 MB download is 3 MB/s); fixed with UV_CONCURRENT_DOWNLOADS=3 in
+  run_tests_linux.sh (full sync then 90 s). `kairox/app:test` = kairox/app:local + uv preinstalled (optional,
+  KX_TEST_IMAGE=kairox/app:test). Stopped helper containers kxcachefill2/3 left for the user to remove.
+
+Learned 17 Dec (step 14, kxlocal, `live-test/scripts/live_*.py`):
+- The Telegram webhook is `/webhooks/telegram` (no /v1). Read .env values the way Docker Compose does: an
+  unquoted value ends at ` #` (the webhook secret line has an inline comment; the full line gave 401).
+- The website's new-session limit is a Redis token bucket (`kx:pack:rl:public_ip_sessions:<docker gateway ip>`):
+  raising `KX_APP_PUBLIC_SESSIONS_PER_IP_PER_DAY` does not refill it; delete the key on the test stack.
+- psql rows: split on \x1f / \x1e, and never `.strip()` the output (Python counts \x1f as white space).
+- Showing the §16 ladder live needs the CRM settings (PUT /v1/settings/approval.reminder_minutes, approval.alert_hours)
+  AND `KX_AUTO_ALERTS__WINDOW_START/END` in .env; steps run ~9 s after due (30 s sweep), so never end a test
+  window at 23:59.
+- Run one model per pass and recollect with `live_scenarios.py --run X --recollect`; agent_runs.model now names
+  the model that answered (a standby too).
 
 ---
 
@@ -646,7 +664,7 @@ docs/handoff/ARIFA_TICKETS_STATUS.md. Related: [[contact-capture-conversational]
 
 ## 23. Build plan + process decisions (16 Dec)
 
-*16 Dec plan: SINGLE session (no agents); order docs → backend steps 2-15 → frontend; Word copies last; decisions up to #330; step table in V1_CHANGE_PLAN; push at the end* (`build-plan-16dec.md`)
+*16 Dec plan: SINGLE session (no agents); docs → backend steps 2-15 → frontend; decisions up to #336; steps 0-15 committed locally (17 Dec); next step 16 frontend (GitHub access), 17 push* (`build-plan-16dec.md`)
 
 Hamthan's answers on 16 Dec (after the WP-H1..H7 local commits 0f08664, 1cfb2d3, 6160b60 on Debug_Logs):
 
@@ -680,7 +698,23 @@ Partial unit work from the agent runs is backed up: scratchpad unit_wt3.patch (A
 unit_wt5.patch (AI runtime, 4 files); the worktrees .claude/worktrees/wf_37ef68d2-bc2-3 and -5 still hold them.
 kxlocal stack and the user's SigNoz are stopped (restart for checkpoints).
 
-**Progress:** step 1 (documents) done 16 Dec: hand-off FRONTEND_CHANGES_16DEC.md (by owner), ARIFA_TICKETS_STATUS.md 5 Dec section generated from OQ rows 189-290 by scratchpad tickets_5dec.py (re-run after OQ changes), notes in README/FRONTEND_GUIDE/BUGFIX1 and the API heads, gen_handoff re-run. `kx map --write` uses the code defaults (relay 2 s, mail 10 s since WP-H6, config.py): the committed map was stale; regenerate and commit it with wiring changes. Next: step 2 (WP-H9a AI router).
+**Progress (16 Dec):** step 1 docs `84e9a2e`; step 2 WP-H9a router/deal graph/cover note/Gemini cap `4feb1b1`; step 3 WP-H9b reply style/intro/emoji/closing read/question order/delivery_terms crm_0032 `2a409bc` (contact check #179 moved to step 7); step 4 WP-H9c stage flow, no PAYMENT (crm_0033), badge, separate order `b0ab4a6`; step 5 WP-H9d website: part 1 `8050cb1` (status events, 25 s, Telegram card, family moves, 5 products, errors), part 2 `9642478` (visitor_key hash agents_0011, continue link kx.core.signed + CrmDeps.continue_link, AI greeting without a deal, nudge fixes; WhatsApp summary template = GO_LIVE A13b). Step 6 WP-H8a `0c9d2e5` (ContactOutcome from set_contact, #188 lines, #300 work contact, #241 note, name_from_email_address, wa.me link + link_whatsapp; #148 second channel moved to step 11). Step 7 WP-H8b `dfdab40` (crm_0034 contacts.confirmed_at + contact_check hashes + contact_expired_details; kx.crm.deals.identity; GET /v1/deals/buyers; PATCH contacts phone/email/telegram 409 + POST claim-details; contact check appended by runtime `_with_contact_check`, history keeps only the kinds, FAST CheckAnswer reading; note_probable_buyer; check needs name + country + phone OR email: flagged 'to confirm' for Hamthan in OQ #179). Step 8 checkpoint 1 `e8174a4`: kxlocal rebuilt from the Desktop repo (Claude runs kxlocal; no other stack was up), live-test/scripts/checkpoint1_website.py 13/13; fixes: check reading runs beside the answer, 'order confirmed' base rule. Open for Hamthan: latency (SMART price re-check on any digit 4-6 s, many tool rounds; turns 9-17 s), '20 units' wording vs #92, mail #290 needs his test addresses. ~23 h of ~59 h (39%). Step 9 WP-H10 `18e3999` (voice: STT fallback gets the VAD #227, pause 1.2 s / local v1-mini turn detector (no new lib) #228, filler + sentences #314; sign-in: auth.* lock-out settings crm_0035 + Retry-After + PC lockouts list, 24 h one-time password + re-issue, TOTP hints, kx md transfer/reset-mfa; clear 422 reason invalid #231/#312). Real calls wait for checkpoint 2 (a person on the call). Full DB suites run from worktree ../kx-step9-test. ~27.5 h of ~59 h (47%). Step 10 WP-H12a `350e02f` (optout.match exact STOP/UNSUBSCRIBE only; webhook passes stop_word, AI asks ai.stop_confirm / ai.delete_confirm and reads the answer (only yes stops; no answer not a stop; old 24 h job stops nothing); deletion: soft delete buyer + deals, erase_after 30 d (crm_0036), nightly reminder + erase in retention.requested_erasures, restore cancels; PUT /v1/admin/kill-switch/channels/{channel}, web_chat gate; manager: kill switch, channel accounts, takeover/handback). ~31 h of ~59 h (53%). Step 11 WP-H12b `cb69015` (quotes/views.py versions_out + approvals_out; tier edit overlap names tier; price-list dry_run preview + 422 price_list_rows + confirm above pricing.big_change_pct 30 (crm_0037); #209 manager only below min; ladder 2 dp (per-piece test ladder now 0.25/0.24/0.23, scenarios 2/3 updated; buyer ask kept as typed); freight line quote_lines.line_type + QuoteEdits.freight + QuoteView.freight; quotes/terms.py clauses_for + texts buyer.quote_terms_* + quote.extra_terms setting; company.yaml mock bank REPLACE; summary plain_spec; pricing refusals name line/cause, kx.core.errors.problem_response keeps the manager notice; #148 tool quote_by_email_too + deals.quote_also_email + QuoteResendRequested.why). Scenario harness world.py allows accepted-round prices. ~35.5 h of ~59 h (60%). Step 12 part 1 `5979d5c` (v2 routes 404 in price_list mode; crm_0038 deletes 4 flags + FLAG_INFO purpose/default; GET /v1/companies/{id}; POST /v1/products via workbook plan + _write_products; GET /v1/deleted/{kind}/{id} details+history; products.erp_raw + Category column + no_category warning + product packing_items; GET /v1/catalogue/imports with file_name). Hamthan's step-8 answers (16 Dec): #179 keep waiting for name+country (phone OR email), #331 AI reads quantities in figures/words from context + clarifies when unclear (build with units), #332 price re-check stays SMART, #290 waits for his SES creds + domain. Decisions now to #332. Step 12 part 2 `1039602` (#282 unit names beside carton names; #284 products.units_per_carton crm_0039, plan_cartons counts units, CartonPlan.units/units_per_carton, AI shipping_cartons(units_per_carton), staff PATCH requirement units_per_carton; #173 unlinked for-sale ERP items -> CMS draft via website_key + link on publish, website_not_in_erp warning; #331 AI rule + "20 units (20,000 pcs)"; fixed "3E+1"). DB: CRM 281, agents+scen 126, auto 130, root 41, CMS 15. ~40 h of ~59 h (68%). Step 13 WP-H12d `c5807d1` (16 Dec; DB: CRM 287, agents+scen 126, auto 133, root 41, CMS 15; non-DB 1,437; ~42.5 h of ~59 h, 72%; next: step 14 checkpoint 2 E2E on a rebuilt kxlocal, ideally in a FRESH session to cut cache-read cost): #273 403; #258 Reader names MD; #257 known_parameters 422 unknown_parameter; #271 texts message; #256 mailer test; #275/#276 CMS 503s; #144 DnsDomainCheck + KX_AUTO_EMAIL_MX_CHECK; #145 Junk folder (MessageReceived.junk, CRM message_in_unverified + alert); #149 staff Telegram link (crm_0040, GET /v1/auth/me/telegram-link) + email alerts for everyone (crm_0043); #279 bodies in access log; #323 English: journal.record -> kx.crm._shared.english.ask emits timeline.message_recorded.v1 -> AgentService.write_english (FAST, staff_english.py) -> CrmGateway.save_english -> timeline_events.summary_en (crm_0041), TimelineOut.summary_en, inbox title_en; #232 win-back: kx.crm.deals.winback (daily crm.winback 09:13 Dubai, task kind winback, deal.winback_due.v1 -> AgentService.write_winback via _written_line -> CrmGateway.save_winback; GET/POST /v1/deals/{id}/winback; template `winback`; settings winback.enabled/template crm_0042); #330 FollowUpWriter (kx.core.contracts) = AgentService.followup_line, FollowUps(writer=agent_service) for followup_d10, fallback text buyer.followup_reason; outbound template_values trims params to placeholders. Non-DB 1,437 passed. Hamthan answered the step-8 questions (16 Dec): #179 keep waiting, #331, #332 SMART, #290 waits for SES creds + domain. Test helpers that qualify deals need needed_by (FULL needs the date since #319). DB tests: Linux runner, test Postgres container kx-h-testpg on the default bridge (172.17.0.2), KX_TEST_NET=bridge; run each package in its own session (CRM tests import from `conftest`). Hand-off: FRONTEND_CHANGES_16DEC.md + ARIFA_TICKETS_STATUS 5 Dec section (scratchpad tickets_5dec.py regenerates it). `kx map --write` uses code defaults (relay 2 s, mail 10 s since WP-H6); regenerate and commit with wiring changes. Ultracode shows as on, but Hamthan said single session, no agents (usage limit): keep that.
+
+**Progress (17 Dec):** step 13b `50eb69c` (#333 either sign-in step for everything, #334 one-time passwords by admin/manager/MD any time, #335 delivery asked once). Step 14 checkpoint 2 `2c0ea27` + `61dadc3` (local, not pushed): the SRS §23 scenarios live per model (live-test/scripts/live_scenarios.py s01..s10 + s06b ladder, results git-ignored in live-test/results/live_10_scenarios/run_gemini_pro_pass1 | run_claude_sonnet | run_gemini_pro | run_ladder_live, proofs debug_log_<scenario>_<seq>.png, report docs/AI_TESTED_REPORT.md from ai_report.py + live-test/ai_report_notes.md). 9 product fixes found live (ladder per ERP unit #151, §16 ladder job key per step, #243 offer said in fixed words, printing before a quote saved on the requirement, email dot rule, guard rewrite note, buyer zone from phone/delivery country, run names the answering model, range = families: search before denying). Results: Claude Sonnet 57/58 (s03 last step), Gemini Pro pass 2 54/55 (s10 ran after credit ran out), ladder live 5/5; Claude median reply 7.6 s vs Gemini Pro 16.7 s. **Both AI accounts ran out on 17 Dec 19:46-19:48 UTC** (Gemini "429 quota"; Anthropic "credit balance is too low"): no AI runs until Hamthan tops up. Local .env put back (primary gemini, FAST flash, cap 4); KX_APP_SPEND_PUBLIC_AI_SHARE=1 still set (added 16 Dec). ~80% of ~59 h. Next: step 15 (make handoff, Word docs, CLAUDE.md / CLAUDE_MEMORY re-sync), 16 frontend (GitHub 403 until Hamthan fixes access), 17 push.
+
+**Progress (17 Dec, step 15):** hand-off and docs done and committed locally: `make handoff` regenerated (CRM 127 paths,
+200 OpenAPI ops; the pack had not been regenerated since step 1); #333/#334 wording fixed in the generators, crm_head,
+the email-verify docstring; Postman SAVE_TOKEN now saves token_<role> always + token_<role>_emailcode when amr has
+email (N06 had an empty token); CRM_API explains #200-#203; TESTER_HELPER.docx rebuilt (build_tester_guide.js:
+overview, stages, roles, 5.4 every sign-in case #261/#263, scenarios S2-S4/S7-S9/S14/S15/S17/S21/S25, section 8 for
+the authentic stack); ARIFA_TICKETS_STATUS 5 Dec lists with "State on 17 Dec" (scratchpad tickets_17dec.py; 68
+built, 1 still to do = #259 safe data loader: test prices derive from ERP cost x1.10-1.30, Hamthan to decide);
+FRONTEND_CHANGES_16DEC 2.14 (step 14 screen items); FRONTEND_GUIDE step 5 no card (+ docx); prompt defect fixed
+(WEBSITE_GUIDE named ask_for_contact + card ticks; new test); ARCHITECTURE/CONTRACTS/DATABASE/V1_CHANGE_PLAN/README/
+RUN_FROM_SCRATCH (section 10: live scenarios) re-synced; Word guide: the 15-17 Dec chapter updated and moved to the
+front (scratchpad arch_17dec.py, python-docx via `uv run --no-project --with python-docx`; Word 2013 COM export
+checks it opens: scratchpad docx2pdf.ps1); word-docs builder lists 6 more docs. Flag for Hamthan:
+docs/arifa-actual-current-stock.xlsx in git holds CostPrice/CostValue. ~84% of ~60 h.
 
 ---
 

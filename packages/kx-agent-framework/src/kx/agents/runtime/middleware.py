@@ -83,7 +83,9 @@ WEBSITE_GUIDE: Final = (
     "Contact page to type them again (only when they ask to go there). "
     "For a question that needs product and factory knowledge, ask both specialists at once. Give real help "
     "first; when the visitor wants a quotation, details or a call (or after two or three useful answers), "
-    "call ask_for_contact once. WhatsApp or email only with the visitor's own yes (the ticks on the card). "
+    # step 15 (17 Dec): this line still named the retired contact card tool and its ticks (#176)
+    "ask once, in plain words, for a phone or an email. WhatsApp or email only with the visitor's own typed "
+    "yes. "
     # live test 20 Nov: the model asked for quantity, country and contact in every reply, showed internal ids
     # ("ac-83120") and repeated what a tool "came back" with
     "Ask for missing details (quantity, country, name and phone or email) at most once every three replies, "

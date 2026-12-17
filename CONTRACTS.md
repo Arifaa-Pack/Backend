@@ -82,12 +82,12 @@ is implemented.
 
 ## 3. Hard rules (business safety)
 
-**Status (20 Nov):** the 5 Nov rules (WP1–WP12), the 11 Nov rules (marked **[11 Nov]**, WP13–WP29), the 16 Nov rules (marked **[16 Nov]**, WP-V2-01 … 14) and the 20 Nov rules (marked **[20 Nov]**, WP-C0 … C9) are built (`docs/V1_CHANGE_PLAN.md`). The 4 Nov cost-based pricing remains as v2 behind `pricing.mode='cost'`. **15–16 Dec:** the website chat fixes (marked **[15 Dec]**, WP-H1 … H7) and the authentic test stack (WP-H11) are built; the rest of Hamthan's 15–16 Dec answers is decided, not built (below).
+**Status (20 Nov):** the 5 Nov rules (WP1–WP12), the 11 Nov rules (marked **[11 Nov]**, WP13–WP29), the 16 Nov rules (marked **[16 Nov]**, WP-V2-01 … 14) and the 20 Nov rules (marked **[20 Nov]**, WP-C0 … C9) are built (`docs/V1_CHANGE_PLAN.md`). The 4 Nov cost-based pricing remains as v2 behind `pricing.mode='cost'`. **15–17 Dec:** the website chat fixes (marked **[15 Dec]**, WP-H1 … H7), the authentic test stack (WP-H11) and the rest of Hamthan's 15–17 Dec answers (below) are built (16–17 Dec).
 
-**[15–16 Dec] Decided, not built yet** (Hamthan's answers, `docs/OPEN_QUESTIONS.md` part 3; WP-H8, WP-H9, WP-H10,
-WP-H12 in `docs/V1_CHANGE_PLAN.md` "16 Dec build plan"). These change the rules below once their WP is built; until
-then the rules below describe the code. Nothing counts as closed until the whole application passes several
-end-to-end scenarios (#316).
+**[15–16 Dec] Built 16–17 Dec** (Hamthan's answers, `docs/OPEN_QUESTIONS.md` part 3; WP-H8, WP-H9, WP-H10,
+WP-H12 in `docs/V1_CHANGE_PLAN.md` "16 Dec build plan", steps 2–13b; the SRS's ten scenarios passed live on 17 Dec).
+Where they differ, these win over the older rules below. Nothing counts as closed until the whole application passes
+several end-to-end scenarios (#316).
 
 - **No word lists decide what a buyer means** (#301): the router's price, counter, agreement, payment, change
   and topic words are gone (built 16 Dec, WP-H9a: the router reads the deal's state, the deal graph makes one SMART
@@ -136,7 +136,8 @@ end-to-end scenarios (#316).
   on their preferred channel, 60 min a call, 120 min the manager (alert and call), in working hours (to confirm with
   Arifa, #122); every user has in-app and browser notifications (#2).
 - **Buyer follow-ups:** days 2, 5, 10, 17 and 24, fixed in code with the 2-in-7-days cap (#32, #99); they stop on a
-  manual pause, an open request, a taken-over channel, READY_TO_CLOSE, PAYMENT, WON, LOST or an opt-out; a buyer reply
+  manual pause, an open request, a taken-over channel, READY_TO_CLOSE, WON, LOST or an opt-out (no PAYMENT stage since
+  16 Dec, #321); a buyer reply
   cancels them, then the new quote's sequence or one fresh one from the reply, after which only the salesperson
   restarts them (#98).
 - **Handover:** the AI is never silent (#113). A request it cannot decide becomes an open request with a holding line;

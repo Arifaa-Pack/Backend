@@ -110,7 +110,7 @@
       "roles": [],
       "mfa_required": false,
       "auth": "none",
-      "purpose": "Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP is used).",
+      "purpose": "Step 2 with the email code: `mfa=true` like the authenticator (#333, 17 Dec), except the break-glass admin; replacing a working authenticator still needs an authenticator sign-in.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -150,6 +150,19 @@
       "mfa_required": false,
       "auth": "staff",
       "purpose": "The signed-in staff member (name, role, languages, alert channels) for the screen header.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "01 Staff sign-in and MFA",
+      "name": "Telegram link",
+      "method": "GET",
+      "path": "/v1/auth/me/telegram-link",
+      "who": "any signed-in staff",
+      "roles": [],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#149 (16 Dec): the signed-in staff member's link to the company's Telegram bot (24 hours).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -240,7 +253,7 @@
       "name": "Create a QA staff user (MFA; saves user_id)",
       "method": "POST",
       "path": "/v1/users",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -257,7 +270,7 @@
       "name": "Edit the QA staff user, then switch it off (MFA)",
       "method": "PATCH",
       "path": "/v1/users/{user_id}",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -274,7 +287,7 @@
       "name": "Delete user",
       "method": "DELETE",
       "path": "/v1/users/{user_id}",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -291,7 +304,7 @@
       "name": "Reset a user's authenticator (lost phone, MFA)",
       "method": "POST",
       "path": "/v1/users/{user_id}/reset-mfa",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -308,7 +321,7 @@
       "name": "Unlock a locked-out user (MFA)",
       "method": "POST",
       "path": "/v1/users/{user_id}/unlock",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -316,7 +329,41 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "Admin (MFA): lift a lock-out after too many wrong passwords or codes.",
+      "purpose": "Admin (MFA): lift a lock-out after too many wrong passwords or codes (the whole account and every PC locked out of it).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
+      "name": "Lockouts",
+      "method": "GET",
+      "path": "/v1/users/{user_id}/lockouts",
+      "who": "manager, md, admin",
+      "roles": [
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#274 (16 Dec): the PCs with wrong passwords or codes on this account (locked ones first) and the account-wide lock, for the Users screen.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
+      "name": "Reissue password",
+      "method": "POST",
+      "path": "/v1/users/{user_id}/one-time-password",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the manager or the MD at any time.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -358,6 +405,24 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
+      "name": "Buyers board",
+      "method": "GET",
+      "path": "/v1/deals/buyers",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once they confirmed their details, #179) holding their deals, one per product (#115), each with its stage.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
       "name": "Get deal (saves deal_version, contact_id)",
       "method": "GET",
       "path": "/v1/deals/{deal_id}",
@@ -379,7 +444,7 @@
       "name": "Delete deal",
       "method": "DELETE",
       "path": "/v1/deals/{deal_id}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -645,7 +710,7 @@
       "name": "Decline offer",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/offer/decline",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -679,7 +744,7 @@
       "name": "Manager makes a price offer (MFA)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/offer",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -695,7 +760,7 @@
       "name": "Closing test: reopen the closed deal (MFA)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/reopen",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -744,6 +809,42 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
+      "name": "Winback message",
+      "method": "GET",
+      "path": "/v1/deals/{deal_id}/winback",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#232 (16 Dec): the newest win-back message of a LOST deal (the inbox item `winback` opens it): the AI's draft to check, or what was sent or skipped.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Winback decide",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/winback",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#232: the salesperson sends the win-back message (the AI's draft, or `text` when edited) or skips it.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
       "name": "Click-to-call the buyer (saves attempt_id)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/call",
@@ -783,7 +884,7 @@
       "name": "Closing test: erase the buyer's data (#124, MFA)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/buyer/erase",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -799,7 +900,7 @@
       "name": "Record a payment (MFA)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/payments",
-      "who": "sales, manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "sales, manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "sales",
         "manager",
@@ -807,7 +908,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "§15.1 / D20: the salesperson (human, MFA) confirms the advance; every detail is optional.",
+      "purpose": "§15.1 / D20: the salesperson (human, MFA) confirms a payment; every detail is optional.",
       "expected_status": 201,
       "package": "CRM"
     },
@@ -816,7 +917,7 @@
       "name": "Mark the deal WON (MFA)",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/won",
-      "who": "sales, manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "sales, manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "sales",
         "manager",
@@ -866,13 +967,14 @@
       "name": "MD takes over the deal",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/takeover",
-      "who": "md",
+      "who": "manager, md",
       "roles": [
+        "manager",
         "md"
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§3: the MD takes the deal over; the salesperson is read-only until hand-back.",
+      "purpose": "§3: the MD (or, #168 16 Dec, the manager) takes the deal over; the salesperson is read-only until hand-back.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -881,8 +983,9 @@
       "name": "MD hands the deal back",
       "method": "POST",
       "path": "/v1/deals/{deal_id}/handback",
-      "who": "md",
+      "who": "manager, md",
       "roles": [
+        "manager",
         "md"
       ],
       "mfa_required": false,
@@ -923,7 +1026,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§11.3 quote approval screen: one quote version with its lines, terms, delivery and totals.",
+      "purpose": "§11.3 quote approval screen: one quote version with its lines, terms, delivery and totals; #218 (16 Dec) also its newest approval with who decided, and when and where it was sent.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -997,7 +1100,7 @@
       "name": "Reprice",
       "method": "POST",
       "path": "/v1/quotes/outdated/reprice",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1013,7 +1116,7 @@
       "name": "Approve / reject a quote or special price (MFA)",
       "method": "POST",
       "path": "/v1/approvals/{approval_id}/decision",
-      "who": "sales, manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "sales, manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "sales",
         "manager",
@@ -1192,7 +1295,7 @@
       "name": "Add a price tier (MFA)",
       "method": "POST",
       "path": "/v1/products/{product_id}/price-tiers",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "admin",
@@ -1209,7 +1312,7 @@
       "name": "Edit a price tier (MFA)",
       "method": "PATCH",
       "path": "/v1/price-tiers/{tier_id}",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "admin",
@@ -1226,7 +1329,7 @@
       "name": "Delete a price tier (MFA)",
       "method": "DELETE",
       "path": "/v1/price-tiers/{tier_id}",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "admin",
@@ -1243,7 +1346,7 @@
       "name": "Import the price list .xlsx (MFA)",
       "method": "POST",
       "path": "/v1/price-list/import",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "admin",
@@ -1251,7 +1354,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency).",
+      "purpose": "Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency; quantities in the item's units).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1349,7 +1452,7 @@
       "name": "Download the product workbook .xlsx (MFA)",
       "method": "GET",
       "path": "/v1/catalogue/workbook",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md",
@@ -1366,7 +1469,7 @@
       "name": "Preview a product workbook upload (MFA, saves workbook_token)",
       "method": "POST",
       "path": "/v1/catalogue/workbook/preview",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md",
@@ -1383,7 +1486,7 @@
       "name": "Apply the previewed workbook (MFA)",
       "method": "POST",
       "path": "/v1/catalogue/workbook/apply",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md",
@@ -1392,6 +1495,23 @@
       "mfa_required": true,
       "auth": "staff",
       "purpose": "Body: the SAME .xlsx file as the preview; `token` from the preview.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
+      "name": "Import history",
+      "method": "GET",
+      "path": "/v1/catalogue/imports",
+      "who": "manager, md, admin",
+      "roles": [
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#288 (16 Dec): every ERP import, product workbook upload and price-list upload, newest first: when, who, the file name, rows, created, updated, errors and CMS drafts (from the audit log).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1450,7 +1570,7 @@
       "name": "Erp costs",
       "method": "GET",
       "path": "/v1/catalogue/erp-costs",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1517,7 +1637,7 @@
       "name": "Approve a rate proposal (MFA)",
       "method": "POST",
       "path": "/v1/price-proposals/{rate_id}/approve",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1533,7 +1653,7 @@
       "name": "Reject a rate proposal (MFA)",
       "method": "POST",
       "path": "/v1/price-proposals/{rate_id}/reject",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1582,7 +1702,7 @@
       "name": "Change a business setting (MFA)",
       "method": "PUT",
       "path": "/v1/settings/{key}",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -1616,7 +1736,7 @@
       "name": "Switch a feature flag (MFA)",
       "method": "PUT",
       "path": "/v1/feature-flags/{key}",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "manager",
@@ -1684,7 +1804,7 @@
       "name": "Edit company details (MFA)",
       "method": "PATCH",
       "path": "/v1/company",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "md",
@@ -1701,7 +1821,7 @@
       "name": "Upload the quote logo (MFA)",
       "method": "PUT",
       "path": "/v1/company/logo",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "md",
@@ -1718,7 +1838,7 @@
       "name": "Remove the quote logo (MFA)",
       "method": "DELETE",
       "path": "/v1/company/logo",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
         "md",
@@ -1743,7 +1863,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "D35 kill switch: the current level and what it stops.",
+      "purpose": "D35 kill switch: the current level, what it stops, and (#278) each channel's own switch.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1752,14 +1872,32 @@
       "name": "Kill switch - set level (MFA)",
       "method": "PUT",
       "path": "/v1/admin/kill-switch",
-      "who": "md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "admin",
+        "manager",
         "md"
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, hold); logged.",
+      "purpose": "Admin, manager or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, hold); logged.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
+      "name": "Set channel",
+      "method": "PUT",
+      "path": "/v1/admin/kill-switch/channels/{channel}",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "#278 (16 Dec): switch one channel off or on, whatever the level: `whatsapp`, `email`, `telegram`, `phone` (calls), `web_chat` (the website assistant) or `voice` (website voice).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1795,7 +1933,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company.",
+      "purpose": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179) and the expired details (#216 / #297).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1813,7 +1951,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Edit name, designation, company, preferred channel, language, time zone (phone / email change through the deal).",
+      "purpose": "Edit name, designation, company, preferred channel, language, time zone, and (#216 / #217, 16 Dec) the phone, email or Telegram id: one that belongs to another buyer gets 409 with the reason (use `claim-details`); the ol",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1822,7 +1960,7 @@
       "name": "Delete contact",
       "method": "DELETE",
       "path": "/v1/contacts/{contact_id}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1830,6 +1968,24 @@
       "mfa_required": true,
       "auth": "staff",
       "purpose": "Soft delete a contact (manager / MD, MFA).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Claim details",
+      "method": "POST",
+      "path": "/v1/contacts/{contact_id}/claim-details",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#297 step 3 (16 Dec): \"these details now belong to a new buyer\".",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1871,6 +2027,24 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
+      "name": "Company",
+      "method": "GET",
+      "path": "/v1/companies/{company_id}",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#211 (16 Dec): one company, with the list's visibility (a salesperson: the companies of their own deals' contacts and those nobody is linked to yet); 404 when unknown, deleted or not visible.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
       "name": "Edit a buyer company",
       "method": "PATCH",
       "path": "/v1/companies/{company_id}",
@@ -1892,7 +2066,7 @@
       "name": "Delete company",
       "method": "DELETE",
       "path": "/v1/companies/{company_id}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1919,6 +2093,22 @@
       "auth": "staff",
       "purpose": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state.",
       "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
+      "name": "Add product",
+      "method": "POST",
+      "path": "/v1/products",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "#205 / #213 (16 Dec): the manager or the MD (MFA) adds one product, checked like a row of the product workbook; its text goes to the CMS as a draft for the manager to publish (`website`, default yes).",
+      "expected_status": 201,
       "package": "CRM"
     },
     {
@@ -1951,7 +2141,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "One product with its specification (from the CMS) and CRM-owned fields.",
+      "purpose": "One product with its specification (from the CMS) and CRM-owned fields; #283 (16 Dec): its ERP Category and the ERP packing items whose description names its model (the 8342's outer cartons and lids; not for sale, staff ",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -1960,7 +2150,7 @@
       "name": "Edit product (MFA)",
       "method": "PATCH",
       "path": "/v1/products/{product_id}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -1976,7 +2166,7 @@
       "name": "Delete product",
       "method": "DELETE",
       "path": "/v1/products/{product_id}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2026,7 +2216,7 @@
       "name": "Set a currency rate (MFA)",
       "method": "POST",
       "path": "/v1/fx-rates",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2126,7 +2316,7 @@
       "name": "Edit a message text (MFA)",
       "method": "PUT",
       "path": "/v1/texts/{key}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2142,7 +2332,7 @@
       "name": "Reset a message text to default (MFA)",
       "method": "POST",
       "path": "/v1/texts/{key}/reset",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2175,7 +2365,7 @@
       "name": "Translate missing texts (MFA)",
       "method": "POST",
       "path": "/v1/texts/translate-missing",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2281,7 +2471,7 @@
       "name": "Delete task",
       "method": "DELETE",
       "path": "/v1/tasks/{task_id}",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2310,6 +2500,22 @@
     },
     {
       "folder": "03 Contacts, companies and deals",
+      "name": "Deleted detail",
+      "method": "GET",
+      "path": "/v1/deleted/{kind}/{row_id}",
+      "who": "manager, md",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#199 (16 Dec), manager / MD: one deleted record in full (`details`: every field, never a secret), who deleted it, when, why, and its whole history (`history`: who changed what, oldest first).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
       "name": "Deleted history",
       "method": "GET",
       "path": "/v1/deleted/{kind}/{row_id}/history",
@@ -2320,7 +2526,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Manager / MD: every delete and restore of one item (from the audit trail).",
+      "purpose": "Manager / MD: the item's whole history, oldest first: who changed what, its deletes and restores (#199, 16 Dec: before, only the deletes and restores).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -2329,7 +2535,7 @@
       "name": "Restore",
       "method": "POST",
       "path": "/v1/deleted/{kind}/{row_id}/restore",
-      "who": "manager, md + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md"
@@ -2557,9 +2763,11 @@
       "name": "Add a channel account (admin, MFA)",
       "method": "POST",
       "path": "/v1/admin/channel-accounts",
-      "who": "admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
-        "admin"
+        "admin",
+        "manager",
+        "md"
       ],
       "mfa_required": true,
       "auth": "staff",
@@ -2572,9 +2780,11 @@
       "name": "Edit a channel account (admin, MFA)",
       "method": "PATCH",
       "path": "/v1/admin/channel-accounts/{account_id}",
-      "who": "admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
-        "admin"
+        "admin",
+        "manager",
+        "md"
       ],
       "mfa_required": true,
       "auth": "staff",
@@ -2604,7 +2814,7 @@
       "name": "Create / update a message template (MFA)",
       "method": "PUT",
       "path": "/v1/admin/message-templates",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md",
@@ -2621,7 +2831,7 @@
       "name": "Set a template's provider status (MFA)",
       "method": "POST",
       "path": "/v1/admin/message-templates/{template_id}/status",
-      "who": "manager, md, admin + signed in with the authenticator app (mfa=true)",
+      "who": "manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
       "roles": [
         "manager",
         "md",

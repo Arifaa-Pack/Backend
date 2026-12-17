@@ -259,6 +259,8 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
 | `cookie_consent` | boolean | no | default `false` |
 | `country_code` | string or null | no |  |
 | `context` | `SiteContext` or null | no |  |
+| `visitor_key` | string or null | no |  |
+| `continue_token` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -281,7 +283,9 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
       "<enquiry_list>"
     ],
     "input": "text"
-  }
+  },
+  "visitor_key": "<visitor_key>",
+  "continue_token": "<continue_token>"
 }
 ```
 
@@ -297,7 +301,8 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
   "session_token": "eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOiIuLi4ifQ.signature",
   "expires_at": "2026-12-15T09:00:00+04:00",
   "language": "en",
-  "voice_available": false
+  "voice_available": false,
+  "continued": false
 }
 ```
 
@@ -345,7 +350,8 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
   "session_token": "eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOiIuLi4ifQ.signature",
   "expires_at": "2026-12-15T09:00:00+04:00",
   "language": "en",
-  "voice_available": false
+  "voice_available": false,
+  "continued": false
 }
 ```
 
@@ -574,7 +580,7 @@ The visitor moved on the site. Their place is saved; the assistant may nudge (ra
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` | yes |  |
+| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` \| `greeting` | yes |  |
 | `context` | `SiteContext` | yes |  |
 | `seconds` | number or null | no |  |
 
@@ -642,7 +648,7 @@ CT-01 enquiry desk (replaces `mailto:`). With a session token the enquiry joins 
 | `name` | string or null | no |  |
 | `company` | string or null | no |  |
 | `trade` | string or null | no |  |
-| `channel` | `email` \| `call` \| `whatsapp` or null | no |  |
+| `channel` | `email` \| `call` \| `whatsapp` \| `telegram` or null | no |  |
 | `email` | string or null | no |  |
 | `phone` | string or null | no |  |
 | `extra` | string or null | no |  |
@@ -697,7 +703,8 @@ CT-01 enquiry desk (replaces `mailto:`). With a session token the enquiry joins 
 {
   "ok": true,
   "reference": "<reference>",
-  "reply": "Yes: 8325 is our 1-litre aluminium container with lid, packed 1 x 1000 pcs."
+  "reply": "Yes: 8325 is our 1-litre aluminium container with lid, packed 1 x 1000 pcs.",
+  "telegram_url": "<telegram_url>"
 }
 ```
 
@@ -783,7 +790,7 @@ The enquiry desk's fields (their own names), the enquiry list and the consents.
 | `name` | string or null | no |  |
 | `company` | string or null | no |  |
 | `trade` | string or null | no |  |
-| `channel` | `email` \| `call` \| `whatsapp` or null | no |  |
+| `channel` | `email` \| `call` \| `whatsapp` \| `telegram` or null | no |  |
 | `email` | string or null | no |  |
 | `phone` | string or null | no |  |
 | `extra` | string or null | no |  |
@@ -802,12 +809,13 @@ The enquiry desk's fields (their own names), the enquiry list and the consents.
 | `ok` | boolean | no | default `true` |
 | `reference` | string | yes |  |
 | `reply` | string or null | no |  |
+| `telegram_url` | string or null | no |  |
 
 ### `EventIn`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` | yes |  |
+| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` \| `greeting` | yes |  |
 | `context` | `SiteContext` | yes |  |
 | `seconds` | number or null | no |  |
 
@@ -930,6 +938,8 @@ Where the action lands, in both site languages (filled by the server, never by t
 | `cookie_consent` | boolean | no | default `false` |
 | `country_code` | string or null | no |  |
 | `context` | `SiteContext` or null | no |  |
+| `visitor_key` | string or null | no |  |
+| `continue_token` | string or null | no |  |
 
 ### `SessionOut`
 
@@ -940,6 +950,7 @@ Where the action lands, in both site languages (filled by the server, never by t
 | `expires_at` | string (date-time) | yes |  |
 | `language` | string | yes |  |
 | `voice_available` | boolean | yes |  |
+| `continued` | boolean | no | default `false` |
 
 ### `ShowFamily`
 

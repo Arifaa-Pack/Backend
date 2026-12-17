@@ -854,7 +854,8 @@ SAVE_TOKEN = js(
     '  if (d.expires_in) { pm.environment.set("access_expires_at", String(Date.now() + d.expires_in * 1000)); }',
     '  const rc = pm.cookies.get("kx_refresh");',
     '  if (rc) { pm.environment.set("refresh_token", rc); }  // rotates on every renewal (auto-renew script)',
-    '  pm.environment.set("token_" + d.user.role + (d.mfa ? "" : "_emailcode"), d.access_token);',
+    '  pm.environment.set("token_" + d.user.role, d.access_token);  // #333: either second step is a full sign-in',
+    '  if ((d.amr || []).indexOf("email") >= 0) { pm.environment.set("token_" + d.user.role + "_emailcode", d.access_token); }',
     '  pm.environment.set("me_user_id", d.user.id);',
     '  pm.test("Signed in as " + d.user.role + " (mfa=" + d.mfa + ")", function () { pm.expect(d.access_token).to.be.a("string"); });',
     "  if (d.must_change_password) { console.warn(\"must_change_password=true: run '4. Change password' next\"); }",
@@ -1462,7 +1463,9 @@ def who_text(path: str, roles: list[str], mfa: bool, signed: bool) -> str:
         return "public (no sign-in)"
     ordered = sorted(roles, key=lambda r: ROLE_ORDER.index(r) if r in ROLE_ORDER else 99)
     who = ", ".join(ordered) if ordered else "any signed-in staff"
-    return who + (" + signed in with the authenticator app (mfa=true)" if mfa else "")
+    return who + (
+        " + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)" if mfa else ""
+    )
 
 
 def auth_kind(path: str, method: str, signed: bool) -> str:
@@ -1807,7 +1810,7 @@ def negative_items() -> list[dict[str, Any]]:
             "POST",
             "/v1/users",
             [403],
-            "Only admin / MD (with the authenticator app) may create users. Sign in as a salesperson first (saves token_sales).",
+            "Only the admin, the manager or the MD (with the two-step sign-in) may create users. Sign in as a salesperson first (saves token_sales).",
             auth="{{token_sales}}",
             headers=[j],
             body=json_body(BODY[("POST", "/v1/users")]),
@@ -1988,10 +1991,25 @@ RUNTIME = [  # filled by the collection's scripts while the tester works
     ("access_expires_at", "", "default", "When the access token runs out (ms). Set by the scripts."),
     ("refresh_token", "", "secret", "Set at sign-in; the collections renew the access token with it."),
     ("challenge_token", "", "secret", "Set by '1. Login'."),
-    ("token_sales", "", "secret", "Saved when a salesperson signs in with the authenticator app."),
-    ("token_manager", "", "secret", "Saved when a manager signs in with the authenticator app."),
-    ("token_md", "", "secret", "Saved when the MD signs in with the authenticator app."),
-    ("token_admin", "", "secret", "Saved when an admin signs in with the authenticator app."),
+    (
+        "token_sales",
+        "",
+        "secret",
+        "Saved when a salesperson signs in (the authenticator app or the email code, #333).",
+    ),
+    (
+        "token_manager",
+        "",
+        "secret",
+        "Saved when a manager signs in (the authenticator app or the email code, #333).",
+    ),
+    ("token_md", "", "secret", "Saved when the MD signs in (the authenticator app or the email code, #333)."),
+    (
+        "token_admin",
+        "",
+        "secret",
+        "Saved when an admin signs in (the authenticator app or the email code, #333).",
+    ),
     (
         "token_sales_emailcode",
         "",
@@ -2151,7 +2169,7 @@ def environments() -> tuple[dict[str, Any], dict[str, Any]]:
                 "wa_phone_number_id",
                 "100000000000001",
                 "default",
-                "The live-test stack's fake WhatsApp business number id.",
+                "A test WhatsApp business number id (WhatsApp is off on the local stack until the real account exists, #315).",
             ),
             ("wa_display_number", "971400000001", "default", ""),
             ("telnyx_callback_secret", "", "secret", "Ask the developer (local test value)."),

@@ -1,8 +1,10 @@
 # Frontend guide: connecting the Arifa Pack website to the Kairox backend
 
 For the developer of the Arifa Pack website (Next.js, `Arifa-Pack` repo). It lists, in order, what to change so
-that the site reads its content from the CMS and the assistant moves the page, takes contact details with
-consent and turns visitors into leads. Every step ends with a check you can run yourself. Read alongside
+that the site reads its content from the CMS and the assistant moves the page, takes contact details from the
+chat with consent and turns visitors into leads. The 15-17 Dec changes (no contact card, the greeting, the thinking
+steps, the 25-second limit, the Telegram card, real errors) are in `FRONTEND_CHANGES_16DEC.md` section 1, built in
+the backend on 16-17 Dec. Every step ends with a check you can run yourself. Read alongside
 `WEBSITE_API.md` (the assistant), `CMS_API.md` (content) and the two Postman collections `Kairox-Website` and
 `Kairox-CMS`.
 
@@ -127,16 +129,13 @@ The two consent ticks are separate, never pre-ticked, and `consent_wording` is t
 
 ---
 
-## 5. The contact card and the nudges
+## 5. The greeting and the nudges (no contact card)
 
-> **16 Dec, planned:** the contact card goes (#176, #177): the assistant asks for a phone or email in the chat
-> text itself and reads the answer. Keep the card until the backend drops `ask_contact` (step WP-H8a); then follow
-> `FRONTEND_CHANGES_16DEC.md` §1.1. The nudges below stay, and a new visitor gets one greeting after 40 seconds
-> (§1.4, #233, #308).
-
-* When an `ask_contact` action arrives, show a small card in the chat: name, phone, email, and the two ticks
-  ("Send my quotation on WhatsApp", "Send it by email"). Send it with `POST /v1/public/sessions/{id}/contact`.
-  The answer is always `{ok: true}` (it never reveals whether the person was known).
+> **Built 16 Dec (#176, #177):** there is no contact card any more. The assistant asks for a phone or email in
+> the chat text itself and reads the answer; the visitor's own typed words are the consent. The backend no
+> longer sends `ask_contact` (ignore one from an old session) and the assistant never fills the enquiry desk.
+> Remove the card: `FRONTEND_CHANGES_16DEC.md` §1.1. The nudges below stay, and a new visitor gets one greeting
+> after about 40 seconds (§1.4, #233, #308).
 * Send `POST /v1/public/sessions/{id}/events` when the visitor moves, always with the current `context`.
   `page_view` and `product_open` only keep the place. Three events can make the assistant speak first (a
   nudge). The site runs their timers and the backend trusts them, so run them exactly like this (1 Dec,
@@ -253,7 +252,7 @@ assistant uses the new name.
 | 2 | SSE | the first `action` event comes before the first `delta` |
 | 3 | text box | typing works without a microphone |
 | 4 | enquiry desk | Postman *7. Enquiry desk on the Contact page*; the CRM deal has the English note |
-| 5 | contact card, nudges | the card's consent appears in the CRM; chat once, wait 90 s after the last reply, then stay 25 s on a product: one product nudge; no event while the assistant answers or during a call; opening the same product again later gives no second product nudge |
+| 5 | no card, greeting, nudges | no card appears; details typed in the chat reach the CRM with the visitor's own words as consent; one greeting after about 40 s for a new visitor; chat once, wait 90 s after the last reply, then stay 25 s on a product: one product nudge; no event while the assistant answers or during a call; opening the same product again later gives no second product nudge |
 | 6 | voice data channel | page moves and captions during a call |
 | 7 | CMS content, revalidate, preview, images, section ids | a published change shows within a minute; the five ids of step 7 are in the DOM (#82) |
 | 8 | Arabic | the same checks on `/ar` pages (paths from `resolved.path_ar`) |

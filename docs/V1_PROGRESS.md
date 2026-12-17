@@ -2624,3 +2624,48 @@ merged with step 2 and finished here.
   tier models in the local `.env`; every simulated visitor shares one IP, so `KX_APP_PUBLIC_SESSIONS_PER_IP_PER_DAY`
   was raised for the runs (production keeps 20 a day: the 429 it gave is the protection working); the AI cap
   was raised to USD 12 for the day.
+
+## 17 Dec: step 15, hand-off and docs (the frontend changes, the tester status, the API docs, the Word copies)
+
+The documents follow what steps 2-14 built; the hand-off is regenerated from the code; one product defect found on
+the way is fixed.
+
+* **API hand-off** (`make handoff`, regenerated from the code): CRM 127 paths, website 8, CMS 25; 200 OpenAPI
+  operations; Postman CRM 162, CMS 44, automation 34, website 13 requests. The pack had not been regenerated since
+  step 1, so every route of steps 2-14 is in it now. `docs/FEATURE_MAP.md` was already current.
+* **#333 everywhere:** the pack still said an email-code sign-in is `mfa=false` and refused approvals. The
+  generators (`scripts/gen_tester_pack.py`, `gen_frontend_docs.py`), `scripts/handoff_heads/crm_head.md` and the
+  email-verify route's docstring now say the two-step sign-in is either second step (except the break-glass admin;
+  replacing a working authenticator still needs it), and the one-time password text says the admin, the manager
+  or the MD at any time, never for oneself (#334). **Postman fix:** the sign-in script saved an email-code token as
+  `token_<role>` only (its `mfa` is now true), so folder 14's N06 ran with an empty `token_admin_emailcode`; it now
+  saves `token_<role>` on every sign-in and also `token_<role>_emailcode` when the `amr` says email.
+* **CRM_API.md** explains which catalogue endpoint is for what (#200-#203): products, price tiers (`list_price` per
+  piece for the band, `min_price` the floor, with an example), stock apart from the product, the website link.
+* **TESTER_HELPER.docx** (`docs/handoff/build/build_tester_guide.js`, untouched since 3 Dec): the overview, the
+  stage table (no PAYMENT, "Quotation in progress"), the rules (STOP with its confirm question and per channel, no
+  word lists, the buyer's own hours, approvals with either sign-in step), the roles table (#168, #215, #232, #278,
+  #334), section 5 with every sign-in case and its expected answer (new 5.4, #261, #263), and scenarios S2-S4, S7-S9,
+  S14, S15, S17, S21, S25, the negative tests and section 8 for the authentic stack (WhatsApp off locally, mail to
+  `localhost:2525`, no fake services or mail bridge).
+* **The tester status** (`ARIFA_TICKETS_STATUS.md`): the 102 items of the 5 Dec lists with their state on 17 Dec:
+  68 built (the step named), 19 no code change, 3 fixed earlier, 3 to re-test only, 3 frontend (step 16), 2 test
+  runs, 2 to check in the end-to-end test, 1 waits for the SES credentials (#290), 1 still to do: the safe data
+  loader (#259; its test prices are worked out from Arifa's ERP cost, so Hamthan decides how they are committed).
+* **The frontend hand-off** (`FRONTEND_CHANGES_16DEC.md`): the backend of every change is built; a new 2.14 lists
+  what step 14 changed for the screens (the two new texts `ai.offer_per_unit` / `ai.offer_per_piece`, the buyer's
+  time zone, printing before a quote, offers per ERP unit). `FRONTEND_GUIDE.md` step 5: the contact card is gone.
+* **Defect fixed:** the website guide in the AI's prompt (`runtime/middleware.py` `WEBSITE_GUIDE`) still said "call
+  ask_for_contact once ... (the ticks on the card)", a tool and a card retired on 16 Dec (#176); it now asks once in
+  plain words. `test_the_website_prompt_names_only_tools_the_assistant_has` (red on the old text) checks that every
+  tool the guide names is one the website assistant has.
+* **Docs re-synced:** CLAUDE.md, `docs/ARCHITECTURE.md`, `CONTRACTS.md`, `docs/DATABASE.md`, this plan's status
+  lines and step table (13b, 14, 15 added), `docs/README.md`, `live-test/RUN_FROM_SCRATCH.md` (#333 notes, folder 14,
+  a new section 10 on running the SRS's ten scenarios), `docs/CLAUDE_MEMORY.md`.
+* **Word:** `docs/Architecture-and-System-Design.docx`: the "Changes of 15-17 December 2026" chapter (all built, the
+  live test of 17 Dec, the nine defects) moved to the front with the other dated chapters; the 1 Dec chapter marked
+  built; Word refreshes the contents list on opening (checked: Word 2013 opens it and exports 135 pages). The Word
+  reading copies (`make word-docs`, not in git) now include the frontend changes, the tester status, the run-from-
+  scratch runbook, the AI tested report and the 2 Dec end-to-end report.
+* **Noted for Hamthan:** `docs/arifa-actual-current-stock.xlsx` (in git since 30 Nov) holds the ERP CostPrice and
+  CostValue columns, which #112 keeps to the manager and the MD.

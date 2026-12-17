@@ -87,9 +87,9 @@ buyer message ─► webhook (Meta / website API) ─► automation.inbound_mess
                   ─► channel: WhatsApp (Meta) | email (Stalwart → SES) ─► status webhooks / mail poll
 ```
 
-Quotes are built by the backend (§11.1); the AI never calculates or types a price. Approvals need a TOTP-authenticated human.
+Quotes are built by the backend (§11.1); the AI never calculates or types a price. Approvals need the two-step sign-in: the authenticator or, since 17 Dec, the email code (#333).
 
-**Planned (decided 16 Dec, WP-H9, not built yet):** no fixed keyword list decides what a message means. The
+**Built 16 Dec (decided 16 Dec, WP-H9, steps 2-5):** no fixed keyword list decides what a message means. The
 router's price, counter, agreement, payment and change words go; the model reads each message with the
 conversation's history and context (#301). What stays fixed: a message that is exactly STOP / UNSUBSCRIBE, with
 one confirm question before the stop (#302); the guards on the AI's own replies (#304, #311); the instant page
@@ -114,7 +114,7 @@ once per visit, so a page reload that rejoins the room neither repeats it nor gr
 
 LiveKit's fallback adapters switch vendors inside a live call. In free STT mode the number of calls at once is capped (`KX_APP_VOICE_MAX_CONCURRENT_FREE`); above it the visitor gets chat.
 
-**Planned (decided 16 Dec, WP-H10, not built yet):** the speech-to-text backup gets the call's voice detector
+**Built 16 Dec (decided 16 Dec, WP-H10, step 9; the real calls and the 10-call load test are still to run):** the speech-to-text backup gets the call's voice detector
 (Silero) (#227); a longer pause (about 1.2 s) and LiveKit's turn-detector model are tried in real calls and the
 better one kept (#228); when an answer takes over about 1.5 s the AI says a short filler, then speaks the reply
 sentence by sentence as it is written (#314); 10 calls at once are load-tested on the server before voice goes live
@@ -150,7 +150,7 @@ one follow-up question (WP-H3); an empty site map counts as none and the instant
 "go", "redirect", "page" and plurals (WP-H4). On 16 Dec the website test passed against the authentic local stack
 (#315): 76 model calls, all Gemini 3.8 Flash, pages moved, Arabic answered, no price in a reply.
 
-**Planned (decided 15–16 Dec, not built yet):** contact details by chat text only, on every channel: no contact
+**Built 16 Dec (decided 15–16 Dec, WP-H8 / WP-H9, steps 3-7):** contact details by chat text only, on every channel: no contact
 card, form or tick boxes, and the buyer's own typed words are the channel consent (WP-H8, #176, #177, #306); one
 contact check in words, shown in the CRM as ✓✓ (#179); returning visitors known by a browser key (90 days) or a
 "continue the chat" link (30 days) (#182, #299). A product or family named opens its page and up to five products
@@ -230,10 +230,12 @@ WP-H12): the request and response bodies in the logs too, secrets always hidden 
   enquiry desk to the API (FRONTEND_GUIDE; `docs/handoff/WEBSITE_API.md` §5).
 - **A website turn is slow (16 Dec test):** about 8 model calls a turn, so turns took 5–22 s on Gemini 3.8 Flash
   (`live-test/TEST_REPORT.md` §18). Fewer calls per turn (#326, target under 10 s for a money turn), a 25 s turn
-  limit (#243) and thinking-step lines (#313) come with WP-H9.
-- **15–16 Dec decisions not built yet** (WP-H8, WP-H9, WP-H10, WP-H12: `docs/V1_CHANGE_PLAN.md` "16 Dec build
-  plan"; OPEN_QUESTIONS part 3). This document describes the code as it is; nothing counts as closed until the whole
-  application passes several end-to-end scenarios (#316). The biggest design changes ahead: the AI reads every
+  limit (#243) and thinking-step lines (#313) came with WP-H9 (built 16 Dec); in the live test of 17 Dec the median
+  website reply took 7.6 s on Claude Sonnet and 16.7 s on Gemini Pro, none over 25 s (`docs/AI_TESTED_REPORT.md`).
+- **15–17 Dec decisions, built 16–17 Dec** (WP-H8, WP-H9, WP-H10, WP-H12 and #333–#335: `docs/V1_CHANGE_PLAN.md`
+  "16 Dec build plan", steps 2–13b; OPEN_QUESTIONS part 3); the SRS's ten scenarios passed live on 17 Dec (step 14,
+  `docs/AI_TESTED_REPORT.md`). Nothing counts as closed until the whole application, its screens included, passes
+  several end-to-end scenarios (#316). The biggest design changes they brought: the AI reads every
   message instead of the router's word lists (#301, §4); the stage flow (QUOTATION only once Approval 1 is given and
   the quote is sent, NEGOTIATION when the buyer replies, no PAYMENT stage: WON straight from READY_TO_CLOSE,
   #319–#321); contact details by chat text on every channel with consent from the buyer's own words (#176, #177);

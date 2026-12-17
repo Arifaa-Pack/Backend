@@ -76,9 +76,11 @@ LOST reasons (`reason` when moving to LOST): `price_too_high`, `delivery_not_sui
 
 Rules the screens must respect:
 
-* **Approvals, price-list edits, settings, payments, WON, reopen** need a session signed in with the
-  authenticator app (`mfa=true` in the login answer). An email-code session gets `403` there: show "sign in
-  with your authenticator app to approve".
+* **Approvals, price-list edits, settings, payments, WON, reopen** need the two-step sign-in (`mfa=true` in the
+  login answer): since 17 Dec (#333) the authenticator app or the email code. Only the break-glass admin account
+  needs its authenticator, and replacing an authenticator that already works needs a sign-in with it (`403`
+  "sign in with your authenticator app to replace it ..."). A session without it gets `403` "multi-factor
+  authentication required": show "sign in again to approve".
 * **No cost or margin on the v1 screens** (§3: "See cost and margin data: not in v1"). The endpoint
   `GET /v1/quote-versions/{id}/costs` exists for the MD only; leave it out of v1 screens unless asked. (Decided 1 Dec, #112, WP-D12: the ERP cost and a below-cost warning become visible to the manager and the MD.)
 * **Opted out** (`opted_out_at` set on the deal): show the badge; the API refuses messages to that buyer.
@@ -149,6 +151,20 @@ document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
   for-sale state, stock in the ERP unit) is the catalogue screen; the manager's for-sale switch is `PUT
   /catalogue/products/{sku}/for-sale`; the admin or the manager sets or removes a link with `PUT
   /catalogue/products/{sku}/website-link` (that confirms it, and imports leave it alone).
+* **Which catalogue endpoint for what (#200, #201, #202, #203; 16 Dec):**
+  * **Products** (`GET /v1/products`, `POST /v1/products`, `PATCH /v1/products/{id}`) carry the product itself:
+    name, SKU, MOQ, delivery days, units per carton, the for-sale state. They change rarely.
+  * **Price tiers** (`/v1/products/{id}/price-tiers`, `/v1/price-tiers/{id}`, the history on
+    `/v1/products/{id}/history` and `/v1/price-list/history`) carry the prices per quantity band and their
+    history; use them for every price change. A tier's `list_price` is the price per piece the quote uses for
+    that quantity band (the AI says it per ERP unit, for example per unit of 500 pcs); `min_price` is the floor
+    the AI never goes below and is never shown to a buyer. Example: a tier of 1,000 to 49,999 pcs with
+    `list_price` 0.25 and `min_price` 0.23: a buyer of 20,000 pcs is quoted 0.25 a piece; in negotiation the
+    AI may come down in up to 3 steps to 0.23, never lower; below that only the manager's special price.
+  * **Stock** (`GET/PUT /v1/stock`) is kept apart from the product because it changes with every ERP import
+    (daily) while the product rarely does.
+  * **Website link** (`PUT /v1/catalogue/products/{sku}/website-link`) links an ERP item to its website product
+    page; the admin or the manager sets or removes it, and imports leave a link set this way alone.
 * **Qualification (#103, WP-D6):** a basic deal (a basic product description and one verified channel; the name is
   optional, 2 Dec) arrives as "Pricing needed" for a manual quote; show clearly what is known and what is missing.
   A staff "new manual deal" form needs only those.
@@ -175,7 +191,9 @@ document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
 2. Second step, either:
    * `POST /v1/auth/mfa/totp {challenge_token, code}` -> tokens with `mfa: true`; or
    * `POST /v1/auth/mfa/email/send {challenge_token}` (204; a 6-digit code goes to the work email, valid
-     10 minutes), then `POST /v1/auth/mfa/email/verify {challenge_token, code}` -> tokens with `mfa: false`.
+     10 minutes), then `POST /v1/auth/mfa/email/verify {challenge_token, code}` -> tokens with `mfa: true`
+     (17 Dec, #333: either second step is the two-step sign-in; only the break-glass admin gets `mfa: false`
+     with the email code, and replacing an active authenticator needs an authenticator sign-in).
 3. Answer (`TokenOut`): `access_token` (RS256 JWT, 15 minutes), `expires_in`, `mfa`, `amr`,
    `must_change_password`, `totp_enrolled`, `user`. Send `Authorization: Bearer <access_token>` on every call.
 4. The refresh token is set as an **HttpOnly cookie `kx_refresh`** (path `/v1/auth`, SameSite=Strict, Secure
@@ -210,8 +228,9 @@ document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
    (`kx.core.settings.AuthSettings`).
 7. 16 Dec (#280): a one-time password works 24 hours (`temp_password_expires_at` on `GET /v1/users`); after
    that the sign-in answers `401` "your one-time password has expired: ask your manager for a new one".
-   `POST /v1/users/{id}/one-time-password` issues a new one (shown once, with `expires_at`): the manager or the
-   MD at any time, the admin once the last one has expired (`403` with the reason before). #270: a refused
+   `POST /v1/users/{id}/one-time-password` issues a new one (shown once, with `expires_at`): the admin, the
+   manager or the MD at any time (#334, 17 Dec), never for their own account (`403` "use 'change password' for
+   your own account"). #270: a refused
    authenticator code says why in `detail`: "this code was already used ...", "... your phone's clock seems
    off ...", "this code comes from an older QR code ... scan the newest QR code" (show it as it is).
 
@@ -258,8 +277,8 @@ when the session ends: 12 hours after sign-in, or after "Sign out" / a password 
 
 Client decision: staff keep the whole catalogue in **one workbook**. One upload updates the CRM (prices, tiers,
 MOQ, delivery days) **and** the CMS (product details as **drafts**; a manager previews and publishes them in the
-CMS, then the website changes). Prices never go to the CMS. Who: **manager, MD, admin**, signed in with the
-authenticator app (`403` otherwise).
+CMS, then the website changes). Prices never go to the CMS. Who: **manager, MD, admin**, with the two-step
+sign-in (the authenticator app or the email code, #333; `403` otherwise).
 
 Screen "Product workbook" (under Catalogue), three buttons and one result panel:
 
@@ -321,7 +340,7 @@ Screen "Message texts" (Settings), grouped by `group`: `ai` (what the AI says in
 * **History** (the MD's view): `GET /v1/texts/{key}/history`: who, when, old and new text, translations.
 * "Translate all missing languages" button: `POST /v1/texts/translate-missing` (manager / MD).
 
-**WhatsApp / email templates** (`/v1/admin/message-templates`, manager, MD, admin with the authenticator app):
+**WhatsApp / email templates** (`/v1/admin/message-templates`, manager, MD, admin with the two-step sign-in):
 every edit is a version. Editing the **live** WhatsApp template creates a new version (`provider_status:
 submitted`, `provider_name` e.g. `quote_ready_v2`, the name to submit to Meta); the live version (`live: true`)
 keeps being sent until Meta approves the new one, then record Meta's decision with `POST

@@ -1,15 +1,16 @@
-# Frontend changes for the 15-16 Dec decisions (backend branch `Debug_Logs`)
+# Frontend changes for the 15-17 Dec decisions (backend branch `Debug_Logs`)
 
 **Who reads what:** section 1 is for **Rizwan** (the website); sections 2 and 3 are for **Nishath** (the CRM and the
 CMS screens). Each change says what the user sees, the decision it comes from (`docs/OPEN_QUESTIONS.md` part 3,
 "#nnn"), the backend step that builds its API (`docs/V1_CHANGE_PLAN.md`, "16 Dec build plan", "Steps and hours") and a
 short check.
 
-**State on 16 Dec:** decided, **not built yet**, unless a line says "backend: exists today". The backend is built in
-this order: WP-H9 (steps 2-5), WP-H8 (steps 6-7), WP-H10 (step 9), WP-H12 (steps 10-13). When a backend part is built,
-its exact API (endpoint, field and event names) is added to this file and to the generated API documents
-(`CRM_API.md`, `WEBSITE_API.md`, `CMS_API.md`); until then the names below that say "final when built" may still change.
-**Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
+**State on 17 Dec:** the **backend of every change below is built** (16-17 Dec, steps 2-13b of the 16 Dec build plan)
+and passed the live end-to-end scenarios of 17 Dec (step 14, `docs/AI_TESTED_REPORT.md`); each change names the step
+that built it, and its exact API (endpoints, fields, events) is in the regenerated `CRM_API.md`, `WEBSITE_API.md` and
+`CMS_API.md` (17 Dec). What step 14 changed for the screens is in 2.14. The screens themselves are still to do (step
+16: Claude makes the small ones locally on a `Hamthan_Fix` branch for Hamthan's test; the rest is for Rizwan and
+Nishath). **Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
 
 ## 1. Website (Rizwan)
 
@@ -391,6 +392,31 @@ Backend: **built 16 Dec (step 13)**.
 
 **Check:** mark a test deal LOST, run the daily check (or wait for 09:13): the inbox shows the win-back item; edit
 the text, add "AED 5": Send is refused; remove it and Send: the timeline shows the message out.
+
+### 2.14 From the live end-to-end test (17 Dec, step 14)
+
+Backend: **built 17 Dec (step 14)**. Small screen changes only.
+
+- **Two new message texts (#243):** Settings > Message texts (`GET /v1/texts`) lists `ai.offer_per_unit` ("Our offer is
+  {currency} {amount} per unit of {pieces} pcs.") and `ai.offer_per_piece` ("Our offer is {currency} {amount} per
+  piece."), English and Arabic. The AI says this line when its own reply left the offer out, or when a website reply
+  would take longer than 25 seconds. Show `{currency}`, `{amount}` and `{pieces}` as chips that must be kept (an edit
+  without them answers 422, as for every text).
+- **The buyer's time zone:** a new buyer's `timezone` (on `GET /v1/contacts/{id}` and the deal's contact) now comes
+  from their phone number's country, or from the delivery country when only an email is known (a Saudi buyer:
+  Asia/Riyadh); follow-ups and every message keep to the buyer's own hours. Show it on the contact panel ("Buyer's
+  local time: 14:05, Asia/Riyadh") with the edit staff already have (`PATCH /v1/contacts/{id}` `timezone`).
+- **Printing before the first quote (§23 scenario 5):** a printed item the buyer asks for before the first quotation
+  is saved on the requirement (`spec.printing` with the buyer's words) and its quotation becomes a **Pricing needed**
+  task for the salesperson; it is never quoted at the plain item's list price. Show `spec.printing` on the
+  requirement line ("Printing: our logo in 2 colours").
+- **Offers per ERP unit (#151):** the AI's offers are worked out and said per ERP unit with two decimals ("AED 54.50 per
+  unit of 500 pcs"). The quotation itself is unchanged. No screen change.
+- **Approval reminders (§16):** the reminders and the manager's escalation of an unanswered approval now really
+  arrive (they were dropped before). They are the existing inbox and alert items; no screen change.
+
+**Check:** a website chat asks for "plastic containers with our logo printed": the deal's requirement shows the
+printing and the inbox a Pricing needed task; Settings > Message texts lists the two offer lines.
 
 ## 3. CMS screens (Nishath)
 

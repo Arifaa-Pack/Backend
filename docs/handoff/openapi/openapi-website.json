@@ -1139,7 +1139,8 @@
                 "enum": [
                   "email",
                   "call",
-                  "whatsapp"
+                  "whatsapp",
+                  "telegram"
                 ]
               },
               {
@@ -1271,6 +1272,17 @@
               }
             ],
             "title": "Reply"
+          },
+          "telegram_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Url"
           }
         },
         "type": "object",
@@ -1288,7 +1300,8 @@
               "product_open",
               "product_dwell",
               "enquiry_add",
-              "idle"
+              "idle",
+              "greeting"
             ],
             "title": "Type"
           },
@@ -1855,6 +1868,32 @@
                 "type": "null"
               }
             ]
+          },
+          "visitor_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 16,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitor Key"
+          },
+          "continue_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continue Token"
           }
         },
         "type": "object",
@@ -1883,6 +1922,11 @@
           "voice_available": {
             "type": "boolean",
             "title": "Voice Available"
+          },
+          "continued": {
+            "type": "boolean",
+            "title": "Continued",
+            "default": false
           }
         },
         "type": "object",

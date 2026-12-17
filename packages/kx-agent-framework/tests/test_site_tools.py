@@ -137,6 +137,20 @@ def test_the_prompt_knows_the_page_and_how_to_move_it() -> None:
     assert "find_products" not in deal_facts(ctx("whatsapp"))
 
 
+def test_the_website_prompt_names_only_tools_the_assistant_has() -> None:
+    """Step 15 (17 Dec): the website guide still told the model to "call ask_for_contact once" and spoke of
+    "the ticks on the card", a tool and a card retired on 16 Dec (#176). Every tool it names must be one
+    the website assistant really has."""
+    import re
+
+    from kx.agents.runtime.middleware import WEBSITE_GUIDE
+
+    named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", WEBSITE_GUIDE))
+    assert {"show_product", "find_products", "set_contact"} <= named
+    assert named <= available_tools(ctx("web_chat", fast=True))
+    assert "ticks" not in WEBSITE_GUIDE
+
+
 def test_every_channel_knows_the_range_from_the_site_map() -> None:
     """Live Telegram test, 3 Dec: "list the products" got no list; the fast model knew nothing of the range."""
     for channel in ("telegram", "whatsapp", "web_chat"):

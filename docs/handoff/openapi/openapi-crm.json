@@ -175,7 +175,7 @@
           "auth"
         ],
         "summary": "Mfa Email Verify",
-        "description": "Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP is used).",
+        "description": "Step 2 with the email code: `mfa=true` like the authenticator (#333, 17 Dec), except the\nbreak-glass admin; replacing a working authenticator still needs an authenticator sign-in.",
         "operationId": "mfa_email_verify_v1_auth_mfa_email_verify_post",
         "requestBody": {
           "content": {
@@ -399,6 +399,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StaffUserOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/me/telegram-link": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Telegram Link",
+        "description": "#149 (16 Dec): the signed-in staff member's link to the company's Telegram bot (24 hours). Opening\nit and pressing Start once makes CRM notices (approval waiting, special price, pricing needed ...)\nreach their Telegram too. 503 when the bot is not set up.",
+        "operationId": "telegram_link_v1_auth_me_telegram_link_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkOut"
                 }
               }
             }
@@ -1135,7 +1200,7 @@
           "users"
         ],
         "summary": "Unlock",
-        "description": "Admin (MFA): lift a lock-out after too many wrong passwords or codes.",
+        "description": "Admin (MFA): lift a lock-out after too many wrong passwords or codes (the whole account and every\nPC locked out of it).",
         "operationId": "unlock_v1_users__user_id__unlock_post",
         "parameters": [
           {
@@ -1172,6 +1237,156 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserAdminOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user_id}/lockouts": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Lockouts",
+        "description": "#274 (16 Dec): the PCs with wrong passwords or codes on this account (locked ones first) and the\naccount-wide lock, for the Users screen. `POST /users/{id}/unlock` clears them all.",
+        "operationId": "lockouts_v1_users__user_id__lockouts_get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockoutsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{user_id}/one-time-password": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Reissue Password",
+        "description": "#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the\nmanager or the MD at any time. The person's sessions end; they choose their own password at the next\nsign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD\nfor the MD; the manager not for the admin account.",
+        "operationId": "reissue_password_v1_users__user_id__one_time_password_post",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordIssuedOut"
                 }
               }
             }
@@ -1244,6 +1459,23 @@
                 }
               ],
               "title": "Owner User Id"
+            }
+          },
+          {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact Id"
             }
           },
           {
@@ -1508,6 +1740,286 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DealDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/buyers": {
+      "get": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Buyers Board",
+        "description": "#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the \u2713\u2713 once\nthey confirmed their details, #179) holding their deals, one per product (#115), each with its stage.\nA website visitor not identified yet has `identified` false (\"Website visitor (not identified)\"); once\nidentified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts\ncards, newest activity first. A salesperson sees only the buyers of their own deals (\u00a73).",
+        "operationId": "buyers_board_v1_deals_buyers_get",
+        "parameters": [
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DealStage"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "name": "owner_user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
+            }
+          },
+          {
+            "name": "contact_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
+            }
+          },
+          {
+            "name": "min_value_aed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Value Aed"
+            }
+          },
+          {
+            "name": "max_value_aed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Value Aed"
+            }
+          },
+          {
+            "name": "opted_out",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opted Out"
+            }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unassigned"
+            }
+          },
+          {
+            "name": "escalated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Escalated"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_BuyerCard_"
                 }
               }
             }
@@ -1814,7 +2326,7 @@
           "deals"
         ],
         "summary": "Deal Quotes",
-        "description": "\u00a720.4 quote versions, newest first (the screen compares two side by side).",
+        "description": "\u00a720.4 quote versions, newest first (the screen compares two side by side). #218 (16 Dec): each with\nits lines, its newest approval (who decided, when, the note) and when and where it was sent.",
         "operationId": "deal_quotes_v1_deals__deal_id__quotes_get",
         "parameters": [
           {
@@ -1891,7 +2403,7 @@
           "deals"
         ],
         "summary": "Request Quote",
-        "description": "Ask the backend to build the quote from the price list (\u00a711.1). The AI never prices; staff approve\nbefore anything is sent.",
+        "description": "Ask the backend to build the quote from the price list (\u00a711.1). The AI never prices; staff approve\nbefore anything is sent. #206 (16 Dec): when it cannot be priced the 422 names the line and the cause\n(`reason`: line_not_matched, line_no_quantity, priced_by_hand, price_missing, below_moq,\noutside_tiers; `requirement_id`, `sku`), the salesperson can quote it by hand\n(POST /v1/deals/{id}/quotes/manual), and the manager and the MD are warned when the catalogue needs\nupdating (no price, or no tier for the quantity).",
         "operationId": "request_quote_v1_deals__deal_id__quotes_post",
         "parameters": [
           {
@@ -1966,7 +2478,7 @@
           "deals"
         ],
         "summary": "Move",
-        "description": "Move the deal to another stage (rules in \u00a75). A stage needs what it stands for, whoever moves it\n(WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a\ndrafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`),\nREADY_TO_CLOSE the final quote approved (`needs_final_quote`); LOST needs a reason. PAYMENT and WON\nhave their own actions (`POST /payments`, `POST /won`): here 422 `own_action`. The deal page lists\nthe moves that will work in `next_stages`. `expected_version` guards against overwriting a newer\nchange (409).",
+        "description": "Move the deal to another stage (rules in \u00a75). A stage needs what it stands for, whoever moves it\n(WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a\ndrafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`),\nREADY_TO_CLOSE the final quote approved and sent (`needs_final_quote`); LOST needs a reason. WON has\nits own action (`POST /won`, with any advance, #193): here 422 `own_action`. The deal page lists\nthe moves that will work in `next_stages`. `expected_version` guards against overwriting a newer\nchange (409).",
         "operationId": "move_v1_deals__deal_id__stage_post",
         "parameters": [
           {
@@ -3393,6 +3905,164 @@
         }
       }
     },
+    "/v1/deals/{deal_id}/winback": {
+      "get": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Winback Message",
+        "description": "#232 (16 Dec): the newest win-back message of a LOST deal (the inbox item `winback` opens it):\nthe AI's draft to check, or what was sent or skipped. 404 when the deal never had one.",
+        "operationId": "winback_message_v1_deals__deal_id__winback_get",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WinbackOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Winback Decide",
+        "description": "#232: the salesperson sends the win-back message (the AI's draft, or `text` when edited) or skips\nit. It goes through the outbound gate like a follow-up (contact hours, the weekly cap, the marketing\nswitch), on WhatsApp outside the 24-hour window as the approved win-back template. Refused: 422\n`unapproved_price` (any amount or percentage), `opt_out`, `empty`, `drafting` (the AI is still writing\nand no `text` was given), `template` (the window is closed and the template is not approved yet),\n`no_address`; 404 when no win-back message waits. Who may write to the buyer: the deal's salesperson,\nthe manager, the MD.",
+        "operationId": "winback_decide_v1_deals__deal_id__winback_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WinbackIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WinbackOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/deals/{deal_id}/call": {
       "post": {
         "tags": [
@@ -3654,7 +4324,7 @@
           "deals"
         ],
         "summary": "Payment",
-        "description": "\u00a715.1 / D20: the salesperson (human, MFA) confirms the advance; every detail is optional. The deal\nmoves to PAYMENT.",
+        "description": "\u00a715.1 / D20: the salesperson (human, MFA) confirms a payment; every detail is optional. #321 / #193\n(16 Dec): in READY_TO_CLOSE or on a WON deal (a later balance); the stage does not move.",
         "operationId": "payment_v1_deals__deal_id__payments_post",
         "parameters": [
           {
@@ -3739,7 +4409,7 @@
           "deals"
         ],
         "summary": "Won",
-        "description": "\u00a715.2: WON (mandatory) with an optional expected re-order date; the order record is created.",
+        "description": "\u00a715.2: WON (mandatory) with an optional expected re-order date; the order record is created. #321 /\n#193 (16 Dec): straight from READY_TO_CLOSE; the advance, when given, is recorded first.",
         "operationId": "won_v1_deals__deal_id__won_post",
         "parameters": [
           {
@@ -3994,7 +4664,7 @@
           "deals"
         ],
         "summary": "Take Over",
-        "description": "\u00a73: the MD takes the deal over; the salesperson is read-only until hand-back.",
+        "description": "\u00a73: the MD (or, #168 16 Dec, the manager) takes the deal over; the salesperson is read-only until\nhand-back.",
         "operationId": "take_over_v1_deals__deal_id__takeover_post",
         "parameters": [
           {
@@ -4069,7 +4739,7 @@
           "deals"
         ],
         "summary": "Hand Back",
-        "description": "End an MD or manager takeover: the salesperson can edit and approve again (\u00a73).",
+        "description": "End an MD or manager takeover: the salesperson can edit and approve again (\u00a73). The person who took\nit over hands it back, or the MD.",
         "operationId": "hand_back_v1_deals__deal_id__handback_post",
         "parameters": [
           {
@@ -4229,7 +4899,7 @@
           "quotes"
         ],
         "summary": "Get Version",
-        "description": "\u00a711.3 quote approval screen: one quote version with its lines, terms, delivery and totals.",
+        "description": "\u00a711.3 quote approval screen: one quote version with its lines, terms, delivery and totals; #218\n(16 Dec) also its newest approval with who decided, and when and where it was sent.",
         "operationId": "get_version_v1_quote_versions__version_id__get",
         "parameters": [
           {
@@ -4705,7 +5375,7 @@
           "quotes"
         ],
         "summary": "Decide",
-        "description": "Human + MFA only. Whose deal it is, takeover and special price are checked in the service.",
+        "description": "Human + MFA only. Whose deal it is, takeover and special price are checked in the service.\n#214: the answer names who decided.",
         "operationId": "decide_v1_approvals__approval_id__decision_post",
         "parameters": [
           {
@@ -5786,9 +6456,46 @@
           "price list"
         ],
         "summary": "Import Price List",
-        "description": "Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency). All rows are\nvalidated first; any error saves nothing and returns the row errors (\u00a710).",
+        "description": "Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency; quantities\nin the item's units). #212 (16 Dec): first `dry_run=true`, the preview, which saves nothing: every\ntier with its old and new price, the bad rows, and the sent quotations the change would make\noutdated. Then the same file without `dry_run` saves it (\"Apply\"). #210: a file with bad rows answers\n422 `price_list_rows` with every bad row (`errors`: row, field, error) and saves nothing. A price that\nmoves more than the setting `pricing.big_change_pct` (30 %) answers 422 `price_list_big_change`\n(`big_changes`) until it is sent with `confirm=true`.",
         "operationId": "import_price_list_v1_price_list_import_post",
         "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Dry Run"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Confirm"
+            }
+          },
+          {
+            "name": "file_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "File Name"
+            }
+          },
           {
             "name": "authorization",
             "in": "header",
@@ -6356,7 +7063,7 @@
           "product workbook"
         ],
         "summary": "Apply",
-        "description": "Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everything or nothing.\n409 when the catalogue changed since the preview (preview again); 422 when the file has errors.",
+        "description": "Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everything or nothing.\n409 when the catalogue changed since the preview (preview again); 422 when the file has errors.\n`file_name` (optional) goes to the import history (#288).",
         "operationId": "apply_v1_catalogue_workbook_apply_post",
         "parameters": [
           {
@@ -6369,6 +7076,25 @@
               "maxLength": 64,
               "title": "Token"
             }
+          },
+          {
+            "name": "file_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the file's name, for the import history",
+              "title": "File Name"
+            },
+            "description": "the file's name, for the import history"
           },
           {
             "name": "authorization",
@@ -6426,6 +7152,87 @@
         }
       }
     },
+    "/v1/catalogue/imports": {
+      "get": {
+        "tags": [
+          "product workbook"
+        ],
+        "summary": "Import History",
+        "description": "#288 (16 Dec): every ERP import, product workbook upload and price-list upload, newest first: when,\nwho, the file name, rows, created, updated, errors and CMS drafts (from the audit log).",
+        "operationId": "import_history_v1_catalogue_imports_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportRunOut"
+                  },
+                  "title": "Response Import History V1 Catalogue Imports Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/catalogue/erp-import": {
       "post": {
         "tags": [
@@ -6444,6 +7251,25 @@
               "default": false,
               "title": "Dry Run"
             }
+          },
+          {
+            "name": "file_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "the file's name, for the import history",
+              "title": "File Name"
+            },
+            "description": "the file's name, for the import history"
           },
           {
             "name": "authorization",
@@ -6946,358 +7772,6 @@
         }
       }
     },
-    "/v1/price-proposals": {
-      "get": {
-        "tags": [
-          "admin",
-          "prices"
-        ],
-        "summary": "Proposals",
-        "description": "Material price proposals (from the v2 scraper or staff) waiting for the manager's decision.",
-        "operationId": "proposals_v1_price_proposals_get",
-        "parameters": [
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "enum": [
-                "proposed",
-                "approved",
-                "rejected",
-                "superseded"
-              ],
-              "type": "string",
-              "default": "proposed",
-              "title": "Status"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_RateOut_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/price-proposals/{rate_id}/approve": {
-      "post": {
-        "tags": [
-          "admin",
-          "prices"
-        ],
-        "summary": "Approve",
-        "description": "Manager (MFA): accept a proposed material rate (may be corrected); it becomes the current rate.",
-        "operationId": "approve_v1_price_proposals__rate_id__approve_post",
-        "parameters": [
-          {
-            "name": "rate_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Rate Id"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RateDecisionIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/price-proposals/{rate_id}/reject": {
-      "post": {
-        "tags": [
-          "admin",
-          "prices"
-        ],
-        "summary": "Reject",
-        "description": "Manager (MFA): reject a proposed material rate.",
-        "operationId": "reject_v1_price_proposals__rate_id__reject_post",
-        "parameters": [
-          {
-            "name": "rate_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Rate Id"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RateDecisionIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RateOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/materials/freshness": {
-      "get": {
-        "tags": [
-          "admin",
-          "prices"
-        ],
-        "summary": "Freshness",
-        "description": "How old each material's approved rate is (stale rates block pricing).",
-        "operationId": "freshness_v1_materials_freshness_get",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FreshnessOut"
-                  },
-                  "title": "Response Freshness V1 Materials Freshness Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              },
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "4XX": {
-            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/settings": {
       "get": {
         "tags": [
@@ -7694,7 +8168,7 @@
           "dashboard"
         ],
         "summary": "Summary",
-        "description": "Compact pipeline summary: deals by stage, open pipeline value, approvals pending / overdue, open\ntasks.",
+        "description": "Compact pipeline summary: deals by stage, open pipeline value, approvals pending / overdue, open\ntasks. #207 (16 Dec): the material-rate list only with the v2 cost pricing.",
         "operationId": "summary_v1_dashboard_summary_get",
         "parameters": [
           {
@@ -8025,7 +8499,7 @@
           "admin"
         ],
         "summary": "Get Level",
-        "description": "D35 kill switch: the current level and what it stops.",
+        "description": "D35 kill switch: the current level, what it stops, and (#278) each channel's own switch.",
         "operationId": "get_level_v1_admin_kill_switch_get",
         "parameters": [
           {
@@ -8088,7 +8562,7 @@
           "admin"
         ],
         "summary": "Set Level",
-        "description": "Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, hold); logged.",
+        "description": "Admin, manager or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, hold);\nlogged.",
         "operationId": "set_level_v1_admin_kill_switch_put",
         "parameters": [
           {
@@ -8114,6 +8588,98 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/KillSwitchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KillSwitchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/kill-switch/channels/{channel}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Channel",
+        "description": "#278 (16 Dec): switch one channel off or on, whatever the level: `whatsapp`, `email`, `telegram`,\n`phone` (calls), `web_chat` (the website assistant) or `voice` (website voice). Logged.",
+        "operationId": "set_channel_v1_admin_kill_switch_channels__channel__put",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "whatsapp",
+                "email",
+                "telegram",
+                "phone",
+                "web_chat",
+                "voice"
+              ],
+              "type": "string",
+              "title": "Channel"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelSwitchIn"
               }
             }
           }
@@ -8272,7 +8838,7 @@
           "records"
         ],
         "summary": "Contact",
-        "description": "\u00a720.6 one contact (a salesperson only for contacts of their own deals), with its company.",
+        "description": "\u00a720.6 one contact (a salesperson only for contacts of their own deals), with its company, the\n\u2713\u2713 (#179) and the expired details (#216 / #297).",
         "operationId": "contact_v1_contacts__contact_id__get",
         "parameters": [
           {
@@ -8308,7 +8874,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ContactRow"
+                  "$ref": "#/components/schemas/ContactDetailRow"
                 }
               }
             }
@@ -8345,7 +8911,7 @@
           "records"
         ],
         "summary": "Edit Contact",
-        "description": "Edit name, designation, company, preferred channel, language, time zone (phone / email change\nthrough the deal).",
+        "description": "Edit name, designation, company, preferred channel, language, time zone, and (#216 / #217, 16\nDec) the phone, email or Telegram id: one that belongs to another buyer gets 409 with the reason\n(use `claim-details`); the old value is kept in the history. A changed detail loses the \u2713\u2713.",
         "operationId": "edit_contact_v1_contacts__contact_id__patch",
         "parameters": [
           {
@@ -8391,7 +8957,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ContactRow"
+                  "$ref": "#/components/schemas/ContactDetailRow"
                 }
               }
             }
@@ -8482,6 +9048,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contacts/{contact_id}/claim-details": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Claim Details",
+        "description": "#297 step 3 (16 Dec): \"these details now belong to a new buyer\". After talking to the buyer, the\nsalesperson (or the manager / MD) moves a phone, email or Telegram id that another buyer holds to this\nbuyer: it is marked expired on the other buyer, kept in their history with the note, and their deals\nstay where they are. A detail nobody holds is simply added.",
+        "operationId": "claim_details_v1_contacts__contact_id__claim_details_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimDetailsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDetailRow"
                 }
               }
             }
@@ -8697,6 +9348,79 @@
       }
     },
     "/v1/companies/{company_id}": {
+      "get": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Company",
+        "description": "#211 (16 Dec): one company, with the list's visibility (a salesperson: the companies of their own\ndeals' contacts and those nobody is linked to yet); 404 when unknown, deleted or not visible.",
+        "operationId": "company_v1_companies__company_id__get",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Company Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "records"
@@ -8970,6 +9694,79 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Add Product",
+        "description": "#205 / #213 (16 Dec): the manager or the MD (MFA) adds one product, checked like a row of the\nproduct workbook; its text goes to the CMS as a draft for the manager to publish (`website`, default\nyes). 409 `product_exists` when the code exists already (an ERP item or any product: edit it instead);\n422 `product_invalid` with every problem (`errors`: field, error). Quotable once it has a price.",
+        "operationId": "add_product_v1_products_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/products/unpriced": {
@@ -9047,7 +9844,7 @@
           "records"
         ],
         "summary": "Product",
-        "description": "One product with its specification (from the CMS) and CRM-owned fields.",
+        "description": "One product with its specification (from the CMS) and CRM-owned fields; #283 (16 Dec): its ERP\nCategory and the ERP packing items whose description names its model (the 8342's outer cartons and\nlids; not for sale, staff only).",
         "operationId": "product_v1_products__product_id__get",
         "parameters": [
           {
@@ -9083,7 +9880,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductRow"
+                  "$ref": "#/components/schemas/ProductDetail"
                 }
               }
             }
@@ -10885,13 +11682,106 @@
         }
       }
     },
+    "/v1/deleted/{kind}/{row_id}": {
+      "get": {
+        "tags": [
+          "deleted items"
+        ],
+        "summary": "Deleted Detail",
+        "description": "#199 (16 Dec), manager / MD: one deleted record in full (`details`: every field, never a secret),\nwho deleted it, when, why, and its whole history (`history`: who changed what, oldest first). 404 when\nit is not deleted.",
+        "operationId": "deleted_detail_v1_deleted__kind___row_id__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "deal",
+                "requirement",
+                "contact",
+                "company",
+                "product",
+                "task",
+                "user"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedDetailOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/deleted/{kind}/{row_id}/history": {
       "get": {
         "tags": [
           "deleted items"
         ],
         "summary": "Deleted History",
-        "description": "Manager / MD: every delete and restore of one item (from the audit trail).",
+        "description": "Manager / MD: the item's whole history, oldest first: who changed what, its deletes and restores\n(#199, 16 Dec: before, only the deletes and restores).",
         "operationId": "deleted_history_v1_deleted__kind___row_id__history_get",
         "parameters": [
           {
@@ -11634,6 +12524,71 @@
         ],
         "title": "AppliedOut"
       },
+      "ApprovalBrief": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "status"
+        ],
+        "title": "ApprovalBrief",
+        "description": "#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided."
+      },
       "ApprovalOut": {
         "properties": {
           "id": {
@@ -11726,6 +12681,39 @@
               }
             ],
             "title": "Decision Note"
+          },
+          "assigned_user_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned User Name"
+          },
+          "approver_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approver Name"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name"
           }
         },
         "type": "object",
@@ -11823,6 +12811,89 @@
         },
         "type": "object",
         "title": "BankIn"
+      },
+      "BuyerCard": {
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Contact Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          },
+          "identified": {
+            "type": "boolean",
+            "title": "Identified",
+            "default": false
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Activity At"
+          },
+          "deals": {
+            "items": {
+              "$ref": "#/components/schemas/DealSummary"
+            },
+            "type": "array",
+            "title": "Deals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contact_id",
+          "name",
+          "last_activity_at",
+          "deals"
+        ],
+        "title": "BuyerCard",
+        "description": "#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115).\n`identified` False: a website visitor we cannot reach yet (\"Website visitor (not identified)\")."
       },
       "CallIn": {
         "properties": {
@@ -12331,6 +13402,71 @@
         "type": "object",
         "title": "ChannelAccountPatch"
       },
+      "ChannelSwitchIn": {
+        "properties": {
+          "off": {
+            "type": "boolean",
+            "title": "Off"
+          }
+        },
+        "type": "object",
+        "required": [
+          "off"
+        ],
+        "title": "ChannelSwitchIn"
+      },
+      "ClaimDetailsIn": {
+        "properties": {
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 320
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "ClaimDetailsIn",
+        "description": "#297 step 3: \"these details now belong to a new buyer\". At least one address, and a note of what\nhappened (kept on the old buyer with the expired detail)."
+      },
       "CodeIn": {
         "properties": {
           "challenge_token": {
@@ -12495,6 +13631,177 @@
         ],
         "title": "CompanyRow"
       },
+      "ContactDetailRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "designation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Designation"
+          },
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "phone_e164": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone E164"
+          },
+          "whatsapp_e164": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Whatsapp E164"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "preferred_channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Channel"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "phone_status": {
+            "type": "string",
+            "title": "Phone Status"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "expired_details": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiredDetailOut"
+            },
+            "type": "array",
+            "title": "Expired Details",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "designation",
+          "company_id",
+          "phone_e164",
+          "whatsapp_e164",
+          "email",
+          "preferred_channel",
+          "language",
+          "timezone",
+          "phone_status",
+          "source",
+          "created_at"
+        ],
+        "title": "ContactDetailRow"
+      },
       "ContactEditIn": {
         "properties": {
           "full_name": {
@@ -12573,6 +13880,54 @@
               }
             ],
             "title": "Timezone"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 320
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "telegram_chat_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Chat Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           }
         },
         "type": "object",
@@ -12708,6 +14063,23 @@
               }
             ],
             "title": "Telegram Chat Id"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
           }
         },
         "type": "object",
@@ -12849,6 +14221,23 @@
                 "type": "null"
               }
             ]
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
           }
         },
         "type": "object",
@@ -12899,10 +14288,17 @@
             "title": "Ai Paused Deals"
           },
           "materials": {
-            "items": {
-              "$ref": "#/components/schemas/FreshnessOut"
-            },
-            "type": "array",
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FreshnessOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Materials"
           }
         },
@@ -12913,8 +14309,7 @@
           "approvals_pending",
           "approvals_overdue",
           "open_tasks",
-          "ai_paused_deals",
-          "materials"
+          "ai_paused_deals"
         ],
         "title": "DashboardSummary"
       },
@@ -13011,6 +14406,44 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "quotation_in_progress": {
+            "type": "boolean",
+            "title": "Quotation In Progress",
+            "default": false
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "buyer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name"
+          },
+          "buyer_confirmed": {
+            "type": "boolean",
+            "title": "Buyer Confirmed",
+            "default": false
+          },
+          "buyer_identified": {
+            "type": "boolean",
+            "title": "Buyer Identified",
+            "default": false
           },
           "contact": {
             "$ref": "#/components/schemas/ContactOut"
@@ -13180,7 +14613,6 @@
           "QUOTATION",
           "NEGOTIATION",
           "READY_TO_CLOSE",
-          "PAYMENT",
           "WON",
           "LOST"
         ],
@@ -13279,6 +14711,44 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "quotation_in_progress": {
+            "type": "boolean",
+            "title": "Quotation In Progress",
+            "default": false
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "buyer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name"
+          },
+          "buyer_confirmed": {
+            "type": "boolean",
+            "title": "Buyer Confirmed",
+            "default": false
+          },
+          "buyer_identified": {
+            "type": "boolean",
+            "title": "Buyer Identified",
+            "default": false
           }
         },
         "type": "object",
@@ -13359,6 +14829,101 @@
         },
         "type": "object",
         "title": "DeleteIn"
+      },
+      "DeletedDetailOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deal",
+              "requirement",
+              "contact",
+              "company",
+              "product",
+              "task",
+              "user"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          },
+          "deleted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By"
+          },
+          "deleted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted By Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "how": {
+            "type": "string",
+            "title": "How"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryOut"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "deleted_at",
+          "deleted_by",
+          "deleted_by_name",
+          "reason",
+          "how",
+          "details",
+          "history"
+        ],
+        "title": "DeletedDetailOut",
+        "description": "#199 (16 Dec): one deleted record in full: what it was, who deleted it, when, why, and its history."
       },
       "DeletedOut": {
         "properties": {
@@ -13686,6 +15251,32 @@
             "type": "integer",
             "title": "Cms Products Updated",
             "default": 0
+          },
+          "no_category": {
+            "type": "integer",
+            "title": "No Category",
+            "default": 0
+          },
+          "no_category_rows": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "No Category Rows",
+            "default": []
+          },
+          "cms_new_products": {
+            "type": "integer",
+            "title": "Cms New Products",
+            "default": 0
+          },
+          "website_not_in_erp": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Website Not In Erp",
+            "default": []
           }
         },
         "type": "object",
@@ -13805,6 +15396,25 @@
               }
             ],
             "title": "Stock"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "excel": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Excel",
+            "default": {}
           }
         },
         "type": "object",
@@ -13823,6 +15433,118 @@
           "stock"
         ],
         "title": "ErpItemOut"
+      },
+      "ExpiredDetailOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "new_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Contact Id"
+          },
+          "by_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By User Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value",
+          "note",
+          "new_contact_id",
+          "by_user_id",
+          "at"
+        ],
+        "title": "ExpiredDetailOut",
+        "description": "#216 / #297: a phone, email or Telegram id taken off this buyer, with the reason staff gave."
+      },
+      "ExpiringQuoteOut": {
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deal Id"
+          },
+          "deal_number": {
+            "type": "string",
+            "title": "Deal Number"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "changed_lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed Lines"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "negotiated": {
+            "type": "boolean",
+            "title": "Negotiated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deal_id",
+          "deal_number",
+          "version_id",
+          "version_no",
+          "changed_lines",
+          "direction",
+          "negotiated"
+        ],
+        "title": "ExpiringQuoteOut",
+        "description": "#212: a sent quotation this upload would make outdated. A list-price one expires at once and its\nre-quote is drafted (#131); a negotiated one keeps its own end date (`negotiated`, #130)."
       },
       "FieldChangeOut": {
         "properties": {
@@ -13891,6 +15613,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose",
+            "default": ""
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default",
+            "default": false
           }
         },
         "type": "object",
@@ -13900,7 +15632,7 @@
           "updated_at"
         ],
         "title": "FlagOut",
-        "description": "\u00a720.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1)."
+        "description": "\u00a720.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1). #264\n(16 Dec): with what it does and its default."
       },
       "ForSaleIn": {
         "properties": {
@@ -14047,6 +15779,17 @@
             "type": "string",
             "title": "Actor"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "before": {
             "anyOf": [
               {
@@ -14094,6 +15837,43 @@
             },
             "type": "array",
             "title": "Errors"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          },
+          "big_change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Big Change Pct"
+          },
+          "needs_confirm": {
+            "type": "boolean",
+            "title": "Needs Confirm",
+            "default": false
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/TierMoveOut"
+            },
+            "type": "array",
+            "title": "Tiers",
+            "default": []
+          },
+          "expiring_quotes": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiringQuoteOut"
+            },
+            "type": "array",
+            "title": "Expiring Quotes",
+            "default": []
           }
         },
         "type": "object",
@@ -14102,6 +15882,114 @@
           "errors"
         ],
         "title": "ImportOut"
+      },
+      "ImportRunOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Name"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          },
+          "created": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "updated": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "cms_drafts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cms Drafts"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "at",
+          "by",
+          "by_name",
+          "file_name",
+          "rows",
+          "created",
+          "updated",
+          "errors",
+          "cms_drafts",
+          "details"
+        ],
+        "title": "ImportRunOut",
+        "description": "#288: one upload in the import history."
       },
       "InboxItemOut": {
         "properties": {
@@ -14146,6 +16034,17 @@
           "overdue": {
             "type": "boolean",
             "title": "Overdue"
+          },
+          "title_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title En"
           }
         },
         "type": "object",
@@ -14237,6 +16136,24 @@
           "all_held": {
             "type": "boolean",
             "title": "All Held"
+          },
+          "channels": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "enum": [
+                "whatsapp",
+                "email",
+                "telegram",
+                "phone",
+                "web_chat",
+                "voice"
+              ]
+            },
+            "type": "object",
+            "title": "Channels",
+            "default": {}
           }
         },
         "type": "object",
@@ -14386,6 +16303,35 @@
           "line_no"
         ],
         "title": "LineEditIn"
+      },
+      "LockoutsOut": {
+        "properties": {
+          "account_locked_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Locked Until"
+          },
+          "pcs": {
+            "items": {
+              "$ref": "#/components/schemas/PcLockoutOut"
+            },
+            "type": "array",
+            "title": "Pcs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_locked_until",
+          "pcs"
+        ],
+        "title": "LockoutsOut"
       },
       "LoginIn": {
         "properties": {
@@ -15238,6 +17184,61 @@
         "title": "OutdatedQuoteOut",
         "description": "D64 (#100): a sent quotation whose catalogue price changed since it was sent."
       },
+      "PackingItemOut": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          },
+          "packing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Packing"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sku",
+          "description",
+          "brand",
+          "packing",
+          "category"
+        ],
+        "title": "PackingItemOut",
+        "description": "#283 (16 Dec): an ERP packing item (not for sale) whose description names the product's model."
+      },
       "Page_ApprovalOut_": {
         "properties": {
           "items": {
@@ -15264,6 +17265,33 @@
           "items"
         ],
         "title": "Page[ApprovalOut]"
+      },
+      "Page_BuyerCard_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BuyerCard"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "Page[BuyerCard]"
       },
       "Page_CompanyRow_": {
         "properties": {
@@ -15373,33 +17401,6 @@
         ],
         "title": "Page[OrderRow]"
       },
-      "Page_RateOut_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/RateOut"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "title": "Page[RateOut]"
-      },
       "Page_TimelineOut_": {
         "properties": {
           "items": {
@@ -15448,6 +17449,26 @@
           "new_password"
         ],
         "title": "PasswordChangeIn"
+      },
+      "PasswordIssuedOut": {
+        "properties": {
+          "temporary_password": {
+            "type": "string",
+            "title": "Temporary Password"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "temporary_password",
+          "expires_at"
+        ],
+        "title": "PasswordIssuedOut",
+        "description": "#280: a new one-time password, shown once; it works until `expires_at` (24 hours)."
       },
       "PaymentIn": {
         "properties": {
@@ -15626,6 +17647,35 @@
           "paid_on"
         ],
         "title": "PaymentOut"
+      },
+      "PcLockoutOut": {
+        "properties": {
+          "ip": {
+            "type": "string",
+            "title": "Ip"
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "seconds_left": {
+            "type": "integer",
+            "title": "Seconds Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ip",
+          "failures",
+          "locked",
+          "seconds_left"
+        ],
+        "title": "PcLockoutOut",
+        "description": "#274: one PC (its IP address) with wrong passwords or codes on the account."
       },
       "PreviewOut": {
         "properties": {
@@ -15948,6 +17998,426 @@
         ],
         "title": "ProductChangeOut"
       },
+      "ProductCreateIn": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "category_code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Category Code"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "carton_qty": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carton Qty"
+          },
+          "units_per_carton": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Carton"
+          },
+          "lead_min": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Min"
+          },
+          "lead_max": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Max"
+          },
+          "custom_printing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Printing"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          },
+          "shortDescription": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortdescription"
+          },
+          "descriptionText": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descriptiontext"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "dimensions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensions"
+          },
+          "thickness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thickness"
+          },
+          "colours": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colours"
+          },
+          "lidOptions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lidoptions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "category_code"
+        ],
+        "title": "ProductCreateIn",
+        "description": "#205 (16 Dec): one new product, with the product workbook's columns (the same names and rules)."
+      },
+      "ProductDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category_code": {
+            "type": "string",
+            "title": "Category Code"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "moq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moq"
+          },
+          "carton_qty": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carton Qty"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "is_quotable": {
+            "type": "boolean",
+            "title": "Is Quotable"
+          },
+          "custom_printing": {
+            "type": "boolean",
+            "title": "Custom Printing"
+          },
+          "default_lead_days_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Lead Days Min"
+          },
+          "default_lead_days_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Lead Days Max"
+          },
+          "spec": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Spec"
+          },
+          "cms_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cms Product Id"
+          },
+          "cms_published": {
+            "type": "boolean",
+            "title": "Cms Published"
+          },
+          "cms_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cms Synced At"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "units_per_carton": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Carton"
+          },
+          "erp_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp Category"
+          },
+          "packing_items": {
+            "items": {
+              "$ref": "#/components/schemas/PackingItemOut"
+            },
+            "type": "array",
+            "title": "Packing Items",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "category_code",
+          "unit",
+          "moq",
+          "carton_qty",
+          "is_active",
+          "is_quotable",
+          "custom_printing",
+          "default_lead_days_min",
+          "default_lead_days_max",
+          "spec",
+          "cms_product_id",
+          "cms_published",
+          "cms_synced_at"
+        ],
+        "title": "ProductDetail",
+        "description": "One product with its ERP packing items (outer cartons, lids ...; staff only, #283)."
+      },
       "ProductEditIn": {
         "properties": {
           "moq": {
@@ -15973,6 +18443,30 @@
               }
             ],
             "title": "Carton Qty"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "units_per_carton": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Carton"
           },
           "unit": {
             "anyOf": [
@@ -16149,6 +18643,28 @@
               }
             ],
             "title": "Cms Synced At"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "units_per_carton": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Carton"
           }
         },
         "type": "object",
@@ -16314,6 +18830,34 @@
               }
             ],
             "title": "Currency"
+          },
+          "freight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight"
+          },
+          "freight_description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight Description"
           }
         },
         "type": "object",
@@ -16325,6 +18869,11 @@
           "line_no": {
             "type": "integer",
             "title": "Line No"
+          },
+          "line_type": {
+            "type": "string",
+            "title": "Line Type",
+            "default": "product"
           },
           "description": {
             "type": "string",
@@ -16389,6 +18938,39 @@
               }
             ],
             "title": "Carton Price"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          },
+          "unit_pack_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Pack Price"
           }
         },
         "type": "object",
@@ -16604,6 +19186,36 @@
             "type": "array",
             "title": "Lines",
             "default": []
+          },
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "sent_channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sent Channels",
+            "default": []
           }
         },
         "type": "object",
@@ -16628,133 +19240,6 @@
           "created_at"
         ],
         "title": "QuoteVersionOut"
-      },
-      "RateDecisionIn": {
-        "properties": {
-          "rate_per_unit": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rate Per Unit"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          }
-        },
-        "type": "object",
-        "title": "RateDecisionIn"
-      },
-      "RateOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "material_code": {
-            "type": "string",
-            "title": "Material Code"
-          },
-          "rate_per_unit": {
-            "type": "string",
-            "title": "Rate Per Unit"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "source": {
-            "type": "string",
-            "title": "Source"
-          },
-          "source_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Url"
-          },
-          "change_pct": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Change Pct"
-          },
-          "status": {
-            "type": "string",
-            "title": "Status"
-          },
-          "proposed_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Proposed At"
-          },
-          "decided_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided At"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "material_code",
-          "rate_per_unit",
-          "currency",
-          "source",
-          "source_url",
-          "change_pct",
-          "status",
-          "proposed_at",
-          "decided_at",
-          "note"
-        ],
-        "title": "RateOut"
       },
       "ReadIn": {
         "properties": {
@@ -16993,6 +19478,33 @@
               }
             ],
             "title": "Needed By"
+          },
+          "delivery_terms": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "collect",
+                  "deliver"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Terms"
+          },
+          "units_per_carton": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Per Carton"
           }
         },
         "type": "object",
@@ -17082,6 +19594,17 @@
               }
             ],
             "title": "Needed By"
+          },
+          "delivery_terms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Terms"
           }
         },
         "type": "object",
@@ -17411,6 +19934,12 @@
             },
             "type": "array",
             "title": "Alert Channels"
+          },
+          "telegram_linked": {
+            "type": "boolean",
+            "title": "Telegram Linked",
+            "description": "#149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -17425,7 +19954,8 @@
           "languages",
           "countries",
           "category_codes",
-          "alert_channels"
+          "alert_channels",
+          "telegram_linked"
         ],
         "title": "StaffUserOut"
       },
@@ -17784,6 +20314,25 @@
         "title": "TaskOut",
         "description": "An inbox task after \"Done\" (CRM-04, WP-E8)."
       },
+      "TelegramLinkOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "linked": {
+            "type": "boolean",
+            "title": "Linked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "linked"
+        ],
+        "title": "TelegramLinkOut",
+        "description": "#149: open this on the phone and press Start once; valid 24 hours."
+      },
       "TemplateIn": {
         "properties": {
           "channel": {
@@ -18128,6 +20677,100 @@
         ],
         "title": "TierChangeOut"
       },
+      "TierMoveOut": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "min_qty": {
+            "type": "string",
+            "title": "Min Qty"
+          },
+          "max_qty": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Qty"
+          },
+          "old_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Price"
+          },
+          "new_price": {
+            "type": "string",
+            "title": "New Price"
+          },
+          "old_min_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Min Price"
+          },
+          "new_min_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Min Price"
+          },
+          "move_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move Pct"
+          },
+          "big": {
+            "type": "boolean",
+            "title": "Big"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "sku",
+          "min_qty",
+          "max_qty",
+          "old_price",
+          "new_price",
+          "old_min_price",
+          "new_min_price",
+          "move_pct",
+          "big"
+        ],
+        "title": "TierMoveOut",
+        "description": "#212 (16 Dec): one uploaded tier against today's price for the same quantity (units)."
+      },
       "TimelineOut": {
         "properties": {
           "id": {
@@ -18163,6 +20806,17 @@
           "summary": {
             "type": "string",
             "title": "Summary"
+          },
+          "summary_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary En"
           },
           "actor_type": {
             "type": "string",
@@ -18460,6 +21114,24 @@
           "locked": {
             "type": "boolean",
             "title": "Locked"
+          },
+          "temp_password_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Password Expires At"
+          },
+          "telegram_linked": {
+            "type": "boolean",
+            "title": "Telegram Linked",
+            "description": "#149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -18477,7 +21149,8 @@
           "alert_channels",
           "backup_user_id",
           "totp_enrolled",
-          "locked"
+          "locked",
+          "telegram_linked"
         ],
         "title": "UserAdminOut"
       },
@@ -18876,6 +21549,123 @@
         ],
         "title": "WebsiteLinkIn"
       },
+      "WinbackIn": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "send",
+              "skip"
+            ],
+            "title": "Action"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "WinbackIn",
+        "description": "#232: the salesperson sends the win-back message (the AI's draft, or `text` when they edited it or\nwrote their own) or skips it. Nothing goes to the buyer without this."
+      },
+      "WinbackOut": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "drafting",
+              "ready",
+              "write",
+              "sent",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "whatsapp",
+                  "email",
+                  "telegram"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "sent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent"
+          },
+          "lost_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lost At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task_id",
+          "status",
+          "channel",
+          "draft",
+          "sent",
+          "lost_at",
+          "created_at"
+        ],
+        "title": "WinbackOut",
+        "description": "#232 (16 Dec): the win-back message of a LOST deal. `status`: drafting (the AI is writing it), ready\n(its draft waits for the salesperson), write (the AI could not write one: write it or skip it), sent,\nskipped. `draft` is the AI's text; `sent` what went to the buyer."
+      },
       "WonIn": {
         "properties": {
           "expected_reorder_date": {
@@ -18889,6 +21679,16 @@
               }
             ],
             "title": "Expected Reorder Date"
+          },
+          "advance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
