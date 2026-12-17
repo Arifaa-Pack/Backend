@@ -2610,14 +2610,14 @@ merged with step 2 and finished here.
     so the follow-ups were set for 09:00 Dubai (08:00 in Riyadh). A contact on the default zone now takes its
     phone's country zone, else the delivery country's (`settle_zone`, `kx.core.timewindow.COUNTRY_ZONES`); a
     +966 WhatsApp buyer is in Riyadh hours from the first message; a zone set on purpose never changes.
-  * **The run's model:** when the standby answered (Gemini out of quota, 17 Dec 19:46 UTC), the run record kept
+  * **The run's model:** when the standby answered (Gemini out of quota, 16 Dec 19:46 UTC), the run record kept
     the primary's name; it now names the models that answered (`RunLog.models`, `test_run_model_db.py`).
   * **"We only make aluminium":** asked for plastic containers, both models first said Arifa makes only
     aluminium (the families say "Aluminium ...", the plastic ones are "Microwave Products") without searching;
     the prompt now says the range is families, not every product, and to search before denying one (not yet
     seen live: both AI accounts were out of credit).
 * **Live results:** Claude Sonnet 57 of 58 checks (s03's last step: the guard's safe line), Gemini Pro pass 2
-  54 of 55 (s10 ran after both AI accounts ran out of credit, 17 Dec 19:46-19:48 UTC: the safe line and the
+  54 of 55 (s10 ran after both AI accounts ran out of credit, 16 Dec 19:46-19:48 UTC: the safe line and the
   hand-over, D27, as designed), the §16 ladder seen live 5 of 5; Claude replied in 7.6 s (median), Gemini Pro in
   16.7 s; the report: `docs/AI_TESTED_REPORT.md`, the proofs: `live-test/results/live_10_scenarios/`.
 * **Test stack settings for the runs (put back after):** each model pass sets `KX_PLATFORM__LLM_PRIMARY` and the
@@ -2693,3 +2693,24 @@ GitHub read access to the three frontend repos works again (17 Dec). Each repo g
   rules, units per carton and the missing-CMS warning; the CRM's buyer-first board, correcting a buyer's details,
   separate takeover and Approval 2 buttons, the quotes page, create / edit / delete, the price-list preview, the
   ERP screen, the text chips, freight and terms; the CMS's ERP drafts and deleted items.
+
+## 17 Dec: step 17, the push, and what was still open (#259, the AI re-runs)
+
+Hamthan pushed `Debug_Logs` (`f45d53a`) on 17 Dec. Then, with Gemini working again and the Anthropic account still
+out of credit (a one-token check at 11:20 UTC: "Your credit balance is too low"):
+
+* **Pass 3 of the live scenarios (#336):** the `kxlocal` image rebuilt from the pushed code (so step 15's website
+  prompt fix is in), Gemini Pro for replies and reading. s01 10/10, s06 3/3, s06b 5/5, s08 5/5, s10 5/5: s10 (the
+  trick) had never reached a model in pass 2, and fix 9 (search before saying we do not make something) is now
+  seen working: every first reply to "we need plastic containers" offered them. `docs/AI_TESTED_REPORT.md` has the
+  pass as a fifth column and section 8; proof images in `live-test/results/live_10_scenarios/run_gemini_pro_pass3/`.
+  Two test-script fixes: the script writes its console output as UTF-8 (an emoji in a reply stopped it on
+  Windows), and a scenario name matches exactly (`s06` ran `s06b` too). The out-of-credit date in the report and in
+  this log was 16 Dec 19:46 UTC, not 17 Dec. Claude's s03 waits for credit.
+* **#259, the safe data loader:** `data/` is committed. `build_data.py` writes the ERP stock list without its cost
+  columns (checked with the CRM's own reader; otherwise nothing is written) and made-up TEST prices (fixed price
+  points per unit by a hash of the PartNo without its variant number; the 650 ml container keeps the scenarios'
+  figures); `channels.json` keeps no real address (the loader takes the stack's own `KX_AUTO_SES__FROM_ADDRESS`, or
+  `-SalesEmail`); `load_data.ps1` also runs in PowerShell 7 on macOS / Linux. Run on `kxlocal`: nothing changed but
+  the 11 #173 draft products the import had not sent before; prices and channels left alone. The 'fill a dev stack'
+  step is in `FRONTEND_GUIDE.md` §0, `CRM_API.md` §1, `CMS_API.md` and `RUN_FROM_SCRATCH.md` §5.

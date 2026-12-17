@@ -233,7 +233,7 @@ def main() -> int:
     if notes:
         doc += [notes, ""]
     keys = sorted({k for r in runs.values() for k in r})
-    doc += ["## 8. Scenario by scenario", ""]
+    doc += ["## 9. Scenario by scenario", ""]
     for k in keys:
         first = next(r[k] for r in runs.values() if k in r)
         doc += [f"### {first['key'].split('_', 1)[0].upper()}: {first['title']}", "",

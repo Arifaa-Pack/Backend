@@ -634,6 +634,9 @@ def main() -> int:
     ap.add_argument("--recollect", action="store_true",
                     help="only fill in each written scenario's AI runs again from the agents database")
     args = ap.parse_args()
+    # 17 Dec: the AI may answer with an emoji; a Windows console (or a file the output is sent to) is cp1252 otherwise
+    for stream in (sys.stdout, sys.stderr):
+        getattr(stream, "reconfigure", lambda **_: None)(encoding="utf-8", errors="replace")
     out = OUT / args.run
     out.mkdir(parents=True, exist_ok=True)
     if args.recollect:
@@ -646,7 +649,8 @@ def main() -> int:
     staff = {role: Staff(role) for role in ("sales", "manager", "md")}
     results = []
     for key, fn in SCENARIOS.items():
-        if args.only and not any(key.startswith(o) for o in args.only):
+        # exact names: "s06" is s06 only, never s06b too (17 Dec)
+        if args.only and not any(o in (key, key.split("_", 1)[0]) for o in args.only):
             continue
         title, channels = fn.meta  # type: ignore[attr-defined]
         sc = Scenario(key, title, channels)
