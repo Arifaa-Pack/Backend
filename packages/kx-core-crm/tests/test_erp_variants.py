@@ -4,7 +4,9 @@ the website products.
 The sample is AppSoft's "Stock Status - Location" layout (PartNo, Item Description, Brand, Unit, Quantity,
 CostPrice, CostValue), with rows from Arifa's real file of 27 Nov (the costs are made up): odd part numbers, the
 same item in two brands, colours kept in Brand, a repeated header, numbers with thousands commas. The real file
-itself (`docs/arifa-actual-current-stock.xlsx`) is checked too when it is there."""
+is checked too: Arifa's export when this PC has it (`docs/arifa-actual-current-stock.xlsx`, kept out of git since
+17 Dec: it holds the costs, #112), else the committed copy without the costs (`data/crm/erp-stock.xlsx`, #259),
+the same 320 rows."""
 
 from __future__ import annotations
 
@@ -56,7 +58,9 @@ from kx.crm.models import (
 HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parents[2]
 SAMPLE = (HERE / "erp_sample.tsv").read_bytes()
-REAL = ROOT / "docs" / "arifa-actual-current-stock.xlsx"
+# Arifa's export (on the PC only since 17 Dec: it holds the costs, #112), else the committed copy without them (#259)
+_COPIES = (ROOT / "docs" / "arifa-actual-current-stock.xlsx", ROOT / "data" / "crm" / "erp-stock.xlsx")
+REAL = next((p for p in _COPIES if p.exists()), _COPIES[-1])
 SEED = ROOT / "apps" / "arifaa-pack" / "src" / "arifaa_pack" / "seed"
 ACTOR = Actor.system("test")
 # the client's link rules as crm_0026 seeds them (#110)

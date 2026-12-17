@@ -92,8 +92,9 @@ async def tokens() -> dict[str, str]:
 
 
 async def files(token: str) -> dict[str, Path]:
-    """Upload files that change nothing: the stack's own price list and product workbook, Arifa's ERP file."""
-    out = {"logo": k.SP / "qa-logo.png", "erp": REPO / "docs" / "arifa-actual-current-stock.xlsx"}
+    """Upload files that change nothing: the stack's own price list and product workbook, the ERP stock list
+    without costs (data/crm/erp-stock.xlsx: Arifa's own export is kept out of git since 17 Dec, #112)."""
+    out = {"logo": k.SP / "qa-logo.png", "erp": REPO / "data" / "crm" / "erp-stock.xlsx"}
     out["logo"].write_bytes(PNG_1X1)
     h = {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(base_url=k.API, timeout=120) as c:

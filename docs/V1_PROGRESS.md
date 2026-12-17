@@ -2727,5 +2727,10 @@ out of credit (a one-token check at 11:20 UTC: "Your credit balance is too low")
   {key}`, #199). Tests: the CRM's 289 and the CMS's 15 database tests, the root database tests (91) and the
   non-database suite pass; lint, mypy (405 files) and the 13 import contracts too. The hand-off pack, the feature map
   and the tester status (`ARIFA_TICKETS_STATUS.md`: 72 built, nothing left to build but #290's SES test) follow.
-* **Seen on this PC:** two leftover agent worktrees of 16 Dec in `.claude/worktrees/` (untracked) fail `ruff check .`;
-  the checks above ran without them. Left for Hamthan to remove.
+* **Cleanup (Hamthan's yes, 17 Dec):** Arifa's ERP export with the costs (`docs/arifa-actual-current-stock.xlsx`) is
+  out of git on `Debug_Logs` (git ignores it; the file stays on the PC, with a copy in
+  `kairox-platform-v1/arifa-private-files/`); the Postman run, the e2e script and the real-file test use
+  `data/crm/erp-stock.xlsx` (no costs) when the export is not there, and the test passes on both. It is still in the
+  history and on the older branches (`main`, `Bug_Fix_1`, `Hamthan_Dev` ...): cleaning the history needs a force push,
+  Hamthan's call. The two leftover agent worktrees of 16 Dec (`.claude/worktrees/`) are removed, their changes saved
+  as patches in `kairox-platform-v1/agent-worktree-backups-16dec/`; `ruff check .` passes again.

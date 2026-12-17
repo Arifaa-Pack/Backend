@@ -212,9 +212,9 @@ stay in the environment, so the manager continues on the same deal.
 
 Folder `04 Products, stock and price list`:
 
-- "Import the ERP stock list": Body -> binary -> select `docs\arifa-actual-current-stock.xlsx` from your code
-  folder. Send it with `dry_run=true` (Params tab) to see what would change, then set `dry_run=false` and send again
-  to save it.
+- "Import the ERP stock list": Body -> binary -> select `data\crm\erp-stock.xlsx` from your code folder (Arifa's
+  ERP list without the costs; Arifa's own export, with them, is kept out of git since 17 Dec, #112). Send it with
+  `dry_run=true` (Params tab) to see what would change, then set `dry_run=false` and send again to save it.
 - "List products" (saves `product_id`), then "Add a price tier": change the body to real numbers, for example
   `{"min_qty": "1000", "max_qty": null, "list_price": "0.38", "min_price": "0.33"}`. A product with a price
   becomes quotable. Put its code in `quote_sku`.

@@ -221,7 +221,7 @@ The buyer never hears about Arifa's stock (no "limited", no "not enough", no qua
 
 *27 Nov ERP decisions (#80 PartNo+Brand+Unit key, #92 model-number links, #112 cost manager/MD-only) and where the real ERP stock file is; doc updated; built 2 Dec (WP-D12)* (`decision-92-erp-website-links.md`)
 
-Arifa's real ERP stock file is `docs/arifa-actual-current-stock.xlsx` (AppSoft "Stock Status – Location": PartNo, Item Description, Brand, Unit, Quantity, CostPrice, CostValue; 320 rows). The current import cannot read it (0 rows). My earlier partial `docs/Arifa ERP stock list 27 Nov 2026.xlsx` is the other report (Stock Movement – Category) and is superseded.
+Arifa's real ERP stock file is `docs/arifa-actual-current-stock.xlsx` (AppSoft "Stock Status – Location": PartNo, Item Description, Brand, Unit, Quantity, CostPrice, CostValue; 320 rows). Since 17 Dec it is NOT in git (it holds the costs, #112): git-ignored, on the PC only (copy in kairox-platform-v1/arifa-private-files/); the committed copy without costs is `data/crm/erp-stock.xlsx` (#259). The current import cannot read it (0 rows). My earlier partial `docs/Arifa ERP stock list 27 Nov 2026.xlsx` is the other report (Stock Movement – Category) and is superseded.
 
 Hamthan's answers 27 Nov, written into `docs/OPEN_QUESTIONS.md` (#80, #91, #92, #112 in part 3; open #109, #110; go-live #111). Code NOT changed yet.
 - Key = PartNo + Brand + Unit (PartNo + Brand alone repeats in 8 rows). Odd PartNos (`2`, `838.9`) stay.
@@ -235,8 +235,6 @@ Hamthan's answers 27 Nov, written into `docs/OPEN_QUESTIONS.md` (#80, #91, #92, 
 
 **Why:** the matcher on the real file links 66 of 105 finished rows; misses: cc vs ML, colour in Brand, retail only in PartNo, unlinked items reported as counts only.
 **How to apply:** each row lists the code to change. Related: [[decision-91-stock-words]], [[answer-questions-dont-edit]].
-
----
 
 ## 6. AI pause never silent (28 Nov)
 
@@ -730,9 +728,11 @@ pushed build 28/28, fix 9 seen live, script UTF-8 + exact scenario names), `7e80
 #182 timeline `ref_type`/`ref_id`, #199 CMS `GET /v1/cms/deleted/{collection}/{key}`); Debug_Logs = 7e803b1 on GitHub.
 Frontend `Hamthan_Fix` pushed (new branches): CRM `585414d` (every section 2 item), CMS `619cdd8`, Website `feb6d3d`.
 Claude account still "credit balance is too low" (17 Dec 11:20 UTC): Hamthan will give a new key at the end if asked;
-Claude's s03 re-run waits. Open for Hamthan: docs/arifa-actual-current-stock.xlsx (cost columns in git), the two
-stale `.claude/worktrees/wf_37ef68d2-bc2-3/-5` (they fail `ruff check .`; checks run with --extend-exclude .claude),
-GitHub's Dependabot notice on Backend and Website. Frontend edit helper: scratchpad fe_edit.js keeps each file's
+Claude's s03 re-run waits. Done on Hamthan's YES (17 Dec): docs/arifa-actual-current-stock.xlsx out of git on
+Debug_Logs (git-ignored, kept on the PC + copy in kairox-platform-v1/arifa-private-files/; still in history and on
+older branches: a history purge needs a force push, his call); the two stale `.claude/worktrees` removed (patches in
+kairox-platform-v1/agent-worktree-backups-16dec/), `ruff check .` clean again. Still open: GitHub's Dependabot
+notice on Backend and Website. Frontend edit helper: scratchpad fe_edit.js keeps each file's
 line endings (the repos mix CRLF and LF).
 
 ## 24. Parallel-agent attempt 16 Dec (history)

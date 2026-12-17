@@ -14,9 +14,9 @@ It (re)writes:
                             stations, family synonyms, ERP match words, which products have a photo
   data/cms/arabic.json      English -> Arabic: the app's seed dictionary, updated with the website's own
                             src/i18n/ar.ts and ar-client.ts (the website wins: it is the newer wording)
-  data/crm/erp-stock.xlsx   Arifa's ERP stock list (docs/arifa-actual-current-stock.xlsx) WITHOUT its cost
-                            columns: the cost is for the manager and the MD only (#112), and this folder is
-                            committed for the frontend developers (#259)
+  data/crm/erp-stock.xlsx   Arifa's ERP stock list (docs/arifa-actual-current-stock.xlsx, on the PC only: git
+                            ignores it) WITHOUT its cost columns: the cost is for the manager and the MD only
+                            (#112), and this folder is committed for the frontend developers (#259)
   data/crm/test-prices.xlsx made-up TEST prices for every for-sale ERP item (see TEST_POINTS): never worked
                             out from the cost, so they say nothing about Arifa's costs or prices
 
@@ -267,6 +267,11 @@ def main() -> None:
         counts = build_cms(website if website.exists() else None)
         print("cms: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     if args.only in (None, "crm"):
+        if not Path(args.erp).exists():
+            raise SystemExit(
+                f"{args.erp}: not found. Arifa's ERP export holds the costs, so it is not in git (#112):"
+                " put it there (git ignores it) or name it with --erp."
+            )
         counts = build_prices(Path(args.erp))
         print("crm: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
 

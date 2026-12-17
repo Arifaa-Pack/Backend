@@ -206,7 +206,7 @@ print(json.dumps(out))
   await page.getByRole("button", { name: /Import \/ export/ }).click();
   await page.getByRole("menuitem", { name: /ERP import/ }).click();
   await sleep(600);
-  await page.locator('section:has-text("ERP import") input[type="file"]').setInputFiles(path.join(R, "docs/arifa-actual-current-stock.xlsx"));
+  await page.locator('section:has-text("ERP import") input[type="file"]').setInputFiles(path.join(R, "data/crm/erp-stock.xlsx")); // the ERP list without costs (17 Dec, #259)
   await settle(page, { maxMs: 60000 });
   await sleep(1200);
   const erp = rec.calls.filter((c) => /erp-import/.test(c.path)).at(-1);

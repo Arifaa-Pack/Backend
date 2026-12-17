@@ -54,7 +54,7 @@ was empty, and every page move the AI asked for was dropped ("unknown family").
 | `cms/clients.json` | 6 industries, 3 client stories, 12 client logos | the website's `src/data/clients.json` |
 | `cms/cms_seed.json` | site settings, the 6 page layouts with their section ids, 7 tour chapters, 7 stations, family synonyms, ERP match words, products with a photo | the app's seed (`apps/arifaa-pack/src/arifaa_pack/seed/`) |
 | `cms/arabic.json` | English to Arabic, 809 entries | the app's seed dictionary, updated with the website's `src/i18n/ar.ts` and `ar-client.ts` |
-| `crm/erp-stock.xlsx` | Arifa's ERP stock list: PartNo, description, brand, unit, quantity (no cost, #112) | `docs/arifa-actual-current-stock.xlsx` without its CostPrice and CostValue columns |
+| `crm/erp-stock.xlsx` | Arifa's ERP stock list: PartNo, description, brand, unit, quantity (no cost, #112) | Arifa's export (`docs/arifa-actual-current-stock.xlsx`: on the PC only, never in git since 17 Dec) without its CostPrice and CostValue columns |
 | `crm/test-prices.xlsx` | **TEST prices**, 2 tiers for each of the 105 for-sale items | made up (below), never from a cost |
 | `automation/channels.json` | **TEST** WhatsApp numbers (+971400000001 sales, +971400000002 alerts) and the sales e-mail account (`{sales_email}`, filled in by the loader) | the accounts of `live-test/scripts/e2e_seed_channels.sql` (runbook section 4) |
 | `automation/templates.json` | **TEST** placeholder texts of the 16 message templates, WhatsApp and e-mail | same names and texts as that SQL file |
@@ -82,7 +82,8 @@ was empty, and every page move the AI asked for was dropped ("unknown family").
 
 ## Refresh the data
 
-When the website or the ERP list changes:
+When the website or the ERP list changes (Arifa's ERP export holds the costs, so it is not in git: put it at
+`docs\arifa-actual-current-stock.xlsx`, which git ignores, or name it with `--erp`):
 
 ```powershell
 .venv\Scripts\python.exe data\build\build_data.py                       # website in frontend\Website, ERP in docs\
