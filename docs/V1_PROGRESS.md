@@ -2669,3 +2669,27 @@ the way is fixed.
   scratch runbook, the AI tested report and the 2 Dec end-to-end report.
 * **Noted for Hamthan:** `docs/arifa-actual-current-stock.xlsx` (in git since 30 Nov) holds the ERP CostPrice and
   CostValue columns, which #112 keeps to the manager and the MD.
+
+## 17 Dec: step 16, the frontend code (the smaller screen changes, branch `Hamthan_Fix` in each frontend repo)
+
+GitHub read access to the three frontend repos works again (17 Dec). Each repo got a new local branch
+`Hamthan_Fix` from its newest branch (the earlier `hamthan_fixed_bugs` work is already merged in): CRM and CMS from
+`vercel_version1`, the website from `rizwan`. Every commit type-checks (`tsc --noEmit`), passes ESLint and builds
+(`next build`). **Not pushed** (step 17: the frontend branches only with Hamthan's go-ahead).
+
+* **CRM** (`c5ca2b2`, hand-off copy `edf72d7`): the API types from the 17 Dec OpenAPI and `docs/handoff` synced;
+  no PAYMENT stage (Mark WON takes the optional advance, #321) and the "Quotation in progress" badge (#320); ✓✓ and
+  the buyer's time zone on the deal; the email-code texts (#333); New one-time password (#280, #334); `summary_en` /
+  `title_en` (#323); the win-back panel (#232); Get alerts on Telegram (#149); the kill switch per channel and for the
+  manager (#278, #168); the v2 material-rate panels removed (their routes answer 404 in v1). The sample backend
+  (`lib/demo`) follows.
+* **Website** (`9031e44`): the `status` lines (#313), the 40-second greeting (#233), `visitor_key` (#182), the
+  continue link (#299), the API's own error words (#224, #312), `ask_contact` ignored and `source: "chat"` (#176,
+  WP-H7), line breaks (#179). Rizwan's 10 Dec Tailwind setup needs `npm ci` once on a PC (the build otherwise stops
+  at "Cannot find module '@tailwindcss/postcss'").
+* **CMS** (`5a51975`, hand-off copy `24699a6`): the API types; the sign-in note (#333); the 503 texts of section 3
+  already show (the client shows the API's `detail`).
+* **Left for Rizwan and Nishath** (`FRONTEND_CHANGES_16DEC.md` section 0): the website's Telegram enquiry card, move
+  rules, units per carton and the missing-CMS warning; the CRM's buyer-first board, correcting a buyer's details,
+  separate takeover and Approval 2 buttons, the quotes page, create / edit / delete, the price-list preview, the
+  ERP screen, the text chips, freight and terms; the CMS's ERP drafts and deleted items.

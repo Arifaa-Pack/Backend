@@ -12,6 +12,19 @@ that built it, and its exact API (endpoints, fields, events) is in the regenerat
 16: Claude makes the small ones locally on a `Hamthan_Fix` branch for Hamthan's test; the rest is for Rizwan and
 Nishath). **Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
 
+## 0. Made locally by Claude for Hamthan's test (17 Dec, branch `Hamthan_Fix`, not pushed)
+
+Step 16 of the plan: the smaller screen changes, so Hamthan can test the whole product. Each repo has one local
+commit on a new branch `Hamthan_Fix` (from the newest branch: CRM and CMS `vercel_version1`, website `rizwan`); it
+type-checks, lints and builds. **Pushed only with Hamthan's go-ahead (step 17).** Take what is useful, change what you
+like: the rest of this page is still yours.
+
+| Repo (owner) | Commit | Done there | Still to do (this page) |
+|---|---|---|---|
+| Website (Rizwan) | `9031e44` | 1.3 thinking-step lines; 1.4 the 40-second greeting; 1.5 `visitor_key` (90 days); 1.6 `?continue=` with "Welcome back"; 1.7 the API's own error words (`detail`); 1.1 `ask_contact` ignored, the chat copy sends `source: "chat"`; 1.11 line breaks | 1.2 Telegram on the enquiry card; 1.8 the site's own move rules against `vectors/site-nav.json`; 1.9 units per carton on product pages; 1.10 the missing-CMS warning. (The 10 Dec Tailwind setup needs `npm ci` once.) |
+| CRM (Nishath) | `c5ca2b2` | API types and `docs/handoff` from 17 Dec; 2.2 no PAYMENT (Mark WON takes the advance), the "Quotation in progress" badge; 2.3 ✓✓ on the deal; 2.10 kill switch per channel (the manager too), New one-time password; 2.10a the email-code texts; 2.11 `summary_en` in the timeline and `title_en` in the inbox; 2.13 the win-back panel, Get alerts on Telegram; 2.14 the buyer's time zone; the v2 material-rate panels removed (their routes answer 404 in v1) | 2.1 the buyer-first board; 2.4 correcting phone / email / Telegram; 2.5 separate takeover buttons and Approval 2's buttons; 2.6 the quotes page; 2.7 create / edit / delete; 2.8 the price-list preview; 2.9 the ERP screen; 2.11 the text chips, flags and the dashboards' 422; 2.12 freight, terms, Quote by hand; 2.14 `spec.printing` on the requirement |
+| CMS (Nishath) | `5a51975` | API types from 17 Dec; the sign-in note (#333); section 3's 503 texts already show (the client shows the API's `detail`) | 3: ERP items as draft products, deleted items (as 2.7) |
+
 ## 1. Website (Rizwan)
 
 ### 1.1 No contact card in the chat (#176, #177)
