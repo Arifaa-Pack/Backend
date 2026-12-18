@@ -121,6 +121,7 @@ async def build_document(
     brands = {pid: brand for pid, (_, brand) in packs.items()}
     return QuoteDocument(
         number=quote.number,
+        order_ref=await session.scalar(select(Deal.number).where(Deal.id == quote.deal_id)),
         version_no=version.version_no,
         issued_on=issued_on,
         valid_until=version.valid_until,

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from conftest import new_phone
 from sqlalchemy import select
 
@@ -17,6 +18,7 @@ from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 from kx.crm.models import Contact, Deal, TimelineEvent
 
+pytestmark = pytest.mark.db
 CRM = LogicalDb.CRM
 ROLE = AiRole.ORCHESTRATOR
 

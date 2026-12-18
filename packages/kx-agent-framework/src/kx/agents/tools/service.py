@@ -71,9 +71,12 @@ async def update_requirement(requirement: RequirementPatch, runtime: Runtime) ->
     the product's units goes in `units` (6 units = 6 units of 1*1000 PCS); `quantity` + `unit` only for pieces
     or kg the buyer named. One line
     per product (#115): pass the line's requirement_id when the buyer talks about a product already on the
-    deal. A different product is its own deal (open_new_deal), unless the buyer asked to keep it on this deal
-    or it is the matching lid of a product here: then set same_deal."""
+    deal. A different product is its own deal (open_new_deal), even when the buyer asks to keep it here; only
+    the matching lid of a product here stays: then set same_deal (19 Dec)."""
     ctx = runtime.context
+    first = (requirement.product_sku or requirement.product_text) and not any(
+        r.product_sku or r.product_text for r in ctx.deal.requirements
+    )
     try:
         await ctx.gateway.update_requirement(ctx.deal_id, requirement, ctx.spec.role)
     except RuleViolation as exc:
@@ -95,11 +98,16 @@ async def update_requirement(requirement: RequirementPatch, runtime: Runtime) ->
         if reason == "new_product":  # #115 (D6b): one deal per product
             return (
                 "not saved: a different product is its own deal, and a line never changes to another "
-                "product. Call open_new_deal with it, unless the buyer asked to keep it on this deal or it "
-                "is the matching lid of a product here: then save it again with same_deal true and no "
+                "product. Call open_new_deal with it, even if the buyer asked to keep it here; only when it "
+                "is the matching lid of a product here, save it again with same_deal true and no "
                 "requirement_id"
             )
         raise
+    if first:  # 19 Dec: the order now has its product; the buyer hears its reference once
+        return (
+            f"saved. This is the buyer's order {ctx.deal.number}: tell them its order reference with the "
+            "product in one short phrase, once"
+        )
     return "saved"
 
 
@@ -107,9 +115,10 @@ async def update_requirement(requirement: RequirementPatch, runtime: Runtime) ->
 async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separate_order: bool = False) -> str:
     """The buyer asks for a different product (not the matching lid of a product on this deal) or a separate
     new order: open a new deal for it, with this product as its first line (#115: one deal per product, each
-    with its own quotation). The conversation then continues on the new deal. Set separate_order only when
-    the buyer says this is a separate order (another branch, project or delivery) for a product they already
-    have a deal for (#223); when that is unclear, ask them one short question first."""
+    with its own quotation; 19 Dec: also when the buyer asks to keep them together). The conversation then
+    continues on the new deal. Set separate_order only when the buyer says this is a separate order (another
+    branch, project or delivery) for a product they already have a deal for (#223); when that is unclear, ask
+    them one short question first."""
     ctx = runtime.context
     known = {d.number for d in ctx.deal.other_open_deals}
     opened = await ctx.gateway.open_deal(
@@ -127,7 +136,11 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
             f"this product already has its own deal {ctx.deal.number}: moved to it (no new deal); carry on "
             "with its details"
         )
-    return f"opened deal {ctx.deal.number} for this product and moved to it; carry on with its details"
+    return (
+        f"opened order {ctx.deal.number} for this product and moved to it: tell the buyer, in one short "
+        f"phrase, that this product has its own order reference {ctx.deal.number}, then carry on with its "
+        "details"
+    )
 
 
 @tool

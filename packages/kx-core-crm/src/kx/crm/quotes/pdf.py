@@ -55,6 +55,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "Estimated delivery",
         "delivery_note": "estimated, confirmed by our team",
         "version": "Version",
+        "order_ref": "Order reference",  # 19 Dec: the deal number the AI tells the buyer
         "delivery_time": "Delivery time",
         "place": "Delivery place",
         "payment": "Payment terms",
@@ -89,6 +90,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "موعد التسليم التقديري",
         "delivery_note": "تقديري، يؤكده فريقنا",
         "version": "الإصدار",
+        "order_ref": "مرجع الطلب",
         "delivery_time": "مدة التسليم",
         "place": "مكان التسليم",
         "payment": "شروط الدفع",
@@ -225,6 +227,8 @@ class QuoteDocument:
     buyer_email: str | None = None
     buyer_phone: str | None = None
     change_summary: str | None = None
+    # 19 Dec (Hamthan: "tell the buyer this deal is 003"): the order reference, the deal number
+    order_ref: str | None = None
 
     @property
     def lang(self) -> str:

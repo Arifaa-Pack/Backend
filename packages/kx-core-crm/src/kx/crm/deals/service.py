@@ -458,8 +458,8 @@ async def patch_requirement(
     overwrites another one. Without a product, a single line takes the patch; with several lines the
     delivery details (country, city, port, date, Incoterm) go to every line, and anything else (a quantity,
     a spec) must name its line, so the AI asks the buyer which product it is for instead of guessing. D6b:
-    the AI adds a second product only with `same_deal` (the buyer asked to keep it here, or it is the
-    matching lid); otherwise a different product is its own deal (`open_deal_for_product`)."""
+    the AI adds a second product only with `same_deal` (19 Dec: only the matching lid, never because the buyer
+    asked); otherwise a different product is its own deal (`open_deal_for_product`)."""
     reqs = await requirements_of(session, deal.id)
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
     line_id = data.pop("requirement_id", None)
@@ -623,8 +623,8 @@ async def _has_other_open_deals(session: AsyncSession, deal: Deal) -> bool:
 
 
 _NEW_PRODUCT: Final = (
-    "a different product is its own deal: open a new deal for it, unless the buyer asked to keep it here or "
-    "it is the matching lid of a product on this deal"
+    "a different product is its own deal: open a new deal for it (also when the buyer asks to keep it here); "
+    "only the matching lid of a product on this deal stays on it"
 )
 
 

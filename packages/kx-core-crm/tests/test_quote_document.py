@@ -96,6 +96,15 @@ def test_a_quote_line_names_the_brand_of_the_item() -> None:
     assert "Brand:" not in QuoteRenderer().html(DOC)  # no brand, no line
 
 
+def test_the_quote_prints_the_order_reference_the_ai_tells_the_buyer() -> None:
+    """19 Dec (Hamthan: "tell the buyer this deal is 003 and has this product"): one order per product, and
+    its reference (the deal number) is on its quotation."""
+    html = QuoteRenderer().html(replace(DOC, order_ref="D-2026-00003"))
+    assert "Order reference" in html and "D-2026-00003" in html
+    assert "مرجع الطلب" in QuoteRenderer().html(replace(DOC, order_ref="D-2026-00003", language="ar"))
+    assert "Order reference" not in QuoteRenderer().html(DOC)  # none known: no empty row
+
+
 def test_arabic_pdf_is_right_to_left_with_arabic_labels() -> None:
     html = QuoteRenderer().html(replace(DOC, language="ar"))
     assert 'dir="rtl"' in html and "مدة التسليم" in html and "شروط الدفع" in html and "سعر الصرف" in html

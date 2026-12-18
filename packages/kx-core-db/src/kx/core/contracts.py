@@ -235,9 +235,13 @@ class RequirementPatch(BaseModel):
     )
     delivery_city: str | None = None
     needed_by: date | None = None
-    # #115 (D6b): a second product joins this deal only when the buyer asked to keep it here or it is the
-    # matching lid of a product already on it; otherwise it is a new deal (open_new_deal)
-    same_deal: bool | None = None
+    # #115 (D6b), 19 Dec (Hamthan): a second product joins this deal only when it is the matching lid of a
+    # product already on it, never because the buyer asked; any other product is a new deal (open_new_deal)
+    same_deal: bool | None = Field(
+        default=None,
+        description="True only for the matching lid of a product already on this deal; any other product "
+        "is its own deal (open_new_deal)",
+    )
     delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
 
 
