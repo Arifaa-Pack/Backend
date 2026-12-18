@@ -214,6 +214,14 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had
     # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
     lines.extend(_line_fact(r) for r in d.requirements)
+    if ctx.channel not in WEBSITE_CHANNELS and not channel_chosen(d):
+        # 19 Dec (Hamthan: "the user says Telegram; if he isn't saying anything we have to ask in the follow
+        # up questions about preferred channels, clearly"): writing here or tapping a link chooses nothing
+        lines.append(
+            "The buyer has NOT yet said where they want the quotation and our messages. Once the product and "
+            "quantity are known, ask them clearly, once: WhatsApp, email or Telegram? Save their answer with "
+            "set_contact preferred_channel."
+        )
     if d.other_open_deals:
         lines.append(
             "The buyer's OTHER open deals (one deal per product; call switch_deal with the number before you "

@@ -67,7 +67,9 @@ def test_the_question_follows_what_the_quotation_still_needs() -> None:
     assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, email=True))  # the visitor chooses
     assert "email address" in ask(_deal(sized, preferred="email"))  # the chosen channel's address
     assert ask(_deal(sized, email=True, preferred="email")) == "May I have your name?"
-    assert ask(_deal(sized, phone=True), channel="whatsapp") == "May I have your name?"  # no channel question
+    # 19 Dec (Hamthan): writing on WhatsApp is no choice either; the buyer is asked once, then their words count
+    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True), channel="whatsapp")
+    assert ask(_deal(sized, phone=True, preferred="whatsapp"), channel="whatsapp") == "May I have your name?"
     named = {"email": True, "preferred": "email", "name": "Ahmed"}
     assert "Which city" in ask(_deal(sized, **named))  # type: ignore[arg-type]
     placed = _line(qty="2000", country="AE")
@@ -82,10 +84,15 @@ def test_the_question_follows_what_the_quotation_still_needs() -> None:
 
 def test_a_detail_asked_once_is_not_asked_again() -> None:
     """#183 (15 Dec): each detail at most once in a conversation; the next missing one comes instead."""
-    deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed")
+    deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed", preferred="whatsapp")
     assert next_question(deal, "whatsapp", PROMPTS, "en") == "By when do you need it?"
     later = next_question(deal, "whatsapp", PROMPTS, "en", asked={"needed_by"})
     assert "collect it from our Ajman factory" in later
+    # 19 Dec: on a chat the channel question too comes once (the chat still reaches the buyer); the website
+    # asks again while it has nowhere to send the quotation
+    open_ = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed")
+    assert next_question(open_, "telegram", PROMPTS, "en", asked={"channel"}) == "By when do you need it?"
+    assert "WhatsApp, email or Telegram" in next_question(open_, "web_chat", PROMPTS, "en", asked={"channel"})
 
 
 def test_a_detail_our_earlier_reply_asked_counts_as_asked() -> None:

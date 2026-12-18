@@ -76,6 +76,25 @@ def is_confirmed(contact: Contact) -> bool:
     return bool(own) and all(done.get(kind) == detail_hash(kind, value) for kind, value in own.items())
 
 
+async def email_trusted(session: AsyncSession, contact: Contact) -> bool:
+    """19 Dec (Hamthan: "every quotation is also copied to email"): the buyer's email is theirs for sure: they
+    confirmed it in the contact check (✓✓ on the email) or sent us an email from it (their first message, or
+    an email that passed the sender checks and was linked to them)."""
+    if not contact.email:
+        return False
+    _, done = _state(contact)
+    if contact.confirmed_at is not None and done.get("email") == detail_hash("email", contact.email):
+        return True
+    if contact.source == "email":
+        return True
+    wrote = exists().where(
+        TimelineEvent.contact_id == contact.id,
+        TimelineEvent.kind == "message_in",
+        TimelineEvent.channel == "email",
+    )
+    return bool(await session.scalar(select(wrote)))
+
+
 def identified(contact: Contact) -> bool:
     """A website visitor is identified once we can reach them (a phone, WhatsApp, email or Telegram chat of
     their own); until then the board shows "Website visitor (not identified)"."""

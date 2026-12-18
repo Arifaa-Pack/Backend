@@ -322,7 +322,7 @@ async def issue_to_buyer(
             ),
         ),
     )
-    if deal.quote_also_email and contact.email and channel != "email":  # #148: "here and by email"
+    if channel != "email" and await _copy_by_email(session, deal, contact):
         await _email_copy(
             session,
             s,
@@ -335,6 +335,19 @@ async def issue_to_buyer(
             actor=actor,
         )
     return grant
+
+
+async def _copy_by_email(session: AsyncSession, deal: Deal, contact: Contact) -> bool:
+    """19 Dec (Hamthan: "every quotation is also copied to email; this rule only for the email channel"): an
+    approved quotation sent on Telegram or WhatsApp also goes by email when the buyer's email is theirs for
+    sure (confirmed ✓✓, or they wrote to us from it), or when they asked for it (#148). Never when they
+    stopped email (§8.1: a stop counts where it was said, #147); never the other way round (an emailed quote
+    is not copied to a chat)."""
+    if not contact.email or contact.anonymised_at is not None:
+        return False
+    if "email" in await deal_svc.stopped_channels(session, contact.id):
+        return False
+    return deal.quote_also_email or await deal_svc.email_trusted(session, contact)
 
 
 async def _email_copy(

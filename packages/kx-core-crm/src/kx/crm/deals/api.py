@@ -14,7 +14,13 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.deals.followups import on_quote_sent, restart_if_waiting, stop_followups
-    from kx.crm.deals.identity import claim_details, edit_identity, expired_details, is_confirmed
+    from kx.crm.deals.identity import (
+        claim_details,
+        edit_identity,
+        email_trusted,
+        expired_details,
+        is_confirmed,
+    )
     from kx.crm.deals.service import (
         add_note,
         contact_of,
@@ -35,6 +41,7 @@ if TYPE_CHECKING:
         taken_over,
     )
     from kx.crm.deals.views import deal_detail, visible_to
+    from kx.crm.deals.winback import stopped_channels
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
@@ -46,6 +53,7 @@ _EXPORTS: dict[str, str] = {
     "contact_of": "kx.crm.deals.service",
     "deal_detail": "kx.crm.deals.views",
     "edit_identity": "kx.crm.deals.identity",
+    "email_trusted": "kx.crm.deals.identity",
     "expired_details": "kx.crm.deals.identity",
     "get_deal": "kx.crm.deals.service",
     "hand_over": "kx.crm.deals.service",
@@ -59,6 +67,7 @@ _EXPORTS: dict[str, str] = {
     "requirements_of": "kx.crm.deals.service",
     "set_next_action": "kx.crm.deals.service",
     "stop_followups": "kx.crm.deals.followups",
+    "stopped_channels": "kx.crm.deals.winback",
     "take_over": "kx.crm.deals.takeover",
     "taken_over": "kx.crm.deals.takeover",
     "visible_to": "kx.crm.deals.views",
@@ -73,6 +82,7 @@ __all__ = [
     "contact_of",
     "deal_detail",
     "edit_identity",
+    "email_trusted",
     "expired_details",
     "get_deal",
     "hand_over",
@@ -86,6 +96,7 @@ __all__ = [
     "restart_if_waiting",
     "set_next_action",
     "stop_followups",
+    "stopped_channels",
     "take_over",
     "taken_over",
     "visible_to",

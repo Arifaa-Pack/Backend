@@ -96,7 +96,7 @@ async def test_the_wa_me_message_joins_the_number_to_the_website_buyer(
     number = new_phone()
     assert (await gw.link_whatsapp(deal, number, AiRole.ORCHESTRATOR)).deal_id == deal
     contact = (await gw.deal_context(deal)).contact
-    assert contact.has_phone and contact.preferred_channel == "whatsapp"
+    assert contact.has_phone and contact.preferred_channel is None  # 19 Dec: only the buyer's words set it
 
 
 async def test_a_wa_me_message_from_a_saved_buyers_number_moves_the_visit_to_them(

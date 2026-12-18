@@ -19,7 +19,7 @@ from kx.core.optout import Scope
 from kx.crm._shared.buyer_channels import WRITTEN_CHANNELS, address_on
 from kx.crm._shared.schemas import ContactOut, OptOutIn, StaffMessageIn
 from kx.crm.contacts import consent
-from kx.crm.deals.service import first_preference, parse_identity
+from kx.crm.deals.service import parse_identity
 from kx.crm.gateway import contact_view
 from kx.crm.models import Contact
 from kx.crm.quotes.grants import recipient, recipient_on
@@ -48,14 +48,6 @@ def test_a_telegram_address_is_the_private_chat_id(raw: str) -> None:
 def test_a_group_a_channel_or_a_phone_number_is_never_a_telegram_buyer(raw: str) -> None:
     with pytest.raises(RuleViolation, match="Telegram"):
         parse_identity("telegram", raw)
-
-
-def test_a_new_contact_is_reached_on_the_chat_they_wrote_on() -> None:
-    assert first_preference("telegram", "telegram") == "telegram"
-    assert first_preference("whatsapp", "phone") == "whatsapp"
-    assert first_preference("email", "email") == "email"
-    assert first_preference("web_chat", None) is None
-    assert first_preference("phone", "phone") is None  # a typed phone proves nothing
 
 
 def test_the_telegram_address_comes_from_the_contact_record() -> None:

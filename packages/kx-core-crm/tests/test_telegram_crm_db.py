@@ -80,7 +80,7 @@ async def test_a_telegram_message_creates_the_contact_and_lands_on_its_deal(
         assert (contact.telegram_chat_id, contact.source, contact.preferred_channel, deal.source) == (
             chat,
             "telegram",
-            "telegram",
+            None,  # 19 Dec (Hamthan): writing on Telegram is no choice of channel; the AI asks
             "telegram",
         )
         assert (contact.phone_e164, contact.whatsapp_e164, contact.email) == (None, None, None)

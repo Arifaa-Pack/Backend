@@ -181,14 +181,6 @@ async def find_contact(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
-def first_preference(channel: Channel, kind: IdentityKind | None) -> str | None:
-    """The channel a new contact is reached on: the chat they wrote on (WhatsApp, or Telegram, which works
-    like WhatsApp, #116), else the email they wrote from. A website visitor or a typed phone has none yet."""
-    if channel in ("whatsapp", "telegram"):
-        return channel
-    return "email" if kind == "email" else None
-
-
 async def _insert_contact(
     session: AsyncSession,
     channel: Channel,
@@ -209,7 +201,10 @@ async def _insert_contact(
         "full_name": name_from_email_address(value) if kind == "email" and value else None,
         "telegram_chat_id": value if kind == "telegram" else None,
         "whatsapp_e164": phone if channel == "whatsapp" else None,
-        "preferred_channel": first_preference(channel, kind),
+        # 19 Dec (Hamthan): the preferred channel is only what the buyer SAYS (the AI asks when they have
+        # not); writing first on a channel, or tapping a link, chooses nothing. Quotes still go to the
+        # channel we can reach (grants.recipient)
+        "preferred_channel": None,
         "language": "en",
         "timezone": zone_for_country(phone_region(phone)) or DEFAULT_ZONE,  # §23 scenario 9: a +966 buyer
         # §8.2: "The buyer replies from that number -> Verified": a WhatsApp first message is such a reply
@@ -1220,7 +1215,6 @@ async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Ac
     contact.whatsapp_e164 = number
     contact.phone_e164 = contact.phone_e164 or number
     contact.phone_status = "verified"  # §8.2: the buyer wrote from it
-    contact.preferred_channel = contact.preferred_channel or "whatsapp"
     await session.flush()
     await record(
         session,
@@ -1293,7 +1287,6 @@ async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: 
                 actor,
             )
         contact.telegram_chat_id = chat
-        contact.preferred_channel = contact.preferred_channel or "telegram"
         await record(
             session,
             actor,

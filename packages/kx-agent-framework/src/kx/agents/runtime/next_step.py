@@ -30,8 +30,9 @@ from kx.core.identity import recipient_hash
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
-# #183: details the AI may ask again while still unknown (the quotation cannot go anywhere without a channel);
-# every other detail is asked at most once in a conversation
+# #183: details the AI may ask again on the website while still unknown (the quotation cannot go anywhere
+# without a channel); every other detail, and on a chat the channel too (19 Dec: the chat itself still
+# reaches the buyer), is asked at most once in a conversation
 REPEATABLE: Final = frozenset({"channel"})
 # #298: on these channels a missing email is asked once, after the Requirement Summary was sent
 _EMAIL_LATER: Final = frozenset({"whatsapp", "telegram"})
@@ -72,13 +73,13 @@ def known_details(deal: DealContext, channel: str) -> frozenset[str]:
         "delivery": any(r.delivery_country or r.delivery_city for r in lines),
         "needed_by": any(r.needed_by for r in lines),
         "transport": any(r.delivery_terms for r in lines),
-        "channel": channel in WEBSITE_CHANNELS and channel_chosen(deal),
+        "channel": channel_chosen(deal),  # 19 Dec: on every channel, once the buyer said it
     }
     return frozenset(kind for kind, on in have.items() if on)
 
 
 def _address_question(deal: DealContext) -> tuple[str, Phrase] | None:
-    """#184 on the website: first where the quotation should go, then that channel's address."""
+    """#184: first where the quotation should go (19 Dec: on every channel), then that channel's address."""
     c = deal.contact
     if c.preferred_channel not in ("whatsapp", "email", "telegram"):
         return "channel", Phrase.NEXT_CHANNEL
@@ -100,7 +101,7 @@ def _missing(deal: DealContext, channel: str) -> list[tuple[str, Phrase] | None]
     """The details still missing before the quotation, in the order of #184 / #238 / #322 / #298."""
     lines = deal.requirements
     return [
-        _address_question(deal) if channel in WEBSITE_CHANNELS else None,
+        _address_question(deal),  # 19 Dec: asked on every channel, never taken from a link tap
         None if deal.contact.name else ("name", Phrase.NEXT_NAME),
         None
         if any(r.delivery_country or r.delivery_city for r in lines)
@@ -135,8 +136,10 @@ def asked_details(said: Sequence[str], prompts: PromptStore, language: str) -> f
     return frozenset(asked)
 
 
-def _first_unasked(candidates: Sequence[tuple[str, Phrase] | None], asked: Collection[str]) -> Phrase | None:
-    once = frozenset(asked) - REPEATABLE
+def _first_unasked(
+    candidates: Sequence[tuple[str, Phrase] | None], asked: Collection[str], channel: str
+) -> Phrase | None:
+    once = frozenset(asked) - (REPEATABLE if channel in WEBSITE_CHANNELS else frozenset())
     return next((phrase for c in candidates if c is not None and (phrase := c[1]) and c[0] not in once), None)
 
 
@@ -161,9 +164,9 @@ def next_question(
         if unsized is not None or not lines:  # not lines: only the topic is known
             what = _product(unsized) if unsized is not None else named
             return prompts.phrase(Phrase.NEXT_QUANTITY, language).format(product=what)
-        if (detail := _first_unasked(_missing(deal, channel), asked)) is not None:
+        if (detail := _first_unasked(_missing(deal, channel), asked, channel)) is not None:
             return prompts.phrase(detail, language)
-    elif (later := _first_unasked([_email_for_documents(deal, channel)], asked)) is not None:
+    elif (later := _first_unasked([_email_for_documents(deal, channel)], asked, channel)) is not None:
         return prompts.phrase(later, language)
     return more_question(deal, prompts, language, topic)
 
