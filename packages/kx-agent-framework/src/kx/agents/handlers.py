@@ -47,6 +47,7 @@ from kx.core.event_payloads import (
     QuoteRejected,
     QuoteSubmitted,
     SpecialPriceSet,
+    StaffReplied,
     WinbackDue,
     parse_payload,
 )
@@ -90,6 +91,7 @@ HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.KB_CONTENT_PUBLISHED: "agents.kb_reindex",
     ev.MESSAGE_RECORDED: "agents.english",  # #323 (16 Dec): the English of a message line for the salesperson
     ev.DEAL_WINBACK_DUE: "agents.winback",  # #232 (16 Dec): the win-back draft for the salesperson to check
+    ev.STAFF_REPLIED: "agents.staff_line",  # 19 Dec: what a salesperson wrote joins the AI's history
 }
 
 
@@ -148,6 +150,7 @@ class AgentHandlers:
             ev.KB_CONTENT_PUBLISHED: self._kb,
             ev.MESSAGE_RECORDED: self._english,
             ev.DEAL_WINBACK_DUE: self._winback,
+            ev.STAFF_REPLIED: self._staff_line,
         }
         return {t: self._once(HANDLERS[t], h) for t, h in impl.items()}
 
@@ -345,6 +348,22 @@ class AgentHandlers:
         """#323 (16 Dec): a message line that may not be in English: its English beside it in the CRM."""
         p = parse_payload(event, MessageRecorded)
         await self.service.write_english(p.line_id, p.text, p.language)
+
+    async def _staff_line(self, event: Event) -> None:
+        """19 Dec (Hamthan: "take over should not be automatic"): a salesperson wrote to the buyer from the
+        CRM inbox and the AI keeps answering on that channel, so the line joins the AI's conversation as what
+        "our team" said: the AI's next answer follows it instead of contradicting it. No conversation there
+        yet (the AI never talked with the buyer on that channel): nothing to add."""
+        p = parse_payload(event, StaffReplied)
+        if self.databases is None or not p.text.strip():
+            return
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            conv = await TurnStore.conversation_on(s, p.deal_ref, p.channel)
+            if conv is None:
+                log.info("agents.staff_line_no_conversation", deal_ref=str(p.deal_ref), channel=p.channel)
+                return
+            await TurnStore.append(s, conv, "human", p.text)
+        log.info("agents.staff_line_added", deal_ref=str(p.deal_ref), channel=p.channel)
 
     async def _winback(self, event: Event) -> None:
         """#232 (16 Dec): a deal LOST 3 days ago: the AI drafts one win-back message from the buyer's own

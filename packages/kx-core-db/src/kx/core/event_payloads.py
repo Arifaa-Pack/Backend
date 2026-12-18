@@ -57,6 +57,16 @@ class MessageRecorded(EventPayload):
     language: str | None = None  # the buyer's stored language; the text's own script decides first
 
 
+class StaffReplied(EventPayload):
+    """19 Dec (Hamthan: "take over should not be automatic"): a salesperson wrote to the buyer from the CRM
+    inbox. The reply no longer takes the channel over, so the AI keeps answering there; it reads this line
+    as "our team said" in its history and never contradicts it."""
+
+    deal_ref: uuid.UUID
+    channel: Literal["whatsapp", "email", "telegram"]
+    text: str  # what the salesperson wrote (without the signature)
+
+
 class WinbackDue(EventPayload):
     """#232 (16 Dec): the deal went LOST 3 days ago; the AI writes one short win-back message from the buyer's
     own conversation for the salesperson to check and send (`task_ref`, their inbox task)."""
@@ -606,6 +616,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.CONTENT_PUBLISHED: ContentPublished,
     ev.MESSAGE_RECORDED: MessageRecorded,
     ev.DEAL_WINBACK_DUE: WinbackDue,
+    ev.STAFF_REPLIED: StaffReplied,
 }
 
 

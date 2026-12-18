@@ -230,6 +230,8 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
             at=m.received_at,  # in order on the timeline even when recorded after a retry (D-3)
         ),
     )
+    # 19 Dec: on a channel a person took over, every buyer message alerts them and the salesperson at once
+    await takeover.notify_buyer_wrote(session, deal, m.channel, str(m.message_ref), Actor.system("inbound"))
     # D63 (#98): the reply cancels what is pending; the one fresh sequence runs from the buyer's last message
     await followups.on_buyer_message(session, await deps.settings.get(session), deal, m.received_at)
     # #198 / #319 (16 Dec): the buyer replied after the quote reached them: QUOTATION -> NEGOTIATION by itself

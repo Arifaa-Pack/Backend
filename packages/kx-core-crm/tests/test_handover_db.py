@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from conftest import SALES2_ID, SALES_ID, Seed, assign, new_phone
+from test_flow_db import outbox
 
 from kx.core import events as ev
 from kx.core.auth import Principal, Role
@@ -18,6 +19,7 @@ from kx.core.errors import Forbidden, RuleViolation
 from kx.core.event_payloads import ConversationSummaryUpdated, make_event
 from kx.core.settings import LogicalDb
 from kx.crm import jobs as crm_jobs
+from kx.crm._shared.journal import Actor
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals import takeover
 from kx.crm.deps import CrmDeps
@@ -96,18 +98,42 @@ async def timeline(env: Env, kind: str) -> list[TimelineEvent]:
         return list((await s.execute(stmt)).scalars())
 
 
-async def test_whatsapp_reply_is_signed_goes_through_the_gate_and_stops_the_ai(env: Env) -> None:
+async def test_whatsapp_reply_is_signed_goes_through_the_gate_and_the_ai_reads_it(env: Env) -> None:
+    """19 Dec (Hamthan: "take over should not be automatic"): the reply takes no channel over; the AI keeps
+    answering there and gets the line for its history (`deal.staff_replied.v1`), without the signature."""
     message_id = await reply(env)
     (sent,) = env.sender.sent
     assert sent.channel == "whatsapp" and sent.kind is OutboundKind.STAFF_REPLY
     assert sent.body is not None and sent.body.endswith("— Sara, Arifaa Pack (test)")
     assert sent.sender_name is None and sent.deal_ref == env.deal_id
     deal = await deal_row(env)
-    assert deal.ai_enabled  # D65: the AI is not switched off; the reply took the WhatsApp channel over
+    assert deal.ai_enabled
     async with env.databases.transaction(LogicalDb.CRM) as s:
-        assert [t.channel for t in await takeover.taken_over(s, deal)] == ["whatsapp"]
+        assert await takeover.taken_over(s, deal) == []
     (line,) = await timeline(env, "message_out")
     assert line.ref_id == str(message_id) and line.direction == "out" and line.summary.startswith("Sara:")
+    (said,) = await outbox(env.databases, ev.STAFF_REPLIED, env.deal_id)
+    assert (said["channel"], said["text"]) == ("whatsapp", "Thanks Omar, I will send the PO details shortly.")
+
+
+async def test_every_buyer_message_on_a_channel_taken_over_by_hand_alerts_at_once(env: Env) -> None:
+    """19 Dec (Hamthan: "if the buyer messages we have to alert and notify the salesperson"): one notice per
+    buyer message to the person who took the channel and the deal's salesperson; nothing on other channels."""
+    async with env.databases.transaction(LogicalDb.CRM) as s:
+        deal = await deal_svc.get_deal(s, env.deal_id, lock=True)
+        await takeover.take_over(s, deal, ("whatsapp",), Actor.user(RAVI), "manual", now=env.deps.now())
+        assert await takeover.notify_buyer_wrote(s, deal, "whatsapp", "m-1", Actor.system("inbound"))
+        assert await takeover.notify_buyer_wrote(s, deal, "whatsapp", "m-2", Actor.system("inbound"))
+        assert not await takeover.notify_buyer_wrote(s, deal, "email", "m-3", Actor.system("inbound"))
+    notices = [
+        n for n in await outbox(env.databases, ev.STAFF_NOTICE, env.deal_id) if n["key"].startswith("taken")
+    ]
+    assert sorted(n["key"] for n in notices) == [
+        f"taken-msg:{env.deal_id}:m-1",
+        f"taken-msg:{env.deal_id}:m-2",
+    ]
+    assert {c["user_ref"] for c in notices[0]["notify"]} == {str(SALES_ID), str(SALES2_ID)}
+    assert "WhatsApp" in notices[0]["text"] and "AI is quiet" in notices[0]["text"]
 
 
 async def test_a_double_tap_sends_once(env: Env) -> None:

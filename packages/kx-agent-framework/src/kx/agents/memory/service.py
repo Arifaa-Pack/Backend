@@ -115,6 +115,18 @@ class TurnStore:
         return (role if speaker == "ai" else None), text
 
     @staticmethod
+    async def conversation_on(s: AsyncSession, deal_ref: uuid.UUID, channel: str) -> uuid.UUID | None:
+        """19 Dec: the buyer's newest conversation about this deal on this channel (where a salesperson's
+        reply belongs), or None when the AI never talked with them there."""
+        stmt = (
+            select(Conversation.id)
+            .where(Conversation.deal_ref == deal_ref, Conversation.channel == channel)
+            .order_by(Conversation.last_activity_at.desc())
+            .limit(1)
+        )
+        return (await s.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
     async def deal_of_thread(s: AsyncSession, thread_key: str) -> uuid.UUID | None:
         """The deal this buyer thread is on now (#115: the AI may have moved it to another of the buyer's
         deals); None before the first turn."""

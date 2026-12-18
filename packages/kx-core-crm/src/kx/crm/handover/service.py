@@ -11,7 +11,9 @@
   Percentages are not checked here: advance and balance terms are discussed by people (§14 step 7, §15).
 * **Click-to-call:** rings the salesperson's phone, then bridges to the buyer from the company number; the
   call is logged on the deal (no personal phones).
-* Writing to the buyer is a human takeover: the AI stops replying on the deal (§12 "take over").
+* 19 Dec (Hamthan: "take over should not be automatic"): writing to the buyer no longer takes the channel
+  over. The AI keeps answering there and reads the reply in its history (`deal.staff_replied.v1`), so it
+  never contradicts the salesperson. To keep the AI quiet, the salesperson takes the channel over by hand.
 """
 
 from __future__ import annotations
@@ -21,12 +23,14 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core import events as ev
 from kx.core.auth import Principal
 from kx.core.contracts import OutboundKind, OutboundRequest
 from kx.core.errors import RuleViolation, Unavailable
+from kx.core.event_payloads import StaffReplied
 from kx.core.price_guard import check_prices
 from kx.crm._shared import access
-from kx.crm._shared.journal import Actor, Timeline, record
+from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.company import api as company_svc
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
@@ -49,13 +53,6 @@ async def _author(session: AsyncSession, p: Principal) -> User:
 def signed(text: str, name: str, company: str) -> str:
     """§14: "messages are signed with the salesperson's name ('— Sara, Arifa Pack')"."""
     return f"{text.rstrip()}\n\n{SIGNATURE.format(name=name, company=company)}"
-
-
-async def _take_over(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor, channel: str) -> None:
-    """A person writing to the buyer takes that channel over (#113 rule 3): the AI stays quiet there; on the
-    buyer's other channels it answers as usual."""
-    if channel in deal_svc.BUYER_CHANNELS:
-        await deal_svc.take_over(session, deal, (channel,), actor, "staff_reply", now=deps.now())
 
 
 async def _check_amounts(session: AsyncSession, deal: Deal, text: str) -> None:
@@ -128,7 +125,6 @@ async def reply(
         shown = text
     message_id = await deps.sender.send(request)
     actor = Actor("user", str(author.id), author.id)
-    await _take_over(session, deps, deal, actor, chosen)
     await record(
         session,
         actor,
@@ -136,6 +132,10 @@ async def reply(
         "deal",
         deal.id,
         after={"channel": chosen, "message_ref": str(message_id), "template": reopen_template},
+        # 19 Dec: no takeover; the AI's history gets what our team said
+        emit=Emit(
+            ev.STAFF_REPLIED, "deal", deal.id, StaffReplied(deal_ref=deal.id, channel=chosen, text=shown)
+        ),
         timeline=Timeline(
             "message_out",
             f"{author.full_name}: {shown}"[:TIMELINE_CHARS],

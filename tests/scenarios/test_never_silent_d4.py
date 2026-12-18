@@ -160,8 +160,10 @@ async def test_a_taken_over_channel_is_quiet_then_holds_after_12_working_hours(w
     assert ctx.quiet_channels == () and pending(w, deal) == set(CADENCE_REASONS)
 
 
-async def test_ready_to_close_takes_over_the_final_quotes_channel_only(world: World) -> None:
-    """#7: the handover is a takeover of the channel the final quote went to, not an "AI off" switch."""
+async def test_ready_to_close_takes_no_channel_over(world: World) -> None:
+    """19 Dec (Hamthan, after his live Telegram test: "the chat must not freeze; take over should not be
+    automatic"): the handover marks the deal for the salesperson once; no channel goes quiet (before: the
+    final quote's channel, #7), so the buyer still gets answers on every channel."""
     w = world
     deal = await sent_deal(w)
     async with w.dbs.transaction(CRM) as s:
@@ -169,10 +171,17 @@ async def test_ready_to_close_takes_over_the_final_quotes_channel_only(world: Wo
         await deal_svc.hand_over(s, d, Actor.user(SARA), w.now)
         await deal_svc.hand_over(s, d, Actor.user(SARA), w.now)  # idempotent
         rows = await takeover.taken_over(s, d)
-    assert [(r.channel, r.reason) for r in rows] == [("whatsapp", "ready_to_close")]
+        lines = list(
+            await s.scalars(
+                select(m.TimelineEvent.id).where(
+                    m.TimelineEvent.deal_id == deal, m.TimelineEvent.kind == "handover"
+                )
+            )
+        )
+    assert rows == [] and len(lines) == 1
     ctx = await w.gw.deal_context(deal)
-    assert ctx.ai_enabled and ctx.quiet_channels == ("whatsapp",)
-    assert route(ctx, channel="email").action == "reply"
+    assert ctx.ai_enabled and ctx.quiet_channels == ()
+    assert route(ctx, channel="whatsapp").action == route(ctx, channel="email").action == "reply"
 
 
 async def test_the_website_chat_is_never_taken_over_and_opt_out_stays_silent(world: World) -> None:

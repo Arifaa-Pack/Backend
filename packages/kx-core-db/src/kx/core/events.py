@@ -80,6 +80,9 @@ SPECIAL_PRICE_SET: Final = "negotiation.special_price_set.v1"
 MESSAGE_RECORDED: Final = "timeline.message_recorded.v1"
 # #232 (16 Dec): a deal LOST 3 days ago: the AI drafts one win-back message for the salesperson to check
 DEAL_WINBACK_DUE: Final = "deal.winback_due.v1"
+# 19 Dec (Hamthan: a takeover is never automatic): a salesperson wrote to the buyer from the CRM inbox; the AI
+# keeps answering on that channel, so its history gets what our team said
+STAFF_REPLIED: Final = "deal.staff_replied.v1"
 
 # Events written to the outbox that nothing subscribes to, on purpose, and why. A unit test keeps the list
 # true both ways (tests/unit/test_featuremap.py): an event without a handler must be listed here, and a

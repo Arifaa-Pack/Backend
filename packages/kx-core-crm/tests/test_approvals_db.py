@@ -324,7 +324,7 @@ async def test_final_approval_hands_the_deal_to_the_salesperson(databases: Datab
     final = await approve_and_send(databases, deps, deal_id, SARA)
     assert (final["salesperson"]["name"], final["manager"]["name"]) == ("Sara", "The Manager")
     ctx = await gw.deal_context(deal_id)
-    # #7 / D65: the channel the final quote went to is taken over; the AI is quiet there only
-    assert (ctx.ai_enabled, ctx.quiet_channels, ctx.stage.value) == (True, ("whatsapp",), "READY_TO_CLOSE")
+    # 19 Dec (Hamthan): no automatic takeover any more: the AI keeps answering; the deal is locked (M3)
+    assert (ctx.ai_enabled, ctx.quiet_channels, ctx.stage.value) == (True, (), "READY_TO_CLOSE")
     first = (await outbox(databases, ev.QUOTE_APPROVED, deal_id))[0]
     assert first["salesperson"] is None  # only the final quote alerts and notifies (§17)

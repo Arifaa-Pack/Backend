@@ -1774,22 +1774,19 @@ async def personal_contact_shared(session: AsyncSession, deal: Deal, actor: Acto
 
 # ---------------------------------------------------------------- handover (D13, §14.6)
 async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) -> None:
-    """The final quote is approved (READY_TO_CLOSE, §14.6, #7): the channel the final quote went to is taken
-    over, so the AI is quiet there and the buyer's messages go to the salesperson's inbox (after 12 working
-    hours without a staff reply the AI sends a holding line there, #113). On the buyer's other channels the
-    AI answers as usual; payment, PO and banking are discussed by people only (§14.7)."""
-    from kx.crm.deals import takeover  # noqa: PLC0415 - the slice's own module, imported late (cycle)
+    """The final quote is approved (READY_TO_CLOSE, §14.6, #7): the salesperson takes the deal from here
+    (payment, PO, banking: people only, §14.7).
 
-    channel = await session.scalar(
-        select(QuoteSendGrant.channel)
-        .join(QuoteVersion, QuoteVersion.id == QuoteSendGrant.quote_version_id)
-        .join(Quote, Quote.id == QuoteVersion.quote_id)
-        .where(Quote.deal_id == deal.id)
-        .order_by(QuoteSendGrant.issued_at.desc())
-        .limit(1)
+    19 Dec (Hamthan, after his live Telegram test: "the chat must not freeze; take over should not be
+    automatic"): no channel is taken over any more. Before, the AI went quiet on the final quote's channel for
+    12 working hours, so a buyer asking "how do I track my order?" or about another product got no answer.
+    Now the deal is locked instead: the AI keeps answering, tells the buyer that this order is with the
+    salesperson (with their work phone) and never changes or negotiates it; a new product opens a new deal.
+    Only a person's own "take over" makes the AI quiet on a channel. Idempotent: one line per deal."""
+    seen = await session.scalar(
+        select(exists().where(TimelineEvent.deal_id == deal.id, TimelineEvent.kind == "handover"))
     )
-    channels = (channel,) if channel in takeover.BUYER_CHANNELS else None
-    if not await takeover.take_over(session, deal, channels, actor, "ready_to_close", now=now):
+    if seen:
         return
     await record(
         session,
@@ -1797,10 +1794,11 @@ async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: dateti
         "deal.handed_over",
         "deal",
         deal.id,
-        after={"channels": list(channels or takeover.BUYER_CHANNELS)},
+        after={"locked": True},
         timeline=Timeline(
             "handover",
-            "Final quote approved: the salesperson takes the buyer's channel over",
+            "Final quote approved: the salesperson takes the deal from here; the AI keeps answering the "
+            "buyer and treats this order as locked",
             deal.id,
             deal.primary_contact_id,
         ),
