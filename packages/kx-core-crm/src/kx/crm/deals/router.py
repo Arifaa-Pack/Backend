@@ -87,6 +87,7 @@ class DealFilters(BaseModel):
     stage: DealStage | None = None
     owner_user_id: uuid.UUID | None = None
     contact_id: uuid.UUID | None = None  # #180: one buyer's deals
+    company_id: uuid.UUID | None = None  # BE-13 (frontend, 19 Dec): one company's deals
     country: str | None = Field(default=None, min_length=2, max_length=2)
     product_id: uuid.UUID | None = None
     sku: str | None = None
@@ -129,6 +130,8 @@ def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
         stmt = stmt.where(Deal.owner_user_id == f.owner_user_id)
     if f.contact_id is not None:
         stmt = stmt.where(Deal.primary_contact_id == f.contact_id)
+    if f.company_id is not None:
+        stmt = stmt.where(Deal.company_id == f.company_id)
     if f.opted_out is not None:
         stmt = stmt.where(Deal.opted_out_at.is_not(None) if f.opted_out else Deal.opted_out_at.is_(None))
     if f.unassigned is not None:

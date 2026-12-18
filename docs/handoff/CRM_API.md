@@ -2294,6 +2294,7 @@ Remove the logo from quotes.
 | `stage` | query | `DealStage` or null | no |  |
 | `owner_user_id` | query | string (uuid) or null | no |  |
 | `contact_id` | query | string (uuid) or null | no |  |
+| `company_id` | query | string (uuid) or null | no |  |
 | `country` | query | string or null | no |  |
 | `product_id` | query | string (uuid) or null | no |  |
 | `sku` | query | string or null | no |  |
@@ -2326,6 +2327,7 @@ Remove the logo from quotes.
       "opted_out_at": "2026-12-15T09:00:00+04:00",
       "version": 1,
       "updated_at": "2026-12-15T09:00:00+04:00",
+      "created_at": "2026-12-15T09:00:00+04:00",
       "quotation_in_progress": false,
       "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "buyer_name": "<buyer_name>",
@@ -2403,6 +2405,7 @@ Remove the logo from quotes.
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -2482,6 +2485,7 @@ Remove the logo from quotes.
 | `stage` | query | `DealStage` or null | no |  |
 | `owner_user_id` | query | string (uuid) or null | no |  |
 | `contact_id` | query | string (uuid) or null | no |  |
+| `company_id` | query | string (uuid) or null | no |  |
 | `country` | query | string or null | no |  |
 | `product_id` | query | string (uuid) or null | no |  |
 | `sku` | query | string or null | no |  |
@@ -2555,6 +2559,7 @@ Remove the logo from quotes.
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -2853,6 +2858,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -2986,6 +2992,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3120,6 +3127,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3336,6 +3344,7 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3451,6 +3460,7 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3566,6 +3576,7 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3663,6 +3674,7 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3760,6 +3772,7 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -3873,6 +3886,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -4131,6 +4145,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -4228,6 +4243,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -4525,6 +4541,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -4638,6 +4655,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -4925,6 +4943,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -5022,6 +5041,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -5119,6 +5139,7 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
@@ -8895,6 +8916,7 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `opted_out_at` | string (date-time) or null | no |  |
 | `version` | integer | yes |  |
 | `updated_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) or null | no |  |
 | `quotation_in_progress` | boolean | no | default `false` |
 | `contact_id` | string (uuid) or null | no |  |
 | `buyer_name` | string or null | no |  |
@@ -8937,6 +8959,7 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `opted_out_at` | string (date-time) or null | no |  |
 | `version` | integer | yes |  |
 | `updated_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) or null | no |  |
 | `quotation_in_progress` | boolean | no | default `false` |
 | `contact_id` | string (uuid) or null | no |  |
 | `buyer_name` | string or null | no |  |

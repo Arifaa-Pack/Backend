@@ -1479,6 +1479,23 @@
             }
           },
           {
+            "name": "company_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
+            }
+          },
+          {
             "name": "country",
             "in": "query",
             "required": false,
@@ -1829,6 +1846,23 @@
                 }
               ],
               "title": "Contact Id"
+            }
+          },
+          {
+            "name": "company_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
             }
           },
           {
@@ -14407,6 +14441,18 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "quotation_in_progress": {
             "type": "boolean",
             "title": "Quotation In Progress",
@@ -14718,6 +14764,18 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "quotation_in_progress": {
             "type": "boolean",

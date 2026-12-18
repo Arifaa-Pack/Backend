@@ -11,14 +11,14 @@
 - **Not built**: with the reason.
 - **Hamthan / Arifa**: a decision only they can take.
 
-State on 19 Dec, 04:10 IST: BE-15 is built (commit "frontend requests"). Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
+State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id) and BE-26 are built; BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
 
 ## CRM
 
 | # | Request | Decision | Why / what exactly |
 |---|---|---|---|
 | BE-01 | Refuse Negotiation without a sent quote | **Done** (WP-E28, #198, #319) | `POST /v1/deals/{id}/stage` to NEGOTIATION answers **422 `rule_violation`, `reason: needs_quote_sent`** unless a quote version of the deal has status **`sent`**; that status is "sent to the buyer". The other gates are QUALIFIED (`needs_qualified`), QUOTATION (`needs_quote_sent`), READY_TO_CLOSE and WON (`needs_final_quote`: the latest version is the final one, approved and sent), and LOST (`needs_lost_reason`). The wrong "§5" link in CRM_API.md is fixed, and the stage table is written there. |
-| BE-02 | `GET /v1/companies/{id}` | **Build** | Returns CompanyRow, with the same access as the list. |
+| BE-02 | `GET /v1/companies/{id}` | **Done** (#211, 16 Dec) | It exists and is in the 17 Dec CRM_API.md: CompanyRow, with the list's visibility (404 when unknown, deleted or not visible). Please take the 17 Dec API documents and Postman collections. |
 | BE-03 | Delete a product | **Build, as a soft delete** | Every delete in the system is a soft delete (SRS §3, 5 Dec): `DELETE /v1/products/{id}` (manager / MD, two-step sign-in) hides the product everywhere and lists it in Deleted items, where it can be restored. It is refused with 409 while the product is on an open deal or quote. Old quotes and orders keep showing it. "Active off" stays for a product that is only paused. |
 | BE-04 | A locked account gets "email only" | **Check, no rule change** | The documented rule stays: a locked account or IP is refused with 429 and `Retry-After` (#274). The next session reproduces the case (a DB test with the authenticator set up). If the email-only answer comes from a separate authenticator lock, that rule is written in CRM_API.md §3; if it is a bug, it is fixed to 429. The lock itself is a security restriction and is not loosened. |
 | BE-05 | Price list preview before saving | **Build** | `POST /v1/price-list/import?dry_run=true`: the same checks, nothing saved. Per row it returns the SKU, tier, old → new list price, old → new minimum and the errors. It is shown to the roles that may import (manager / MD). |
@@ -29,7 +29,7 @@ State on 19 Dec, 04:10 IST: BE-15 is built (commit "frontend requests"). Everyth
 | BE-10 | Dashboards: the previous period | **Build** | `compare=previous` returns a `previous` object with the same fields, for the period of the same length just before. |
 | BE-11 | Pipeline: buyer, company, product, amount, search | **Mostly done; build the rest** | Done (#180, 17 Dec): `contact_id`, `buyer_name`, `buyer_confirmed`, `buyer_identified`, `products`. Build: `company_name`, `value` + currency (latest quote total), `created_at` (BE-26), and `q` (buyer name, company, phone, email, product, deal number), with the same access rules. |
 | BE-12 | Sales choose who covers them | **Build** | `GET /v1/users/backups`: active staff who can cover deals (id and full name only), for any signed-in staff member. The availability endpoint already accepts `backup_user_id` from sales. |
-| BE-13 | A contact's deals | **Build** | `contact_id` and `company_id` filters on `GET /v1/deals`, with the same access rules. |
+| BE-13 | A contact's deals | **Done + built 19 Dec** | `contact_id` existed (#180); `company_id` was added on 19 Dec. Both apply the same access rules. |
 | BE-14 | Negotiate in the stock unit; check against stock | **Not built here** | This is the AI's negotiation, which Hamthan excluded from this document. It is also already decided: quantities and prices are talked per unit (the ERP pack) with 2 decimals (#151, #282). The buyer never hears stock levels, only "we can supply it" or "made to order" (#91), so the AI does not check the asked quantity against stock. Answer to (3): show `unit` with `unit_label` / `pieces_per_unit` from the requirement and quote line. |
 | BE-15 | Opening an email link gives an MFA error | **Built (19 Dec)** | The refusal is `403` with **`reason: "mfa_required"`** in the JSON. Send the person to the two-step sign-in, then back to the link's page. |
 | BE-16 | Revise asks for the delivery date again | **Done** (#335, 17 Dec) | Every new version, the revised and the final, keeps the delivery time the salesperson set; it is asked only when empty. If it still happens, send the deal number: that would be a bug. |
@@ -42,7 +42,7 @@ State on 19 Dec, 04:10 IST: BE-15 is built (commit "frontend requests"). Everyth
 | BE-23 | Requests and Inbox: buyer name | **Build** | `buyer_name`, `buyer_identified` and `company_name` on ChangeRequestOut and InboxItemOut. |
 | BE-24 | Deleted items: paging, search, dates | **Build** | `cursor` / `next_cursor`, `q` (label and reason), `from` / `to`. |
 | BE-25 | MD board additions | **Build, except page visitors** | Build `won_deals`, `best_sellers`, `sales_by_hour` / `_day` / `_month` and `escalated_count`. For `website`: build `{website_deals, became_buyers}` from CRM data. Page visitors are not counted anywhere in the system: there is no web analytics in v1. |
-| BE-26 | `created_at` on deals | **Build** | On DealSummary and DealDetail. |
+| BE-26 | `created_at` on deals | **Built 19 Dec** | On DealSummary and DealDetail. |
 | BE-27 | Setting labels and units; text titles | **Build** | SettingOut gains `label` and `unit` (and a label for each part of business hours); TextOut gains `title`. |
 | BE-28 | Hide the minimum and FX for sales | **Hamthan** | This is a restriction, so this document does not change it. The AI never sees the minimum price, whatever is decided. If Hamthan decides sales must not see them, the backend leaves `min_price`, `fx_rate` and `total_aed` out of the answers for the sales role. |
 | BE-29 | Internal notes on a deal | **Build** | `POST /v1/deals/{id}/notes {text}` (sales on their own deals, manager, MD). It shows in the timeline as kind `note`, with the author and time. It is never sent to the buyer and is never part of what the AI receives. |

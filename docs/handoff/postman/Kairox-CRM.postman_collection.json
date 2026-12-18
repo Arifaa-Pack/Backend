@@ -1946,6 +1946,12 @@
                   "disabled": true
                 },
                 {
+                  "key": "company_id",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
                   "key": "country",
                   "value": "",
                   "description": "optional",
@@ -2191,6 +2197,12 @@
                 },
                 {
                   "key": "contact_id",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "company_id",
                   "value": "",
                   "description": "optional",
                   "disabled": true

@@ -33,6 +33,7 @@ class DealSummary(_Out):
     opted_out_at: datetime | None = None  # §8.1 step 8: the Opted out badge
     version: int
     updated_at: datetime
+    created_at: datetime | None = None  # BE-26 (frontend, 19 Dec): when the deal started
     # #320 / #327 (16 Dec): a quote (or revised quote) drafted and waiting for Approval 1, not sent yet
     quotation_in_progress: bool = False
     # #180 (16 Dec): the board shows the buyer first: the deal's buyer, their name, whether they confirmed
