@@ -52,7 +52,7 @@ from kx.core.contracts import (
     DealStage,
 )
 from kx.core.logging import content, get_logger
-from kx.core.money import MONEY_PLACES, display, plain, q
+from kx.core.money import MONEY_PLACES, UNIT_PRICE_PLACES, display, plain, q
 from kx.core.price_guard import extract_prices
 
 log = get_logger(__name__)
@@ -93,9 +93,12 @@ _READ: Final = (
     "- reject: the buyer declines the quotation.\n"
     "- closing: only thanks, a goodbye or 'I will get back to you', with nothing to answer.\n"
     "- other: anything else, such as a question about our products, factory or company.\n"
-    "ask_unit_price: the price per piece the buyer proposed, ONLY if they wrote that number; ask_quantity: "
-    "the quantity in pieces, only if they stated one. basis (counter only): what the buyer clearly commits "
-    "to in return besides a bigger quantity: repeat_order (regular or repeat orders), firm_order (a firm "
+    "ask_unit_price: the price per piece the buyer proposed, ONLY if they wrote that number; ask_total: "
+    "the amount the buyer proposed for the whole order instead of a price per piece (for example 'I can "
+    "pay 18 for all of it'), ONLY if they wrote that number, and then ask_unit_price stays empty; "
+    "ask_quantity: the quantity in pieces, only if they stated one. basis (counter only): what the buyer "
+    "clearly commits to in return besides a bigger quantity: repeat_order (regular or repeat orders), "
+    "firm_order (a firm "
     "order now or today), other_pitch (another concrete commitment, such as a long-term supply or a "
     "reference); otherwise none.\n"
     "change_type, change_field and requested (change only): the kind (product, spec, printing, quantity, "
@@ -159,6 +162,11 @@ class BuyerAsk(BaseModel):
 
     intent: Intent
     ask_unit_price: Decimal | None = Field(default=None, description="Per-piece price the buyer proposed")
+    # 19 Dec (live test: the buyer's target "18" never reached the ladder): a total for the whole order; the
+    # graph turns it into a price per piece (`_per_piece`), never the model
+    ask_total: Decimal | None = Field(
+        default=None, description="The amount the buyer proposed for the whole order, if written as a total"
+    )
     ask_quantity: Decimal | None = Field(default=None, description="Quantity in pieces, if stated")
     currency: str | None = None
     change_type: ChangeType | None = Field(
@@ -210,13 +218,32 @@ class _Reply:
 
 
 def _grounded(ask: BuyerAsk, text: str, currency: str) -> BuyerAsk:
-    """Drop an extracted price the buyer never wrote (LLM hallucination would otherwise reach the CRM)."""
-    if ask.ask_unit_price is None:
+    """Drop an extracted price or total the buyer never wrote (LLM hallucination would otherwise reach the
+    CRM)."""
+    if ask.ask_unit_price is None and ask.ask_total is None:
         return ask
     written = {m.amount for m in extract_prices(text, default_currency=currency) if not m.is_percentage}
-    if ask.ask_unit_price in written:
+    update: dict[str, Any] = {}
+    if ask.ask_unit_price is not None and ask.ask_unit_price not in written:
+        update["ask_unit_price"] = None
+    if ask.ask_total is not None and ask.ask_total not in written:
+        update["ask_total"] = None
+    return ask.model_copy(update=update) if update else ask
+
+
+def _per_piece(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
+    """19 Dec (Hamthan's live test: "18" for the whole order never reached the ladder): a total the buyer
+    wrote for a one-line quotation becomes the price per piece the CRM's rules judge: the total divided by
+    the buyer's quantity, else the quoted quantity (exact Decimal, the per-piece places). Several lines: no
+    split is guessed; the reading's intent is answered without a CRM verdict."""
+    quote = ctx.deal.latest_quote
+    if ask.ask_unit_price is not None or ask.ask_total is None or quote is None or len(quote.lines) != 1:
         return ask
-    return ask.model_copy(update={"ask_unit_price": None})
+    pieces = ask.ask_quantity or quote.lines[0].quantity
+    if not pieces or pieces <= 0:
+        return ask
+    log.info("deal.total_to_piece", quantity=str(pieces), **content(ask_total=ask.ask_total))
+    return ask.model_copy(update={"ask_unit_price": q(ask.ask_total / pieces, UNIT_PRICE_PLACES)})
 
 
 def _normalised(ask: BuyerAsk, text: str) -> BuyerAsk:
@@ -346,12 +373,32 @@ def _confirm_terms(
     if quote and quote.delivery_time_text:
         parts.append(f"delivery {quote.delivery_time_text}")
     if quote and quote.incoterm:
-        parts.append(f"Incoterm {quote.incoterm}")
+        parts.append(_incoterm_words(ctx, quote.incoterm))
     how = (
         "Read back exactly these agreed terms: " + "; ".join(parts) + ". Then ask the buyer to confirm them "
         "with a clear yes, so our sales team can prepare the final quotation. Do not mention payment."
     )
     return how, agreed
+
+
+def _incoterm_words(ctx: AgentContext, incoterm: str) -> str:
+    """19 Dec (live test: "EXW terms" to a buyer who wants it delivered to Chennai): an ex-works price is the
+    price at our Ajman factory; when the buyer asked for delivery, the read-back says our salesperson arranges
+    it and quotes it (#322: the AI never prices freight)."""
+    if incoterm.upper() != "EXW":
+        return f"Incoterm {incoterm}"
+    lines = ctx.deal.requirements
+    place = next((p for r in lines if (p := r.delivery_city or r.delivery_country)), None)
+    wants_delivery = any(r.delivery_terms == "deliver" for r in lines) or (
+        place is not None and not any(r.delivery_terms == "collect" for r in lines)
+    )
+    if not wants_delivery:
+        return "price ex-works our Ajman factory (EXW), collected by the buyer"
+    to = f" to {place}" if place else ""
+    return (
+        f"price ex-works our Ajman factory (EXW); the delivery{to} is arranged and quoted by our salesperson "
+        "(name no freight amount)"
+    )
 
 
 def _per_unit_offer(v: CounterVerdict) -> tuple[AllowedPrice, ...]:
@@ -493,8 +540,9 @@ async def _by_verdict(
         allowed = (offer, *_per_unit_offer(v), *agreed, *ctx.deal.allowed_prices)
     else:
         trade = _TRADE.get(v.traded_for or "", "")
-        ask_more = (
-            " Ask whether they can increase the quantity for a better price."
+        ask_more = (  # 19 Dec (live test: "3 units (228 pcs)" from nowhere): the AI names no quantity
+            " Ask whether they can order a larger quantity for a better price. Name no quantity yourself: a "
+            "quantity comes only from the buyer or from our quotation."
             if v.reason == "ask_for_quantity"
             else ""
         )
@@ -564,7 +612,7 @@ def build_deal_graph(
         text = state["text"]
         prompt = _reading_prompt(ctx, state.get("history") or [])
         raw = await extract_model.ainvoke([SystemMessage(prompt), HumanMessage(text)])
-        ask = _normalised(_grounded(raw, text, ctx.deal.currency), text)
+        ask = _per_piece(_normalised(_grounded(raw, text, ctx.deal.currency), text), ctx)
         quote = ctx.deal.latest_quote
         if ask.intent == "accept" and ask.ask_unit_price is None and quote and len(quote.lines) == 1:
             # 19 Dec (live test, Q-2026-00003 v3): "ok" agrees to our LATEST offer, not the first quoted price
