@@ -11,7 +11,7 @@
 - **Not built**: with the reason.
 - **Hamthan / Arifa**: a decision only they can take.
 
-State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id) and BE-26 are built; BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
+State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id), BE-23 and BE-26 are built (`buyer_confirmed` too); BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
 
 ## CRM
 
@@ -39,7 +39,7 @@ State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id) and BE-26 are built; BE-01
 | BE-20 | Categories | **Build 3, and the import part of 1** | (3) `category_code` in PATCH /v1/products (manager / MD). (1) The ERP import reads a Category column when the export has one (#283). (2) Existing items are corrected in the CRM or by re-import. The one agreed category list is Arifa's (part 1.10). |
 | BE-21 | Requests: paging and counts | **Build** | `cursor` / `next_cursor` as on deals, plus `counts: {open, closed}` in the answer. |
 | BE-22 | Requests: filters | **Build** | `type`, `assigned_to`, `escalated=true` and `q` (the buyer's words and their English). |
-| BE-23 | Requests and Inbox: buyer name | **Build** | `buyer_name`, `buyer_identified` and `company_name` on ChangeRequestOut and InboxItemOut. |
+| BE-23 | Requests and Inbox: buyer name | **Built 19 Dec** | `buyer_name`, `buyer_identified` and `company_name` on ChangeRequestOut and InboxItemOut. |
 | BE-24 | Deleted items: paging, search, dates | **Build** | `cursor` / `next_cursor`, `q` (label and reason), `from` / `to`. |
 | BE-25 | MD board additions | **Build, except page visitors** | Build `won_deals`, `best_sellers`, `sales_by_hour` / `_day` / `_month` and `escalated_count`. For `website`: build `{website_deals, became_buyers}` from CRM data. Page visitors are not counted anywhere in the system: there is no web analytics in v1. |
 | BE-26 | `created_at` on deals | **Built 19 Dec** | On DealSummary and DealDetail. |

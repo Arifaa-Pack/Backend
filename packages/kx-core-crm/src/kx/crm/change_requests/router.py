@@ -23,6 +23,12 @@ from kx.crm.models import ChangeRequest, Deal
 from kx.crm.quotes import api as quotes
 
 
+async def _cards(s: AsyncSession, rows: list[ChangeRequest]) -> list[ChangeRequestOut]:
+    """BE-23: each card with its buyer's name and company (one query for the page)."""
+    buyers = await deal_svc.buyers_by_deal(s, [c.deal_id for c in rows])
+    return [ChangeRequestOut.model_validate(c).model_copy(update=buyers.get(c.deal_id, {})) for c in rows]
+
+
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/change-requests", tags=["change-requests"])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
@@ -45,15 +51,15 @@ def router(ctx: ApiContext) -> APIRouter:
             stmt = stmt.where(ChangeRequest.deal_id == deal_id)
         if p.role is Role.SALES:
             stmt = visible_to(stmt.join(Deal, Deal.id == ChangeRequest.deal_id), p)  # own + covered (§9.3)
-        rows = (await s.execute(stmt.order_by(ChangeRequest.sla_due_at).limit(limit))).scalars()
-        return [ChangeRequestOut.model_validate(c) for c in rows]
+        rows = list((await s.execute(stmt.order_by(ChangeRequest.sla_due_at).limit(limit))).scalars())
+        return await _cards(s, rows)
 
     @r.get("/{cr_id}", response_model=ChangeRequestOut)
     async def card(cr_id: uuid.UUID, s: Session, p: Staff) -> ChangeRequestOut:
         """§13 change request card: what the buyer asked (their words), current vs requested values, SLA."""
         cr = await get_or_404(s, ChangeRequest, cr_id, f"change request {cr_id} not found")
         await access.check_view(s, p, await deal_svc.get_deal(s, cr.deal_id))
-        return ChangeRequestOut.model_validate(cr)
+        return (await _cards(s, [cr]))[0]
 
     @r.post("/{cr_id}/start", response_model=ChangeRequestOut)
     async def start(cr_id: uuid.UUID, s: Session, p: Staff) -> ChangeRequestOut:

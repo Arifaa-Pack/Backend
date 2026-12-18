@@ -21,7 +21,7 @@ from collections.abc import Collection, Mapping
 from datetime import datetime
 from typing import Any, Final, Literal
 
-from sqlalchemy import ColumnElement, exists, or_, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.causes import FIXES
@@ -30,7 +30,7 @@ from kx.core.errors import Conflict, RuleViolation
 from kx.core.identity import normalise_email, normalise_phone, normalise_telegram
 from kx.core.logging import get_logger
 from kx.crm._shared.journal import Actor, Timeline, record
-from kx.crm.models import Contact, ContactExpiredDetail, Deal, DealRequirement, TimelineEvent
+from kx.crm.models import Company, Contact, ContactExpiredDetail, Deal, DealRequirement, TimelineEvent
 
 log = get_logger(__name__)
 
@@ -251,6 +251,23 @@ async def buyers_of(session: AsyncSession, contact_ids: Collection[uuid.UUID]) -
         return {}
     rows = await session.execute(select(Contact).where(Contact.id.in_(set(contact_ids))))
     return {c.id: c for c in rows.scalars()}
+
+
+async def buyers_by_deal(
+    session: AsyncSession, deal_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """BE-23 (the frontend team, 19 Dec): the buyer's name, whether they are identified and confirmed, and
+    their company, for a page of requests or inbox items (one query), so a screen never has to find the deal
+    in its own list to name the buyer."""
+    if not deal_ids:
+        return {}
+    rows = await session.execute(
+        select(Deal.id, Contact, Company.name)
+        .join(Contact, Contact.id == Deal.primary_contact_id)
+        .outerjoin(Company, Company.id == func.coalesce(Deal.company_id, Contact.company_id))
+        .where(Deal.id.in_(set(deal_ids)))
+    )
+    return {deal_id: {**buyer_fields(c), "company_name": name} for deal_id, c, name in rows}
 
 
 # ---------------------------------------------------------------- staff corrections (#216 / #297)

@@ -512,6 +512,11 @@ class ChangeRequestOut(_Out):
     resolved_version_id: uuid.UUID | None
     decline_reason: str | None
     created_at: datetime
+    # BE-23 (frontend, 19 Dec): the buyer first, without looking the deal up in another list
+    buyer_name: str | None = None
+    buyer_identified: bool = False
+    buyer_confirmed: bool = False
+    company_name: str | None = None
 
 
 class ManualLineIn(BaseModel):

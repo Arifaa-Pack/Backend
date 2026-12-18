@@ -13157,6 +13157,38 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "buyer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name"
+          },
+          "buyer_identified": {
+            "type": "boolean",
+            "title": "Buyer Identified",
+            "default": false
+          },
+          "buyer_confirmed": {
+            "type": "boolean",
+            "title": "Buyer Confirmed",
+            "default": false
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
           }
         },
         "type": "object",
@@ -16117,6 +16149,38 @@
               }
             ],
             "title": "Title En"
+          },
+          "buyer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name"
+          },
+          "buyer_identified": {
+            "type": "boolean",
+            "title": "Buyer Identified",
+            "default": false
+          },
+          "buyer_confirmed": {
+            "type": "boolean",
+            "title": "Buyer Confirmed",
+            "default": false
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
           }
         },
         "type": "object",

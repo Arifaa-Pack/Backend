@@ -19,6 +19,7 @@ from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.db import get_or_404
 from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
+from kx.crm.deals import api as deal_api
 from kx.crm.inbox import api as inbox
 from kx.crm.models import AuditEvent, Product, StockItem
 from kx.crm.orders import api as orders
@@ -46,6 +47,11 @@ class InboxItemOut(_Out):
     created_at: datetime
     overdue: bool
     title_en: str | None = None  # #323 (16 Dec): the English of a buyer's message not written in English
+    # BE-23 (frontend, 19 Dec): the buyer first
+    buyer_name: str | None = None
+    buyer_identified: bool = False
+    buyer_confirmed: bool = False
+    company_name: str | None = None
 
 
 class TaskOut(_Out):
@@ -241,7 +247,9 @@ def router(ctx: ApiContext) -> APIRouter:
         s: Session, p: Staff, limit: Annotated[int, Query(ge=1, le=500)] = 200
     ) -> list[InboxItemOut]:
         """§20.2: approvals, change requests, below-minimum alerts, buyer messages on handed-over deals."""
-        return [InboxItemOut.model_validate(i) for i in await inbox.inbox_for(s, p, deps.now(), limit)]
+        items = await inbox.inbox_for(s, p, deps.now(), limit)
+        buyers = await deal_api.buyers_by_deal(s, [i.deal_id for i in items])
+        return [InboxItemOut.model_validate(i).model_copy(update=buyers.get(i.deal_id, {})) for i in items]
 
     @r.post("/tasks/{task_id}/done", response_model=TaskOut, tags=["inbox"])
     async def task_done(task_id: uuid.UUID, s: Session, p: Staff) -> TaskOut:

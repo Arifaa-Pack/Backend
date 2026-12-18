@@ -1677,7 +1677,11 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
     "escalated_at": "2026-12-15T09:00:00+04:00",
     "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decline_reason": "<decline_reason>",
-    "created_at": "2026-12-15T09:00:00+04:00"
+    "created_at": "2026-12-15T09:00:00+04:00",
+    "buyer_name": "<buyer_name>",
+    "buyer_identified": false,
+    "buyer_confirmed": false,
+    "company_name": "<company_name>"
   }
 ]
 ```
@@ -1722,7 +1726,11 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
@@ -1766,7 +1774,11 @@ Take the change request (starts work; the SLA keeps running).
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
@@ -1927,7 +1939,11 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
@@ -1987,7 +2003,11 @@ Decline the change request with a reason the buyer is told.
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
@@ -5777,7 +5797,11 @@ Manager / MD (MFA): bring a deleted item back (a product and a user are switched
     "due_at": "2026-12-15T09:00:00+04:00",
     "created_at": "2026-12-15T09:00:00+04:00",
     "overdue": false,
-    "title_en": "<title_en>"
+    "title_en": "<title_en>",
+    "buyer_name": "<buyer_name>",
+    "buyer_identified": false,
+    "buyer_confirmed": false,
+    "company_name": "<company_name>"
   }
 ]
 ```
@@ -8703,6 +8727,10 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `resolved_version_id` | string (uuid) or null | yes |  |
 | `decline_reason` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
+| `buyer_name` | string or null | no |  |
+| `buyer_identified` | boolean | no | default `false` |
+| `buyer_confirmed` | boolean | no | default `false` |
+| `company_name` | string or null | no |  |
 
 ### `ChannelAccountIn`
 
@@ -9234,6 +9262,10 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `created_at` | string (date-time) | yes |  |
 | `overdue` | boolean | yes |  |
 | `title_en` | string or null | no |  |
+| `buyer_name` | string or null | no |  |
+| `buyer_identified` | boolean | no | default `false` |
+| `buyer_confirmed` | boolean | no | default `false` |
+| `company_name` | string or null | no |  |
 
 ### `IssueOut`
 
