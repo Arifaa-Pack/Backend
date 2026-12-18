@@ -111,7 +111,7 @@ async def test_a_message_not_in_english_asks_for_its_english_which_is_kept_once(
 
 
 async def test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it(
-    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps, seed: Seed
 ) -> None:
     """#323: the salesperson reads the English next to the original on the deal timeline and in the inbox
     (a buyer message while the AI is off); erasing the buyer (retention) removes the English with the text."""

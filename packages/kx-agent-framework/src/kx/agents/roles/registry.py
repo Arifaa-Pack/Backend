@@ -58,6 +58,8 @@ class Phrase(StrEnum):
     HOLD_AGAIN = "hold_again"  # D65: the shorter line for a repeated ask (never word for word)
     HOLD_AGAIN_2 = "hold_again_2"
     TAKEOVER_FALLBACK = "takeover_fallback"  # D65 rule 3: taken-over channel, no staff reply in time
+    LINK_USED = "link_used"  # 19 Dec: a website link opened from a second Telegram / WhatsApp account
+    CHAT_TAKEN = "chat_taken"  # 19 Dec: the Telegram chat belongs to another buyer and stays theirs
     PAYMENT_TO_SALESPERSON = "payment_to_salesperson"  # #7: payment is the salesperson's, no promise
     # WP-H3 (15 Dec): the follow-up question after a fixed line, from what the deal still needs
     NEXT_PRODUCT = "next_product"

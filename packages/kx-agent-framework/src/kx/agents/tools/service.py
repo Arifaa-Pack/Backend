@@ -190,7 +190,9 @@ async def offer_telegram_link(runtime: Runtime) -> str:
         return "Telegram is not available here: offer WhatsApp or email instead."
     return (
         f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens our "
-        "Telegram and they can carry on there, and that the link works for 24 hours. Never change the link."
+        "Telegram and they can carry on there, and that the link works for 24 hours. Add one short line that "
+        "the link is only for their own Telegram account, so please do not share it (19 Dec: one account per "
+        "link). Never change the link."
     )
 
 
@@ -204,8 +206,9 @@ async def offer_whatsapp_link(runtime: Runtime) -> str:
         return "No WhatsApp link here: ask for their WhatsApp number instead."
     return (
         f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens WhatsApp with "
-        "a short message to send us, so we can continue there, and that it works for 24 hours. Never change "
-        "it."
+        "a short message to send us, so we can continue there, and that it works for 24 hours. Add one short "
+        "line that the link is only for their own WhatsApp number, so please do not share it (19 Dec). Never "
+        "change it."
     )
 
 

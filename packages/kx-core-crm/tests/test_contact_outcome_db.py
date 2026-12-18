@@ -94,7 +94,7 @@ async def test_the_wa_me_message_joins_the_number_to_the_website_buyer(
     gw = CrmGatewayImpl(databases, deps)
     deal = await visitor(gw)
     number = new_phone()
-    assert await gw.link_whatsapp(deal, number, AiRole.ORCHESTRATOR) == deal
+    assert (await gw.link_whatsapp(deal, number, AiRole.ORCHESTRATOR)).deal_id == deal
     contact = (await gw.deal_context(deal)).contact
     assert contact.has_phone and contact.preferred_channel == "whatsapp"
 

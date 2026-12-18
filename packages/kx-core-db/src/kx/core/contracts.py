@@ -279,6 +279,22 @@ class ContactOutcome(_Frozen):
     salesperson_email: str | None = None
 
 
+LinkOutcome = Literal["linked", "link_used", "chat_taken"]
+
+
+class ChannelLink(_Frozen):
+    """19 Dec (Hamthan: "one phone, one chat, one session"): what opening a website t.me / wa.me link did.
+
+    * `linked`: the chat joined the website buyer; the conversation continues on `deal_id`.
+    * `link_used`: the website buyer already has another Telegram chat (or WhatsApp number): the link was
+      opened from a second account, so nothing joined and that account goes on as its own buyer.
+    * `chat_taken`: this Telegram chat already belongs to another real buyer: it stays theirs (never moved
+      silently); staff see a note on both deals and join them by hand if it is the same person."""
+
+    deal_id: uuid.UUID | None = None
+    outcome: LinkOutcome = "linked"
+
+
 # #179 (16 Dec): the details the contact check shows the buyer
 CheckKind = Literal["name", "email", "phone", "country"]
 
@@ -425,14 +441,17 @@ class CrmGateway(Protocol):
         """#115 (D6b): the id of another open deal of the same buyer, by its number (NotFound otherwise)."""
         ...
 
-    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> uuid.UUID:
-        """4 Dec: the buyer tapped the website's t.me link: their Telegram chat joins this deal's contact;
-        returns the deal the Telegram conversation continues on."""
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
+        """4 Dec: the buyer tapped the website's t.me link: their Telegram chat joins this deal's contact and
+        the result names the deal the Telegram conversation continues on. 19 Dec: only the first Telegram
+        account joins (`link_used` for another one) and a chat of another real buyer never moves
+        (`chat_taken`)."""
         ...
 
-    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> uuid.UUID:
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
         """#165 (16 Dec): the buyer sent the website's wa.me message from this number: it joins this deal's
-        buyer (proven: they wrote from it); returns the deal the WhatsApp conversation continues on."""
+        buyer (proven: they wrote from it). 19 Dec: a buyer who already has another WhatsApp number keeps it
+        (`link_used`: the new number goes on as its own buyer)."""
         ...
 
     async def plan_cartons(

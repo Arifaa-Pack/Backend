@@ -17,9 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
+from kx.core.causes import FIXES
 from kx.core.contact_text import BAD_DETAIL, name_from_email_address
 from kx.core.contracts import (
     Channel,
+    ChannelLink,
     ContactOutcome,
     ContactPatch,
     DealStage,
@@ -1197,13 +1199,21 @@ async def _merge_into(
     return existing
 
 
-async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Actor) -> Deal:
+async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Actor) -> ChannelLink:
     """#165 (16 Dec): the website buyer tapped the wa.me link and sent its message (a signed reference only
     the website chat gave) from this number, which proves it is theirs. The number joins the deal's buyer as a
     verified WhatsApp; when it is already a saved buyer's, the website buyer IS that buyer, so the deal moves
-    to them (the same move as a phone AND an email matching, D-4)."""
+    to them (the same move as a phone AND an email matching, D-4).
+
+    19 Dec (Hamthan: "one phone, one chat"): a website buyer who already has another WhatsApp number keeps
+    it. The link was opened from a second number (forwarded, or another person on the same website chat), so
+    that number goes on as its own buyer, and the deal gets a note for staff (`link_used`)."""
     number = normalise_phone(phone)
     contact = await contact_of(session, deal)
+    if contact.whatsapp_e164 is not None and contact.whatsapp_e164 != number:
+        log.info("deal.whatsapp_link_refused", cause="whatsapp_link_used", fix=FIXES["whatsapp_link_used"])
+        await add_note(session, deal, "channel", _LINK_USED_NOTE.format(channel="WhatsApp number"), actor)
+        return ChannelLink(outcome="link_used")
     other = await find_contact(session, "phone", number)
     if other is not None and other.id != contact.id:
         contact = await _merge_into(session, deal, contact, other, actor)
@@ -1223,17 +1233,45 @@ async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Ac
             "channel", "WhatsApp joined from the website chat (wa.me link)", deal.id, contact.id
         ),
     )
-    return deal
+    return ChannelLink(deal_id=deal.id)
 
 
-async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: Actor) -> Deal:
+# 19 Dec (Hamthan: "one phone, one chat"): the staff notes when a website link is opened from another account
+_LINK_USED_NOTE: Final = (
+    "Another {channel} opened this buyer's website link: it was started as a separate buyer (each link works "
+    "for one account only). If it is the same buyer on a new phone, change the contact's details by hand."
+)
+_CHAT_TAKEN_NOTE: Final = (
+    "The Telegram chat of another buyer ({number}) opened this buyer's website link: the chat stays with "
+    "that buyer. If they are the same person, merge them by hand."
+)
+_CHAT_KEPT_NOTE: Final = (
+    "This buyer's Telegram chat opened the website link of deal {number}: the chat stays here. If they are "
+    "the same person, merge them by hand."
+)
+
+
+async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: Actor) -> ChannelLink:
     """4 Dec (the owner: "connect Telegram from the website; the context is one across channels"): the buyer
     tapped the website's t.me link, a signed token only that chat could send, so the chat now belongs to the
-    deal's contact. A chat id another contact had (they wrote to the bot before) moves here; that contact's
-    deals stay where they are and its timeline says so. The Telegram conversation continues on this deal (or,
-    once it is closed, the contact's newest open deal)."""
+    deal's contact. The Telegram conversation continues on this deal (or, once it is closed, the contact's
+    newest open deal).
+
+    19 Dec (Hamthan: "each phone number gets its own session"): one Telegram account per link. Before, every
+    account that opened the link (forwarded, or a second phone on the same website chat) replaced the
+    buyer's chat, and a chat that belonged to another buyer was taken from them: two phones ended up in one
+    conversation and the quotation went to whichever opened the link last. Now:
+
+    * the buyer already has another chat -> `link_used`: nothing changes; the new account is its own buyer;
+    * the chat is another real buyer's (a phone, WhatsApp, email, or a deal past NEW) -> `chat_taken`: it
+      stays theirs; both deals get a note;
+    * the chat is only an empty record (a first "Hello" to the bot) -> it moves here, as before."""
     chat = normalise_telegram(chat_id)
     contact = await contact_of(session, deal)
+    if contact.telegram_chat_id is not None and contact.telegram_chat_id != chat:
+        log.info("deal.telegram_link_refused", cause="telegram_link_used", fix=FIXES["telegram_link_used"])
+        await add_note(session, deal, "channel", _LINK_USED_NOTE.format(channel="Telegram account"), actor)
+        return ChannelLink(outcome="link_used")
     if contact.telegram_chat_id != chat:
         other = (
             await session.execute(
@@ -1242,11 +1280,17 @@ async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: 
                 .with_for_update()
             )
         ).scalar_one_or_none()
+        if other is not None and await _real_buyer(session, other):
+            return await _chat_kept(session, deal, other, actor)
         if other is not None:
             other.telegram_chat_id = None
             await session.flush()  # the chat id is unique: free it before it moves
             await add_note(
-                session, deal, "channel", "This Telegram chat moved here from another contact", actor
+                session,
+                deal,
+                "channel",
+                "This Telegram chat moved here from an empty contact (the buyer had only greeted the bot)",
+                actor,
             )
         contact.telegram_chat_id = chat
         contact.preferred_channel = contact.preferred_channel or "telegram"
@@ -1262,8 +1306,41 @@ async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: 
             ),
         )
     if DealStage(deal.stage) in OPEN_STAGES:
-        return deal
-    return await resolve_deal(session, "telegram", chat, None, actor)
+        return ChannelLink(deal_id=deal.id)
+    return ChannelLink(deal_id=(await resolve_deal(session, "telegram", chat, None, actor)).id)
+
+
+async def _real_buyer(session: AsyncSession, contact: Contact) -> bool:
+    """19 Dec: a contact with something of its own (a phone, WhatsApp, email, or a deal that went past NEW)
+    is a real buyer whose Telegram chat never moves to another buyer. A record left by a first "Hello" to the
+    bot has none of these and may give its chat up."""
+    if contact.phone_e164 or contact.whatsapp_e164 or contact.email:
+        return True
+    past_new = exists().where(
+        Deal.primary_contact_id == contact.id,
+        Deal.stage != DealStage.NEW.value,
+        Deal.deleted_at.is_(None),
+    )
+    return bool(await session.scalar(select(past_new)))
+
+
+async def _chat_kept(session: AsyncSession, deal: Deal, other: Contact, actor: Actor) -> ChannelLink:
+    """19 Dec: the chat stays with its own buyer; staff read on both deals that it may be one person."""
+    log.info("deal.telegram_link_refused", cause="telegram_chat_taken", fix=FIXES["telegram_chat_taken"])
+    theirs = (
+        await session.execute(
+            select(Deal)
+            .where(Deal.primary_contact_id == other.id, Deal.deleted_at.is_(None))
+            .order_by(Deal.stage.in_([s.value for s in OPEN_STAGES]).desc(), Deal.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    await add_note(
+        session, deal, "channel", _CHAT_TAKEN_NOTE.format(number=theirs.number if theirs else "-"), actor
+    )
+    if theirs is not None:
+        await add_note(session, theirs, "channel", _CHAT_KEPT_NOTE.format(number=deal.number), actor)
+    return ChannelLink(deal_id=theirs.id if theirs else None, outcome="chat_taken")
 
 
 async def _move_telegram_chat(session: AsyncSession, stub: Contact, existing: Contact) -> None:

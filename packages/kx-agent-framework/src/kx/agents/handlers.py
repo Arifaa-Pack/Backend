@@ -27,7 +27,14 @@ from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
 from kx.core.causes import FIXES
-from kx.core.contracts import AiRole, BuyerChannel, MessageSender, OutboundKind, OutboundRequest
+from kx.core.contracts import (
+    AiRole,
+    BuyerChannel,
+    ChannelLink,
+    MessageSender,
+    OutboundKind,
+    OutboundRequest,
+)
 from kx.core.db import Databases
 from kx.core.event_payloads import (
     ChangeRequestClosed,
@@ -188,10 +195,11 @@ class AgentHandlers:
 
         return send
 
-    async def _linked_deal(self, payload: str, addr: ReplyAddress) -> uuid.UUID | None:
+    async def _linked_deal(self, payload: str, addr: ReplyAddress) -> ChannelLink | None:
         """4 Dec: the deal a website t.me link names (signed, 24 h); the chat joins that buyer. #165 (16 Dec):
         the same for the wa.me link's reference on WhatsApp. None for an expired or forged link: the chat then
-        starts as a new buyer, as before."""
+        starts as a new buyer, as before. 19 Dec: the CRM may refuse the join (a second account, or another
+        buyer's chat); the result says which, so the buyer is told why the chat is a new one."""
         links = self.service.channel_links
         deal = links.read(payload) if links is not None else None
         if deal is None or addr.channel not in ("telegram", "whatsapp"):
@@ -200,6 +208,20 @@ class AgentHandlers:
         if addr.channel == "whatsapp":
             return await self.service.gateway.link_whatsapp(deal, addr.address, AiRole.ORCHESTRATOR)
         return await self.service.gateway.link_telegram(deal, addr.address, AiRole.ORCHESTRATOR)
+
+    async def _link_notice(
+        self, link: ChannelLink | None, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, text: str
+    ) -> None:
+        """19 Dec (Hamthan): a buyer whose link opened a separate chat reads why, before the AI's answer, so
+        nobody thinks the earlier conversation was lost (or that it is someone else's)."""
+        if link is None or link.outcome == "linked":
+            return
+        phrase = Phrase.LINK_USED if link.outcome == "link_used" else Phrase.CHAT_TAKEN
+        channel = "Telegram" if addr.channel == "telegram" else "WhatsApp"
+        language = reply_language(text, None)
+        line = self.service.prompts.phrase(phrase, language).format(channel=channel)
+        await self._deliver(addr, deal_ref, f"link-notice:{event.event_id}")(line, language)
+        log.info("agents.link_notice_sent", outcome=link.outcome, channel=addr.channel)
 
     async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
         """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
@@ -220,18 +242,19 @@ class AgentHandlers:
             return
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
-        if (
-            m.start_payload
-            and addr is not None
-            and (linked := await self._linked_deal(m.start_payload, addr))
-        ):
-            deal_ref = linked  # 4 Dec: the website buyer tapped the t.me link
+        link = None
+        if m.start_payload and addr is not None:
+            link = await self._linked_deal(m.start_payload, addr)
+        if link is not None and link.outcome == "linked" and link.deal_id is not None:
+            deal_ref = link.deal_id  # 4 Dec: the website buyer tapped the t.me link
         if deal_ref is None and addr is not None:
             deal_ref = await self._current_deal(f"{m.channel}:{m.thread_ref}", addr)
         if deal_ref is None or not m.text.strip():
             reason = "no_deal" if deal_ref is None else "empty_text"
             log.info("agents.message_skipped", message_ref=str(m.message_ref), reason=reason)
             return
+        if addr is not None:  # 19 Dec: the link opened a separate chat: say so first
+            await self._link_notice(link, addr, deal_ref, event, m.text)
         bind_ids(deal_ref=deal_ref)  # WP-G4b: the deal this turn runs on (resolved or linked just now)
         if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
             log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))

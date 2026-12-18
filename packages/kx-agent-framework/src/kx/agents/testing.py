@@ -30,6 +30,7 @@ from kx.core.contracts import (
     ChangeField,
     ChangeType,
     Channel,
+    ChannelLink,
     CheckKind,
     ContactCheckView,
     ContactOutcome,
@@ -40,6 +41,7 @@ from kx.core.contracts import (
     DealContext,
     DealStage,
     DeliveryEstimateView,
+    LinkOutcome,
     OptOutScope,
     OutboundRequest,
     QualifyResult,
@@ -217,6 +219,7 @@ class FakeCrmGateway:
         self.outcome: ContactOutcome | None = None  # #175 / #297: what set_contact answers (None = saved)
         # #179: what the contact check shows next (once: as the CRM, the same details are never shown twice)
         self.check: ContactCheckView = ContactCheckView()
+        self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_telegram / link_whatsapp answer
 
     async def resolve_deal(
         self,
@@ -278,15 +281,20 @@ class FakeCrmGateway:
                 return d.deal_id
         raise NotFound(f"no other open deal {number!r}")
 
-    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> uuid.UUID:
-        """4 Dec: the chat joins the deal's buyer; the conversation continues on that deal."""
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
+        """4 Dec: the chat joins the deal's buyer; the conversation continues on that deal. 19 Dec:
+        `link_outcome` plays a second account (`link_used`) or another buyer's chat (`chat_taken`)."""
         self.calls.append(("link_telegram", (deal_id, chat_id)))
-        return deal_id
+        if self.link_outcome != "linked":
+            return ChannelLink(outcome=self.link_outcome)
+        return ChannelLink(deal_id=deal_id)
 
-    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> uuid.UUID:
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
         """#165: the number joins the deal's buyer; the conversation continues on that deal."""
         self.calls.append(("link_whatsapp", (deal_id, phone)))
-        return deal_id
+        if self.link_outcome != "linked":
+            return ChannelLink(outcome=self.link_outcome)
+        return ChannelLink(deal_id=deal_id)
 
     async def plan_cartons(
         self,

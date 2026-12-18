@@ -236,6 +236,15 @@ FIXES: Final[dict[str, str]] = {
     "deal and press Request quote; the error line has the reason",
     "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
     "KX_AUTO_TELEGRAM__BOT_USERNAME and the bot token",
+    "telegram_link_used": "a website buyer's t.me link was opened from a second Telegram account (19 Dec: "
+    "one account per link): that account was started as its own buyer and told so; if it really is the same "
+    "buyer on a new phone, a staff member gives the contact the new chat id (PATCH /v1/contacts/{id})",
+    "telegram_chat_taken": "a Telegram chat that belongs to another buyer opened a website buyer's t.me link "
+    "(19 Dec: never moved silently): the chat stays with its buyer; both deals have a note; if they are the "
+    "same person, staff merge them by hand",
+    "whatsapp_link_used": "a website buyer who already has a WhatsApp number sent the wa.me message from "
+    "another number (19 Dec: one number per link): the new number goes on as its own buyer; if it really is "
+    "the same buyer, staff update the contact's WhatsApp number by hand",
     "site_map_empty": "the CMS has no published families or products, so the website assistant cannot move "
     "the page: load and publish the site content (`kx content import-site`, or data/load_data.ps1 on a test "
     "stack)",
