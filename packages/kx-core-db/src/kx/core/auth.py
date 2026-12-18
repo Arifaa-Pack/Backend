@@ -271,8 +271,11 @@ def require_human_mfa(*roles: Role) -> Callable[..., Awaitable[Principal]]:
         if not p.is_human:
             raise Forbidden("service tokens cannot perform this action", cause="service_token")
         if not p.mfa:
+            # BE-15 (frontend, 19 Dec): `reason` lets the CRM send the person to the two-step sign-in and back
             raise Forbidden(
-                "sign in again with the authenticator code or the email code to do this", cause="mfa_required"
+                "sign in again with the authenticator code or the email code to do this",
+                cause="mfa_required",
+                reason="mfa_required",
             )
         if roles and not p.has(*roles):
             raise _role_refused(p, roles)
