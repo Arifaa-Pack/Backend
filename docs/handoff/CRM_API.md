@@ -2323,6 +2323,7 @@ Remove the logo from quotes.
 | `opted_out` | query | boolean or null | no |  |
 | `unassigned` | query | boolean or null | no |  |
 | `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
 | `cursor` | query | string or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
 
@@ -2355,7 +2356,10 @@ Remove the logo from quotes.
       "buyer_identified": false,
       "products": [
         "<products>"
-      ]
+      ],
+      "company_name": "<company_name>",
+      "value": "<value>",
+      "value_currency": "AED"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -2434,6 +2438,9 @@ Remove the logo from quotes.
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2514,6 +2521,7 @@ Remove the logo from quotes.
 | `opted_out` | query | boolean or null | no |  |
 | `unassigned` | query | boolean or null | no |  |
 | `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
 | `cursor` | query | string or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
 
@@ -2588,6 +2596,9 @@ Remove the logo from quotes.
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2887,6 +2898,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3021,6 +3035,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3156,6 +3173,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3373,6 +3393,9 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3489,6 +3512,9 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3605,6 +3631,9 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3703,6 +3732,9 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3801,6 +3833,9 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3915,6 +3950,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4174,6 +4212,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4272,6 +4313,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4570,6 +4614,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4684,6 +4731,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4972,6 +5022,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5070,6 +5123,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5168,6 +5224,9 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "products": [
     "<products>"
   ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5839,6 +5898,54 @@ CRM-04: close an inbox task the salesperson dealt with (`ref_id` of the inbox it
   "created_at": "2026-12-15T09:00:00+04:00",
   "done_at": "2026-12-15T09:00:00+04:00",
   "done_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/tasks/done`
+
+BE-32 (frontend, 19 Dec): "Mark N done" in one call. Each task follows the rules of `POST /tasks/{task_id}/done`; one refused task never stops the others. Answers which were done and which were refused, with the reason.
+
+**Who:** sales, manager, admin, md
+
+**Request body** (`application/json`): `TasksDoneIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ids` | list of string (uuid) | yes | min items 1; max items 200 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "ids": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ]
+}
+```
+
+</details>
+
+**Response 200:** `TasksDoneOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "done": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ],
+  "refused": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "reason": "<reason>"
+    }
+  ]
 }
 ```
 
@@ -8951,6 +9058,9 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `buyer_confirmed` | boolean | no | default `false` |
 | `buyer_identified` | boolean | no | default `false` |
 | `products` | list of string | no |  |
+| `company_name` | string or null | no |  |
+| `value` | string or null | no |  |
+| `value_currency` | string or null | no |  |
 | `contact` | `ContactOut` | yes |  |
 | `requirements` | list of `RequirementOut` | yes |  |
 | `missing_fields` | list of string | yes |  |
@@ -8994,6 +9104,9 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `buyer_confirmed` | boolean | no | default `false` |
 | `buyer_identified` | boolean | no | default `false` |
 | `products` | list of string | no |  |
+| `company_name` | string or null | no |  |
+| `value` | string or null | no |  |
+| `value_currency` | string or null | no |  |
 
 ### `DecisionIn`
 
@@ -10108,6 +10221,28 @@ An inbox task after "Done" (CRM-04, WP-E8).
 | `created_at` | string (date-time) | yes |  |
 | `done_at` | string (date-time) or null | yes |  |
 | `done_by` | string (uuid) or null | yes |  |
+
+### `TaskRefused`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reason` | string | yes |  |
+
+### `TasksDoneIn`
+
+BE-32 (frontend, 19 Dec): several inbox tasks closed in one call.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ids` | list of string (uuid) | yes | min items 1; max items 200 |
+
+### `TasksDoneOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `done` | list of string (uuid) | yes |  |
+| `refused` | list of `TaskRefused` | yes |  |
 
 ### `TelegramLinkOut`
 

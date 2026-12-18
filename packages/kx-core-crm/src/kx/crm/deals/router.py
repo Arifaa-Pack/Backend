@@ -47,6 +47,7 @@ from kx.crm.models import (
     Approval,
     ChangeRequest,
     Company,
+    Contact,
     Deal,
     DealRequirement,
     Product,
@@ -98,6 +99,8 @@ class DealFilters(BaseModel):
     # SLA and escalated to the manager (§16) that is still open
     unassigned: bool | None = None
     escalated: bool | None = None
+    # BE-11 (frontend, 19 Dec): a deal by number, buyer name, phone or email, company or product
+    q: str | None = Field(default=None, min_length=2, max_length=100)
     cursor: str | None = None
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -156,7 +159,28 @@ def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
         stmt = stmt.where(total >= f.min_value_aed)
     if f.max_value_aed is not None:
         stmt = stmt.where(total <= f.max_value_aed)
+    if f.q:
+        stmt = stmt.where(_matches(f.q.strip(), req))
     return stmt
+
+
+def _matches(q: str, req: Select[Any]) -> Any:
+    """BE-11: the deal number, the buyer's name, phone, WhatsApp or email, the company, or a product (the
+    buyer's words, the catalogue name or SKU), case-insensitive."""
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+    def has(col: Any) -> Any:
+        return col.ilike(like, escape="\\")
+
+    buyer = select(Contact.id).where(
+        Contact.id == Deal.primary_contact_id,
+        or_(has(Contact.full_name), has(Contact.email), has(Contact.phone_e164), has(Contact.whatsapp_e164)),
+    )
+    company = select(Company.id).where(Company.id == Deal.company_id, has(Company.name))
+    products = req.outerjoin(Product, Product.id == DealRequirement.product_id).where(
+        or_(has(DealRequirement.product_text), has(Product.name), has(Product.sku))
+    )
+    return or_(has(Deal.number), exists(buyer), exists(company), exists(products))
 
 
 async def records_companies(s: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, CompanyRef]:
@@ -194,19 +218,33 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def _summaries(s: AsyncSession, deals: list[Deal]) -> list[DealSummary]:
         """Board rows: #320's "Quotation in progress" badge and #180's buyer and products, read for the
         page at once."""
-        waiting = await deal_svc.quotation_in_progress(s, [d.id for d in deals])
-        buyers = await identity.buyers_of(s, [d.primary_contact_id for d in deals])
-        products = await deal_svc.products_of(s, [d.id for d in deals])  # #180: what each deal is for
+        ids = [d.id for d in deals]
+        waiting = await deal_svc.quotation_in_progress(s, ids)
+        buyers = await identity.buyers_by_deal(s, ids)  # #180 / BE-11: the buyer and their company
+        products = await deal_svc.products_of(s, ids)  # #180: what each deal is for
+        values = await _values(s, ids)  # BE-11: the current quotation's total
         return [
             DealSummary.model_validate(d).model_copy(
                 update={
                     "quotation_in_progress": d.id in waiting,
                     "products": products.get(d.id, []),
-                    **(identity.buyer_fields(b) if (b := buyers.get(d.primary_contact_id)) else {}),
+                    **buyers.get(d.id, {}),
+                    **values.get(d.id, {}),
                 }
             )
             for d in deals
         ]
+
+    async def _values(s: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+        """BE-11: each deal's current quotation total and its currency (none before a quotation)."""
+        if not ids:
+            return {}
+        rows = await s.execute(
+            select(Quote.deal_id, QuoteVersion.total, QuoteVersion.currency)
+            .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
+            .where(Quote.deal_id.in_(ids))
+        )
+        return {deal_id: {"value": total, "value_currency": cur} for deal_id, total, cur in rows}
 
     @r.get("/buyers", response_model=Page[BuyerCard])
     async def buyers_board(s: Session, p: Staff, f: Annotated[DealFilters, Query()]) -> Page[BuyerCard]:

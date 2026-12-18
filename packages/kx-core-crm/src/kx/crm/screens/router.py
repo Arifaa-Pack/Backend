@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.db import get_or_404
+from kx.core.errors import DomainError
 from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm.deals import api as deal_api
@@ -52,6 +53,22 @@ class InboxItemOut(_Out):
     buyer_identified: bool = False
     buyer_confirmed: bool = False
     company_name: str | None = None
+
+
+class TasksDoneIn(BaseModel):
+    """BE-32 (frontend, 19 Dec): several inbox tasks closed in one call."""
+
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class TaskRefused(BaseModel):
+    id: uuid.UUID
+    reason: str  # the refusal's code or reason: not_found, forbidden, closes_itself ...
+
+
+class TasksDoneOut(BaseModel):
+    done: list[uuid.UUID]
+    refused: list[TaskRefused]
 
 
 class TaskOut(_Out):
@@ -237,6 +254,21 @@ async def _preview(s: AsyncSession, data: bytes, now: datetime, actor: Actor, pc
     return _import_out(0, prepared.errors, prepared.moves, pct, dry_run=True, expiring=expiring)
 
 
+async def _close_all(s: AsyncSession, p: Principal, ids: list[uuid.UUID], now: datetime) -> TasksDoneOut:
+    """BE-32: each task closed in its own savepoint, so one refusal never undoes the others."""
+    done: list[uuid.UUID] = []
+    refused: list[TaskRefused] = []
+    for task_id in dict.fromkeys(ids):  # a repeated id counts once
+        try:
+            async with s.begin_nested():
+                await inbox.mark_done(s, p, task_id, now)
+        except DomainError as exc:
+            refused.append(TaskRefused(id=task_id, reason=str(exc.extra.get("reason") or exc.code)))
+        else:
+            done.append(task_id)
+    return TasksDoneOut(done=done, refused=refused)
+
+
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter()
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
@@ -259,6 +291,13 @@ def router(ctx: ApiContext) -> APIRouter:
         the colleague covering them), the manager and the MD; others 403. Idempotent: a closed task comes
         back unchanged. 422 `closes_itself` for a kind the CRM closes when the work is done."""
         return TaskOut.model_validate(await inbox.mark_done(s, p, task_id, deps.now()))
+
+    @r.post("/tasks/done", response_model=TasksDoneOut, tags=["inbox"])
+    async def tasks_done(body: TasksDoneIn, s: Session, p: Staff) -> TasksDoneOut:
+        """BE-32 (frontend, 19 Dec): "Mark N done" in one call. Each task follows the rules of
+        `POST /tasks/{task_id}/done`; one refused task never stops the others. Answers which were done and
+        which were refused, with the reason."""
+        return await _close_all(s, p, body.ids, deps.now())
 
     # ------------------------------------------------------------ price list (§10, §20.7)
     @r.get("/products/{product_id}/price-tiers", response_model=list[PriceTierOut], tags=["price list"])

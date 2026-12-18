@@ -2000,6 +2000,12 @@
                   "disabled": true
                 },
                 {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
                   "key": "cursor",
                   "value": "",
                   "description": "optional",
@@ -2252,6 +2258,12 @@
                 {
                   "key": "escalated",
                   "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
                   "description": "optional",
                   "disabled": true
                 },
@@ -3143,6 +3155,50 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is one of 200, 422\", function () { pm.expect([200, 422]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tasks done",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/tasks/done",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "tasks",
+                "done"
+              ]
+            },
+            "description": "BE-32 (frontend, 19 Dec): \"Mark N done\" in one call. Each task follows the rules of `POST /tasks/{task_id}/done`; one refused task never stops the others. Answers which were done and which were refused, with the reason.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{ids}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
             }

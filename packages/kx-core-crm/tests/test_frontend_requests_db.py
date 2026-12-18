@@ -7,11 +7,12 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import new_phone
+from conftest import SALES_ID, new_phone
 from sqlalchemy import update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 
+from kx.core.auth import Role
 from kx.core.contracts import AiRole, ChangeField, ContactPatch
 from kx.core.db import Databases
 from kx.core.settings import LogicalDb
@@ -71,3 +72,62 @@ async def test_requests_and_the_inbox_name_the_buyer_and_company(
     assert one["buyer_name"] == "Faisal Al-Harbi"
     items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
     assert all(i["buyer_name"] == "Faisal Al-Harbi" for i in items)
+
+
+async def test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+) -> None:
+    """BE-11: `q` over the deal number, the buyer, the company and the products; company and value."""
+    client, _ = api
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    tag = uuid.uuid4().hex[:8]
+    await gw.set_contact(deal_id, ContactPatch(name=f"Mariam {tag}"), AiRole.CONTACT_CAPTURE)
+    company_id = uuid.uuid4()
+    async with databases.transaction(CRM) as s:
+        s.add(m.Company(id=company_id, name=f"Gulf Foods {tag}"))
+        await s.flush()
+        await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values(company_id=company_id))
+        number = (await s.get(m.Deal, deal_id)).number  # type: ignore[union-attr]
+
+    async def found(q: str) -> list[dict[str, Any]]:
+        return list((await client.get("/v1/deals", params={"q": q, "limit": 100})).json()["items"])
+
+    by_name, by_company, by_number = (
+        await found(f"mariam {tag}"),
+        await found(f"FOODS {tag}"),
+        await found(number),
+    )
+    assert [d["id"] for d in by_name] == [d["id"] for d in by_company] == [str(deal_id)]
+    assert str(deal_id) in {d["id"] for d in by_number}
+    row = by_name[0]
+    assert (row["company_name"], row["value"]) == (f"Gulf Foods {tag}", None)  # no quotation yet
+    assert await found(f"nobody-{tag}") == []
+    assert (await client.get("/v1/deals", params={"q": "x"})).status_code == 422  # two letters at least
+
+
+async def test_several_tasks_are_marked_done_in_one_call_each_by_its_own_rules(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+) -> None:
+    """BE-32: one call; a task the CRM closes itself is refused with its reason, the others still close."""
+    client, auth = api
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    async with databases.transaction(CRM) as s:
+        tasks = [
+            m.Task(deal_id=deal_id, kind="phone_unreached", assigned_user_id=SALES_ID, payload={}),
+            m.Task(deal_id=deal_id, kind="phone_unreached", assigned_user_id=SALES_ID, payload={}),
+            m.Task(deal_id=deal_id, kind="pricing_needed", assigned_user_id=SALES_ID, payload={}),
+        ]
+        s.add_all(tasks)
+        await s.flush()
+        first, second, priced = (str(t.id) for t in tasks)
+    auth.as_(Role.SALES, SALES_ID)
+    missing = str(uuid.uuid4())
+    r = await client.post("/v1/tasks/done", json={"ids": [first, second, priced, missing, first]})
+    assert r.status_code == 200, r.text
+    assert r.json()["done"] == [first, second]
+    assert {(x["id"], x["reason"]) for x in r.json()["refused"]} == {
+        (priced, "closes_itself"),
+        (missing, "not_found"),
+    }

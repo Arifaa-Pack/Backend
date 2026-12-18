@@ -11,7 +11,7 @@
 - **Not built**: with the reason.
 - **Hamthan / Arifa**: a decision only they can take.
 
-State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id), BE-23 and BE-26 are built (`buyer_confirmed` too); BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
+State on 19 Dec, 04:30 IST: BE-11, BE-13 (company_id), BE-15, BE-23, BE-26 and BE-32 are built (`buyer_confirmed` too); BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
 
 ## CRM
 
@@ -27,7 +27,7 @@ State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id), BE-23 and BE-26 are built
 | BE-08 | List price on the product list; website products to pick from | **Build 1; answer 2** | (1) `list_price_from` + `currency` (the lowest approved list price, never the minimum or the cost). (2) The CRM must not read the CMS database (one database per package, CLAUDE.md). The website products already come from the CMS API (`GET /v1/content/...`, or `/v1/cms/collections/products` for staff); the CRM screen can search that list. |
 | BE-09 | Stock: material name, updated at / by, history, minimum | **Build 1-3; 4 not built** | (1) `material_name`, (2) `updated_at` / `updated_by`, (3) `GET /v1/stock/{id}/history` from the audit log. (4) Not built: no per-item minimum exists, and Arifa has given none. It needs Arifa's levels first (part 1.10). |
 | BE-10 | Dashboards: the previous period | **Build** | `compare=previous` returns a `previous` object with the same fields, for the period of the same length just before. |
-| BE-11 | Pipeline: buyer, company, product, amount, search | **Mostly done; build the rest** | Done (#180, 17 Dec): `contact_id`, `buyer_name`, `buyer_confirmed`, `buyer_identified`, `products`. Build: `company_name`, `value` + currency (latest quote total), `created_at` (BE-26), and `q` (buyer name, company, phone, email, product, deal number), with the same access rules. |
+| BE-11 | Pipeline: buyer, company, product, amount, search | **Done + built 19 Dec** | Done before (#180, 17 Dec): `contact_id`, `buyer_name`, `buyer_confirmed`, `buyer_identified`, `products`. Built 19 Dec: `company_name`, `value` + `value_currency` (the current quotation's total, null before one), `created_at` (BE-26), and `q` (at least 2 letters: deal number, buyer name, phone, WhatsApp, email, company, product words, catalogue name or SKU; case-insensitive), with the same visibility. |
 | BE-12 | Sales choose who covers them | **Build** | `GET /v1/users/backups`: active staff who can cover deals (id and full name only), for any signed-in staff member. The availability endpoint already accepts `backup_user_id` from sales. |
 | BE-13 | A contact's deals | **Done + built 19 Dec** | `contact_id` existed (#180); `company_id` was added on 19 Dec. Both apply the same access rules. |
 | BE-14 | Negotiate in the stock unit; check against stock | **Not built here** | This is the AI's negotiation, which Hamthan excluded from this document. It is also already decided: quantities and prices are talked per unit (the ERP pack) with 2 decimals (#151, #282). The buyer never hears stock levels, only "we can supply it" or "made to order" (#91), so the AI does not check the asked quantity against stock. Answer to (3): show `unit` with `unit_label` / `pieces_per_unit` from the requirement and quote line. |
@@ -48,7 +48,7 @@ State on 19 Dec, 04:30 IST: BE-15, BE-13 (company_id), BE-23 and BE-26 are built
 | BE-29 | Internal notes on a deal | **Build** | `POST /v1/deals/{id}/notes {text}` (sales on their own deals, manager, MD). It shows in the timeline as kind `note`, with the author and time. It is never sent to the buyer and is never part of what the AI receives. |
 | BE-30 | Attachments | **Answer: none in v1** | The backend has no deal attachments: only the quotation PDFs and the CMS media library. Adding them is a new feature (file limits, storage, retention, scanning), so it is Hamthan's decision. |
 | BE-31 | What `before` means in notifications | **Answer** | `before` is a **time**: the `created_at` of the oldest notification shown, in ISO format. Not its id. **The CRM sends the id today: change it to the time.** |
-| BE-32 | Mark several tasks done | **Build** | `POST /v1/tasks/done {ids}` with the same permission per task. It answers `done` and `refused` (with the reason). |
+| BE-32 | Mark several tasks done | **Built 19 Dec** | `POST /v1/tasks/done {ids}` with the same permission per task. It answers `done` and `refused` (with the reason). |
 
 ## CMS
 

@@ -1273,6 +1273,24 @@
       "package": "CRM"
     },
     {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Tasks done",
+      "method": "POST",
+      "path": "/v1/tasks/done",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "BE-32 (frontend, 19 Dec): \"Mark N done\" in one call.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
       "folder": "04 Products, stock and price list",
       "name": "Price tiers of a product (saves tier_id)",
       "method": "GET",

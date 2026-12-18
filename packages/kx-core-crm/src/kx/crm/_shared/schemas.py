@@ -47,6 +47,10 @@ class DealSummary(_Out):
     buyer_identified: bool = False
     # #180 (17 Dec): what the deal is for: each line's product name, else the buyer's own words, in line order
     products: list[str] = Field(default_factory=list)
+    # BE-11 (frontend, 19 Dec): the buyer's company and the current quotation's total (None before one)
+    company_name: str | None = None
+    value: Decimal | None = None
+    value_currency: str | None = None
 
 
 class RequirementOut(_Out):
