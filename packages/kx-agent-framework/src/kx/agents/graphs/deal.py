@@ -16,6 +16,12 @@ printing, a quantity outside the tiers, delivery, samples, other) becomes a chan
 salesperson with the fixed §13.1 sentence, never a promise (#250). Payment goes to the salesperson too (§13
 "Payment", D13), also when it comes with an agreement, which is still recorded (#249). A question that is not
 about the quotation goes to the conversation agent, with its tools and approved content.
+
+19 Dec (Hamthan, after his live test): the terms are confirmed twice. The buyer's first agreement only reads
+the terms back (the CRM records it: `read_back_terms`); their yes to those terms drafts the final quote for
+Approval 2 (`mark_agreed`, refused by the CRM without the read-back). From then on the order is locked: price
+talk on it gets the fixed locked-order line (the salesperson's name and work phone) and a question about the
+buyer's next order; anything else is answered as usual, so the chat never stops.
 """
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
 from kx.agents.graphs.compose import compose
-from kx.agents.graphs.hold import holding_line, with_question
+from kx.agents.graphs.hold import FOLLOW_UP, FOLLOW_UP_MORE, holding_line, with_question
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext, OfferMade
@@ -120,6 +126,21 @@ _OPEN_REQUEST: Final[dict[str, str]] = {
         "while it is open; false for anything else."
     ),
 }
+# 19 Dec: where the agreement stands (DealContext.agreement), for the reading
+_AGREEMENT: Final[dict[str, str]] = {
+    "to_confirm": (
+        "WAITING FOR THE BUYER'S YES: the buyer agreed and we read the agreed terms back and asked them to "
+        "confirm before our team prepares the final quotation. intent=accept when the buyer confirms those "
+        "terms, in any wording or language; counter when they now want a better price; change when they want "
+        "anything else different."
+    ),
+    "locked": (
+        "LOCKED ORDER: the buyer already confirmed the terms and our salesperson has the order; we no longer "
+        "discuss its price or terms. Read the intent as usual: counter when they still talk price, reject "
+        "when they no longer want it, other for anything else (another product, tracking the order, our "
+        "company)."
+    ),
+}
 # how the FAST tier answers an intent that needs no CRM verdict
 _HOW: Final[dict[str, str]] = {
     "counter": "The buyer wants a better price but named no figure: ask warmly what quantity or target they "
@@ -173,6 +194,7 @@ class DealState(TypedDict, total=False):
     history: list[BaseMessage]  # #247: the conversation so far, for the reading
     ask: dict[str, Any]
     verdict: dict[str, Any] | None
+    confirmed: bool  # 19 Dec: the buyer said yes to the terms we read back
     reply: str
     status: Status  # "conversation": not about the quotation, the conversation agent answers (GraphRunner)
 
@@ -184,6 +206,7 @@ class _Reply:
     text: str
     status: Status = "ok"
     fixed: bool = False
+    more: bool = False  # 19 Dec: the question after it asks about the buyer's next order
 
 
 def _grounded(ask: BuyerAsk, text: str, currency: str) -> BuyerAsk:
@@ -202,20 +225,6 @@ def _normalised(ask: BuyerAsk, text: str) -> BuyerAsk:
         return ask
     words = ask.payment or ask.requested or text
     return ask.model_copy(update={"intent": "other", "payment": words, "change_type": None})
-
-
-def _after_final(ask: BuyerAsk, stage: DealStage, text: str) -> BuyerAsk:
-    """§5 / §7A.1 (4 Dec audit): after the final quote a counter-offer is the salesperson's move (a change
-    request; no ladder step, no second final quote). An agreement there is already recorded, so it is thanked
-    for and never drafted again (it used to become a price change with a promise of an updated quotation)."""
-    if stage in _DISCUSSED:
-        return ask
-    if ask.intent == "counter":
-        change = {"intent": "change", "change_type": "other", "change_field": "price", "requested": text}
-        return ask.model_copy(update=change)
-    if ask.intent == "accept":
-        return ask.model_copy(update={"intent": "closing", "ask_unit_price": None})
-    return ask
 
 
 def _transcript(history: Sequence[BaseMessage]) -> str:
@@ -250,6 +259,8 @@ def _quote_facts(ctx: AgentContext) -> str:
 
 def _reading_prompt(ctx: AgentContext, history: Sequence[BaseMessage]) -> str:
     parts = [_READ, _quote_facts(ctx)]
+    if ctx.deal.agreement is not None or _locked(ctx):
+        parts.append(_AGREEMENT[ctx.deal.agreement or "locked"])
     if ctx.deal.open_request is not None:
         parts.append(_OPEN_REQUEST[ctx.deal.open_request])
     if ctx.summary:
@@ -257,6 +268,21 @@ def _reading_prompt(ctx: AgentContext, history: Sequence[BaseMessage]) -> str:
     if turns := _transcript(history):
         parts.append(f"The conversation so far, oldest first:\n{turns}")
     return "\n\n".join(parts)
+
+
+def _locked(ctx: AgentContext) -> bool:
+    """19 Dec: the order is locked (the final quote waits for Approval 2 or was approved). §5 / §7A.1 (4 Dec
+    audit): the price is countered and agreed only while the quote is discussed."""
+    return ctx.deal.agreement == "locked" or ctx.deal.stage not in _DISCUSSED
+
+
+def _confirming(ctx: AgentContext, ask: BuyerAsk) -> bool:
+    """19 Dec: the buyer says yes to the terms we read back (the same price, or none named)."""
+    return (
+        ctx.deal.agreement == "to_confirm"
+        and ask.intent == "accept"
+        and ask.ask_unit_price in (None, ctx.deal.latest_offer)
+    )
 
 
 def _on_hold(ctx: AgentContext, ask: BuyerAsk) -> bool:
@@ -322,8 +348,8 @@ def _confirm_terms(
     if quote and quote.incoterm:
         parts.append(f"Incoterm {quote.incoterm}")
     how = (
-        "Confirm back exactly these agreed terms: " + "; ".join(parts) + ". Say the final quotation will be "
-        "confirmed by our sales team and sent shortly. Do not mention payment."
+        "Read back exactly these agreed terms: " + "; ".join(parts) + ". Then ask the buyer to confirm them "
+        "with a clear yes, so our sales team can prepare the final quotation. Do not mention payment."
     )
     return how, agreed
 
@@ -354,11 +380,60 @@ def _confirm_items(ctx: AgentContext) -> str:
     quote = ctx.deal.latest_quote
     lines = quote.lines if quote else ()
     items = "; ".join(f"{ln.quantity:,.0f} {ln.unit} of {ln.description}" for ln in lines)
-    head = f"Confirm back the agreed items: {items}. " if items else ""
+    head = f"Read back the agreed items: {items}. " if items else ""
     return (
-        f"{head}Thank the buyer and say the final quotation with the agreed prices and total follows after "
-        "our sales team confirms it. State no new amount. Do not mention payment."
+        f"{head}Ask the buyer to confirm them with a clear yes; the final quotation with the agreed prices "
+        "and total follows after our sales team confirms it. State no new amount. Do not mention payment."
     )
+
+
+def _items(ctx: AgentContext) -> str:
+    """What the buyer ordered, as the locked-order line names it ("20,000 pcs of 8325 container")."""
+    quote = ctx.deal.latest_quote
+    if quote is not None and quote.lines:
+        return "; ".join(f"{ln.quantity:,.0f} {ln.unit} of {ln.description}" for ln in quote.lines)
+    return "; ".join(r.product_text or r.product_sku or "" for r in ctx.deal.requirements) or ctx.deal.number
+
+
+def _lock_line(ctx: AgentContext) -> str:
+    """19 Dec (Hamthan, Q1): the order reference and what it is, locked at the agreed terms, the salesperson
+    who has it and, when the CRM has one, their work phone for anything urgent."""
+    name = team_member(ctx.deal.salesperson_name, ctx.language)
+    line = ctx.prompts.phrase(Phrase.ORDER_LOCKED, ctx.language).format(
+        reference=ctx.deal.number, items=_items(ctx), name=name
+    )
+    if ctx.deal.salesperson_phone:
+        urgent = ctx.prompts.phrase(Phrase.ORDER_LOCKED_URGENT, ctx.language)
+        line = f"{line} {urgent.format(name=name, phone=ctx.deal.salesperson_phone)}"
+    return line
+
+
+async def _locked_order(ctx: AgentContext, text: str, ask: BuyerAsk) -> _Reply:
+    """19 Dec: price talk on a locked order. A counter or a refusal is the salesperson's to decide, so it
+    goes to them as a change request card with the buyer's words (§5 / §7A.1: never a ladder step or a second
+    final quote); an agreement is already recorded. The buyer gets the locked-order line, then the AI's
+    question about their next order (a new deal)."""
+    if ask.intent in ("counter", "reject"):
+        field = "price" if ask.intent == "counter" else "order"
+        await ctx.gateway.raise_change_request(
+            ctx.deal_id, "other", text, (ChangeField(field=field, requested=text[:500]),), ctx.spec.role
+        )
+    log.info("deal.locked_order", intent=ask.intent)
+    return _Reply(_lock_line(ctx), fixed=True, more=True)
+
+
+async def _confirmed(models: ModelSet, ctx: AgentContext, text: str) -> _Reply:
+    """19 Dec: the buyer said yes to the terms we read back: the CRM drafts the final quote for Approval 2 and
+    the order is locked. The reply thanks them, gives the order reference and asks about their next order."""
+    await ctx.gateway.mark_agreed(ctx.deal_id, ctx.spec.role)
+    name = team_member(ctx.deal.salesperson_name, ctx.language)
+    how = (
+        "The buyer has just confirmed the agreed terms. Thank them in one or two short sentences: the final "
+        f"quotation now goes to our sales team for confirmation and {name} sends it shortly; their order "
+        f"reference is {ctx.deal.number}. State no amount. Do not mention payment. Then ask ONE short "
+        "question: whether they need another product or size from us, as a separate new order."
+    )
+    return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices))
 
 
 def _logged(verdict: CounterVerdict) -> CounterVerdict:
@@ -408,8 +483,8 @@ async def _by_verdict(
         return _Reply(ctx.prompts.phrase(Phrase.MANAGER_60, ctx.language), "handoff", fixed=True)
     offer = AllowedPrice(amount=v.offer_unit_price, currency=v.currency, label="offer per piece")
     allowed: tuple[AllowedPrice, ...] = (offer, *_per_unit_offer(v))
-    if v.kind is CounterVerdictKind.ACCEPT:
-        await ctx.gateway.mark_agreed(ctx.deal_id, ctx.spec.role)
+    if v.kind is CounterVerdictKind.ACCEPT:  # 19 Dec: read the terms back; the buyer's yes drafts the final
+        await ctx.gateway.read_back_terms(ctx.deal_id, ctx.spec.role)
         agreed: tuple[AllowedPrice, ...] = ()
         if _several_lines(ctx):  # #248: every line is agreed; the final quotation carries the total
             how = _confirm_items(ctx)
@@ -452,8 +527,8 @@ def _says_offer(reply: str, v: CounterVerdict) -> bool:
 async def _by_intent(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk) -> _Reply:
     """No CRM verdict: an agreement to a quotation of several lines, a change, a counter with no figure, a
     question, a refusal, a closing, or something for the conversation agent."""
-    if ask.intent == "accept":  # #248: agreed in any wording; the CRM drafts the final version of every line
-        await ctx.gateway.mark_agreed(ctx.deal_id, ctx.spec.role)
+    if ask.intent == "accept":  # #248: agreed in any wording; 19 Dec: every line is read back first
+        await ctx.gateway.read_back_terms(ctx.deal_id, ctx.spec.role)
         how = _confirm_items(ctx)
         return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices))
     if ask.intent == "change":  # #250: read by meaning; the salesperson decides
@@ -463,6 +538,18 @@ async def _by_intent(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerA
         return _Reply("", "conversation")
     how = _HOW[ask.intent]
     return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices))
+
+
+async def _answer(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk, state: DealState) -> _Reply:
+    """The main part of the reply: a locked order (19 Dec), the buyer's yes to the terms read back, the CRM's
+    verdict on a price, or the reading's intent."""
+    if _locked(ctx) and ask.intent in ("counter", "accept", "reject"):
+        return await _locked_order(ctx, text, ask)
+    if state.get("confirmed"):
+        return await _confirmed(models, ctx, text)
+    if (verdict := state.get("verdict")) is not None:
+        return await _by_verdict(models, ctx, text, ask, CounterVerdict.model_validate(verdict))
+    return await _by_intent(models, ctx, text, ask)
 
 
 def build_deal_graph(
@@ -477,10 +564,12 @@ def build_deal_graph(
         text = state["text"]
         prompt = _reading_prompt(ctx, state.get("history") or [])
         raw = await extract_model.ainvoke([SystemMessage(prompt), HumanMessage(text)])
-        ask = _after_final(_normalised(_grounded(raw, text, ctx.deal.currency), text), ctx.deal.stage, text)
+        ask = _normalised(_grounded(raw, text, ctx.deal.currency), text)
         quote = ctx.deal.latest_quote
         if ask.intent == "accept" and ask.ask_unit_price is None and quote and len(quote.lines) == 1:
-            ask = ask.model_copy(update={"ask_unit_price": quote.lines[0].unit_price})
+            # 19 Dec (live test, Q-2026-00003 v3): "ok" agrees to our LATEST offer, not the first quoted price
+            price = ctx.deal.latest_offer or quote.lines[0].unit_price
+            ask = ask.model_copy(update={"ask_unit_price": price})
         # WP-G4b (8 Dec): what the AI read from the buyer (the price asked only locally, KX_LOG_CONTENT)
         log.info(
             "deal.ask",
@@ -497,7 +586,11 @@ def build_deal_graph(
     async def evaluate(state: DealState, runtime: Runtime[AgentContext]) -> DealState:
         ctx = runtime.context
         ask = BuyerAsk.model_validate(state["ask"])
-        if _on_hold(ctx, ask) or ask.intent not in ("counter", "accept") or ask.ask_unit_price is None:
+        if _locked(ctx) or _on_hold(ctx, ask):  # 19 Dec: no new round on a locked order
+            return {"verdict": None}
+        if _confirming(ctx, ask):
+            return {"verdict": None, "confirmed": True}
+        if ask.intent not in ("counter", "accept") or ask.ask_unit_price is None:
             return {"verdict": None}
         basis = None if ask.basis == "none" else ask.basis  # D67: the AI's judgement, the CRM's rules
         verdict = await ctx.gateway.evaluate_counter(
@@ -514,18 +607,13 @@ def build_deal_graph(
         if _on_hold(ctx, ask):
             return await _hold(models, ctx, text, state.get("history") or [])
         payment = await _payment(ctx, text, ask)
-        verdict = state.get("verdict")
-        part = (
-            await _by_verdict(models, ctx, text, ask, CounterVerdict.model_validate(verdict))
-            if verdict is not None
-            else await _by_intent(models, ctx, text, ask)
-        )
+        part = await _answer(models, ctx, text, ask, state)
         if part.status == "conversation" and payment is None:
             log.info("deal.to_conversation")  # #247: not about the quotation; the conversation agent answers
             return {"reply": "", "status": "conversation"}
         reply = " ".join(p for p in (part.text, payment) if p)
         if part.fixed or not part.text:  # only fixed lines: the AI writes the question after them (#150)
-            reply = await with_question(models, ctx, text, reply)
+            reply = await with_question(models, ctx, text, reply, FOLLOW_UP_MORE if part.more else FOLLOW_UP)
         return {"reply": reply, "status": "handoff" if part.status == "handoff" else "ok"}
 
     g = StateGraph(DealState, context_schema=AgentContext)

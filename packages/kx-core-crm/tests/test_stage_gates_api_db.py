@@ -149,6 +149,7 @@ async def test_payment_and_won_have_their_own_actions(api: Api, databases: Datab
         with pytest.raises(RuleViolation, match="READY_TO_CLOSE"):
             await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)  # Approval 2 -> READY_TO_CLOSE
     auth.as_(Role.SALES, SALES_ID)
@@ -175,6 +176,7 @@ async def test_the_buyer_reopening_the_price_still_moves_back(
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AiRole.QUOTATION)
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)
     auth.as_(Role.SALES, SALES_ID)
@@ -198,7 +200,9 @@ async def _sent_deal(databases: Databases, deps: CrmDeps) -> uuid.UUID:
 async def _final_deal(databases: Databases, deps: CrmDeps) -> uuid.UUID:
     """A deal whose final quote passed Approval 2: READY_TO_CLOSE."""
     deal_id = await _sent_deal(databases, deps)
-    await CrmGatewayImpl(databases, deps).mark_agreed(deal_id, AiRole.DEAL_CLOSER)
+    agreeing = CrmGatewayImpl(databases, deps)
+    await agreeing.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
+    await agreeing.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)
     return deal_id
 
@@ -365,6 +369,7 @@ async def test_an_accepted_larger_quantity_is_the_final_quotes_quantity(
     deal_id = await _sent_deal(databases, deps)  # 50,000 x AED 0.25 (the 50,000+ tier)
     verdict = await gw.evaluate_counter(deal_id, D("0.25"), D(70_000), "whatsapp")
     assert (verdict.kind, verdict.quantity) == (CounterVerdictKind.ACCEPT, D(70_000))
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     async with databases.transaction(CRM) as s:
         final = await quotes.latest_version(s, deal_id)

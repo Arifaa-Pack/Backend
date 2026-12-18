@@ -144,6 +144,7 @@ async def test_ready_to_close_and_lost_stop_them(world: World, stage: DealStage)
     w = world
     deal, _ = await sent_deal(w)
     if stage is DealStage.READY_TO_CLOSE:  # #104: only through Approval 2 of the final quote
+        await w.gw.read_back_terms(deal, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
         await w.gw.mark_agreed(deal, AiRole.DEAL_CLOSER)
         await w.pump()
         await decide(w, deal, SARA)

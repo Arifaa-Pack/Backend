@@ -30,6 +30,7 @@ from kx.core import events as ev
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage, RequirementPatch
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import NegotiationPaused, SpecialPriceSet, StaffNotice
+from kx.core.money import plain
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
@@ -279,6 +280,8 @@ async def evaluate_counter(
     (D67): what the AI tied a further step to (a repeat order, a firm order today, another pitch)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     _ensure_discussed(deal)
+    await _ensure_not_locked(session, deal)
+    deal.terms_read_back_version_id = None  # 19 Dec: a new round replaces terms read back earlier
     s = await deps.settings.get(session)
     if not deal.ai_enabled or await _open_task(session, deal, "below_range_review") is not None:
         # opted out, or a special price is open (#113): the manager decides; the AI holds, never negotiates
@@ -726,10 +729,14 @@ async def decline_special_price(
     return task
 
 
-async def mark_agreed(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor) -> QuoteVersion:
+async def mark_agreed(
+    session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor, *, confirmed: bool = False
+) -> QuoteVersion:
     """§14: the buyer accepted the current offer: a 'final' version at the agreed price and quantity goes to
     Approval 2 (§12.2 rule 7: agreement in chat is not the final quote). #104 (1 Dec): the deal moves to
-    READY_TO_CLOSE only when Approval 2 approves it (approvals.decide), not here."""
+    READY_TO_CLOSE only when Approval 2 approves it (approvals.decide), not here. `confirmed` (19 Dec, the
+    AI's path): only after the AI read these terms back and the buyer said yes (`read_back_terms`), else
+    refused; the staff's own fallback (`staff_final_quote`) needs no read-back."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     _ensure_discussed(deal)
     s = await deps.settings.get(session)
@@ -737,11 +744,74 @@ async def mark_agreed(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, 
     if terms is None:
         raise RuleViolation("no approved quote to agree on")
     issued, price, qty = terms
+    if confirmed and deal.terms_read_back_version_id != issued.id:
+        raise RuleViolation(
+            "the buyer has not confirmed the terms read back on the current quote",
+            reason="terms_not_read_back",
+        )
     version = await create_final_version(
         session, deps, deal, issued, unit_price=price, quantity=qty, actor=actor
     )
+    deal.terms_read_back_version_id = None
     await _close_final_quote_tasks(session, deal, actor, deps.now())  # #138: the final version exists now
     return version
+
+
+async def read_back_terms(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor) -> None:
+    """19 Dec (Hamthan: "the AI confirms the terms twice before the deal goes for approval"): the buyer agreed
+    and the AI read the terms back (product, quantity, price, delivery) and asked them to confirm. Recorded
+    on the issued version, so only the buyer's yes on the same terms drafts the final quote
+    (`mark_agreed`)."""
+    deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    _ensure_discussed(deal)
+    await _ensure_not_locked(session, deal)
+    terms = await agreed_terms(session, deal, await deps.settings.get(session))
+    if terms is None:
+        raise RuleViolation("no approved quote to agree on")
+    issued, price, qty = terms
+    deal.terms_read_back_version_id = issued.id
+    await record(
+        session,
+        actor,
+        "deal.terms_read_back",
+        "deal",
+        deal.id,
+        after={"version_id": issued.id, "unit_price": price, "quantity": qty},
+        timeline=Timeline(
+            "agreement",
+            f"The buyer agreed: the AI read the terms back ({qty:,.0f} at {issued.currency} {plain(price)} "
+            "per piece) and asked the buyer to confirm before the final quote",
+            deal.id,
+            deal.primary_contact_id,
+        ),
+    )
+
+
+async def final_pending(session: AsyncSession, deal_id: uuid.UUID) -> QuoteVersion | None:
+    """19 Dec: the final quote waiting for Approval 2 (the order is locked), else None."""
+    latest = await latest_version(session, deal_id)
+    if latest is not None and latest.kind == "final" and latest.status in FINAL_PENDING:
+        return latest
+    return None
+
+
+async def agreement_state(session: AsyncSession, deal: Deal) -> Literal["to_confirm", "locked"] | None:
+    """19 Dec, for the AI (DealContext.agreement): `locked` once the final quote waits for Approval 2 or was
+    approved (READY_TO_CLOSE); `to_confirm` while the terms the AI read back on the current quote wait for the
+    buyer's yes."""
+    if DealStage(deal.stage) is DealStage.READY_TO_CLOSE or await final_pending(session, deal.id) is not None:
+        return "locked"
+    if deal.terms_read_back_version_id is None or DealStage(deal.stage) not in FALLBACK_STAGES:
+        return None
+    issued = await latest_version(session, deal.id, ISSUED)
+    return "to_confirm" if issued is not None and issued.id == deal.terms_read_back_version_id else None
+
+
+async def _ensure_not_locked(session: AsyncSession, deal: Deal) -> None:
+    """19 Dec: the final quote waits for Approval 2: no new price round and no second agreement (the order is
+    locked; the salesperson moves the deal back to NEGOTIATION to reopen the price)."""
+    if await final_pending(session, deal.id) is not None:
+        raise RuleViolation("the final quote waits for approval: the order is locked", reason="order_locked")
 
 
 # ---------------------------------------------------------------- #138: the staff make the final quote

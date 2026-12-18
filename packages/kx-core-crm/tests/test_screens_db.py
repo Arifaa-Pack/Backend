@@ -54,28 +54,36 @@ async def test_inbox_shows_my_approvals_and_change_requests_with_timers(
 
 
 @pytest.mark.db
-async def test_inbox_shows_buyer_messages_on_handed_over_deals(
+async def test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand(
     api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
 ) -> None:
+    """19 Dec (Hamthan: "take over should not be automatic"): after the final quote the AI keeps answering, so
+    the buyer's message is not one only a person answers; once the salesperson takes the channel over by hand
+    it is (before, the final quote's channel was taken over by itself, #7)."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
-    await approve_and_send(databases, deps, deal_id, SARA)  # final -> handover
-    async with databases.transaction(CRM) as s:
-        s.add(
-            m.TimelineEvent(
-                deal_id=deal_id,
-                kind="message_in",
-                summary="How do I pay?",
-                channel="whatsapp",  # the channel the final quote went to: taken over (#7)
-                actor_type="buyer",
+    await approve_and_send(databases, deps, deal_id, SARA)  # final -> READY_TO_CLOSE, nothing taken over
+
+    async def buyer_wrote(words: str) -> list[tuple[str, str]]:
+        async with databases.transaction(CRM) as s:
+            s.add(
+                m.TimelineEvent(
+                    deal_id=deal_id, kind="message_in", summary=words, channel="whatsapp", actor_type="buyer"
+                )
             )
-        )
-    auth.as_(Role.SALES, SALES_ID)
-    items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
-    assert [(i["kind"], i["title"]) for i in items] == [("buyer_message", "How do I pay?")]
+        auth.as_(Role.SALES, SALES_ID)
+        items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
+        return [(i["kind"], i["title"]) for i in items if i["kind"] == "buyer_message"]
+
+    assert await buyer_wrote("How do I track my order?") == []  # the AI answers it
+    async with databases.transaction(CRM) as s:
+        deal = await deals.get_deal(s, deal_id, lock=True)
+        await takeover.take_over(s, deal, ("whatsapp",), Actor.user(SARA), "manual", now=deps.now())
+    assert await buyer_wrote("How do I pay?") == [("buyer_message", "How do I pay?")]
 
 
 @pytest.mark.db

@@ -36,17 +36,23 @@ async def test_after_the_final_quote_a_price_talk_goes_to_the_salesperson() -> N
     assert "Sara" in out["reply"] and "0.22" not in out["reply"] and out["reply"].endswith(question)
 
 
-async def test_after_the_final_quote_an_agreement_is_thanked_for_and_never_drafted_again() -> None:
+async def test_after_the_final_quote_an_agreement_gets_the_locked_order_line_and_is_never_drafted_again() -> (
+    None
+):
     """#248 (16 Dec): the agreement is already recorded (Approval 2 approved the final quotation). Before, an
-    "OK, confirmed" here raised a price change request and promised an updated quotation."""
+    "OK, confirmed" here raised a price change request and promised an updated quotation. 19 Dec: the order is
+    locked; the buyer gets the locked-order line and a question about their next order."""
     deal = make_deal(DealStage.READY_TO_CLOSE, allowed=[("0.2367", "unit")], unit_price="0.2367").model_copy(
-        update={"salesperson_name": "Sara"}
+        update={"salesperson_name": "Sara", "agreement": "locked"}
     )
     gw = FakeCrmGateway(deal)
-    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Thank you! Sara takes it from here."])
+    question = "Do you also need any other container size for a future order?"
+    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), question])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK confirmed"}, context=ctx_for(deal, gw))
-    assert gw.calls == [] and out["reply"] == "Thank you! Sara takes it from here."
+    assert gw.calls == [] and out["reply"].startswith(f"Your order {deal.number} (")
+    assert "locked at the agreed terms" in out["reply"] and out["reply"].endswith(question)
     assert "updated quotation" not in out["reply"]
+    assert "separate new order" in str(model.calls[-1][0].content)  # the next order, not this one
 
 
 async def test_the_ai_confirms_the_quantity_the_crm_drafts_the_final_with() -> None:

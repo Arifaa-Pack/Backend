@@ -44,6 +44,9 @@ class Deal(SoftDeleted, Base):
     concessions_used: Mapped[int] = mapped_column(SmallInteger, default=0)
     # §12.2 rule 4: asks below the minimum in the open negotiation (the 2nd one pauses the AI)
     low_ask_count: Mapped[int] = mapped_column(Integer, default=0)
+    # 19 Dec (crm_0045): the issued version whose agreed terms the AI read back; the buyer's yes drafts the
+    # final quote (nothing else may)
+    terms_read_back_version_id: Mapped[uuid.UUID | None] = mapped_column(ref("quote_versions.id"))
     # D5 / §3: MD takeover; the owner is read-only until hand-back
     taken_over_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     taken_over_at: Mapped[datetime | None] = mapped_column(TZ)

@@ -114,6 +114,7 @@ async def test_ready_to_close_only_when_approval_2_approves_the_final_quote(worl
         d = await deal_svc.get_deal(s, deal, lock=True)
         with pytest.raises(RuleViolation, match="Approval 2"):
             await deal_svc.move_stage(s, d, DealStage.READY_TO_CLOSE, Actor.user(SARA), now=w.now)
+    await w.gw.read_back_terms(deal, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await w.gw.mark_agreed(deal, AiRole.DEAL_CLOSER)
     await w.pump()
     assert (await w.stages(deal))[-1] == "QUOTATION"  # agreed in chat is not the final quote

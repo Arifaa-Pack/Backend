@@ -201,6 +201,7 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
     ctx = await gw.deal_context(deal_id)
     assert ctx.ai_enabled and ctx.concessions_left == 1
 
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     async with databases.transaction(CRM) as s:
         v = await quotes.latest_version(s, deal_id)
@@ -396,7 +397,8 @@ async def test_the_buyers_country_gives_their_contact_hours(databases: Databases
     await gw.update_requirement(by_email, RequirementPatch(delivery_country="SA"), AI)
     assert await zone(by_email) == "Asia/Riyadh"
 
-    saudi = await gw.resolve_deal("whatsapp", f"+9665{random.randrange(10_000_000, 99_999_999)}", None)
+    # a Saudi mobile (+966 55 ...): "+966 52" is not a mobile range and was refused now and then
+    saudi = await gw.resolve_deal("whatsapp", f"+96655{random.randrange(1_000_000, 9_999_999)}", None)
     assert await zone(saudi) == "Asia/Riyadh"  # a +966 number from the first message
 
     uae = await list_deal(gw, country="SA")  # a UAE number delivering to Saudi Arabia: the UAE number wins

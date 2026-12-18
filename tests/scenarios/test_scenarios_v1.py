@@ -104,12 +104,21 @@ async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
         quote_msg.body and quote_msg.body.rstrip().endswith("— Sara, Arifa Pack") and COVER in quote_msg.body
     )
     w.now = dubai(2026, 11, 9, 11, 40)  # "OK, confirmed."
-    reply = await w.ai(
+    reply = await w.ai(  # 19 Dec: the terms are read back first; the buyer's yes drafts the final quote
         deal,
         "OK, confirmed.",
         [
             BuyerAsk(intent="accept"),
-            "Confirmed: 50,000 pcs at AED 0.25 per piece, total AED 12,500.00, DAP Dubai. The final quotation follows shortly.",
+            "So that is 50,000 pcs at AED 0.25 per piece, total AED 12,500.00 before VAT, DAP Dubai. Please reply yes to confirm.",
+        ],
+    )
+    assert reply and "confirm" in reply and await w.issued(deal) == [(2, "revision")]  # no final yet
+    reply = await w.ai(
+        deal,
+        "Yes",
+        [
+            BuyerAsk(intent="accept"),
+            "Thank you! The final quotation follows shortly. Do you need any other size?",
         ],
     )
     assert reply and "final quotation" in reply
@@ -117,7 +126,12 @@ async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
     await decide(w, deal, SARA)  # Approval 2
     assert [r.kind.value for r in w.buyer_messages()] == ["quote", "final_quote"]
     assert {("final_quote_alert", SARA_WA), ("staff_notice", MGR_WA)} <= set(w.staff_messages())
-    assert await w.ai(deal, "Great, how do we pay?", []) is None  # handed over: no AI reply
+    paying = await w.ai(  # 19 Dec: nothing is taken over; the payment question goes to Sara, the chat goes on
+        deal,
+        "Great, how do we pay?",
+        [BuyerAsk(intent="other", payment="how do we pay?"), "Will you need the matching lids as well?"],
+    )
+    assert paying and "payment" in paying
     async with w.dbs.transaction(CRM) as s:
         await orders.record_payment(
             s, w.deps, deal, Actor.user(SARA), amount=D("6562.50"), currency="AED", method="bank transfer"
@@ -174,6 +188,12 @@ async def test_scenario_2_price_negotiation_with_a_quantity_increase(world: Worl
         ],
     )
     assert r2 and "16,100.00" in r2
+    r3 = await w.ai(  # 19 Dec: the buyer's yes to the terms read back drafts the final quotation
+        deal,
+        "Yes, confirmed.",
+        [BuyerAsk(intent="accept"), "Thank you! The final quotation follows shortly."],
+    )
+    assert r3 and "final quotation" in r3
     async with w.dbs.transaction(CRM) as s:
         final = await quotes.latest_version(s, deal)
         assert final is not None and final.kind == "final" and display(final.total, "AED") == D("16100.00")
@@ -339,7 +359,9 @@ async def test_scenario_6_the_salesperson_does_not_respond(world: World) -> None
     await request_quote(w, deal)  # waits for Sara from 14:00
     seen, calls = len(w.sender.sent), len(w.caller.calls)
     await w.run_ladder_until(dubai(2026, 11, 9, 14, 29))
-    assert w.staff_messages(since=seen) == [("approval_request", SARA_WA)] and len(w.caller.calls) == calls
+    # only this quote's approval messages (scenario 1's payment card reminds Sara by email in the same world)
+    approval = [x for x in w.staff_messages(since=seen) if (x[0] or "").startswith("approval")]
+    assert approval == [("approval_request", SARA_WA)] and len(w.caller.calls) == calls
     await w.run_ladder_until(dubai(2026, 11, 9, 14, 30))
     assert w.staff_messages(since=seen)[-1] == ("approval_reminder", SARA_WA)  # 14:30 WhatsApp reminder
     await w.run_ladder_until(dubai(2026, 11, 9, 15, 0))

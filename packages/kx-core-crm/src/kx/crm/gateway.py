@@ -405,9 +405,14 @@ class CrmGatewayImpl:
                     actor=Actor.ai(actor),
                 )
 
-    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         async with self._tx() as s:
-            await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor))
+            await negotiation.read_back_terms(s, self._deps, deal_id, Actor.ai(actor))
+
+    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """19 Dec: the AI drafts the final quote only on the buyer's yes to the terms it read back."""
+        async with self._tx() as s:
+            await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor), confirmed=True)
 
     async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None:
         """A follow-up the buyer asked for. §16 (4 Dec SRS review): never after the final quote
@@ -580,6 +585,8 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
     left = await negotiation.steps_left(s, deal, settings)
     quiet, fallback = await takeover.channel_state(s, settings, deal, deps.now())
     estimate = await _latest_estimate(s, deal.id)
+    owner = await staff.owner_of(s, deal)
+    terms = await negotiation.agreed_terms(s, deal, settings) if offer is not None else None
     return DealContext(
         deal_id=deal.id,
         number=deal.number,
@@ -594,7 +601,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         concessions_left=left,
         estimated_delivery=(estimate.confirmed_date or estimate.estimated_delivery) if estimate else None,
         next_action_at=deal.next_action_at,
-        salesperson_name=owner.full_name if (owner := await staff.owner_of(s, deal)) else None,
+        salesperson_name=owner.full_name if owner else None,
         change_request_hours=settings.change_request_sla_working_hours,
         ai_paused_reason=deal.ai_paused_reason,
         team_available=settings.alert_window().contains(deps.now()),
@@ -602,6 +609,9 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         quiet_channels=quiet,
         fallback_channels=fallback,
         other_open_deals=await deal_svc.other_open_deals(s, deal),  # #115 (D6b)
+        agreement=await negotiation.agreement_state(s, deal),  # 19 Dec: confirm twice, then locked
+        latest_offer=terms[1] if terms is not None else None,
+        salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
     )
 
 

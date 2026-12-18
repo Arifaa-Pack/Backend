@@ -205,6 +205,14 @@ class DealContext(_Frozen):
     # #115 (D6b): one deal per product; the buyer's other open deals, so the AI can tell which one a message
     # is about (switch_deal) or open a new one for a new product (open_new_deal)
     other_open_deals: tuple[OtherDeal, ...] = ()
+    # 19 Dec (Hamthan: "the AI confirms the terms twice; then the deal is locked"): `to_confirm` = the buyer
+    # agreed and the AI read the terms back, so the buyer's clear yes drafts the final quote; `locked` = the
+    # final quote waits for Approval 2 or was approved: no more price talk, the salesperson has the order
+    agreement: Literal["to_confirm", "locked"] | None = None
+    # the newest offer per piece the CRM made on the issued quote (a price the buyer was already told); an
+    # agreement in words ("ok, deal") is to this price, never to the first quoted one
+    latest_offer: Decimal | None = None
+    salesperson_phone: str | None = None  # 19 Dec (Q1): the salesperson's work phone from the CRM
 
 
 class RequirementPatch(BaseModel):
@@ -507,7 +515,14 @@ class CrmGateway(Protocol):
     ) -> CounterVerdict: ...
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None: ...
     async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None: ...
-    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None: ...
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """19 Dec: the buyer agreed and the AI read the terms back; the buyer's yes comes next."""
+        ...
+
+    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """§14: the buyer confirmed the terms read back (refused otherwise): the final quote is drafted."""
+        ...
+
     async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None: ...
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None: ...
     async def product_variants(

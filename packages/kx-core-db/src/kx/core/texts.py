@@ -501,6 +501,25 @@ _define(
     ar="شكراً لرسالتك. سيعود إليك {name} في أقرب وقت ممكن.",
 )
 _define(
+    "ai.order_locked",
+    "ai",
+    "Your order {reference} ({items}) is confirmed and locked at the agreed terms, and {name} is taking "
+    "care of it from here.",
+    "19 Dec (Hamthan): the buyer confirmed the terms twice, so the order is locked (the final quote waits "
+    "for Approval 2, or was approved). Sent when the buyer talks price or terms on it again; the AI's "
+    "question about other products follows. {reference} = the deal number, {items} = what was ordered, "
+    "{name} = the salesperson.",
+    ar="طلبك {reference} ({items}) مؤكد ومثبّت بالشروط المتفق عليها، ويتابعه {name} معك من هنا.",
+)
+_define(
+    "ai.order_locked_urgent",
+    "ai",
+    "If it is urgent, you can reach {name} on {phone}.",
+    "19 Dec (Q1): added after the locked-order line when the salesperson has a work phone in the CRM. "
+    "{phone} = the salesperson's work phone.",
+    ar="إذا كان الأمر عاجلاً، يمكنك التواصل مع {name} على الرقم {phone}.",
+)
+_define(
     "ai.link_used",
     "ai",
     "Please note: this link is already connected to another {channel} account (each link works for one "

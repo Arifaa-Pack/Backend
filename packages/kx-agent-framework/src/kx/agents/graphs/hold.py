@@ -39,6 +39,14 @@ FOLLOW_UP: Final = (
     "sample, a lid or any product the buyer did not ask about; never promise anything; no price or amount."
 )
 
+# 19 Dec (Hamthan): once an order is locked, the AI's question looks for the buyer's NEXT order (a new deal)
+FOLLOW_UP_MORE: Final = (
+    'Our fixed message to the buyer is already written: "{line}" Do not repeat it. Write ONLY the ONE short '
+    "follow-up question that comes after it: whether the buyer needs another product or size from us, as a "
+    "separate new order, that fits what they buy and their business. Never suggest anything the buyer said "
+    "they do not want, never offer a sample, never promise anything; no price or amount."
+)
+
 
 def holding_line(
     prompts: PromptStore, open_request: str | None, history: Sequence[BaseMessage], language: str, name: str
@@ -55,14 +63,17 @@ def holding_line(
     return lines[1 + (held - 1) % len(AGAIN)]
 
 
-async def with_question(models: ModelSet, ctx: AgentContext, buyer_text: str, line: str) -> str:
+async def with_question(
+    models: ModelSet, ctx: AgentContext, buyer_text: str, line: str, how: str = FOLLOW_UP
+) -> str:
     """#150 / #251: the fixed sentence, then ONE follow-up question the AI writes from the conversation (the
     caller's FAST tier, #326; the price guard allows no amount). A line that already asks something, such as
-    an older staff edit that still ends with its fixed question, is sent as it is."""
+    an older staff edit that still ends with its fixed question, is sent as it is. `how`: what the question
+    is about (FOLLOW_UP_MORE after a locked order: the buyer's next order)."""
     if any(mark in line for mark in QUESTION_MARKS):
         return line
     try:
-        question = (await compose(models, ctx, buyer_text, FOLLOW_UP.format(line=line), ())).strip()
+        question = (await compose(models, ctx, buyer_text, how.format(line=line), ())).strip()
     except Exception as exc:  # the fixed sentence carries the message; a failed question never fails the turn
         log.warning(
             "deal.follow_up_failed",

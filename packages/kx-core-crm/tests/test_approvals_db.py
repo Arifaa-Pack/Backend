@@ -152,6 +152,7 @@ async def test_final_quote_approved_by_the_salesperson_issues_a_single_use_grant
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     first = await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     a = await open_approval(databases, deal_id)
     assert (a.kind, a.assigned_user_id) == ("final", SALES_ID)
@@ -320,6 +321,7 @@ async def test_final_approval_hands_the_deal_to_the_salesperson(databases: Datab
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
     assert (await gw.deal_context(deal_id)).ai_enabled
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     final = await approve_and_send(databases, deps, deal_id, SARA)
     assert (final["salesperson"]["name"], final["manager"]["name"]) == ("Sara", "The Manager")

@@ -106,13 +106,15 @@ async def test_every_wording_of_agreement_is_read_with_the_history() -> None:
     )
     reading = str(model.calls[0][0].content)
     assert "Buyer: Is 0.25 really your best?" in reading and "Us: AED 0.25 per piece" in reading
-    assert [c[0] for c in gw.calls] == ["evaluate_counter", "mark_agreed"] and out["status"] == "ok"
+    # 19 Dec: the first agreement reads the terms back; the buyer's yes drafts the final quote
+    assert [c[0] for c in gw.calls] == ["evaluate_counter", "read_back_terms"] and out["status"] == "ok"
 
 
-async def test_a_quotation_of_several_lines_agreed_in_words_is_marked_agreed() -> None:
+async def test_a_quotation_of_several_lines_agreed_in_words_is_read_back_line_by_line() -> None:
     """#248: before, only a one-line quote could be accepted without a price; the buyer's "go ahead with
-    both" got an answer and no final quotation. The CRM drafts the final version of every line; the reply
-    confirms each line and states no new amount (the final quotation carries the total)."""
+    both" got an answer and no final quotation. 19 Dec: every line is read back and the buyer asked to
+    confirm (the CRM drafts the final version of every line on their yes); no new amount (the final
+    quotation carries the total)."""
     deal = two_lines()
     gw = FakeCrmGateway(deal)
     model = ScriptedChatModel(
@@ -122,9 +124,10 @@ async def test_a_quotation_of_several_lines_agreed_in_words_is_marked_agreed() -
         ]
     )
     reply = await deal_turn(model, deal, gw, "Fine, go ahead with both")
-    assert [c[0] for c in gw.calls] == ["mark_agreed"]  # no single price to evaluate: the CRM agrees all
+    assert [c[0] for c in gw.calls] == ["read_back_terms"]  # no single price to evaluate
     instruction = str(model.calls[1][0].content)
-    assert "20,000 pcs of 8325 container; 20,000 pcs of 8325 lid" in instruction
+    assert "Read back the agreed items: 20,000 pcs of 8325 container; 20,000 pcs of 8325 lid" in instruction
+    assert "confirm them with a clear yes" in instruction
     assert "State no new amount" in instruction and check_prices(reply, deal.allowed_prices).ok
 
 
@@ -140,7 +143,7 @@ async def test_an_agreement_that_mentions_payment_is_recorded_and_the_payment_go
     reply = await deal_turn(
         model, deal, gw, "We accept, I'll pay the advance by bank transfer, please proceed"
     )
-    assert {"evaluate_counter", "mark_agreed", "raise_change_request"} == {c[0] for c in gw.calls}
+    assert {"evaluate_counter", "read_back_terms", "raise_change_request"} == {c[0] for c in gw.calls}
     ((kind, _, fields),) = [c[1] for c in gw.calls if c[0] == "raise_change_request"]
     assert kind == "payment" and fields[0].requested == "I'll pay the advance by bank transfer"
     assert (

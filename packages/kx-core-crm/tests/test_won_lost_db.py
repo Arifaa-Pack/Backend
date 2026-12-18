@@ -35,6 +35,7 @@ async def agreed_deal(dbs: Databases, deps: CrmDeps) -> uuid.UUID:
     gw = CrmGatewayImpl(dbs, deps)
     deal_id = await sara_deal(dbs, deps)
     await approve_and_send(dbs, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(dbs, deps, deal_id, SARA)
     return deal_id

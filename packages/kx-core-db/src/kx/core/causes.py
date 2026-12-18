@@ -236,6 +236,12 @@ FIXES: Final[dict[str, str]] = {
     "deal and press Request quote; the error line has the reason",
     "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
     "KX_AUTO_TELEGRAM__BOT_USERNAME and the bot token",
+    "terms_not_read_back": "the AI tried to draft the final quote before the buyer confirmed the terms it "
+    "read back (19 Dec: confirm twice): the AI reads the terms back first and waits for the buyer's yes; "
+    "staff use Make final quote on the deal page (#138)",
+    "order_locked": "the final quote already waits for Approval 2, so the price is not discussed again (19 "
+    "Dec: the order is locked): approve or reject the final quote, or move the deal back to NEGOTIATION to "
+    "reopen the price",
     "telegram_link_used": "a website buyer's t.me link was opened from a second Telegram account (19 Dec: "
     "one account per link): that account was started as its own buyer and told so; if it really is the same "
     "buyer on a new phone, a staff member gives the contact the new chat id (PATCH /v1/contacts/{id})",

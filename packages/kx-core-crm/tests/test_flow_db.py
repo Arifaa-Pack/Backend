@@ -371,6 +371,7 @@ async def test_agreement_payment_won(databases: Databases, seed: Seed, deps: Crm
     async with databases.transaction(CRM) as s:
         await negotiation.manager_offer(s, deps, deal_id, D("0.221"), actor=Actor.user(MGR))
     assert D("0.221") in {p.amount for p in (await gw.deal_context(deal_id)).allowed_prices}
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     a = await open_approval(databases, deal_id)
     assert (a.kind, a.required_role, a.assigned_user_id) == ("final", "sales", SALES_ID)

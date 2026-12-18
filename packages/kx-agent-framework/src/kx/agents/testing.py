@@ -411,6 +411,9 @@ class FakeCrmGateway:
     async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
         self.calls.append(("realert", why))
 
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        self.calls.append(("read_back_terms", None))
+
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("mark_agreed", None))
 

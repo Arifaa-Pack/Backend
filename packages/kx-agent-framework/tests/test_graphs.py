@@ -249,7 +249,7 @@ async def test_deal_counter_reply_with_quote_price_is_blocked() -> None:
     assert out["reply"] == "Our team will confirm pricing shortly."
 
 
-async def test_deal_accept_marks_agreed() -> None:
+async def test_deal_accept_reads_the_terms_back_before_the_final_quote() -> None:
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")], unit_price="0.25")
     gw = FakeCrmGateway(
         deal,
@@ -265,7 +265,10 @@ async def test_deal_accept_marks_agreed() -> None:
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
     model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Great, AED 0.25 per piece is agreed."])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK we accept"}, context=ctx)
-    assert ("mark_agreed", None) in gw.calls and "0.25" in out["reply"] and out["status"] == "ok"
+    names = [c[0] for c in gw.calls]  # 19 Dec: the buyer's yes to these terms drafts the final quote
+    assert "read_back_terms" in names and "mark_agreed" not in names
+    assert "0.25" in out["reply"] and out["status"] == "ok"
+    assert "confirm them with a clear yes" in str(model.calls[-1][0].content)
 
 
 async def test_agreed_terms_show_plain_prices_and_the_total_before_vat() -> None:

@@ -58,6 +58,8 @@ class Phrase(StrEnum):
     HOLD_AGAIN = "hold_again"  # D65: the shorter line for a repeated ask (never word for word)
     HOLD_AGAIN_2 = "hold_again_2"
     TAKEOVER_FALLBACK = "takeover_fallback"  # D65 rule 3: taken-over channel, no staff reply in time
+    ORDER_LOCKED = "order_locked"  # 19 Dec: the terms were confirmed twice; the order is the salesperson's
+    ORDER_LOCKED_URGENT = "order_locked_urgent"  # 19 Dec (Q1): "... reach {name} on {phone}"
     LINK_USED = "link_used"  # 19 Dec: a website link opened from a second Telegram / WhatsApp account
     CHAT_TAKEN = "chat_taken"  # 19 Dec: the Telegram chat belongs to another buyer and stays theirs
     PAYMENT_TO_SALESPERSON = "payment_to_salesperson"  # #7: payment is the salesperson's, no promise
