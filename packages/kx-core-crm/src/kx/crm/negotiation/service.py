@@ -30,7 +30,7 @@ from kx.core import events as ev
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage, RequirementPatch
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import NegotiationPaused, SpecialPriceSet, StaffNotice
-from kx.core.money import plain
+from kx.core.money import display, plain
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
@@ -344,13 +344,7 @@ async def evaluate_counter(
             "verdict": verdict.kind.value,
             "offer": verdict.offer_unit_price,
         },
-        timeline=Timeline(
-            "negotiation",
-            _round_summary(verdict, ask_unit_price),
-            deal.id,
-            deal.primary_contact_id,
-            channel=channel,
-        ),
+        timeline=_round_line(verdict, ask_unit_price, deal),
     )
     if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:
         below = verdict.reason == "below_range"
@@ -471,13 +465,7 @@ async def _evaluate_ladder(
         "deal",
         deal.id,
         after={"ask": ask_unit_price, "qty": ask_quantity, "verdict": verdict.kind.value, "offer": offered},
-        timeline=Timeline(
-            "negotiation",
-            _round_summary(verdict, ask_unit_price),
-            deal.id,
-            deal.primary_contact_id,
-            channel=channel,
-        ),
+        timeline=_round_line(verdict, ask_unit_price, deal),
     )
     await session.flush()
     match verdict.kind:
@@ -506,9 +494,32 @@ async def _evaluate_ladder(
     return verdict
 
 
+def _round_line(v: CounterVerdict, ask: Decimal, deal: Deal) -> Timeline:
+    """19 Dec (Hamthan's live test: "Buyer asked AED 0.120000/pc → accept" showed in the chat like an AI
+    message): the CRM's note of a negotiation round is a system line for the team, on no channel, never a
+    message the buyer saw."""
+    return Timeline(
+        "negotiation",
+        _round_summary(v, ask),
+        deal.id,
+        deal.primary_contact_id,
+        direction="internal",
+        actor_type="system",
+    )
+
+
 def _round_summary(v: CounterVerdict, ask: Decimal) -> str:
-    offer = f"; offered {v.currency} {v.offer_unit_price}/pc" if v.offer_unit_price is not None else ""
-    return f"Buyer asked {v.currency} {ask}/pc → {v.kind.value}{offer}"
+    """#151 / #282: per unit with 2 decimals and the pieces beside, the way the buyer is told it; an item sold
+    by the piece keeps its piece price."""
+
+    def priced(amount: Decimal) -> str:
+        n = v.pieces_per_unit or 1
+        if n > 1:
+            return f"{v.currency} {display(amount * n, v.currency):,} per unit of {n:,} pcs"
+        return f"{v.currency} {plain(amount)} per piece"
+
+    offer = f"; we offered {priced(v.offer_unit_price)}" if v.offer_unit_price is not None else ""
+    return f"Negotiation round: the buyer asked {priced(ask)}; the CRM's answer: {v.kind.value}{offer}"
 
 
 async def pause_ai(

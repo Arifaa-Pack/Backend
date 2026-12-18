@@ -8,7 +8,7 @@ automation with the CRM's single-use send grant; this graph never sends priced c
 
 from __future__ import annotations
 
-from typing import Any, Literal, TypedDict
+from typing import Any, Final, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -18,6 +18,7 @@ from langgraph.types import Checkpointer, interrupt
 from kx.agents.graphs.compose import compose
 from kx.agents.llm.service import ModelSet
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.next_step import channel_chosen
 from kx.core.errors import Conflict
 from kx.core.logging import get_logger
 
@@ -38,6 +39,23 @@ class QuotationState(TypedDict, total=False):
     reply: str | None
     status: Literal["not_qualified", "waiting", "ok", "handoff"]
     outcome: dict[str, Any] | None
+
+
+_CHANNEL_NAMES: Final = {"whatsapp": "WhatsApp", "email": "email", "telegram": "Telegram"}
+
+
+def _waiting(ctx: AgentContext) -> str:
+    """The line while the quotation waits for approval, in complete sentences (19 Dec, Hamthan's log: "Our
+    team will review the quotation and send it once." was cut short). Where it goes is named only once the
+    buyer chose the channel (WP-H1: nothing is promised before)."""
+    how = (
+        "Tell the buyer in one or two complete sentences that our team is preparing and reviewing their "
+        "quotation"
+    )
+    where = ctx.deal.contact.preferred_channel
+    if channel_chosen(ctx.deal) and where in _CHANNEL_NAMES:
+        how += f", and that it is sent to them on {_CHANNEL_NAMES[where]} as soon as it is approved"
+    return how + ". Finish every sentence; leave no sentence open."
 
 
 def build_quotation_graph(
@@ -66,10 +84,7 @@ def build_quotation_graph(
         cover = await compose(models, ctx, "", COVER_NOTE, ())
         if not ctx.log.blocked:
             await ctx.gateway.set_cover_note(ctx.deal_id, cover, ctx.spec.role)
-        how = (
-            "Tell the buyer in one or two sentences the quotation is being prepared and reviewed by our team."
-        )
-        return {"reply": await compose(models, ctx, state.get("text", ""), how, ())}
+        return {"reply": await compose(models, ctx, state.get("text", ""), _waiting(ctx), ())}
 
     async def wait(state: QuotationState) -> QuotationState:
         outcome = interrupt({"waiting_for": "quote_approval"})  # resumed by the QUOTE_* handlers
