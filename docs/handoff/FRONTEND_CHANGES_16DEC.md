@@ -12,6 +12,34 @@ that built it, and its exact API (endpoints, fields, events) is in the regenerat
 Dec), on a `Hamthan_Fix` branch in each frontend repo: section 0 says which commit has what. Rizwan and Nishath take
 them over from there. **Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
 
+## 19 Dec. What J1-J7 change for the screens (backend built on `Debug_Logs`, 19 Dec)
+
+From Hamthan's 18 Dec live test (OPEN_QUESTIONS #337-#343). No new endpoint; the fields and kinds below come
+through the existing APIs.
+
+**Nishath (CRM):**
+
+1. **Timeline, negotiation lines** (J7): a `negotiation` line now has `actor_type = "system"` and no `channel`
+   ("Negotiation round: the buyer asked AED 120.00 per unit of 1,000 pcs; the CRM's answer: counter; we offered
+   ..."). Show it as a grey system line, never as an AI chat bubble on the buyer's channel.
+2. **Timeline, `agreement` lines** (J3): "The buyer agreed: the AI read the terms back (...) and asked the buyer to
+   confirm before the final quote". A system line too; it tells the salesperson the order will lock on the
+   buyer's yes.
+3. **Takeover** (J2): a deal is never taken over by itself any more. The "Taken over" badge and "AI quiet" state
+   show only for a channel a person took over. A buyer message on such a channel arrives as a staff notice
+   ("deal D-... : the buyer wrote on Telegram, which you took over"): show it in the notifications list, linking to
+   the deal.
+4. **Contact, preferred channel** (J5): `preferred_channel` may now be empty for new contacts, also for buyers who
+   came from Telegram or WhatsApp. Show "Not chosen yet" (not blank, not the source channel). The AI asks the
+   buyer; staff may still set it.
+5. **Quotation PDF preview** (J4): the PDF has an "Order reference" row (the deal number). Nothing to build if the
+   preview shows the PDF.
+6. **Locked order** (J3): when the final quote waits for Approval 2, the deal page can show "Order locked: waiting
+   for your approval" next to the existing approval card (`DealDetail.stage` plus the pending final approval).
+
+**Rizwan (website):** nothing to build. The Telegram link message now asks the buyer not to share the link
+(J1). The waiting line names the channel only after the buyer chose it.
+
 ## 0. Made by Claude on branch `Hamthan_Fix` (17 Dec: every item of this page)
 
 Steps 16 and 17 of the plan, so Hamthan can test the whole product. Each repo has a branch `Hamthan_Fix` (from the

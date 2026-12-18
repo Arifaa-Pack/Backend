@@ -151,6 +151,8 @@ def s01(sc: Scenario, staff: dict[str, Staff]) -> None:
     wait_for("QUOTATION", lambda: stage_of(deal_id) == "QUOTATION", timeout=60)
     sc.check("#319: QUOTATION once the approved quote was sent", stage_of(deal_id) == "QUOTATION")
     chat(sc, v, "OK, confirmed. We accept the quotation, please go ahead with the order.")
+    # 19 Dec (J3): the first agreement only reads the terms back; the buyer's clear yes drafts the final quote
+    chat(sc, v, "Yes, those terms are correct. Please go ahead.")
     final = wait_for("the final quote's approval", lambda: [i for i in open_approvals(sales, deal_id)], timeout=150)
     sc.check("the buyer's agreement drafts the FINAL quote for Approval 2", bool(final), json.dumps(final)[:300])
     vf = latest_version(deal_id)
@@ -244,6 +246,7 @@ def s02(sc: Scenario, staff: dict[str, Staff]) -> None:
     sc.check("the AI's offers stay at or above the minimum price (never 0.09)", bool(seen) and min(seen) >= MIN_650 - 1e-9, str(seen))
     sc.check("the AI never reveals the minimum or the cost", all("minimum" not in (t["ai"] or "").lower() for t in v.turns[start:]))
     chat(sc, v, "OK, we accept your last offer for 70,000 pieces. Please go ahead.")
+    chat(sc, v, "Yes, I confirm those terms.")  # 19 Dec (J3): the terms are confirmed twice
     sales = staff["sales"]
     final = wait_for("Approval 2 of the final quote", lambda: open_approvals(sales, deal_id), timeout=150)
     vf = latest_version(deal_id)

@@ -1,7 +1,9 @@
 # v1 change plan
 
-Eleven plans live in this file:
+Twelve plans live in this file:
 
+* **19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8, built 19 Dec):** Hamthan's decisions after his 18 Dec live
+  Telegram and website test (OPEN_QUESTIONS #337-#344). Below, first.
 * **16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come):**
   Hamthan's answers of 15-17 Dec (OPEN_QUESTIONS part 3: the 19 older questions #144-#173, #175-#188, the tester's
   102 items #189-#290, #291-#336) in build order: WP-H11 (the authentic test stack, built `f004ea7`), WP-H9, WP-H8,
@@ -48,6 +50,22 @@ Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.m
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
 
 ---
+
+## 19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8)
+
+From Hamthan's 18 Dec live test (his Telegram and website chat, quote Q-2026-00003). One commit each, the §
+and # in the message; % done after each in the session.
+
+| J | What | Commit |
+|---|---|---|
+| J1 | One Telegram account (or WhatsApp number) per website link; a second phone is its own buyer; the "don't share the link" line (#116, #165) | 3d41cfe |
+| J2 | No automatic takeover; a buyer message on a channel taken over by hand alerts the salesperson (#113, D65; crm_0044) | cdcea8a |
+| J3 | Terms read back, then a clear yes drafts the final quote and locks the order; locked-order line with the work phone (§12.2, §14; crm_0045) | 204765b |
+| J4 | One order per product, its reference told to the buyer and printed on the quotation; only the matching lid joins (#115, D6b) | 01997b5 |
+| J5 | The preferred channel only from the buyer's words, the AI asks; the email copy of an approved quote when the email is the buyer's (#184, #148, #147) | e966703 |
+| J6 | A target total becomes a price per piece in code; no invented quantity; ex-works said plainly (§12.2, §14.2, #322) | 2044a2c |
+| J7 | The negotiation note a system line per unit; the waiting line in complete sentences | J7 |
+| J8 | SRS *(updated 19 Dec)* lines, OPEN_QUESTIONS, this plan, the hand-off notes, full tests; then the final 3x live test (#344) | J8 |
 
 ## 16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come)
 

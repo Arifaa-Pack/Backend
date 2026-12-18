@@ -103,6 +103,14 @@ Where older documents disagree, this one wins.
   - the questions still waiting for Arifa are listed in OPEN_QUESTIONS part 1.10 (#289; section 26).
 
   **⚠ Arifa must approve the 16 Dec changes marked so** (OPEN_QUESTIONS #119, part 1.10).
+- **19 Dec** (Hamthan's decisions after his live Telegram and website test of 18 Dec; changed with his eighth one-time permission; each line is marked *(updated 19 Dec)*; built the same day, branch `Debug_Logs`, J1–J7):
+  - **one Telegram account per website link**: the first account that opens the link joins the website buyer; another phone opening the same link is a separate buyer with its own chat, never a swap of chats; the link offer says not to share it (#116, #165; section 19);
+  - **the preferred channel comes only from the buyer's words**: tapping a link or writing on a chat chooses nothing; the AI asks clearly, once product and quantity are known: WhatsApp, email or Telegram? (#184; sections 8, 19);
+  - **an approved quotation sent on Telegram or WhatsApp is also copied by email** when the email is surely the buyer's (confirmed in the contact check, or the buyer emailed us from it), never after an email stop; an emailed quotation is not copied to a chat (#148, #147; section 11.4);
+  - **no automatic takeover**: only a salesperson's own takeover makes the AI quiet on that channel; a buyer message there alerts the salesperson (#113, D65; section 14);
+  - **the terms are confirmed twice**: the AI reads the agreed terms back and asks for a clear yes; the yes drafts the final quotation and **locks the order**: the AI no longer discusses its price, gives the order reference, the salesperson's name and work phone for anything urgent, and asks about the buyer's next order; the chat never stops (sections 12.2, 14);
+  - **one order per product, with its reference** (the deal number, e.g. D-2026-00003) told to the buyer and printed on the quotation; only the matching lid joins an order (#115, D6b; sections 8.2, 11.2);
+  - **negotiation**: a total the buyer names for the whole order is turned into a price per piece by the system; the AI never suggests a quantity of its own; an ex-works price is said as "ex-works our Ajman factory", with the delivery arranged and quoted by the salesperson (sections 12.2, 14).
 
 ## 1. Who we are building for
 
@@ -957,6 +965,7 @@ The PDF can be in English or Arabic; Arabic is laid out right-to-left.
 - The "open to discuss" line is **in the message, not in the PDF**. It must sound natural and different each time, never like a template.
 - *(Updated 1 Dec, #27.)* The line only **hints** that the price can be discussed: it links better terms to the volume, regular orders or the buyer's plans ("If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure the offer fits."). It never says "open to discuss", "we can reduce the price" or "negotiable". The final quote's message has no such line. **⚠ Arifa must approve the wording** (EN and AR).
 - **One send per approved version:** the system sends each approved version only once, only to the buyer's number or email on file, and only with the exact approved content. *(16 Dec, #148: once on each channel the buyer asked for.)*
+- **A copy by email** *(updated 19 Dec)*: a quotation approved on Telegram or WhatsApp also goes, as the same PDF, to the buyer's email when that email is surely theirs (confirmed ✓✓ in the contact check, or they emailed us from it) or when they asked for it; never after an email stop; an emailed quotation is not copied to a chat.
 
 ## 12. Negotiation — price inside the range (AI)
 
@@ -1052,6 +1061,7 @@ flowchart TD
    - promise free samples or freebies unless the client allows it (setting).
 7. **Agreement in chat is not the final quote.** When the buyer agrees, the AI moves to the final quote (section 14). Only an approved quote binds Arifa Pack.
 8. **Every price the AI writes or speaks is checked** against the allowed prices for that deal: the approved quote and the ladder steps. Any other number is blocked and rewritten before the buyer sees it.
+9. **A total, never a guess** *(updated 19 Dec)*: when the buyer names a total for the whole order instead of a price per piece, the system divides it by the quantity and the ladder judges that price; when the ladder asks for more quantity, the AI names no quantity of its own.
 
 ### 12.3 Short example dialogue (illustrative)
 
@@ -1174,6 +1184,8 @@ The salesperson continues on the **same company number and in the same conversat
 - The WhatsApp Cloud API lets several staff reply on one number through the CRM. No WhatsApp app on a phone is needed.
 - After 24 hours without a buyer message, only an approved template can restart the chat, e.g. "Sara from Arifa Pack here about your order — reply to continue."
 - If a buyer insists on a direct personal contact, the salesperson may share it. The CRM records that this happened, and the deal must still be updated in the CRM.
+- **Confirmed twice, then locked** *(updated 19 Dec)*: the buyer's first agreement only makes the AI read the terms back (product, quantity, price per unit, total before VAT, delivery, and an ex-works price as "ex-works our Ajman factory", the delivery arranged and quoted by the salesperson) and ask for a clear yes; that yes drafts the final quotation for Approval 2. From then on the order is locked: price talk on it goes to the salesperson as a change request, and the buyer hears the order reference, that it is locked at the agreed terms, the salesperson's name and work phone for anything urgent, and a question about their next order. Anything else is answered as usual: the chat never stops.
+- **No automatic takeover** *(updated 19 Dec)*: the AI goes quiet on a channel only when a salesperson takes that channel over by hand; a buyer message on it then alerts the salesperson.
 
 ## 15. Payment, won deals and order tracking
 
@@ -1439,6 +1451,8 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 - website-content re-indexing;
 - data retention;
 - daily summary to the manager and MD.
+
+**One account per link; the channel from the buyer's words** *(updated 19 Dec)*: a website link joins one Telegram account (or WhatsApp number) to the website buyer; a second phone opening the same link is a separate buyer with its own chat, and the link offer asks the buyer not to share it. Tapping a link or writing on a chat chooses no channel: the AI asks the buyer where they want the quotation and our messages, and only their answer is saved.
 
 **Kill switch:** the admin can pause all outbound messages, or one channel, instantly, for example if a wrong template is found. *(Updated 16 Dec, #168, #278.)* The manager and the MD can use it too, and each channel (WhatsApp, email, Telegram, calls, website chat, website voice) can be switched off on its own.
 

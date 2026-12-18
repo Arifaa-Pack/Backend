@@ -7,6 +7,21 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 19 Dec. J1-J8 (Hamthan's live test of 18 Dec)
+
+Built in one session on `Debug_Logs` (plan: `docs/V1_CHANGE_PLAN.md` "19 Dec chat-flow plan"; decisions
+OPEN_QUESTIONS #337-#344). Each J ran its narrow tests, then the Linux runner per package, mypy --strict,
+lint-imports (13 kept) and ruff.
+
+- J1-J4: see the plan's table; 524 CRM, 465 agent DB tests green at J4.
+- J5 (e966703): 526 CRM (3 new), 469 agent, 92 root DB / scenario tests green; 1,283 non-DB.
+- J6 (2044a2c): 5 new agent tests (target total, no invented quantity, ex-works wording, waiting line);
+  1,288 non-DB green.
+- J7: the CRM run after the note change is recorded in the J7 commit.
+- Still to run: the final live test, three runs with different scenarios on email (Stalwart + the IMAP bridge,
+  test only, #344), Telegram and the website chat; then the hand-off pack and every .md (scheduled for 19 Dec
+  06:14 IST).
+
 ## WP1. Database migration 0002
 
 **Plan.** Files: `migrations/{crm,automation,agents}/versions/0002_v1_flow.py`, a raw-SQL helper in
