@@ -47,6 +47,7 @@ class SalespersonBoard(BaseModel):
     avg_response_minutes: float | None  # approvals submitted -> decided
     quotes_sent: int
     deals_won: int
+    previous: SalespersonBoard | None = None  # BE-10 (19 Dec): `compare=previous`, the period just before
 
 
 class MinimumReach(BaseModel):
@@ -69,6 +70,7 @@ class ManagerBoard(BaseModel):
     opted_out: int
     opt_out_reasons: dict[str, int]
     minimum_reach: MinimumReach | None = None  # D67 (#9)
+    previous: ManagerBoard | None = None  # BE-10 (19 Dec): `compare=previous`, the period just before
 
 
 async def counts(s: AsyncSession, stmt: Select[*tuple[Any, ...]]) -> dict[str, int]:
