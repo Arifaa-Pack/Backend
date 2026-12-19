@@ -44,9 +44,9 @@ State on 19 Dec, 07:30 IST: after the final live test, the screens of Nishath's 
 | BE-25 | MD board additions | **Build, except page visitors** | Build `won_deals`, `best_sellers`, `sales_by_hour` / `_day` / `_month` and `escalated_count`. For `website`: build `{website_deals, became_buyers}` from CRM data. Page visitors are not counted anywhere in the system: there is no web analytics in v1. |
 | BE-26 | `created_at` on deals | **Built 19 Dec** | On DealSummary and DealDetail. |
 | BE-27 | Setting labels and units; text titles | **Build** | SettingOut gains `label` and `unit` (and a label for each part of business hours); TextOut gains `title`. |
-| BE-28 | Hide the minimum and FX for sales | **Hamthan** | This is a restriction, so this document does not change it. The AI never sees the minimum price, whatever is decided. If Hamthan decides sales must not see them, the backend leaves `min_price`, `fx_rate` and `total_aed` out of the answers for the sales role. |
+| BE-28 | Hide the minimum and FX for sales | **Decided 19 Dec (Hamthan, #351): not hidden** | The salesperson keeps seeing the minimum price and the exchange rate in the CRM (they need them to know when a typed price goes to the manager, #209). The AI never sees the minimum price. No change. |
 | BE-29 | Internal notes on a deal | **Build** | `POST /v1/deals/{id}/notes {text}` (sales on their own deals, manager, MD). It shows in the timeline as kind `note`, with the author and time. It is never sent to the buyer and is never part of what the AI receives. |
-| BE-30 | Attachments | **Answer: none in v1** | The backend has no deal attachments: only the quotation PDFs and the CMS media library. Adding them is a new feature (file limits, storage, retention, scanning), so it is Hamthan's decision. |
+| BE-30 | Attachments | **Decided 19 Dec (Hamthan, #352): not in v1** | The backend has no deal attachments: only the quotation PDFs and the CMS media library. |
 | BE-31 | What `before` means in notifications | **Answer** | `before` is a **time**: the `created_at` of the oldest notification shown, in ISO format. Not its id. **The CRM sends the id today: change it to the time.** |
 | BE-32 | Mark several tasks done | **Built 19 Dec** | `POST /v1/tasks/done {ids}` with the same permission per task. It answers `done` and `refused` (with the reason). |
 
@@ -59,7 +59,7 @@ State on 19 Dec, 07:30 IST: after the final live test, the screens of Nishath's 
 | List of deleted media | **Build** | `GET /v1/cms/media/deleted`, restorable as today. |
 | `title` in `/v1/cms/deleted` | **Build** | Taken from the last version. |
 | Where a media file is used | **Build** | `GET /v1/cms/media/{id}/usage`: the documents and fields that use it. |
-| One field for packing | **Hamthan** | It touches the units rule (#282, #284): units per carton per product, and pieces per unit from the ERP. Proposal: keep those two and drop `qty`. It is not changed before he decides. |
+| One field for packing | **Decided 19 Dec (Hamthan, #353): build** | Keep units per carton and pieces per unit (from the ERP, #282, #284); the extra `qty` field is removed from the CMS product. |
 | `x-admin` marker on technical fields | **Build** | A schema annotation only; who may edit does not change. |
 | Bulk publish / unpublish / delete | **Build** | `POST /v1/cms/collections/{c}/bulk {action, keys}`: the same rules per item, answering done and refused. DocumentSummary gains `created_by`, so ERP-import drafts can be told apart. |
 | Formats: colour, path, time, date | **Build** | Patterns and formats in the JSON Schema, refused as `cms_invalid`. |
@@ -67,7 +67,7 @@ State on 19 Dec, 07:30 IST: after the final live test, the screens of Nishath's 
 | `thumbnail` in DocumentSummary | **Build** | The first image's URL. |
 | `missing_arabic` in DocumentSummary | **Build** | Worked out on save. |
 | A version's content | **Build** | `GET /v1/cms/collections/{c}/{key}/versions/{n}`. |
-| Rich text | **Hamthan + Rizwan** | It needs one agreed format, checked by the backend and drawn by the website. Not built before that decision. |
+| Rich text | **Decided 19 Dec (Hamthan, #354): build** | Simple formatting (bold, italic, lists, links, headings) in one format, checked by the backend on save and drawn by the website. |
 | Publish at a set time | **Build (last)** | `publish_at` on publish, run by the backend's job table (`kx.core.jobs`), with the same publish rules and checks. |
 | Rename a media file | **Build** | `PATCH /v1/cms/media/{id} {filename}`. |
 | Reorder a list in one call | **Build** | `PUT /v1/cms/collections/{c}/order {keys}`: one change, not one draft per item. |
