@@ -1,0 +1,94 @@
+Deal D-2026-00052 (01a28062-d57a-730f-a7fe-cb36094244a0)  stage QUOTATION
+Times in Asia/Dubai.
+
+16 Dec 23:44:50  crm         deal created                                                     | stage now QUOTATION
+16 Dec 23:44:50  crm         timeline deal_created (system, internal, web_chat)               | Deal D-20*****52 opened via web_chat
+16 Dec 23:44:50  crm         audit deal.created (system)                                      | trace -
+16 Dec 23:44:50  agents      web_chat: buyer                                                  | Good morning, we are a hotel chain and need a large quantity of plastic containers.
+16 Dec 23:44:50  agents      AI run factory_concierge/conversation: ok                        | 9652+109 tokens, 3722 ms
+16 Dec 23:44:50  crm         timeline message_in (buyer, in, web_chat)                        | Good morning, we are a hotel chain and need a large quantity of plastic containers.
+16 Dec 23:44:50  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:44:54  agents      web_chat: ai (factory_concierge)                                 | Good morning, and welcome! I'm Arifa's AI assistant. We make aluminium containers, plus microwave-safe products and cups & trays, but I don't see plastic containers in our range. Our microwave range is on your screen now, and it may suit hotel catering. Which food would you be packing, and roughly h…
+16 Dec 23:44:54  crm         timeline message_out (ai, out, web_chat)                         | Good morning, and welcome! I'm Arifa's AI assistant. We make aluminium containers, plus microwave-safe products and cups & trays, but I don't see plastic containers in our range. Our microwave range is on your screen now, and it may suit hotel catering. Which food would you be packing, and roughly h…
+16 Dec 23:44:54  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:44:58  agents      web_chat: buyer                                                  | 650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, first lot 200,000.
+16 Dec 23:44:58  agents      AI run lead_qualification/conversation: ok                       | 35103+825 tokens, 23400 ms
+16 Dec 23:44:58  crm         timeline message_in (buyer, in, web_chat)                        | 650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, first lot 200,000.
+16 Dec 23:44:58  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:44:59  crm         audit deal.ai_summary_updated (system)                           | trace -
+16 Dec 23:45:13  crm         timeline requirement (ai, internal)                              | Requirement updated: application, product_sku, product_text, units
+16 Dec 23:45:22  agents      web_chat: ai (lead_qualification)                                | We do have the Plastic Container Clear, 650 cc, in our microwave range, and it's on your screen now. It's sold in units of 500 pcs, so your first lot of 200,000 pcs is 400 units, and the full year is 2,000 units (1,000,000 pcs). Prices will come on the quotation. Would you like to receive it on What…
+16 Dec 23:45:22  crm         timeline message_out (ai, out, web_chat)                         | We do have the Plastic Container Clear, 650 cc, in our microwave range, and it's on your screen now. It's sold in units of 500 pcs, so your first lot of 200,000 pcs is 400 units, and the full year is 2,000 units (1,000,000 pcs). Prices will come on the quotation. Would you like to receive it on What…
+16 Dec 23:45:22  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:45:22  agents      web_chat: buyer                                                  | First lot by 15 February, delivered to Dubai Marina.
+16 Dec 23:45:22  agents      AI run lead_qualification/conversation: ok                       | 21847+276 tokens, 13184 ms
+16 Dec 23:45:22  crm         timeline message_in (buyer, in, web_chat)                        | First lot by 15 February, delivered to Dubai Marina.
+16 Dec 23:45:22  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:45:26  crm         timeline requirement (ai, internal)                              | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, requirement_id
+16 Dec 23:45:35  agents      web_chat: ai (lead_qualification)                                | Thank you, I've noted the first lot for 15 February, delivered to Dubai Marina. Our sales team will add delivery to the quotation as a separate line. Would you like to receive the quotation on WhatsApp, email or Telegram?
+16 Dec 23:45:35  crm         timeline message_out (ai, out, web_chat)                         | Thank you, I've noted the first lot for 15 February, delivered to Dubai Marina. Our sales team will add delivery to the quotation as a separate line. Would you like to receive the quotation on WhatsApp, email or Telegram?
+16 Dec 23:45:35  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:45:41  crm         timeline contact (ai, internal)                                  | Contact details captured
+16 Dec 23:45:41  agents      web_chat: buyer                                                  | Send the quotation to b***@kairoxaitech.com. Sofia Marin, Marina Hotels Group.
+16 Dec 23:45:41  agents      AI run contact_capture/conversation: ok                          | 44028+368 tokens, 18797 ms
+16 Dec 23:45:41  crm         timeline message_in (buyer, in, web_chat)                        | Send the quotation to b***@kairoxaitech.com. Sofia Marin, Marina Hotels Group.
+16 Dec 23:45:41  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:45:41  crm         audit deal.ai_summary_updated (system)                           | trace -
+16 Dec 23:45:44  crm         timeline contact (ai, internal)                                  | Contact details captured
+16 Dec 23:45:48  crm         timeline assignment (system, internal)                           | Deal assigned to Test Sales (round robin)
+16 Dec 23:45:48  crm         timeline stage (ai, internal)                                    | NEW → QUALIFIED (requirements complete (full))
+16 Dec 23:45:48  crm         audit deal.stage_changed (ai)                                    | trace -
+16 Dec 23:45:48  crm         audit deal.qualified (ai)                                        | trace -
+16 Dec 23:45:48  crm         audit deal.assigned (system)                                     | trace -
+16 Dec 23:45:49  crm         timeline approval (system, internal)                             | Quote Q-20*****41 v1 awaits Test Sales's initial quote approval (AED 23,667.00)
+16 Dec 23:45:49  crm         timeline quote (system, internal)                                | Quote Q-20*****41 v1 (initial) drafted: AED 23,667.00
+16 Dec 23:45:49  crm         timeline summary (system, internal)                              | Requirement Summary sent to the buyer's email (no prices)
+16 Dec 23:45:49  crm         audit deal.requirement_summary (system)                          | trace -
+16 Dec 23:45:49  crm         quote v1 initial                                                 | now superseded
+16 Dec 23:45:49  automation  message out 'md_notice': queued, held until 17 Dec 04:00:00 UTC  | New deal D-20*****52 assigned to you Open the CRM for the details.
+16 Dec 23:45:51  automation  message out 'summary_pdf': sent                                  | Hi Sofia Marin, here's the summary of what we discussed — 200,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai Marina. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjgwNjItZDU3YS…
+16 Dec 23:45:51  agents      AI run quotation/quotation: ok                                   | 3705+126 tokens, 7006 ms
+16 Dec 23:45:59  agents      web_chat: ai (contact_capture)                                   | Thank you, Sofia. I've requested your quotation for the 650 cc clear plastic containers, and our team will review it and send it once by email to b***@kairoxaitech.com. [Contact check shown to the buyer: name, email, country. Their values are not shown here. We asked only whether these contact detai…
+16 Dec 23:45:59  crm         timeline message_out (ai, out, web_chat)                         | Thank you, Sofia. I've requested your quotation for the 650 cc clear plastic containers, and our team will review it and send it once by email to b***@kairoxaitech.com. Just to check the details we have for you: Name: Sofia Marin Email: b***@kairoxaitech.com Country: United Arab Emirates Is everythi…
+16 Dec 23:45:59  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:46:02  crm         timeline approval (user, internal)                               | Quote Q-20*****41 v1 awaits Test Md's initial quote approval (AED 23,667.00)
+16 Dec 23:46:02  crm         timeline assignment (user, internal)                             | The MD (Test Md) took the deal over
+16 Dec 23:46:02  crm         timeline ai_paused (user, internal)                              | AI quiet on WhatsApp, email, calls, Telegram: taken over (md_takeover)
+16 Dec 23:46:02  crm         audit deal.channels_taken_over (user)                            | trace -
+16 Dec 23:46:02  crm         audit deal.followups_stopped (system)                            | trace -
+16 Dec 23:46:02  crm         audit deal.takeover (user)                                       | trace -
+16 Dec 23:46:03  automation  message out 'md_notice': queued, held until 17 Dec 04:00:00 UTC  | The MD took over deal D-20*****52 Open the CRM for the details.
+16 Dec 23:46:03  agents      AI run quotation/quotation: running                              | 0+0 tokens, - ms
+16 Dec 23:46:03  automation  message out 'md_notice': queued, held until 17 Dec 04:00:00 UTC  | The MD took over deal D-20*****52 Open the CRM for the details.
+16 Dec 23:46:04  crm         timeline approval (user, internal)                               | Quote Q-20*****41 v2 awaits Test Md's revision quote approval (AED 23,667.00)
+16 Dec 23:46:04  crm         timeline quote (user, internal)                                  | Quote Q-20*****41 v2 (revision) drafted: AED 23,667.00
+16 Dec 23:46:04  crm         quote v2 revision                                                | now sent
+16 Dec 23:46:05  crm         timeline quote_approved (user, internal)                         | Commercial quote Q-20*****41 v2 approved (md); ready to send
+16 Dec 23:46:05  crm         timeline approval (user, internal)                               | Revision approval: approved — MD approves during the takeover
+16 Dec 23:46:05  agents      AI run quotation/quotation: running                              | 0+0 tokens, - ms
+16 Dec 23:46:07  automation  message out 'quote': sent                                        | Hi Sofia Marin, Here is your updated quotation Q-20*****41 for 200,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 23,667.00, at our prices of 2026-12-16. We'd love to hear a little about your plans for these containers, such as whether you expect to reorder regularly…
+16 Dec 23:46:07  crm         timeline stage (system, internal)                                | QUALIFIED → QUOTATION (quote sent)
+16 Dec 23:46:07  crm         timeline quote_sent (system, out)                                | Quote version 2 sent
+16 Dec 23:46:07  crm         audit deal.stage_changed (system)                                | trace -
+16 Dec 23:46:07  agents      AI run quotation/quotation: ok                                   | 0+0 tokens, 1 ms
+16 Dec 23:46:07  crm         timeline assignment (user, internal)                             | Deal handed back to Test Sales
+16 Dec 23:46:07  crm         audit deal.hand_back (user)                                      | trace -
+
+Jobs still open or failed:
+  agents.handle_event          running  due 16 Dec 23:46:03 tries 1
+  agents.handle_event          running  due 16 Dec 23:46:05 tries 1
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 17 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+
+Waiting for:
+  - whatsapp is taken over by a person since 16 Dec 23:46:02: the AI is quiet there.
+  - email is taken over by a person since 16 Dec 23:46:02: the AI is quiet there.
+  - phone is taken over by a person since 16 Dec 23:46:02: the AI is quiet there.
+  - telegram is taken over by a person since 16 Dec 23:46:02: the AI is quiet there.
+  - A 'md_notice' message is held until 17 Dec 08:00:00 (contact hours / rate limit).
+  - A 'md_notice' message is held until 17 Dec 08:00:00 (contact hours / rate limit).
+  - A 'md_notice' message is held until 17 Dec 08:00:00 (contact hours / rate limit).

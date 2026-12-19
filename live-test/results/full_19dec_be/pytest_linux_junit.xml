@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="51" failures="0" skipped="0" tests="51" time="16.481" timestamp="2026-12-19T10:07:48.104151+00:00" hostname="fb274c92d3e4"><testcase classname="" name="packages.kx-core-crm.tests.test_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_api_db.py:13: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES_ID, SKU, Seed, assign, new_phone
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_approvals_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_approvals_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_approvals_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_arifa_tickets_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_arifa_tickets_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_arifa_tickets_api_db.py:13: in &lt;module&gt;
+    from conftest import LIST_CATEGORY, MGR_ID, SALES_ID
+E   ImportError: cannot import name 'LIST_CATEGORY' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_assignment_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_assignment_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_assignment_db.py:16: in &lt;module&gt;
+    from conftest import LIST_SKU, MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, new_phone
+E   ImportError: cannot import name 'LIST_SKU' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_audit_fixes_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_audit_fixes_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_audit_fixes_db.py:13: in &lt;module&gt;
+    from conftest import MGR_ID, PRODUCT_ID, SALES2_ID, SALES_ID, SKU, Seed, assign, new_phone
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_auth_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_auth_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_auth_db.py:19: in &lt;module&gt;
+    from conftest import MD_ID, Seed, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_automation_16dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_automation_16dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_automation_16dec_db.py:13: in &lt;module&gt;
+    from conftest import SALES_ID, Seed, assign, new_phone
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_catalogue_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_catalogue_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_catalogue_db.py:14: in &lt;module&gt;
+    from conftest import Seed
+E   ImportError: cannot import name 'Seed' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_change_requests_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_change_requests_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_change_requests_db.py:14: in &lt;module&gt;
+    from conftest import SALES2_ID, SALES_ID
+E   ImportError: cannot import name 'SALES2_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_channel_from_words_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_channel_from_words_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_channel_from_words_db.py:11: in &lt;module&gt;
+    from test_approvals_db import sara_deal
+packages/kx-core-crm/tests/test_approvals_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_company_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_company_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_company_db.py:9: in &lt;module&gt;
+    from conftest import MGR_ID, Seed
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_confirm_twice_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_confirm_twice_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_confirm_twice_db.py:16: in &lt;module&gt;
+    from conftest import SALES_ID
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_contact_identity_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_contact_identity_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_contact_identity_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, SALES_ID, Seed, assign, new_phone
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_contact_outcome_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_contact_outcome_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_contact_outcome_db.py:13: in &lt;module&gt;
+    from conftest import SALES_ID, assign, new_phone
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_decisions_3dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_decisions_3dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_decisions_3dec_db.py:18: in &lt;module&gt;
+    from conftest import MGR_ID, SALES_ID, FakeUploader, new_phone
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_delivery_terms_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_delivery_terms_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_delivery_terms_db.py:8: in &lt;module&gt;
+    from test_price_list_db import list_deal
+packages/kx-core-crm/tests/test_price_list_db.py:16: in &lt;module&gt;
+    from conftest import LIST_PRODUCT_ID, LIST_SKU, MGR_ID, PRICE_LIST_FROM, new_phone, set_setting
+E   ImportError: cannot import name 'LIST_PRODUCT_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py:19: in &lt;module&gt;
+    from conftest import LIST_PRODUCT_ID, LIST_SKU, SALES2_ID, SALES_ID, FakeUploader, new_phone
+E   ImportError: cannot import name 'LIST_PRODUCT_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_erase_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_erase_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_erase_api_db.py:11: in &lt;module&gt;
+    from conftest import MGR_ID, SALES_ID, assign, new_phone
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_erp_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_erp_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_erp_api_db.py:14: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES_ID
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_flow_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_flow_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_flow_db.py:13: in &lt;module&gt;
+    from conftest import CATEGORY, MGR_ID, SALES_ID, SKU, FakeUploader, Seed, assign, new_phone, set_setting
+E   ImportError: cannot import name 'CATEGORY' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_frontend_requests_2_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_frontend_requests_2_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_frontend_requests_2_db.py:13: in &lt;module&gt;
+    from conftest import LIST_CATEGORY, MATERIAL, MGR_ID, SALES2_ID, SALES_ID, assign, new_phone
+E   ImportError: cannot import name 'LIST_CATEGORY' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_frontend_requests_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_frontend_requests_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_frontend_requests_db.py:10: in &lt;module&gt;
+    from conftest import SALES_ID, new_phone
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_fx_auto_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_fx_auto_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_fx_auto_db.py:12: in &lt;module&gt;
+    from conftest import Seed
+E   ImportError: cannot import name 'Seed' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_hand_priced_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_hand_priced_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_hand_priced_db.py:13: in &lt;module&gt;
+    from conftest import LIST_PRODUCT_ID, PRODUCT_ID
+E   ImportError: cannot import name 'LIST_PRODUCT_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_handover_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_handover_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_handover_db.py:12: in &lt;module&gt;
+    from conftest import SALES2_ID, SALES_ID, Seed, assign, new_phone
+E   ImportError: cannot import name 'SALES2_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_link_one_account_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_link_one_account_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_link_one_account_db.py:11: in &lt;module&gt;
+    from conftest import new_phone
+E   ImportError: cannot import name 'new_phone' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_one_deal_per_product_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_one_deal_per_product_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py:15: in &lt;module&gt;
+    from conftest import SALES_ID, Seed, new_phone
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_order_status_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_order_status_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_order_status_api_db.py:11: in &lt;module&gt;
+    from conftest import MGR_ID, SALES2_ID, SALES_ID
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_phone_summary_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_phone_summary_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_phone_summary_db.py:11: in &lt;module&gt;
+    from conftest import SKU, new_phone
+E   ImportError: cannot import name 'SKU' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_price_list_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_price_list_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_price_list_db.py:16: in &lt;module&gt;
+    from conftest import LIST_PRODUCT_ID, LIST_SKU, MGR_ID, PRICE_LIST_FROM, new_phone, set_setting
+E   ImportError: cannot import name 'LIST_PRODUCT_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_pricing_needed_once_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_pricing_needed_once_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_pricing_needed_once_db.py:11: in &lt;module&gt;
+    from conftest import Seed, new_phone
+E   ImportError: cannot import name 'Seed' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_quote_fallback_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_quote_fallback_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_quote_fallback_db.py:11: in &lt;module&gt;
+    from test_approvals_db import sara_deal
+packages/kx-core-crm/tests/test_approvals_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_quotes_pricing_16dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py:21: in &lt;module&gt;
+    from conftest import LIST_CATEGORY, LIST_PRODUCT_ID, LIST_SKU, MGR_ID, SALES_ID, assign
+E   ImportError: cannot import name 'LIST_CATEGORY' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_record_scoping_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_record_scoping_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_record_scoping_api_db.py:12: in &lt;module&gt;
+    from conftest import MGR_ID, SALES2_ID, SALES_ID, assign, new_phone
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py:22: in &lt;module&gt;
+    from conftest import MGR_ID
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_records_reports_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_records_reports_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_records_reports_db.py:10: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, PRODUCT_ID, SALES2_ID, SALES_ID, Seed, assign, new_phone
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_review_17dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_review_17dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_review_17dec_db.py:11: in &lt;module&gt;
+    from test_approvals_db import sara_deal
+packages/kx-core-crm/tests/test_approvals_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_screens_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_screens_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_screens_db.py:10: in &lt;module&gt;
+    from conftest import LIST_PRODUCT_ID, MGR_ID, SALES2_ID, SALES_ID, set_setting
+E   ImportError: cannot import name 'LIST_PRODUCT_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_sign_in_16dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_sign_in_16dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_soft_delete_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_soft_delete_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_soft_delete_db.py:10: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES_ID, Seed, new_phone
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_srs_11nov_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_srs_11nov_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_srs_11nov_db.py:9: in &lt;module&gt;
+    from conftest import MGR_ID, SALES2_ID, SALES_ID
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_srs_review_4dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_srs_review_4dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py:10: in &lt;module&gt;
+    from test_approvals_db import sara_deal
+packages/kx-core-crm/tests/test_approvals_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_staff_lines_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_staff_lines_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_staff_lines_db.py:11: in &lt;module&gt;
+    from conftest import SALES_ID, Seed, new_phone
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_stage_flow_16dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_stage_flow_16dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py:14: in &lt;module&gt;
+    from conftest import SALES_ID
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_stage_gates_api_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_stage_gates_api_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_stage_gates_api_db.py:18: in &lt;module&gt;
+    from conftest import SALES_ID, assign
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_stops_deletion_16dec_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py:21: in &lt;module&gt;
+    from conftest import MGR_ID, SALES_ID, Seed, assign, new_phone
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_telegram_crm_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_telegram_crm_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_telegram_crm_db.py:15: in &lt;module&gt;
+    from conftest import SALES_ID, SKU, Seed, assign, new_phone
+E   ImportError: cannot import name 'SALES_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_units_and_cartons_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_units_and_cartons_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_units_and_cartons_db.py:11: in &lt;module&gt;
+    from conftest import Seed, new_phone
+E   ImportError: cannot import name 'Seed' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_web_enquiry_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_web_enquiry_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_web_enquiry_db.py:10: in &lt;module&gt;
+    from conftest import Seed, new_phone
+E   ImportError: cannot import name 'Seed' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_won_lost_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_won_lost_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_won_lost_db.py:13: in &lt;module&gt;
+    from test_approvals_db import sara_deal
+packages/kx-core-crm/tests/test_approvals_db.py:18: in &lt;module&gt;
+    from conftest import MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, set_setting
+E   ImportError: cannot import name 'MD_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase><testcase classname="" name="packages.kx-core-crm.tests.test_workbook_db" time="0.000"><error message="collection failure">ImportError while importing test module '/work/packages/kx-core-crm/tests/test_workbook_db.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/usr/local/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/tests/test_workbook_db.py:12: in &lt;module&gt;
+    from conftest import MGR_ID, Seed
+E   ImportError: cannot import name 'MGR_ID' from 'conftest' (/work/packages/kx-cms/tests/conftest.py)</error></testcase></testsuite></testsuites>

@@ -152,7 +152,7 @@ services:
     command: ["--model-id", "${LOCAL_EMBEDDING_MODEL_ID:-Qwen/Qwen3-Embedding-0.6B}", "--port", "80",
               "--auto-truncate", "--max-batch-tokens", "1024"]
     ports:
-      - "${KX_DEV_BIND:-127.0.0.1}:8080:80"
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_EMBED_PORT:-8080}:80"   # left: the port on your PC (SigNoz uses 8080)
     volumes:
       - ${KX_MODELS_DIR:-D:/kx-models}/tei:/data
     deploy:

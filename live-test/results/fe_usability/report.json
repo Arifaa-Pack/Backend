@@ -1,0 +1,692 @@
+{
+ "started": "2026-12-19T01:41:06.242Z",
+ "pages": [
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "login",
+   "url": "http://localhost:3100/login",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_login.png",
+   "notes": []
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "home",
+   "url": "http://localhost:3100/",
+   "console": [
+    "Error: Route \"/\": Next.js encountered the unstable value `Date.now()` in a Client Component.\n\nThis value would be evaluated during the prerender, instead of recomputed on each visit.\n\nWays to fix this:\n  - [stream] Wrap the Client Component in `<Suspense fallback={...}>`\n  - [defer] Move the read in"
+   ],
+   "failed": [],
+   "shot": "crm_manager_home.png",
+   "notes": [],
+   "load_ms": 2645,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Good Morning, Test"
+   ],
+   "text_sample": "WAITING FOR YOU\n\n37\n\nINBOX OVERDUE\n\n27\n\nFOLLOW-UPS TODAY\n\n17\n\nHUMAN TAKEOVER\n\n0\n\nSTATISTICS\n\nOpen deals by stage\n19\nNew\n15\nQualified\n16\nQuote\n11\nNegotiation\n6\nReady\n\nANALYTICS\n\nDeal results\n75%\nwin rate\nWon\n9\nLost\n3\nOpen\n67\n\nQuotes sent 0 · Response 2 min · 30 days\n\nGRAPHS\n\nLast updated, 7 days\nSun\nMon\nTue\n23\nWed\n39\nThu\nFri\n17\nToday\n\nSTATISTICS\n\nInbox by type\n37\nwaiting\nChange requests\n14\nQuote approval\n13\nMismatch\n7\nBelow minimums\n3\nWAITING FOR YOU · 37\nAll types\nAny time\nView all\nWHAT\tBUYER\tTYPE\tDUE\n\nQuote Q-2026-00001 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00003\n\t\nQuote approval\n\t\n3d over"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "pipeline",
+   "url": "http://localhost:3100/pipeline",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_pipeline.png",
+   "notes": [],
+   "load_ms": 2827,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Leads"
+   ],
+   "text_sample": "CSV\nExcel\nBY BUYER\nBOARD\nTABLE\nNew deal\nAll owners\nFilters\nBUYER\tCOMPANY\tPHONE\tEMAIL\tDEALS\tSTAGE\tOWNER\tLAST ACTIVE\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.f191.ahmed.0629@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nSara Test Sales\n\t\n38m ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.s01.171709@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nHamthan\n\t\n2d ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.s01.170101@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nHamthan\n\t\n2d ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.s01.170029@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nHamthan\n\t\n2d ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\n"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "inbox",
+   "url": "http://localhost:3100/inbox",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_inbox.png",
+   "notes": [],
+   "load_ms": 4484,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Inbox"
+   ],
+   "text_sample": "ALL (37)\nQUOTE APPROVAL (13)\nMISMATCH (7)\nBELOW MINIMUMS (3)\nCHANGE REQUESTS (14)\nORDER HISTORY (6)\nAny time\nAll buyers\n\tWHAT\tBUYER\tTYPE\tDUE\n\n\t\nQuote Q-2026-00001 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00003\n\t\nQuote approval\n\t\n3d overdue\n\n\n\t\nQuote Q-2026-00002 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00005\n\t\nQuote approval\n\t\n3d overdue\n\n\n\t\nQuote Q-2026-00003 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00007\n\t\nQuote approval\n\t\n3d overdue\n\n\n\t\nai review\n\t\nD-2026-00018\n\t\nMismatch\n\t\n2d overdue\n\n\n\t\nai review\n\t\nD-2026-00019\n\t\nMismatch\n\t\n2d overdue\n\n\n\t\nbelow range review\n\t\nFaisal Al-Harbi · D-2026-0002"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "requests",
+   "url": "http://localhost:3100/requests",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_requests.png",
+   "notes": [],
+   "load_ms": 2716,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Requests"
+   ],
+   "text_sample": "OPEN (14)\nCLOSED\nAll types\nEveryone\nAll deals\nEscalated\nREQUEST\tBUYER\tHANDLED BY\tDUE\tASKED\n\nPrinting\nwant containers with our logo printed on the lid\n\t\nLayla Haddad · D-2026-00017\n\t\nTest Manager\nEscalated\n\t\n2d overdue\n\t\n2d ago\n\n\nPrinting\n2-colour logo on the lid, red and black\n\t\nLayla Haddad · D-2026-00017\n\t\nTest Manager\nEscalated\n\t\n2d overdue\n\t\n2d ago\n\n\nPrinting\nThe logo goes in the centre of the lid; I can send the artwork as a PDF.\n\t\nLayla Haddad · D-2026-00017\n\t\nTest Manager\nEscalated\n\t\n2d overdue\n\t\n2d ago\n\n\nPrinting\nHello, we are a retail brand and want containers with our logo printed on"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "orders",
+   "url": "http://localhost:3100/orders",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_orders.png",
+   "notes": [],
+   "load_ms": 2686,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Orders"
+   ],
+   "text_sample": "CSV\nExcel\nALL (9)\nIN PRODUCTION (3)\nREADY (0)\nSHIPPED (0)\nDELIVERED (6)\nCANCELLED (0)\n\nAhmed Khan\n\nO-2026-00009 · D-2026-00063 · ordered 19 Dec 2026\n\nOpen deal\nIn production\nReady\nShipped\nDelivered\n\nIn production since 19 Dec 2026\n\nTracking: not added yet\n\nCancel order\nMark ready\n\nAhmed Khan\n\nO-2026-00008 · D-2026-00062 · ordered 17 Dec 2026\n\nOpen deal\nIn production\nReady\nShipped\nDelivered\n\nDelivered on 17 Dec 2026\n\nTracking: AWB-S01-0001\n\nAhmed Khan\n\nO-2026-00007 · D-2026-00045 · ordered 17 Dec 2026\n\nOpen deal\nIn production\nReady\nShipped\nDelivered\n\nDelivered on 16 Dec 2026\n\nTracking: AWB-S01-"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "contacts",
+   "url": "http://localhost:3100/contacts",
+   "console": [
+    "In HTML, %s cannot be a descendant of <%s>.\nThis will cause a hydration error.%s <button> button \n\n  ...\n    <ErrorBoundary errorComponent={undefined} errorStyles={undefined} errorScripts={undefined}>\n      <LoadingBoundary name=\"contacts/\" loading={null}>\n        <HTTPAccessFallbackBoundary notFoun",
+    "<%s> cannot contain a nested %s.\nSee this log for the ancestor stack trace. button <button>"
+   ],
+   "failed": [],
+   "shot": "crm_manager_contacts.png",
+   "notes": [],
+   "load_ms": 2914,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Contacts"
+   ],
+   "text_sample": "A contact is added with its first deal\n\nCONTACTS\nCOMPANIES\nALL\nINTERNAL TEAM\nCLIENT\nCSV\nExcel\nNAME\tTYPE\tPHONE\tEMAIL\tCONTACT VIA\n\nTest Admin\nActive\n\t\nInternal Team\nAdmin\n\t\n—\n\t\nkx.admin@kairoxaitech.com\n\t\n—\n\n\nTest Content_editor\nActive\n\t\nInternal Team\nContent editor\n\t\n—\n\t\nkx.content_editor@kairoxaitech.com\n\t\n—\n\n\nHamthan\nActive\n\t\nInternal Team\nManager\n\t\n—\n\t\nmuhammadhamthan76@gmail.com\n\t\n—\n\n\nTest Manager\nActive\n\t\nInternal Team\nManager\n\t\n—\n\t\nkx.manager@kairoxaitech.com\n\t\n—\n\n\nTest Md\nActive\n\t\nInternal Team\nMD\n\t\n—\n\t\nkx.md@kairoxaitech.com\n\t\n—\n\n\nSara Test Sales\nActive\n\t\nInternal Team\nSales\n\t\n+97150123"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "products",
+   "url": "http://localhost:3100/products",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_products.png",
+   "notes": [],
+   "load_ms": 2838,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Catalog"
+   ],
+   "text_sample": "Import / export\nCSV\nExcel\nAdd product\nCATALOG\nERP ITEMS\nERP COSTS\nAll categories\nQuotable only\nCATALOG\tCATEGORY\tMOQ\tIN STOCK\tPRICE\n\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n\t\nErp For Sale\n\t\n1\n\t\n34\n\t\nQuotable\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n\t\nErp For Sale\n\t\n1\n\t\n75\n\t\nQuotable\n\n\n1000ML PLASTIC RECT CON/LID BLACK\n\t\nErp For Sale\n\t\n1\n\t\n3\n\t\nQuotable\n\n\n14082 /5115 ALUMINIUM CONTAINER\n\t\nErp For Sale\n\t\n1\n\t\n100\n\t\nQuotable\n\n\n22 ALU POT ROUND\n\t\nErp For Sale\n\t\n4\n\t\n2\n\t\nQuotable\n\n\n22 ALU POT ROUND GOLD\n\t\nErp For Sale\n\t\n4\n\t\n1\n\t\nQuotable\n\n\n25 ALU POT ROUND RETAIL\n\t\nErp For Sale\n\t\n—\n\t\n16\n\t\nQuotabl"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "stock",
+   "url": "http://localhost:3100/stock",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_stock.png",
+   "notes": [],
+   "load_ms": 2991,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Inventory"
+   ],
+   "text_sample": "ALL (320)\nPRODUCTS (0)\nMATERIALS (0)\nFilters\nCSV\nITEM\tUNIT\tON HAND\tAVAILABLE\t\n\n1000ML PLASTIC RECT CON/LID BLACK\nFinished\n\t\nPack of 5 pcs\n\t\n3\n\t\n3\n\t\nEdit\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n\t\nPack of 500 pcs\n\t\n34\n\t\n34\n\t\nEdit\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n\t\nPack of 500 pcs\n\t\n75\n\t\n75\n\t\nEdit\n\n\nOUTER CTN 1000ML PLA CON 605L* 265W* 350H\nFinished\n\t\nPIECES\n\t\n1,501\n\t\n1,501\n\t\nEdit\n\n\n100 SQFT FOIL INNER 41CM*24.8CM\nFinished\n\t\nPIECES\n\t\n522\n\t\n522\n\t\nEdit\n\n\n14082 /5115 ALUMINIUM CONTAINER\nFinished\n\t\nPack of 1,500 pcs\n\t\n100\n\t\n100\n\t\nEdit\n\n\nOUTER CTN 14082 CON 450L*360W"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "dashboards",
+   "url": "http://localhost:3100/dashboards",
+   "console": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href",
+    "An empty string (\"\") was passed to the %s attribute. To fix this, either do not render the element at all or pass null to %s instead of an empty string. href href"
+   ],
+   "failed": [
+    "403 GET /v1/dashboards/md?period_from=2026-11-19&period_to=2026-12-19"
+   ],
+   "shot": "crm_manager_dashboards.png",
+   "notes": [],
+   "load_ms": 3219,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Personal Information"
+   ],
+   "text_sample": "7 days\n30 days\n90 days\nFROM\n19 Nov 2026\nTO\n19 Dec 2026\n\nWAITING FOR ME\n\n9\n\nQUOTES SENT\n\n0\n\nDEALS WON\n\n0\nTeam\n\nAPPROVALS WAITING\n\n3\n\nAPPROVALS OVERDUE\n\n10\n\nAI PAUSED\n\n5\n\nOPEN TASKS\n\n10\n\nOPTED OUT\n\n0"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings.png",
+   "notes": [],
+   "load_ms": 2778,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\n\nAI assistant name\n\nName the AI introduces itself with\n\nAI max concessions default\n\nFallback when a margin rule does not set it\n\nApproval alert hours\n\nManager alert/call hours; timer waits outside\n\nTz\nEnd\nStart\n\nApproval call attempts\n\nScripted calls to the approver before MD escalation\n\nApproval call gap minutes\n\nGap between approver calls\n\nApproval md value limit aed\n\nOff (null) in v1. When set, quotes above this AED total also need the MD\n\nApproval reminder minutes\n\nWhatsApp reminder, alert call, escalation to th"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "account",
+   "url": "http://localhost:3100/account",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_account.png",
+   "notes": [],
+   "load_ms": 2751,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Test Manager"
+   ],
+   "text_sample": "Manager · kx.manager@kairoxaitech.com\n\nSIGN-IN\nChange password\nSet up authenticator app\nAVAILABILITY\nWHO COVERS\nChoose later\nI'm away\nALERTS ON THIS DEVICE\n\nOff: notifications show only in the bell while the CRM is open.\n\nALERTS ON TELEGRAM\n\nGet your alerts on Telegram too: open the link and press Start in Telegram.\n\nGet alerts on Telegram"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "deal_D-2026-00076",
+   "notes": [
+    "deal not found in the list for this role"
+   ],
+   "console": [],
+   "failed": []
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "deal_D-2026-00072",
+   "notes": [
+    "deal not found in the list for this role"
+   ],
+   "console": [],
+   "failed": []
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_users",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_users.png",
+   "notes": [],
+   "load_ms": 4392,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nUser\nCSV\nAll roles\nNAME\tROLE\tSTATUS\tGETS DEALS IN\tALERTS\tBACKUP\n\nTest Admin\nkx.admin@kairoxaitech.com\n\t\nAdmin\n\t\nActive\nNo authenticator\n\t\n—\n\t\nIn the CRM, browser, WhatsApp, Email\n\t\n—\n\n\nTest Content_editor\nkx.content_editor@kairoxaitech.com\n\t\nContent editor\n\t\nActive\nNo authenticator\n\t\n—\n\t\nIn the CRM, browser, WhatsApp, Email\n\t\n—\n\n\nHamthan\nmuhammadhamthan76@gmail.com\n\t\nManager\n\t\nActive\nNo authenticator\n\t\n—\n\t\nIn the CRM, browser, WhatsApp, Email\n\t\n—\n\n\nTest Manager\nkx.manager@kairoxaitech.com\n\t\nManager\n\t\nActive\nNo authe"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_prices",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_prices.png",
+   "notes": [],
+   "load_ms": 4377,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nCURRENCY RATES\nCSV\nSet a rate\nCURRENCY\t1 UNIT IN AED\tDAY\tSOURCE\n\nAFN\n\t\n0.05493536\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nALL\n\t\n0.04410612\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nAMD\n\t\n0.01022199\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nANG\n\t\n2.05167766\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nAOA\n\t\n0.00396544\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nARS\n\t\n0.00226612\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nAUD\n\t\n2.34778158\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nAWG\n\t\n2.05167766\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nAZN\n\t\n2.15918366\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nBAM\n\t\n2.00768139\n\t\n17 Dec 2026\n\t\nAutomatic\n\n\nBBD\n\t\n"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_channels",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_channels.png",
+   "notes": [],
+   "load_ms": 4322,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nNumbers and addresses\nNumber or address\nNUMBER / ADDRESS\tCHANNEL\tCOUNTRIES\tSTATUS\n\nhamthan@kairoxaitech.com\nArifa Pack sales (test)\n\t\nEmail\nFor buyers · Amazon email\n\t\n—\nDefault\n\t\nActive\n\n\n@ArifaPackbot\nArifa Pack Telegram\n\t\nTelegram\nFor buyers · Telegram bot\n\t\n—\nDefault\n\t\nActive\n\n\n+971400000001\nArifa Pack (test)\n\t\nWhatsApp\nFor buyers · WhatsApp Business\n\t\nUnited Arab Emirates, Saudi Arabia, Oman, Qatar, Kuwait, Bahrain\ngcc · Default\n\t\nActive\n\n\n+971400000002\nArifa alerts (test)\n\t\nWhatsApp\nTeam alerts · WhatsApp Busi"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_message_texts",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_message_texts.png",
+   "notes": [],
+   "load_ms": 4305,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nAI\nBUYER\nSTAFF\nTranslate missing (65)\n\nWhat the AI says in fixed situations. Write in English; the AI translates.\n\nAlready registered email\n\n#188 (15 Dec): a detail the visitor typed belongs to another saved buyer; the visitor checked it and it stays the same. Never says whose it is.\n\nThis email address is already registered with us with a different phone number, so we can't use it for you; we'll use your phone number as your main channel.\n\nEN · Built-in\nArabic · Built-in\nHindi · English sent\nTamil · English sent\nCh"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_company",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_company.png",
+   "notes": [],
+   "load_ms": 4287,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nCOMPANY NAME\nADDRESS\nTRN (15 DIGITS)\nPHONE\nSALES TEAM MOBILE (PRINTED ON QUOTES)\nEMAIL\nUpload logo\nBANK DETAILS\nACCOUNT NAME\nBANK\nIBAN\nSWIFT (8 OR 11 CHARACTERS)\nPRINTED ON QUOTES NOW\n\nEmpty fields use the default\n\nARIFA PACKING & PACKAGING LLC\n\nAl Jurf Industrial Area 2, Ajman, United Arab Emirates\n\nNo logo\n\nTRN REPLACE — UAE VAT TRN (not on the website; Arifa to provide) · +971 6 748 5384 · info@arifapack.com"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_kill_switch",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_kill_switch.png",
+   "notes": [],
+   "load_ms": 4332,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\n\nStopped now: nothing, everything runs normally\n\nOff\n\nEverything runs normally\n\nMarketing\n\nStops marketing messages\n\nCalls\n\nStops AI calls\n\nText only\n\nStops calls and voice; text still goes out\n\nHold\n\nHolds every outgoing message\n\nOne channel at a time\n\nWhatsApp\n\nOn\n\nEmail\n\nOn\n\nTelegram\n\nOn\n\nCalls\n\nOn\n\nWebsite chat\n\nOn\n\nWebsite voice\n\nOn"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_deleted_items",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_deleted_items.png",
+   "notes": [],
+   "load_ms": 4373,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nALL\nDEAL\nPRODUCT LINE\nCONTACT\nCOMPANY\nPRODUCT\nTASK\nUSER\nFROM\nPick a date\nTO\nPick a date\nCSV\n\nNothing has been deleted"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "pipeline_mobile",
+   "url": "http://localhost:3100/pipeline",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_pipeline_mobile.png",
+   "notes": [],
+   "load_ms": 3964,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Leads"
+   ],
+   "text_sample": "CSV\nExcel\nBY BUYER\nBOARD\nTABLE\nNew deal\nAll owners\nFilters\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n39m ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nQuotation in progress\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nBuyer (name not given)\n\n—\n\nNew\n"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "login",
+   "url": "http://localhost:3100/login",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_login.png",
+   "notes": []
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "home",
+   "url": "http://localhost:3100/",
+   "console": [
+    "Error: Route \"/\": Next.js encountered the unstable value `Date.now()` in a Client Component.\n\nThis value would be evaluated during the prerender, instead of recomputed on each visit.\n\nWays to fix this:\n  - [stream] Wrap the Client Component in `<Suspense fallback={...}>`\n  - [defer] Move the read in",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+   ],
+   "failed": [
+    "403 GET /v1/users"
+   ],
+   "shot": "crm_sales_home.png",
+   "notes": [],
+   "load_ms": 2518,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Good Morning, Sara"
+   ],
+   "text_sample": "WAITING FOR YOU\n\n10\n\nINBOX OVERDUE\n\n0\n\nFOLLOW-UPS TODAY\n\n0\n\nHUMAN TAKEOVER\n\n0\n\nSTATISTICS\n\nOpen deals by stage\n0\nNew\n3\nQualified\n1\nQuote\n2\nNegotiation\n3\nReady\n\nANALYTICS\n\nDeal results\n100%\nwin rate\nWon\n1\nLost\n0\nOpen\n9\n\nQuotes sent 7 · Response 0 min · 30 days\n\nGRAPHS\n\nLast updated, 7 days\nSun\nMon\nTue\nWed\nThu\nFri\n10\nToday\n\nSTATISTICS\n\nInbox by type\n10\nwaiting\nChange requests\n6\nQuote approval\n3\nBelow minimums\n1\nWAITING FOR YOU · 10\nAll types\nAny time\nView all\nWHAT\tBUYER\tTYPE\tDUE\n\nbelow range review\n\t\nNadia Farouk · D-2026-00077\n\t\nBelow minimum\n\t\nDue in 3h\n\n\nQuote Q-2026-00053 v1 (initial)\n\t\nSami"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "pipeline",
+   "url": "http://localhost:3100/pipeline",
+   "console": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+   ],
+   "failed": [
+    "403 GET /v1/users"
+   ],
+   "shot": "crm_sales_pipeline.png",
+   "notes": [],
+   "load_ms": 2513,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Leads"
+   ],
+   "text_sample": "CSV\nExcel\nBY BUYER\nBOARD\nTABLE\nNew deal\nFilters\nBUYER\tCOMPANY\tPHONE\tEMAIL\tDEALS\tSTAGE\tOWNER\tLAST ACTIVE\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.f191.ahmed.0629@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nSara Test Sales\n\t\n39m ago\n\n\nFaisal Al-Harbi\n\t\nNajd Packaging Trading\n\t\n—\n\t\nbuyer.f192.faisal.0640@kairoxaitech.com\n\t\n1\n\t\nNegotiation\n\t\nSara Test Sales\n\t\n26m ago\n\n\nLayla Haddad\n\t\nBean Street Cafes\n\t\n—\n\t\nbuyer.f191.layla.0636@kairoxaitech.com\n\t\n1\n\t\nReady to close\n\t\nSara Test Sales\n\t\n34m ago\n\n\nNadia Farouk\n\t\nFresh Press Juices\n\t\n—\n\t\nbuyer.f193.nadia.190655@kairoxaitech.com\n\t\n1\n\t\nNegotiation\n\t\nSara Test"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "inbox",
+   "url": "http://localhost:3100/inbox",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_inbox.png",
+   "notes": [],
+   "load_ms": 2435,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Inbox"
+   ],
+   "text_sample": "ALL (10)\nBELOW MINIMUMS (1)\nQUOTE APPROVAL (3)\nCHANGE REQUESTS (6)\nORDER HISTORY (0)\nAny time\nAll buyers\n\tWHAT\tBUYER\tTYPE\tDUE\n\n\t\nbelow range review\n\t\nNadia Farouk · D-2026-00077\n\t\nBelow minimum\n\t\nDue in 3h\n\n\n\t\nQuote Q-2026-00053 v1 (initial)\n\t\nSami Nasser · D-2026-00067\n\t\nQuote approval\n\t\nDue in 4h\n\n\n\t\nQuote Q-2026-00055 v1 (initial)\n\t\nSami Nasser · D-2026-00072\n\t\nQuote approval\n\t\nDue in 4h\n\n\n\t\nQuote Q-2026-00056 v1 (initial)\n\t\nSami Nasser · D-2026-00073\n\t\nQuote approval\n\t\nDue in 4h\n\n\n\t\nChange request (other): Can you reduce the price a little more for us?\n\t\nAhmed Khan · D-2026-00063\n\t\nChange "
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "requests",
+   "url": "http://localhost:3100/requests",
+   "console": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+   ],
+   "failed": [
+    "403 GET /v1/users"
+   ],
+   "shot": "crm_sales_requests.png",
+   "notes": [],
+   "load_ms": 2469,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Requests"
+   ],
+   "text_sample": "OPEN (6)\nCLOSED\nAll types\nEveryone\nAll deals\nEscalated\nREQUEST\tBUYER\tHANDLED BY\tDUE\tASKED\n\nOther\nBefore we pay, can you give us a better price?\n\t\nLayla Haddad · D-2026-00064\n\t\nSara Test Sales\n\t\nDue in 6h\n\t\n34m ago\n\n\nPayment\nBefore we pay, can you give us a better price?\n\t\nLayla Haddad · D-2026-00064\n\t\nSara Test Sales\n\t\nDue in 6h\n\t\n34m ago\n\n\nOther\nCan you reduce the price a little more for us?\n\t\nAhmed Khan · D-2026-00063\n\t\nSara Test Sales\n\t\nDue in 6h\n\t\n40m ago\n\n\nOther\nPlease stop sending me emails.\n\t\nRania Saleh · D-2026-00076\n\t\nSara Test Sales\n\t\nDue in 6h\n\t\n12m ago\n\n\nQuantity\nSorry, one change"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "orders",
+   "url": "http://localhost:3100/orders",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_orders.png",
+   "notes": [],
+   "load_ms": 2426,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Orders"
+   ],
+   "text_sample": "CSV\nExcel\nALL (1)\nIN PRODUCTION (1)\nREADY (0)\nSHIPPED (0)\nDELIVERED (0)\nCANCELLED (0)\n\nAhmed Khan\n\nO-2026-00009 · D-2026-00063 · ordered 19 Dec 2026\n\nOpen deal\nIn production\nReady\nShipped\nDelivered\n\nIn production since 19 Dec 2026\n\nTracking: not added yet\n\nCancel order\nMark ready"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "contacts",
+   "url": "http://localhost:3100/contacts",
+   "console": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "In HTML, %s cannot be a descendant of <%s>.\nThis will cause a hydration error.%s <button> button \n\n  ...\n    <ErrorBoundary errorComponent={undefined} errorStyles={undefined} errorScripts={undefined}>\n      <LoadingBoundary name=\"contacts/\" loading={null}>\n        <HTTPAccessFallbackBoundary notFoun",
+    "<%s> cannot contain a nested %s.\nSee this log for the ancestor stack trace. button <button>"
+   ],
+   "failed": [
+    "403 GET /v1/users"
+   ],
+   "shot": "crm_sales_contacts.png",
+   "notes": [],
+   "load_ms": 2643,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Contacts"
+   ],
+   "text_sample": "A contact is added with its first deal\n\nCONTACTS\nCOMPANIES\nALL\nINTERNAL TEAM\nCLIENT\nCSV\nExcel\nNAME\tTYPE\tPHONE\tEMAIL\tCONTACT VIA\n\nRania Saleh\nSharjah Catering Co.\n\t\nClient\n\t\n—\n\t\nbuyer.f193.rania.0706@kairoxaitech.com\n\t\nEmail\nView channel\n\n\nNadia Farouk\nFresh Press Juices\n\t\nClient\n\t\n—\n\t\nbuyer.f193.nadia.190655@kairoxaitech.com\n\t\nEmail\nView channel\n\n\nRania Saleh\nSharjah Catering Co.\n\t\nClient\n\t\n—\n\t\nbuyer.f193.rania.0655@kairoxaitech.com\n\t\nEmail\nView channel\n\n\nSami Nasser\nSharjah Fine Catering\n\t\nClient\n\t\n—\n\t\nbuyer.f192.sami.0649@kairoxaitech.com\n\t\nEmail\nView channel\n\n\nFaisal Al-Harbi\nNajd Packaging"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "products",
+   "url": "http://localhost:3100/products",
+   "console": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+   ],
+   "failed": [
+    "403 GET /v1/quotes/outdated",
+    "403 GET /v1/products/unpriced",
+    "403 GET /v1/users",
+    "403 GET /v1/catalogue/erp-items"
+   ],
+   "shot": "crm_sales_products.png",
+   "notes": [],
+   "load_ms": 2522,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Catalog"
+   ],
+   "text_sample": "Import / export\nCSV\nExcel\nAdd product\nCATALOG\nERP ITEMS\nERP COSTS\nAll categories\nQuotable only\nCATALOG\tCATEGORY\tMOQ\tIN STOCK\tPRICE\n\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n\t\nErp For Sale\n\t\n1\n\t\n34\n\t\nQuotable\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n\t\nErp For Sale\n\t\n1\n\t\n75\n\t\nQuotable\n\n\n1000ML PLASTIC RECT CON/LID BLACK\n\t\nErp For Sale\n\t\n1\n\t\n3\n\t\nQuotable\n\n\n14082 /5115 ALUMINIUM CONTAINER\n\t\nErp For Sale\n\t\n1\n\t\n100\n\t\nQuotable\n\n\n22 ALU POT ROUND\n\t\nErp For Sale\n\t\n4\n\t\n2\n\t\nQuotable\n\n\n22 ALU POT ROUND GOLD\n\t\nErp For Sale\n\t\n4\n\t\n1\n\t\nQuotable\n\n\n25 ALU POT ROUND RETAIL\n\t\nErp For Sale\n\t\n—\n\t\n16\n\t\nQuotabl"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "deal_D-2026-00076",
+   "notes": [
+    "deal not found in the list for this role"
+   ],
+   "console": [],
+   "failed": []
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "deal_D-2026-00072",
+   "notes": [
+    "deal not found in the list for this role"
+   ],
+   "console": [],
+   "failed": []
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "login",
+   "url": "http://localhost:3300/login",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_login.png",
+   "notes": [
+    "sign-in failed: TimeoutError: locator.click: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /Send code to my email/ })\u001b[22m\n"
+   ]
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "home",
+   "url": "http://localhost:3300/",
+   "console": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "failed": [
+    "401 POST /v1/auth/refresh"
+   ],
+   "shot": "cms_md_home.png",
+   "notes": [],
+   "load_ms": 2452,
+   "title": "Log in · Arifa CMS",
+   "h1": [
+    "Login"
+   ],
+   "text_sample": "Login\n\nARIFA CMS\n\nEmail\nPassword\nLogin\nForgot Password?"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_products",
+   "url": "http://localhost:3300/content/products",
+   "console": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "failed": [
+    "401 POST /v1/auth/refresh"
+   ],
+   "shot": "cms_md_content_products.png",
+   "notes": [],
+   "load_ms": 3585,
+   "title": "Log in · Arifa CMS",
+   "h1": [
+    "Login"
+   ],
+   "text_sample": "Login\n\nARIFA CMS\n\nEmail\nPassword\nLogin\nForgot Password?"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_pages",
+   "url": "http://localhost:3300/content/pages",
+   "console": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "failed": [
+    "401 POST /v1/auth/refresh"
+   ],
+   "shot": "cms_md_content_pages.png",
+   "notes": [],
+   "load_ms": 2421,
+   "title": "Log in · Arifa CMS",
+   "h1": [
+    "Login"
+   ],
+   "text_sample": "Login\n\nARIFA CMS\n\nEmail\nPassword\nLogin\nForgot Password?"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_categories",
+   "url": "http://localhost:3300/content/categories",
+   "console": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "failed": [
+    "401 POST /v1/auth/refresh"
+   ],
+   "shot": "cms_md_content_categories.png",
+   "notes": [],
+   "load_ms": 2385,
+   "title": "Log in · Arifa CMS",
+   "h1": [
+    "Login"
+   ],
+   "text_sample": "Login\n\nARIFA CMS\n\nEmail\nPassword\nLogin\nForgot Password?"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "media",
+   "url": "http://localhost:3300/media",
+   "console": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "failed": [
+    "401 POST /v1/auth/refresh"
+   ],
+   "shot": "cms_md_media.png",
+   "notes": [],
+   "load_ms": 2803,
+   "title": "Log in · Arifa CMS",
+   "h1": [
+    "Login"
+   ],
+   "text_sample": "Login\n\nARIFA CMS\n\nEmail\nPassword\nLogin\nForgot Password?"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "deleted",
+   "url": "http://localhost:3300/deleted",
+   "console": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "failed": [
+    "401 POST /v1/auth/refresh"
+   ],
+   "shot": "cms_md_deleted.png",
+   "notes": [],
+   "load_ms": 2595,
+   "title": "Log in · Arifa CMS",
+   "h1": [
+    "Login"
+   ],
+   "text_sample": "Login\n\nARIFA CMS\n\nEmail\nPassword\nLogin\nForgot Password?"
+  },
+  {
+   "app": "web",
+   "role": "visitor",
+   "name": "home",
+   "url": "http://localhost:3000/",
+   "console": [],
+   "failed": [],
+   "shot": "web_visitor_home.png",
+   "notes": [],
+   "load_ms": 4791,
+   "title": "Home",
+   "h1": [
+    "Arifa Pack — aluminium and food packaging from Ajman, UAE"
+   ],
+   "text_sample": "Arifa Pack — aluminium and food packaging from Ajman, UAE\n\nTHE ARIFA COLLECTION\n\nConsidered in detail.\nMade to perform.\n\nAluminium containers, foil, platters and food\npackaging, formed in aluminium and made in\nAjman, UAE.\n\nExplore the range\n→\n\nFORMED IN ALUMINIUM.\nMADE IN AJMAN, UAE.\n\n01\nSCROLL\nPAUSE\n01\nAluminium Containers\n02\nAluminium Foil\n03\nAluminium Platters\n04\nCutlery\n05\nAluminium Pots\n06\nCling Film\n07\nCups & Trays\n08\nMicrowave Products\n\nTHE COMPANY\n\nWe press aluminium coil\ninto food containers, rewind foil\ninto kitchen rolls, mould cutlery\nand pack every carton\n— under one roof in Ajman"
+  },
+  {
+   "app": "web",
+   "role": "visitor",
+   "name": "home_mobile",
+   "url": "http://localhost:3000/",
+   "console": [],
+   "failed": [],
+   "shot": "web_visitor_home_mobile.png",
+   "notes": [],
+   "load_ms": 5139,
+   "title": "Home",
+   "h1": [
+    "Arifa Pack — aluminium and food packaging from Ajman, UAE"
+   ],
+   "text_sample": "Arifa Pack — aluminium and food packaging from Ajman, UAE\n\nTHE ARIFA COLLECTION\n\nConsidered in detail.\nMade to perform.\n\nAluminium containers, foil, platters and food\npackaging, formed in aluminium and made in\nAjman, UAE.\n\nExplore the range\n→\n01\nPAUSE\nAluminium Containers\nAluminium Foil\nAluminium Platters\nCutlery\nAluminium Pots\nCling Film\nCups & Trays\nMicrowave Products\n\nTHE COMPANY\n\nWe press aluminium coil\ninto food containers, rewind foil\ninto kitchen rolls, mould cutlery\nand pack every carton\n— under one roof in Ajman.\n\n00\nProduct families, from containers to cling film\n00\nAluminium contain"
+  }
+ ],
+ "finished": "2026-12-19T01:43:30.445Z"
+}

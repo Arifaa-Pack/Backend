@@ -1,0 +1,12 @@
+.                                                                        [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.60s setup    packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+1.16s call     packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+0.52s teardown packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+exit=0

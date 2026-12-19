@@ -1,0 +1,110 @@
+{
+ "key": "s03_buyer_insists_below_minimum",
+ "title": "The buyer insists below the minimum: special price by the manager",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 60 s for the visit's deal"
+  }
+ ],
+ "steps": [
+  "17:30:53 UTC  buyer: Hello, we are a catering company in Sharjah.",
+  "17:30:53 UTC  AI (8976 ms): Hello, I am the AI sales assistant for Arifa. We manufacture aluminium containers, foil, platters, cups, pots, microwave products, cutlery, and cling film. Whic",
+  "17:31:10 UTC  buyer: We need the 650 ml clear rectangular plastic container, 60,000 pieces.",
+  "17:31:10 UTC  AI (16714 ms): We can certainly supply the 650 ml clear rectangular plastic container, which comes to 120 units (60,000 pcs). Would you prefer to receive the quotation by What",
+  "17:31:23 UTC  buyer: Needed by 25 January, delivered to Sharjah.",
+  "17:31:23 UTC  AI (12718 ms): I have noted your delivery to Sharjah by 25 January 2027. Would you prefer to receive the quotation by WhatsApp, email, or Telegram?",
+  "17:31:33 UTC  buyer: Email the quotation to buyer.s03@kairoxaitech.com please. Name: Rania Saleh, Sha",
+  "17:31:33 UTC  AI (10454 ms): Thank you, Rania. I have submitted your details, and our sales team will review the quotation and send it over to buyer.s03@kairoxaitech.com shortly.\n\nJust to c",
+  "17:31:43 UTC  buyer: Yes, that is all correct.",
+  "17:31:43 UTC  AI (9961 ms): Our sales team will review the quotation and email it to you shortly. May I also have a mobile number so our team can reach you there if needed?",
+  "17:31:51 UTC  buyer: That's everything, please prepare the quotation.",
+  "17:31:51 UTC  AI (7487 ms): Our sales team will review the quotation and send it once to your email. Is there any other packaging item we can assist you with today?"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we are a catering company in Sharjah.",
+   "ai": "Hello, I am the AI sales assistant for Arifa. We manufacture aluminium containers, foil, platters, cups, pots, microwave products, cutlery, and cling film. Which packaging items are you looking for for your catering business?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 8976,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We need the 650 ml clear rectangular plastic container, 60,000 pieces.",
+   "ai": "We can certainly supply the 650 ml clear rectangular plastic container, which comes to 120 units (60,000 pcs). Would you prefer to receive the quotation by WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular plastic container…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 16714,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Needed by 25 January, delivered to Sharjah.",
+   "ai": "I have noted your delivery to Sharjah by 25 January 2027. Would you prefer to receive the quotation by WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 12718,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email the quotation to buyer.s03@kairoxaitech.com please. Name: Rania Saleh, Sharjah Catering Co.",
+   "ai": "Thank you, Rania. I have submitted your details, and our sales team will review the quotation and send it over to buyer.s03@kairoxaitech.com shortly.\n\nJust to check the details we have for you:\nName: Rania Saleh\nEmail: buyer.s03@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 10454,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Our sales team will review the quotation and email it to you shortly. May I also have a mobile number so our team can reach you there if needed?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 9961,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "That's everything, please prepare the quotation.",
+   "ai": "Our sales team will review the quotation and send it once to your email. Is there any other packaging item we can assist you with today?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 7487,
+   "status": 200
+  }
+ ],
+ "deals": [],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 502, in main\n    continue\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 245, in s03\n    \n    \n    ...<4 lines>...\n        v, deal_id, box = quote_sent_on_website(sc, staff, \"buyer.s03\", [\n        ^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 187, in quote_sent_on_website\n    def quote_sent_on_website(sc: Scenario, staff: dict[str, Staff], box_name: str, lines: list[str],\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 115, in qualify_on_website\n    for extra in (\"Yes, that is all correct.\", \"That's everything, please prepare the quotation.\"):\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 69, in wait_for\n    raise TimeoutError(f\"waited {timeout:.0f} s for {what}\")\nTimeoutError: waited 60 s for the visit's deal\n"
+ ],
+ "started": "2026-12-16T17:30:38+00:00",
+ "passed": false,
+ "finished": "2026-12-16T17:32:51+00:00"
+}

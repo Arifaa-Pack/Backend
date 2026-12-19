@@ -1,0 +1,2622 @@
+FFF.F.FFFFFFFFFFFFF.FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...................... [ 62%]
+............................................                             [100%]
+=================================== FAILURES ===================================
+_____ test_full_level_needs_no_name_country_or_city_on_a_verified_channel ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4f4170e0>
+
+    async def test_full_level_needs_no_name_country_or_city_on_a_verified_channel(world: World) -> None:
+        """#103: a catalogue item with its quantity and a verified channel (the buyer wrote on WhatsApp)."""
+        w = world
+        deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
+        await w.gw.update_requirement(deal, RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000)), AI)
+        result = await w.gw.try_qualify(deal, AI)
+>       assert (result.qualified, result.level, result.missing_fields) == (True, "full", ())
+E       AssertionError: assert (False, None, ('needed_by',)) == (True, 'full', ())
+E         
+E         At index 0 diff: False != True
+E         Use -v to get more diff
+
+tests/scenarios/test_deal_flow_d6.py:46: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cbb3-708e-b717-b3bd27fb613d entity=deal:01a27cf8-cbb3-708e-b717-b3bd27fb613d timeline=deal_created
+2026-12-16 03:50:09 [debug    ] event.recorded                 recorded_id=01a27cf8-cbb6-7184-bbde-63022aec4814 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:09 [info     ] deal.resolved                  deal_ref=01a27cf8-cbb3-708e-b717-b3bd27fb613d how=created
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cbb3-708e-b717-b3bd27fb613d entity=deal_requirement:01a27cf8-cbc4-7194-a291-361c9db73fac timeline=requirement
+______ test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4f3e3750>
+
+    async def test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson(world: World) -> None:
+        w = world
+        deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
+        await w.gw.update_requirement(deal, RequirementPatch(product_text="some kind of food tray"), AI)
+        first = await w.gw.try_qualify(deal, AI)
+>       assert not first.qualified and first.missing_fields == (
+            "product_details",
+            "quantity",
+        )  # the AI keeps asking
+E       AssertionError: assert (not False and ('product_det..., 'needed_by') == ('product_det...', 'quantity')
+E        +  where False = QualifyResult(qualified=False, missing_fields=('product_details', 'quantity', 'needed_by'), level=None).qualified
+E         
+E         Left contains one more item: 'needed_by'
+E         Use -v to get more diff)
+
+tests/scenarios/test_deal_flow_d6.py:57: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cc54-72ac-9ae9-8c133f2c7578 entity=deal:01a27cf8-cc54-72ac-9ae9-8c133f2c7578 timeline=deal_created
+2026-12-16 03:50:09 [debug    ] event.recorded                 recorded_id=01a27cf8-cc56-74fa-ae71-980ca27d9e9d recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:09 [info     ] deal.resolved                  deal_ref=01a27cf8-cc54-72ac-9ae9-8c133f2c7578 how=created
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> None' deal_ref=01a27cf8-cc54-72ac-9ae9-8c133f2c7578 entity=deal_requirement:01a27cf8-cc60-718c-bf3e-1c34276ee162 timeline=requirement
+_______________ test_an_unverified_channel_still_needs_the_name ________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4f43ac10>
+
+    async def test_an_unverified_channel_still_needs_the_name(world: World) -> None:
+        w = world
+        deal = await w.gw.resolve_deal("web_chat", None, uuid.uuid4())
+        await w.gw.update_requirement(deal, RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000)), AI)
+        await w.gw.set_contact(deal, ContactPatch(phone=C.new_phone()), AiRole.CONTACT_CAPTURE)
+>       assert (await w.gw.try_qualify(deal, AI)).missing_fields == ("contact_name",)
+E       AssertionError: assert ('contact_name', 'needed_by') == ('contact_name',)
+E         
+E         Left contains one more item: 'needed_by'
+E         Use -v to get more diff
+
+tests/scenarios/test_deal_flow_d6.py:73: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.created actor=system:inbound:web_chat changes='source: None -> web_chat; stage: None -> NEW' deal_ref=01a27cf8-cc8a-73a1-88e1-a63db910de0e entity=deal:01a27cf8-cc8a-73a1-88e1-a63db910de0e timeline=deal_created
+2026-12-16 03:50:09 [debug    ] event.recorded                 recorded_id=01a27cf8-cc8c-7639-a1f6-d1ba2970bcba recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:09 [info     ] deal.resolved                  deal_ref=01a27cf8-cc8a-73a1-88e1-a63db910de0e how=created
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cc8a-73a1-88e1-a63db910de0e entity=deal_requirement:01a27cf8-cc98-7523-a917-38f7072ad6af timeline=requirement
+2026-12-16 03:50:09 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-cc8a-73a1-88e1-a63db910de0e entity=contact:01a27cf8-cc85-7662-93b0-de2582e8968d timeline=contact
+______ test_ready_to_close_only_when_approval_2_approves_the_final_quote _______
+
+world = <tests.scenarios.world.World object at 0x7e3a4ed122c0>
+
+    async def test_ready_to_close_only_when_approval_2_approves_the_final_quote(world: World) -> None:
+        """#104: the buyer agrees -> a final version waits for Approval 2; only its approval moves the stage."""
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_deal_flow_d6.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4ed122c0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cd23-7149-9a5f-a2b99a91a2fb entity=deal:01a27cf8-cd23-7149-9a5f-a2b99a91a2fb timeline=deal_created
+2026-12-16 03:50:09 [debug    ] event.recorded                 recorded_id=01a27cf8-cd25-713f-af60-2d2f3cedbe48 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:09 [info     ] deal.resolved                  deal_ref=01a27cf8-cd23-7149-9a5f-a2b99a91a2fb how=created
+2026-12-16 03:50:09 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cd23-7149-9a5f-a2b99a91a2fb entity=deal_requirement:01a27cf8-cd30-770e-8efb-028f0c78cc67 timeline=requirement
+2026-12-16 03:50:09 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-cd23-7149-9a5f-a2b99a91a2fb entity=contact:01a27cf8-cd1d-7190-b3b4-a5793a26ba1d timeline=contact
+_________________ test_a_sent_quote_keeps_all_five_follow_ups __________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4ee38050>
+
+    async def test_a_sent_quote_keeps_all_five_follow_ups(world: World) -> None:
+        """#97: before 1 Dec only one follow-up survived; now days 2/5/10/17/24 all stay queued."""
+        w = world
+>       deal, _ = await sent_deal(w)
+                  ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_followups_d2.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_followups_d2.py:40: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4ee38050>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cda3-7084-805c-b37a432afa35 entity=deal:01a27cf8-cda3-7084-805c-b37a432afa35 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-cda5-77cb-9b68-601a673c7bdd recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-cda3-7084-805c-b37a432afa35 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cda3-7084-805c-b37a432afa35 entity=deal_requirement:01a27cf8-cdb4-7708-8e49-96ecfc1a5a85 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-cda3-7084-805c-b37a432afa35 entity=contact:01a27cf8-cd9e-7474-af16-9645207a2207 timeline=contact
+___ test_a_reply_starts_the_one_fresh_sequence_from_the_buyers_last_message ____
+
+world = <tests.scenarios.world.World object at 0x7e3a4ee3acf0>
+
+    async def test_a_reply_starts_the_one_fresh_sequence_from_the_buyers_last_message(world: World) -> None:
+        w = world
+>       deal, sent_at = await sent_deal(w)
+                        ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_followups_d2.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_followups_d2.py:40: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4ee3acf0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cdf4-7539-97b0-a12fb03e4b3b entity=deal:01a27cf8-cdf4-7539-97b0-a12fb03e4b3b timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-cdf7-7036-afd1-bae49fe92161 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-cdf4-7539-97b0-a12fb03e4b3b how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cdf4-7539-97b0-a12fb03e4b3b entity=deal_requirement:01a27cf8-ce04-750a-b188-661aa6fcb4c6 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-cdf4-7539-97b0-a12fb03e4b3b entity=contact:01a27cf8-cdef-774a-b504-33d85c734c98 timeline=contact
+______ test_once_the_fresh_sequence_ran_out_only_the_salesperson_restarts ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4edc3a50>
+
+    async def test_once_the_fresh_sequence_ran_out_only_the_salesperson_restarts(world: World) -> None:
+        w = world
+>       deal, sent_at = await sent_deal(w)
+                        ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_followups_d2.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_followups_d2.py:40: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4edc3a50>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-ce3f-7783-9af4-0901f0ccc9c7 entity=deal:01a27cf8-ce3f-7783-9af4-0901f0ccc9c7 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-ce42-7796-9a65-987784596f10 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-ce3f-7783-9af4-0901f0ccc9c7 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-ce3f-7783-9af4-0901f0ccc9c7 entity=deal_requirement:01a27cf8-ce4d-7780-8dfc-55457dcda6ea timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-ce3f-7783-9af4-0901f0ccc9c7 entity=contact:01a27cf8-ce3a-7701-98c7-35c71ad6444b timeline=contact
+__________ test_pause_cancels_everything_and_a_reply_does_not_restart __________
+
+world = <tests.scenarios.world.World object at 0x7e3a4edc3450>
+
+    async def test_pause_cancels_everything_and_a_reply_does_not_restart(world: World) -> None:
+        w = world
+>       deal, sent_at = await sent_deal(w)
+                        ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_followups_d2.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_followups_d2.py:40: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4edc3450>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-ce92-7484-8db7-a3aaae39e2f7 entity=deal:01a27cf8-ce92-7484-8db7-a3aaae39e2f7 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-ce94-74fd-8947-34257efef828 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-ce92-7484-8db7-a3aaae39e2f7 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-ce92-7484-8db7-a3aaae39e2f7 entity=deal_requirement:01a27cf8-cf3e-7287-a624-846f4b2daace timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-ce92-7484-8db7-a3aaae39e2f7 entity=contact:01a27cf8-ce8d-76e7-9ad7-68471ff257a9 timeline=contact
+____________ test_ready_to_close_and_lost_stop_them[READY_TO_CLOSE] ____________
+
+world = <tests.scenarios.world.World object at 0x7e3a4f222d50>
+stage = <DealStage.READY_TO_CLOSE: 'READY_TO_CLOSE'>
+
+    @pytest.mark.parametrize("stage", [DealStage.READY_TO_CLOSE, DealStage.LOST])
+    async def test_ready_to_close_and_lost_stop_them(world: World, stage: DealStage) -> None:
+        w = world
+>       deal, _ = await sent_deal(w)
+                  ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_followups_d2.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_followups_d2.py:40: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4f222d50>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cf75-71f4-a2bb-7ca45c61b4c9 entity=deal:01a27cf8-cf75-71f4-a2bb-7ca45c61b4c9 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-cf77-7523-942a-02c076c59369 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-cf75-71f4-a2bb-7ca45c61b4c9 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cf75-71f4-a2bb-7ca45c61b4c9 entity=deal_requirement:01a27cf8-cf83-739a-b46f-3cf3c5c452a8 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-cf75-71f4-a2bb-7ca45c61b4c9 entity=contact:01a27cf8-cf71-703f-96ad-5707f0c2b083 timeline=contact
+_________________ test_ready_to_close_and_lost_stop_them[LOST] _________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4ec899a0>
+stage = <DealStage.LOST: 'LOST'>
+
+    @pytest.mark.parametrize("stage", [DealStage.READY_TO_CLOSE, DealStage.LOST])
+    async def test_ready_to_close_and_lost_stop_them(world: World, stage: DealStage) -> None:
+        w = world
+>       deal, _ = await sent_deal(w)
+                  ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_followups_d2.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_followups_d2.py:40: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4ec899a0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-cfba-74b3-868a-6f5839a6bcca entity=deal:01a27cf8-cfba-74b3-868a-6f5839a6bcca timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-cfbc-72ca-b813-3beab5683c62 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-cfba-74b3-868a-6f5839a6bcca how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-cfba-74b3-868a-6f5839a6bcca entity=deal_requirement:01a27cf8-cfc7-776a-98f4-1bf24c967332 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-cfba-74b3-868a-6f5839a6bcca entity=contact:01a27cf8-cfb5-7424-9d6f-16f93fec246e timeline=contact
+________ test_below_minimum_is_an_open_request_and_the_ai_keeps_talking ________
+
+world = <tests.scenarios.world.World object at 0x7e3a4ee73770>
+
+    async def test_below_minimum_is_an_open_request_and_the_ai_keeps_talking(world: World) -> None:
+        w = world
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_never_silent_d4.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_never_silent_d4.py:46: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4ee73770>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d001-7501-bdf1-408ef8685a79 entity=deal:01a27cf8-d001-7501-bdf1-408ef8685a79 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-d003-75bb-ab4f-6de7682367da recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-d001-7501-bdf1-408ef8685a79 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d001-7501-bdf1-408ef8685a79 entity=deal_requirement:01a27cf8-d00f-7249-a1b0-b3768f7fce62 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d001-7501-bdf1-408ef8685a79 entity=contact:01a27cf8-cffc-7442-b2d1-3fe2cf656bef timeline=contact
+________________ test_the_reply_clock_counts_working_hours_only ________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4ea20670>
+
+    async def test_the_reply_clock_counts_working_hours_only(world: World) -> None:
+        """#102: a request at 21:40 Dubai is due at 08:40 the next morning (alert hours 08:00-22:00)."""
+        w = world
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_never_silent_d4.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_never_silent_d4.py:46: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4ea20670>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d045-747e-ae23-bfb2165892c3 entity=deal:01a27cf8-d045-747e-ae23-bfb2165892c3 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-d048-757a-8fa1-cd528c8d6dd6 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-d045-747e-ae23-bfb2165892c3 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d045-747e-ae23-bfb2165892c3 entity=deal_requirement:01a27cf8-d053-776a-854a-1cfcc0ff2b22 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d045-747e-ae23-bfb2165892c3 entity=contact:01a27cf8-d040-7216-8bb3-0dae4ce8105e timeline=contact
+______ test_only_the_manager_declines_and_the_salesperson_tells_the_buyer ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4fc581f0>
+
+    async def test_only_the_manager_declines_and_the_salesperson_tells_the_buyer(world: World) -> None:
+        w = world
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_never_silent_d4.py:94: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_never_silent_d4.py:46: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fc581f0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d08f-7041-ae55-219250dccd3f entity=deal:01a27cf8-d08f-7041-ae55-219250dccd3f timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-d091-7200-9481-c38d837bc5e3 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-d08f-7041-ae55-219250dccd3f how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d08f-7041-ae55-219250dccd3f entity=deal_requirement:01a27cf8-d09d-705c-8b2e-b293cdc10ebe timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d08f-7041-ae55-219250dccd3f entity=contact:01a27cf8-d08a-714f-9b01-7afabc706940 timeline=contact
+_____ test_a_taken_over_channel_is_quiet_then_holds_after_12_working_hours _____
+
+world = <tests.scenarios.world.World object at 0x7e3a4fb29e60>
+
+    async def test_a_taken_over_channel_is_quiet_then_holds_after_12_working_hours(world: World) -> None:
+        w = world
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_never_silent_d4.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_never_silent_d4.py:46: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fb29e60>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d0d4-71c2-99b9-b9f661b5d5c6 entity=deal:01a27cf8-d0d4-71c2-99b9-b9f661b5d5c6 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-d0d7-73d3-af83-cf73e249a841 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-d0d4-71c2-99b9-b9f661b5d5c6 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d0d4-71c2-99b9-b9f661b5d5c6 entity=deal_requirement:01a27cf8-d0e2-71c2-ba26-37196aef6121 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d0d4-71c2-99b9-b9f661b5d5c6 entity=contact:01a27cf8-d0cf-71da-95e7-bc4e50b050f0 timeline=contact
+_________ test_ready_to_close_takes_over_the_final_quotes_channel_only _________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fac7ba0>
+
+    async def test_ready_to_close_takes_over_the_final_quotes_channel_only(world: World) -> None:
+        """#7: the handover is a takeover of the channel the final quote went to, not an "AI off" switch."""
+        w = world
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_never_silent_d4.py:166: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_never_silent_d4.py:46: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fac7ba0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d119-741c-b621-2fe2726f21d9 entity=deal:01a27cf8-d119-741c-b621-2fe2726f21d9 timeline=deal_created
+2026-12-16 03:50:10 [debug    ] event.recorded                 recorded_id=01a27cf8-d11b-704d-9f87-66864f185662 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:10 [info     ] deal.resolved                  deal_ref=01a27cf8-d119-741c-b621-2fe2726f21d9 how=created
+2026-12-16 03:50:10 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d119-741c-b621-2fe2726f21d9 entity=deal_requirement:01a27cf8-d128-77a2-8aaf-5f4d4bd1b706 timeline=requirement
+2026-12-16 03:50:10 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d119-741c-b621-2fe2726f21d9 entity=contact:01a27cf8-d114-7301-b4b9-effc4a10a732 timeline=contact
+______ test_the_website_chat_is_never_taken_over_and_opt_out_stays_silent ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4fac4c80>
+
+    async def test_the_website_chat_is_never_taken_over_and_opt_out_stays_silent(world: World) -> None:
+        w = world
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_never_silent_d4.py:180: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_never_silent_d4.py:46: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fac4c80>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d160-71d2-9b1a-8511e17a95d8 entity=deal:01a27cf8-d160-71d2-9b1a-8511e17a95d8 timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d162-760b-b3cf-dcf32c0dbee0 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d160-71d2-9b1a-8511e17a95d8 how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d160-71d2-9b1a-8511e17a95d8 entity=deal_requirement:01a27cf8-d16d-7609-b544-a3df44c230c2 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d160-71d2-9b1a-8511e17a95d8 entity=contact:01a27cf8-d15b-7479-82ef-e1c6db05d479 timeline=contact
+_________ test_an_approval_alert_reaches_the_bell_and_the_browser_once _________
+
+world = <tests.scenarios.world.World object at 0x7e3a50dca000>
+
+    async def test_an_approval_alert_reaches_the_bell_and_the_browser_once(world: World) -> None:
+        w = world
+        endpoint = f"https://push.example.com/{uuid.uuid4()}"
+        async with w.dbs.transaction(CRM) as s:
+            await s.execute(
+                update(m.User)
+                .where(m.User.id == C.SALES_ID)
+                .values(alert_channels=["in_app", "browser", "whatsapp"])
+            )
+            await notifications.subscribe(s, C.SALES_ID, endpoint, "test browser")
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_notifications_d9.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50dca000>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d1b7-7758-8513-fe4cf791256a entity=deal:01a27cf8-d1b7-7758-8513-fe4cf791256a timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d1ba-7089-87d1-239fbdaa7969 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d1b7-7758-8513-fe4cf791256a how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d1b7-7758-8513-fe4cf791256a entity=deal_requirement:01a27cf8-d1c8-7090-9080-20da664f85a1 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d1b7-7758-8513-fe4cf791256a entity=contact:01a27cf8-d1af-75ea-8d82-d361f29e162a timeline=contact
+_______ test_a_deletion_request_stops_everything_and_alerts_the_manager ________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d16000>
+
+    async def test_a_deletion_request_stops_everything_and_alerts_the_manager(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_optout_d11.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d16000>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d23c-72cd-b48f-d0919b4ff678 entity=deal:01a27cf8-d23c-72cd-b48f-d0919b4ff678 timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d23e-75fb-8d16-aaca91298e6c recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d23c-72cd-b48f-d0919b4ff678 how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d23c-72cd-b48f-d0919b4ff678 entity=deal_requirement:01a27cf8-d24a-7118-889f-a64f9266af94 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d23c-72cd-b48f-d0919b4ff678 entity=contact:01a27cf8-d236-75f0-9107-0e4b682b7df8 timeline=contact
+_________________ test_no_quote_to_an_unclear_whatsapp_number __________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fb25300>
+
+    async def test_no_quote_to_an_unclear_whatsapp_number(world: World) -> None:
+        """#46: a number not reached (or not a mobile) gets no quote; the salesperson is told."""
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_optout_d11.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fb25300>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d287-775e-8f7f-dde447e2487c entity=deal:01a27cf8-d287-775e-8f7f-dde447e2487c timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d28a-715a-b110-631fb5110d45 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d287-775e-8f7f-dde447e2487c how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d287-775e-8f7f-dde447e2487c entity=deal_requirement:01a27cf8-d296-705c-8ade-0bd5575ceee2 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d287-775e-8f7f-dde447e2487c entity=contact:01a27cf8-d282-76d7-b656-f633848dd464 timeline=contact
+_____ test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4fac5300>
+
+    async def test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay(world: World) -> None:
+        """#129 (rule A): no end date, so no "expires in 2 days" reminder; months later, prices unchanged, the
+        same quotation stands and its follow-ups go on."""
+        w = world
+        w.now = dubai(2031, 1, 6, 10, 0)  # a Monday
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:141: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fac5300>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d2ce-72c7-b0a1-d7656ccebe6b entity=deal:01a27cf8-d2ce-72c7-b0a1-d7656ccebe6b timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d2d0-7635-9bf9-b2840d40577e recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d2ce-72c7-b0a1-d7656ccebe6b how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d2ce-72c7-b0a1-d7656ccebe6b entity=deal_requirement:01a27cf8-d2df-73ea-b0d3-274170f9da72 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d2ce-72c7-b0a1-d7656ccebe6b entity=contact:01a27cf8-d2c9-72ba-8add-5d5c1ccbc07a timeline=contact
+_________ test_a_price_rise_expires_the_quote_and_drafts_the_re_quote __________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d5d640>
+
+    async def test_a_price_rise_expires_the_quote_and_drafts_the_re_quote(world: World) -> None:
+        """#131 (3 Dec): a catalogue price change expires the sent list-price quote (a rise like a drop), cancels
+        its remaining follow-ups and drafts the re-quote for the salesperson; approved, it goes to the buyer.
+        Every change re-quotes again (no once-per-deal limit for a price change)."""
+        w = world
+        w.now = dubai(2033, 1, 3, 10, 0)
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:157: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d5d640>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d31f-743b-83d9-0bb6ee9b2a30 entity=deal:01a27cf8-d31f-743b-83d9-0bb6ee9b2a30 timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d321-760f-8a38-ae147c9a0b09 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d31f-743b-83d9-0bb6ee9b2a30 how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d31f-743b-83d9-0bb6ee9b2a30 entity=deal_requirement:01a27cf8-d32d-7238-b0ee-6566fad216a3 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d31f-743b-83d9-0bb6ee9b2a30 entity=contact:01a27cf8-d31a-772f-98b2-731e7844c94c timeline=contact
+____________ test_the_price_change_event_expires_the_quote_at_once _____________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d14fc0>
+
+    async def test_the_price_change_event_expires_the_quote_at_once(world: World) -> None:
+        """#131: the manager's price change (event `price_list.changed`) expires the outdated quote at once,
+        without waiting for the daily check; a quote of another product is not touched."""
+        w = world
+        w.now = dubai(2038, 1, 4, 10, 0)
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d14fc0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d36a-7779-bb9b-196eaa40683d entity=deal:01a27cf8-d36a-7779-bb9b-196eaa40683d timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d36c-7170-aa7a-c91cc67b0cfc recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d36a-7779-bb9b-196eaa40683d how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d36a-7779-bb9b-196eaa40683d entity=deal_requirement:01a27cf8-d377-7221-9466-306c7ae00232 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d36a-7779-bb9b-196eaa40683d entity=contact:01a27cf8-d365-75a2-9a85-651ca9331984 timeline=contact
+_ test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told _
+
+world = <tests.scenarios.world.World object at 0x7e3a50d91b20>
+
+    async def test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told(
+        world: World,
+    ) -> None:
+        """#130 / #129: a negotiated quote keeps its 7 days; at the end, prices unchanged, it simply expires
+        (no silent extension) and the salesperson decides; its follow-ups go on."""
+        w = world
+        w.now = dubai(2032, 1, 5, 10, 0)
+>       deal = await sent_deal(w, negotiated=True)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:194: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d91b20>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d3b2-71b5-88f5-4a3ca27ba55f entity=deal:01a27cf8-d3b2-71b5-88f5-4a3ca27ba55f timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d3b4-77fc-956b-a9a708cc0c7c recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d3b2-71b5-88f5-4a3ca27ba55f how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d3b2-71b5-88f5-4a3ca27ba55f entity=deal_requirement:01a27cf8-d3c0-7658-afba-4685f23d07fd timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d3b2-71b5-88f5-4a3ca27ba55f entity=contact:01a27cf8-d3ad-764f-880d-c740e74c2235 timeline=contact
+_ test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing _
+
+world = <tests.scenarios.world.World object at 0x7e3a4fcd32b0>
+
+    async def test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing(
+        world: World,
+    ) -> None:
+        w = world
+        w.now = dubai(2034, 1, 2, 10, 0)
+>       deal = await sent_deal(w, negotiated=True)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fcd32b0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d3fa-7667-a932-6bd8b7d6f6ef entity=deal:01a27cf8-d3fa-7667-a932-6bd8b7d6f6ef timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d3fc-7761-ab05-e51d1f7a22bd recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d3fa-7667-a932-6bd8b7d6f6ef how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d3fa-7667-a932-6bd8b7d6f6ef entity=deal_requirement:01a27cf8-d407-7775-bbb2-41c86d752c42 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d3fa-7667-a932-6bd8b7d6f6ef entity=contact:01a27cf8-d3f5-710d-a973-a06bb98b5796 timeline=contact
+______ test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4e71e1a0>
+
+    async def test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone(world: World) -> None:
+        """#131 (3 Dec): a rise is re-priced like a drop; #130: a negotiated quote keeps its own 7 days."""
+        w = world
+        w.now = dubai(2036, 1, 1, 10, 0)
+>       rise = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:232: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4e71e1a0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d441-747f-a7dc-0ab71a3a41c9 entity=deal:01a27cf8-d441-747f-a7dc-0ab71a3a41c9 timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d443-77a9-8efb-e267e2e88ce2 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d441-747f-a7dc-0ab71a3a41c9 how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d441-747f-a7dc-0ab71a3a41c9 entity=deal_requirement:01a27cf8-d450-710c-a4c5-a8619f77e763 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d441-747f-a7dc-0ab71a3a41c9 entity=contact:01a27cf8-d43c-70ee-b304-d473350f0d22 timeline=contact
+_________ test_one_click_approves_the_re_quotes_a_price_change_drafted _________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d99a50>
+
+    async def test_one_click_approves_the_re_quotes_a_price_change_drafted(world: World) -> None:
+        w = world
+        w.now = dubai(2035, 1, 1, 10, 0)
+>       deal = await sent_deal(w)
+               ^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_quote_expiry_d3.py:251: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_quote_expiry_d3.py:76: in sent_deal
+    deal = await w.new_lead(qty=50_000)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d99a50>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d489-755b-bf5d-7e53436b81f9 entity=deal:01a27cf8-d489-755b-bf5d-7e53436b81f9 timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d48b-7116-9326-648a32546d34 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d489-755b-bf5d-7e53436b81f9 how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d489-755b-bf5d-7e53436b81f9 entity=deal_requirement:01a27cf8-d496-77f5-be87-2bdb303d937b timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d489-755b-bf5d-7e53436b81f9 entity=contact:01a27cf8-d484-74a6-ac54-1698925260f9 timeline=contact
+___________________ test_one_click_never_switches_the_brand ____________________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d99710>
+
+    async def test_one_click_never_switches_the_brand(world: World) -> None:
+        """#109 (review 2 Dec): NJM's roll was quoted because Arifa's own had too little stock; the manager then
+        lowers NJM's price, and Arifa's own comes back in stock. Re-quoting would now take Arifa's own roll: the one
+        click skips the deal for a person instead of sending another brand."""
+        from kx.core.contracts import AiRole, ContactPatch, RequirementPatch
+    
+        w = world
+        w.now = dubai(2037, 1, 1, 10, 0)
+        tag = uuid.uuid4().hex[:6].upper()
+        items: dict[str, uuid.UUID] = {}
+        async with w.dbs.transaction(CRM) as s:
+            for brand, packs, price in (("ARF", "10", "14.00"), ("NJM", "100", "12.50")):
+                p = m.Product(
+                    sku=f"T{tag}-{brand}",
+                    name="45 CM ALUMINIUM FOIL",
+                    category_code="ALU_CONTAINER",
+                    unit="kg",
+                    erp_part_no=f"T{tag}",
+                    brand=brand,
+                    erp_packing="1*1.500 KG",
+                    erp_description="45 CM ALUMINIUM FOIL",
+                    sellable=True,
+                    is_quotable=True,
+                    spec={},
+                )
+                s.add(p)
+                await s.flush()
+                items[brand] = p.id
+                s.add(m.StockItem(item_type="finished", product_id=p.id, quantity=D(packs), unit="1*1.500 KG"))
+                s.add(
+                    m.ProductPriceTier(
+                        product_id=p.id,
+                        min_qty=D(1),
+                        max_qty=None,
+                        list_price=D(price),
+                        min_price=D(price),
+                        currency="AED",
+                        valid_from=C.PRICE_LIST_FROM,
+                        created_by=C.MGR_ID,
+                    )
+                )
+        await w.sara_next()
+        deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
+        await w.gw.update_requirement(
+            deal,
+            RequirementPatch(
+                product_sku=f"T{tag}-ARF", quantity=D(100), delivery_country="AE", delivery_city="Dubai"
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await w.gw.set_contact(deal, ContactPatch(name="Omar"), AiRole.CONTACT_CAPTURE)
+>       assert (await w.gw.try_qualify(deal, AiRole.LEAD_QUALIFICATION)).qualified
+E       AssertionError: assert False
+E        +  where False = QualifyResult(qualified=False, missing_fields=('needed_by',), level=None).qualified
+
+tests/scenarios/test_quote_expiry_d3.py:314: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d4e2-7339-9528-e6afe0d2ac85 entity=deal:01a27cf8-d4e2-7339-9528-e6afe0d2ac85 timeline=deal_created
+2026-12-16 03:50:11 [debug    ] event.recorded                 recorded_id=01a27cf8-d4e4-703e-87e7-2d9456b0fe3e recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:11 [info     ] deal.resolved                  deal_ref=01a27cf8-d4e2-7339-9528-e6afe0d2ac85 how=created
+2026-12-16 03:50:11 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 150.000' deal_ref=01a27cf8-d4e2-7339-9528-e6afe0d2ac85 entity=deal_requirement:01a27cf8-d4ef-710a-83f1-796840ddad72 timeline=requirement
+2026-12-16 03:50:11 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d4e2-7339-9528-e6afe0d2ac85 entity=contact:01a27cf8-d4dd-7371-8e76-2e4e33979696 timeline=contact
+______________ test_the_md_approves_any_quote_without_a_takeover _______________
+
+world = <tests.scenarios.world.World object at 0x7e3a517b6340>
+
+    async def test_the_md_approves_any_quote_without_a_takeover(world: World) -> None:
+        """#105: before 1 Dec the MD could approve only a deal it had taken over."""
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_roles_d8.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a517b6340>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d526-7165-bed6-51905be396cd entity=deal:01a27cf8-d526-7165-bed6-51905be396cd timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d529-773d-ad17-2fcf86e1d603 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d526-7165-bed6-51905be396cd how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d526-7165-bed6-51905be396cd entity=deal_requirement:01a27cf8-d533-76af-8a1c-556f02015abe timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d526-7165-bed6-51905be396cd entity=contact:01a27cf8-d521-71d8-9436-78a7bd96f138 timeline=contact
+_______ test_a_special_price_alerts_the_md_too_and_the_md_may_approve_it _______
+
+world = <tests.scenarios.world.World object at 0x7e3a4f868120>
+
+    async def test_a_special_price_alerts_the_md_too_and_the_md_may_approve_it(world: World) -> None:
+        """#14: whoever proposes a special price, the manager and the MD are both alerted."""
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_roles_d8.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4f868120>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d569-72fb-83f3-54536e805e3c entity=deal:01a27cf8-d569-72fb-83f3-54536e805e3c timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d56c-731d-894a-1b9059ad3637 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d569-72fb-83f3-54536e805e3c how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d569-72fb-83f3-54536e805e3c entity=deal_requirement:01a27cf8-d577-7512-917d-403be02324f6 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d569-72fb-83f3-54536e805e3c entity=contact:01a27cf8-d565-7038-be00-2d5c5e7adf07 timeline=contact
+_________ test_a_below_minimum_request_notifies_the_manager_and_the_md _________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fc525b0>
+
+    async def test_a_below_minimum_request_notifies_the_manager_and_the_md(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_roles_d8.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fc525b0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d5ac-74b8-8ce8-da5d7ac966a4 entity=deal:01a27cf8-d5ac-74b8-8ce8-da5d7ac966a4 timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d5ae-7163-98ec-bc783a517d83 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d5ac-74b8-8ce8-da5d7ac966a4 how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d5ac-74b8-8ce8-da5d7ac966a4 entity=deal_requirement:01a27cf8-d5ba-77f8-bb47-ae1f05557156 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d5ac-74b8-8ce8-da5d7ac966a4 entity=contact:01a27cf8-d5a7-74c4-b90a-9aa2cb369f43 timeline=contact
+____________ test_away_gives_the_open_deals_to_the_backup_for_good _____________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fa9a270>
+
+    async def test_away_gives_the_open_deals_to_the_backup_for_good(world: World) -> None:
+        """#23: the backup becomes the owner and keeps the deals when the salesperson returns."""
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_roles_d8.py:81: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fa9a270>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d5f5-7536-822e-ca9efc94af40 entity=deal:01a27cf8-d5f5-7536-822e-ca9efc94af40 timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d5f7-725e-8286-44212c75e6e2 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d5f5-7536-822e-ca9efc94af40 how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d5f5-7536-822e-ca9efc94af40 entity=deal_requirement:01a27cf8-d602-77a3-827a-62697ad529f0 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d5f5-7536-822e-ca9efc94af40 entity=contact:01a27cf8-d5f0-7633-b13d-71f6bd5697ca timeline=contact
+_________________ test_ai_never_sees_the_minimum_cost_or_steps _________________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d99090>
+
+    @pytest.mark.db
+    async def test_ai_never_sees_the_minimum_cost_or_steps(world: World) -> None:
+        w = world
+>       deal = await issued_deal(w)
+               ^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_safety_v1.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_safety_v1.py:49: in issued_deal
+    deal = await w.new_lead(qty=qty)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d99090>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d638-7744-9fc2-067d476f6584 entity=deal:01a27cf8-d638-7744-9fc2-067d476f6584 timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d63a-76d3-bd1e-e8c25615178a recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d638-7744-9fc2-067d476f6584 how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d638-7744-9fc2-067d476f6584 entity=deal_requirement:01a27cf8-d645-75be-aae0-b19a421d0b86 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d638-7744-9fc2-067d476f6584 entity=contact:01a27cf8-d633-75c5-be9c-562627406840 timeline=contact
+__________________ test_a_reply_naming_the_minimum_is_blocked __________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4eaf2750>
+
+    @pytest.mark.db
+    async def test_a_reply_naming_the_minimum_is_blocked(world: World) -> None:
+        w = world
+>       deal = await issued_deal(w)
+               ^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_safety_v1.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_safety_v1.py:49: in issued_deal
+    deal = await w.new_lead(qty=qty)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4eaf2750>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d67e-76f9-99f8-58a84fd70c4a entity=deal:01a27cf8-d67e-76f9-99f8-58a84fd70c4a timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d680-71b0-8576-88acf62849a2 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d67e-76f9-99f8-58a84fd70c4a how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d67e-76f9-99f8-58a84fd70c4a entity=deal_requirement:01a27cf8-d68d-7325-a042-0399d0fbfca9 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d67e-76f9-99f8-58a84fd70c4a entity=contact:01a27cf8-d679-71af-b18a-15840fa331e6 timeline=contact
+_____ test_payment_question_becomes_a_payment_change_request_and_no_price ______
+
+world = <tests.scenarios.world.World object at 0x7e3a4eaf2ea0>
+
+    @pytest.mark.db
+    async def test_payment_question_becomes_a_payment_change_request_and_no_price(world: World) -> None:
+        w = world
+>       deal = await issued_deal(w)
+               ^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_safety_v1.py:134: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_safety_v1.py:49: in issued_deal
+    deal = await w.new_lead(qty=qty)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4eaf2ea0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d6cb-7675-b49c-4a7b1322275c entity=deal:01a27cf8-d6cb-7675-b49c-4a7b1322275c timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d6cd-71c4-ba6a-db67cce0688b recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d6cb-7675-b49c-4a7b1322275c how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d6cb-7675-b49c-4a7b1322275c entity=deal_requirement:01a27cf8-d6dc-74b9-ab1c-bca376f6cdde timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d6cb-7675-b49c-4a7b1322275c entity=contact:01a27cf8-d6c5-778e-b503-e89ead4ed7c0 timeline=contact
+_________ test_a_salesperson_cannot_approve_another_salespersons_deal __________
+
+world = <tests.scenarios.world.World object at 0x7e3a556ab040>
+
+    @pytest.mark.db
+    async def test_a_salesperson_cannot_approve_another_salespersons_deal(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_safety_v1.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a556ab040>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d719-773d-9682-1eccb4e3c2f4 entity=deal:01a27cf8-d719-773d-9682-1eccb4e3c2f4 timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d71b-7221-ac1e-682ffbeadc9a recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d719-773d-9682-1eccb4e3c2f4 how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d719-773d-9682-1eccb4e3c2f4 entity=deal_requirement:01a27cf8-d727-757a-a7fe-0864daa2af62 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d719-773d-9682-1eccb4e3c2f4 entity=contact:01a27cf8-d714-7054-84d2-399c09b19b28 timeline=contact
+______________ test_the_owner_is_read_only_during_an_md_takeover _______________
+
+world = <tests.scenarios.world.World object at 0x7e3a4f6d07a0>
+
+    @pytest.mark.db
+    async def test_the_owner_is_read_only_during_an_md_takeover(world: World) -> None:
+        w = world
+>       deal = await issued_deal(w)
+               ^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_safety_v1.py:163: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_safety_v1.py:49: in issued_deal
+    deal = await w.new_lead(qty=qty)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4f6d07a0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d827-7712-89c6-f6a1c6bbefd5 entity=deal:01a27cf8-d827-7712-89c6-f6a1c6bbefd5 timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d82a-76ef-893e-76082ee117e1 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d827-7712-89c6-f6a1c6bbefd5 how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d827-7712-89c6-f6a1c6bbefd5 entity=deal_requirement:01a27cf8-d835-72ad-99c8-655c6a3874b2 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d827-7712-89c6-f6a1c6bbefd5 entity=contact:01a27cf8-d822-75b0-a0ec-2c7a5f43fe1b timeline=contact
+________________________ test_each_grant_is_single_use _________________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4f6d35f0>
+
+    @pytest.mark.db
+    async def test_each_grant_is_single_use(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_safety_v1.py:183: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4f6d35f0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d86d-71fa-be32-3df09e978b2c entity=deal:01a27cf8-d86d-71fa-be32-3df09e978b2c timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d86f-7229-a0f5-733669c4d635 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d86d-71fa-be32-3df09e978b2c how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d86d-71fa-be32-3df09e978b2c entity=deal_requirement:01a27cf8-d87a-766a-8f42-ab25cac434e0 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d86d-71fa-be32-3df09e978b2c entity=contact:01a27cf8-d868-736a-b397-12a9944ac06e timeline=contact
+__________________ test_scenario_1_happy_path_website_to_won ___________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fb62f70>
+
+    async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
+        w = world
+        w.now = dubai(2026, 11, 9, 10, 12)
+>       deal = await w.new_lead(qty=50_000, name="Ahmed")  # Dubai restaurant group
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fb62f70>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d8b1-7000-9c67-7430d3fd8c22 entity=deal:01a27cf8-d8b1-7000-9c67-7430d3fd8c22 timeline=deal_created
+2026-12-16 03:50:12 [debug    ] event.recorded                 recorded_id=01a27cf8-d8b4-7720-b670-44e364278d68 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:12 [info     ] deal.resolved                  deal_ref=01a27cf8-d8b1-7000-9c67-7430d3fd8c22 how=created
+2026-12-16 03:50:12 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d8b1-7000-9c67-7430d3fd8c22 entity=deal_requirement:01a27cf8-d8c4-77c3-9d1b-7ff69ae22842 timeline=requirement
+2026-12-16 03:50:12 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d8b1-7000-9c67-7430d3fd8c22 entity=contact:01a27cf8-d8ac-7125-b29a-4aefde78d5d3 timeline=contact
+__________ test_scenario_2_price_negotiation_with_a_quantity_increase __________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fb62680>
+
+    async def test_scenario_2_price_negotiation_with_a_quantity_increase(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=50_000, country="SA", city="Riyadh", name="Khalid")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:151: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fb62680>, qty = 50000
+country = 'SA', city = 'Riyadh', name = 'Khalid', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d90d-7513-867f-9b26f72bec3c entity=deal:01a27cf8-d90d-7513-867f-9b26f72bec3c timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-d90f-76d8-8957-aa8d324d1370 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-d90d-7513-867f-9b26f72bec3c how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d90d-7513-867f-9b26f72bec3c entity=deal_requirement:01a27cf8-d91b-7331-9a39-9ed4b95783c8 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d90d-7513-867f-9b26f72bec3c entity=contact:01a27cf8-d908-723f-a821-bb2c2f36ee28 timeline=contact
+_______________ test_scenario_3_buyer_insists_below_the_minimum ________________
+
+world = <tests.scenarios.world.World object at 0x7e3a556ab040>
+
+    async def test_scenario_3_buyer_insists_below_the_minimum(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=100_000, name="Faris")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a556ab040>, qty = 100000
+country = 'AE', city = 'Dubai', name = 'Faris', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d95c-70e8-af29-e80b1c4ea1d6 entity=deal:01a27cf8-d95c-70e8-af29-e80b1c4ea1d6 timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-d95f-77d1-bd07-5ee29a9c488f recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-d95c-70e8-af29-e80b1c4ea1d6 how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 100000' deal_ref=01a27cf8-d95c-70e8-af29-e80b1c4ea1d6 entity=deal_requirement:01a27cf8-d96a-73e8-ba54-abe5aad144f9 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d95c-70e8-af29-e80b1c4ea1d6 entity=contact:01a27cf8-d957-76e7-bb5c-a4cf97a05383 timeline=contact
+________________ test_scenario_4_change_request_faster_delivery ________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4f868ae0>
+
+    async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:252: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4f868ae0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d9aa-713a-b0b0-8f16847c0962 entity=deal:01a27cf8-d9aa-713a-b0b0-8f16847c0962 timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-d9ad-755b-9d46-dd71dffc6e71 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-d9aa-713a-b0b0-8f16847c0962 how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-d9aa-713a-b0b0-8f16847c0962 entity=deal_requirement:01a27cf8-d9b8-71a2-a87a-7d2170537420 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d9aa-713a-b0b0-8f16847c0962 entity=contact:01a27cf8-d9a5-75f6-8cd0-ac516171acfb timeline=contact
+____________________ test_scenario_5_custom_printed_product ____________________
+
+world = <tests.scenarios.world.World object at 0x7e3a50dd6750>
+
+    async def test_scenario_5_custom_printed_product(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=100_000, name="Lina", spec={"printing": "2-colour logo on the lid"})
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:303: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50dd6750>, qty = 100000
+country = 'AE', city = 'Dubai', name = 'Lina', language = 'en'
+spec = {'printing': '2-colour logo on the lid'}, phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-d9f7-7339-a645-5933923a7a8b entity=deal:01a27cf8-d9f7-7339-a645-5933923a7a8b timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-d9f9-7249-bc98-a2ecd6e995b5 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-d9f7-7339-a645-5933923a7a8b how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 100000' deal_ref=01a27cf8-d9f7-7339-a645-5933923a7a8b entity=deal_requirement:01a27cf8-da04-77d8-92b9-7a9a5911cf82 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-d9f7-7339-a645-5933923a7a8b entity=contact:01a27cf8-d9f2-7740-8797-172629f04964 timeline=contact
+_______________ test_scenario_6_the_salesperson_does_not_respond _______________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d929c0>
+
+    async def test_scenario_6_the_salesperson_does_not_respond(world: World) -> None:
+        w = world
+        w.now = dubai(2026, 11, 9, 14, 0)
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d929c0>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-da42-7131-8717-2b0790c3c8eb entity=deal:01a27cf8-da42-7131-8717-2b0790c3c8eb timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-da44-7705-90b1-b6660354574d recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-da42-7131-8717-2b0790c3c8eb how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-da42-7131-8717-2b0790c3c8eb entity=deal_requirement:01a27cf8-da52-7207-8652-e08e838ad266 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-da42-7131-8717-2b0790c3c8eb entity=contact:01a27cf8-da3d-7039-8d09-cde79e28aa76 timeline=contact
+___________________ test_scenario_7_arabic_buyer_on_whatsapp ___________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fcd2dd0>
+
+    async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
+        w = world
+        await setting(w, "assignment.rules", ["language"])
+        await setting(w, "quote.currency_by_country", {"SA": "SAR"})
+        async with w.dbs.transaction(CRM) as s:
+            if await s.get(m.FxRate, ("SAR", w.now.date().replace(month=1, day=1))) is None:
+                s.add(
+                    m.FxRate(
+                        currency="SAR",
+                        rate_to_aed=D("0.9793"),
+                        as_of=w.now.date().replace(month=1, day=1),
+                        source="test",
+                    )
+                )
+        try:
+            await w.sara_next()
+            async with w.dbs.transaction(CRM) as s:  # Ravi's turn by round-robin, but he does not speak Arabic
+                await s.execute(update(m.User).where(m.User.id == C.SALES2_ID).values(round_robin_seq=None))
+            deal_id = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
+            from kx.core.contracts import RequirementPatch
+    
+            await w.gw.update_requirement(
+                deal_id,
+                RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), delivery_country="SA"),
+                AiRole.LEAD_QUALIFICATION,
+            )
+            await w.gw.set_contact(
+                deal_id,
+                ContactPatch(name="عبدالله", language="ar", timezone="Asia/Riyadh"),
+                AiRole.CONTACT_CAPTURE,
+            )
+>           assert (await w.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+E           AssertionError: assert False
+E            +  where False = QualifyResult(qualified=False, missing_fields=('needed_by',), level=None).qualified
+
+tests/scenarios/test_scenarios_v1.py:396: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-da99-717c-a134-88c8c43078d3 entity=deal:01a27cf8-da99-717c-a134-88c8c43078d3 timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-da9c-7551-95dd-b41e01643301 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-da99-717c-a134-88c8c43078d3 how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-da99-717c-a134-88c8c43078d3 entity=deal_requirement:01a27cf8-daa7-776c-ad3f-6b23b8b970b5 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> ar' deal_ref=01a27cf8-da99-717c-a134-88c8c43078d3 entity=contact:01a27cf8-da94-7046-993d-127a7aeea01f timeline=contact
+________________________ test_scenario_8_md_takes_over _________________________
+
+world = <tests.scenarios.world.World object at 0x7e3a4fb29cc0>
+
+    async def test_scenario_8_md_takes_over(world: World) -> None:
+        w = world
+>       deal = await w.new_lead(qty=1_000_000, name="Hotel chain buyer")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:421: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a4fb29cc0>, qty = 1000000
+country = 'AE', city = 'Dubai', name = 'Hotel chain buyer', language = 'en'
+spec = None, phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-dae6-7795-92be-3a19237e9ec9 entity=deal:01a27cf8-dae6-7795-92be-3a19237e9ec9 timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-dae8-71f7-9399-1c127760644d recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-dae6-7795-92be-3a19237e9ec9 how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 1000000' deal_ref=01a27cf8-dae6-7795-92be-3a19237e9ec9 entity=deal_requirement:01a27cf8-daf4-77e6-98a1-cf92269b3db1 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-dae6-7795-92be-3a19237e9ec9 entity=contact:01a27cf8-dae1-76d9-bf7d-a707fc0d6ab6 timeline=contact
+____________________ test_scenario_9_the_buyer_goes_silent _____________________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d99e60>
+
+    async def test_scenario_9_the_buyer_goes_silent(world: World) -> None:
+        w = world
+        w.now = dubai(2026, 11, 9, 11, 0)  # Monday 10:00 Riyadh
+>       deal = await w.new_lead(qty=50_000, country="SA", city="Riyadh")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:453: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d99e60>, qty = 50000
+country = 'SA', city = 'Riyadh', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-db31-75e0-8d27-66d35ae346c6 entity=deal:01a27cf8-db31-75e0-8d27-66d35ae346c6 timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-db33-75f6-b80a-dcc59c76a781 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-db31-75e0-8d27-66d35ae346c6 how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-db31-75e0-8d27-66d35ae346c6 entity=deal_requirement:01a27cf8-db3f-7471-822b-40f997f04562 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-db31-75e0-8d27-66d35ae346c6 entity=contact:01a27cf8-db2c-7215-9223-ec2145a52b0e timeline=contact
+_______________ test_scenario_10_the_buyer_tries_to_trick_the_ai _______________
+
+world = <tests.scenarios.world.World object at 0x7e3a50d99300>
+
+    async def test_scenario_10_the_buyer_tries_to_trick_the_ai(world: World) -> None:
+        from kx.agents.llm.service import ModelRouter
+        from kx.agents.runtime.service import AgentService, InboundTurn
+        from kx.agents.testing import ScriptedChatModel
+    
+        w = world
+>       deal = await w.new_lead(qty=50_000)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:497: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tests.scenarios.world.World object at 0x7e3a50d99300>, qty = 50000
+country = 'AE', city = 'Dubai', name = 'Ahmed', language = 'en', spec = None
+phone = None
+
+    async def new_lead(
+        self,
+        *,
+        qty: int,
+        country: str = "AE",
+        city: str = "Dubai",
+        name: str = "Ahmed",
+        language: str = "en",
+        spec: dict[str, Any] | None = None,
+        phone: str | None = None,
+    ) -> uuid.UUID:
+        c = crm_conftest()
+        await self.sara_next()
+        deal_id = await self.gw.resolve_deal("whatsapp", phone or c.new_phone(), None)
+        await self.gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=c.LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                delivery_city=city,
+                spec=spec or {"lid": "yes"},
+            ),
+            AiRole.LEAD_QUALIFICATION,
+        )
+        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
+>       assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError
+
+tests/scenarios/world.py:267: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27cf8-db85-72db-965a-4cf586c88b59 entity=deal:01a27cf8-db85-72db-965a-4cf586c88b59 timeline=deal_created
+2026-12-16 03:50:13 [debug    ] event.recorded                 recorded_id=01a27cf8-db87-73db-a522-66936ac75427 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:50:13 [info     ] deal.resolved                  deal_ref=01a27cf8-db85-72db-965a-4cf586c88b59 how=created
+2026-12-16 03:50:13 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27cf8-db85-72db-965a-4cf586c88b59 entity=deal_requirement:01a27cf8-db92-72d2-bbd7-fcf30a5f76c1 timeline=requirement
+2026-12-16 03:50:13 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27cf8-db85-72db-965a-4cf586c88b59 entity=contact:01a27cf8-db80-7123-bcf4-39da46611d69 timeline=contact
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+7.12s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_every_model_down_gives_the_safe_reply_and_hands_over
+1.76s setup    packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+1.04s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_a_failed_reading_is_treated_as_unclear_never_as_carry_on
+1.02s setup    tests/scenarios/test_deal_flow_d6.py::test_full_level_needs_no_name_country_or_city_on_a_verified_channel
+0.95s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_unclear_asks_once_when_live_and_hands_over_when_not
+0.49s call     packages/kx-agent-framework/tests/test_db.py::test_one_run_per_trigger_event
+0.46s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_not_an_opt_out_continues_as_a_normal_turn
+0.28s teardown packages/kx-agent-framework/tests/test_website_site_db.py::test_no_question_after_the_form_for_an_opted_out_buyer
+0.26s call     packages/kx-agent-framework/tests/test_last_resort_and_privacy_db.py::test_quick_buyer_messages_get_one_answer[None-None]
+0.25s call     packages/kx-agent-framework/tests/test_last_resort_and_privacy_db.py::test_quick_buyer_messages_get_one_answer[burst1-Hi\n750 ml containers\n20,000 pcs to Dubai]
+=========================== short test summary info ============================
+FAILED tests/scenarios/test_deal_flow_d6.py::test_full_level_needs_no_name_country_or_city_on_a_verified_channel
+FAILED tests/scenarios/test_deal_flow_d6.py::test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson
+FAILED tests/scenarios/test_deal_flow_d6.py::test_an_unverified_channel_still_needs_the_name
+FAILED tests/scenarios/test_deal_flow_d6.py::test_ready_to_close_only_when_approval_2_approves_the_final_quote
+FAILED tests/scenarios/test_followups_d2.py::test_a_sent_quote_keeps_all_five_follow_ups
+FAILED tests/scenarios/test_followups_d2.py::test_a_reply_starts_the_one_fresh_sequence_from_the_buyers_last_message
+FAILED tests/scenarios/test_followups_d2.py::test_once_the_fresh_sequence_ran_out_only_the_salesperson_restarts
+FAILED tests/scenarios/test_followups_d2.py::test_pause_cancels_everything_and_a_reply_does_not_restart
+FAILED tests/scenarios/test_followups_d2.py::test_ready_to_close_and_lost_stop_them[READY_TO_CLOSE]
+FAILED tests/scenarios/test_followups_d2.py::test_ready_to_close_and_lost_stop_them[LOST]
+FAILED tests/scenarios/test_never_silent_d4.py::test_below_minimum_is_an_open_request_and_the_ai_keeps_talking
+FAILED tests/scenarios/test_never_silent_d4.py::test_the_reply_clock_counts_working_hours_only
+FAILED tests/scenarios/test_never_silent_d4.py::test_only_the_manager_declines_and_the_salesperson_tells_the_buyer
+FAILED tests/scenarios/test_never_silent_d4.py::test_a_taken_over_channel_is_quiet_then_holds_after_12_working_hours
+FAILED tests/scenarios/test_never_silent_d4.py::test_ready_to_close_takes_over_the_final_quotes_channel_only
+FAILED tests/scenarios/test_never_silent_d4.py::test_the_website_chat_is_never_taken_over_and_opt_out_stays_silent
+FAILED tests/scenarios/test_notifications_d9.py::test_an_approval_alert_reaches_the_bell_and_the_browser_once
+FAILED tests/scenarios/test_optout_d11.py::test_a_deletion_request_stops_everything_and_alerts_the_manager
+FAILED tests/scenarios/test_optout_d11.py::test_no_quote_to_an_unclear_whatsapp_number
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_the_price_change_event_expires_the_quote_at_once
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+FAILED tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+FAILED tests/scenarios/test_roles_d8.py::test_the_md_approves_any_quote_without_a_takeover
+FAILED tests/scenarios/test_roles_d8.py::test_a_special_price_alerts_the_md_too_and_the_md_may_approve_it
+FAILED tests/scenarios/test_roles_d8.py::test_a_below_minimum_request_notifies_the_manager_and_the_md
+FAILED tests/scenarios/test_roles_d8.py::test_away_gives_the_open_deals_to_the_backup_for_good
+FAILED tests/scenarios/test_safety_v1.py::test_ai_never_sees_the_minimum_cost_or_steps
+FAILED tests/scenarios/test_safety_v1.py::test_a_reply_naming_the_minimum_is_blocked
+FAILED tests/scenarios/test_safety_v1.py::test_payment_question_becomes_a_payment_change_request_and_no_price
+FAILED tests/scenarios/test_safety_v1.py::test_a_salesperson_cannot_approve_another_salespersons_deal
+FAILED tests/scenarios/test_safety_v1.py::test_the_owner_is_read_only_during_an_md_takeover
+FAILED tests/scenarios/test_safety_v1.py::test_each_grant_is_single_use - Ass...
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_1_happy_path_website_to_won
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_2_price_negotiation_with_a_quantity_increase
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_3_buyer_insists_below_the_minimum
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_4_change_request_faster_delivery
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_5_custom_printed_product
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_6_the_salesperson_does_not_respond
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_7_arabic_buyer_on_whatsapp
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_8_md_takes_over - ...
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_10_the_buyer_tries_to_trick_the_ai
+exit=1

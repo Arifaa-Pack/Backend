@@ -1,0 +1,30 @@
+....                                                                     [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+packages/kx-cms/tests/test_cms_19dec_db.py::test_media_deleted_list_usage_and_rename
+  /work/packages/kx-cms/src/kx/cms/content/service.py:227: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(Version.document_id)
+
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+  /work/packages/kx-cms/src/kx/cms/content/service.py:247: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(Version.document_id)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.34s setup    packages/kx-cms/tests/test_cms_19dec_db.py::test_one_packing_field_and_the_same_words_for_the_ai
+0.72s teardown packages/kx-cms/tests/test_cms_19dec_db.py::test_media_deleted_list_usage_and_rename
+0.35s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_media_deleted_list_usage_and_rename
+0.30s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+0.27s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_one_packing_field_and_the_same_words_for_the_ai
+0.05s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_rich_text_is_checked_and_the_ai_reads_plain_words
+0.02s setup    packages/kx-cms/tests/test_cms_19dec_db.py::test_media_deleted_list_usage_and_rename
+0.02s setup    packages/kx-cms/tests/test_cms_19dec_db.py::test_rich_text_is_checked_and_the_ai_reads_plain_words
+0.02s setup    packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+0.01s teardown packages/kx-cms/tests/test_cms_19dec_db.py::test_one_packing_field_and_the_same_words_for_the_ai
+exit=0

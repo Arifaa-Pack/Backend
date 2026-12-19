@@ -1,0 +1,87 @@
+Deal D-2026-00058 (01a283bf-fc15-734a-b17d-c91a9b5192d2)  stage QUOTATION  next: followup at 19 Dec 15:27:14
+Times in Asia/Dubai.
+
+17 Dec 15:25:26  crm         deal created                                        | stage now QUOTATION
+17 Dec 15:25:26  crm         timeline deal_created (system, internal, web_chat)  | Deal D-20*****58 opened via web_chat
+17 Dec 15:25:26  crm         audit deal.created (system)                         | trace -
+17 Dec 15:25:26  agents      web_chat: buyer                                     | Hi, we need clear plastic containers for our cafe chain in Dubai.
+17 Dec 15:25:26  agents      AI run factory_concierge/conversation: ok           | 12202+868 tokens, 13377 ms
+17 Dec 15:25:26  crm         timeline message_in (buyer, in, web_chat)           | Hi, we need clear plastic containers for our cafe chain in Dubai.
+17 Dec 15:25:26  crm         audit message.received (ai)                         | trace -
+17 Dec 15:25:32  crm         timeline requirement (ai, internal)                 | Requirement updated: application, delivery_city, delivery_country
+17 Dec 15:25:40  agents      web_chat: ai (factory_concierge)                    | Hello, I am Arifa's AI sales assistant. We have clear plastic containers in our microwave range, available in 500 cc, 650 cc, 750 cc, and 1000 cc sizes. Which capacity would be best for your cafe?
+17 Dec 15:25:40  crm         timeline message_out (ai, out, web_chat)            | Hello, I am Arifa's AI sales assistant. We have clear plastic containers in our microwave range, available in 500 cc, 650 cc, 750 cc, and 1000 cc sizes. Which capacity would be best for your cafe?
+17 Dec 15:25:40  crm         audit message.sent (ai)                             | trace -
+17 Dec 15:25:46  agents      web_chat: buyer                                     | 650 ml clear rectangular plastic containers, 30,000 pieces.
+17 Dec 15:25:46  agents      AI run lead_qualification/conversation: ok          | 21016+1339 tokens, 18288 ms
+17 Dec 15:25:46  crm         timeline message_in (buyer, in, web_chat)           | 650 ml clear rectangular plastic containers, 30,000 pieces.
+17 Dec 15:25:46  crm         audit message.received (ai)                         | trace -
+17 Dec 15:25:48  crm         audit deal.ai_summary_updated (system)              | trace -
+17 Dec 15:25:52  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_country, product_text, quantity, requirement_id, unit
+17 Dec 15:25:58  crm         timeline requirement (ai, internal)                 | Requirement updated: product_sku, requirement_id, units
+17 Dec 15:26:05  agents      web_chat: ai (lead_qualification)                   | I have noted down 60 units (30,000 pieces) of the 650 cc clear plastic container for your Dubai cafes. To send you the quotation, would you prefer to receive it on WhatsApp, email, or Telegram?
+17 Dec 15:26:05  crm         timeline message_out (ai, out, web_chat)            | I have noted down 60 units (30,000 pieces) of the 650 cc clear plastic container for your Dubai cafes. To send you the quotation, would you prefer to receive it on WhatsApp, email, or Telegram?
+17 Dec 15:26:05  crm         audit message.sent (ai)                             | trace -
+17 Dec 15:26:05  agents      web_chat: buyer                                     | By 5 February, delivered to Business Bay, Dubai.
+17 Dec 15:26:05  agents      AI run lead_qualification/conversation: ok          | 13247+986 tokens, 14247 ms
+17 Dec 15:26:05  crm         timeline message_in (buyer, in, web_chat)           | By 5 February, delivered to Business Bay, Dubai.
+17 Dec 15:26:05  crm         audit message.received (ai)                         | trace -
+17 Dec 15:26:10  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_terms, needed_by, requirement_id
+17 Dec 15:26:19  agents      web_chat: ai (lead_qualification)                   | I have added the delivery to Business Bay by 5 February. To get this quotation over to you, would you prefer to receive it on WhatsApp, email, or Telegram?
+17 Dec 15:26:19  crm         timeline message_out (ai, out, web_chat)            | I have added the delivery to Business Bay by 5 February. To get this quotation over to you, would you prefer to receive it on WhatsApp, email, or Telegram?
+17 Dec 15:26:19  crm         audit message.sent (ai)                             | trace -
+17 Dec 15:26:25  crm         timeline contact (ai, internal)                     | Contact details captured
+17 Dec 15:26:25  agents      web_chat: buyer                                     | Email me the quotation at b***@kairoxaitech.com. Karim Nasser, Bean Street Cafes.
+17 Dec 15:26:25  agents      AI run contact_capture/conversation: ok             | 6593+2848 tokens, 25044 ms
+17 Dec 15:26:25  crm         timeline message_in (buyer, in, web_chat)           | Email me the quotation at b***@kairoxaitech.com. Karim Nasser, Bean Street Cafes.
+17 Dec 15:26:25  crm         audit message.received (ai)                         | trace -
+17 Dec 15:26:26  crm         audit deal.ai_summary_updated (system)              | trace -
+17 Dec 15:26:44  crm         timeline contact (ai, internal)                     | Contact details captured
+17 Dec 15:26:44  crm         timeline ai_note (ai, internal)                     | Buyer requested quotation by email.
+17 Dec 15:26:44  crm         audit timeline.ai_note (ai)                         | trace -
+17 Dec 15:26:44  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_terms, requirement_id
+17 Dec 15:26:51  agents      web_chat: ai (contact_capture)                      | Let me check that for you. [Contact check shown to the buyer: name, email, country. Their values are not shown here. We asked only whether these contact details are correct: a yes confirms them and nothing else.]
+17 Dec 15:26:51  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Just to check the details we have for you: Name: Karim Nasser Email: b***@kairoxaitech.com Country: United Arab Emirates Is everything correct?
+17 Dec 15:26:51  crm         audit message.sent (ai)                             | trace -
+17 Dec 15:26:51  agents      web_chat: buyer                                     | Yes, that is all correct.
+17 Dec 15:26:51  agents      AI run lead_qualification/conversation: ok          | 13806+1139 tokens, 11614 ms
+17 Dec 15:26:51  crm         timeline message_in (buyer, in, web_chat)           | Yes, that is all correct.
+17 Dec 15:26:51  crm         audit message.received (ai)                         | trace -
+17 Dec 15:26:55  crm         timeline contact (ai, internal)                     | The buyer confirmed their contact details (✓✓)
+17 Dec 15:27:00  crm         timeline contact (ai, internal)                     | Contact details captured
+17 Dec 15:27:00  crm         timeline assignment (system, internal)              | Deal assigned to Test Sales (round robin)
+17 Dec 15:27:00  crm         timeline stage (ai, internal)                       | NEW → QUALIFIED (requirements complete (full))
+17 Dec 15:27:00  crm         audit deal.stage_changed (ai)                       | trace -
+17 Dec 15:27:00  crm         audit deal.qualified (ai)                           | trace -
+17 Dec 15:27:00  crm         audit deal.assigned (system)                        | trace -
+17 Dec 15:27:02  crm         timeline approval (system, internal)                | Quote Q-20*****45 v1 awaits Test Sales's initial quote approval (AED 3,550.05)
+17 Dec 15:27:02  crm         timeline quote (system, internal)                   | Quote Q-20*****45 v1 (initial) drafted: AED 3,550.05
+17 Dec 15:27:02  crm         timeline summary (system, internal)                 | Requirement Summary sent to the buyer's email (no prices)
+17 Dec 15:27:02  crm         audit deal.requirement_summary (system)             | trace -
+17 Dec 15:27:02  crm         quote v1 initial                                    | now sent
+17 Dec 15:27:02  automation  message out 'md_notice': sent                       | New deal D-20*****58 assigned to you Open the CRM for the details.
+17 Dec 15:27:03  agents      web_chat: ai (lead_qualification)                   | Thank you, Karim. I have passed all your details to our sales team to prepare the quotation, and they will email it over to you shortly. Is there any other packaging you need for Bean Street Cafes today?
+17 Dec 15:27:03  crm         timeline message_out (ai, out, web_chat)            | Thank you, Karim. I have passed all your details to our sales team to prepare the quotation, and they will email it over to you shortly. Is there any other packaging you need for Bean Street Cafes today?
+17 Dec 15:27:03  crm         audit message.sent (ai)                             | trace -
+17 Dec 15:27:06  automation  message out 'summary_pdf': sent                     | Hi Karim Nasser, here's the summary of what we discussed — 30,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjgzYmYtZmMxNS03MzRhL…
+17 Dec 15:27:06  automation  message out 'md_notice': sent                       | Quote Q-20*****45 for AED 3,550.05 Open the CRM for the details.
+17 Dec 15:27:08  crm         timeline quote_approved (user, internal)            | Commercial quote Q-20*****45 v1 approved (manager); ready to send
+17 Dec 15:27:08  crm         timeline approval (user, internal)                  | Initial approval: approved — the salesperson is busy
+17 Dec 15:27:12  agents      AI run quotation/quotation: running                 | 0+0 tokens, - ms
+17 Dec 15:27:14  automation  message out 'quote': sent                           | Hi Karim Nasser, Here is your quotation Q-20*****45 for 30,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 3,550.05, at our prices of 2026-12-17. Planning repeat orders or a larger run? Share a bit about your needs and we'll shape the offer around them. — Test Sales, …
+17 Dec 15:27:14  crm         timeline stage (system, internal)                   | QUALIFIED → QUOTATION (quote sent)
+17 Dec 15:27:14  crm         timeline quote_sent (system, out)                   | Quote version 1 sent
+17 Dec 15:27:14  crm         audit deal.next_action_set (system)                 | trace -
+17 Dec 15:27:14  crm         audit deal.next_action_set (system)                 | trace -
+17 Dec 15:27:14  crm         audit deal.next_action_set (system)                 | trace -
+17 Dec 15:27:14  crm         audit deal.next_action_set (system)                 | trace -
+17 Dec 15:27:14  crm         audit deal.next_action_set (system)                 | trace -
+17 Dec 15:27:14  crm         audit deal.stage_changed (system)                   | trace -
+17 Dec 15:27:14  agents      AI run quotation/quotation: ok                      | 0+0 tokens, 20 ms
+
+Jobs still open or failed:
+  agents.handle_event          running  due 17 Dec 15:27:06 tries 1
+  automation.run_approval_ladder todo     due 17 Dec 15:57:04 tries 0
+
+Waiting for:
+  nothing: no rule matched (read the last steps above)

@@ -1,0 +1,548 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="4" skipped="0" tests="126" time="63.499" timestamp="2026-12-16T11:55:07.516524+00:00" hostname="9c7006a38337"><testcase classname="tests.scenarios.test_deal_flow_d6" name="test_full_level_needs_no_name_country_or_city_on_a_verified_channel" time="1.589" /><testcase classname="tests.scenarios.test_deal_flow_d6" name="test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson" time="0.103" /><testcase classname="tests.scenarios.test_deal_flow_d6" name="test_an_unverified_channel_still_needs_the_name" time="0.112" /><testcase classname="tests.scenarios.test_deal_flow_d6" name="test_a_second_product_never_overwrites_the_first" time="0.106" /><testcase classname="tests.scenarios.test_deal_flow_d6" name="test_ready_to_close_only_when_approval_2_approves_the_final_quote" time="2.385" /><testcase classname="tests.scenarios.test_deal_flow_d6" name="test_a_salesperson_enters_a_deal_by_hand_with_a_product_and_a_phone" time="0.083" /><testcase classname="tests.scenarios.test_followups_d2" name="test_a_sent_quote_keeps_all_five_follow_ups" time="0.633" /><testcase classname="tests.scenarios.test_followups_d2" name="test_a_reply_starts_the_one_fresh_sequence_from_the_buyers_last_message" time="0.586" /><testcase classname="tests.scenarios.test_followups_d2" name="test_once_the_fresh_sequence_ran_out_only_the_salesperson_restarts" time="0.557" /><testcase classname="tests.scenarios.test_followups_d2" name="test_pause_cancels_everything_and_a_reply_does_not_restart" time="0.531" /><testcase classname="tests.scenarios.test_followups_d2" name="test_ready_to_close_and_lost_stop_them[READY_TO_CLOSE]" time="0.630" /><testcase classname="tests.scenarios.test_followups_d2" name="test_ready_to_close_and_lost_stop_them[LOST]" time="0.466" /><testcase classname="tests.scenarios.test_never_silent_d4" name="test_below_minimum_is_an_open_request_and_the_ai_keeps_talking" time="0.491" /><testcase classname="tests.scenarios.test_never_silent_d4" name="test_the_reply_clock_counts_working_hours_only" time="0.486" /><testcase classname="tests.scenarios.test_never_silent_d4" name="test_only_the_manager_declines_and_the_salesperson_tells_the_buyer" time="0.886" /><testcase classname="tests.scenarios.test_never_silent_d4" name="test_a_taken_over_channel_is_quiet_then_holds_after_12_working_hours" time="0.579" /><testcase classname="tests.scenarios.test_never_silent_d4" name="test_ready_to_close_takes_over_the_final_quotes_channel_only" time="0.570" /><testcase classname="tests.scenarios.test_never_silent_d4" name="test_the_website_chat_is_never_taken_over_and_opt_out_stays_silent" time="0.487" /><testcase classname="tests.scenarios.test_notifications_d9" name="test_an_approval_alert_reaches_the_bell_and_the_browser_once" time="0.299" /><testcase classname="tests.scenarios.test_notifications_d9" name="test_a_subscription_the_push_service_dropped_is_removed" time="0.041" /><testcase classname="tests.scenarios.test_optout_d11" name="test_a_deletion_request_stops_everything_and_alerts_the_manager" time="0.216" /><testcase classname="tests.scenarios.test_optout_d11" name="test_no_quote_to_an_unclear_whatsapp_number" time="0.361" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay" time="0.480" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_a_price_rise_expires_the_quote_and_drafts_the_re_quote" time="1.087" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_the_price_change_event_expires_the_quote_at_once" time="0.560" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told" time="1.074" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing" time="0.757" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone" time="1.108" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_one_click_approves_the_re_quotes_a_price_change_drafted" time="0.654" /><testcase classname="tests.scenarios.test_quote_expiry_d3" name="test_one_click_never_switches_the_brand" time="0.533" /><testcase classname="tests.scenarios.test_roles_d8" name="test_the_md_approves_any_quote_without_a_takeover" time="0.453" /><testcase classname="tests.scenarios.test_roles_d8" name="test_a_special_price_alerts_the_md_too_and_the_md_may_approve_it" time="0.566" /><testcase classname="tests.scenarios.test_roles_d8" name="test_a_below_minimum_request_notifies_the_manager_and_the_md" time="0.470" /><testcase classname="tests.scenarios.test_roles_d8" name="test_away_gives_the_open_deals_to_the_backup_for_good" time="0.399" /><testcase classname="tests.scenarios.test_safety_v1" name="test_ai_never_sees_the_minimum_cost_or_steps" time="0.942" /><testcase classname="tests.scenarios.test_safety_v1" name="test_a_reply_naming_the_minimum_is_blocked" time="0.518" /><testcase classname="tests.scenarios.test_safety_v1" name="test_payment_question_becomes_a_payment_change_request_and_no_price" time="0.916" /><testcase classname="tests.scenarios.test_safety_v1" name="test_a_salesperson_cannot_approve_another_salespersons_deal" time="0.376" /><testcase classname="tests.scenarios.test_safety_v1" name="test_the_owner_is_read_only_during_an_md_takeover" time="0.529" /><testcase classname="tests.scenarios.test_safety_v1" name="test_each_grant_is_single_use" time="0.444" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_1_happy_path_website_to_won" time="0.948" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_2_price_negotiation_with_a_quantity_increase" time="0.833" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_3_buyer_insists_below_the_minimum" time="0.997" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_4_change_request_faster_delivery" time="0.833" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_5_custom_printed_product" time="0.590" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_6_the_salesperson_does_not_respond" time="0.680" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_7_arabic_buyer_on_whatsapp" time="0.590" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_8_md_takes_over" time="1.157" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_9_the_buyer_goes_silent" time="0.551" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_10_the_buyer_tries_to_trick_the_ai" time="1.100" /><testcase classname="packages.kx-agent-framework.tests.test_cover_note_db" name="test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing" time="1.175" /><testcase classname="packages.kx-agent-framework.tests.test_cover_note_db" name="test_a_line_with_an_amount_is_never_stored" time="0.046" /><testcase classname="packages.kx-agent-framework.tests.test_cover_note_db" name="test_the_final_quote_and_a_special_price_carry_no_line[final]" time="0.038" /><testcase classname="packages.kx-agent-framework.tests.test_cover_note_db" name="test_the_final_quote_and_a_special_price_carry_no_line[special_price]" time="0.041" /><testcase classname="packages.kx-agent-framework.tests.test_cover_note_db" name="test_no_line_after_an_opt_out" time="0.038" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_orm_matches_ddl" time="0.021" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_one_run_per_trigger_event" time="0.548" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_rrf_hybrid_search_ranks_and_flags_gaps" time="0.137" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_content_published_while_embeddings_are_down_still_reaches_the_ai" time="0.064" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_waits" time="0.217" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_taken_over_channel_is_quiet_then_holds_after_the_fallback_hours[quiet-None]" time="0.113" /><testcase classname="packages.kx-agent-framework.tests.test_db" name="test_taken_over_channel_is_quiet_then_holds_after_the_fallback_hours[fallback-Thank you for your message. Sara from our sales team will get back to you as soon as possible.]" time="0.107" /><testcase classname="packages.kx-agent-framework.tests.test_last_resort_and_privacy_db" name="test_last_attempt_failure_sends_the_safe_reply_once_and_hands_over" time="0.030" /><testcase classname="packages.kx-agent-framework.tests.test_last_resort_and_privacy_db" name="test_an_unverified_email_gets_no_ai_answer" time="0.050" /><testcase classname="packages.kx-agent-framework.tests.test_last_resort_and_privacy_db" name="test_quick_buyer_messages_get_one_answer[None-None]" time="0.242" /><testcase classname="packages.kx-agent-framework.tests.test_last_resort_and_privacy_db" name="test_quick_buyer_messages_get_one_answer[burst1-Hi\n750 ml containers\n20,000 pcs to Dubai]" time="0.235" /><testcase classname="packages.kx-agent-framework.tests.test_last_resort_and_privacy_db" name="test_injection_flags_and_gaps_are_masked_and_removed_on_anonymisation" time="0.054" /><testcase classname="packages.kx-agent-framework.tests.test_safe_reply_db" name="test_spend_cap_hands_over_before_spending_anything" time="0.065" /><testcase classname="packages.kx-agent-framework.tests.test_safe_reply_db" name="test_every_model_down_gives_the_safe_reply_and_hands_over" time="8.398" /><testcase classname="packages.kx-agent-framework.tests.test_safe_reply_db" name="test_website_sub_cap_hands_over_website_turns_only" time="0.403" /><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_an_exact_stop_asks_once_and_a_yes_stops_this_channel_only" time="0.156" /><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_stop_again_is_the_yes_without_a_model_call" time="0.078" /><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_no_or_another_topic_stops_nothing_and_the_chat_goes_on" time="0.122" /><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_a_failed_reading_never_stops" time="0.110"><failure message="AssertionError: ScriptedChatModel exhausted after 0 calls&#10;During task with name 'model' and id 'b257255a-001f-e226-f997-e0378a7245c7'">databases = &lt;kx.core.db.Databases object at 0x78b1c5e0a1b0&gt;
+
+    async def test_a_failed_reading_never_stops(databases: Any) -&gt; None:
+        deal = make_deal(DealStage.NEW)
+        gw = FakeCrmGateway(deal)
+        svc = service(databases, gw)  # every model call fails
+        thread = f"whatsapp:{uuid.uuid7()}"
+        await svc.handle_turn(turn(deal.deal_id, "stop", thread, stop_word=True))
+&gt;       await svc.handle_turn(turn(deal.deal_id, "yes", thread))
+
+packages/kx-agent-framework/tests/test_stop_reading.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:544: in handle_turn
+    result = await self._handle_turn(turn, deliver)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:672: in _handle_turn
+    return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1267: in _execute
+    reply, graph_status = await self._answer_in_time(
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1205: in _answer_in_time
+    return await self._answer(ctx, rt, text=text, history=history, config=config, outcome=outcome)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1044: in _answer
+    result = await self.runner.run(rt, ctx, text, history, config)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:333: in run
+    out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:4177: in ainvoke
+    async for chunk in self.astream(
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:3528: in astream
+    async for _ in runner.atick(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_runner.py:395: in atick
+    await arun_with_retry(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_retry.py:738: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:836: in ainvoke
+    input = await asyncio.create_task(
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:554: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1602: in amodel_node
+    result = await awrap_model_call_handler(request, _execute_model_async)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/middleware.py:288: in awrap_model_call
+    return await handler(request.override(system_message=system, tools=tools))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/service.py:263: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/claims.py:182: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/specs.py:190: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/language.py:36: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1565: in _execute_model_async
+    output = await model_.ainvoke(messages)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:552: in ainvoke
+    llm_result = await self.agenerate_prompt(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1931: in agenerate_prompt
+    return await self.agenerate(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1889: in agenerate
+    raise exceptions[0]
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:2222: in _agenerate_with_cache
+    result = await self._agenerate(
+packages/kx-agent-framework/src/kx/agents/testing.py:107: in _agenerate
+    return self._generate(messages, stop, None, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/testing.py:92: in _generate
+    item = self._next()
+           ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ScriptedChatModel(metadata={'lc_versions': {'langchain-core': '1.7.4', 'langchain': '1.4.8'}}, script=[])
+
+    def _next(self) -&gt; Any:
+        if self._i &gt;= len(self.script):
+&gt;           raise AssertionError(f"ScriptedChatModel exhausted after {self._i} calls")
+E           AssertionError: ScriptedChatModel exhausted after 0 calls
+E           During task with name 'model' and id 'b257255a-001f-e226-f997-e0378a7245c7'
+
+packages/kx-agent-framework/src/kx/agents/testing.py:79: AssertionError</failure></testcase><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_the_ai_reads_a_stop_in_other_words_and_asks_first" time="0.094"><failure message="AssertionError: ScriptedChatModel exhausted after 3 calls&#10;During task with name 'model' and id 'b25cbe17-e773-63ae-eda8-89d8a7ff4507'">databases = &lt;kx.core.db.Databases object at 0x78b1b2bd27b0&gt;
+
+    async def test_the_ai_reads_a_stop_in_other_words_and_asks_first(databases: Any) -&gt; None:
+        deal = make_deal(DealStage.NEW)
+        gw = FakeCrmGateway(deal)
+        svc = service(
+            databases,
+            gw,
+            tool_call("record_stop", {"words": "please don't message me any more"}),
+            "Understood.",  # whatever the model writes, the reply is the one question
+            ConfirmAnswer(answer="yes"),
+        )
+        thread = f"whatsapp:{uuid.uuid7()}"
+        asked = await svc.handle_turn(turn(deal.deal_id, "please don't message me any more", thread))
+        assert asked.reply == STOP_Q and stops(gw) == []
+&gt;       await svc.handle_turn(turn(deal.deal_id, "yes", thread))
+
+packages/kx-agent-framework/tests/test_stop_reading.py:115: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:544: in handle_turn
+    result = await self._handle_turn(turn, deliver)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:672: in _handle_turn
+    return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1267: in _execute
+    reply, graph_status = await self._answer_in_time(
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1205: in _answer_in_time
+    return await self._answer(ctx, rt, text=text, history=history, config=config, outcome=outcome)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1044: in _answer
+    result = await self.runner.run(rt, ctx, text, history, config)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:333: in run
+    out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:4177: in ainvoke
+    async for chunk in self.astream(
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:3528: in astream
+    async for _ in runner.atick(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_runner.py:395: in atick
+    await arun_with_retry(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_retry.py:738: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:836: in ainvoke
+    input = await asyncio.create_task(
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:554: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1602: in amodel_node
+    result = await awrap_model_call_handler(request, _execute_model_async)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/middleware.py:288: in awrap_model_call
+    return await handler(request.override(system_message=system, tools=tools))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/service.py:263: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/claims.py:182: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/specs.py:190: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/language.py:36: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1565: in _execute_model_async
+    output = await model_.ainvoke(messages)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:552: in ainvoke
+    llm_result = await self.agenerate_prompt(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1931: in agenerate_prompt
+    return await self.agenerate(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1889: in agenerate
+    raise exceptions[0]
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:2222: in _agenerate_with_cache
+    result = await self._agenerate(
+packages/kx-agent-framework/src/kx/agents/testing.py:107: in _agenerate
+    return self._generate(messages, stop, None, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/testing.py:92: in _generate
+    item = self._next()
+           ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ScriptedChatModel(metadata={'lc_versions': {'langchain-core': '1.7.4', 'langchain': '1.4.8'}}, script=[AIMessage(conte..., 'id': 'call_record_stop', 'type': 'tool_call'}], invalid_tool_calls=[]), 'Understood.', ConfirmAnswer(answer='yes')])
+
+    def _next(self) -&gt; Any:
+        if self._i &gt;= len(self.script):
+&gt;           raise AssertionError(f"ScriptedChatModel exhausted after {self._i} calls")
+E           AssertionError: ScriptedChatModel exhausted after 3 calls
+E           During task with name 'model' and id 'b25cbe17-e773-63ae-eda8-89d8a7ff4507'
+
+packages/kx-agent-framework/src/kx/agents/testing.py:79: AssertionError</failure></testcase><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_a_deletion_request_asks_and_a_yes_stops_every_channel" time="0.104"><failure message="AssertionError: ScriptedChatModel exhausted after 3 calls&#10;During task with name 'model' and id '9026dbb1-7473-fe05-fc0d-52b8aca0b0d8'">databases = &lt;kx.core.db.Databases object at 0x78b1c5e080b0&gt;
+
+    async def test_a_deletion_request_asks_and_a_yes_stops_every_channel(databases: Any) -&gt; None:
+        deal = make_deal(DealStage.NEW)
+        gw = FakeCrmGateway(deal)
+        svc = service(
+            databases,
+            gw,
+            tool_call("record_stop", {"words": "delete my information", "delete_data": True}),
+            "Okay.",  # replaced by the one question
+            ConfirmAnswer(answer="yes"),
+        )
+        thread = f"whatsapp:{uuid.uuid7()}"
+        asked = await svc.handle_turn(turn(deal.deal_id, "please delete my information from your system", thread))
+        assert asked.reply == DELETE_Q and stops(gw) == []
+&gt;       done = await svc.handle_turn(turn(deal.deal_id, "yes, delete it", thread))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-agent-framework/tests/test_stop_reading.py:132: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:544: in handle_turn
+    result = await self._handle_turn(turn, deliver)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:672: in _handle_turn
+    return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1267: in _execute
+    reply, graph_status = await self._answer_in_time(
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1205: in _answer_in_time
+    return await self._answer(ctx, rt, text=text, history=history, config=config, outcome=outcome)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1044: in _answer
+    result = await self.runner.run(rt, ctx, text, history, config)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:333: in run
+    out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:4177: in ainvoke
+    async for chunk in self.astream(
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:3528: in astream
+    async for _ in runner.atick(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_runner.py:395: in atick
+    await arun_with_retry(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_retry.py:738: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:836: in ainvoke
+    input = await asyncio.create_task(
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:554: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1602: in amodel_node
+    result = await awrap_model_call_handler(request, _execute_model_async)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/middleware.py:288: in awrap_model_call
+    return await handler(request.override(system_message=system, tools=tools))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/service.py:263: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/claims.py:182: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/specs.py:190: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/language.py:36: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1565: in _execute_model_async
+    output = await model_.ainvoke(messages)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:552: in ainvoke
+    llm_result = await self.agenerate_prompt(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1931: in agenerate_prompt
+    return await self.agenerate(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1889: in agenerate
+    raise exceptions[0]
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:2222: in _agenerate_with_cache
+    result = await self._agenerate(
+packages/kx-agent-framework/src/kx/agents/testing.py:107: in _agenerate
+    return self._generate(messages, stop, None, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/testing.py:92: in _generate
+    item = self._next()
+           ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ScriptedChatModel(metadata={'lc_versions': {'langchain-core': '1.7.4', 'langchain': '1.4.8'}}, script=[AIMessage(conte... True}, 'id': 'call_record_stop', 'type': 'tool_call'}], invalid_tool_calls=[]), 'Okay.', ConfirmAnswer(answer='yes')])
+
+    def _next(self) -&gt; Any:
+        if self._i &gt;= len(self.script):
+&gt;           raise AssertionError(f"ScriptedChatModel exhausted after {self._i} calls")
+E           AssertionError: ScriptedChatModel exhausted after 3 calls
+E           During task with name 'model' and id '9026dbb1-7473-fe05-fc0d-52b8aca0b0d8'
+
+packages/kx-agent-framework/src/kx/agents/testing.py:79: AssertionError</failure></testcase><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_nothing_is_stopped_in_the_website_chat" time="0.534" /><testcase classname="packages.kx-agent-framework.tests.test_stop_reading" name="test_voice_stop_means_wait" time="0.025" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_a_telegram_message_is_answered_on_telegram_in_plain_text" time="0.079" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_a_price_the_deal_does_not_allow_never_reaches_telegram" time="0.080" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_an_invented_certificate_never_reaches_telegram" time="0.080" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_an_arabic_buyer_on_telegram_is_answered_in_arabic" time="0.087" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_stop_on_telegram_asks_first_and_a_yes_stops_telegram_only" time="0.080" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_a_stop_in_other_words_on_telegram_is_read_by_the_ai_and_asked_first" time="0.098" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_a_deletion_request_on_telegram_asks_then_stops_every_channel" time="0.098" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_a_buyer_known_on_whatsapp_keeps_the_deal_context_on_telegram" time="0.116" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_a_telegram_conversation_is_stored_and_an_unknown_channel_is_refused" time="0.033" /><testcase classname="packages.kx-agent-framework.tests.test_telegram_agents_db" name="test_the_downgrade_keeps_telegram_conversations_and_refuses_new_ones" time="0.011" /><testcase classname="packages.kx-agent-framework.tests.test_website_contact_check_db" name="test_the_visitor_reads_the_check_and_the_ai_history_keeps_no_values" time="0.156" /><testcase classname="packages.kx-agent-framework.tests.test_website_contact_check_db" name="test_a_returning_browser_sends_the_earlier_deal_once" time="0.186" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_a_chat_turn_goes_through_the_same_agents" time="0.108" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_a_failed_human_check_starts_nothing" time="0.038" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_tokens_are_bound_to_their_session" time="0.057" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_spend_cap_and_rate_limit_refuse_the_turn" time="0.052" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_voice_token_carries_the_deal_and_language_for_the_worker" time="0.060" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_no_voice_for_text_only_languages_or_without_consent[si-True-text_only]" time="0.063" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_no_voice_for_text_only_languages_or_without_consent[en-False-no_voice_consent]" time="0.049" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_identify_hands_the_details_to_the_crm_and_reveals_nothing" time="0.049" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_sessions_per_ip_and_global_turns_are_limited" time="0.051" /><testcase classname="packages.kx-agent-framework.tests.test_website_db" name="test_renew_keeps_the_same_visit" time="0.108" /><testcase classname="packages.kx-agent-framework.tests.test_website_returning_db" name="test_a_continue_token_opens_only_its_deal_for_30_days" time="0.001" /><testcase classname="packages.kx-agent-framework.tests.test_website_returning_db" name="test_a_new_visitor_gets_one_greeting_from_the_page_and_no_deal" time="0.063" /><testcase classname="packages.kx-agent-framework.tests.test_website_returning_db" name="test_the_greeting_joins_the_chat_when_the_visitor_writes" time="0.130" /><testcase classname="packages.kx-agent-framework.tests.test_website_returning_db" name="test_a_returning_browser_gets_no_greeting" time="0.073" /><testcase classname="packages.kx-agent-framework.tests.test_website_returning_db" name="test_a_continue_link_opens_the_chat_on_the_buyers_deal" time="0.090" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_a_clear_request_moves_the_page_and_the_place_is_kept" time="0.122" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_stream_sends_the_action_before_the_words" time="0.130" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_nudges_wait_for_the_visitor_and_stay_rare" time="0.216" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_no_nudge_while_a_voice_session_may_be_open" time="0.140" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_website_keeps_nudging_unless_the_buyer_opted_out" time="0.201" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confirmed_there[env0]" time="0.165"><failure message="AssertionError: ScriptedChatModel exhausted after 1 calls&#10;During task with name 'model' and id 'd030228f-c13e-1b8c-a355-5abe758d9b29'">env = Env(client=&lt;httpx.AsyncClient object at 0x78b1c7dff410&gt;, gateway=&lt;kx.agents.testing.FakeCrmGateway object at 0x78b1c64...datetime(2026, 11, 20, 9, 0, tzinfo=datetime.timezone.utc)), databases=&lt;kx.core.db.Databases object at 0x78b1c6a84bf0&gt;)
+
+    @pytest.mark.db
+    @pytest.mark.parametrize("env", [[CARRY_ON]], indirect=True)
+    async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confirmed_there(env: Env) -&gt; None:
+        """3 Dec (Hamthan): a stop counts only on the channel it is said on and the website chat is never
+        stopped: "stop messaging me" in the chat records nothing and the chat carries on. A request to delete
+        their data (#124, #132) still stops every channel and gets the one plain confirmation in the chat, naming
+        the company (live test 2 Dec: the visitor saw nothing), so automation sends no second one."""
+        sid, auth = await start(env)
+        r = await env.client.post(
+            f"/v1/public/sessions/{sid}/messages",
+            json={"text": "please stop messaging me now", "context": PRODUCTS},
+            headers=auth,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["reply"] == f"{INTRO} {CARRY_ON}"  # #229: the first reply
+        assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
+        expected = confirmation_text("en", "Arifa Pack")
+        sid, auth = await start(env)
+&gt;       r = await env.client.post(
+            f"/v1/public/sessions/{sid}/messages",
+            json={"text": "Please delete my data and do not contact me again.", "context": PRODUCTS},
+            headers=auth,
+        )
+
+packages/kx-agent-framework/tests/test_website_site_db.py:313: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/httpx/_client.py:1859: in post
+    return await self.request(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_client.py:1730: in _send_single_request
+    response = await transport.handle_async_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_transports/asgi.py:170: in handle_async_request
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/applications.py:1194: in __call__
+    await super().__call__(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/venv/lib/python3.14/site-packages/fastapi/telemetry/_asgi.py:151: in __call__
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/venv/lib/python3.14/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2811: in app
+    await route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1839: in handle
+    await self.original_router.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2894: in handle
+    await included_router._handle_selected(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1865: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1328: in handle
+    await effective_context.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:166: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:152: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/fastapi/routing.py:745: in app
+    raw_response = await run_endpoint_function(
+/venv/lib/python3.14/site-packages/fastapi/routing.py:372: in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/website/router.py:472: in message
+    return await run()
+           ^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/website/router.py:463: in run
+    out = await turns.turn(
+packages/kx-agent-framework/src/kx/agents/website/service.py:289: in turn
+    result = await self.service.handle_turn(
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:544: in handle_turn
+    result = await self._handle_turn(turn, deliver)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:672: in _handle_turn
+    return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1267: in _execute
+    reply, graph_status = await self._answer_in_time(
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1205: in _answer_in_time
+    return await self._answer(ctx, rt, text=text, history=history, config=config, outcome=outcome)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:1044: in _answer
+    result = await self.runner.run(rt, ctx, text, history, config)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/service.py:333: in run
+    out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:4177: in ainvoke
+    async for chunk in self.astream(
+/venv/lib/python3.14/site-packages/langgraph/pregel/main.py:3528: in astream
+    async for _ in runner.atick(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_runner.py:395: in atick
+    await arun_with_retry(
+/venv/lib/python3.14/site-packages/langgraph/pregel/_retry.py:738: in arun_with_retry
+    return await task.proc.ainvoke(task.input, config)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:836: in ainvoke
+    input = await asyncio.create_task(
+/venv/lib/python3.14/site-packages/langgraph/_internal/_runnable.py:554: in ainvoke
+    ret = await self.afunc(*args, **kwargs)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1602: in amodel_node
+    result = await awrap_model_call_handler(request, _execute_model_async)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/runtime/middleware.py:288: in awrap_model_call
+    return await handler(request.override(system_message=system, tools=tools))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/service.py:263: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/claims.py:182: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:448: in composed
+    outer_result = await outer(request, inner_handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/specs.py:190: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:438: in inner_handler
+    inner_result = await inner(req, handler)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/guard/language.py:36: in awrap_model_call
+    response = await handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain/agents/factory.py:1565: in _execute_model_async
+    output = await model_.ainvoke(messages)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:552: in ainvoke
+    llm_result = await self.agenerate_prompt(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1931: in agenerate_prompt
+    return await self.agenerate(
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:1889: in agenerate
+    raise exceptions[0]
+/venv/lib/python3.14/site-packages/langchain_core/language_models/chat_models.py:2222: in _agenerate_with_cache
+    result = await self._agenerate(
+packages/kx-agent-framework/src/kx/agents/testing.py:107: in _agenerate
+    return self._generate(messages, stop, None, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-agent-framework/src/kx/agents/testing.py:92: in _generate
+    item = self._next()
+           ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = ScriptedChatModel(metadata={'lc_versions': {'langchain-core': '1.7.4', 'langchain': '1.4.8'}}, script=['Of course. To stop our WhatsApp messages, reply STOP on WhatsApp. Anything else I can help with?'])
+
+    def _next(self) -&gt; Any:
+        if self._i &gt;= len(self.script):
+&gt;           raise AssertionError(f"ScriptedChatModel exhausted after {self._i} calls")
+E           AssertionError: ScriptedChatModel exhausted after 1 calls
+E           During task with name 'model' and id 'd030228f-c13e-1b8c-a355-5abe758d9b29'
+
+packages/kx-agent-framework/src/kx/agents/testing.py:79: AssertionError</failure></testcase><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_contact_card_records_the_opt_ins" time="0.088" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_enquiry_desk_reaches_the_crm_with_english_labels" time="0.046" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_an_enquiry_in_a_chat_uses_the_session_not_turnstile" time="0.155" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_agent_moves_the_page_while_it_answers[env0]" time="0.130" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_voice_recording_notice_is_due_once_per_visit" time="0.059" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_email_typed_in_the_chat_is_saved_before_the_ai_answers" time="0.100" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_a_mistyped_email_is_asked_once_and_saved_on_yes" time="0.165" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_no_to_did_you_mean_keeps_what_they_wrote" time="0.144" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_a_correction_and_an_unclear_answer" time="0.243" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_a_number_from_another_country_is_asked_and_saved_on_yes" time="0.180" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_stronger_model_settles_a_spelled_out_address[env0]" time="0.125" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_sites_own_copy_never_writes_an_email_and_the_card_does" time="0.062" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_enquiry_desk_slip_is_the_question_after_the_form" time="0.091" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_the_desk_reads_a_phone_typed_without_plus" time="0.039" /><testcase classname="packages.kx-agent-framework.tests.test_website_site_db" name="test_no_question_after_the_form_for_an_opted_out_buyer" time="1.200" /></testsuite></testsuites>

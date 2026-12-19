@@ -1,0 +1,293 @@
+........................................F.....F......................... [ 62%]
+............................................                             [100%]
+=================================== FAILURES ===================================
+__________________ test_scenario_1_happy_path_website_to_won ___________________
+
+world = <tests.scenarios.world.World object at 0x78e25c97e0d0>
+
+    async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
+        w = world
+        w.now = dubai(2026, 11, 9, 10, 12)
+        deal = await w.new_lead(qty=50_000, name="Ahmed")  # Dubai restaurant group
+        assert ("staff_notice", SARA_WA) in w.staff_messages()  # assigned to Sara by round-robin, alerted
+        w.now = dubai(2026, 11, 9, 10, 13)
+        await request_quote(w, deal)  # v1: 50,000 x 0.25 = 12,500 + VAT 625 = 13,125
+        (row,) = await w.sql(
+            "SELECT total, cover_note FROM crm.quote_versions v JOIN crm.quotes q ON q.id = v.quote_id WHERE q.deal_id = :d",
+            d=deal,
+        )
+        assert (display(row[0], "AED"), row[1]) == (D("13125.00"), COVER)
+        assert w.scheduler.ladder[-1][1].approver.name == "Sara"  # Sara is alerted (§16)
+        w.now = dubai(2026, 11, 9, 10, 31)  # Sara changes the Incoterm to delivered Dubai and approves
+        async with w.dbs.transaction(CRM) as s:
+>           await quotes.revise_quote(
+                s, w.deps, deal, quotes.QuoteEdits(incoterm="DAP", delivery_place="Dubai"), Actor.user(SARA)
+            )
+
+tests/scenarios/test_scenarios_v1.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/quotes/service.py:963: in revise_quote
+    _ensure_revisable(DealStage(deal.stage))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = <DealStage.QUALIFIED: 'QUALIFIED'>
+
+    def _ensure_revisable(stage: DealStage) -> None:
+        """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+        while it is being discussed; after the final quote the buyer first reopens the price (back to
+        NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+        if stage is DealStage.LOST:
+            raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+        if stage not in _REVISABLE:
+            hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+                stage is DealStage.READY_TO_CLOSE
+            )
+>           raise RuleViolation(
+                f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            )
+E           kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED
+
+packages/kx-core-crm/src/kx/crm/quotes/service.py:940: RuleViolation
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 04:00:15 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=deal:01a27d02-0a75-77d1-877f-830cc172d844 timeline=deal_created
+2026-12-16 04:00:15 [debug    ] event.recorded                 recorded_id=01a27d02-0a78-710a-9c07-da300082671e recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 04:00:15 [info     ] deal.resolved                  deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 how=created
+2026-12-16 04:00:15 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=deal_requirement:01a27d02-0a87-750c-b105-c0583532f0ab timeline=requirement
+2026-12-16 04:00:15 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=contact:01a27d02-0a6f-71a6-be6e-46afe69fca09 timeline=contact
+2026-12-16 04:00:15 [info     ] state.changed                  action=deal.stage_changed actor=ai:lead_qualification changes='lost_reason: None -> None; stage: NEW -> QUALIFIED' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=deal:01a27d02-0a75-77d1-877f-830cc172d844 timeline=stage
+2026-12-16 04:00:15 [debug    ] event.recorded                 recorded_id=01a27d02-0a98-732e-814d-62223daf8562 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 04:00:15 [info     ] state.changed                  action=deal.qualified actor=ai:lead_qualification changes='level: None -> full' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=deal:01a27d02-0a75-77d1-877f-830cc172d844 timeline=None
+2026-12-16 04:00:15 [debug    ] event.recorded                 recorded_id=01a27d02-0a9a-7330-ad77-38eeee35662c recorded_type=deal.qualified.v1 schema=crm
+2026-12-16 04:00:15 [info     ] state.changed                  action=deal.assigned actor=system:assignment changes='reason: None -> round_robin; taken_over_by: None -> None' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=deal:01a27d02-0a75-77d1-877f-830cc172d844 timeline=assignment
+2026-12-16 04:00:15 [debug    ] event.recorded                 recorded_id=01a27d02-0aa4-72d6-b01f-8c57045bd2af recorded_type=deal.assigned.v1 schema=crm
+2026-12-16 04:00:15 [debug    ] event.relayed                  count=4 schema=crm
+2026-12-16 04:00:15 [info     ] state.changed                  action=quote.version_created actor=ai:quotation changes='kind: None -> initial; version_no: None -> 1' deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=quote_version:01a27d02-0afe-7409-ae91-17620096e6ff timeline=quote
+2026-12-16 04:00:15 [info     ] state.changed                  action=approval.opened.initial actor=ai:quotation changes=None deal_ref=01a27d02-0a75-77d1-877f-830cc172d844 entity=approval:01a27d02-0b08-70df-ac0b-242c0595c3e6 timeline=approval
+2026-12-16 04:00:15 [debug    ] event.recorded                 recorded_id=01a27d02-0b0a-71eb-a208-b8673dbeed4b recorded_type=quote.submitted.v1 schema=crm
+2026-12-16 04:00:15 [info     ] tool.call                      args=None ms=47 status=ok tool=request_quote
+2026-12-16 04:00:15 [debug    ] event.relayed                  count=1 schema=crm
+2026-12-16 04:00:15 [info     ] state.changed                  action=quote.cover_note actor=ai:quotation changes=None entity=quote_version:01a27d02-0afe-7409-ae91-17620096e6ff timeline=None
+___________________ test_scenario_7_arabic_buyer_on_whatsapp ___________________
+
+world = <tests.scenarios.world.World object at 0x78e25caae270>
+
+    async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
+        w = world
+        await setting(w, "assignment.rules", ["language"])
+        await setting(w, "quote.currency_by_country", {"SA": "SAR"})
+        async with w.dbs.transaction(CRM) as s:
+            if await s.get(m.FxRate, ("SAR", w.now.date().replace(month=1, day=1))) is None:
+                s.add(
+                    m.FxRate(
+                        currency="SAR",
+                        rate_to_aed=D("0.9793"),
+                        as_of=w.now.date().replace(month=1, day=1),
+                        source="test",
+                    )
+                )
+        try:
+            await w.sara_next()
+            async with w.dbs.transaction(CRM) as s:  # Ravi's turn by round-robin, but he does not speak Arabic
+                await s.execute(update(m.User).where(m.User.id == C.SALES2_ID).values(round_robin_seq=None))
+            deal_id = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
+            from kx.core.contracts import RequirementPatch
+    
+            await w.gw.update_requirement(
+                deal_id,
+                RequirementPatch(
+>                   product_sku=C.LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country="SA"
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                ),
+                AiRole.LEAD_QUALIFICATION,
+            )
+E           TypeError: this function got an unexpected keyword argument 'needed_by'
+
+tests/scenarios/test_scenarios_v1.py:388: TypeError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 04:00:19 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27d02-193d-7795-9036-9718303211fd entity=deal:01a27d02-193d-7795-9036-9718303211fd timeline=deal_created
+2026-12-16 04:00:19 [debug    ] event.recorded                 recorded_id=01a27d02-193f-71a4-a19c-a4b02db79c81 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 04:00:19 [info     ] deal.resolved                  deal_ref=01a27d02-193d-7795-9036-9718303211fd how=created
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+tests/scenarios/test_deal_flow_d6.py: 19 warnings
+tests/scenarios/test_followups_d2.py: 77 warnings
+tests/scenarios/test_never_silent_d4.py: 69 warnings
+tests/scenarios/test_notifications_d9.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 9 warnings
+tests/scenarios/test_quote_expiry_d3.py: 128 warnings
+tests/scenarios/test_roles_d8.py: 91 warnings
+tests/scenarios/test_safety_v1.py: 84 warnings
+tests/scenarios/test_scenarios_v1.py: 141 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:207: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+tests/scenarios/test_deal_flow_d6.py: 19 warnings
+tests/scenarios/test_followups_d2.py: 77 warnings
+tests/scenarios/test_never_silent_d4.py: 69 warnings
+tests/scenarios/test_notifications_d9.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 9 warnings
+tests/scenarios/test_quote_expiry_d3.py: 128 warnings
+tests/scenarios/test_roles_d8.py: 91 warnings
+tests/scenarios/test_safety_v1.py: 84 warnings
+tests/scenarios/test_scenarios_v1.py: 141 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:209: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+tests/scenarios/test_deal_flow_d6.py: 4 warnings
+tests/scenarios/test_followups_d2.py: 24 warnings
+tests/scenarios/test_never_silent_d4.py: 33 warnings
+tests/scenarios/test_notifications_d9.py: 4 warnings
+tests/scenarios/test_optout_d11.py: 4 warnings
+tests/scenarios/test_quote_expiry_d3.py: 36 warnings
+tests/scenarios/test_roles_d8.py: 12 warnings
+tests/scenarios/test_safety_v1.py: 41 warnings
+tests/scenarios/test_scenarios_v1.py: 60 warnings
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:504: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_notifications_d9.py: 1 warning
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 31 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 14 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 15 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 15 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 42 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 6 warnings
+tests/scenarios/test_scenarios_v1.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:77: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 6 warnings
+tests/scenarios/test_scenarios_v1.py: 11 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:96: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+tests/scenarios/test_quote_expiry_d3.py::test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:147: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_the_price_change_event_expires_the_quote_at_once
+tests/scenarios/test_quote_expiry_d3.py::test_the_price_change_event_expires_the_quote_at_once
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:193: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for version, deal in list((await session.execute(stmt)).tuples()):
+
+tests/scenarios/test_quote_expiry_d3.py: 40 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:104: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:302: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:396: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return list(rows.tuples())
+
+tests/scenarios/test_roles_d8.py: 30 warnings
+tests/scenarios/test_safety_v1.py: 2 warnings
+tests/scenarios/test_scenarios_v1.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:348: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+  /work/packages/kx-core-crm/src/kx/crm/deals/lost_proposals.py:68: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+6.96s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_every_model_down_gives_the_safe_reply_and_hands_over
+1.63s call     tests/scenarios/test_deal_flow_d6.py::test_ready_to_close_only_when_approval_2_approves_the_final_quote
+1.10s call     tests/scenarios/test_scenarios_v1.py::test_scenario_3_buyer_insists_below_the_minimum
+1.09s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_a_failed_reading_is_treated_as_unclear_never_as_carry_on
+1.03s call     tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+0.98s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_unclear_asks_once_when_live_and_hands_over_when_not
+0.88s setup    packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+0.87s call     tests/scenarios/test_scenarios_v1.py::test_scenario_10_the_buyer_tries_to_trick_the_ai
+0.86s setup    tests/scenarios/test_deal_flow_d6.py::test_full_level_needs_no_name_country_or_city_on_a_verified_channel
+0.77s call     tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+=========================== short test summary info ============================
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_1_happy_path_website_to_won
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_7_arabic_buyer_on_whatsapp
+exit=1

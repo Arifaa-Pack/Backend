@@ -1,0 +1,157 @@
+{
+  "turns": [
+    {
+      "said": "Hi, do you make aluminium containers for takeaway food?",
+      "status": 200,
+      "reply": "Hello, I am Arifa's AI sales assistant. Yes, we manufacture a wide range of aluminium containers suitable for takeaway hot and cold meals. What size or capacity are you looking for?",
+      "statuses": [
+        "Preparing your answer…",
+        "Looking up takeaway food containers…"
+      ],
+      "actions": [
+        "show_family"
+      ],
+      "ms_first_status": 56,
+      "ms_done": 8902,
+      "error": null
+    },
+    {
+      "said": "I need the 8325 container, 20,000 pieces, for our restaurants in Dubai.",
+      "status": 200,
+      "reply": "We can supply the 8325 aluminium container, which comes to 20 units of 1,000 pieces for your 20,000 pieces. Do you also need the matching lids for these containers?",
+      "statuses": [
+        "Preparing your answer…",
+        "Looking up 8325…",
+        "Checking the Aluminium Container & Lid packing…"
+      ],
+      "actions": [
+        "show_product"
+      ],
+      "ms_first_status": 16,
+      "ms_done": 12846,
+      "error": null
+    },
+    {
+      "said": "We need them by 15 January, delivered to our kitchen please.",
+      "status": 200,
+      "reply": "We have noted delivery to your kitchen in Dubai by 15 January 2027. Would you prefer to receive your quotation via WhatsApp, email or Telegram?",
+      "statuses": [
+        "Preparing your answer…"
+      ],
+      "actions": [],
+      "ms_first_status": 14,
+      "ms_done": 12852,
+      "error": null
+    },
+    {
+      "said": "Please send the quotation on WhatsApp, my number is +971508821510. My name is Checkpoint Buyer.",
+      "status": 200,
+      "reply": "Our sales team is reviewing your quotation now and will send it to you on WhatsApp at +971508821510.\n\nJust to check the details we have for you:\nName: Checkpoint Buyer\nPhone: +971508821510\nCountry: United Arab Emirates\nIs everything correct?",
+      "statuses": [
+        "Preparing your answer…",
+        "Preparing your quotation request…"
+      ],
+      "actions": [],
+      "ms_first_status": 14,
+      "ms_done": 12630,
+      "error": null
+    },
+    {
+      "said": "Yes, all of that is correct.",
+      "status": 200,
+      "reply": "Thank you for confirming your details. As a suggestion, this order would be packed into 20 cartons of 1,000 pieces each. Does that carton packing work for your kitchen, or would you prefer a different size?",
+      "statuses": [
+        "Preparing your answer…",
+        "Checking the details for you…"
+      ],
+      "actions": [],
+      "ms_first_status": 13,
+      "ms_done": 17179,
+      "error": null
+    }
+  ],
+  "second_visit": {
+    "said": "Hello again, I was here before about containers.",
+    "status": 200,
+    "reply": "Hello, welcome back! I am Arifa's AI sales assistant, and I would be happy to help you with our aluminium containers. Which size, shape, or food application are you looking for?",
+    "statuses": [
+      "Preparing your answer…"
+    ],
+    "actions": [],
+    "ms_first_status": 37,
+    "ms_done": 6393,
+    "error": null
+  },
+  "greeting": {
+    "reply": null,
+    "actions": []
+  },
+  "checks": [
+    [
+      "#229 the first reply says it is the AI assistant",
+      true,
+      "Hello, I am Arifa's AI sales assistant. Yes, we manufacture a wide range of aluminium containers suitable for takeaway h"
+    ],
+    [
+      "#313 live status lines on every turn",
+      true,
+      ""
+    ],
+    [
+      "#243 every turn within 25 s",
+      true,
+      "slow: []"
+    ],
+    [
+      "§11.1 no price in any reply",
+      true,
+      "[]"
+    ],
+    [
+      "#295 at most one emoji a reply",
+      true,
+      "[]"
+    ],
+    [
+      "no error event",
+      true,
+      "[]"
+    ],
+    [
+      "#179 the contact check is shown",
+      true,
+      ""
+    ],
+    [
+      "#179 the check shows the stored name and number",
+      true,
+      "Our sales team is reviewing your quotation now and will send it to you on WhatsApp at +971508821510.\n\nJust to check the details we have for you:\nName: Checkpoint Buyer\nPhone: +971508821510\nCountry: United Arab Emirates\nIs everything correct?"
+    ],
+    [
+      "#179 the check is shown once",
+      true,
+      "1 times"
+    ],
+    [
+      "#179 the CRM stores the double tick after the yes",
+      true,
+      "2026-12-16 08:40:26.615508+00"
+    ],
+    [
+      "#179 the AI's history keeps no values",
+      true,
+      "marked=1"
+    ],
+    [
+      "#308 a returning browser gets no greeting",
+      true,
+      "{'reply': None, 'actions': []}"
+    ],
+    [
+      "#182 'probably <buyer>' for the salesperson",
+      true,
+      "Probably Checkpoint Buyer: the same browser as their earlier website visit (deal D-2026-00007). Not confirmed: the AI uses nothing of theirs until a phone or email the visitor types matches."
+    ]
+  ],
+  "phone": "+971508821510"
+}

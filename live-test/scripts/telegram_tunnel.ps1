@@ -25,7 +25,10 @@ $tunnel = "$Project-cloudflared-1"
 $url = $null
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
 while (-not $url -and (Get-Date) -lt $deadline) {
-  $logs = (docker logs $tunnel 2>&1) -join "`n"
+  # cloudflared logs to stderr; under 'Stop', Windows PowerShell 5.1 turns each stderr line of `2>&1` into an error
+  $ErrorActionPreference = 'Continue'
+  $logs = (docker logs $tunnel 2>&1 | ForEach-Object { "$_" }) -join "`n"
+  $ErrorActionPreference = 'Stop'
   $m = [regex]::Match($logs, 'https://[a-z0-9-]+\.trycloudflare\.com')
   if ($m.Success) { $url = $m.Value } else { Start-Sleep -Seconds 2 }
 }

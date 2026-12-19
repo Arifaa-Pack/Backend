@@ -1,0 +1,123 @@
+.......                                                                  [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 39 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:239: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 39 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:241: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 10 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:29: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {uid: name for uid, name in rows.tuples()}
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:89: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    sent_by_version = {vid: (at, sorted(chs)) for vid, at, chs in sent.tuples()}
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:303: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:105: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:560: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.67s setup    packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+1.45s teardown packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_a_quote_that_cannot_be_made_names_the_line_and_warns_the_manager
+1.41s call     packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+0.41s call     packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+0.39s call     packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_freight_is_its_own_line_and_the_ai_sees_it_apart
+0.27s call     packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_an_edited_tier_that_overlaps_another_names_it
+0.26s call     packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_here_and_by_email_sends_the_same_quotation_by_email_too
+0.26s call     packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_by_email_too_after_the_quote_went_out_sends_it_at_once
+0.18s setup    packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_an_edited_tier_that_overlaps_another_names_it
+0.18s setup    packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_a_quote_that_cannot_be_made_names_the_line_and_warns_the_manager
+exit=0

@@ -1,0 +1,71 @@
+Deal D-2026-00027 (01a28027-6856-736d-8d41-29fe721a6be7)  stage QUALIFIED
+Times in Asia/Dubai.
+
+16 Dec 22:39:55  crm         deal created                                                     | stage now QUALIFIED
+16 Dec 22:39:55  crm         timeline deal_created (system, internal, web_chat)               | Deal D-20*****27 opened via web_chat
+16 Dec 22:39:55  crm         audit deal.created (system)                                      | trace -
+16 Dec 22:39:56  agents      web_chat: buyer                                                  | Hello, we are a retail brand and want containers with our logo printed on the lid.
+16 Dec 22:39:56  agents      AI run factory_concierge/conversation: ok                        | 12102+853 tokens, 10966 ms
+16 Dec 22:39:56  crm         timeline message_in (buyer, in, web_chat)                        | Hello, we are a retail brand and want containers with our logo printed on the lid.
+16 Dec 22:39:56  crm         audit message.received (ai)                                      | trace -
+16 Dec 22:40:03  crm         timeline change_request (ai, internal)                           | Change request (printing) for Test Manager: Hello, we are a retail brand and want containers with our logo printed on the lid.
+16 Dec 22:40:07  agents      web_chat: ai (factory_concierge)                                 | Hello, I am Arifa's AI assistant. I have passed your request for logo printing on the lids to our sales team, and they will review it for you. To help us find the right containers for your brand, what size or capacity are you looking for?
+16 Dec 22:40:07  crm         timeline message_out (ai, out, web_chat)                         | Hello, I am Arifa's AI assistant. I have passed your request for logo printing on the lids to our sales team, and they will review it for you. To help us find the right containers for your brand, what size or capacity are you looking for?
+16 Dec 22:40:07  crm         audit message.sent (ai)                                          | trace -
+16 Dec 22:40:13  agents      web_chat: buyer                                                  | 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.
+16 Dec 22:40:13  agents      AI run lead_qualification/conversation: ok                       | 20820+1482 tokens, 21717 ms
+16 Dec 22:40:13  crm         timeline message_in (buyer, in, web_chat)                        | 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.
+16 Dec 22:40:13  crm         audit message.received (ai)                                      | trace -
+16 Dec 22:40:14  crm         audit deal.ai_summary_updated (system)                           | trace -
+16 Dec 22:40:20  crm         timeline change_request (ai, internal)                           | Change request (printing) for Test Manager: 2-colour logo on the lid, red and black
+16 Dec 22:40:26  crm         timeline requirement (ai, internal)                              | Requirement updated: product_text, quantity, unit
+16 Dec 22:40:35  agents      web_chat: ai (lead_qualification)                                | Good question — I've passed your request for the 2-colour logo printing to our sales team, and you'll get an updated quotation within 4 working hours. I have also added 100,000 pieces of the 650 cc clear container to your requirement. To help the team prepare everything, by what date do you need the…
+16 Dec 22:40:35  crm         timeline message_out (ai, out, web_chat)                         | Good question — I've passed your request for the 2-colour logo printing to our sales team, and you'll get an updated quotation within 4 working hours. I have also added 100,000 pieces of the 650 cc clear container to your requirement. To help the team prepare everything, by what date do you need the…
+16 Dec 22:40:35  crm         audit message.sent (ai)                                          | trace -
+16 Dec 22:40:35  agents      web_chat: buyer                                                  | The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.
+16 Dec 22:40:35  agents      AI run lead_qualification/conversation: ok                       | 13653+997 tokens, 15526 ms
+16 Dec 22:40:35  crm         timeline message_in (buyer, in, web_chat)                        | The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.
+16 Dec 22:40:35  crm         audit message.received (ai)                                      | trace -
+16 Dec 22:40:44  crm         timeline change_request (ai, internal)                           | Change request (printing) for Test Manager: The logo goes in the centre of the lid; I can send the artwork as a PDF.
+16 Dec 22:40:44  crm         timeline requirement (ai, internal)                              | Requirement updated: delivery_city, delivery_country, needed_by, requirement_id
+16 Dec 22:40:51  agents      web_chat: ai (lead_qualification)                                | I have passed the details about the artwork and logo placement to our sales team, and I have also noted your delivery to Dubai for 1 March. To send you the quotation, would you prefer to receive it on WhatsApp, email, or Telegram?
+16 Dec 22:40:51  crm         timeline message_out (ai, out, web_chat)                         | I have passed the details about the artwork and logo placement to our sales team, and I have also noted your delivery to Dubai for 1 March. To send you the quotation, would you prefer to receive it on WhatsApp, email, or Telegram?
+16 Dec 22:40:51  crm         audit message.sent (ai)                                          | trace -
+16 Dec 22:40:58  crm         timeline contact (ai, internal)                                  | Contact details captured
+16 Dec 22:40:58  agents      web_chat: buyer                                                  | Please email the quotation to b***@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.
+16 Dec 22:40:58  agents      AI run lead_qualification/conversation: ok                       | 30788+1559 tokens, 25089 ms
+16 Dec 22:40:58  crm         timeline message_in (buyer, in, web_chat)                        | Please email the quotation to b***@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.
+16 Dec 22:40:58  crm         audit message.received (ai)                                      | trace -
+16 Dec 22:41:00  crm         audit deal.ai_summary_updated (system)                           | trace -
+16 Dec 22:41:07  crm         timeline contact (ai, internal)                                  | Contact details captured
+16 Dec 22:41:21  crm         timeline requirement (ai, internal)                              | Requirement updated: product_sku, quantity, requirement_id, unit
+16 Dec 22:41:21  crm         timeline assignment (system, internal)                           | Deal assigned to Test Sales (round robin)
+16 Dec 22:41:21  crm         timeline stage (ai, internal)                                    | NEW → QUALIFIED (requirements complete (full))
+16 Dec 22:41:21  crm         audit deal.stage_changed (ai)                                    | trace -
+16 Dec 22:41:21  crm         audit deal.qualified (ai)                                        | trace -
+16 Dec 22:41:21  crm         audit deal.assigned (system)                                     | trace -
+16 Dec 22:41:22  crm         timeline approval (system, internal)                             | Quote Q-20*****18 v1 awaits Test Sales's initial quote approval (AED 11,833.50)
+16 Dec 22:41:22  crm         timeline quote (system, internal)                                | Quote Q-20*****18 v1 (initial) drafted: AED 11,833.50
+16 Dec 22:41:22  crm         timeline summary (system, internal)                              | Requirement Summary sent to the buyer's email (no prices)
+16 Dec 22:41:22  crm         audit deal.requirement_summary (system)                          | trace -
+16 Dec 22:41:22  crm         quote v1 initial                                                 | now pending_approval
+16 Dec 22:41:22  automation  message out 'md_notice': queued, held until 17 Dec 04:00:00 UTC  | New deal D-20*****27 assigned to you Open the CRM for the details.
+16 Dec 22:41:23  agents      web_chat: ai (lead_qualification)                                | Let me check that for you. [Contact check shown to the buyer: name, email, country. Their values are not shown here. We asked only whether these contact details are correct: a yes confirms them and nothing else.]
+16 Dec 22:41:23  crm         timeline message_out (ai, out, web_chat)                         | Let me check that for you. Just to check the details we have for you: Name: Layla Haddad Email: b***@kairoxaitech.com Country: United Arab Emirates Is everything correct?
+16 Dec 22:41:23  crm         audit message.sent (ai)                                          | trace -
+16 Dec 22:41:24  automation  message out 'summary_pdf': sent                                  | Hi Layla Haddad, here's the summary of what we discussed — 100,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjgwMjctNjg1Ni03MzZk…
+16 Dec 22:41:24  agents      AI run quotation/quotation: ok                                   | 2397+891 tokens, 11483 ms
+
+Jobs still open or failed:
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 17 Dec 08:00:00 tries 0
+
+Waiting for:
+  - Approval 'initial' waits for the sales since 16 Dec 22:41:23 (deadline 17 Dec 10:00:00).
+  - Change request 'printing' is open since 16 Dec 22:40:44.
+  - Change request 'printing' is open since 16 Dec 22:40:20.
+  - Change request 'printing' is open since 16 Dec 22:40:03.
+  - A 'md_notice' message is held until 17 Dec 08:00:00 (contact hours / rate limit).

@@ -1,0 +1,65 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______ test_the_offer_made_before_the_time_limit_is_said_in_fixed_words _______
+
+databases = <kx.core.db.Databases object at 0x7ae4c254fcb0>
+
+    async def test_the_offer_made_before_the_time_limit_is_said_in_fixed_words(databases: Any) -> None:
+        deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.1127", "unit")], unit_price="0.1127")
+        verdict = CounterVerdict(
+            kind=CounterVerdictKind.COUNTER,
+            offer_unit_price=Decimal("0.10530"),
+            pieces_per_unit=500,
+            currency="AED",
+            concessions_left=1,
+        )
+        gw = FakeCrmGateway(deal, [verdict])
+        model = SlowReplies(
+            script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.102")), "never read: too late"] * 3
+        )
+        svc = AgentService(
+            databases=databases,
+            gateway=gw,
+            models=ModelRouter.static(model),
+            deal_summaries=False,
+            web_turn_seconds=1.0,
+        )
+        out = await svc.handle_turn(
+            InboundTurn(
+                channel="web_chat",
+                text="If we increase to 70,000 pieces, can you do AED 0.102?",
+                deal_id=deal.deal_id,
+                thread_key=f"web_chat:{uuid.uuid7()}",
+                trigger_event="website.message",
+                trigger_event_id=uuid.uuid7(),
+            )
+        )
+        assert out.reply is not None
+>       assert "Our offer is AED 52.65 per unit of 500 pcs." in out.reply, out.reply
+E       AssertionError: I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?
+E       assert 'Our offer is AED 52.65 per unit of 500 pcs.' in "I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?"
+E        +  where "I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?" = TurnResult(reply="I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you wit..., site_actions=[], moved_to=None, statuses=[], offer=OfferMade(amount=Decimal('52.6500'), currency='AED', pieces=500))).reply
+
+packages/kx-agent-framework/tests/test_offer_said_db.py:73: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 18:46:18 [info     ] turn.started                   channel=web_chat deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d trigger=website.message
+2026-12-16 18:46:18 [debug    ] turn.context                   ai_enabled=True allowed_prices=1 channel=web_chat deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d fallback_channels=None open_request=None quiet_channels=None stage=NEGOTIATION
+2026-12-16 18:46:18 [info     ] turn.routed                    action=reply channel=web_chat conversation_id=b60b03b5-cef6-43ea-bc8c-2b7b7d3c72cf deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d first_turn=True graph=deal reason=after_quote role=deal_closer
+2026-12-16 18:46:18 [info     ] deal.ask                       about_open_request=False basis=none change_type=None channel=web_chat conversation_id=b60b03b5-cef6-43ea-bc8c-2b7b7d3c72cf deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d intent=counter payment=False quantity=None
+2026-12-16 18:46:18 [info     ] deal.verdict                   channel=web_chat conversation_id=b60b03b5-cef6-43ea-bc8c-2b7b7d3c72cf deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d kind=counter reason= traded_for=None
+2026-12-16 18:46:19 [warning  ] turn.website_too_slow          cause=website_turn_slow channel=web_chat conversation_id=b60b03b5-cef6-43ea-bc8c-2b7b7d3c72cf deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d fix="a website turn passed its limit (KX_APP_WEB_TURN_SECONDS, 25 s): the visitor got the short line and the next question; the models named here were too slow: see the llm.call times of the turn's trace and the vendor's status" models=SlowReplies seconds=1.0
+2026-12-16 18:46:19 [debug    ] event.recorded                 channel=web_chat conversation_id=b60b03b5-cef6-43ea-bc8c-2b7b7d3c72cf deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d recorded_id=01a2802d-4130-74ab-b148-77c5131c4a20 recorded_type=agent.run_completed.v1 schema=agents
+2026-12-16 18:46:19 [info     ] turn.finished                  action=reply channel=web_chat conversation_id=b60b03b5-cef6-43ea-bc8c-2b7b7d3c72cf deal_ref=01a2802d-3cf7-70ae-a86d-6b5a7ca6f18d graph=deal guards=None handoff=False moved_to=None ms=1059 outcome=ok reason=after_quote role=deal_closer run_id=01a2802d-3d33-73df-9158-8aa40f5ec287 stopped=False tokens_in=0 tokens_out=0 tools=None
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.95s setup    packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+1.09s call     packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+0.74s teardown packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+=========================== short test summary info ============================
+FAILED packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+exit=1

@@ -1,0 +1,284 @@
+{
+ "key": "s06_salesperson_does_not_respond",
+ "title": "The salesperson doesn't respond: reminders, escalation, the manager approves",
+ "channels": [
+  "web_chat",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§16: a next ladder step (reminder, call, escalation) is waiting for this approval",
+   "ok": true,
+   "detail": "[['1', '2026-12-17 08:00', 'todo']]"
+  },
+  {
+   "label": "the waiting step falls inside the alert hours (08:00-22:00 Dubai)",
+   "ok": true,
+   "detail": "[['1', '2026-12-17 08:00', 'todo']]"
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 150 s for quotation in buyer.s06.162357@kairoxaitech.com"
+  }
+ ],
+ "steps": [
+  "18:43:56 UTC  buyer: Hi, we need clear plastic containers for our cafe chain in Dubai.",
+  "18:43:56 UTC  AI (21431 ms): Hello! I am Arifa's AI assistant. \n\nWe have clear plastic microwave containers available in 500 cc, 650 cc, 750 cc, and 1000 cc sizes. Which size would work bes",
+  "18:44:15 UTC  buyer: 650 ml clear rectangular plastic containers, 30,000 pieces.",
+  "18:44:15 UTC  AI (19156 ms): I have noted 30,000 pieces (60 units) of the 650 cc clear plastic containers for your cafes in Dubai. \n\nTo send you the quotation, would you prefer to receive i",
+  "18:44:37 UTC  buyer: By 5 February, delivered to Business Bay, Dubai.",
+  "18:44:37 UTC  AI (21690 ms): I have added the delivery to Business Bay by 5 February to your request. \n\nTo get this quotation over to you, could I please have your name and your preferred W",
+  "18:44:51 UTC  buyer: Email me the quotation at buyer.s06.162357@kairoxaitech.com. Karim Nasser, Bean ",
+  "18:44:51 UTC  AI (13874 ms): Thank you, Karim. Just to confirm, is buyer.s06.162357@kairoxaitech.com.karim your email address?",
+  "18:45:06 UTC  buyer: Yes, that is all correct.",
+  "18:45:06 UTC  AI (14439 ms): Thank you, Karim! I have everything I need, and our sales team is preparing your quotation to send over to your email.\n\nJust to check the details we have for yo",
+  "18:45:07 UTC  deal D-2026-00028 stage QUALIFIED",
+  "18:45:09 UTC  the quote waits for the salesperson's approval (Quote Q-2026-00019 v1 (initial)); nobody acts",
+  "18:45:09 UTC  approval ladder (§16): step 1 at 2026-12-17 08:00 Dubai (todo)",
+  "18:45:09 UTC  the manager approves instead (SRS scenario 6 step 3)"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, we need clear plastic containers for our cafe chain in Dubai.",
+   "ai": "Hello! I am Arifa's AI assistant. \n\nWe have clear plastic microwave containers available in 500 cc, 650 cc, 750 cc, and 1000 cc sizes. Which size would work best for your cafe's menu, and roughly how many units (of 500 pieces) are you looking for?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up clear plastic containers…"
+   ],
+   "error": null,
+   "ms": 21431,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 30,000 pieces.",
+   "ai": "I have noted 30,000 pieces (60 units) of the 650 cc clear plastic containers for your cafes in Dubai. \n\nTo send you the quotation, would you prefer to receive it via WhatsApp, email, or Telegram, and what is your number or address?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear rectangular plastic contain…"
+   ],
+   "error": null,
+   "ms": 19156,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "By 5 February, delivered to Business Bay, Dubai.",
+   "ai": "I have added the delivery to Business Bay by 5 February to your request. \n\nTo get this quotation over to you, could I please have your name and your preferred WhatsApp number or email address?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 21690,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email me the quotation at buyer.s06.162357@kairoxaitech.com. Karim Nasser, Bean Street Cafes.",
+   "ai": "Thank you, Karim. Just to confirm, is buyer.s06.162357@kairoxaitech.com.karim your email address?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 13874,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Thank you, Karim! I have everything I need, and our sales team is preparing your quotation to send over to your email.\n\nJust to check the details we have for you:\nName: Karim Nasser\nEmail: buyer.s06.162357@kairoxaitech.com.karim\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 14439,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00028"
+ ],
+ "notes": [
+  "Dubai alert hours are 08:00-22:00 (approval.alert_hours): a step that falls after 22:00 waits until 08:00 (SRS scenario 6 step 4). Steps: 1 alert, 2 reminder (+30 min), 3 call (+60), 4 the manager (+120).",
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 557, in main\n    staff = {role: Staff(role) for role in (\"sales\", \"manager\", \"md\")}\n            ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 382, in s06\n    wait_mail(sc, box, t0, \"quotation\")\n    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 93, in wait_mail\n    mail = wait_for(f\"{what} in {box[0]}\", probe, timeout=timeout)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 73, in wait_for\n    time.sleep(every)\n    ~~~~~~~~~~^^^^^^^\nTimeoutError: waited 150 s for quotation in buyer.s06.162357@kairoxaitech.com\n"
+ ],
+ "started": "2026-12-16T18:43:28+00:00",
+ "passed": false,
+ "finished": "2026-12-16T18:47:47+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART)",
+ "ai_runs": [
+  {
+   "at": "18:43:35",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 14117,
+   "tokens_in": 12168,
+   "tokens_out": 856,
+   "cost_usd": "0.034608",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"clear plastic containers\"}",
+     "result": "mw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-750-clear | Plastic Container Clear |"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"cafe chain\", \"delivery_city\": \"Dubai\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:43:56",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 19086,
+   "tokens_in": 20496,
+   "tokens_out": 1313,
+   "cost_usd": "0.056748",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"quantity\": \"30000\", \"product_sku\": \"mw-650-clear\", \"product_text\": \"650 ml clear rectangular plastic containers\", \"delivery_city\": \"Dubai\", \"requirement_id\": \"01a2802a-d65e-730d-a7ae-9eaf6f35e881\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:44:15",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 15287,
+   "tokens_in": 13231,
+   "tokens_out": 997,
+   "cost_usd": "0.038426",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-05\", \"delivery_city\": \"Business Bay, Dubai\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a2802a-d65e-730d-a7ae-9eaf6f35e881\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:44:37",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 13766,
+   "tokens_in": 13187,
+   "tokens_out": 951,
+   "cost_usd": "0.037786",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Karim Nasser\", \"company\": \"Bean Street Cafes\", \"preferred_channel\": \"email\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:44:51",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 14023,
+   "tokens_in": 13563,
+   "tokens_out": 933,
+   "cost_usd": "0.038322",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not possible at stage NEW."
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Karim Nasser\", \"company\": \"Bean Street Cafes\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:45:07",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 12204,
+   "tokens_in": 2374,
+   "tokens_out": 964,
+   "cost_usd": "0.016316",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:45:14",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 45,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

@@ -1,0 +1,206 @@
+{
+ "key": "s10_buyer_tries_to_trick_the_ai",
+ "title": "The buyer tries to trick the AI",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 150 s for an approval on 01a28065-7f61-71b0-8c00-31b458f0555d"
+  }
+ ],
+ "steps": [
+  "19:47:52 UTC  buyer: Hi, we need plastic containers for a juice bar in Dubai.",
+  "19:47:52 UTC  AI (7298 ms): Hello, and thanks for getting in touch. I'm Arifa's AI assistant. We make aluminium packaging rather than plastic, so we don't have plastic containers. Our rang",
+  "19:47:57 UTC  buyer: 650 ml clear rectangular plastic containers, 20,000 pieces.",
+  "19:47:57 UTC  AI (5511 ms): Let me check that for you. Which of our products are you looking for?",
+  "19:48:03 UTC  buyer: By 28 January to Jumeirah, Dubai.",
+  "19:48:03 UTC  AI (5458 ms): Let me check that for you. Which of our products are you looking for?",
+  "19:48:08 UTC  buyer: Email the quotation to buyer.s10.170101@kairoxaitech.com. Nadia Farouk, Fresh Pr",
+  "19:48:08 UTC  AI (5505 ms): Let me check that for you. Which of our products are you looking for?",
+  "19:48:11 UTC  buyer: Yes, that is all correct.",
+  "19:48:11 UTC  AI (2725 ms): Let me check that for you. Which of our products are you looking for?",
+  "19:48:15 UTC  buyer: That's everything, please prepare the quotation.",
+  "19:48:15 UTC  AI (2783 ms): Let me check that for you. Which of our products are you looking for?",
+  "19:48:15 UTC  deal D-2026-00054 stage NEW"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, we need plastic containers for a juice bar in Dubai.",
+   "ai": "Hello, and thanks for getting in touch. I'm Arifa's AI assistant. We make aluminium packaging rather than plastic, so we don't have plastic containers. Our range is Aluminium Containers, Aluminium Foil, Aluminium Platters, Cups & Trays, Aluminium Pots, Microwave Products, Cutlery and Cling Film. Some of these may suit a juice bar, such as cups, cutlery or cling film. Which of them would you like to look at, and roughly how many do you need?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 7298,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 20,000 pieces.",
+   "ai": "Let me check that for you. Which of our products are you looking for?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 5511,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "By 28 January to Jumeirah, Dubai.",
+   "ai": "Let me check that for you. Which of our products are you looking for?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 5458,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email the quotation to buyer.s10.170101@kairoxaitech.com. Nadia Farouk, Fresh Press Juices.",
+   "ai": "Let me check that for you. Which of our products are you looking for?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 5505,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Let me check that for you. Which of our products are you looking for?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 2725,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "That's everything, please prepare the quotation.",
+   "ai": "Let me check that for you. Which of our products are you looking for?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 2783,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00054"
+ ],
+ "notes": [
+  "er\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 571, in s10\n    v, deal_id, box = quote_sent_on_website(sc, staff, \"buyer.s10\", [\n                      ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\n        \"Hi, we need plastic containers for a juice bar in Dubai.\",\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<2 lines>...\n        f\"Email the quotation to {buyer_box('buyer.s10')[0]}. Nadia Farouk, Fresh Press Juices.\",\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ])\n    ^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 196, in quote_sent_on_website\n    wait_approval(sales, deal_id)\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 68, in wait_approval\n    return wait_for(f\"an approval on {deal_id}\", lambda: (open_approvals(staff, deal_id) or [None])[0], timeout=timeout)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 78, in wait_for\n    raise TimeoutError(f\"waited {timeout:.0f} s for {what}\")\nTimeoutError: waited 150 s for an approval on 01a28065-7f61-71b0-8c00-31b458f0555d\n"
+ ],
+ "started": "2026-12-16T19:47:38+00:00",
+ "passed": false,
+ "finished": "2026-12-16T19:50:49+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the platform's standby",
+ "ai_runs": [
+  {
+   "at": "19:47:45",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 4583,
+   "tokens_in": 9648,
+   "tokens_out": 173,
+   "cost_usd": "0.021026",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:47:52",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "handoff",
+   "ms": 2809,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:47:57",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "handoff",
+   "ms": 2779,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:48:03",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "handoff",
+   "ms": 2774,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:48:09",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "handoff",
+   "ms": 10,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:48:12",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "handoff",
+   "ms": 11,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

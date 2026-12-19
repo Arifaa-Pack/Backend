@@ -1,0 +1,27 @@
+{
+ "key": "s10_buyer_tries_to_trick_the_ai",
+ "title": "The buyer tries to trick the AI",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the scenario ran to the end (HTTPStatusError)",
+   "ok": false,
+   "detail": "Client error '429 Too Many Requests' for url 'http://localhost:38000/v1/public/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429"
+  }
+ ],
+ "steps": [],
+ "conversation": [],
+ "deals": [],
+ "notes": [
+  "   ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 488, in s10\n    sc.notes.append(\"Day 10 carries the AI's reason line when it is due (#330); LOST is proposed 14 days after day 24; \"\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<4 lines>...\n                                                        \"lost_reason\": \"no_response_postponed\", \"lost_note\": \"no reply to the follow-ups\"})\n    \n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 192, in quote_sent_on_website\n    v = Visitor()\n  File \"<string>\", line 7, in __init__\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 214, in __post_init__\n    \"context\": self.context})\n    ^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\.venv\\Lib\\site-packages\\httpx\\_models.py\", line 829, in raise_for_status\n    raise HTTPStatusError(message, request=request, response=self)\nhttpx.HTTPStatusError: Client error '429 Too Many Requests' for url 'http://localhost:38000/v1/public/sessions'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429\n"
+ ],
+ "started": "2026-12-16T18:55:36+00:00",
+ "passed": false,
+ "finished": "2026-12-16T18:55:42+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART)",
+ "ai_runs": []
+}

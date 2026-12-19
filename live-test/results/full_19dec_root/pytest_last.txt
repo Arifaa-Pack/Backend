@@ -1,0 +1,32 @@
+........................................................................ [ 10%]
+........................................................................ [ 20%]
+........................................................................ [ 30%]
+........................................................................ [ 40%]
+........................................................................ [ 50%]
+........................................................................ [ 60%]
+........................................................................ [ 70%]
+........................................................................ [ 80%]
+........................................................................ [ 90%]
+..................................................................       [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+tests/unit/test_live_test_fixes.py::test_the_sender_reads_the_quote_pdf_the_crm_uploaded
+  /work/packages/kx-core-crm/src/kx/crm/quotes/pdf.py:651: DeprecationWarning: The 'initial' parameter is deprecated, use 'multiplier' instead
+    wait=wait_exponential_jitter(initial=0.5, max=8),
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+23.84s setup    tests/unit/test_featuremap.py::test_every_contract_protocol_is_mapped_to_its_implementation
+2.43s call     tests/unit/test_v2_core.py::test_voice_processes_install_the_otlp_exporter
+1.59s setup    tests/db/test_core_db.py::test_outbox_relay_in_order_once
+1.35s setup    tests/db/test_migrations_v1.py::test_versions_are_head
+0.98s teardown tests/db/test_migrations_v1.py::test_agents_columns
+0.59s call     tests/db/test_migrations_v1.py::test_sql_is_idempotent_when_rerun
+0.48s call     tests/unit/test_v2_core.py::test_gemini_standby_joins_after_claude_only_when_switched_on
+0.39s call     tests/spec/test_spec_price_list.py::test_no_offer_is_ever_below_the_minimum_or_more_than_one_step
+0.38s call     tests/spec/test_spec_negotiation_d5.py::test_never_a_jump_and_never_below_the_minimum
+0.38s call     tests/spec/test_spec_price_list.py::test_ladder_properties
+exit=0

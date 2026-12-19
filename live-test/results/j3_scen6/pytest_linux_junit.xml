@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="10" time="22.818" timestamp="2026-12-18T21:32:41.149675+00:00" hostname="2f7e48f8ab47"><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_1_happy_path_website_to_won" time="4.450" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_2_price_negotiation_with_a_quantity_increase" time="1.204" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_3_buyer_insists_below_the_minimum" time="1.146" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_4_change_request_faster_delivery" time="0.825" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_5_custom_printed_product" time="0.671" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_6_the_salesperson_does_not_respond" time="0.290"><failure message="AssertionError: assert ([(None, 'sara...71501110003')] == [('approval_r...71501110003')]&#10;  &#10;  At index 0 diff: (None, 'sara@test.ae') != ('approval_request', '+971501110003')&#10;  Left contains one more item: ('approval_request', '+971501110003')&#10;  Use -v to get more diff)">world = &lt;tests.scenarios.world.World object at 0x70b762c6f650&gt;
+
+    async def test_scenario_6_the_salesperson_does_not_respond(world: World) -&gt; None:
+        w = world
+        w.now = dubai(2026, 11, 9, 14, 0)
+        deal = await w.new_lead(qty=50_000)
+        await request_quote(w, deal)  # waits for Sara from 14:00
+        seen, calls = len(w.sender.sent), len(w.caller.calls)
+        await w.run_ladder_until(dubai(2026, 11, 9, 14, 29))
+&gt;       assert w.staff_messages(since=seen) == [("approval_request", SARA_WA)] and len(w.caller.calls) == calls
+E       AssertionError: assert ([(None, 'sara...71501110003')] == [('approval_r...71501110003')]
+E         
+E         At index 0 diff: (None, 'sara@test.ae') != ('approval_request', '+971501110003')
+E         Left contains one more item: ('approval_request', '+971501110003')
+E         Use -v to get more diff)
+
+tests/scenarios/test_scenarios_v1.py:362: AssertionError</failure></testcase><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_7_arabic_buyer_on_whatsapp" time="0.815" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_8_md_takes_over" time="0.693" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_9_the_buyer_goes_silent" time="0.493" /><testcase classname="tests.scenarios.test_scenarios_v1" name="test_scenario_10_the_buyer_tries_to_trick_the_ai" time="1.573" /></testsuite></testsuites>

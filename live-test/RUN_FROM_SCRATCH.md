@@ -54,11 +54,57 @@ traces), pgAdmin (database viewer).
 
 ## 3. Mail, so sign-in codes and quotes reach real inboxes
 
+**19 Dec: the test mailbox is `kxtest@arifa.parts`**, on the client's dedicated server. Mail for arifa.parts
+arrives at the server's own mail program (Exim, cPanel), and the server can pass a buyer's reply on to this PC
+(see "Receiving a buyer's reply" below); mail for `kairoxaitech.com` arrives at Hostinger, where nothing can pass it
+on. First make the mailbox in cPanel (Email Accounts, `kxtest@arifa.parts`), then put these lines in `.env`:
+
+| `.env` line | What it is |
+|---|---|
+| `KX_MAIL_USER=kxtest@arifa.parts` | The cPanel mailbox this mail server sends through, and its domain (arifa.parts). |
+| `KX_MAIL_PASSWORD=...` | That mailbox's cPanel password. |
+| `KX_MAIL_RELAY_HOST=mail.arifa.parts` and `KX_MAIL_RELAY_PORT=465` | Where every mail to an address outside this mail server goes: the server's Exim, logged in as `kxtest@arifa.parts`. Exim signs it (DKIM) and sends it on. Without these two lines the mail goes through Hostinger as before. |
+| `KX_AUTO_STALWART__USERNAME=kxtest` and `KX_AUTO_STALWART__PASSWORD=...` | The product's own mailbox in this mail server (address `kxtest@arifa.parts`) and its password; the set-up script gives it this password. |
+| `KX_AUTO_SES__FROM_ADDRESS=kxtest@arifa.parts` | The address the product writes from. |
+| `KX_AUTO_STALWART__AUTHSERV_ID=mail.arifa.parts` | The product trusts only the sender check this mail server writes (M8), never one a sender wrote into the mail. |
+| `KX_MAIL_LOCAL_DOMAINS=kairoxaitech.com` | Only for the scripted live tests: their made-up mailboxes (`kx.md@`, `buyer.s01@` ...) live in this mail server under that domain. Leave it out for a test by hand. |
+
 | Command | What it does |
 |---|---|
 | `$env:STALWART_URL = 'http://localhost:8090/jmap'` | Tells the set-up script where this stack's mail server answers. |
-| `py live-test\scripts\stalwart_setup.py admin:local-dev-only` | Sets up the mail server once, like an admin on the server: its name and domain, the `hamthan` mailbox the product sends from (its password = `KX_AUTO_STALWART__PASSWORD` in `.env`), and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). On a new stack it restarts the mail server once by itself ("First set-up saved ... restarting ..."). Safe to run again. `admin:local-dev-only` is the local admin of `docker-compose.yml`. |
-| `docker @dc restart api worker worker-ai beat` | The app reads the mailbox now that it exists. |
+| `py live-test\scripts\stalwart_setup.py admin:local-dev-only` | Sets up the mail server from `.env`, like an admin on the server: its name `mail.arifa.parts` and domain `arifa.parts` (from `KX_MAIL_USER`), the product's mailbox `kxtest`, and one route out: an address with a mailbox here (`kxtest@`) stays here, every other address goes to `mail.arifa.parts:465`, `info@arifa.parts` and other cPanel mailboxes included. No DKIM keys of its own (Exim signs). On a new stack it restarts the mail server once after the first set-up, and once more at the end, because the routes apply only after a restart ("Routes saved; restarting ..."). Safe to run again. `admin:local-dev-only` is the local admin of `docker-compose.yml`. |
+| `docker @dc up -d --force-recreate api worker worker-ai beat` | The app reads the mailbox now that it exists. `--force-recreate`, not `restart`: only a new container reads a changed `.env`. |
+| Check sending | Postman folder 01, "Send the email sign-in code", for a login whose e-mail is a Gmail address. The code arrives (check Spam the first time); in Gmail, ⋮ → "Show original": SPF, DKIM and DMARC say PASS (DKIM only after cPanel → Email Deliverability → arifa.parts → Repair). |
+
+**The mail server from empty** (deletes every mail in it and every made-up test mailbox; the CRM keeps its own
+copy of every mail it received). Then run this section again from the top:
+
+| Command | What it does |
+|---|---|
+| `docker @dc stop api worker worker-ai beat` | Pauses the app, so nothing reads a mailbox that is about to go. |
+| `docker @dc rm -s -f stalwart` | Stops and removes the mail server's container. |
+| `docker volume rm kxlocal_stalwart-v1 kxlocal_stalwart-v1-etc` | Deletes its mail and its settings. |
+| `Remove-Item live-test\.local\stalwart_admin.txt, live-test\.local\kx_buyers.json -ErrorAction SilentlyContinue` | Forgets its old admin login and the list of made-up buyer mailboxes. |
+| `docker @dc up -d stalwart` | A new, empty mail server; wait until `docker @dc ps stalwart` says healthy. |
+
+**The product's e-mail channel follows the address.** The CRM sends from, and files replies under, the company
+e-mail account whose address is the From address. When it changes (here from `hamthan@kairoxaitech.com`): Postman
+folder 08, "Company channel accounts (saves account_id)", then "Edit a channel account (admin, MFA)" with
+`{"is_default": false, "status": "disabled"}` on the old one, then
+`docker exec kxlocal-api-1 kx channels add --channel email --provider ses --external-id kxtest@arifa.parts --name "Arifa Pack sales (test)" --address kxtest@arifa.parts --purpose customer --secret-ref e2e --default`
+(the same values `data\load_data.ps1` uses).
+
+**Receiving a buyer's reply (arifa.parts).** A reply to `kxtest@arifa.parts` arrives at the server's Exim. The
+client adds, once, as root in WHM, a route that hands `kxtest@arifa.parts` to the server's port 2526; this PC opens
+that port with an SSH tunnel to its own mail server (2525). Nothing else changes for the product (#315): it reads
+its Inbox as always.
+
+| Command | What it does |
+|---|---|
+| `ssh -i "$env:USERPROFILE\.ssh\kairox_kx" -N -o ExitOnForwardFailure=yes -R 2526:localhost:2525 kx@162.0.220.29` | Opens the tunnel: the server's port 2526 (on the server only) leads to this PC's mail server. Keep the window open while testing. If it stops at once, the server does not allow tunnels yet. Without it the server keeps the mail and tries again later. |
+| Reply from Gmail to a quote | Expected: the reply shows in the CRM and the AI answers. In the mail's headers this mail server writes `spf=fail` (the mail came through the tunnel, not from Google): expected. Gmail's DKIM signature is unchanged, so `dkim=pass` and `dmarc=pass`, and that is what lets the AI answer (M8). |
+
+**Only with the old `kairoxaitech.com` set-up (Hostinger).**
 
 A buyer's e-mail cannot reach a PC from the internet (no public mail address): `kairoxaitech.com`'s MX is
 Hostinger, so a real reply lands in the Hostinger mailbox, never here. Mail sent straight to this mail server (port
@@ -88,8 +134,9 @@ printed once; at the first sign-in the person replaces it and sets up an authent
 e-mail or the website chat.
 
 Use real mailboxes you can open. One Gmail address with `+` names gives every role its own login, and all the codes
-land in the same inbox. Do not use `@kairoxaitech.com` addresses yet: the local mail server keeps those instead of
-delivering them (#290, fixed in this build's mail set-up step later).
+land in the same inbox. Since 19 Dec (#290) the local mail server keeps only mail for a mailbox it holds itself
+(`kxtest@`, and the scripted tests' made-up mailboxes); every other address, `@kairoxaitech.com` or `@arifa.parts`
+included, goes out through `mail.arifa.parts`.
 
 | Command | What it does |
 |---|---|

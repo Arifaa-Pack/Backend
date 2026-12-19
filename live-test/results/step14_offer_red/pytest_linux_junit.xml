@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="14.033" timestamp="2026-12-16T18:46:06.000612+00:00" hostname="b48896f2b393"><testcase classname="packages.kx-agent-framework.tests.test_offer_said_db" name="test_the_offer_made_before_the_time_limit_is_said_in_fixed_words" time="4.774"><failure message="AssertionError: I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?&#10;assert 'Our offer is AED 52.65 per unit of 500 pcs.' in &quot;I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?&quot;&#10;[+1 more line; full report in element text]">databases = &lt;kx.core.db.Databases object at 0x7ae4c254fcb0&gt;
+
+    async def test_the_offer_made_before_the_time_limit_is_said_in_fixed_words(databases: Any) -&gt; None:
+        deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.1127", "unit")], unit_price="0.1127")
+        verdict = CounterVerdict(
+            kind=CounterVerdictKind.COUNTER,
+            offer_unit_price=Decimal("0.10530"),
+            pieces_per_unit=500,
+            currency="AED",
+            concessions_left=1,
+        )
+        gw = FakeCrmGateway(deal, [verdict])
+        model = SlowReplies(
+            script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.102")), "never read: too late"] * 3
+        )
+        svc = AgentService(
+            databases=databases,
+            gateway=gw,
+            models=ModelRouter.static(model),
+            deal_summaries=False,
+            web_turn_seconds=1.0,
+        )
+        out = await svc.handle_turn(
+            InboundTurn(
+                channel="web_chat",
+                text="If we increase to 70,000 pieces, can you do AED 0.102?",
+                deal_id=deal.deal_id,
+                thread_key=f"web_chat:{uuid.uuid7()}",
+                trigger_event="website.message",
+                trigger_event_id=uuid.uuid7(),
+            )
+        )
+        assert out.reply is not None
+&gt;       assert "Our offer is AED 52.65 per unit of 500 pcs." in out.reply, out.reply
+E       AssertionError: I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?
+E       assert 'Our offer is AED 52.65 per unit of 500 pcs.' in "I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?"
+E        +  where "I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you with?" = TurnResult(reply="I'm the company's AI assistant. Let me check that for you. Is there anything else I can help you wit..., site_actions=[], moved_to=None, statuses=[], offer=OfferMade(amount=Decimal('52.6500'), currency='AED', pieces=500))).reply
+
+packages/kx-agent-framework/tests/test_offer_said_db.py:73: AssertionError</failure></testcase></testsuite></testsuites>

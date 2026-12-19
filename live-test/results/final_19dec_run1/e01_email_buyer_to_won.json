@@ -1,0 +1,380 @@
+{
+ "key": "e01_email_buyer_to_won",
+ "title": "E-mail buyer: first mail to the locked order and WON (Gulf Bites, Dubai)",
+ "channels": [
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "M8: the bridged e-mail (Hostinger DKIM) is a trusted sender, not junk",
+   "ok": true,
+   "detail": "[['true', 'false']]"
+  },
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the deal is qualified from the e-mails alone",
+   "ok": true,
+   "detail": "QUALIFIED"
+  },
+  {
+   "label": "J5: the preferred channel is e-mail, from the buyer's own words",
+   "ok": true,
+   "detail": "['01a28bd0-0ad4-708d-91e6-06457c1a891e', 'email', 'buyer.f191.ahmed.0629@kairoxaitech.com', '{\"shown\": {\"name\": \"042bee290b8a7593\", \"email\": \"79470d00f800546c\", \"country\": \"5bb02226da24b1ad\"}, \"confirmed\": {}}', '']"
+  },
+  {
+   "label": "the approved quote reaches the buyer by e-mail with its PDF, in the thread",
+   "ok": true,
+   "detail": "{\"at\": \"2026-12-19T01:00:21Z\", \"epoch\": 1797642021.0, \"subject\": \"Re: Enquiry: 650 ml containers for Gulf Bites (0629)\", \"from\": [\"hamthan@kairoxaitech.com\"], \"message_id\": \"179764202103.199.12626743567433217577@kairoxaitech.com\", \"attachments\": [\"v2-03c544835b6ce8e8.pdf\"], \"text\": \"Hi Ahmed Khan,\\n"
+  },
+  {
+   "label": "#319: QUOTATION once the quote was sent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J4: the buyer is told the reference",
+   "ok": false,
+   "detail": "D-2026-00063"
+  },
+  {
+   "label": "J3: the first agreement only reads the terms back (no final quote yet)",
+   "ok": true,
+   "detail": "Here are the agreed terms for your order:\n\n- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)\n- Quantity: 100 units (50,000 pcs)\n- Unit price: AED 56.35 per unit of 500 pcs "
+  },
+  {
+   "label": "J3: the buyer's clear yes drafts the FINAL quote for Approval 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "#335: the final version keeps the delivery the salesperson set",
+   "ok": true,
+   "detail": "10-14 working days after order confirmation"
+  },
+  {
+   "label": "READY_TO_CLOSE after the final quote",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J2: no automatic takeover at READY_TO_CLOSE",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J3/Q1 (email): the locked-order line names the reference D-2026-00063",
+   "ok": true,
+   "detail": "Your order D-2026-00063 (50,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sal"
+  },
+  {
+   "label": "J3/Q1 (email): and the salesperson's work phone from the CRM",
+   "ok": true,
+   "detail": "Your order D-2026-00063 (50,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sal"
+  },
+  {
+   "label": "J3 (email): no price in the locked-order line",
+   "ok": true,
+   "detail": "Your order D-2026-00063 (50,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sal"
+  },
+  {
+   "label": "J3: the chat never freezes after the lock (a normal answer)",
+   "ok": true,
+   "detail": "I will have it confirmed with our sales team whether matching lids are supplied separately for the 650 cc clear plastic container. \n\nWould you like us to include 50,000 lids if they are available sepa"
+  },
+  {
+   "label": "WON with the advance",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "00:59:47 UTC  buyer e-mails: Hello,\n\nWe run Gulf Bites Restaurants in Dubai. We need the 650 ml clear rectang",
+  "01:00:15 UTC  AI by e-mail 'Arifaa Pack Requirement Summary D-2026-00063' ['D-2026-00063-27b6d9eaba83.pdf']: Hi Ahmed Khan, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotati",
+  "01:00:18 UTC  quote v1 drafted by the CRM: AED 5916.7500",
+  "01:00:18 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "01:00:18 UTC  sales: approves 'Quote Q-2026-00050 v2 (revision)' (the quote for the buyer)",
+  "01:00:27 UTC  AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' ['v2-03c544835b6ce8e8.pdf']: Hi Ahmed Khan,\n\nHere is your updated quotation Q-2026-00050 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at ",
+  "01:00:28 UTC  buyer e-mails: Thank you. We accept the quotation, please go ahead with the order.",
+  "01:00:56 UTC  AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : Here are the agreed terms for your order:\n\n- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)\n- Quantity: 100 units (50,000 pcs)\n- Un",
+  "01:00:58 UTC  buyer e-mails: Yes, those terms are correct. Please go ahead.",
+  "01:01:32 UTC  AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : Thank you for confirming. The final quotation for your order reference D-2026-00063 is now being reviewed by our sales team, and Sara Test Sales will send it ov",
+  "01:01:34 UTC  sales: approves 'Quote Q-2026-00050 v3 (final)' (final quote)",
+  "01:01:43 UTC  AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' ['v3-ec128fcd55eacb13.pdf']: Hi Ahmed Khan,\n\nHere is your final quotation Q-2026-00050 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at ou",
+  "01:01:45 UTC  buyer e-mails: Can you reduce the price a little more for us?",
+  "01:02:13 UTC  AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : Your order D-2026-00063 (50,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100) is confirmed and locked at the agree",
+  "01:02:13 UTC  buyer e-mails: Understood. Separately, do you also sell matching lids for this container?",
+  "01:03:00 UTC  AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : I will have it confirmed with our sales team whether matching lids are supplied separately for the 650 cc clear plastic container. \n\nWould you like us to includ",
+  "01:03:02 UTC  sales: Mark WON with the 50% advance AED 2958.38"
+ ],
+ "conversation": [
+  {
+   "channel": "email",
+   "buyer": "Hello,\n\nWe run Gulf Bites Restaurants in Dubai. We need the 650 ml clear rectangular plastic container, 50,000 pieces, delivered to our central kitchen in Al Quoz, Dubai, by 20 January.\n\nEmail is the best way to reach me.\n\nRegards,\nAhmed Khan\nGulf Bites Restaurants",
+   "ai": "Hi Ahmed Khan, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotation.\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZDAtMGFlMi03MGEzLTk5NTEtNDM0ZWI0NDgyYTQyIiwiZXhwIjoxODAwMjM0MDA2fQ.064df8f9902760ccbf24301113a6a1d7eb321b854281c41bd26dcf5c9a936f87",
+   "subject": "Arifaa Pack Requirement Summary D-2026-00063",
+   "attachments": [
+    "D-2026-00063-27b6d9eaba83.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": null,
+   "ai": "Hi Ahmed Khan,\n\nHere is your updated quotation Q-2026-00050 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at our prices of 2026-12-19.\n\nPlease let us know if you anticipate ongoing demand or larger quantities ahead, as we would be glad to tailor this offer to suit your long-term plans.\n\n— Sara Test Sales, ARIFA PACKING & PACKAGING LLC\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZDAtMGFlMi03MGEzLTk5NTEtNDM0ZWI0NDgyYTQyIiwiZXhwIjoxODAwMjM0MDE5fQ.6c190e37a24278fdb98f09568e99214ee186353a3d99b040022eb6970b20769b",
+   "subject": "Re: Enquiry: 650 ml containers for Gulf Bites (0629)",
+   "attachments": [
+    "v2-03c544835b6ce8e8.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": "Thank you. We accept the quotation, please go ahead with the order.",
+   "ai": "Here are the agreed terms for your order:\n\n- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)\n- Quantity: 100 units (50,000 pcs)\n- Unit price: AED 56.35 per unit of 500 pcs (AED 0.1127 per piece)\n- Total before VAT: AED 5635.00\n- Incoterm: Ex-works our Ajman factory (EXW)\n- Delivery time: 10-14 working days after order confirmation\n\nThe delivery to Dubai will be arranged and quoted by our salesperson as a separate line on the quotation. \n\nCould you please confirm these terms with a clear yes so our sales team can prepare and issue the final quotation?",
+   "subject": "Re: Enquiry: 650 ml containers for Gulf Bites (0629)",
+   "attachments": []
+  },
+  {
+   "channel": "email",
+   "buyer": "Yes, those terms are correct. Please go ahead.",
+   "ai": "Thank you for confirming. The final quotation for your order reference D-2026-00063 is now being reviewed by our sales team, and Sara Test Sales will send it over to you shortly. \n\nDo you need another product or size from us as a separate new order?",
+   "subject": "Re: Enquiry: 650 ml containers for Gulf Bites (0629)",
+   "attachments": []
+  },
+  {
+   "channel": "email",
+   "buyer": null,
+   "ai": "Hi Ahmed Khan,\n\nHere is your final quotation Q-2026-00050 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at our prices of 2026-12-19.\n\n— Sara Test Sales, ARIFA PACKING & PACKAGING LLC\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZDAtMGFlMi03MGEzLTk5NTEtNDM0ZWI0NDgyYTQyIiwiZXhwIjoxODAwMjM0MDk1fQ.e9e6c2d4cf87adaceaa1f462db1323a80649fb6c9a58874ff1c3007c74c585f1",
+   "subject": "Re: Enquiry: 650 ml containers for Gulf Bites (0629)",
+   "attachments": [
+    "v3-ec128fcd55eacb13.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": "Can you reduce the price a little more for us?",
+   "ai": "Your order D-2026-00063 (50,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +971501234567. Would you also need another container size or matching cutlery from our range as a separate new order?",
+   "subject": "Re: Enquiry: 650 ml containers for Gulf Bites (0629)",
+   "attachments": []
+  },
+  {
+   "channel": "email",
+   "buyer": "Understood. Separately, do you also sell matching lids for this container?",
+   "ai": "I will have it confirmed with our sales team whether matching lids are supplied separately for the 650 cc clear plastic container. \n\nWould you like us to include 50,000 lids if they are available separately?",
+   "subject": "Re: Enquiry: 650 ml containers for Gulf Bites (0629)",
+   "attachments": []
+  }
+ ],
+ "deals": [
+  "D-2026-00063"
+ ],
+ "notes": [],
+ "started": "2026-12-19T00:59:43+00:00",
+ "passed": false,
+ "finished": "2026-12-19T01:03:06+00:00",
+ "ai_runs": [
+  {
+   "at": "00:59:57",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 15413,
+   "tokens_in": 22936,
+   "tokens_out": 794,
+   "cost_usd": "0.033695",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****63\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":null,\"company\":null,\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":true,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":null,\"quote_channel\":\"email\""
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Ahmed Khan\", \"company\": \"Gulf Bites Restaurants\", \"email_opt_in\": true, \"preferred_channel\": \"email\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"units\": \"100\", \"quantity\": \"50000\", \"needed_by\": \"2026-01-20\", \"application\": \"restaurant takeout / central kitchen\", \"product_sku\": \"mw-650-clear\", \"product_text\": \"Plastic Container Clear 650 cc\", \"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****63: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:00:07",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 6902,
+   "tokens_in": 2459,
+   "tokens_out": 333,
+   "cost_usd": "0.007639",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:00:18",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2165,
+   "tokens_in": 2271,
+   "tokens_out": 30,
+   "cost_usd": "0.003632",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:00:20",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 6,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:00:36",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 13100,
+   "tokens_in": 4133,
+   "tokens_out": 1181,
+   "cost_usd": "0.020144",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:01:07",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 13423,
+   "tokens_in": 3962,
+   "tokens_out": 1032,
+   "cost_usd": "0.018757",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:01:36",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:01:57",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 5616,
+   "tokens_in": 3768,
+   "tokens_out": 260,
+   "cost_usd": "0.009302",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:02:26",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 22816,
+   "tokens_in": 28051,
+   "tokens_out": 834,
+   "cost_usd": "0.035212",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"lid 650\"}",
+     "result": "sr-mw-650-black | Microwave Container with Lid, Black | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nsr-mw-650-clear | Microwave Container with Lid, Clear | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nac-8325 | Aluminium Container & Lid | ref 8325 | containers | 1 × 1000 pcs | tra"
+    },
+    {
+     "tool": "ask_product_specialist",
+     "status": "ok",
+     "args": "{\"question\": \"Does the Plastic Container Clear 650 cc (650ML-01-ARF-1X500-PCS) come with a matching lid, or do we sell matching lids for it separately?\"}",
+     "result": "product specialist (for you, not the buyer; check before you use it): Whether the Plastic Container Clear 650 cc (650ML-01-ARF-1X500-PCS) comes with a matching lid or if matching lids are sold separately is not in our approved content."
+    },
+    {
+     "tool": "search_knowledge",
+     "status": "ok",
+     "args": "{\"query\": \"650ML-01-ARF-1X500-PCS lid\"}",
+     "result": "[Microwave Container with Lid, Clear (650 cc)] Reference 650 cc; catalogue code ARF-MWC-650CC; family microwave; packing 5 pcs × 50 pkt\n5 pcs × 50 pkt\n650 cc\nARF-MWC-650CC\nMicrowave Container with Lid, Clear\n\n[Microwave Container with Lid, Black (650 cc)] Reference 650 cc; catalogue code ARF-MWB-650"
+    }
+   ],
+   "guards": []
+  }
+ ],
+ "rechecked": [
+  {
+   "label": "J4: the buyer is told the reference (an e-mail's subject or text)",
+   "ok": true,
+   "detail": "D-2026-00063 in: ['Arifaa Pack Requirement Summary D-2026-00063', 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)']",
+   "why": "the first check read only the e-mail body; the reference was in the summary e-mail's subject and later in the text"
+  }
+ ],
+ "passed_after_recheck": true
+}

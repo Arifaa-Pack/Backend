@@ -1,0 +1,19 @@
+...............                                                          [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.59s setup    packages/kx-cms/tests/test_cms_db.py::test_draft_publish_restore_keeps_every_version
+0.66s teardown packages/kx-cms/tests/test_cms_db.py::test_discarding_a_never_published_draft_is_a_soft_delete
+0.18s call     packages/kx-cms/tests/test_cms_db.py::test_public_api_published_only_with_etag_and_preview
+0.11s call     packages/kx-cms/tests/test_cms_db.py::test_import_site_is_idempotent
+0.06s call     packages/kx-cms/tests/test_cms_db.py::test_a_delete_is_soft_listed_and_restored_as_a_draft
+0.06s call     packages/kx-cms/tests/test_cms_db.py::test_manifest_follows_publishes
+0.06s call     packages/kx-cms/tests/test_cms_db.py::test_draft_publish_restore_keeps_every_version
+0.05s call     packages/kx-cms/tests/test_cms_db.py::test_the_erp_import_updates_the_products_packing_as_a_draft
+0.05s call     packages/kx-cms/tests/test_cms_db.py::test_workbook_saves_a_product_draft_never_live
+0.04s call     packages/kx-cms/tests/test_cms_db.py::test_unpublish_takes_it_off_and_tells_everyone
+exit=0

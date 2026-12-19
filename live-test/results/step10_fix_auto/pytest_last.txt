@@ -1,0 +1,19 @@
+..........................................................               [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+3.25s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+1.92s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+0.52s teardown packages/kx-core-automation/tests/test_auto_db.py::test_final_quote_is_sent_then_the_salesperson_alerted_and_the_manager_notified
+0.21s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_voice_note_becomes_text_and_its_audio_is_not_kept
+0.07s call     packages/kx-core-automation/tests/test_auto_optout_db.py::test_the_buyer_writing_again_restarts_the_conversation_not_the_follow_ups
+0.06s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.06s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_admin_adds_channel_accounts_without_sql
+0.06s call     packages/kx-core-automation/tests/test_auto_db.py::test_scraper_stores_proposal_once_and_isolates_failures
+0.06s setup    packages/kx-core-automation/tests/test_auto_webhooks_db.py::test_inbound_text_stored_once_and_announced_with_hash_only
+0.04s call     packages/kx-core-automation/tests/test_auto_db.py::test_email_ingest_stores_attachments_and_announces
+exit=0

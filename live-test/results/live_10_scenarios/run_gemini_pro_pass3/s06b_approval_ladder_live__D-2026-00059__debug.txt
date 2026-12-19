@@ -1,0 +1,44 @@
+Deal D-2026-00059 (01a283c1-d01f-7555-b887-5a118f9a9647)  stage QUOTATION  next: followup at 19 Dec 15:34:12
+Times in Asia/Dubai.
+
+17 Dec 15:27:26  crm         deal created                                    | stage now QUOTATION
+17 Dec 15:27:26  crm         timeline requirement (user, internal)           | Requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity
+17 Dec 15:27:26  crm         timeline contact (user, internal)               | Contact details captured
+17 Dec 15:27:26  crm         timeline deal_created (user, internal, manual)  | Deal D-20*****59 opened via manual
+17 Dec 15:27:26  crm         timeline stage (user, internal)                 | NEW → QUALIFIED (requirements complete (basic))
+17 Dec 15:27:26  crm         audit deal.created (user)                       | trace -
+17 Dec 15:27:26  crm         audit deal.stage_changed (user)                 | trace -
+17 Dec 15:27:26  crm         audit deal.qualified (user)                     | trace -
+17 Dec 15:27:28  crm         timeline approval (system, internal)            | Quote Q-20*****46 v1 awaits Test Sales's initial quote approval (AED 1,479,187.50)
+17 Dec 15:27:28  crm         timeline quote (system, internal)               | Quote Q-20*****46 v1 (initial) drafted: AED 1,479,187.50
+17 Dec 15:27:28  crm         timeline summary (system, internal)             | Requirement Summary sent to the buyer's email (no prices)
+17 Dec 15:27:28  crm         audit deal.requirement_summary (system)         | trace -
+17 Dec 15:27:28  crm         quote v1 initial                                | now superseded
+17 Dec 15:27:30  automation  message out 'summary_pdf': sent                 | Hi Hana Yousef, here's the summary of what we discussed — 12,500,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjgzYzEtZDAxZi03NT…
+17 Dec 15:27:30  agents      AI run quotation/quotation: ok                  | 2378+760 tokens, 10432 ms
+17 Dec 15:27:30  automation  message out 'md_notice': sent                   | Quote Q-20*****46 for AED 1,479,187.50 Open the CRM for the details.
+17 Dec 15:27:30  crm         timeline approval (user, internal)              | Quote Q-20*****46 v2 awaits Test Sales's revision quote approval (AED 1,479,187.50)
+17 Dec 15:27:30  crm         timeline quote (user, internal)                 | Quote Q-20*****46 v2 (revision) drafted: AED 1,479,187.50
+17 Dec 15:27:30  crm         quote v2 revision                               | now sent
+17 Dec 15:27:32  agents      AI run quotation/quotation: ok                  | 2376+1126 tokens, 12157 ms
+17 Dec 15:27:32  automation  message out 'md_notice': sent                   | Quote Q-20*****46 for AED 1,479,187.50 Open the CRM for the details.
+17 Dec 15:29:52  automation  message out 'md_notice': sent                   | Quote Q-20*****46 for AED 1,479,187.50 Open the CRM for the details.
+17 Dec 15:33:52  automation  message out 'md_notice': sent                   | Quote Q-20*****46 for AED 1,479,187.50 — Test Sales Open the CRM for the details.
+17 Dec 15:34:10  crm         timeline quote_approved (user, internal)        | Commercial quote Q-20*****46 v2 approved (manager); ready to send
+17 Dec 15:34:10  crm         timeline approval (user, internal)              | Revision approval: approved — the manager approves after the escalation (SRS scenario 6 step 3)
+17 Dec 15:34:12  automation  message out 'quote': sent                       | Hi Hana Yousef, Here is your updated quotation Q-20*****46 for 12,500,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 1,479,187.50, at our prices of 2026-12-17. We would love to hear more about your future plans or regular order volumes so we can tailor this offer to …
+17 Dec 15:34:12  agents      AI run quotation/quotation: ok                  | 0+0 tokens, 4 ms
+17 Dec 15:34:12  crm         timeline stage (system, internal)               | QUALIFIED → QUOTATION (quote sent)
+17 Dec 15:34:12  crm         timeline quote_sent (system, out)               | Quote version 2 sent
+17 Dec 15:34:12  crm         audit deal.next_action_set (system)             | trace -
+17 Dec 15:34:12  crm         audit deal.next_action_set (system)             | trace -
+17 Dec 15:34:12  crm         audit deal.next_action_set (system)             | trace -
+17 Dec 15:34:12  crm         audit deal.next_action_set (system)             | trace -
+17 Dec 15:34:12  crm         audit deal.next_action_set (system)             | trace -
+17 Dec 15:34:12  crm         audit deal.stage_changed (system)               | trace -
+
+Jobs still open or failed:
+  automation.run_approval_ladder todo     due 17 Dec 15:57:28 tries 0
+
+Waiting for:
+  nothing: no rule matched (read the last steps above)

@@ -1,0 +1,366 @@
+{
+ "key": "s06_salesperson_does_not_respond",
+ "title": "The salesperson doesn't respond: reminders, escalation, the manager approves",
+ "channels": [
+  "web_chat",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§16: a next ladder step (reminder, call, escalation) is waiting for this approval",
+   "ok": true,
+   "detail": "[['2', '2026-12-17 15:57', 'todo']]"
+  },
+  {
+   "label": "the waiting step falls inside the alert hours (08:00-22:00 Dubai)",
+   "ok": true,
+   "detail": "[['2', '2026-12-17 15:57', 'todo']]"
+  },
+  {
+   "label": "the buyer gets the quote with no extra delay",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "11:25:46 UTC  buyer: Hi, we need clear plastic containers for our cafe chain in Dubai.",
+  "11:25:46 UTC  AI (19856 ms): Hello, I am Arifa's AI sales assistant. We have clear plastic containers in our microwave range, available in 500 cc, 650 cc, 750 cc, and 1000 cc sizes. Which c",
+  "11:26:05 UTC  buyer: 650 ml clear rectangular plastic containers, 30,000 pieces.",
+  "11:26:05 UTC  AI (18366 ms): I have noted down 60 units (30,000 pieces) of the 650 cc clear plastic container for your Dubai cafes. \n\nTo send you the quotation, would you prefer to receive ",
+  "11:26:25 UTC  buyer: By 5 February, delivered to Business Bay, Dubai.",
+  "11:26:25 UTC  AI (20776 ms): I have added the delivery to Business Bay by 5 February. \n\nTo get this quotation over to you, would you prefer to receive it on WhatsApp, email, or Telegram?",
+  "11:26:51 UTC  buyer: Email me the quotation at buyer.s06.171654@kairoxaitech.com. Karim Nasser, Bean ",
+  "11:26:51 UTC  AI (25150 ms): Let me check that for you.\n\nJust to check the details we have for you:\nName: Karim Nasser\nEmail: buyer.s06.171654@kairoxaitech.com\nCountry: United Arab Emirates",
+  "11:27:03 UTC  buyer: Yes, that is all correct.",
+  "11:27:03 UTC  AI (11780 ms): Thank you, Karim. I have passed all your details to our sales team to prepare the quotation, and they will email it over to you shortly. Is there any other pack",
+  "11:27:04 UTC  deal D-2026-00058 stage QUALIFIED",
+  "11:27:06 UTC  the quote waits for the salesperson's approval (Quote Q-2026-00045 v1 (initial)); nobody acts",
+  "11:27:06 UTC  approval ladder (§16): step 1 at 2026-12-17 15:27 Dubai (done); step 2 at 2026-12-17 15:57 Dubai (todo)",
+  "11:27:06 UTC  the manager approves instead (SRS scenario 6 step 3)",
+  "11:27:14 UTC  buyer's mailbox: 'Quotation Q-2026-00045 from ARIFA PACKING & PACKAGING LLC' with ['v1-ba2ca3ebff259fa4.pdf']"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, we need clear plastic containers for our cafe chain in Dubai.",
+   "ai": "Hello, I am Arifa's AI sales assistant. We have clear plastic containers in our microwave range, available in 500 cc, 650 cc, 750 cc, and 1000 cc sizes. Which capacity would be best for your cafe?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up clear plastic containers…"
+   ],
+   "error": null,
+   "ms": 19856,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 30,000 pieces.",
+   "ai": "I have noted down 60 units (30,000 pieces) of the 650 cc clear plastic container for your Dubai cafes. \n\nTo send you the quotation, would you prefer to receive it on WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear plastic container…"
+   ],
+   "error": null,
+   "ms": 18366,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "By 5 February, delivered to Business Bay, Dubai.",
+   "ai": "I have added the delivery to Business Bay by 5 February. \n\nTo get this quotation over to you, would you prefer to receive it on WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 20776,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email me the quotation at buyer.s06.171654@kairoxaitech.com. Karim Nasser, Bean Street Cafes.",
+   "ai": "Let me check that for you.\n\nJust to check the details we have for you:\nName: Karim Nasser\nEmail: buyer.s06.171654@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…",
+    "Checking the details for you…",
+    "Checking the Aluminium Container & Lid packing…",
+    "Looking up 650 ml clear rectangular plastic contain…"
+   ],
+   "error": null,
+   "ms": 25150,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Thank you, Karim. I have passed all your details to our sales team to prepare the quotation, and they will email it over to you shortly. Is there any other packaging you need for Bean Street Cafes today?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 11780,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00058"
+ ],
+ "notes": [
+  "Dubai alert hours are 08:00-22:00 (approval.alert_hours): a step that falls after 22:00 waits until 08:00 (SRS scenario 6 step 4). Steps: 1 alert, 2 reminder (+30 min), 3 call (+60), 4 the manager (+120)."
+ ],
+ "started": "2026-12-17T11:25:20+00:00",
+ "passed": true,
+ "finished": "2026-12-17T11:27:18+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the standby (out of credit on 17 Dec)",
+ "ai_runs": [
+  {
+   "at": "11:25:26",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 13377,
+   "tokens_in": 12202,
+   "tokens_out": 868,
+   "cost_usd": "0.034820",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"clear plastic containers\"}",
+     "result": "mw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-750-clear | Plastic Container Clear |"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"cafe chain\", \"delivery_city\": \"Dubai\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:25:46",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 18288,
+   "tokens_in": 21016,
+   "tokens_out": 1339,
+   "cost_usd": "0.058100",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"quantity\": \"30000\", \"product_text\": \"650 ml clear rectangular plastic containers\", \"delivery_city\": \"Dubai\", \"requirement_id\": \"01a283c0-116e-76d9-b07f-71067d7b178b\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": \"60\", \"product_sku\": \"mw-650-clear\", \"requirement_id\": \"01a283c0-116e-76d9-b07f-71067d7b178b\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:26:05",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 14247,
+   "tokens_in": 13247,
+   "tokens_out": 986,
+   "cost_usd": "0.038326",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-05\", \"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a283c0-116e-76d9-b07f-71067d7b178b\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:26:25",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 25044,
+   "tokens_in": 6593,
+   "tokens_out": 2848,
+   "cost_usd": "0.047362",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not possible at stage NEW."
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic containers\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "shipping_cartons",
+     "status": "ok",
+     "args": "{\"requirement_id\": \"01a283c0-116e-76d9-b07f-71067d7b178b\"}",
+     "result": "no carton size on file for this product: suggest how many units go in one shipping carton, from search_knowledge, the product specialist or your packaging knowledge, say it is a suggestion, and call shipping_cartons again with units_per_carton"
+    },
+    {
+     "tool": "quote_by_email_too",
+     "status": "ok",
+     "args": "{}",
+     "result": "Noted: once our team approves the quotation it goes to them here and by email as well. You may tell them so, once."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"ac-8325\"}",
+     "result": "- 8325 ALUMINIUM CONTAINER; sold by the unit: 1 unit = 1*1000 PCS (1,000 pcs); available; better pricing from 10,000; item code 8325-01-ARF-1X1000-PCS\n- 8325 LID; sold by the unit: 1 unit = 1*1000 PCS (1,000 pcs); available; better pricing from 10,000; item code 8325-02-ARF-1X1000-PCS\nTalk about qua"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****58\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":null,\"company\":null,\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":true,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":null,\"quote_channel\":\"email\""
+    },
+    {
+     "tool": "add_timeline",
+     "status": "ok",
+     "args": "{\"summary\": \"Buyer requested quotation by email.\"}",
+     "result": "noted"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a283c0-116e-76d9-b07f-71067d7b178b\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Karim Nasser\", \"email\": \"buyer.s06.171654@kairoxaitech.com\", \"company\": \"Bean Street Cafes\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "open_new_deal",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"units\", \"quantity\": \"60\", \"needed_by\": \"2027-02-05\", \"application\": \"cafe\", \"product_text\": \"650 ml clear rectangular plastic containers\", \"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}, \"separate_order\": false}",
+     "result": "not opened: this product is already on this deal; save its details with update_requirement and its requirement_id"
+    },
+    {
+     "tool": "search_knowledge",
+     "status": "ok",
+     "args": "{\"query\": \"shipping cartons 650 cc clear plastic container\"}",
+     "result": "[Plastic Container Clear (650 cc)] Reference 650 cc; catalogue code ARF-PLA CONTAINER; family microwave; packing 1 × 500 pcs\n1 × 500 pcs\n650 cc\nARF-PLA CONTAINER\nPlastic Container Clear\nPlastic Container Clear 650 cc"
+    },
+    {
+     "tool": "ask_manufacturing_specialist",
+     "status": "ok",
+     "args": "{\"question\": \"How many 650cc clear plastic containers per shipping carton?\"}",
+     "result": "manufacturing specialist (for you, not the buyer; check before you use it): There are 500 pieces per shipping carton for the 650cc clear plastic containers. The packing configuration is exactly 1 × 500 pcs."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:26:51",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 11614,
+   "tokens_in": 13806,
+   "tokens_out": 1139,
+   "cost_usd": "0.041280",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not possible at stage NEW."
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Karim Nasser\", \"email\": \"buyer.s06.171654@kairoxaitech.com\", \"company\": \"Bean Street Cafes\", \"confirmed\": true, \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:27:12",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "11:27:14",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 20,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}
