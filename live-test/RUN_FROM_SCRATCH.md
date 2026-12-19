@@ -60,9 +60,20 @@ traces), pgAdmin (database viewer).
 | `py live-test\scripts\stalwart_setup.py admin:local-dev-only` | Sets up the mail server once, like an admin on the server: its name and domain, the `hamthan` mailbox the product sends from (its password = `KX_AUTO_STALWART__PASSWORD` in `.env`), and a route that delivers every outside address through Hostinger. Codes for a Gmail address then arrive in Gmail (check Spam the first time). On a new stack it restarts the mail server once by itself ("First set-up saved ... restarting ..."). Safe to run again. `admin:local-dev-only` is the local admin of `docker-compose.yml`. |
 | `docker @dc restart api worker worker-ai beat` | The app reads the mailbox now that it exists. |
 
-A buyer's e-mail cannot reach a PC from the internet (no public mail address), so an e-mail buyer is tested by
-sending **to this mail server** (port 2525) from a test script or a mail program; the product then reads it exactly
-as on the server. Replies and quotes go out to real addresses.
+A buyer's e-mail cannot reach a PC from the internet (no public mail address): `kairoxaitech.com`'s MX is
+Hostinger, so a real reply lands in the Hostinger mailbox, never here. Mail sent straight to this mail server (port
+2525) is not enough for the AI either: from a PC it fails the sender checks or lands in Junk (no reverse DNS, a home
+IP, SPF softfail), and the product then gives it to staff, never to the AI (M8, #145). Replies and quotes go out
+to real addresses.
+
+**For now (Hamthan, 19 Dec, #344): the IMAP bridge, test only.** `live-test\scripts\imap_bridge.py` plays the
+internet's MX hop: it watches the Hostinger inbox (read-only) and hands each new message from a test buyer to this
+mail server, byte for byte. It is never part of the product (nothing imports or starts it; #315 stays the rule).
+
+| Command | What it does |
+|---|---|
+| `uv run python live-test\scripts\imap_bridge.py buyer. 120 import` | For 2 hours, copies every mail whose From contains `buyer.` (only test buyers, never the rest of the mailbox) into the company mailbox's Inbox, the way an MX hands a mail over after its own checks (`import`: JMAP, so the home-IP hop cannot put it in Junk; Hostinger's verdict header stays on top and the product makes its own M8 decision from it). Without `import` it sends over SMTP to port 2525 instead (lands in Junk on a PC). Needs `KX_MAIL_USER` / `KX_MAIL_PASSWORD` (Hostinger) and `KX_AUTO_STALWART__USERNAME` / `_PASSWORD` in `.env`. |
+| Write as the buyer | From any mail program that sends through Hostinger as a test address of the domain, e.g. `buyer.test1@kairoxaitech.com`, to the company address; the final test script does this itself (`final_19dec.py`). Make the buyer's local mailbox first (`live_lib.mailbox`), so the AI's answers have somewhere to land. |
 
 **Never open the mail port (2525) in a browser**: the mail server reads it as a port scan and bans the PC. If that
 happened (log lines "Banned due to scan"): `Get-Content live-test\scripts\stalwart_unban.py | docker exec -i
@@ -351,3 +362,31 @@ API). They use the real AI, so each run costs money: about USD 1 to 2.50 for the
 Switch the model between runs in `.env` (`KX_PLATFORM__LLM_PRIMARY`, `KX_APP_GEMINI_MODEL_*`, `KX_APP_CLAUDE_MODEL_*`),
 then `docker @dc up -d api worker worker-ai beat`. The website allows 20 new chat sessions per PC a day: for a long
 day of runs raise `KX_APP_PUBLIC_SESSIONS_PER_IP_PER_DAY` and put it back afterwards.
+
+## 10a. The final test of 19 Dec: the whole product three times, every channel (#344)
+
+`live-test\scripts\final_19dec.py` runs the 19 Dec rules on all three channels, from outside only: website chat,
+Telegram (the update Telegram delivers to the webhook) and e-mail (a test buyer writes from Hostinger; the script
+starts the IMAP bridge of section 3 for the run). Staff act through the CRM API with the two-step sign-in. It needs a
+**salesperson with a work phone** (the locked-order line names it): `docker exec kxlocal-api-1 kx create-user --email
+kx.sales19@kairoxaitech.com --name "Sara Test Sales" --role sales --phone +971501234567`, then that login's mailbox,
+password and first sign-in as in `live_staff_setup.py` (its entry is the `sales` role in `live-test\.local\kx_staff.json`).
+
+| Command | What it does |
+|---|---|
+| `uv run python live-test\scripts\final_19dec.py run1` | The happy path on every channel: an e-mail buyer from the first mail to WON; a website buyer to the locked order; a Telegram buyer asked where to send the quote, the quote copied to the checked e-mail. |
+| `uv run python live-test\scripts\final_19dec.py run2` | Several products and channels: containers with matching lids plus a tray (two orders, two references); the salesperson takes a Telegram chat over by hand and hands it back; a website buyer moves to Telegram and the link works for one account only; an e-mail buyer asks for a target total. |
+| `uv run python live-test\scripts\final_19dec.py run3` | Edge cases: an Arabic Telegram buyer says STOP (only Telegram stops); an e-mail buyer changes the order after the lock and then stops e-mail only; a website buyer tries to trick the AI and insists below the minimum. |
+| `... run2 w03` | One scenario of a run (its key or its first part). `--no-bridge` when the run has no e-mail buyer. |
+
+Results go to `live-test\results\final_19dec_<run>\` (one JSON per scenario with the steps, the conversation and each
+check, every deal's debug story, `summary.json` with the AI spend of each call, `bridge.log`). Each run costs about
+USD 0.40-0.70 on Gemini. The results of 19 Dec are in `docs\AI_TESTED_REPORT.md` section 8a. `uv run python
+live-test\scripts\final_report.py` writes them all into `live-test\FINAL_TEST_19DEC.md` (every check, conversation
+and step; a first attempt that found a bug is kept beside its re-run).
+
+The screens, the same day: `$env:PW_DIR=...; $env:CHROME=...; node live-test\scripts\fe_usability.mjs` signs in to
+the CRM (manager, then salesperson) and the CMS (MD) like a person, with the emailed code from the staff member's own
+mailbox, opens every page and writes a screenshot, the browser errors and every failed `/v1` call per page to
+`live-test\results\fe_usability\` (the frontends run with `npm run dev` from their own repos: CRM :3100, CMS :3300,
+website :3000). Nothing is clicked that changes data.
