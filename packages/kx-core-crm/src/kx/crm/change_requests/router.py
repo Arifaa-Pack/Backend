@@ -7,7 +7,7 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Role
@@ -38,17 +38,36 @@ def router(ctx: ApiContext) -> APIRouter:
     async def inbox(
         s: Session,
         p: Staff,
+        *,
         status: Literal["open", "closed"] = "open",
         deal_id: uuid.UUID | None = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 100,
+        type: str | None = None,
+        assigned_to: uuid.UUID | None = None,
+        escalated: bool | None = None,
+        q: Annotated[str | None, Query(max_length=200)] = None,
     ) -> list[ChangeRequestOut]:
-        """Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals."""
+        """Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.
+        BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false:
+        not) and `q` (the buyer's words or their English translation); the same visibility."""
         open_ = change_requests.OPEN
         stmt = select(ChangeRequest).where(
             ChangeRequest.status.in_(open_) if status == "open" else ChangeRequest.status.not_in(open_)
         )
         if deal_id is not None:
             stmt = stmt.where(ChangeRequest.deal_id == deal_id)
+        if type is not None:
+            stmt = stmt.where(ChangeRequest.type == type)
+        if assigned_to is not None:
+            stmt = stmt.where(ChangeRequest.assigned_to == assigned_to)
+        if escalated is not None:
+            esc = ChangeRequest.escalated_at
+            stmt = stmt.where(esc.is_not(None) if escalated else esc.is_(None))
+        if q and q.strip():
+            like = f"%{q.strip()}%"
+            stmt = stmt.where(
+                or_(ChangeRequest.buyer_text.ilike(like), ChangeRequest.buyer_text_en.ilike(like))
+            )
         if p.role is Role.SALES:
             stmt = visible_to(stmt.join(Deal, Deal.id == ChangeRequest.deal_id), p)  # own + covered (§9.3)
         rows = list((await s.execute(stmt.order_by(ChangeRequest.sla_due_at).limit(limit))).scalars())

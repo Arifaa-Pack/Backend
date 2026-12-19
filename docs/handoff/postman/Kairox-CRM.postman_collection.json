@@ -6320,10 +6320,34 @@
                   "key": "limit",
                   "value": "20",
                   "description": "optional"
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "assigned_to",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "escalated",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
+                  "description": "optional",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {

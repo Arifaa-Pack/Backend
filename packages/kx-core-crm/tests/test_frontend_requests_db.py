@@ -173,3 +173,37 @@ async def test_a_salesperson_lists_who_can_cover_them_without_the_users_list(
     assert str(SALES_ID) not in {x["id"] for x in rows}
     assert all(set(x) == {"id", "full_name", "role"} and x["role"] in ("sales", "manager") for x in rows)
     assert (await client.get("/v1/users")).status_code == 403
+
+
+async def test_requests_are_filtered_by_type_person_escalation_and_the_buyers_words(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+) -> None:
+    """BE-22: type, assigned_to, escalated and q (the buyer's words or their English); nothing else changes."""
+    client, _ = api
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    tag = uuid.uuid4().hex[:8]
+    for kind, words in (("delivery", f"faster please {tag}"), ("printing", f"اطبعوا الشعار {tag}")):
+        await gw.raise_change_request(
+            deal_id, kind, words, (ChangeField(field=kind, requested=words),), AiRole.DEAL_CLOSER
+        )
+    async with databases.transaction(CRM) as s:
+        await s.execute(
+            update(m.ChangeRequest)
+            .where(m.ChangeRequest.deal_id == deal_id, m.ChangeRequest.type == "printing")
+            .values(escalated_at=func.now(), buyer_text_en=f"print the logo {tag}", assigned_to=SALES_ID)
+        )
+
+    async def types(**params: Any) -> list[str]:
+        r = await client.get("/v1/change-requests", params={"deal_id": str(deal_id), **params})
+        assert r.status_code == 200, r.text
+        return sorted(x["type"] for x in r.json())
+
+    assert await types() == ["delivery", "printing"]
+    assert await types(type="delivery") == ["delivery"]
+    assert await types(escalated="true") == ["printing"]
+    assert await types(escalated="false") == ["delivery"]
+    assert await types(assigned_to=str(SALES_ID)) == ["printing"]
+    assert await types(q=f"logo {tag}") == ["printing"]  # the English translation
+    assert await types(q=f"FASTER PLEASE {tag}") == ["delivery"]  # the buyer's own words, any case
+    assert await types(q="nothing like this") == []

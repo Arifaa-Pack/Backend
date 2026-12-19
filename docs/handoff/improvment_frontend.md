@@ -179,7 +179,7 @@ row a `<Link>` to the page, keep the row click for the mouse.
 ### 3.9 Settings, Inventory, Orders, Requests, Inbox
 
 These opened without errors for the manager. Orders and Requests gain fields from the backend list (BE-07 order
-columns, BE-21 / BE-22 request paging and filters, BE-24 deleted-items paging, BE-27 setting labels and units); each
+columns, BE-21 request paging (BE-22 filters are built), BE-24 deleted-items paging, BE-27 setting labels and units); each
 arrives through `make handoff` (CRM_API.md, OpenAPI, Postman) when it is built.
 
 ## 4. CMS
@@ -220,9 +220,9 @@ reason (Hamthan's rule: usability only; no flow, AI, guard or restriction change
 
 **Built for you on 19 Dec** (use them now): BE-11 deal search with `company_name`, `value` and `q`; BE-13
 `company_id` filter; BE-15 `reason: "mfa_required"`; BE-23 buyer and company on requests and inbox items; BE-26
-`created_at` on deals; BE-32 `POST /v1/tasks/done {ids}`; BE-12 `GET /v1/users/backups`; and from the final test the `not_assigned` /
+`created_at` on deals; BE-32 `POST /v1/tasks/done {ids}`; BE-12 `GET /v1/users/backups`; BE-22 filters on `GET /v1/change-requests` (`type`, `assigned_to`, `escalated`, `q`); and from the final test the `not_assigned` /
 `other_salesperson` reasons (3.1). **Queued** (built in the order of FRONTEND_REQUESTS_19DEC.md, each announced
-through the regenerated API documents): BE-03, 05, 07, 08 (1), 09 (1-3), 10, 20, 21, 22, 24, 25, 27, 29 and the
+through the regenerated API documents): BE-03, 05, 07, 08 (1), 09 (1-3), 10, 20, 21 (paging changes the answer's shape: agreed with Nishath first), 24, 25, 27, 29 and the
 CMS rows marked Build.
 
 ## 7. How to check your fix

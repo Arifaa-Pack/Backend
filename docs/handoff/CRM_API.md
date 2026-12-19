@@ -1642,7 +1642,7 @@ The public key that verifies staff access tokens (RS256, D26).
 
 #### `GET /v1/change-requests`
 
-Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.
+Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility.
 
 **Who:** sales, manager, admin, md
 
@@ -1653,6 +1653,10 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
 | `status` | query | `open` \| `closed` | no | default `"open"` |
 | `deal_id` | query | string (uuid) or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 200; default `100` |
+| `type` | query | string or null | no |  |
+| `assigned_to` | query | string (uuid) or null | no |  |
+| `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
 
 **Response 200:** list of `ChangeRequestOut`
 
