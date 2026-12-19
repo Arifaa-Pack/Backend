@@ -436,7 +436,10 @@ Request-shape errors (a missing or wrong field) come from the framework as `422`
     "key": "<key>",
     "value": "<value>",
     "description": "<description>",
-    "updated_at": "2026-12-15T09:00:00+04:00"
+    "updated_at": "2026-12-15T09:00:00+04:00",
+    "label": "<label>",
+    "unit": "<unit>",
+    "parts": {}
   }
 ]
 ```
@@ -484,7 +487,10 @@ Manager / admin (MFA): change one business setting (validated; logged).
   "key": "<key>",
   "value": "<value>",
   "description": "<description>",
-  "updated_at": "2026-12-15T09:00:00+04:00"
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "label": "<label>",
+  "unit": "<unit>",
+  "parts": {}
 }
 ```
 
@@ -1642,7 +1648,7 @@ The public key that verifies staff access tokens (RS256, D26).
 
 #### `GET /v1/change-requests`
 
-Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility.
+Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.
 
 **Who:** sales, manager, admin, md
 
@@ -1651,8 +1657,9 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `status` | query | `open` \| `closed` | no | default `"open"` |
-| `deal_id` | query | string (uuid) or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 200; default `100` |
+| `offset` | query | integer | no | ≥ 0; ≤ 100000; default `0` |
+| `deal_id` | query | string (uuid) or null | no |  |
 | `type` | query | string or null | no |  |
 | `assigned_to` | query | string (uuid) or null | no |  |
 | `escalated` | query | boolean or null | no |  |
@@ -1688,6 +1695,39 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
     "company_name": "<company_name>"
   }
 ]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/change-requests/counts`
+
+BE-21 (19 Dec): how many open and closed cards the list has with these filters (the same filters and visibility as the list), for the tab counts and the pager.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | query | string (uuid) or null | no |  |
+| `type` | query | string or null | no |  |
+| `assigned_to` | query | string (uuid) or null | no |  |
+| `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
+
+**Response 200:** `RequestCounts`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": 1,
+  "closed": 1
+}
 ```
 
 </details>
@@ -2167,6 +2207,7 @@ Remove the logo from quotes.
 | `user_id` | query | string (uuid) or null | no |  |
 | `period_from` | query | string (date) or null | no |  |
 | `period_to` | query | string (date) or null | no |  |
+| `compare` | query | `previous` or null | no |  |
 
 **Response 200:** `SalespersonBoard`
 
@@ -2180,7 +2221,17 @@ Remove the logo from quotes.
   "waiting_for_me": 1,
   "avg_response_minutes": 1,
   "quotes_sent": 1,
-  "deals_won": 1
+  "deals_won": 1,
+  "previous": {
+    "user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "open_deals_by_stage": {},
+    "waiting_for_me": 1,
+    "avg_response_minutes": 1,
+    "quotes_sent": 1,
+    "deals_won": 1,
+    "previous": null
+  }
 }
 ```
 
@@ -2202,6 +2253,7 @@ Remove the logo from quotes.
 |---|---|---|---|---|
 | `period_from` | query | string (date) or null | no |  |
 | `period_to` | query | string (date) or null | no |  |
+| `compare` | query | `previous` or null | no |  |
 
 **Response 200:** `ManagerBoard`
 
@@ -2219,7 +2271,8 @@ Remove the logo from quotes.
       "waiting_for_me": 1,
       "avg_response_minutes": 1,
       "quotes_sent": 1,
-      "deals_won": 1
+      "deals_won": 1,
+      "previous": null
     }
   ],
   "below_minimum_requests": 1,
@@ -2233,6 +2286,21 @@ Remove the logo from quotes.
     "deals_at_minimum": 1,
     "avg_rounds_to_minimum": 1,
     "avg_hours_to_minimum": 1
+  },
+  "previous": {
+    "period_from": "2026-12-15",
+    "period_to": "2026-12-15",
+    "salespeople": [
+      null
+    ],
+    "below_minimum_requests": 1,
+    "change_requests_by_type": {},
+    "sla_breaches": 1,
+    "price_list_changes": 1,
+    "opted_out": 1,
+    "opt_out_reasons": {},
+    "minimum_reach": null,
+    "previous": null
   }
 }
 ```
@@ -2245,7 +2313,7 @@ Remove the logo from quotes.
 
 #### `GET /v1/dashboards/md`
 
-§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue.
+§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue; BE-25 (19 Dec): won deals, best sellers, sales by hour / day / month, escalations and what the website chat brought. BE-10: `compare=previous` adds `previous`, the same board for the period of the same length just before.
 
 **Who:** md
 
@@ -2255,6 +2323,7 @@ Remove the logo from quotes.
 |---|---|---|---|---|
 | `period_from` | query | string (date) or null | no |  |
 | `period_to` | query | string (date) or null | no |  |
+| `compare` | query | `previous` or null | no |  |
 
 **Response 200:** `MdBoard`
 
@@ -2275,7 +2344,41 @@ Remove the logo from quotes.
   ],
   "takeover_queue": [
     "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
-  ]
+  ],
+  "won_deals": 0,
+  "best_sellers": [],
+  "sales_by_hour": [],
+  "sales_by_day": [],
+  "sales_by_month": [],
+  "escalated_count": 0,
+  "website": {
+    "website_deals": 1,
+    "became_buyers": 1
+  },
+  "previous": {
+    "period_from": "2026-12-15",
+    "period_to": "2026-12-15",
+    "pipeline_aed_by_stage": {},
+    "win_rate": 1,
+    "avg_discount_from_list": 1,
+    "deals_by_country": {},
+    "deals_by_category": {},
+    "deals_by_channel": {},
+    "top_buyers": [
+      {}
+    ],
+    "takeover_queue": [
+      "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    ],
+    "won_deals": 0,
+    "best_sellers": [],
+    "sales_by_hour": [],
+    "sales_by_day": [],
+    "sales_by_month": [],
+    "escalated_count": 0,
+    "website": null,
+    "previous": null
+  }
 }
 ```
 
@@ -2693,10 +2796,66 @@ Remove the logo from quotes.
       "actor_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "at": "2026-12-15T09:00:00+04:00",
       "ref_type": "<ref_type>",
-      "ref_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+      "ref_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "actor_name": "<actor_name>"
     }
   ],
   "next_cursor": "<next_cursor>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/notes`
+
+BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals, the manager, the MD): a timeline line of kind `note` with its author and time. Never sent to the buyer, never given to the AI (the AI does not read the timeline) and never translated. 422 `empty_note` for blank text.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `NoteIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `text` | string | yes | min length 1; max length 4000 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "text": "Do you have 8325 containers with lids? I need 20,000 a month in Dubai."
+}
+```
+
+</details>
+
+**Response 201:** `TimelineOut`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": 1,
+  "kind": "<kind>",
+  "channel": "<channel>",
+  "direction": "<direction>",
+  "summary": "<summary>",
+  "summary_en": "<summary_en>",
+  "actor_type": "<actor_type>",
+  "actor_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "at": "2026-12-15T09:00:00+04:00",
+  "ref_type": "<ref_type>",
+  "ref_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "actor_name": "<actor_name>"
 }
 ```
 
@@ -5681,7 +5840,7 @@ Soft delete a task (manager / MD, MFA).
 
 #### `GET /v1/deleted`
 
-Manager / MD: everything deleted, newest first, with who deleted it, when, why and how.
+Manager / MD: everything deleted, newest first, with who deleted it, when, why and how. BE-24 (19 Dec): `q` (words of what it was or of the reason), `from` / `to` (the days of the delete, the company's time, both included) and `offset` (the rows already shown) for the next page.
 
 **Who:** manager, md
 
@@ -5691,6 +5850,10 @@ Manager / MD: everything deleted, newest first, with who deleted it, when, why a
 |---|---|---|---|---|
 | `kind` | query | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 500; default `200` |
+| `q` | query | string or null | no |  |
+| `from` | query | string (date) or null | no |  |
+| `to` | query | string (date) or null | no |  |
+| `offset` | query | integer | no | ≥ 0; ≤ 100000; default `0` |
 
 **Response 200:** list of `DeletedOut`
 
@@ -5975,6 +6138,7 @@ Every editable text: the English in use, the built-in English, its placeholders 
 [
   {
     "key": "<key>",
+    "title": "",
     "group": "<group>",
     "note": "<note>",
     "placeholders": [
@@ -6037,6 +6201,7 @@ Manager / MD (MFA): new English text, live within 30 seconds; buyer and AI texts
 ```json
 {
   "key": "<key>",
+  "title": "",
   "group": "<group>",
   "note": "<note>",
   "placeholders": [
@@ -6082,6 +6247,7 @@ Manager / MD (MFA): back to the built-in wording in every language (the history 
 ```json
 {
   "key": "<key>",
+  "title": "",
   "group": "<group>",
   "note": "<note>",
   "placeholders": [
@@ -7865,7 +8031,9 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
     "cms_published": false,
     "cms_synced_at": "2026-12-15T09:00:00+04:00",
     "pieces_per_unit": 1,
-    "units_per_carton": 1
+    "units_per_carton": 1,
+    "list_price_from": "<list_price_from>",
+    "currency": "AED"
   }
 ]
 ```
@@ -7961,7 +8129,9 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
   "cms_published": false,
   "cms_synced_at": "2026-12-15T09:00:00+04:00",
   "pieces_per_unit": 1,
-  "units_per_carton": 1
+  "units_per_carton": 1,
+  "list_price_from": "<list_price_from>",
+  "currency": "AED"
 }
 ```
 
@@ -8035,6 +8205,8 @@ One product with its specification (from the CMS) and CRM-owned fields; #283 (16
   "cms_synced_at": "2026-12-15T09:00:00+04:00",
   "pieces_per_unit": 1,
   "units_per_carton": 1,
+  "list_price_from": "<list_price_from>",
+  "currency": "AED",
   "erp_category": "<erp_category>",
   "packing_items": []
 }
@@ -8071,6 +8243,7 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
 | `is_quotable` | boolean or null | no |  |
 | `default_lead_days_min` | integer or null | no |  |
 | `default_lead_days_max` | integer or null | no |  |
+| `category_code` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -8084,7 +8257,8 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
   "is_active": false,
   "is_quotable": false,
   "default_lead_days_min": 1,
-  "default_lead_days_max": 1
+  "default_lead_days_max": 1,
+  "category_code": "<category_code>"
 }
 ```
 
@@ -8113,7 +8287,9 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
   "cms_published": false,
   "cms_synced_at": "2026-12-15T09:00:00+04:00",
   "pieces_per_unit": 1,
-  "units_per_carton": 1
+  "units_per_carton": 1,
+  "list_price_from": "<list_price_from>",
+  "currency": "AED"
 }
 ```
 
@@ -8154,7 +8330,16 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
       "shipped_on": "2026-12-15",
       "delivered_on": "2026-12-15",
       "tracking_ref": "<tracking_ref>",
-      "created_at": "2026-12-15T09:00:00+04:00"
+      "created_at": "2026-12-15T09:00:00+04:00",
+      "expected_reorder_date": "2026-12-15",
+      "buyer_name": "<buyer_name>",
+      "company_name": "<company_name>",
+      "product": "<product>",
+      "more_lines": 0,
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "value": "<value>",
+      "currency": "AED"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -8260,7 +8445,14 @@ D38 "the manager can override": a manual rate for a day (it replaces that day's 
     "material_code": "<material_code>",
     "quantity": "<quantity>",
     "reserved_quantity": "<reserved_quantity>",
-    "unit": "<unit>"
+    "unit": "<unit>",
+    "product_sku": "<product_sku>",
+    "product_name": "<product_name>",
+    "material_name": "<material_name>",
+    "source": "<source>",
+    "updated_at": "2026-12-15T09:00:00+04:00",
+    "updated_by": "<updated_by>",
+    "updated_by_name": "<updated_by_name>"
   }
 ]
 ```
@@ -8311,8 +8503,52 @@ Manager or admin: set the quantity on hand of a product or material (logged).
   "material_code": "<material_code>",
   "quantity": "<quantity>",
   "reserved_quantity": "<reserved_quantity>",
-  "unit": "<unit>"
+  "unit": "<unit>",
+  "product_sku": "<product_sku>",
+  "product_name": "<product_name>",
+  "material_name": "<material_name>",
+  "source": "<source>",
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "updated_by": "<updated_by>",
+  "updated_by_name": "<updated_by_name>"
 }
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/stock/{stock_id}/history`
+
+BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with the person's name.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `stock_id` | path | string (uuid) | yes |  |
+| `limit` | query | integer | no | ≥ 1; ≤ 500; default `100` |
+
+**Response 200:** list of `StockChangeOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "at": "2026-12-15T09:00:00+04:00",
+    "action": "<action>",
+    "actor_type": "<actor_type>",
+    "actor_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "actor_name": "<actor_name>",
+    "before": {},
+    "after": {}
+  }
+]
 ```
 
 </details>
@@ -8801,6 +9037,18 @@ BE-12 (19 Dec, the frontend team): a colleague who can cover a salesperson's dea
 | `bank_name` | string or null | no |  |
 | `iban` | string or null | no |  |
 | `swift` | string or null | no |  |
+
+### `BestSeller`
+
+BE-25: one product on the final quotations of the deals won in the period.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_id` | string (uuid) or null | yes |  |
+| `sku` | string or null | yes |  |
+| `name` | string | yes |  |
+| `deals` | integer | yes |  |
+| `won_aed` | string | yes |  |
 
 ### `BuyerCard`
 
@@ -9508,6 +9756,7 @@ MD only.
 | `opted_out` | integer | yes |  |
 | `opt_out_reasons` | map of integer | yes |  |
 | `minimum_reach` | `MinimumReach` or null | no |  |
+| `previous` | `ManagerBoard` or null | no |  |
 
 ### `ManagerOfferIn`
 
@@ -9566,6 +9815,14 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `deals_by_channel` | map of integer | yes |  |
 | `top_buyers` | list of object | yes |  |
 | `takeover_queue` | list of string (uuid) | yes |  |
+| `won_deals` | integer | no | default `0` |
+| `best_sellers` | list of `BestSeller` | no | default `[]` |
+| `sales_by_hour` | list of `SalesPoint` | no | default `[]` |
+| `sales_by_day` | list of `SalesPoint` | no | default `[]` |
+| `sales_by_month` | list of `SalesPoint` | no | default `[]` |
+| `escalated_count` | integer | no | default `0` |
+| `website` | `WebsiteFigures` or null | no |  |
+| `previous` | `MdBoard` or null | no |  |
 
 ### `MinimumReach`
 
@@ -9577,6 +9834,14 @@ D67 (#9): how quickly the AI's negotiations reach the lowest price (monitored fo
 | `deals_at_minimum` | integer | yes |  |
 | `avg_rounds_to_minimum` | number or null | yes |  |
 | `avg_hours_to_minimum` | number or null | yes |  |
+
+### `NoteIn`
+
+BE-29: an internal note on a deal (staff only).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `text` | string | yes | min length 1; max length 4000 |
 
 ### `NotificationOut`
 
@@ -9632,6 +9897,15 @@ D67 (#9): how quickly the AI's negotiations reach the lowest price (monitored fo
 | `delivered_on` | string (date) or null | yes |  |
 | `tracking_ref` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
+| `expected_reorder_date` | string (date) or null | no |  |
+| `buyer_name` | string or null | no |  |
+| `company_name` | string or null | no |  |
+| `product` | string or null | no |  |
+| `more_lines` | integer | no | default `0` |
+| `quantity` | string or null | no |  |
+| `unit` | string or null | no |  |
+| `value` | string or null | no |  |
+| `currency` | string or null | no |  |
 
 ### `OrderStatusIn`
 
@@ -9890,6 +10164,8 @@ One product with its ERP packing items (outer cartons, lids ...; staff only, #28
 | `cms_synced_at` | string (date-time) or null | yes |  |
 | `pieces_per_unit` | integer or null | no |  |
 | `units_per_carton` | integer or null | no |  |
+| `list_price_from` | string or null | no |  |
+| `currency` | string or null | no |  |
 | `erp_category` | string or null | no |  |
 | `packing_items` | list of `PackingItemOut` | no | default `[]` |
 
@@ -9908,6 +10184,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `is_quotable` | boolean or null | no |  |
 | `default_lead_days_min` | integer or null | no |  |
 | `default_lead_days_max` | integer or null | no |  |
+| `category_code` | string or null | no |  |
 
 ### `ProductRow`
 
@@ -9931,6 +10208,8 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `cms_synced_at` | string (date-time) or null | yes |  |
 | `pieces_per_unit` | integer or null | no |  |
 | `units_per_carton` | integer or null | no |  |
+| `list_price_from` | string or null | no |  |
+| `currency` | string or null | no |  |
 
 ### `PublicKeyOut`
 
@@ -10058,6 +10337,15 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `repriced` | list of string (uuid) | yes |  |
 | `skipped` | map of string | yes |  |
 
+### `RequestCounts`
+
+BE-21: the totals of the requests list with its filters.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `open` | integer | yes |  |
+| `closed` | integer | yes |  |
+
 ### `RequirementIn`
 
 4 Dec (CRUD): a deal line as staff enter or correct it.
@@ -10119,6 +10407,16 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `field` | string | yes |  |
 | `error` | string | yes |  |
 
+### `SalesPoint`
+
+BE-25: the deals won in one hour of the day, one day or one month (company time) and their value.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes |  |
+| `deals` | integer | yes |  |
+| `won_aed` | string | yes |  |
+
 ### `SalespersonBoard`
 
 | Field | Type | Required | Notes |
@@ -10130,6 +10428,7 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `avg_response_minutes` | number or null | yes |  |
 | `quotes_sent` | integer | yes |  |
 | `deals_won` | integer | yes |  |
+| `previous` | `SalespersonBoard` or null | no |  |
 
 ### `SettingIn`
 
@@ -10145,6 +10444,9 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `value` | any | yes |  |
 | `description` | string | yes |  |
 | `updated_at` | string (date-time) | yes |  |
+| `label` | string or null | no |  |
+| `unit` | string or null | no |  |
+| `parts` | map of string or null | no |  |
 
 ### `SpecialPriceDeclineIn`
 
@@ -10198,6 +10500,20 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `lost_reason` | `price_too_high` \| `delivery_not_suitable` \| `bought_competitor` \| `product_unavailable` \| `no_response_postponed` \| `budget` \| `duplicate` \| `other` \| `opted_out` or null | no |  |
 | `lost_note` | string or null | no |  |
 
+### `StockChangeOut`
+
+BE-09: one change of a stock item: when, who, what (`after`: delta, quantity, reserved).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `at` | string (date-time) | yes |  |
+| `action` | string | yes |  |
+| `actor_type` | string | yes |  |
+| `actor_id` | string | yes |  |
+| `actor_name` | string or null | no |  |
+| `before` | object or null | yes |  |
+| `after` | object or null | yes |  |
+
 ### `StockIn`
 
 | Field | Type | Required | Notes |
@@ -10218,6 +10534,13 @@ The manager's one click. No `deal_ids`: every outdated quotation on the list.
 | `quantity` | string | yes |  |
 | `reserved_quantity` | string | yes |  |
 | `unit` | string | yes |  |
+| `product_sku` | string or null | no |  |
+| `product_name` | string or null | no |  |
+| `material_name` | string or null | no |  |
+| `source` | string or null | no |  |
+| `updated_at` | string (date-time) or null | no |  |
+| `updated_by` | string or null | no |  |
+| `updated_by_name` | string or null | no |  |
 
 ### `SubscriptionIn`
 
@@ -10344,6 +10667,7 @@ A message template as the admin writes it (§20.11).
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `key` | string | yes |  |
+| `title` | string | no | default `""` |
 | `group` | string | yes |  |
 | `note` | string | yes |  |
 | `placeholders` | list of string | yes |  |
@@ -10394,6 +10718,7 @@ A message template as the admin writes it (§20.11).
 | `at` | string (date-time) | yes |  |
 | `ref_type` | string or null | no |  |
 | `ref_id` | string or null | no |  |
+| `actor_name` | string or null | no |  |
 
 ### `TokenOut`
 
@@ -10521,6 +10846,15 @@ A message template as the admin writes it (§20.11).
 | `moq` | integer or null | yes |  |
 | `quantity_breaks` | list of string | yes |  |
 | `quotable` | boolean | yes |  |
+
+### `WebsiteFigures`
+
+BE-25: what the website chat brought in the period (page visitors are not counted in v1).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `website_deals` | integer | yes |  |
+| `became_buyers` | integer | yes |  |
 
 ### `WebsiteLinkIn`
 

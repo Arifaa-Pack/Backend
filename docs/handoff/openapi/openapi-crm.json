@@ -2459,6 +2459,91 @@
         }
       }
     },
+    "/v1/deals/{deal_id}/notes": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Add Note",
+        "description": "BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals, the manager, the\nMD): a timeline line of kind `note` with its author and time. Never sent to the buyer, never given to\nthe AI (the AI does not read the timeline) and never translated. 422 `empty_note` for blank text.",
+        "operationId": "add_note_v1_deals__deal_id__notes_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/deals/{deal_id}/quotes": {
       "get": {
         "tags": [
@@ -5599,7 +5684,7 @@
           "change-requests"
         ],
         "summary": "Inbox",
-        "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.\nBE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false:\nnot) and `q` (the buyer's words or their English translation); the same visibility.",
+        "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.\nBE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false:\nnot) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next\npage is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the\ntotals. The answer stays a list.",
         "operationId": "inbox_v1_change_requests_get",
         "parameters": [
           {
@@ -5617,6 +5702,30 @@
             }
           },
           {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
             "name": "deal_id",
             "in": "query",
             "required": false,
@@ -5631,18 +5740,6 @@
                 }
               ],
               "title": "Deal Id"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 200,
-              "minimum": 1,
-              "default": 100,
-              "title": "Limit"
             }
           },
           {
@@ -5739,6 +5836,154 @@
                     "$ref": "#/components/schemas/ChangeRequestOut"
                   },
                   "title": "Response Inbox V1 Change Requests Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/change-requests/counts": {
+      "get": {
+        "tags": [
+          "change-requests"
+        ],
+        "summary": "Counts",
+        "description": "BE-21 (19 Dec): how many open and closed cards the list has with these filters (the same filters\nand visibility as the list), for the tab counts and the pager.",
+        "operationId": "counts_v1_change_requests_counts_get",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "assigned_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Assigned To"
+            }
+          },
+          {
+            "name": "escalated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Escalated"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestCounts"
                 }
               }
             }
@@ -7177,6 +7422,97 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StockOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stock/{stock_id}/history": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "Stock History",
+        "description": "BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with\nthe person's name.",
+        "operationId": "stock_history_v1_stock__stock_id__history_get",
+        "parameters": [
+          {
+            "name": "stock_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Stock Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockChangeOut"
+                  },
+                  "title": "Response Stock History V1 Stock  Stock Id  History Get"
                 }
               }
             }
@@ -10678,6 +11014,23 @@
             }
           },
           {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "previous",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -10777,6 +11130,23 @@
             }
           },
           {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "previous",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare"
+            }
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,
@@ -10838,7 +11208,7 @@
           "dashboards"
         ],
         "summary": "Md",
-        "description": "\u00a721 MD: pipeline by stage, win rate, average discount from list, deals by country / category /\nchannel, top buyers, takeover queue.",
+        "description": "\u00a721 MD: pipeline by stage, win rate, average discount from list, deals by country / category /\nchannel, top buyers, takeover queue; BE-25 (19 Dec): won deals, best sellers, sales by hour / day /\nmonth, escalations and what the website chat brought. BE-10: `compare=previous` adds `previous`, the\nsame board for the period of the same length just before.",
         "operationId": "md_v1_dashboards_md_get",
         "parameters": [
           {
@@ -10873,6 +11243,23 @@
                 }
               ],
               "title": "Period To"
+            }
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "previous",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare"
             }
           },
           {
@@ -11862,7 +12249,7 @@
           "deleted items"
         ],
         "summary": "List Deleted",
-        "description": "Manager / MD: everything deleted, newest first, with who deleted it, when, why and how.",
+        "description": "Manager / MD: everything deleted, newest first, with who deleted it, when, why and how. BE-24\n(19 Dec): `q` (words of what it was or of the reason), `from` / `to` (the days of the delete, the\ncompany's time, both included) and `offset` (the rows already shown) for the next page.",
         "operationId": "list_deleted_v1_deleted_get",
         "parameters": [
           {
@@ -11900,6 +12287,69 @@
               "minimum": 1,
               "default": 200,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           },
           {
@@ -13116,6 +13566,55 @@
         },
         "type": "object",
         "title": "BankIn"
+      },
+      "BestSeller": {
+        "properties": {
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "deals": {
+            "type": "integer",
+            "title": "Deals"
+          },
+          "won_aed": {
+            "type": "string",
+            "title": "Won Aed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "sku",
+          "name",
+          "deals",
+          "won_aed"
+        ],
+        "title": "BestSeller",
+        "description": "BE-25: one product on the final quotations of the deals won in the period."
       },
       "BuyerCard": {
         "properties": {
@@ -16886,6 +17385,16 @@
                 "type": "null"
               }
             ]
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagerBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -17222,6 +17731,68 @@
             },
             "type": "array",
             "title": "Takeover Queue"
+          },
+          "won_deals": {
+            "type": "integer",
+            "title": "Won Deals",
+            "default": 0
+          },
+          "best_sellers": {
+            "items": {
+              "$ref": "#/components/schemas/BestSeller"
+            },
+            "type": "array",
+            "title": "Best Sellers",
+            "default": []
+          },
+          "sales_by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/SalesPoint"
+            },
+            "type": "array",
+            "title": "Sales By Hour",
+            "default": []
+          },
+          "sales_by_day": {
+            "items": {
+              "$ref": "#/components/schemas/SalesPoint"
+            },
+            "type": "array",
+            "title": "Sales By Day",
+            "default": []
+          },
+          "sales_by_month": {
+            "items": {
+              "$ref": "#/components/schemas/SalesPoint"
+            },
+            "type": "array",
+            "title": "Sales By Month",
+            "default": []
+          },
+          "escalated_count": {
+            "type": "integer",
+            "title": "Escalated Count",
+            "default": 0
+          },
+          "website": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebsiteFigures"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MdBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -17281,6 +17852,22 @@
         ],
         "title": "MinimumReach",
         "description": "D67 (#9): how quickly the AI's negotiations reach the lowest price (monitored for the manager)."
+      },
+      "NoteIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "NoteIn",
+        "description": "BE-29: an internal note on a deal (staff only)."
       },
       "NotificationOut": {
         "properties": {
@@ -17544,6 +18131,100 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "expected_reorder_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Reorder Date"
+          },
+          "buyer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Name"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
+          },
+          "more_lines": {
+            "type": "integer",
+            "title": "More Lines",
+            "default": 0
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           }
         },
         "type": "object",
@@ -18849,6 +19530,28 @@
             ],
             "title": "Units Per Carton"
           },
+          "list_price_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Price From"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "erp_category": {
             "anyOf": [
               {
@@ -19000,6 +19703,19 @@
               }
             ],
             "title": "Default Lead Days Max"
+          },
+          "category_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Code"
           }
         },
         "type": "object",
@@ -19138,6 +19854,28 @@
               }
             ],
             "title": "Units Per Carton"
+          },
+          "list_price_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Price From"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           }
         },
         "type": "object",
@@ -19835,6 +20573,25 @@
         ],
         "title": "RepriceOut"
       },
+      "RequestCounts": {
+        "properties": {
+          "open": {
+            "type": "integer",
+            "title": "Open"
+          },
+          "closed": {
+            "type": "integer",
+            "title": "Closed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "open",
+          "closed"
+        ],
+        "title": "RequestCounts",
+        "description": "BE-21: the totals of the requests list with its filters."
+      },
       "RequirementIn": {
         "properties": {
           "product_sku": {
@@ -20175,6 +20932,30 @@
         ],
         "title": "RowErrorOut"
       },
+      "SalesPoint": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "deals": {
+            "type": "integer",
+            "title": "Deals"
+          },
+          "won_aed": {
+            "type": "string",
+            "title": "Won Aed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "deals",
+          "won_aed"
+        ],
+        "title": "SalesPoint",
+        "description": "BE-25: the deals won in one hour of the day, one day or one month (company time) and their value."
+      },
       "SalespersonBoard": {
         "properties": {
           "user_id": {
@@ -20215,6 +20996,16 @@
           "deals_won": {
             "type": "integer",
             "title": "Deals Won"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalespersonBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -20258,6 +21049,42 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
           }
         },
         "type": "object",
@@ -20495,6 +21322,73 @@
         ],
         "title": "StageMoveIn"
       },
+      "StockChangeOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "actor_type": {
+            "type": "string",
+            "title": "Actor Type"
+          },
+          "actor_id": {
+            "type": "string",
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "action",
+          "actor_type",
+          "actor_id",
+          "before",
+          "after"
+        ],
+        "title": "StockChangeOut",
+        "description": "BE-09: one change of a stock item: when, who, what (`after`: delta, quantity, reserved)."
+      },
       "StockIn": {
         "properties": {
           "product_id": {
@@ -20589,6 +21483,84 @@
           "unit": {
             "type": "string",
             "title": "Unit"
+          },
+          "product_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Sku"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "material_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Name"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "updated_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By Name"
           }
         },
         "type": "object",
@@ -21091,6 +22063,11 @@
             "type": "string",
             "title": "Key"
           },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
           "group": {
             "type": "string",
             "title": "Group"
@@ -21396,6 +22373,17 @@
               }
             ],
             "title": "Ref Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
           }
         },
         "type": "object",
@@ -22087,6 +23075,25 @@
           "quotable"
         ],
         "title": "VariantOut"
+      },
+      "WebsiteFigures": {
+        "properties": {
+          "website_deals": {
+            "type": "integer",
+            "title": "Website Deals"
+          },
+          "became_buyers": {
+            "type": "integer",
+            "title": "Became Buyers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "website_deals",
+          "became_buyers"
+        ],
+        "title": "WebsiteFigures",
+        "description": "BE-25: what the website chat brought in the period (page visitors are not counted in v1)."
       },
       "WebsiteLinkIn": {
         "properties": {

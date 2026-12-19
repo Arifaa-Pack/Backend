@@ -2369,6 +2369,51 @@
           ]
         },
         {
+          "name": "Add note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/notes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "notes"
+              ]
+            },
+            "description": "BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals, the manager, the MD): a timeline line of kind `note` with its author and time. Never sent to the buyer, never given to the AI (the AI does not read the timeline) and never translated. 422 `empty_note` for blank text.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Add line",
           "request": {
             "method": "POST",
@@ -3950,10 +3995,34 @@
                   "key": "limit",
                   "value": "20",
                   "description": "optional"
+                },
+                {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "offset",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Manager / MD: everything deleted, newest first, with who deleted it, when, why and how.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+            "description": "Manager / MD: everything deleted, newest first, with who deleted it, when, why and how. BE-24 (19 Dec): `q` (words of what it was or of the reason), `from` / `to` (the days of the delete, the company's time, both included) and `offset` (the rows already shown) for the next page.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -4815,6 +4884,44 @@
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/stock/{{stock_id}}/history?limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "stock",
+                "{{stock_id}}",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "optional"
+                }
+              ]
+            },
+            "description": "BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with the person's name.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
             {
               "listen": "test",
               "script": {
@@ -6329,7 +6436,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/change-requests?status=open&deal_id={{deal_id}}&limit=20",
+              "raw": "{{base_url}}/v1/change-requests?status=open&limit=20&deal_id={{deal_id}}",
               "host": [
                 "{{base_url}}"
               ],
@@ -6344,13 +6451,19 @@
                   "description": "one of: open, closed; optional"
                 },
                 {
-                  "key": "deal_id",
-                  "value": "{{deal_id}}",
+                  "key": "limit",
+                  "value": "20",
                   "description": "optional"
                 },
                 {
-                  "key": "limit",
-                  "value": "20",
+                  "key": "offset",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "deal_id",
+                  "value": "{{deal_id}}",
                   "description": "optional"
                 },
                 {
@@ -6379,7 +6492,7 @@
                 }
               ]
             },
-            "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -6395,6 +6508,68 @@
                   "  const mine = list.filter(function (c) { return c.deal_id === pm.environment.get(\"deal_id\"); });",
                   "  pm.environment.set(\"cr_id\", mine.length ? mine[0].id : \"\");",
                   "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Counts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/change-requests/counts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "change-requests",
+                "counts"
+              ],
+              "query": [
+                {
+                  "key": "deal_id",
+                  "value": "{{deal_id}}",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "assigned_to",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "escalated",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
+                  "description": "optional",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "BE-21 (19 Dec): how many open and closed cards the list has with these filters (the same filters and visibility as the list), for the tab counts and the pager.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
             }
@@ -6931,6 +7106,12 @@
                   "value": "2026-11-30",
                   "description": "optional",
                   "disabled": true
+                },
+                {
+                  "key": "compare",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
                 }
               ]
             },
@@ -6973,6 +7154,12 @@
                 {
                   "key": "period_to",
                   "value": "2026-11-30",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "compare",
+                  "value": "",
                   "description": "optional",
                   "disabled": true
                 }
@@ -7019,10 +7206,16 @@
                   "value": "2026-11-30",
                   "description": "optional",
                   "disabled": true
+                },
+                {
+                  "key": "compare",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
                 }
               ]
             },
-            "description": "§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue.\n\n**Who may call it:** md\n\n**Expected on success:** HTTP 200"
+            "description": "§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue; BE-25 (19 Dec): won deals, best sellers, sales by hour / day / month, escalations and what the website chat brought. BE-10: `compare=previous` adds `previous`, the same board for the period of the same length just before.\n\n**Who may call it:** md\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -9769,6 +9962,134 @@
           ]
         },
         {
+          "name": "Bulk",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/collections/{{collection}}/bulk",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "collections",
+                "{{collection}}",
+                "bulk"
+              ]
+            },
+            "description": "#355 (19 Dec): publish, unpublish or delete (soft) several documents at once. Each one is done on its own: a refused one (no draft, family not live ...) is listed in `refused` with its reason and the others go ahead.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"publish\",\n  \"keys\": [\n    \"QA test\"\n  ],\n  \"note\": \"QA test\",\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reorder",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/order/{{collection}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "order",
+                "{{collection}}"
+              ]
+            },
+            "description": "#355 (19 Dec): the new display order (drag and drop). The keys sent come first, in that order; the ones left out follow in their current order. No draft is made; the website re-renders its lists.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keys\": [\n    \"QA test\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/search?q={{buyer_phone}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
+                  "description": "required"
+                }
+              ]
+            },
+            "description": "#355 (19 Dec): every document (any collection, not deleted) whose key or text (the draft, else the live version; English or Arabic) contains the words; at most 50.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Delete document",
           "request": {
             "method": "DELETE",
@@ -9910,6 +10231,40 @@
           ]
         },
         {
+          "name": "Version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/collections/{{collection}}/{{key}}/versions/{{number}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "collections",
+                "{{collection}}",
+                "{{key}}",
+                "versions",
+                "{{number}}"
+              ]
+            },
+            "description": "#355 (19 Dec): one version in full (what it said), to compare it before restoring it.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Preview token",
           "request": {
             "method": "POST",
@@ -9982,6 +10337,69 @@
               ]
             },
             "description": "The library, newest first (`kind` = image, video, application (PDF) or model (3D)).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted media",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/deleted",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "deleted"
+              ]
+            },
+            "description": "#355 (19 Dec), manager / MD: the deleted files, newest first (who, when, why), to restore one.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Media usage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/{{asset_id}}/usage",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "{{asset_id}}",
+                "usage"
+              ]
+            },
+            "description": "#355 (19 Dec): the documents that use this file (their draft or live version) and in which fields (`en.photos.0`), before an editor deletes or replaces it.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -10112,10 +10530,10 @@
                 "{{asset_id}}"
               ]
             },
-            "description": "Alt text per language (accessibility and SEO).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "description": "Alt text per language (accessibility and SEO) and / or #355 a new file name (only the name in the library changes; the file's address and the pages that use it stay the same).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"alt\": {}\n}",
+              "raw": "{\n  \"alt\": {},\n  \"filename\": \"QA test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

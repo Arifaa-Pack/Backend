@@ -492,6 +492,24 @@
       "package": "CRM"
     },
     {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Add note",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/notes",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals, the manager, the MD): a timeline line of kind `note` with its author and time.",
+      "expected_status": 201,
+      "package": "CRM"
+    },
+    {
       "folder": "05 Quotes, approvals and change requests",
       "name": "Quote versions of the deal (saves version_id)",
       "method": "GET",
@@ -1166,6 +1184,24 @@
     },
     {
       "folder": "05 Quotes, approvals and change requests",
+      "name": "Counts",
+      "method": "GET",
+      "path": "/v1/change-requests/counts",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "BE-21 (19 Dec): how many open and closed cards the list has with these filters (the same filters and visibility as the list), for the tab counts and the pager.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
       "name": "Get a change request",
       "method": "GET",
       "path": "/v1/change-requests/{cr_id}",
@@ -1480,6 +1516,24 @@
       "mfa_required": false,
       "auth": "staff",
       "purpose": "Manager or admin: set the quantity on hand of a product or material (logged).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "04 Products, stock and price list",
+      "name": "Stock history",
+      "method": "GET",
+      "path": "/v1/stock/{stock_id}/history",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with the person's name.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -2308,7 +2362,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue.",
+      "purpose": "§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue; BE-25 (19 Dec): won deals, best sellers, sales by hour / day / month, escalations and wh",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -3034,6 +3088,60 @@
     },
     {
       "folder": "15 CMS: website content and editors",
+      "name": "Bulk",
+      "method": "POST",
+      "path": "/v1/cms/collections/{collection}/bulk",
+      "who": "manager, md, admin, content_editor",
+      "roles": [
+        "content_editor",
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#355 (19 Dec): publish, unpublish or delete (soft) several documents at once.",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
+      "name": "Reorder",
+      "method": "PUT",
+      "path": "/v1/cms/order/{collection}",
+      "who": "manager, md, admin, content_editor",
+      "roles": [
+        "content_editor",
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#355 (19 Dec): the new display order (drag and drop).",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
+      "name": "Search",
+      "method": "GET",
+      "path": "/v1/cms/search",
+      "who": "manager, md, admin, content_editor",
+      "roles": [
+        "content_editor",
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#355 (19 Dec): every document (any collection, not deleted) whose key or text (the draft, else the live version; English or Arabic) contains the words; at most 50.",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
       "name": "Get document",
       "method": "GET",
       "path": "/v1/cms/collections/{collection}/{key}",
@@ -3208,6 +3316,24 @@
     },
     {
       "folder": "15 CMS: website content and editors",
+      "name": "Version",
+      "method": "GET",
+      "path": "/v1/cms/collections/{collection}/{key}/versions/{number}",
+      "who": "manager, md, admin, content_editor",
+      "roles": [
+        "content_editor",
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#355 (19 Dec): one version in full (what it said), to compare it before restoring it.",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
       "name": "Restore",
       "method": "POST",
       "path": "/v1/cms/collections/{collection}/{key}/versions/{number}/restore",
@@ -3262,6 +3388,40 @@
     },
     {
       "folder": "15 CMS: website content and editors",
+      "name": "Deleted media",
+      "method": "GET",
+      "path": "/v1/cms/media/deleted",
+      "who": "manager, md",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#355 (19 Dec), manager / MD: the deleted files, newest first (who, when, why), to restore one.",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
+      "name": "Media usage",
+      "method": "GET",
+      "path": "/v1/cms/media/{asset_id}/usage",
+      "who": "manager, md, admin, content_editor",
+      "roles": [
+        "content_editor",
+        "admin",
+        "manager",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#355 (19 Dec): the documents that use this file (their draft or live version) and in which fields (`en.photos.0`), before an editor deletes or replaces it.",
+      "expected_status": 200,
+      "package": "CMS"
+    },
+    {
+      "folder": "15 CMS: website content and editors",
       "name": "Start upload",
       "method": "POST",
       "path": "/v1/cms/media/uploads",
@@ -3310,7 +3470,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "Alt text per language (accessibility and SEO).",
+      "purpose": "Alt text per language (accessibility and SEO) and / or #355 a new file name (only the name in the library changes; the file's address and the pages that use it stay the same).",
       "expected_status": 200,
       "package": "CMS"
     },

@@ -261,7 +261,153 @@ The documents of one content type, in display order, with their state (draft / p
     "updated_at": "2026-12-15T09:00:00+04:00",
     "status": "draft",
     "published_version": 1,
-    "draft_revision": 1
+    "draft_revision": 1,
+    "created_by": "<created_by>",
+    "updated_by": "<updated_by>",
+    "thumbnail": "<thumbnail>",
+    "missing_arabic": false
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/cms/collections/{collection}/bulk`
+
+#355 (19 Dec): publish, unpublish or delete (soft) several documents at once. Each one is done on its own: a refused one (no draft, family not live ...) is listed in `refused` with its reason and the others go ahead.
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `collection` | path | string | yes |  |
+
+**Request body** (`application/json`): `BulkIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | `publish` \| `unpublish` \| `delete` | yes |  |
+| `keys` | list of string | yes | min items 1; max items 200 |
+| `note` | string or null | no |  |
+| `reason` | string or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "action": "publish",
+  "keys": [
+    "<keys>"
+  ],
+  "note": "<note>",
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `BulkOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "done": [
+    "<done>"
+  ],
+  "refused": [
+    {
+      "key": "<key>",
+      "reason": "<reason>",
+      "detail": "<detail>"
+    }
+  ]
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `PUT /v1/cms/order/{collection}`
+
+#355 (19 Dec): the new display order (drag and drop). The keys sent come first, in that order; the ones left out follow in their current order. No draft is made; the website re-renders its lists.
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `collection` | path | string | yes |  |
+
+**Request body** (`application/json`): `OrderIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `keys` | list of string | yes | min items 1; max items 2000 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "keys": [
+    "<keys>"
+  ]
+}
+```
+
+</details>
+
+**Response 200:** `OrderOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "keys": [
+    "<keys>"
+  ]
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/cms/search`
+
+#355 (19 Dec): every document (any collection, not deleted) whose key or text (the draft, else the live version; English or Arabic) contains the words; at most 50.
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `q` | query | string | yes | min length 2; max length 100 |
+
+**Response 200:** list of `SearchHitOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "collection": "<collection>",
+    "key": "<key>",
+    "title": "Aluminium Container & Lid",
+    "status": "draft"
   }
 ]
 ```
@@ -525,6 +671,7 @@ Throw the open draft away (a document that was never published disappears with i
   {
     "collection": "<collection>",
     "key": "<key>",
+    "title": "Aluminium Container & Lid",
     "deleted_at": "2026-12-15T09:00:00+04:00",
     "deleted_by": "<deleted_by>",
     "deleted_by_name": "<deleted_by_name>",
@@ -560,6 +707,7 @@ Throw the open draft away (a document that was never published disappears with i
 {
   "collection": "<collection>",
   "key": "<key>",
+  "title": "Aluminium Container & Lid",
   "deleted_at": "2026-12-15T09:00:00+04:00",
   "deleted_by": "<deleted_by>",
   "deleted_by_name": "<deleted_by_name>",
@@ -637,6 +785,46 @@ Every version, newest first (each publish is kept).
     "published_by_name": "<published_by_name>"
   }
 ]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/cms/collections/{collection}/{key}/versions/{number}`
+
+#355 (19 Dec): one version in full (what it said), to compare it before restoring it.
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `collection` | path | string | yes |  |
+| `key` | path | string | yes |  |
+| `number` | path | integer | yes |  |
+
+**Response 200:** `VersionOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "number": 1,
+  "status": "draft",
+  "revision": 1,
+  "data": {},
+  "author": "<author>",
+  "saved_at": "2026-12-15T09:00:00+04:00",
+  "published_at": "2026-12-15T09:00:00+04:00",
+  "published_by": "<published_by>",
+  "note": "<note>",
+  "author_name": "<author_name>",
+  "published_by_name": "<published_by_name>"
+}
 ```
 
 </details>
@@ -762,6 +950,78 @@ The library, newest first (`kind` = image, video, application (PDF) or model (3D
 
 ---
 
+#### `GET /v1/cms/media/deleted`
+
+#355 (19 Dec), manager / MD: the deleted files, newest first (who, when, why), to restore one.
+
+**Who:** manager, md
+
+**Response 200:** list of `DeletedMediaOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "id": "<id>",
+    "src": "<src>",
+    "filename": "<filename>",
+    "content_type": "<content_type>",
+    "size_bytes": 1,
+    "width": 1,
+    "height": 1,
+    "alt": {},
+    "created_at": "2026-12-15T09:00:00+04:00",
+    "deleted_at": "2026-12-15T09:00:00+04:00",
+    "deleted_by": "<deleted_by>",
+    "deleted_by_name": "<deleted_by_name>",
+    "delete_reason": "<delete_reason>"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/cms/media/{asset_id}/usage`
+
+#355 (19 Dec): the documents that use this file (their draft or live version) and in which fields (`en.photos.0`), before an editor deletes or replaces it.
+
+**Who:** content_editor, admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `asset_id` | path | string | yes |  |
+
+**Response 200:** list of `MediaUseOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "collection": "<collection>",
+    "key": "<key>",
+    "title": "Aluminium Container & Lid",
+    "status": "draft",
+    "fields": [
+      "<fields>"
+    ]
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
 #### `POST /v1/cms/media/uploads`
 
 Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then confirm. Accepted: WebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (300 MB), PDF (30 MB), GLB 3D models (50 MB).
@@ -868,7 +1128,7 @@ Step 2: the browser's PUT succeeded; the file joins the library.
 
 #### `PATCH /v1/cms/media/{asset_id}`
 
-Alt text per language (accessibility and SEO).
+Alt text per language (accessibility and SEO) and / or #355 a new file name (only the name in the library changes; the file's address and the pages that use it stay the same).
 
 **Who:** content_editor, admin, manager, md
 
@@ -882,13 +1142,15 @@ Alt text per language (accessibility and SEO).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `alt` | map of string | yes |  |
+| `alt` | map of string or null | no |  |
+| `filename` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
 ```json
 {
-  "alt": {}
+  "alt": {},
+  "filename": "<filename>"
 }
 ```
 
@@ -1339,9 +1601,38 @@ Old-site addresses that move permanently to their new page (design doc §9): eac
 
 ### `AltIn`
 
+Alt text per language and / or #355 (19 Dec) a new file name (the name shown in the library; the stored file and every page that uses it stay the same).
+
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `alt` | map of string | yes |  |
+| `alt` | map of string or null | no |  |
+| `filename` | string or null | no |  |
+
+### `BulkIn`
+
+#355: one action on several documents of a collection (each one on its own: one refusal stops only that document).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | `publish` \| `unpublish` \| `delete` | yes |  |
+| `keys` | list of string | yes | min items 1; max items 200 |
+| `note` | string or null | no |  |
+| `reason` | string or null | no |  |
+
+### `BulkOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `done` | list of string | yes |  |
+| `refused` | list of `BulkRefusal` | yes |  |
+
+### `BulkRefusal`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes |  |
+| `reason` | string | yes |  |
+| `detail` | string | yes |  |
 
 ### `CollectionInfo`
 
@@ -1389,6 +1680,7 @@ One published document in one language. `data` follows the collection's schema (
 |---|---|---|---|
 | `collection` | string | yes |  |
 | `key` | string | yes |  |
+| `title` | string or null | no |  |
 | `deleted_at` | string (date-time) | yes |  |
 | `deleted_by` | string or null | yes |  |
 | `deleted_by_name` | string or null | yes |  |
@@ -1401,6 +1693,27 @@ One published document in one language. `data` follows the collection's schema (
 |---|---|---|---|
 | `collection` | string | yes |  |
 | `key` | string | yes |  |
+| `title` | string or null | no |  |
+| `deleted_at` | string (date-time) | yes |  |
+| `deleted_by` | string or null | yes |  |
+| `deleted_by_name` | string or null | yes |  |
+| `delete_reason` | string or null | yes |  |
+
+### `DeletedMediaOut`
+
+#355: a deleted library file for the manager and the MD (who, when, why).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string | yes |  |
+| `src` | string | yes |  |
+| `filename` | string | yes |  |
+| `content_type` | string | yes |  |
+| `size_bytes` | integer | yes |  |
+| `width` | integer or null | yes |  |
+| `height` | integer or null | yes |  |
+| `alt` | map of string | yes |  |
+| `created_at` | string (date-time) | yes |  |
 | `deleted_at` | string (date-time) | yes |  |
 | `deleted_by` | string or null | yes |  |
 | `deleted_by_name` | string or null | yes |  |
@@ -1428,6 +1741,10 @@ One published document in one language. `data` follows the collection's schema (
 | `status` | `draft` \| `published` \| `changed` | yes |  |
 | `published_version` | integer or null | yes |  |
 | `draft_revision` | integer or null | yes |  |
+| `created_by` | string or null | no |  |
+| `updated_by` | string or null | no |  |
+| `thumbnail` | string or null | no |  |
+| `missing_arabic` | boolean | no | default `false` |
 
 ### `ManifestChapter`
 
@@ -1506,6 +1823,32 @@ One section of a page. `id` is the DOM id the website scrolls to (a contract wit
 | `alt` | map of string | yes |  |
 | `created_at` | string (date-time) | yes |  |
 
+### `MediaUseOut`
+
+#355: one document that uses a library file, and where (`en.photos.0`).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `collection` | string | yes |  |
+| `key` | string | yes |  |
+| `title` | string | yes |  |
+| `status` | `draft` \| `published` \| `changed` | yes |  |
+| `fields` | list of string | yes |  |
+
+### `OrderIn`
+
+#355: the new order (keys first to last); documents left out follow in their current order.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `keys` | list of string | yes | min items 1; max items 2000 |
+
+### `OrderOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `keys` | list of string | yes |  |
+
 ### `PreviewOut`
 
 | Field | Type | Required | Notes |
@@ -1569,6 +1912,15 @@ PG-03: the product, its family, the products before and after it in the catalogu
 | `data` | object | yes | Content per language: {"en": {...}, "ar": {...}} |
 | `revision` | integer or null | no | The draft revision you started from (null for a new draft) |
 | `sort_order` | integer or null | no |  |
+
+### `SearchHitOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `collection` | string | yes |  |
+| `key` | string | yes |  |
+| `title` | string | yes |  |
+| `status` | `draft` \| `published` \| `changed` | yes |  |
 
 ### `SiteManifest`
 

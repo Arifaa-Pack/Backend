@@ -1487,6 +1487,134 @@
           ]
         },
         {
+          "name": "Bulk",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/collections/{{collection}}/bulk",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "collections",
+                "{{collection}}",
+                "bulk"
+              ]
+            },
+            "description": "#355 (19 Dec): publish, unpublish or delete (soft) several documents at once. Each one is done on its own: a refused one (no draft, family not live ...) is listed in `refused` with its reason and the others go ahead.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"publish\",\n  \"keys\": [\n    \"QA test\"\n  ],\n  \"note\": \"QA test\",\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reorder",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/order/{{collection}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "order",
+                "{{collection}}"
+              ]
+            },
+            "description": "#355 (19 Dec): the new display order (drag and drop). The keys sent come first, in that order; the ones left out follow in their current order. No draft is made; the website re-renders its lists.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keys\": [\n    \"QA test\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/search?q={{buyer_phone}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{buyer_phone}}",
+                  "description": "required"
+                }
+              ]
+            },
+            "description": "#355 (19 Dec): every document (any collection, not deleted) whose key or text (the draft, else the live version; English or Arabic) contains the words; at most 50.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Delete document",
           "request": {
             "method": "DELETE",
@@ -1628,6 +1756,40 @@
           ]
         },
         {
+          "name": "Version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/collections/{{collection}}/{{key}}/versions/{{number}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "collections",
+                "{{collection}}",
+                "{{key}}",
+                "versions",
+                "{{number}}"
+              ]
+            },
+            "description": "#355 (19 Dec): one version in full (what it said), to compare it before restoring it.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Preview token",
           "request": {
             "method": "POST",
@@ -1700,6 +1862,69 @@
               ]
             },
             "description": "The library, newest first (`kind` = image, video, application (PDF) or model (3D)).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted media",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/deleted",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "deleted"
+              ]
+            },
+            "description": "#355 (19 Dec), manager / MD: the deleted files, newest first (who, when, why), to restore one.\n\n**Who may call it:** manager, md\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Media usage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/cms/media/{{asset_id}}/usage",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "media",
+                "{{asset_id}}",
+                "usage"
+              ]
+            },
+            "description": "#355 (19 Dec): the documents that use this file (their draft or live version) and in which fields (`en.photos.0`), before an editor deletes or replaces it.\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -1830,10 +2055,10 @@
                 "{{asset_id}}"
               ]
             },
-            "description": "Alt text per language (accessibility and SEO).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
+            "description": "Alt text per language (accessibility and SEO) and / or #355 a new file name (only the name in the library changes; the file's address and the pages that use it stay the same).\n\n**Who may call it:** manager, md, admin, content_editor\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"alt\": {}\n}",
+              "raw": "{\n  \"alt\": {},\n  \"filename\": \"QA test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
