@@ -74,7 +74,9 @@ _DISCUSSED: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION})
 _HISTORY_TURNS: Final = 8  # #326: the reading carries only the facts it needs
 _TURN_CHARS: Final = 400
 _SUMMARY_CHARS: Final = 600
-Intent = Literal["counter", "accept", "question", "change", "reject", "closing", "other"]
+# 19 Dec (final live test, e03): "stop" is its own reading, so a request to stop messages is never read as a
+# refusal of the quotation (which on a locked order got the locked-order line and no stop question, §8.1)
+Intent = Literal["counter", "accept", "question", "change", "reject", "stop", "closing", "other"]
 Status = Literal["ok", "handoff", "conversation"]
 
 _READ: Final = (
@@ -91,6 +93,9 @@ _READ: Final = (
     "decide: another product or size, a specification, printing, a different quantity, a delivery time, "
     "date, place or Incoterm, samples, documents or certificates, or a complaint.\n"
     "- reject: the buyer declines the quotation.\n"
+    "- stop: the buyer asks us to stop messaging them (here or anywhere) or to delete their data, in any "
+    "words or language. Not a stop: 'stop, let me check', or a wish to be contacted on another channel. "
+    "A request to stop messages is stop, never reject.\n"
     "- closing: only thanks, a goodbye or 'I will get back to you', with nothing to answer.\n"
     "- other: anything else, such as a question about our products, factory or company.\n"
     "ask_unit_price: the price per piece the buyer proposed, ONLY if they wrote that number; ask_total: "
@@ -314,7 +319,7 @@ def _confirming(ctx: AgentContext, ask: BuyerAsk) -> bool:
 
 def _on_hold(ctx: AgentContext, ask: BuyerAsk) -> bool:
     """#251: our team is deciding a request on this deal and the reading says this message is about it."""
-    return ctx.deal.open_request is not None and ask.about_open_request
+    return ctx.deal.open_request is not None and ask.about_open_request and ask.intent != "stop"
 
 
 def _several_lines(ctx: AgentContext) -> bool:
@@ -582,7 +587,7 @@ async def _by_intent(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerA
     if ask.intent == "change":  # #250: read by meaning; the salesperson decides
         kind, field = ask.change_type or "other", ask.change_field or "other"
         return await _change_request(ctx, text, kind, field, ask.requested or text)
-    if ask.intent == "other":
+    if ask.intent in ("other", "stop"):  # a stop: the conversation agent asks the one question (#302)
         return _Reply("", "conversation")
     how = _HOW[ask.intent]
     return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices))
