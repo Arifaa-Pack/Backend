@@ -28,9 +28,10 @@ from kx.core.contracts import (
     ContactPatch,
     ContactView,
     DealStage,
+    OtherDeal,
     RequirementPatch,
 )
-from kx.core.errors import NotFound, RuleViolation
+from kx.core.errors import DomainError, NotFound, RuleViolation
 from kx.core.identity import try_normalise_phone
 from kx.core.logging import content, get_logger
 from kx.core.optout import StopMatch, where_said
@@ -434,13 +435,51 @@ async def request_quote(runtime: Runtime) -> str:
     if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(fresh):
         return ASK_CHANNEL_FIRST
     await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
-    where = quote_destination((await ctx.gateway.deal_context(ctx.deal_id)).contact, ctx.channel)
+    after = await ctx.gateway.deal_context(ctx.deal_id)
+    where = quote_destination(after.contact, ctx.channel)
     return (
         f"Quotation requested; our team reviews it and then sends it once, {where}. Tell the buyer exactly "
         "that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say "
         "it also goes by email. "
         "If they want it on a different channel instead, save that with set_contact preferred_channel."
+        + await _other_orders_too(ctx, after.other_open_deals)
     )
+
+
+async def _other_orders_too(ctx: AgentContext, others: tuple[OtherDeal, ...]) -> str:
+    """19 Dec final live test (run 2): a buyer asked for two products in one chat and "please prepare the
+    quotations"; the AI qualified the order it was on, and the other order, complete in the CRM, stayed NEW
+    with no quotation and no reference told. The buyer's other NEW orders now go through the CRM's own
+    qualification as well: a complete one gets its quotation requested too; for the others the AI learns what
+    is still missing. A refusal on one of them never costs this turn's answer."""
+    done: list[str] = []
+    waiting: list[str] = []
+    for other in others:
+        if other.stage is not DealStage.NEW:
+            continue
+        try:
+            other_id = await ctx.gateway.other_deal(ctx.deal_id, other.number)
+            result = await ctx.gateway.try_qualify(other_id, ctx.spec.role)
+            if result.qualified:
+                await ctx.gateway.request_quote(other_id, ctx.spec.role)
+                done.append(f"{other.number} ({other.products})")
+            else:
+                missing = ", ".join(f.replace("_", " ") for f in result.missing_fields) or "details"
+                waiting.append(f"{other.number} ({other.products}): still needs {missing}")
+        except DomainError as exc:
+            log.info("tool.other_order_not_quoted", deal_number=other.number, reason=type(exc).__name__)
+    text = ""
+    if done:
+        text += (
+            f" The buyer's other order(s) had everything too, and their quotation is requested as well: "
+            f"{'; '.join(done)}. Tell the buyer each order reference with its product, once."
+        )
+    if waiting:
+        text += (
+            f" Their other order(s) still need details: {'; '.join(waiting)}. Ask about them next, one "
+            "question at a time (switch_deal with the number before you save anything for one)."
+        )
+    return text
 
 
 # #148 (16 Dec, Hamthan): "here and by email": the same approved quotation also goes by email
