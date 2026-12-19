@@ -7,6 +7,41 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 19 Dec, afternoon. Hamthan's answers 1-9: the frontend list and the screen fixes (#351-#355)
+
+Hamthan answered the nine questions (OPEN_QUESTIONS #345, #347, #349 confirmed; #351-#355 new) and asked for the
+backend list items that need no decision, the CMS packing field and rich text, and the screen fixes on
+`Hamthan_Fix` in each frontend repo. Usability only: no flow, AI, tool, agent, guard or restriction changes.
+
+- **Backend (`Debug_Logs`, pushed 2f93d54):** 87fa827 the decisions; 020aa0a BE-04 (a new authenticator waits
+  beside the live one, crm_0046); c3e5f08 BE-10, BE-25; afce451 BE-03, 07, 08, 09, 20, 21, 24, 27, 29 (BE-21 / 24
+  paged by `offset`, so the answers keep their shape); d1ae7bf the CMS: one packing field (cms_0004), checked rich
+  text (`kx.cms._shared.richtext`), `x-format` / `x-admin`, bulk, order, search, one version, media usage / rename /
+  deleted list, list thumbnails, editors and missing Arabic; 52ba495 hand-off regenerated; 2f93d54 the approver's
+  agreement line per unit of N pieces, and the soft-delete test on its own product (BE-03).
+- **Corrections:** BE-06 was refused by mistake in the first table: `POST /v1/products` exists (#205). BE-05 and
+  BE-20 (1) were already done. `publish_at` (CMS) is not built yet.
+- **Tests:** CMS 36/36 DB (new `test_cms_19dec_db.py`, 4), 44 non-DB; CRM 544 with one failure, fixed (the
+  soft-delete test used the seed product, now refused by BE-03), then 43/43 on the touched files; root 714/714
+  (tests/db, unit, spec); ruff, mypy --strict and lint-imports (13 kept) clean.
+- **Live stack:** image rebuilt, migrations crm_0046 and cms_0004 run (backup first: 235 of 261 product versions
+  moved `qty` into `specs.pieces_per_carton`, none left). The two CMS "backend errors" re-run from outside: the
+  preview link answers 200; the upload start 201, the file 200, confirm, rename and delete 200. The upload only
+  fails in a PC browser because the signed address names `minio:9000` (a hosts-file line fixes it; R2 on the server).
+- **Screens (`Hamthan_Fix`, pushed):** CRM 6a19510 (walk-through 2.1-3.6, 3.9, BE-31, then the hydration
+  follow-up, the refusal as a sentence and the quote table's two-line cells; build, tsc, eslint pass), CMS 9f93449
+  (b509304 rich-text editor, x-format / x-admin, bulk, order, search, versions, media, sign-in tip; 26ae99e
+  thumbnail fallback and "ERP import"; then Nishath's later 3896887 merged in: her new Overview kept, the search
+  added above it), Website 8990872 (rich text drawn as React elements, packing from `specs.pieces_per_carton`).
+  What changed, item by item: `docs/handoff/improvment_frontend.md` section 0 (images `*_fixed.png`).
+- **Walk-through after the fixes** (`live-test/results/fe_usability_fixed/`): 50 pages, 0 console errors and 0
+  failed calls except the two expected ones (the salesperson's 403 `not_assigned` on another's deal, the script's
+  404 for a CMS collection that does not exist). The hydration errors the first fix caused on four CRM pages
+  (the `<Suspense>` of 2.1) were found and fixed (`HydrationSafeSession`, the page-title slot).
+- **Clean-up:** the test salesperson `kx.sales19` was soft-deleted on the local stack after testing (#349);
+  restore it from Deleted items before a salesperson walk-through. Its 9 local test deals are unchanged.
+- **AI spend:** none this afternoon (no live AI scenario). Total for 19 Dec: Gemini USD 1.62, Claude USD 0.
+
 ## 19 Dec. J1-J8 (Hamthan's live test of 18 Dec)
 
 Built in one session on `Debug_Logs` (plan: `docs/V1_CHANGE_PLAN.md` "19 Dec chat-flow plan"; decisions

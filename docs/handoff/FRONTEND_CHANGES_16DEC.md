@@ -12,6 +12,23 @@ that built it, and its exact API (endpoints, fields, events) is in the regenerat
 Dec), on a `Hamthan_Fix` branch in each frontend repo: section 0 says which commit has what. Rizwan and Nishath take
 them over from there. **Nothing counts as done until the whole application passes the end-to-end scenarios (#316).**
 
+## 19 Dec, evening. The frontend list and the screen fixes (#351-#355)
+
+The frontend team's backend list is built (every item that needed no decision; the CMS `publish_at` still to come):
+item by item in [FRONTEND_REQUESTS_19DEC.md](FRONTEND_REQUESTS_19DEC.md). The screen fixes of the 19 Dec
+walk-through are made on `Hamthan_Fix` in each repo, on top of your latest branch (CRM and CMS `vercel_version1`,
+Website `rizwan`): [improvment_frontend.md](improvment_frontend.md) section 0 lists every change and how to compare.
+Three backend changes the screens must follow:
+
+1. **CMS packing (#353):** a product's packing is `specs.pieces_per_carton` ("Pieces per unit") with
+   `specs.units_per_carton` ("Units per shipping carton"); the `qty` field is gone from the product schema. The
+   public product still carries a read-only `qty` copy, so the current website keeps working.
+2. **CMS rich text (#354):** fields marked `"x-format": "rich-text"` hold a small Markdown (`**bold**`, `*italic*`,
+   lists, `##` / `###`, links to a site path, https, mailto or tel); HTML and images are refused on save. The CMS edits
+   it with a toolbar; the website draws it as React elements, never as HTML (Website `RichText.tsx`).
+3. **Lists keep their shape (BE-21, BE-24):** requests and deleted items page by `offset`, and the request counts
+   come from `GET /v1/change-requests/counts`.
+
 ## 19 Dec. What J1-J7 change for the screens (backend built on `Debug_Logs`, 19 Dec)
 
 From Hamthan's 18 Dec live test (OPEN_QUESTIONS #337-#343). No new endpoint; the fields and kinds below come

@@ -173,3 +173,25 @@ Re-test the 18 Dec items (J1-J8: one Telegram account per link, no automatic tak
 the order locked, one order per product with its reference, the channel asked) with
 `docs/handoff/FRONTEND_CHANGES_16DEC.md` "19 Dec". **Nothing on this page is closed until the whole application passes
 the end-to-end scenarios (#316)**; the final test is one of them.
+
+## The frontend team's list, built 19 Dec evening: what the tester checks
+
+Fields, filters and lists only (Hamthan's rule: no flow, AI, guard or restriction changes). Every endpoint is in the
+regenerated `CRM_API.md` / `CMS_API.md` and the Postman collections; the whole list with reasons is
+`FRONTEND_REQUESTS_19DEC.md`.
+
+| What | Expected | Commit | # |
+|---|---|---|---|
+| Delete a product that is on an open deal | `409`, `reason: "product_in_use"`; after the deal closes, the delete works and the product is in Deleted items | afce451 | BE-03 |
+| Start a new authenticator, don't finish | The old authenticator still signs in (the new one becomes live with its first right code); the sign-in still offers it | 020aa0a | BE-04 |
+| Orders list | `buyer_name`, `company_name`, `product`, `more_lines`, `quantity` + `unit`, `value` + `currency`, `expected_reorder_date` | afce451 | BE-07 |
+| Products list | `list_price_from` + `currency` (never the minimum or cost) | afce451 | BE-08 |
+| Stock | `material_name`, `updated_at` / `updated_by`; `GET /v1/stock/{id}/history` | afce451 | BE-09 |
+| Boards with `compare=previous` | a `previous` object with the same fields for the period before; the MD board's won deals, best sellers, sales by hour / day / month, escalations, website deals | c3e5f08 | BE-10, BE-25 |
+| Requests | `offset` + `limit`; `GET /v1/change-requests/counts` → `{open, closed}` with the same filters | afce451 | BE-21 |
+| Deleted items | `q`, `from`, `to`, `offset` | afce451 | BE-24 |
+| Settings and texts | `label`, `unit` (and parts) on settings; `title` on texts | afce451 | BE-27 |
+| A team note on a deal | `POST /v1/deals/{id}/notes {text}`: a timeline line `kind: "note"` with `actor_name`; never sent, never read by the AI | afce451 | BE-29 |
+| CMS product packing | `specs.pieces_per_carton` / `units_per_carton`; no `qty` in the schema; a save with `qty` moves it; the public product keeps a read-only `qty` | d1ae7bf | 353 |
+| CMS rich text | bold, italic, lists, `##` / `###`, links to `/…`, https, mailto, tel are saved; HTML, images, `javascript:` links and `#` / `####` headings are refused with `422 cms_invalid` | d1ae7bf | 354 |
+| CMS lists and tools | bulk (`done` / `refused`), order, search, one version, media usage / rename / deleted list, list `thumbnail` / `created_by` / `updated_by` / `missing_arabic` | d1ae7bf | 355 |

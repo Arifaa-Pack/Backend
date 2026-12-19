@@ -5,7 +5,8 @@
 // that failed (status and path). Nothing is clicked that changes data.
 //
 //   PW_DIR=<folder with node_modules/playwright-core> CHROME=<chrome.exe> node live-test/scripts/fe_usability.mjs
-// Output: live-test/results/fe_usability/report.json + shots/*.png (the frontend document's images)
+// Output: live-test/results/fe_usability/report.json + shots/*.png (the frontend document's images);
+// OUT_NAME=fe_usability_fixed writes elsewhere (19 Dec: the screens after the Hamthan_Fix changes).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(path.join(process.env.PW_DIR, 'package.json'));
 const { chromium } = require('playwright-core');
 const here = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.resolve(here, '../results/fe_usability');
+const OUT = path.resolve(here, '../results', process.env.OUT_NAME || 'fe_usability');
 const SHOTS = path.join(OUT, 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 const STAFF = JSON.parse(fs.readFileSync(path.resolve(here, '../.local/kx_staff.json'), 'utf8'));
@@ -160,12 +161,27 @@ try {
     report.pages.push(lrec);
     await login.close();
     await visit(ctx, 'cms', 'md', 'home', `${CMS}/`);
+    // 19 Dec (#355): one search over all content, typed like a person
+    await visit(ctx, 'cms', 'md', 'search', `${CMS}/`, { act: async (page) => {
+      await page.getByPlaceholder('Search all content').fill('8325');
+      await sleep(2500);
+    } });
     for (const c of ['products', 'pages', 'categories']) await visit(ctx, 'cms', 'md', `content_${c}`, `${CMS}/content/${c}`);
-    await visit(ctx, 'cms', 'md', 'product_edit', `${CMS}/content/products`, { full: true, act: async (page, rec) => {
-      const link = page.locator('a[href^="/content/products/"]').first();
-      if (await link.count()) { await link.click(); await page.waitForLoadState('networkidle').catch(() => {}); await sleep(2500); }
-      else rec.notes.push('no product link on the list');
-      rec.url = page.url();
+    // the list's rows open by a click handler, not a link (improvment_frontend 3.8), so the editor is opened directly
+    await visit(ctx, 'cms', 'md', 'product_edit', `${CMS}/content/products/ac-8325`, { full: true, wait: 2500 });
+    // 19 Dec (#355): the website order panel (opened, not saved)
+    await visit(ctx, 'cms', 'md', 'products_order', `${CMS}/content/products`, { act: async (page, rec) => {
+      const b = page.getByRole('button', { name: 'Change order' });
+      if (await b.count()) { await b.click(); await sleep(1200); } else rec.notes.push('no Change order button');
+    } });
+    // 19 Dec (#354): a rich-text field with its toolbar and preview (nothing saved)
+    await visit(ctx, 'cms', 'md', 'rich_text', `${CMS}/content/products/ac-8325`, { act: async (page, rec) => {
+      // the editor opens on its section cards: the description is under Details
+      const details = page.getByText('Details', { exact: true }).first();
+      if (await details.count()) { await details.click(); await sleep(1500); } else rec.notes.push('no Details card');
+      const b = page.getByRole('button', { name: 'Bold' }).first();
+      if (await b.count()) await b.scrollIntoViewIfNeeded(); else rec.notes.push('no rich-text toolbar');
+      await sleep(800);
     } });
     await visit(ctx, 'cms', 'md', 'media', `${CMS}/media`);
     await visit(ctx, 'cms', 'md', 'deleted', `${CMS}/deleted`);
@@ -175,6 +191,8 @@ try {
   if (PARTS.includes('web')) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await visit(ctx, 'web', 'visitor', 'home', `${SITE}/`, { wait: 3000 });
+    // 19 Dec (#353): a product page, its packing from specs.pieces_per_carton
+    await visit(ctx, 'web', 'visitor', 'product', `${SITE}/products/ac-8325`, { wait: 3000 });
     await visit(ctx, 'web', 'visitor', 'home_mobile', `${SITE}/`, {
       act: async (page) => { await page.setViewportSize({ width: 390, height: 844 }); await sleep(1500); } });
     await ctx.close();

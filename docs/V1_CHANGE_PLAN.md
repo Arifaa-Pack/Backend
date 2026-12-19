@@ -1,7 +1,10 @@
 # v1 change plan
 
-Twelve plans live in this file:
+Thirteen plans live in this file:
 
+* **19 Dec frontend-list plan (branch `Debug_Logs` + `Hamthan_Fix` in each frontend repo, built and pushed 19 Dec):**
+  Hamthan's answers 1-9 (OPEN_QUESTIONS #351-#355): the frontend team's backend list (FRONTEND_REQUESTS_19DEC.md),
+  the CMS packing field and rich text, the screen fixes of improvment_frontend.md. Work packages FL1-FL6, below, first.
 * **19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8 built 19 Dec; the final live test F1-F6 run 19 Dec):** Hamthan's decisions after his 18 Dec live
   Telegram and website test (OPEN_QUESTIONS #337-#344). Below, first.
 * **16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come):**
@@ -50,6 +53,19 @@ Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.m
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
 
 ---
+
+## 19 Dec frontend-list plan (FL1-FL6)
+
+Usability only (Hamthan's rule): no product flow, AI chat, tool, agent, guard or restriction changes.
+
+| WP | What | State |
+|---|---|---|
+| FL1 | Decisions: #345, #347, #349 confirmed; #351 (sales keep the minimum and FX), #352 (no attachments), #353 (one packing field), #354 (rich text), #355 (Claude fixes the screens on `Hamthan_Fix`) | done 87fa827 |
+| FL2 | CRM list items: BE-04 (pending authenticator, crm_0046), BE-03, 07, 08, 09, 10, 20, 21, 24, 25, 27, 29, BE-31 answer | done 020aa0a c3e5f08 afce451 |
+| FL3 | CMS: one packing field (cms_0004), rich text, x-format / x-admin, bulk, order, search, one version, media usage / rename / deleted, list fields | done d1ae7bf; `publish_at` still to build |
+| FL4 | The approver's agreement line per unit (2.3); hand-off and feature map regenerated | done 2f93d54 52ba495 |
+| FL5 | Screens on `Hamthan_Fix`: CRM 6a19510, CMS 9f93449, Website 8990872 (improvment_frontend.md section 0) | done, pushed |
+| FL6 | Live check on `kxlocal`: migrations, the CMS endpoints from outside, the walk-through after the fixes | done (`live-test/results/fe_usability_fixed/`) |
 
 ## 19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8)
 
