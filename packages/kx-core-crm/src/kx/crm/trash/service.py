@@ -7,7 +7,8 @@ The per-kind rules (who may delete what is the router's):
   a deleted deal stops its AI and follow-ups, and is hidden from the lists and from the AI;
 * a contact with open deals is not deleted (delete or close the deals first); a buyer's legal erase is the
   separate, irreversible anonymise (§22, #124/#132);
-* a deleted product is switched off for the AI and quoting; restored, it is switched on again;
+* a deleted product is switched off for the AI and quoting; restored, it is switched on again; a product on
+  a line of an open deal is not deleted (BE-03, 19 Dec);
 * a user: never the MD, never yourself; deleting ends their sessions (inactive), restoring lets them sign in.
 """
 
@@ -26,7 +27,7 @@ from kx.core.contracts import DealStage
 from kx.core.errors import Conflict, Forbidden, NotFound, RuleViolation
 from kx.crm._shared import trash
 from kx.crm._shared.journal import Actor
-from kx.crm.models import AuditEvent, Deal, Order, Payment, User
+from kx.crm.models import AuditEvent, Deal, DealRequirement, Order, Payment, User
 from kx.crm.rules import OPEN_STAGES
 
 
@@ -66,6 +67,11 @@ async def delete(
         if open_deal is not None:
             raise Conflict("this contact has open deals: delete or close them first", reason="has_deals")
     elif kind == "product":
+        if await _on_open_deal(session, row.id):
+            raise Conflict(
+                "this product is on an open deal: close the deal or remove the product line first",
+                reason="product_in_use",
+            )
         row.is_active = False
     elif kind == "user":
         if row.role == "md":
@@ -75,6 +81,23 @@ async def delete(
         row.is_active = False
     await trash.soft_delete(session, kind, row, actor=actor, reason=reason, now=now)
     return row
+
+
+async def _on_open_deal(session: AsyncSession, product_id: uuid.UUID) -> bool:
+    """BE-03 (19 Dec): a product on a line of an open deal is not deleted (its quotation is still being made
+    or negotiated); old quotations and orders keep showing a deleted product."""
+    found = await session.scalar(
+        select(DealRequirement.id)
+        .join(Deal, Deal.id == DealRequirement.deal_id)
+        .where(
+            DealRequirement.product_id == product_id,
+            DealRequirement.deleted_at.is_(None),
+            Deal.deleted_at.is_(None),
+            Deal.stage.in_([s.value for s in OPEN_STAGES]),
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def restore(session: AsyncSession, kind: str, row_id: uuid.UUID, *, actor: Actor) -> Any:
@@ -87,22 +110,40 @@ async def restore(session: AsyncSession, kind: str, row_id: uuid.UUID, *, actor:
     return row
 
 
-async def deleted_items(session: AsyncSession, kind: str | None, limit: int) -> list[DeletedItem]:
-    """Newest first: what, who (the person's name), when, why and how."""
+_SEARCHED: Final = 2000  # BE-24: the newest deleted rows per kind that a search looks through
+
+
+async def deleted_items(
+    session: AsyncSession,
+    kind: str | None,
+    limit: int,
+    *,
+    q: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    offset: int = 0,
+) -> list[DeletedItem]:
+    """Newest first: what, who (the person's name), when, why and how. BE-24 (19 Dec): `q` finds words in what
+    it was or in the reason (any case), `since` / `until` bound the time of the delete, `offset` pages."""
     kinds = [kind] if kind else list(trash.KINDS)
+    needle = (q or "").strip().lower()
     items: list[DeletedItem] = []
     for k in kinds:
         model = trash.KINDS[k]
+        stmt = select(model).where(model.deleted_at.is_not(None))
+        if since is not None:
+            stmt = stmt.where(model.deleted_at >= since)
+        if until is not None:
+            stmt = stmt.where(model.deleted_at < until)
         rows = (
             await session.execute(
-                select(model)
-                .where(model.deleted_at.is_not(None))
-                .order_by(model.deleted_at.desc())
-                .limit(limit)
+                stmt.order_by(model.deleted_at.desc()).limit(_SEARCHED if needle else offset + limit)
             )
         ).scalars()
         for r in rows:
             assert r.deleted_at is not None
+            if needle and needle not in f"{trash.label(k, r)} {r.delete_reason or ''}".lower():
+                continue
             items.append(
                 DeletedItem(
                     kind=k,
@@ -116,7 +157,7 @@ async def deleted_items(session: AsyncSession, kind: str | None, limit: int) -> 
                 )
             )
     items.sort(key=lambda i: i.deleted_at, reverse=True)
-    items = items[:limit]
+    items = items[offset : offset + limit]
     ids = {uuid.UUID(i.deleted_by) for i in items if i.deleted_by and _is_uuid(i.deleted_by)}
     names = dict(
         (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()

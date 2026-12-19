@@ -4,13 +4,14 @@
 # alias; PEP 649 (Python 3.14) lazy annotations resolve it, string annotations would not.
 
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from pydantic import BaseModel
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.core.auth import Role
+from kx.core.auth import Principal, Role
 from kx.core.db import get_or_404
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, Staff
@@ -29,6 +30,57 @@ async def _cards(s: AsyncSession, rows: list[ChangeRequest]) -> list[ChangeReque
     return [ChangeRequestOut.model_validate(c).model_copy(update=buyers.get(c.deal_id, {})) for c in rows]
 
 
+class RequestCounts(BaseModel):
+    """BE-21: the totals of the requests list with its filters."""
+
+    open: int
+    closed: int
+
+
+def _status(status: Literal["open", "closed"]) -> ColumnElement[bool]:
+    open_ = change_requests.OPEN
+    return ChangeRequest.status.in_(open_) if status == "open" else ChangeRequest.status.not_in(open_)
+
+
+class RequestFilter:
+    """BE-22 (19 Dec): the list's filters, shared by the list and its counts (BE-21), with the visibility."""
+
+    def __init__(
+        self,
+        deal_id: uuid.UUID | None = None,
+        type: str | None = None,
+        assigned_to: uuid.UUID | None = None,
+        escalated: bool | None = None,
+        q: Annotated[str | None, Query(max_length=200)] = None,
+    ) -> None:
+        self.deal_id, self.type, self.assigned_to, self.escalated, self.q = (
+            deal_id,
+            type,
+            assigned_to,
+            escalated,
+            q,
+        )
+
+    def apply[S: Select[Any]](self, stmt: S, p: Principal) -> S:
+        if self.deal_id is not None:
+            stmt = stmt.where(ChangeRequest.deal_id == self.deal_id)
+        if self.type is not None:
+            stmt = stmt.where(ChangeRequest.type == self.type)
+        if self.assigned_to is not None:
+            stmt = stmt.where(ChangeRequest.assigned_to == self.assigned_to)
+        if self.escalated is not None:
+            esc = ChangeRequest.escalated_at
+            stmt = stmt.where(esc.is_not(None) if self.escalated else esc.is_(None))
+        if self.q and self.q.strip():
+            like = f"%{self.q.strip()}%"
+            stmt = stmt.where(
+                or_(ChangeRequest.buyer_text.ilike(like), ChangeRequest.buyer_text_en.ilike(like))
+            )
+        if p.role is Role.SALES:  # own + covered (§9.3)
+            stmt = visible_to(stmt.join(Deal, Deal.id == ChangeRequest.deal_id), p)
+        return stmt
+
+
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/change-requests", tags=["change-requests"])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
@@ -38,40 +90,31 @@ def router(ctx: ApiContext) -> APIRouter:
     async def inbox(
         s: Session,
         p: Staff,
+        f: Annotated[RequestFilter, Depends()],
         *,
         status: Literal["open", "closed"] = "open",
-        deal_id: uuid.UUID | None = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 100,
-        type: str | None = None,
-        assigned_to: uuid.UUID | None = None,
-        escalated: bool | None = None,
-        q: Annotated[str | None, Query(max_length=200)] = None,
+        offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ) -> list[ChangeRequestOut]:
         """Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.
         BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false:
-        not) and `q` (the buyer's words or their English translation); the same visibility."""
-        open_ = change_requests.OPEN
-        stmt = select(ChangeRequest).where(
-            ChangeRequest.status.in_(open_) if status == "open" else ChangeRequest.status.not_in(open_)
-        )
-        if deal_id is not None:
-            stmt = stmt.where(ChangeRequest.deal_id == deal_id)
-        if type is not None:
-            stmt = stmt.where(ChangeRequest.type == type)
-        if assigned_to is not None:
-            stmt = stmt.where(ChangeRequest.assigned_to == assigned_to)
-        if escalated is not None:
-            esc = ChangeRequest.escalated_at
-            stmt = stmt.where(esc.is_not(None) if escalated else esc.is_(None))
-        if q and q.strip():
-            like = f"%{q.strip()}%"
-            stmt = stmt.where(
-                or_(ChangeRequest.buyer_text.ilike(like), ChangeRequest.buyer_text_en.ilike(like))
-            )
-        if p.role is Role.SALES:
-            stmt = visible_to(stmt.join(Deal, Deal.id == ChangeRequest.deal_id), p)  # own + covered (§9.3)
-        rows = list((await s.execute(stmt.order_by(ChangeRequest.sla_due_at).limit(limit))).scalars())
-        return await _cards(s, rows)
+        not) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next
+        page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the
+        totals. The answer stays a list."""
+        stmt = f.apply(select(ChangeRequest).where(_status(status)), p)
+        stmt = stmt.order_by(ChangeRequest.sla_due_at, ChangeRequest.id).offset(offset).limit(limit)
+        return await _cards(s, list((await s.execute(stmt)).scalars()))
+
+    @r.get("/counts", response_model=RequestCounts)
+    async def counts(s: Session, p: Staff, f: Annotated[RequestFilter, Depends()]) -> RequestCounts:
+        """BE-21 (19 Dec): how many open and closed cards the list has with these filters (the same filters
+        and visibility as the list), for the tab counts and the pager."""
+
+        async def total(status: Literal["open", "closed"]) -> int:
+            stmt = f.apply(select(func.count(ChangeRequest.id)).where(_status(status)), p)
+            return int(await s.scalar(stmt) or 0)
+
+        return RequestCounts(open=await total("open"), closed=await total("closed"))
 
     @r.get("/{cr_id}", response_model=ChangeRequestOut)
     async def card(cr_id: uuid.UUID, s: Session, p: Staff) -> ChangeRequestOut:

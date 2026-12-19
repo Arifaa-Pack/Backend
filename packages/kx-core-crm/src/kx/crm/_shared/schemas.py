@@ -341,6 +341,7 @@ class TimelineOut(_Out):
     # buyer's id); null for most lines
     ref_type: str | None = None
     ref_id: str | None = None
+    actor_name: str | None = None  # BE-29 (19 Dec): the staff member's name on a line a person wrote
 
 
 class QuoteLineOut(_Out):
@@ -606,6 +607,10 @@ class SettingOut(_Out):
     value: Any
     description: str
     updated_at: datetime
+    # BE-27 (19 Dec): the screen's label and the unit; for a setting with several values, a label per part
+    label: str | None = None
+    unit: str | None = None
+    parts: dict[str, str] | None = None
 
 
 class SettingIn(BaseModel):

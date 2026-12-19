@@ -16,15 +16,16 @@ Every delete takes an optional `reason` (shown in the deleted-items list).
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa
-from kx.core.errors import Forbidden, NotFound
+from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
@@ -70,6 +71,15 @@ class DeletedDetailOut(DeletedOut):
 
     details: dict[str, Any]
     history: list[HistoryOut]
+
+
+def _days(zone: ZoneInfo, first: date | None, last: date | None) -> tuple[datetime | None, datetime | None]:
+    """BE-24: the days `first` .. `last` (both included, the company's time) as a time window."""
+    since = datetime.combine(first, time.min, zone) if first else None
+    until = datetime.combine(last + timedelta(days=1), time.min, zone) if last else None
+    if since and until and until <= since:
+        raise RuleViolation("the end date must be on or after the start date", reason="period")
+    return since, until
 
 
 def router(ctx: ApiContext) -> APIRouter:
@@ -157,14 +167,20 @@ def router(ctx: ApiContext) -> APIRouter:
     async def list_deleted(
         s: Session,
         _: Manager,
+        *,
         kind: Kind | None = None,
         limit: Annotated[int, Query(ge=1, le=500)] = 200,
+        q: Annotated[str | None, Query(max_length=200)] = None,
+        from_: Annotated[date | None, Query(alias="from")] = None,
+        to: date | None = None,
+        offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
     ) -> list[DeletedOut]:
-        """Manager / MD: everything deleted, newest first, with who deleted it, when, why and how."""
-        return [
-            DeletedOut.model_validate(i, from_attributes=True)
-            for i in await service.deleted_items(s, kind, limit)
-        ]
+        """Manager / MD: everything deleted, newest first, with who deleted it, when, why and how. BE-24
+        (19 Dec): `q` (words of what it was or of the reason), `from` / `to` (the days of the delete, the
+        company's time, both included) and `offset` (the rows already shown) for the next page."""
+        since, until = _days(ZoneInfo((await deps.settings.get(s)).alert_hours.tz or "Asia/Dubai"), from_, to)
+        found = await service.deleted_items(s, kind, limit, q=q, since=since, until=until, offset=offset)
+        return [DeletedOut.model_validate(i, from_attributes=True) for i in found]
 
     @r.get("/deleted/{kind}/{row_id}", response_model=DeletedDetailOut)
     async def deleted_detail(kind: Kind, row_id: uuid.UUID, s: Session, _: Manager) -> DeletedDetailOut:

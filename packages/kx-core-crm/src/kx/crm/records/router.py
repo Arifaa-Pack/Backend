@@ -35,7 +35,17 @@ from kx.crm._shared.schemas import CompanyRef
 from kx.crm.catalogue import api as catalogue
 from kx.crm.deals import api as deals
 from kx.crm.deals.api import visible_to
-from kx.crm.models import Company, Contact, Deal, FxRate, Order, Product
+from kx.crm.models import (
+    Company,
+    Contact,
+    Deal,
+    FxRate,
+    Order,
+    Product,
+    ProductCategory,
+    QuoteLine,
+    QuoteVersion,
+)
 from kx.crm.pricing.api import current_tiers_many
 
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -211,6 +221,10 @@ class ProductRow(_Row):
     # while); #284: how many units fit in one shipping carton
     pieces_per_unit: int | None = None
     units_per_carton: int | None = None
+    # BE-08 (19 Dec, the frontend list): the lowest current list price of the item's price list (the price for
+    # the largest quantity) and its currency; null when it has no price. Never the minimum price or the cost.
+    list_price_from: Decimal | None = None
+    currency: str | None = None
 
     @model_validator(mode="after")
     def _unit_names(self) -> Self:
@@ -252,6 +266,8 @@ class ProductEditIn(BaseModel):
     is_quotable: bool | None = None
     default_lead_days_min: int | None = Field(default=None, ge=0, le=365)
     default_lead_days_max: int | None = Field(default=None, ge=0, le=365)
+    # BE-20 (19 Dec): correct an item's category (one of `GET /v1/categories`; an unknown code is a 422)
+    category_code: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class ProductCreateIn(BaseModel):
@@ -291,6 +307,16 @@ class OrderRow(_Row):
     delivered_on: date | None
     tracking_ref: str | None
     created_at: datetime
+    # BE-07 (19 Dec, the frontend list): who ordered what, from the deal and its final quotation
+    expected_reorder_date: date | None = None  # D15: stored at WON
+    buyer_name: str | None = None
+    company_name: str | None = None
+    product: str | None = None  # the final quotation's first product line
+    more_lines: int = 0  # how many more product lines the final quotation has
+    quantity: Decimal | None = None  # of that first line, in its unit
+    unit: str | None = None
+    value: Decimal | None = None  # the final quotation's total (VAT included)
+    currency: str | None = None
 
 
 class FxRow(_Row):
@@ -304,6 +330,62 @@ class FxIn(BaseModel):
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     rate_to_aed: Decimal = Field(gt=0, max_digits=18, decimal_places=8)
     as_of: date
+
+
+def _with_list_price(row: ProductRow, tiers: tuple[Any, ...]) -> ProductRow:
+    """BE-08: "from AED x" on the product list: the lowest list price of the current version (staff only;
+    the minimum price is never part of it)."""
+    if not tiers:
+        return row
+    return row.model_copy(update={"list_price_from": min(t.list_price for t in tiers), "currency": "AED"})
+
+
+async def _order_details(s: AsyncSession, rows: list[Order]) -> dict[uuid.UUID, dict[str, Any]]:
+    """BE-07: the buyer, the company and the final quotation's first product line and total of each order, in
+    three queries for the whole page."""
+    if not rows:
+        return {}
+    who = {
+        d: (n, c)
+        for d, n, c in (
+            await s.execute(
+                select(Deal.id, Contact.full_name, Company.name)
+                .join(Contact, Contact.id == Deal.primary_contact_id)
+                .outerjoin(Company, Company.id == Deal.company_id)
+                .where(Deal.id.in_([o.deal_id for o in rows]))
+            )
+        ).tuples()
+    }
+    vids = [o.final_quote_version_id for o in rows]
+    versions = {
+        v.id: v for v in (await s.execute(select(QuoteVersion).where(QuoteVersion.id.in_(vids)))).scalars()
+    }
+    lines: dict[uuid.UUID, list[QuoteLine]] = {}
+    for ln in (
+        await s.execute(
+            select(QuoteLine)
+            .where(QuoteLine.quote_version_id.in_(vids), QuoteLine.line_type == "product")
+            .order_by(QuoteLine.quote_version_id, QuoteLine.line_no)
+        )
+    ).scalars():
+        lines.setdefault(ln.quote_version_id, []).append(ln)
+    out: dict[uuid.UUID, dict[str, Any]] = {}
+    for o in rows:
+        name, company = who.get(o.deal_id, (None, None))
+        version = versions.get(o.final_quote_version_id)
+        mine = lines.get(o.final_quote_version_id, [])
+        first = mine[0] if mine else None
+        out[o.id] = {
+            "buyer_name": name,
+            "company_name": company,
+            "product": first.description if first else None,
+            "more_lines": max(len(mine) - 1, 0),
+            "quantity": first.quantity if first else None,
+            "unit": first.unit if first else None,
+            "value": version.total if version else None,
+            "currency": version.currency if version else None,
+        }
+    return out
 
 
 def _own_contacts[S: Select[Any]](stmt: S, p: Principal) -> S:
@@ -482,7 +564,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             stmt = stmt.where(Product.category_code == category)
         if quotable is not None:
             stmt = stmt.where(Product.is_quotable.is_(quotable))
-        return [ProductRow.model_validate(x) for x in (await s.execute(stmt)).scalars()]
+        items = list((await s.execute(stmt)).scalars())
+        tiers = await current_tiers_many(s, [x.id for x in items], ctx.deps.now())
+        return [_with_list_price(ProductRow.model_validate(x), tiers.get(x.id, ())) for x in items]
 
     @r.post("/products", response_model=ProductRow, status_code=201)
     async def add_product(body: ProductCreateIn, s: Session, p: HumanManager) -> ProductRow:
@@ -561,6 +645,17 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         changes = body.model_dump(exclude_unset=True)
         if "pieces_per_unit" in changes:  # #282: the unit name wins over the old carton name
             changes["carton_qty"] = changes.pop("pieces_per_unit")
+        if (
+            changes.get("category_code") is not None
+            and await s.get(ProductCategory, changes["category_code"]) is None
+        ):
+            raise RuleViolation(
+                "this category does not exist: pick one from the category list",
+                reason="unknown_category",
+                fields=["category_code"],
+            )
+        if "category_code" in changes and changes["category_code"] is None:
+            changes.pop("category_code")  # every item keeps a category
         before = {k: getattr(found, k) for k in changes}
         for k, v in changes.items():
             setattr(found, k, v)
@@ -593,7 +688,11 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             stmt, cursor, limit, Order.created_at, Order.id, parse=(datetime.fromisoformat, uuid.UUID)
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda o: (o.created_at, o.id))
-        return Page(items=[OrderRow.model_validate(o) for o in rows], next_cursor=nxt)
+        details = await _order_details(s, rows)
+        return Page(
+            items=[OrderRow.model_validate(o).model_copy(update=details.get(o.id, {})) for o in rows],
+            next_cursor=nxt,
+        )
 
     # ---------------------------------------------------------------- FX (§10, §20.11, D38)
     @r.get("/fx-rates", response_model=list[FxRow])

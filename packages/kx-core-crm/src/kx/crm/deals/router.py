@@ -18,7 +18,7 @@ from kx.core.contracts import DealStage, DeliveryTerms, RequirementPatch
 from kx.core.errors import Conflict, Forbidden, RuleViolation, problem_response
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
-from kx.crm._shared.journal import Actor
+from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm._shared.pagination import Page, decode_cursor, keyset, page_of
 from kx.crm._shared.schemas import (
     AiToggleIn,
@@ -54,6 +54,7 @@ from kx.crm.models import (
     Quote,
     QuoteVersion,
     TimelineEvent,
+    User,
 )
 from kx.crm.negotiation import api as negotiation
 from kx.crm.pricing import api as pricing
@@ -189,6 +190,26 @@ async def records_companies(s: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.
         return {}
     found = await s.execute(select(Company.id, Company.name).where(Company.id.in_(set(ids))))
     return {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
+
+
+class NoteIn(BaseModel):
+    """BE-29: an internal note on a deal (staff only)."""
+
+    text: str = Field(min_length=1, max_length=4000)
+
+
+async def _staff_names(s: AsyncSession, ids: list[str]) -> dict[str, str]:
+    """The staff names of these user ids (BE-29: who wrote a timeline line)."""
+    uids = set()
+    for i in ids:
+        try:
+            uids.add(uuid.UUID(i))
+        except ValueError:
+            continue
+    if not uids:
+        return {}
+    rows = await s.execute(select(User.id, User.full_name).where(User.id.in_(uids)))
+    return {str(i): n for i, n in rows.tuples()}
 
 
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per deal action
@@ -336,7 +357,37 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             select(TimelineEvent).where(TimelineEvent.deal_id == deal_id), cursor, limit, TimelineEvent.id
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), limit, lambda t: (t.id,))
-        return Page(items=[TimelineOut.model_validate(t) for t in rows], next_cursor=nxt)
+        names = await _staff_names(s, [t.actor_id for t in rows if t.actor_type == "user" and t.actor_id])
+        return Page(
+            items=[
+                TimelineOut.model_validate(t).model_copy(update={"actor_name": names.get(t.actor_id or "")})
+                for t in rows
+            ],
+            next_cursor=nxt,
+        )
+
+    @r.post("/{deal_id}/notes", response_model=TimelineOut, status_code=201)
+    async def add_note(deal_id: uuid.UUID, body: NoteIn, s: Session, p: Staff) -> TimelineOut:
+        """BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals, the manager, the
+        MD): a timeline line of kind `note` with its author and time. Never sent to the buyer, never given to
+        the AI (the AI does not read the timeline) and never translated. 422 `empty_note` for blank text."""
+        deal = await deal_svc.get_deal(s, deal_id)
+        await access.check_edit(s, p, deal)
+        text = body.text.strip()
+        if not text:
+            raise RuleViolation("write the note first: it is empty", reason="empty_note", fields=["text"])
+        line = await record(
+            s,
+            Actor.user(p),
+            "deal.note_added",
+            "deal",
+            deal.id,
+            timeline=Timeline(kind="note", summary=text, deal_id=deal.id, contact_id=deal.primary_contact_id),
+        )
+        assert line is not None  # a timeline was given
+        await s.flush()
+        names = await _staff_names(s, [str(p.user_id)])
+        return TimelineOut.model_validate(line).model_copy(update={"actor_name": names.get(str(p.user_id))})
 
     @r.get("/{deal_id}/quotes", response_model=list[QuoteVersionOut])
     async def deal_quotes(deal_id: uuid.UUID, s: Session, p: Staff) -> list[QuoteVersionOut]:

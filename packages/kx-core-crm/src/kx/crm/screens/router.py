@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,7 @@ from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm.deals import api as deal_api
 from kx.crm.inbox import api as inbox
-from kx.crm.models import AuditEvent, Product, StockItem
+from kx.crm.models import AuditEvent, Material, Product, StockItem, User
 from kx.crm.orders import api as orders
 from kx.crm.pricing import api as price_lists
 from kx.crm.quotes import api as quotes
@@ -185,6 +185,31 @@ class StockOut(_Out):
     quantity: Decimal
     reserved_quantity: Decimal
     unit: str
+    # BE-09 (19 Dec, the frontend list): what the item is, and who changed it last (from the change log)
+    product_sku: str | None = None
+    product_name: str | None = None
+    material_name: str | None = None
+    source: str | None = None  # manual (the stock table) | erp (the ERP import)
+    updated_at: datetime | None = None
+    updated_by: str | None = None  # the user id, or the job that changed it
+    updated_by_name: str | None = None  # null for a job
+
+    @field_validator("updated_by", mode="before")
+    @classmethod
+    def _as_text(cls, v: object) -> object:
+        return str(v) if isinstance(v, uuid.UUID) else v  # the row's user id, or a job's name
+
+
+class StockChangeOut(BaseModel):
+    """BE-09: one change of a stock item: when, who, what (`after`: delta, quantity, reserved)."""
+
+    at: datetime
+    action: str  # stock.adjust | stock.reserve | stock.release | stock.consume | stock.erp_set ...
+    actor_type: str
+    actor_id: str
+    actor_name: str | None = None
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
 
 
 class StockIn(BaseModel):
@@ -192,6 +217,103 @@ class StockIn(BaseModel):
     material_code: str | None = None
     quantity: Decimal = Field(ge=0, max_digits=16, decimal_places=3)
     unit: str = "pcs"
+
+
+async def _names(s: AsyncSession, ids: Sequence[str]) -> dict[str, str]:
+    """The staff names of these user ids (ids that are not a user's are left out)."""
+    uids = {uuid.UUID(i) for i in ids if _is_uuid(i)}
+    if not uids:
+        return {}
+    rows = await s.execute(select(User.id, User.full_name).where(User.id.in_(uids)))
+    return {str(i): n for i, n in rows.tuples()}
+
+
+async def _stock_history(s: AsyncSession, stock_id: uuid.UUID, limit: int) -> list[StockChangeOut]:
+    await get_or_404(s, StockItem, stock_id, "stock item not found")
+    events = list(
+        (
+            await s.execute(
+                select(AuditEvent)
+                .where(AuditEvent.entity_type == "stock_item", AuditEvent.entity_id == str(stock_id))
+                .order_by(AuditEvent.at.desc(), AuditEvent.id.desc())
+                .limit(limit)
+            )
+        ).scalars()
+    )
+    names = await _names(s, [str(e.actor_id) for e in events if e.actor_type == "user"])
+    return [
+        StockChangeOut(
+            at=e.at,
+            action=e.action,
+            actor_type=e.actor_type,
+            actor_id=str(e.actor_id),
+            actor_name=names.get(str(e.actor_id)) if e.actor_type == "user" else None,
+            before=e.before,
+            after=e.after,
+        )
+        for e in events
+    ]
+
+
+def _is_uuid(text: str) -> bool:
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return False
+    return True
+
+
+async def _stock_rows(s: AsyncSession, items: list[StockItem]) -> list[StockOut]:
+    """BE-09: the stock rows with the product's code and name, the material's name and the last change (who
+    and when) from the change log, in four queries for the whole table."""
+    if not items:
+        return []
+    pids = [i.product_id for i in items if i.product_id]
+    products = {
+        pid: (sku, name)
+        for pid, sku, name in (
+            await s.execute(select(Product.id, Product.sku, Product.name).where(Product.id.in_(pids)))
+        ).tuples()
+    }
+    codes = [i.material_code for i in items if i.material_code]
+    materials = dict(
+        (await s.execute(select(Material.code, Material.name).where(Material.code.in_(codes)))).tuples().all()
+    )
+    last = {
+        e.entity_id: e
+        for e in (
+            await s.execute(
+                select(AuditEvent)
+                .distinct(AuditEvent.entity_id)
+                .where(
+                    AuditEvent.entity_type == "stock_item",
+                    AuditEvent.entity_id.in_([str(i.id) for i in items]),
+                )
+                .order_by(AuditEvent.entity_id, AuditEvent.at.desc(), AuditEvent.id.desc())
+            )
+        ).scalars()
+    }
+    names = await _names(s, [str(e.actor_id) for e in last.values() if e.actor_type == "user"])
+    out: list[StockOut] = []
+    for i in items:
+        sku, name = products.get(i.product_id, (None, None)) if i.product_id else (None, None)
+        change = last.get(str(i.id))
+        out.append(
+            StockOut.model_validate(i).model_copy(
+                update={
+                    "product_sku": sku,
+                    "product_name": name,
+                    "material_name": materials.get(i.material_code) if i.material_code else None,
+                    "source": i.source,
+                    "updated_at": change.at if change else i.updated_at,
+                    "updated_by": str(change.actor_id)
+                    if change
+                    else (str(i.updated_by) if i.updated_by else None),
+                    "updated_by_name": names.get(str(change.actor_id)) if change else None,
+                }
+            )
+        )
+    return out
 
 
 def _import_out(
@@ -269,7 +391,7 @@ async def _close_all(s: AsyncSession, p: Principal, ids: list[uuid.UUID], now: d
     return TasksDoneOut(done=done, refused=refused)
 
 
-def router(ctx: ApiContext) -> APIRouter:
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per route
     r = APIRouter()
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
@@ -414,7 +536,15 @@ def router(ctx: ApiContext) -> APIRouter:
     async def stock(s: Session, _: Staff) -> list[StockOut]:
         """§20.8 stock table: quantity on hand per product or material."""
         rows = (await s.execute(select(StockItem).order_by(StockItem.item_type, StockItem.id))).scalars()
-        return [StockOut.model_validate(x) for x in rows]
+        return await _stock_rows(s, list(rows))
+
+    @r.get("/stock/{stock_id}/history", response_model=list[StockChangeOut], tags=["stock"])
+    async def stock_history(
+        stock_id: uuid.UUID, s: Session, _: Staff, limit: Annotated[int, Query(ge=1, le=500)] = 100
+    ) -> list[StockChangeOut]:
+        """BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with
+        the person's name."""
+        return await _stock_history(s, stock_id, limit)
 
     @r.put("/stock", response_model=StockOut, tags=["stock"])
     async def set_stock(body: StockIn, s: Session, p: StockEditor) -> StockOut:
@@ -428,6 +558,6 @@ def router(ctx: ApiContext) -> APIRouter:
             actor=Actor.user(p),
         )
         await s.refresh(item)
-        return StockOut.model_validate(item)
+        return (await _stock_rows(s, [item]))[0]
 
     return r

@@ -30,6 +30,7 @@ from kx.crm._shared.schemas import (
     UserOut,
 )
 from kx.crm._shared.settings import FLAG_INFO, RETIRED_FLAGS
+from kx.crm.admin.labels import SETTING_LABELS, SETTING_PARTS
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.models import (
@@ -49,6 +50,12 @@ from kx.crm.rules import OPEN_STAGES
 # §20.11: settings are for the manager, the MD and admin (MD passes wherever MANAGER is listed)
 SettingsReader = Annotated[Principal, Depends(require_role(Role.ADMIN, Role.MANAGER))]
 SettingsWriter = Annotated[Principal, Depends(require_human_mfa(Role.ADMIN, Role.MANAGER))]
+
+
+def _labelled(row: SettingOut) -> SettingOut:
+    """BE-27: the setting with its screen label, unit and part labels."""
+    label, unit = SETTING_LABELS.get(row.key, (None, None))
+    return row.model_copy(update={"label": label, "unit": unit, "parts": SETTING_PARTS.get(row.key)})
 
 
 def router(ctx: ApiContext) -> APIRouter:
@@ -134,7 +141,7 @@ def router(ctx: ApiContext) -> APIRouter:
         """§20.11 business settings (timers, follow-up days, VAT, Incoterm, validity, hours, opt-out rules
         ...)."""
         rows = (await s.execute(select(Setting).order_by(Setting.key))).scalars()
-        return [SettingOut.model_validate(x) for x in rows]
+        return [_labelled(SettingOut.model_validate(x)) for x in rows]
 
     @r.put("/settings/{key}", response_model=SettingOut, tags=["settings"])
     async def put_setting(key: str, body: SettingIn, s: Session, p: SettingsWriter) -> SettingOut:
@@ -142,7 +149,7 @@ def router(ctx: ApiContext) -> APIRouter:
         await deps.settings.update(s, key, body.value, Actor.user(p))
         await s.flush()
         row = await s.get(Setting, key, populate_existing=True)
-        return SettingOut.model_validate(row)
+        return _labelled(SettingOut.model_validate(row))
 
     @r.get("/feature-flags", response_model=list[FlagOut], tags=["settings"])
     async def list_flags(s: Session, _: SettingsReader) -> list[FlagOut]:
