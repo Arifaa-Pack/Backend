@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 from conftest import SALES_ID, new_phone
-from sqlalchemy import update
+from sqlalchemy import func, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 
@@ -131,3 +131,45 @@ async def test_several_tasks_are_marked_done_in_one_call_each_by_its_own_rules(
         (priced, "closes_itself"),
         (missing, "not_found"),
     }
+
+
+async def test_a_salesperson_lists_who_can_cover_them_without_the_users_list(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases
+) -> None:
+    """BE-12 (§9.3): the active salespeople and managers, never the caller, never an inactive or deleted
+    account, an admin, the MD or a content editor; id, name and role only. The users list stays closed."""
+    client, auth = api
+    tag = uuid.uuid4().hex[:6]
+    people = {  # key: (role, active); "deleted" is soft-deleted below
+        "cover": ("sales", True),
+        "boss": ("manager", True),
+        "gone": ("sales", False),
+        "deleted": ("sales", True),
+        "it": ("admin", True),
+        "web": ("content_editor", True),
+    }
+    ids: dict[str, uuid.UUID] = {}
+    async with databases.transaction(CRM) as s:
+        for key, (role, active) in people.items():
+            ids[key] = uuid.uuid4()
+            s.add(
+                m.User(
+                    id=ids[key],
+                    email=f"{key}.{tag}@example.com",
+                    full_name=f"{key.title()} {tag}",
+                    role=role,
+                    is_active=active,
+                )
+            )
+        await s.flush()
+        await s.execute(update(m.User).where(m.User.id == ids["deleted"]).values(deleted_at=func.now()))
+    auth.as_(Role.SALES, SALES_ID)
+    r = await client.get("/v1/users/backups")
+    assert r.status_code == 200, r.text
+    rows = r.json()
+    names = {x["full_name"] for x in rows}
+    assert {f"Cover {tag}", f"Boss {tag}"} <= names
+    assert not names & {f"{k.title()} {tag}" for k in ("gone", "deleted", "it", "web")}
+    assert str(SALES_ID) not in {x["id"] for x in rows}
+    assert all(set(x) == {"id", "full_name", "role"} and x["role"] in ("sales", "manager") for x in rows)
+    assert (await client.get("/v1/users")).status_code == 403

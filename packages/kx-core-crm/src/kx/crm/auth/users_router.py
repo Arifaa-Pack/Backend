@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.db import get_or_404
 from kx.core.errors import Forbidden, RuleViolation
-from kx.crm._shared.api_context import ApiContext
+from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor, record
 from kx.crm.auth import service as auth_svc
 from kx.crm.auth.router import StaffUserOut
@@ -93,6 +93,15 @@ class UserAdminOut(StaffUserOut):
     temp_password_expires_at: datetime | None = None
 
 
+class BackupOut(BaseModel):
+    """BE-12 (19 Dec, the frontend team): a colleague who can cover a salesperson's deals while they are away
+    (§9.3); only what the "who covers me" list needs."""
+
+    id: uuid.UUID
+    full_name: str
+    role: str
+
+
 class PasswordIssuedOut(BaseModel):
     """#280: a new one-time password, shown once; it works until `expires_at` (24 hours)."""
 
@@ -139,6 +148,23 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         live = select(User).where(User.deleted_at.is_(None))  # 4 Dec: deleted accounts: GET /v1/deleted
         users = (await s.execute(live.order_by(User.role, User.full_name))).scalars()
         return [await out(s, u) for u in users]
+
+    @r.get("/backups", response_model=list[BackupOut])
+    async def backups(s: Session, p: Staff) -> list[BackupOut]:
+        """§9.3 / BE-12: who can cover the caller's deals while they are away: the active salespeople and
+        managers (the rule `PUT /v1/users/{id}/availability` checks), never the caller; for any signed-in
+        staff member, so a salesperson picks a backup without the users list (admin, manager and MD only)."""
+        rows = await s.execute(
+            select(User)
+            .where(
+                User.deleted_at.is_(None),
+                User.is_active.is_(True),
+                User.role.in_(("sales", "manager")),
+                User.id != p.user_id,
+            )
+            .order_by(User.full_name)
+        )
+        return [BackupOut(id=u.id, full_name=u.full_name, role=u.role) for u in rows.scalars()]
 
     @r.post("", response_model=UserCreatedOut, status_code=201)
     async def create(body: UserCreateIn, s: Session, p: Admin) -> UserCreatedOut:

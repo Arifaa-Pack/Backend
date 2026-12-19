@@ -81,7 +81,7 @@ request, and in some places an empty box or a spinner the user cannot explain. *
 its "Who" line in `CRM_API.md` names (the session has the role): `/v1/users` for admin, manager and MD; the
 approvals lists for manager and MD (a salesperson sees their own approvals on the deal, `DealDetail`); the
 catalogue maintenance lists for manager and MD; the MD board for the MD only. For "who covers me" a salesperson needs
-a list of colleagues: the backend adds `GET /v1/users/backups` (BE-12, queued; any signed-in staff, id and name only).
+a list of colleagues: use `GET /v1/users/backups` (BE-12, built 19 Dec: any signed-in staff; the active salespeople and managers, never the caller; id, name and role).
 
 ### 2.6 The salesperson sees tools they cannot use: ERP costs, import, add product
 
@@ -220,9 +220,9 @@ reason (Hamthan's rule: usability only; no flow, AI, guard or restriction change
 
 **Built for you on 19 Dec** (use them now): BE-11 deal search with `company_name`, `value` and `q`; BE-13
 `company_id` filter; BE-15 `reason: "mfa_required"`; BE-23 buyer and company on requests and inbox items; BE-26
-`created_at` on deals; BE-32 `POST /v1/tasks/done {ids}`; and from the final test the `not_assigned` /
+`created_at` on deals; BE-32 `POST /v1/tasks/done {ids}`; BE-12 `GET /v1/users/backups`; and from the final test the `not_assigned` /
 `other_salesperson` reasons (3.1). **Queued** (built in the order of FRONTEND_REQUESTS_19DEC.md, each announced
-through the regenerated API documents): BE-03, 05, 07, 08 (1), 09 (1-3), 10, 12, 20, 21, 22, 24, 25, 27, 29 and the
+through the regenerated API documents): BE-03, 05, 07, 08 (1), 09 (1-3), 10, 20, 21, 22, 24, 25, 27, 29 and the
 CMS rows marked Build.
 
 ## 7. How to check your fix

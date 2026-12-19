@@ -8434,6 +8434,32 @@ Admin (MFA): a new staff user; the one-time password in the answer is shown once
 
 ---
 
+#### `GET /v1/users/backups`
+
+§9.3 / BE-12: who can cover the caller's deals while they are away: the active salespeople and managers (the rule `PUT /v1/users/{id}/availability` checks), never the caller; for any signed-in staff member, so a salesperson picks a backup without the users list (admin, manager and MD only).
+
+**Who:** sales, manager, admin, md
+
+**Response 200:** list of `BackupOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "role": "<role>"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
 #### `PATCH /v1/users/{user_id}`
 
 Admin (MFA): role, active flag, phone, languages / countries / categories for assignment (§9), alert channels.
@@ -8752,6 +8778,16 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 |---|---|---|---|
 | `is_away` | boolean | yes |  |
 | `backup_user_id` | string (uuid) or null | no |  |
+
+### `BackupOut`
+
+BE-12 (19 Dec, the frontend team): a colleague who can cover a salesperson's deals while they are away (§9.3); only what the "who covers me" list needs.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `full_name` | string | yes |  |
+| `role` | string | yes |  |
 
 ### `BankIn`
 

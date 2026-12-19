@@ -267,6 +267,24 @@
     },
     {
       "folder": "02 Users and admin settings",
+      "name": "Backups",
+      "method": "GET",
+      "path": "/v1/users/backups",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "§9.3 / BE-12: who can cover the caller's deals while they are away: the active salespeople and managers (the rule `PUT /v1/users/{id}/availability` checks), never the caller; for any signed-in staff member, so a salesper",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
       "name": "Edit the QA staff user, then switch it off (MFA)",
       "method": "PATCH",
       "path": "/v1/users/{user_id}",

@@ -330,6 +330,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | POST | `/v1/texts/{key}/reset` | `kx.crm.texts.router:router.<locals>.reset` | `kx.crm.texts.service:as_dict`<br>`kx.crm.texts.service:reset` |
 | GET | `/v1/users` | `kx.crm.auth.users_router:router.<locals>.list_users` | - |
 | POST | `/v1/users` | `kx.crm.auth.users_router:router.<locals>.create` | `kx.crm.auth.service:create_user` |
+| GET | `/v1/users/backups` | `kx.crm.auth.users_router:router.<locals>.backups` | - |
 | DELETE | `/v1/users/{user_id}` | `kx.crm.trash.router:router.<locals>.delete_user` | `kx.crm.trash.service:delete` |
 | PATCH | `/v1/users/{user_id}` | `kx.crm.auth.users_router:router.<locals>.patch` | `kx.crm._shared.journal:record` |
 | PUT | `/v1/users/{user_id}/availability` | `kx.crm.admin.router:router.<locals>.availability` | `kx.crm.assignment.service:set_availability` |

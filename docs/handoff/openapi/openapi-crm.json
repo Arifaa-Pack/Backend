@@ -944,6 +944,75 @@
         }
       }
     },
+    "/v1/users/backups": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Backups",
+        "description": "\u00a79.3 / BE-12: who can cover the caller's deals while they are away: the active salespeople and\nmanagers (the rule `PUT /v1/users/{id}/availability` checks), never the caller; for any signed-in\nstaff member, so a salesperson picks a backup without the users list (admin, manager and MD only).",
+        "operationId": "backups_v1_users_backups_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackupOut"
+                  },
+                  "title": "Response Backups V1 Users Backups Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/users/{user_id}": {
       "patch": {
         "tags": [
@@ -12902,6 +12971,31 @@
         ],
         "title": "AvailabilityIn",
         "description": "\u00a79.3 away / holiday and the backup who covers."
+      },
+      "BackupOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "role"
+        ],
+        "title": "BackupOut",
+        "description": "BE-12 (19 Dec, the frontend team): a colleague who can cover a salesperson's deals while they are away\n(\u00a79.3); only what the \"who covers me\" list needs."
       },
       "BankIn": {
         "properties": {

@@ -1041,6 +1041,36 @@
           ]
         },
         {
+          "name": "Backups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/users/backups",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "backups"
+              ]
+            },
+            "description": "§9.3 / BE-12: who can cover the caller's deals while they are away: the active salespeople and managers (the rule `PUT /v1/users/{id}/availability` checks), never the caller; for any signed-in staff member, so a salesperson picks a backup without the users list (admin, manager and MD only).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Delete user",
           "request": {
             "method": "DELETE",
