@@ -62,11 +62,20 @@ function watch(page, rec) {
 
 async function signIn(page, base, role) {
   await page.goto(`${base}/login`, { waitUntil: 'domcontentloaded' });
+  // `next dev` hydrates late: a click before that is a plain form post that only reloads the page
+  await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
+  await sleep(3000);
   await page.getByLabel('Email').first().fill(STAFF[role].email);
   await page.getByLabel('Password', { exact: true }).fill(STAFF[role].password);
   await page.getByRole('button', { name: 'Login' }).click();
   const since = Date.now();
-  await page.getByRole('button', { name: /Send code to my email/ }).click({ timeout: 20000 });
+  try {
+    await page.getByRole('button', { name: /Send code to my email/ }).click({ timeout: 45000 });
+  } catch (e) {
+    const app = base === CMS ? 'cms' : 'crm';
+    await page.screenshot({ path: path.join(SHOTS, `${app}_${role}_login_failed.png`) });
+    throw new Error(`no code choice; the page says: ${(await page.locator('main, body').first().innerText()).slice(0, 300)}`);
+  }
   const code = await latestCode(role, since);
   await page.getByLabel('6-digit code').fill(code);
   await page.getByRole('button', { name: 'Login' }).click();
@@ -98,19 +107,16 @@ async function visit(ctx, app, role, name, url, opts = {}) {
   return rec;
 }
 
-async function dealId(ctx, base, number) {
-  const r = await ctx.request.get(`${base}/v1/deals?q=${encodeURIComponent(number)}`);
-  if (!r.ok()) return null;
-  const j = await r.json();
-  const items = j.items || j.deals || j;
-  const hit = (Array.isArray(items) ? items : []).find((d) => d.number === number) || (Array.isArray(items) ? items[0] : null);
-  return hit ? hit.id : null;
-}
+// The deals of the final test: DEALS="D-2026-00078=<uuid>,..." (the script that starts this reads them from the
+// CRM database; the browser's sign-in token lives in the page, so the API is not called from here)
+const DEALS = Object.fromEntries((process.env.DEALS || '').split(',').filter(Boolean).map((x) => x.split('=')));
+const PARTS = (process.env.PARTS || 'crm,cms,web').split(',');
+async function dealId(ctx, base, number) { return DEALS[number] || null; }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true });
 try {
   // ---------------------------------------------------------------- CRM, the manager (sees almost every screen)
-  for (const role of ['manager', 'sales']) {
+  for (const role of PARTS.includes('crm') ? (process.env.CRM_ROLES || 'manager,sales').split(',') : []) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const login = await ctx.newPage();
     const lrec = { app: 'crm', role, name: 'login', url: `${CRM}/login`, console: [], failed: [], shot: `crm_${role}_login.png`, notes: [] };
@@ -122,7 +128,7 @@ try {
       ? ['', 'pipeline', 'inbox', 'requests', 'orders', 'contacts', 'products', 'stock', 'dashboards', 'settings', 'account']
       : ['', 'pipeline', 'inbox', 'requests', 'orders', 'contacts', 'products'];
     for (const p of pages) await visit(ctx, 'crm', role, p || 'home', `${CRM}/${p}`);
-    for (const number of ['D-2026-00076', 'D-2026-00072']) {
+    for (const number of Object.keys(DEALS)) {
       const id = await dealId(ctx, CRM, number);
       if (id) await visit(ctx, 'crm', role, `deal_${number}`, `${CRM}/deals/${id}`, { full: true, wait: 3000 });
       else report.pages.push({ app: 'crm', role, name: `deal_${number}`, notes: ['deal not found in the list for this role'], console: [], failed: [] });
@@ -145,7 +151,7 @@ try {
     await ctx.close();
   }
   // ---------------------------------------------------------------- CMS, the MD (holds every role, D70)
-  {
+  if (PARTS.includes('cms')) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const login = await ctx.newPage();
     const lrec = { app: 'cms', role: 'md', name: 'login', url: `${CMS}/login`, console: [], failed: [], shot: 'cms_md_login.png', notes: [] };
@@ -155,16 +161,18 @@ try {
     await login.close();
     await visit(ctx, 'cms', 'md', 'home', `${CMS}/`);
     for (const c of ['products', 'pages', 'categories']) await visit(ctx, 'cms', 'md', `content_${c}`, `${CMS}/content/${c}`);
-    const r = await ctx.request.get(`${CMS}/v1/cms/collections/products`);
-    const j = r.ok() ? await r.json() : {};
-    const first = (j.items || j.documents || [])[0];
-    if (first && first.key) await visit(ctx, 'cms', 'md', 'product_edit', `${CMS}/content/products/${first.key}`, { full: true });
+    await visit(ctx, 'cms', 'md', 'product_edit', `${CMS}/content/products`, { full: true, act: async (page, rec) => {
+      const link = page.locator('a[href^="/content/products/"]').first();
+      if (await link.count()) { await link.click(); await page.waitForLoadState('networkidle').catch(() => {}); await sleep(2500); }
+      else rec.notes.push('no product link on the list');
+      rec.url = page.url();
+    } });
     await visit(ctx, 'cms', 'md', 'media', `${CMS}/media`);
     await visit(ctx, 'cms', 'md', 'deleted', `${CMS}/deleted`);
     await ctx.close();
   }
   // ---------------------------------------------------------------- the website (Rizwan), a visitor
-  {
+  if (PARTS.includes('web')) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await visit(ctx, 'web', 'visitor', 'home', `${SITE}/`, { wait: 3000 });
     await visit(ctx, 'web', 'visitor', 'home_mobile', `${SITE}/`, {
@@ -173,6 +181,7 @@ try {
   }
 } finally {
   report.finished = new Date().toISOString();
-  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  const name = process.env.REPORT || 'report.json';
+  fs.writeFileSync(path.join(OUT, name), JSON.stringify(report, null, 1));
   await browser.close();
 }

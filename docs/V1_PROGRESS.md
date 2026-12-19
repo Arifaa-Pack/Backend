@@ -17,10 +17,31 @@ lint-imports (13 kept) and ruff.
 - J5 (e966703): 526 CRM (3 new), 469 agent, 92 root DB / scenario tests green; 1,283 non-DB.
 - J6 (2044a2c): 5 new agent tests (target total, no invented quantity, ex-works wording, waiting line);
   1,288 non-DB green.
-- J7: the CRM run after the note change is recorded in the J7 commit.
-- Still to run: the final live test, three runs with different scenarios on email (Stalwart + the IMAP bridge,
-  test only, #344), Telegram and the website chat; then the hand-off pack and every .md (scheduled for 19 Dec
-  06:14 IST).
+- J7 (70cfdb9): the CRM run after the note change is recorded in the J7 commit. J8 (e8dec82): the SRS's 19 Dec
+  lines, OPEN_QUESTIONS #337-#344, the plan, the hand-off notes.
+
+## 19 Dec. The final live test (#344): the whole product three times, every channel
+
+Scheduled while Hamthan was away (06:14 IST); decisions taken alone are in OPEN_QUESTIONS #345-#350 for him to
+confirm. Report: `live-test/FINAL_TEST_19DEC.md`; summary: `docs/AI_TESTED_REPORT.md` section 8a; scripts:
+RUN_FROM_SCRATCH section 10a.
+
+- **Runs:** 06:29-07:11 IST on `kxlocal`, Gemini only. Ten scenarios: e-mail (a test buyer at Hostinger, the IMAP
+  bridge restored from f004ea7^ as a test-only helper, in a new `import` mode, #345), Telegram (the real webhook,
+  simulated chats) and the website chat. **10/10 pass**, four of them after a fix and a re-run (first attempts kept
+  under `first_attempt/`), two after re-checking a script mistake from the recorded data.
+- **Bugs fixed** (each with its test; image rebuilt; scenario run again): 3ea27c0 the quote line printed the CRM's
+  own keys (#346); 3ae500d the second of two orders in one chat stayed NEW (#347); e6b5cde the refusal text for a NEW
+  deal without a salesperson (#348); bb697e5 a stop after the quotation was read as a refusal (#350).
+- **Tests after the fixes:** agents package 477 (Linux runner, 0 failures), CRM package 533, CRM-related 35; mypy
+  --strict and ruff clean on the touched files.
+- **AI spend:** USD 1.62 on Gemini (about INR 140 of the INR 500 allowed); Claude USD 0.00 of the USD 4 allowed.
+- **Test setup:** the local test salesperson `kx.sales19` with a test work phone (#349), because `kx.sales` had become
+  Hamthan's own manager login.
+- **The frontend, the same session:** Nishath's current work is on `vercel_version1` (her `Nishath` branch stopped
+  on 2 Dec and is contained in it), Rizwan's on `rizwan`; both pulled into `frontend/` and run against `kxlocal`;
+  the screen walk-through (`live-test/scripts/fe_usability.mjs`) and its findings go to
+  `docs/handoff/improvment_frontend.docx`.
 
 ## WP1. Database migration 0002
 

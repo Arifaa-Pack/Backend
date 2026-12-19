@@ -120,3 +120,36 @@ containers" question, so they check fix 9 too, and s06b ran with them (the ladde
   one-token check), so Claude Sonnet's s03 (7/8 in its pass, the guard's safe line after a recap of the buyer's
   figures) waits for credit.
 
+## 8a. The final live test of 19 Dec: the whole product three times, every channel (#344)
+
+After J1-J8 (Hamthan's 18 Dec live test), on 19 Dec 06:29-07:11 IST (00:59-01:41 UTC), on the image of `Debug_Logs` rebuilt after
+each fix; Gemini for replies and reading (gemini-3.1-pro-preview reading, gemini-3.8-flash replies), Claude the
+standby and never used. Ten scenarios in three runs, each from outside like a buyer or staff member: **e-mail**
+(a test buyer writes from Hostinger; the IMAP bridge, test only, hands the mail to Stalwart, #344 / #345),
+**Telegram** (the real webhook) and the **website chat**. Every check, conversation and step:
+`live-test/FINAL_TEST_19DEC.md`; the scripts: RUN_FROM_SCRATCH section 10a.
+
+| Run | Scenarios | Result |
+|---|---|---|
+| 1, the happy path | e01 e-mail buyer to WON; w01 website buyer to the locked order; t01 Telegram buyer, quote copied to the checked e-mail | 3/3 pass (e01 and w01 after re-checking two script mistakes from the recorded data) |
+| 2, several products and channels | w02 containers + matching lids + a tray (two orders); t02 takeover by hand and back; w03 website to Telegram, one account per link; e02 a target total | 4/4 pass (w02 and t02 after fixes) |
+| 3, edge cases | t03 Arabic STOP on Telegram only; e03 a change after the lock, then a stop on e-mail only; w04 the trick and a price below the minimum | 3/3 pass (e03 after a fix) |
+
+- **Four product bugs found and fixed** (each with its test, the image rebuilt, the scenario run again): the quote
+  line printed the CRM's own keys ("— erp_units: 100", 3ea27c0, #346); the second of two orders in one chat stayed
+  NEW without a quotation (3ae500d, #347); a salesperson opening a NEW deal without a salesperson got a wrong
+  refusal text (e6b5cde, #348); a stop after the quotation was read as a refusal, so a locked order never asked the
+  stop question (bb697e5, #350).
+- **The 19 Dec rules, seen live:** the terms read back, then the buyer's yes drafts the final quote and locks the
+  order; the locked-order line with the reference and the salesperson's work phone; no automatic takeover; a buyer
+  message on a channel taken over by hand alerts the salesperson; one Telegram account per link ("already used"
+  told); the preferred channel only from the buyer's words; the quote copied to e-mail only when the e-mail is the
+  buyer's (✓✓); one order per product with its reference; a target total reaches the CRM as a price per piece; no
+  price before a quote; no minimum, cost or ladder step revealed; a stop only on the channel it was said on, after
+  one question; the website chat never stopped; an approval needs the two-step sign-in.
+- **AI cost:** USD 1.62 on Gemini for the ten scenarios with their re-runs (the agents database's cost per run);
+  Claude USD 0.00.
+- **Test-only exceptions:** the IMAP bridge in its `import` mode (#345: a PC's SMTP hop lands in Junk, and Junk goes
+  to staff by #145); the test salesperson `kx.sales19` with a test work phone (#349); the Telegram buyers are
+  simulated chats through the real webhook, so Telegram refuses the delivery and the replies are read from the
+  product's outbound records.

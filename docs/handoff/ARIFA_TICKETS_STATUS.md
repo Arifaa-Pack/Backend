@@ -155,3 +155,21 @@ Totals: built: 72; no code change: 19; fixed earlier: 3; re-test only: 3; test r
 | N-4 | Docker Compose has no SigNoz container | SigNoz stays separate, as on the server | no code change (docs only) | 269 |
 | N-R20 | Emails from the kairoxaitech.com domain are not delivered | Fix it in the new stack and re-test | Stalwart mail in and out passed in step 14; the SES test waits for the credentials | 290 |
 | N-R11 | Answer all client questions first, before other development | Every question for Arifa is collected in part 1.10 with the interim choice built meanwhile | no code change | 289 |
+
+## The final live test of 19 Dec: what the tester re-tests
+
+The whole product ran three times on 19 Dec on the local test stack (ten scenarios on e-mail, Telegram and the
+website chat; `live-test/FINAL_TEST_19DEC.md`). All ten pass after four backend fixes on `Debug_Logs`. For the
+tester, these are new behaviours to re-test (Postman or the screens):
+
+| What | Expected | Commit | # |
+|---|---|---|---|
+| A quote line and the quotation PDF | `"<product> (<sku>) — <what the buyer asked for>"`; never `erp_units`, `cartons` or other CRM keys in the text (units and cartons have their own columns) | 3ea27c0 | 346 |
+| Two products in one chat (website or Telegram) | Two deals, both QUALIFIED and quoted, the buyer told both references | 3ae500d | 347 |
+| A salesperson opens a NEW deal that has no salesperson | `403`, `reason: "not_assigned"`, a text saying it is assigned when qualified; a colleague's deal: `reason: "other_salesperson"` | e6b5cde | 348 |
+| A buyer with a quotation (also a locked order) asks to stop messages | The one question "Do you want us to stop messaging you here?"; on yes only that channel stops; no change request is raised | bb697e5 | 350 |
+
+Re-test the 18 Dec items (J1-J8: one Telegram account per link, no automatic takeover, the terms confirmed twice and
+the order locked, one order per product with its reference, the channel asked) with
+`docs/handoff/FRONTEND_CHANGES_16DEC.md` "19 Dec". **Nothing on this page is closed until the whole application passes
+the end-to-end scenarios (#316)**; the final test is one of them.

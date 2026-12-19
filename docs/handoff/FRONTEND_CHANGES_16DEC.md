@@ -40,6 +40,26 @@ through the existing APIs.
 **Rizwan (website):** nothing to build. The Telegram link message now asks the buyer not to share the link
 (J1). The waiting line names the channel only after the buyer chose it.
 
+### 19 Dec, final live test: what changed for the screens
+
+The final live test of 19 Dec (three full runs on email, Telegram and the website chat:
+`live-test/FINAL_TEST_19DEC.md`) found three backend bugs, fixed on `Debug_Logs`. Two of them change what a screen shows:
+
+1. **Quote lines and the quotation PDF** (3ea27c0): a line now reads `"<product> (<sku>) — <what the buyer asked
+   for>"` and never shows the CRM's own working fields (`erp_units`, `cartons`, `carton_pcs`, `carton_plan` …).
+   The cartons are still on the quote in their own field (#282). Nothing to build; remove any screen code
+   that hid these words.
+2. **A NEW deal has no salesperson yet** (e6b5cde): a salesperson who opens a NEW deal that is not theirs now gets
+   `403` with `reason: "not_assigned"` ("this deal has no salesperson yet: it is assigned when it is qualified; the
+   manager or the MD can open it now"); a deal of another salesperson answers `reason: "other_salesperson"`. Show
+   the text, not a blank page (Nishath).
+3. **Two products in one chat** (3ae500d): the buyer's second order is qualified and quoted in the same turn,
+   so the pipeline shows two deals with their own reference numbers (D-…) for one buyer. The pipeline's
+   buyer-first card (#180) already shows both; nothing new to build.
+
+The frontend team's backend list of 19 Dec (BE-01 … BE-32, with a reason for each item not built) is in
+[FRONTEND_REQUESTS_19DEC.md](FRONTEND_REQUESTS_19DEC.md).
+
 ## 0. Made by Claude on branch `Hamthan_Fix` (17 Dec: every item of this page)
 
 Steps 16 and 17 of the plan, so Hamthan can test the whole product. Each repo has a branch `Hamthan_Fix` (from the

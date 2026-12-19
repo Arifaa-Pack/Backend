@@ -159,6 +159,17 @@ add(
     "**For staff (#323, #232, #149):** an English translation beside every non-English message, the win-back message after LOST, alerts on Telegram.",
     "**Sign-in (#333, #334, #280, #270):** either second step for everything, one-time passwords for 24 hours from the admin, manager or MD, clear hints for a refused authenticator code (section 5).",
   ]),
+  H3("Built on 18-19 Dec (re-test these too)"),
+  P("Hamthan's decisions after his 18 Dec live test (J1-J8, `docs/V1_CHANGE_PLAN.md`) and the fixes of the final live test of 19 Dec, which ran the whole product three times on email, Telegram and the website chat with all ten scenarios passing (`live-test/FINAL_TEST_19DEC.md`; `ARIFA_TICKETS_STATUS.md` lists what to re-test)."),
+  ...bullets([
+    "**One Telegram account per link (J1):** a second phone opening the same website link is told the link is already used; it is its own buyer.",
+    "**No automatic takeover (J2):** the AI goes quiet only on a channel a person took over; a buyer message there alerts the salesperson.",
+    "**Terms confirmed twice (J3):** the buyer's first yes gets the terms read back; the second yes drafts the final quote for Approval 2 and locks the order. After that, price talk gets the locked-order line with the order reference and the salesperson's work phone.",
+    "**One order per product (J4):** each product is its own deal with its reference (D-...), told to the buyer and printed on the quotation; only a matching lid joins its container's order. Two products in one chat: both orders are qualified and quoted (19 Dec fix).",
+    "**The channel from the buyer's words (J5):** the AI asks how to send the quotation; an approved quote is also emailed only when the email is confirmed as the buyer's.",
+    "**Stops after a quotation (19 Dec fix):** \"please stop emailing me\", also on a locked order, gets the one stop question; only that channel stops.",
+    "**Clear refusals (19 Dec):** a salesperson opening a NEW deal without a salesperson gets `403` with `reason: not_assigned`; a colleague's deal `reason: other_salesperson`.",
+  ]),
   H3("Deal stages"),
   table(["Stage", "Meaning"], [
     ["NEW", "Enquiry arrived; the AI is qualifying"],

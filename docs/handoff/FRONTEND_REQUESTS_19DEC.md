@@ -11,7 +11,7 @@
 - **Not built**: with the reason.
 - **Hamthan / Arifa**: a decision only they can take.
 
-State on 19 Dec, 04:30 IST: BE-11, BE-13 (company_id), BE-15, BE-23, BE-26 and BE-32 are built (`buyer_confirmed` too); BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
+State on 19 Dec, 07:30 IST: after the final live test, the screens of Nishath's `vercel_version1` and Rizwan's `rizwan` were walked through against this backend; what the screens should change is in [improvment_frontend.md](improvment_frontend.md) / `.docx` (with screenshots), and the refused items are repeated there with their reasons. Before that, at 04:30 IST: BE-11, BE-13 (company_id), BE-15, BE-23, BE-26 and BE-32 are built (`buyer_confirmed` too); BE-01, BE-02, BE-16 and most of BE-11 were already done. Everything else marked Build is queued for the next session, in the order of the table. Each built item updates CRM_API.md / CMS_API.md, the OpenAPI file and Postman (`make handoff`).
 
 ## CRM
 

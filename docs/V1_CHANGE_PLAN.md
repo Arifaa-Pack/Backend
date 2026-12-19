@@ -2,7 +2,7 @@
 
 Twelve plans live in this file:
 
-* **19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8, built 19 Dec):** Hamthan's decisions after his 18 Dec live
+* **19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8 built 19 Dec; the final live test F1-F6 run 19 Dec):** Hamthan's decisions after his 18 Dec live
   Telegram and website test (OPEN_QUESTIONS #337-#344). Below, first.
 * **16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come):**
   Hamthan's answers of 15-17 Dec (OPEN_QUESTIONS part 3: the 19 older questions #144-#173, #175-#188, the tester's
@@ -64,8 +64,14 @@ and # in the message; % done after each in the session.
 | J4 | One order per product, its reference told to the buyer and printed on the quotation; only the matching lid joins (#115, D6b) | 01997b5 |
 | J5 | The preferred channel only from the buyer's words, the AI asks; the email copy of an approved quote when the email is the buyer's (#184, #148, #147) | e966703 |
 | J6 | A target total becomes a price per piece in code; no invented quantity; ex-works said plainly (§12.2, §14.2, #322) | 2044a2c |
-| J7 | The negotiation note a system line per unit; the waiting line in complete sentences | J7 |
-| J8 | SRS *(updated 19 Dec)* lines, OPEN_QUESTIONS, this plan, the hand-off notes, full tests; then the final 3x live test (#344) | J8 |
+| J7 | The negotiation note a system line per unit; the waiting line in complete sentences | 70cfdb9 |
+| J8 | SRS *(updated 19 Dec)* lines, OPEN_QUESTIONS, this plan, the hand-off notes, full tests; then the final 3x live test (#344) | e8dec82 |
+| F1 | The final live test (#344): three runs, 10 scenarios on email (Stalwart + the IMAP bridge, test only), Telegram and the website chat; `live-test/FINAL_TEST_19DEC.md` | the test-tooling commit |
+| F2 | Bug: the quote line printed the CRM's own keys ("— erp_units: 100") (#346) | 3ea27c0 |
+| F3 | Bug: two products in one chat, the second order stayed NEW without a quotation (#347) | 3ae500d |
+| F4 | Usability: a NEW deal with no salesperson says why it is refused (#348) | e6b5cde |
+| F5 | Bug: a stop after the quotation was read as a refusal; on a locked order no stop question (#350) | bb697e5 |
+| F6 | The hand-off pack, the feature map and every .md for the final test | the docs commit |
 
 ## 16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come)
 
