@@ -9,25 +9,31 @@ a form for each collection without a code change when a field is added.
 # No `from __future__ import annotations` here: FastAPI resolves the dependencies' annotations at runtime.
 
 from datetime import datetime
-from typing import Annotated, Final
+from typing import Annotated, Any, Final, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.cms._shared.access import EDITORS, actor_name_of, actor_of
 from kx.cms._shared.localized import BASE_LOCALE
 from kx.cms._shared.paths import preview_path
-from kx.cms.content.reader import site_settings
+from kx.cms.content.reader import site_settings, thumbnails
 from kx.cms.content.schemas import COLLECTIONS
 from kx.cms.content.schemas_api import (
+    BulkIn,
+    BulkOut,
+    BulkRefusal,
     CollectionInfo,
     DocumentOut,
     DocumentSummary,
+    OrderIn,
+    OrderOut,
     PreviewIn,
     PreviewOut,
     PublishIn,
     SaveDraftIn,
+    SearchHitOut,
     VersionOut,
     VersionSummary,
 )
@@ -35,7 +41,7 @@ from kx.cms.content.service import DocumentView, VersionView
 from kx.cms.deps import CmsDeps
 from kx.cms.preview import service as preview
 from kx.core.auth import Principal, Role, require_role
-from kx.core.errors import NotFound, Unavailable
+from kx.core.errors import DomainError, NotFound, Unavailable
 from kx.core.settings import LogicalDb
 
 TITLES: Final = {
@@ -69,19 +75,68 @@ def _document(d: DocumentView) -> DocumentOut:
     )
 
 
-def _summary(d: DocumentView) -> DocumentSummary:
+# Codes, ids and names that are the same in every language (never "missing Arabic")
+_SAME_IN_EVERY_LANGUAGE: Final = frozenset(
+    {
+        "ref",
+        "code",
+        "family",
+        "range",
+        "path",
+        "clip",
+        "industry",
+        "page",
+        "product",
+        "timezone",
+        "valid_until",
+    }
+)
+
+
+def _title_of(en: dict[str, Any], key: str, collection: str = "") -> str:
+    """The name editors know a document by. #355: a product reads "name (ref, size)" so the list tells the
+    catalogue's many "Aluminium Container" apart."""
+    title = next((str(en[f]) for f in ("title", "name", "company_name", "question") if en.get(f)), key)
+    if collection == "products":
+        raw = en.get("specs")
+        specs: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        extra = [str(x) for x in (en.get("ref"), specs.get("capacity") or specs.get("dimensions")) if x]
+        title = f"{title} ({', '.join(extra)})" if extra else title
+    return title
+
+
+def _missing_arabic(data: dict[str, Any]) -> bool:
+    """#355: an English text field with no Arabic words yet (the website shows the English there)."""
+    en, ar = data.get(BASE_LOCALE) or {}, data.get("ar") or {}
+    return any(
+        isinstance(v, str)
+        and v.strip()
+        and k not in _SAME_IN_EVERY_LANGUAGE
+        and not str(ar.get(k) or "").strip()
+        for k, v in en.items()
+    )
+
+
+def _status(published: bool, draft: bool) -> Literal["draft", "published", "changed"]:
+    return "draft" if not published else ("changed" if draft else "published")
+
+
+def _summary(d: DocumentView, thumbs: dict[str, str | None]) -> DocumentSummary:
     latest = d.draft or d.published
-    en = (latest.data.get(BASE_LOCALE, {}) if latest else {}) or {}
-    title = next((str(en[f]) for f in ("title", "name", "company_name", "question") if en.get(f)), d.key)
-    status = "draft" if d.published is None else ("changed" if d.draft else "published")
+    data = latest.data if latest else {}
+    en = data.get(BASE_LOCALE, {}) or {}
     return DocumentSummary(
         key=d.key,
-        title=title,
+        title=_title_of(en, d.key, d.collection),
         sort_order=d.sort_order,
         updated_at=d.updated_at,
-        status=status,
+        status=_status(d.published is not None, d.draft is not None),
         published_version=d.published.number if d.published else None,
         draft_revision=d.draft.revision if d.draft else None,
+        created_by=d.created_by,
+        updated_by=(latest.author_name or latest.author) if latest else None,
+        thumbnail=thumbs.get(d.key),
+        missing_arabic=_missing_arabic(data),
     )
 
 
@@ -92,6 +147,7 @@ class DeleteIn(BaseModel):
 class DeletedDocumentOut(BaseModel):
     collection: str
     key: str
+    title: str | None = None  # #355: its name in the last version (what the editors knew it by)
     deleted_at: datetime
     deleted_by: str | None
     deleted_by_name: str | None
@@ -129,7 +185,75 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small
     async def list_documents(collection: str, s: Session, _: Editor) -> list[DocumentSummary]:
         """The documents of one content type, in display order, with their state (draft / published /
         changed = live with unpublished edits)."""
-        return [_summary(d) for d in await svc.list_documents(s, collection)]
+        docs = await svc.list_documents(s, collection)
+        latest = {d.key: (d.draft or d.published) for d in docs}
+        english = {k: (v.data.get(BASE_LOCALE) or {}) if v else {} for k, v in latest.items()}
+        thumbs = await thumbnails(s, english, deps.media_base_url)
+        return [_summary(d, thumbs) for d in docs]
+
+    @r.post("/collections/{collection}/bulk", response_model=BulkOut)
+    async def bulk(collection: str, body: BulkIn, s: Session, p: Editor) -> BulkOut:
+        """#355 (19 Dec): publish, unpublish or delete (soft) several documents at once. Each one is done on
+        its own: a refused one (no draft, family not live ...) is listed in `refused` with its reason and the
+        others go ahead."""
+        pages = await product_pages(s)
+        done: list[str] = []
+        refused: list[BulkRefusal] = []
+        for key in dict.fromkeys(body.keys):
+            try:
+                async with s.begin_nested():
+                    await _one(collection, key, body, s, p, pages)
+                done.append(key)
+            except DomainError as exc:
+                reason = str(exc.extra.get("reason") or exc.code)
+                refused.append(BulkRefusal(key=key, reason=reason, detail=exc.detail))
+        return BulkOut(done=done, refused=refused)
+
+    async def _one(  # noqa: PLR0917 - the bulk loop's one step
+        collection: str, key: str, body: BulkIn, s: AsyncSession, p: Principal, pages: bool
+    ) -> None:
+        who = {"actor": actor_of(p)}
+        if body.action == "publish":
+            await svc.publish(
+                s, collection, key, **who, note=body.note, product_pages=pages, actor_name=actor_name_of(p)
+            )
+        elif body.action == "unpublish":
+            await svc.unpublish(s, collection, key, **who, product_pages=pages)
+        else:
+            await svc.delete(
+                s,
+                collection,
+                key,
+                **who,
+                actor_name=actor_name_of(p),
+                reason=body.reason,
+                product_pages=pages,
+            )
+
+    @r.put("/order/{collection}", response_model=OrderOut)
+    async def reorder(collection: str, body: OrderIn, s: Session, p: Editor) -> OrderOut:
+        """#355 (19 Dec): the new display order (drag and drop). The keys sent come first, in that order; the
+        ones left out follow in their current order. No draft is made; the website re-renders its lists."""
+        keys = await svc.reorder(
+            s, collection, body.keys, actor=actor_of(p), product_pages=await product_pages(s)
+        )
+        return OrderOut(keys=keys)
+
+    @r.get("/search", response_model=list[SearchHitOut])
+    async def search(
+        s: Session, _: Editor, q: Annotated[str, Query(min_length=2, max_length=100)]
+    ) -> list[SearchHitOut]:
+        """#355 (19 Dec): every document (any collection, not deleted) whose key or text (the draft, else the
+        live version; English or Arabic) contains the words; at most 50."""
+        return [
+            SearchHitOut(
+                collection=h.collection,
+                key=h.key,
+                title=_title_of(h.data.get(BASE_LOCALE) or {}, h.key, h.collection),
+                status=_status(h.status != "draft", h.status != "published"),
+            )
+            for h in await svc.search(s, q.strip())
+        ]
 
     @r.get("/collections/{collection}/{key}", response_model=DocumentOut)
     async def get_document(collection: str, key: str, s: Session, _: Editor) -> DocumentOut:
@@ -199,7 +323,14 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small
     @r.get("/deleted", response_model=list[DeletedDocumentOut])
     async def deleted(s: Session, _: Manager) -> list[DeletedDocumentOut]:
         """4 Dec, manager / MD: every deleted document, newest first: what, who, when, why."""
-        return [DeletedDocumentOut.model_validate(d, from_attributes=True) for d in await svc.deleted(s)]
+        docs = await svc.deleted(s)
+        data = await svc.latest_data(s, [d.id for d in docs])
+        return [
+            DeletedDocumentOut.model_validate(d, from_attributes=True).model_copy(
+                update={"title": _title_of(data.get(d.id, {}).get(BASE_LOCALE) or {}, d.key, d.collection)}
+            )
+            for d in docs
+        ]
 
     @r.get("/deleted/{collection}/{key}", response_model=DeletedDocumentDetailOut)
     async def deleted_document(collection: str, key: str, s: Session, _: Manager) -> DeletedDocumentDetailOut:
@@ -207,6 +338,8 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small
         version, newest first (what it said, who saved or published it, when)."""
         doc, versions = await svc.deleted_document(s, collection, key)
         listed = DeletedDocumentOut.model_validate(doc, from_attributes=True)
+        if versions:
+            listed.title = _title_of(versions[0].data.get(BASE_LOCALE) or {}, key, collection)
         return DeletedDocumentDetailOut(
             **listed.model_dump(), versions=[VersionOut.model_validate(v) for v in versions]
         )
@@ -221,6 +354,11 @@ def build_admin_router(deps: CmsDeps) -> APIRouter:  # noqa: PLR0915 - one small
     async def versions(collection: str, key: str, s: Session, _: Editor) -> list[VersionSummary]:
         """Every version, newest first (each publish is kept)."""
         return [VersionSummary.model_validate(v) for v in await svc.versions(s, collection, key)]
+
+    @r.get("/collections/{collection}/{key}/versions/{number}", response_model=VersionOut)
+    async def version(collection: str, key: str, number: int, s: Session, _: Editor) -> VersionOut:
+        """#355 (19 Dec): one version in full (what it said), to compare it before restoring it."""
+        return VersionOut.model_validate(await svc.version(s, collection, key, number))
 
     @r.post("/collections/{collection}/{key}/versions/{number}/restore", response_model=VersionOut)
     async def restore(collection: str, key: str, number: int, s: Session, p: Editor) -> VersionOut:

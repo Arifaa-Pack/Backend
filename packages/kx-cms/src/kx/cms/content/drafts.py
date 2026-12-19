@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.cms._shared.localized import BASE_LOCALE
+from kx.cms.content.schemas import move_legacy_packing
 from kx.cms.content.service import ContentService
 from kx.cms.models import Document, Version
 from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
@@ -68,18 +69,21 @@ async def save_erp_packings(
     s: AsyncSession, content: ErpPackingsChanged, service: ContentService
 ) -> str | None:
     """4 Dec (the owner: "after the ERP import the CMS is not updated"): the ERP's packings of a website
-    product saved as a DRAFT of its packing text (`qty`); a manager previews and publishes it. Nothing is
+    product saved as a DRAFT of its packing text (`specs.pieces_per_carton`, #353; it was `qty`); a manager
+    previews and publishes it. Nothing is
     created (an ERP item never becomes a website product) and nothing is saved when the text is the same.
     Returns the document key when a draft was saved."""
     found = await _find(s, content.cms_product_id)
     if found is None or not content.packings:
         return None
     doc_key, data = found[0].key, dict(found[1])
-    en: dict[str, Any] = dict(data.get(BASE_LOCALE, {}))
+    en: dict[str, Any] = move_legacy_packing("products", dict(data.get(BASE_LOCALE, {})))
+    specs = dict(en.get("specs") or {})
     text = packing_text(content.packings)
-    if en.get("qty") == text:
+    if specs.get("pieces_per_carton") == text:
         return None
-    en["qty"] = text
+    specs["pieces_per_carton"] = text
+    en["specs"] = specs
     data[BASE_LOCALE] = en
     doc = await service.get(s, "products", doc_key)
     revision = doc.draft.revision if doc and doc.draft else None
@@ -99,7 +103,7 @@ async def save_product_draft(
     created = found is None
     key = found[0].key if found else slug(content.cms_product_id)
     data: dict[str, Any] = dict(found[1]) if found else {}
-    en: dict[str, Any] = dict(data.get(BASE_LOCALE, {}))
+    en: dict[str, Any] = move_legacy_packing("products", dict(data.get(BASE_LOCALE, {})))
     if created:
         en.update({"ref": content.code, "family": (content.category_code or "").lower()})
     en["name"] = content.name
@@ -111,8 +115,8 @@ async def save_product_draft(
             en["description"] = str(value)
         elif field in {"customPrinting", "custom_printing"}:
             en["custom_printing"] = bool(value)
-        elif field == "packing" and not en.get("qty"):  # #173: an ERP item's packing ("1*1000 PCS")
-            en["qty"] = str(value)[:80]
+        elif field == "packing" and not specs.get("pieces_per_carton"):  # #173 / #353: "1*1000 PCS"
+            specs["pieces_per_carton"] = str(value)[:80]
         elif field in _SPEC_FIELDS:
             specs[_SPEC_FIELDS[field]] = str(value)
     for field in content.cleared:

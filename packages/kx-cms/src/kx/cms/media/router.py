@@ -9,7 +9,16 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.cms._shared.access import EDITORS, actor_name_of, actor_of
-from kx.cms.content.schemas_api import AltIn, ConfirmIn, MediaOut, UploadIn, UploadOut
+from kx.cms._shared.localized import BASE_LOCALE
+from kx.cms.content.schemas_api import (
+    AltIn,
+    ConfirmIn,
+    DeletedMediaOut,
+    MediaOut,
+    MediaUseOut,
+    UploadIn,
+    UploadOut,
+)
 from kx.cms.deps import CmsDeps
 from kx.cms.media import service
 from kx.cms.models import MediaAsset
@@ -31,6 +40,24 @@ def _out(deps: CmsDeps, a: MediaAsset) -> MediaOut:
     )
 
 
+def _deleted(deps: CmsDeps, a: MediaAsset) -> DeletedMediaOut:
+    assert a.deleted_at is not None
+    return DeletedMediaOut(
+        **_out(deps, a).model_dump(),
+        deleted_at=a.deleted_at,
+        deleted_by=a.deleted_by,
+        deleted_by_name=a.deleted_by_name,
+        delete_reason=a.delete_reason,
+    )
+
+
+def _use(u: service.MediaUse) -> MediaUseOut:
+    en = u.data.get(BASE_LOCALE) or {}
+    title = next((str(en[f]) for f in ("title", "name", "company_name", "question") if en.get(f)), u.key)
+    status = "draft" if not u.published else ("changed" if u.draft else "published")
+    return MediaUseOut(collection=u.collection, key=u.key, title=title, status=status, fields=u.fields)
+
+
 def build_media_router(deps: CmsDeps) -> APIRouter:
     r = APIRouter(prefix="/v1/cms/media", tags=["cms"])
     Session = Annotated[AsyncSession, Depends(deps.databases.dependency(LogicalDb.CMS), scope="function")]  # noqa: N806
@@ -45,6 +72,17 @@ def build_media_router(deps: CmsDeps) -> APIRouter:
     ) -> list[MediaOut]:
         """The library, newest first (`kind` = image, video, application (PDF) or model (3D))."""
         return [_out(deps, a) for a in await service.list_assets(s, kind=kind)]
+
+    @r.get("/deleted", response_model=list[DeletedMediaOut])
+    async def deleted_media(s: Session, _: Manager) -> list[DeletedMediaOut]:
+        """#355 (19 Dec), manager / MD: the deleted files, newest first (who, when, why), to restore one."""
+        return [_deleted(deps, a) for a in await service.deleted_assets(s)]
+
+    @r.get("/{asset_id}/usage", response_model=list[MediaUseOut])
+    async def media_usage(asset_id: str, s: Session, _: Editor) -> list[MediaUseOut]:
+        """#355 (19 Dec): the documents that use this file (their draft or live version) and in which
+        fields (`en.photos.0`), before an editor deletes or replaces it."""
+        return [_use(u) for u in await service.usage(s, asset_id)]
 
     @r.post("/uploads", response_model=UploadOut, status_code=201)
     async def start_upload(body: UploadIn, s: Session, p: Editor) -> UploadOut:
@@ -78,8 +116,10 @@ def build_media_router(deps: CmsDeps) -> APIRouter:
 
     @r.patch("/{asset_id}", response_model=MediaOut)
     async def update_alt(asset_id: str, body: AltIn, s: Session, p: Editor) -> MediaOut:
-        """Alt text per language (accessibility and SEO)."""
-        return _out(deps, await service.update_alt(s, asset_id, body.alt, actor=actor_of(p)))
+        """Alt text per language (accessibility and SEO) and / or #355 a new file name (only the name in
+        the library changes; the file's address and the pages that use it stay the same)."""
+        asset = await service.update_alt(s, asset_id, body.alt, actor=actor_of(p), filename=body.filename)
+        return _out(deps, asset)
 
     @r.delete("/{asset_id}", response_model=MediaOut)
     async def delete_media(asset_id: str, s: Session, p: Editor, reason: str | None = None) -> MediaOut:

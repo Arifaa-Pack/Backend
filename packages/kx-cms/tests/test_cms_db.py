@@ -286,9 +286,10 @@ async def test_workbook_saves_a_product_draft_never_live(dbs: Databases) -> None
         assert (key, created) == ("ac-8325", False)
         doc = await svc.get(s, "products", "ac-8325")
     assert doc.draft is not None and doc.draft.data["en"]["specs"]["capacity"] == "1000 ml"
-    assert (
-        doc.published is not None and "specs" not in doc.published.data["en"]
-    )  # live until a manager publishes
+    assert (  # live until a manager publishes (#353: the old packing text is its only spec)
+        doc.published is not None
+        and doc.published.data["en"]["specs"] == {"pieces_per_carton": "1 x 1000 pcs"}
+    )
 
 
 async def test_import_site_is_idempotent(dbs: Databases) -> None:
@@ -374,8 +375,13 @@ async def test_the_erp_import_updates_the_products_packing_as_a_draft(dbs: Datab
             is None
         )
         doc = await svc.get(s, "products", "ac-8342")
-    assert doc.draft is not None and doc.draft.data["en"]["qty"] == "1 x 1000 pcs / 1 x 500 pcs"
-    assert doc.published is not None and doc.published.data["en"]["qty"] == "1 x 1000 pcs"
+    # #353 (19 Dec): the packing text lives in "Pieces per unit" (it was `qty`)
+    draft, live = doc.draft, doc.published
+    assert (
+        draft is not None and draft.data["en"]["specs"]["pieces_per_carton"] == "1 x 1000 pcs / 1 x 500 pcs"
+    )
+    assert live is not None and live.data["en"]["specs"]["pieces_per_carton"] == "1 x 1000 pcs"
+    assert "qty" not in draft.data["en"] and "qty" not in live.data["en"]
 
 
 async def test_a_delete_is_soft_listed_and_restored_as_a_draft(dbs: Databases) -> None:

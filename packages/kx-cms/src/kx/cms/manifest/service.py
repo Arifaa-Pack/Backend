@@ -15,7 +15,7 @@ from typing import Any
 
 from kx.cms._shared.localized import localize
 from kx.cms._shared.paths import ar, family_path, page_path, product_path
-from kx.cms.content.reader import revision, rows_of
+from kx.cms.content.reader import packing_of, revision, rows_of
 from kx.cms.content.service import SITE_KEY
 from kx.core.contracts import (
     ManifestChapter,
@@ -37,7 +37,11 @@ def _specs(raw: object) -> dict[str, str]:
     """#87 / #88: a product's approved specifications as the AI may state them (the empty ones left out)."""
     if not isinstance(raw, dict):
         return {}
-    return {str(k): str(v).strip() for k, v in raw.items() if v is not None and str(v).strip()}
+    return {
+        str(k): str(v).strip()
+        for k, v in raw.items()
+        if v is not None and str(v).strip() and k != "pieces_per_carton"  # #353: given as `packing`
+    }
 
 
 async def build_manifest(databases: Databases) -> SiteManifest:
@@ -113,7 +117,7 @@ async def build_manifest(databases: Databases) -> SiteManifest:
                 catalogue_code=en.get("code"),
                 family=_text(en.get("family")),
                 name=_text(en.get("name")),
-                packing=en.get("qty"),
+                packing=packing_of(en),  # #353: "Pieces per unit"
                 range="self" if en.get("range") == "self" else "trade",
                 path_en=path,
                 path_ar=ar(path),

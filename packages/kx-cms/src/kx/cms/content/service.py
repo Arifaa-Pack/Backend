@@ -16,20 +16,28 @@ other language as "English with these fields translated" (`_shared.localized`).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import exists, func, literal_column, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.cms._shared import richtext
 from kx.cms._shared.access import display_name
 from kx.cms._shared.journal import record
 from kx.cms._shared.localized import BASE_LOCALE, locales_of, localize
 from kx.cms._shared.paths import tags_and_paths
-from kx.cms.content.schemas import COLLECTIONS, KB_COLLECTIONS, LOCALES, Product, schema_of
+from kx.cms.content.schemas import (
+    COLLECTIONS,
+    KB_COLLECTIONS,
+    LOCALES,
+    Product,
+    move_legacy_packing,
+    schema_of,
+)
 from kx.cms.models import Document, State, Version
 from kx.core import events as ev
 from kx.core.errors import Conflict, NotFound, RuleViolation
@@ -68,6 +76,17 @@ class DocumentView:
     draft: VersionView | None
     published: VersionView | None
     updated_at: datetime
+    created_by: str | None = None  # #355 (19 Dec): who saved the first version (the list's "Created by")
+
+
+@dataclass(frozen=True, slots=True)
+class SearchHit:
+    """#355: one document whose text matches a search, with the version that matched."""
+
+    collection: str
+    key: str
+    data: dict[str, Any]
+    status: str  # draft (never live), published, changed (live with an open draft)
 
 
 def check_collection(collection: str) -> None:
@@ -89,12 +108,14 @@ def validate_content(collection: str, data: dict[str, Any]) -> dict[str, Any]:
             f"prices never appear in website content (found at {found}); prices live only in the CRM",
             reason="cms_price",
         )
+    for locale in LOCALES:
+        if data.get(locale) not in (None, {}) and not isinstance(data[locale], dict):
+            raise RuleViolation(f"`{locale}` must be an object", reason="cms_locale")
+    data = {k: move_legacy_packing(collection, v) if isinstance(v, dict) else v for k, v in data.items()}
     clean: dict[str, Any] = {}
     for locale in LOCALES:
         if locale not in data or data[locale] in (None, {}):
             continue
-        if not isinstance(data[locale], dict):
-            raise RuleViolation(f"`{locale}` must be an object", reason="cms_locale")
         try:
             model.model_validate(localize(data, locale))
         except ValidationError as exc:
@@ -182,6 +203,7 @@ class ContentService:
                 )
             ).scalars()
             versions = {(v.document_id, v.number): v for v in rows}
+        created = await self._first_authors(s, [d.id for d in docs])
         return [
             DocumentView(
                 collection=collection,
@@ -190,9 +212,144 @@ class ContentService:
                 draft=_view(versions.get((d.id, d.draft_version))) if d.draft_version else None,
                 published=_view(versions.get((d.id, d.published_version))) if d.published_version else None,
                 updated_at=d.updated_at,
+                created_by=created.get(d.id),
             )
             for d in docs
         ]
+
+    async def _first_authors(self, s: AsyncSession, ids: list[Any]) -> dict[Any, str]:
+        """Who saved each document's first version (by name; the account when no name was stored)."""
+        if not ids:
+            return {}
+        rows = await s.execute(
+            select(Version.document_id, Version.author_name, Version.author)
+            .where(Version.document_id.in_(ids))
+            .distinct(Version.document_id)
+            .order_by(Version.document_id, Version.number)
+        )
+        return {doc_id: name or author for doc_id, name, author in rows}
+
+    async def version(self, s: AsyncSession, collection: str, key: str, number: int) -> VersionView:
+        """#355: one version in full (what it said), to compare it with the draft before restoring it."""
+        doc = await self._document(s, collection, key)
+        found = _view(await self._version(s, doc, number))
+        if found is None:
+            raise NotFound(f"{collection}/{key} has no version {number}")
+        return found
+
+    async def latest_data(self, s: AsyncSession, ids: list[Any]) -> dict[Any, dict[str, Any]]:
+        """The newest version's content of each document (the deleted-items list shows its title)."""
+        if not ids:
+            return {}
+        rows = await s.execute(
+            select(Version.document_id, Version.data)
+            .where(Version.document_id.in_(ids))
+            .distinct(Version.document_id)
+            .order_by(Version.document_id, Version.number.desc())
+        )
+        return {doc_id: data for doc_id, data in rows}
+
+    async def search(self, s: AsyncSession, text: str, *, limit: int = 50) -> list[SearchHit]:
+        """#355 (19 Dec): every document (not deleted) whose key or current text (draft first, else live,
+        English or Arabic) contains the words, case ignored; at most `limit`."""
+        like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        current = (Version.document_id == Document.id) & (
+            Version.number == func.coalesce(Document.draft_version, Document.published_version)
+        )
+        values = (
+            func.jsonb_path_query(Version.data, literal_column("'strict $.**'::jsonpath"))
+            .table_valued("value")
+            .render_derived()
+        )
+        in_text = exists(  # the text values only (a field's name never matches)
+            select(1)
+            .select_from(values)
+            .where(
+                func.jsonb_typeof(values.c.value) == "string",
+                values.c.value.op("#>>")(literal_column("'{}'")).ilike(like, escape="\\"),
+            )
+        )
+        rows = await s.execute(
+            select(Document, Version.data)
+            .join(Version, current)
+            .where(Document.deleted_at.is_(None), Document.key.ilike(like, escape="\\") | in_text)
+            .order_by(Document.collection, Document.sort_order, Document.key)
+            .limit(limit)
+        )
+        return [
+            SearchHit(
+                collection=d.collection,
+                key=d.key,
+                data=data,
+                status="draft"
+                if d.published_version is None
+                else ("changed" if d.draft_version else "published"),
+            )
+            for d, data in rows
+        ]
+
+    async def reorder(
+        self, s: AsyncSession, collection: str, keys: list[str], *, actor: str, product_pages: bool = False
+    ) -> list[str]:
+        """#355 (19 Dec): the editor drags the list into a new order. The keys sent come first, in that order;
+        the documents left out follow in their current order. No draft is made (the order is not content);
+        the website re-renders the lists and the site map follows. Returns the full new order."""
+        check_collection(collection)
+        docs = (
+            (
+                await s.execute(
+                    select(Document)
+                    .where(Document.collection == collection, Document.deleted_at.is_(None))
+                    .order_by(Document.sort_order, Document.key)
+                    .with_for_update()
+                )
+            )
+            .scalars()
+            .all()
+        )
+        by_key = {d.key: d for d in docs}
+        unknown = sorted(set(keys) - set(by_key))
+        if unknown:
+            raise RuleViolation(f"not in {collection}: {', '.join(unknown[:5])}", reason="cms_order_unknown")
+        if len(set(keys)) != len(keys):
+            raise RuleViolation("a document is listed twice", reason="cms_order_twice")
+        order = [*keys, *(d.key for d in docs if d.key not in set(keys))]
+        now = self._clock()
+        for position, key in enumerate(order, start=1):
+            by_key[key].sort_order = position * 10
+        await self._bump(s, now)
+        await record(
+            s,
+            actor=actor,
+            action="reordered",
+            collection=collection,
+            detail={"keys": order[:200]},
+            events=[(ev.CONTENT_PUBLISHED, await self._order_event(s, collection, docs, product_pages))],
+        )
+        return order
+
+    async def _order_event(
+        self, s: AsyncSession, collection: str, docs: Sequence[Document], product_pages: bool
+    ) -> ContentPublished:
+        """The website pages and lists that show this collection (every live document's tags and paths)."""
+        live = await self.latest_data(s, [d.id for d in docs if d.published_version is not None])
+        tags: list[str] = [collection, "manifest"]
+        paths: list[str] = []
+        for d in docs:
+            if d.id in live:
+                t, p = tags_and_paths(
+                    collection, d.key, localize(live[d.id], BASE_LOCALE), product_pages=product_pages
+                )
+                tags += [x for x in t if x != f"{collection}:{d.key}"]
+                paths += p
+        return ContentPublished(
+            collection=collection,
+            key="",
+            version=None,
+            operation="publish",
+            tags=list(dict.fromkeys(tags)),
+            paths=list(dict.fromkeys(paths)),
+        )
 
     async def versions(self, s: AsyncSession, collection: str, key: str) -> list[VersionView]:
         doc = await self._document(s, collection, key)
@@ -478,7 +635,7 @@ class ContentService:
         variants under it)."""
         if collection != "products":
             return None
-        product = Product.model_validate(localize(data, BASE_LOCALE))
+        product = Product.model_validate(move_legacy_packing(collection, localize(data, BASE_LOCALE)))
         family = (
             await s.execute(
                 select(Version.data)
@@ -537,13 +694,13 @@ def product_payload(
 ) -> ProductPublished:
     """§7 / D61: the CRM updates the descriptive details of every variant linked to this website product
     (`code` = the website id, upper case). Never a price."""
-    p = Product.model_validate(en)
+    p = Product.model_validate(move_legacy_packing("products", en))
     specs = p.specs
     spec: dict[str, object] = {
         k: v
         for k, v in {
             "shortDescription": p.short_description,
-            "descriptionText": p.description,
+            "descriptionText": richtext.plain(p.description) if p.description else None,
             "material": specs.material,
             "capacity": specs.capacity,
             "dimensions": specs.dimensions,
@@ -551,7 +708,7 @@ def product_payload(
             "colours": specs.colours,
             "lidOptions": specs.lid_options,
             "catalogueCode": p.code,
-            "packing": p.qty,
+            "packing": specs.pieces_per_carton,  # #353: the packing text, word for word
         }.items()
         if v
     }

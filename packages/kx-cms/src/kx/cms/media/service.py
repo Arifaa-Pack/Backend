@@ -18,13 +18,13 @@ import uuid
 from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final, Protocol, runtime_checkable
+from typing import Any, Final, Protocol, runtime_checkable
 
-from sqlalchemy import select
+from sqlalchemy import Text, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.cms._shared.journal import record
-from kx.cms.models import MediaAsset
+from kx.cms.models import Document, MediaAsset, Version
 from kx.core.errors import NotFound, RuleViolation, Unavailable
 from kx.core.identity import new_id
 
@@ -160,11 +160,83 @@ async def confirm(
     return asset
 
 
-async def update_alt(s: AsyncSession, asset_id: str, alt: dict[str, str], *, actor: str) -> MediaAsset:
+async def update_alt(
+    s: AsyncSession, asset_id: str, alt: dict[str, str] | None, *, actor: str, filename: str | None = None
+) -> MediaAsset:
+    """Alt text per language and / or #355 (19 Dec) a new file name. Only the name shown in the library
+    changes: the stored file, its address and every page that uses it stay the same."""
     asset = await _asset(s, asset_id)
-    asset.alt = {**asset.alt, **{k: v for k, v in alt.items() if v}}
-    await record(s, actor=actor, action="media_alt", detail={"asset": asset_id})
+    if alt:
+        asset.alt = {**asset.alt, **{k: v for k, v in alt.items() if v}}
+        await record(s, actor=actor, action="media_alt", detail={"asset": asset_id})
+    if filename and filename.strip() and filename.strip() != asset.filename:
+        old, asset.filename = asset.filename, filename.strip()
+        await record(
+            s,
+            actor=actor,
+            action="media_renamed",
+            detail={"asset": asset_id, "from": old, "to": asset.filename},
+        )
     return asset
+
+
+async def deleted_assets(s: AsyncSession, *, limit: int = 500) -> list[MediaAsset]:
+    """#355: the deleted library files, newest first (the manager's and the MD's list to restore from)."""
+    q = select(MediaAsset).where(MediaAsset.deleted_at.is_not(None)).order_by(MediaAsset.deleted_at.desc())
+    return list((await s.execute(q.limit(limit))).scalars().all())
+
+
+@dataclass(frozen=True, slots=True)
+class MediaUse:
+    collection: str
+    key: str
+    data: dict[str, Any]  # the version that uses the file (the draft first, else the live one)
+    published: bool
+    draft: bool
+    fields: list[str]  # where: "en.photos.0", "ar.hero"
+
+
+def _where(value: Any, asset_id: str, path: str, out: list[str]) -> None:
+    if isinstance(value, dict):
+        if value.get("asset_id") == asset_id:
+            out.append(path)
+        for k, v in value.items():
+            _where(v, asset_id, f"{path}.{k}" if path else str(k), out)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _where(v, asset_id, f"{path}.{i}", out)
+
+
+async def usage(s: AsyncSession, asset_id: str) -> list[MediaUse]:
+    """#355 (19 Dec): every document (not deleted) whose draft or live version uses the file, and in which
+    fields, so an editor sees what changes before deleting or replacing it."""
+    asset = await _asset(s, asset_id)
+    needle = str(asset.id)
+    rows = await s.execute(
+        select(Document, Version)
+        .join(Version, Version.document_id == Document.id)
+        .where(
+            Document.deleted_at.is_(None),
+            Version.number.in_([Document.draft_version, Document.published_version]),
+            cast(Version.data, Text).contains(needle),
+        )
+        .order_by(Document.collection, Document.sort_order, Document.key, Version.number.desc())
+    )
+    found: dict[tuple[str, str], MediaUse] = {}
+    for doc, version in rows:
+        fields: list[str] = []
+        _where(version.data, needle, "", fields)
+        ident = (doc.collection, doc.key)
+        if fields and ident not in found:  # the newest version first: the draft when there is one
+            found[ident] = MediaUse(
+                collection=doc.collection,
+                key=doc.key,
+                data=version.data,
+                published=doc.published_version is not None,
+                draft=doc.draft_version is not None,
+                fields=fields,
+            )
+    return list(found.values())
 
 
 async def list_assets(s: AsyncSession, *, kind: str | None = None, limit: int = 200) -> list[MediaAsset]:
