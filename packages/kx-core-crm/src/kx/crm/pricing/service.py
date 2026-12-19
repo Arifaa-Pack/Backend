@@ -277,8 +277,20 @@ async def pricing_inputs(
     )
 
 
+# 19 Dec final live test: the CRM's own bookkeeping on a requirement (the ERP units of #80 / #92, the cartons
+# of #114, a key starting with "_") was printed on the buyer's quote line and read back to them ("— erp_units:
+# 100"). The quote shows units and cartons in their own columns; the line names only what the buyer asked for.
+_OWN_SPEC_KEYS: Final = frozenset(
+    {"erp_units", "units_pending", "cartons", "carton_pcs", "carton_units", "carton_plan", "carton_source"}
+)
+
+
 def _describe(product: Product, req: DealRequirement) -> str:
-    spec = ", ".join(f"{k}: {v}" for k, v in sorted(req.spec.items()) if v not in (None, ""))
+    spec = ", ".join(
+        f"{k}: {v}"
+        for k, v in sorted((req.spec or {}).items())
+        if v not in (None, "") and k not in _OWN_SPEC_KEYS and not k.startswith("_")
+    )
     return f"{product.name} ({product.sku})" + (f" — {spec}" if spec else "")
 
 
