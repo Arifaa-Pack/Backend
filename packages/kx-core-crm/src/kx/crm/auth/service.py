@@ -377,11 +377,22 @@ def _check_factor(
     return None
 
 
-def _why_refused(deps: CrmDeps, cred: StaffCredential, secret: str, code: str, now: datetime) -> CodeRefusal:
+def _why_refused(
+    deps: CrmDeps,
+    cred: StaffCredential,
+    secret: str,
+    code: str,
+    now: datetime,
+    *,
+    older: str | None = None,
+) -> CodeRefusal:
+    """Why an authenticator code was refused; `older` is the sealed seed of the older QR code (default: the
+    one a set-up replaced; while a replacement waits: the live one)."""
     previous = None
-    if cred.totp_previous_enc is not None and deps.seed_box is not None:
+    sealed = older or cred.totp_previous_enc
+    if sealed is not None and deps.seed_box is not None:
         try:
-            previous = deps.seed_box.open(cred.totp_previous_enc)
+            previous = deps.seed_box.open(sealed)
         except Exception:  # an old seed sealed with a key since rotated: no hint, never an error
             previous = None
     return totp_refusal(secret, code, now, last_step=cred.totp_last_step, previous=previous)
@@ -555,9 +566,17 @@ async def begin_totp(
             "sign in with your authenticator app to replace it; if you lost it, ask an admin to reset it"
         )
     secret = new_totp_secret()
-    if cred.totp_secret_enc is not None:  # #270: kept only to say "scan the newest QR code"
-        cred.totp_previous_enc = cred.totp_secret_enc
-    cred.totp_secret_enc, cred.totp_enabled_at, cred.totp_last_step = deps.seed_box.seal(secret), None, None
+    if replacing:  # BE-04 (19 Dec): the live authenticator keeps working until the new one's first code
+        cred.totp_pending_enc = deps.seed_box.seal(secret)
+    else:
+        if cred.totp_secret_enc is not None:  # #270: kept only to say "scan the newest QR code"
+            cred.totp_previous_enc = cred.totp_secret_enc
+        cred.totp_secret_enc, cred.totp_enabled_at, cred.totp_last_step = (
+            deps.seed_box.seal(secret),
+            None,
+            None,
+        )
+        cred.totp_pending_enc = None
     await session.flush()
     if replacing:
         await record(session, _as_user(user), "auth.totp_replacement_started", "user", user.id)
@@ -574,12 +593,22 @@ async def confirm_totp(
     """The first code from the app switches TOTP on: None, or why the code was refused (#270: the code of
     an older QR code, a phone clock that is off)."""
     user, cred = await _user_and_cred(session, user_id)
-    if cred.totp_secret_enc is None or deps.seed_box is None:
+    pending = cred.totp_pending_enc  # BE-04: a replacement waiting beside the live authenticator
+    sealed = pending or cred.totp_secret_enc
+    if sealed is None or deps.seed_box is None:
         return "wrong_code"
-    secret = deps.seed_box.open(cred.totp_secret_enc)
+    secret = deps.seed_box.open(sealed)
     step = verify_totp(secret, code, deps.now())
     if step is None:
-        return _why_refused(deps, cred, secret, code, deps.now())
+        return _why_refused(
+            deps, cred, secret, code, deps.now(), older=cred.totp_secret_enc if pending else None
+        )
+    if pending is not None:  # the new one goes live; the old one is kept only for the "newest QR" hint
+        cred.totp_previous_enc, cred.totp_secret_enc, cred.totp_pending_enc = (
+            cred.totp_secret_enc,
+            pending,
+            None,
+        )
     cred.totp_enabled_at, cred.totp_last_step = deps.now(), step
     await session.flush()
     await record(session, _as_user(user), "auth.totp_enrolled", "user", user.id)
@@ -837,6 +866,7 @@ async def reset_mfa(session: AsyncSession, deps: CrmDeps, user_id: uuid.UUID, ac
     """A lost authenticator: the person signs in with the email code and enrols a new one."""
     user, cred = await _user_and_cred(session, user_id)
     cred.totp_secret_enc = cred.totp_enabled_at = cred.totp_last_step = cred.totp_previous_enc = None
+    cred.totp_pending_enc = None
     await _revoke_all(session, user.id, deps.now())
     await session.flush()
     await record(session, actor, "auth.mfa_reset", "user", user.id)

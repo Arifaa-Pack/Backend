@@ -105,6 +105,8 @@ class StaffCredential(Base):
     temp_password_expires_at: Mapped[datetime | None] = mapped_column(TZ)
     # #270: the seed a new set-up replaced, only for the hint "scan the newest QR code" (never signs in)
     totp_previous_enc: Mapped[str | None] = mapped_column(Text)
+    # BE-04 (19 Dec): a replacement authenticator waiting for its first code (the live one keeps working)
+    totp_pending_enc: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(Base):
