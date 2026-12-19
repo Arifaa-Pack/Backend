@@ -88,7 +88,14 @@ async def test_a_deleted_product_is_off_for_the_ai_until_restored(
     databases: Databases, seed: Seed, deps: CrmDeps
 ) -> None:
     async with databases.transaction(CRM) as s:
-        product = (await s.execute(select(Product).where(Product.sku == seed.product_sku))).scalar_one()
+        # BE-03 (19 Dec): a product on an open deal is never deleted, and the seed's product is on the deals of
+        # earlier tests: this test uses a fresh product of the same category
+        seeded = (await s.execute(select(Product).where(Product.sku == seed.product_sku))).scalar_one()
+        product = Product(
+            sku=f"DEL-{uuid.uuid4().hex[:8]}", name="Old tray", category_code=seeded.category_code, unit="pcs"
+        )
+        s.add(product)
+        await s.flush()
         await trash.delete(s, "product", product.id, actor=MANAGER, reason="discontinued", now=deps.now())
         assert product.is_active is False
         await trash.restore(s, "product", product.id, actor=MANAGER)

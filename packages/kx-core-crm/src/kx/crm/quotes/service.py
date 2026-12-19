@@ -70,7 +70,7 @@ from kx.crm.pricing.api import (
     vat_pct,
 )
 from kx.crm.quotes import grants
-from kx.crm.quotes.issuing import lines_of
+from kx.crm.quotes.issuing import line_packs, lines_of
 from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import QUOTABLE_STAGES
 
@@ -620,6 +620,18 @@ async def _after_draft(
     return version
 
 
+def _agreed_summary(quantity: Decimal, unit_price: Decimal, per: int | None, currency: str) -> str:
+    """The approver's line for an agreement (staff only). 19 Dec (#355): an item sold per unit of N pieces
+    reads as the buyer heard it, "120 units of 500 pcs (60,000 pcs) @ AED 56.35 per unit" (#151, #282)."""
+    if per and per > 1 and quantity % per == 0:
+        pack_price = display(unit_price * per, currency)
+        return (
+            f"Agreed with buyer: {quantity / per:,.0f} units of {per:,} pcs ({quantity:,.0f} pcs)"
+            f" @ {currency} {pack_price} per unit"
+        )
+    return f"Agreed with buyer: {quantity:,.0f} @ {currency} {unit_price}"
+
+
 async def create_final_version(
     session: AsyncSession,
     deps: CrmDeps,
@@ -638,7 +650,11 @@ async def create_final_version(
     assert quote is not None
     costs = {line.id: cost for line, cost in await costs_of(session, issued.id)}
     drafts: list[DraftLine] = []
-    for idx, (line, tier) in enumerate(await tiers_of(session, issued.id)):
+    priced = await tiers_of(session, issued.id)
+    first = priced[0][0] if priced else None
+    packs = await line_packs(session, [first]) if first is not None else {}
+    per = packs[first.product_id][0] if first is not None and first.product_id in packs else None
+    for idx, (line, tier) in enumerate(priced):
         price, qty = (unit_price, quantity) if idx == 0 else (line.unit_price, line.quantity)
         total = q(price * qty, MONEY_PLACES)
         if (cost := costs.get(line.id)) is not None:  # v2 cost mode: MD cost snapshot at the agreed markup
@@ -673,7 +689,7 @@ async def create_final_version(
         lane_id=issued.freight_lane_id,
         s=s,
         language=contact.language,
-        summary=f"Agreed with buyer: {quantity:,.0f} @ {issued.currency} {unit_price}",
+        summary=_agreed_summary(quantity, unit_price, per, issued.currency),
         estimate_id=issued.delivery_estimate_id,
         actor=actor,
         correction_note=None,
