@@ -13159,6 +13159,220 @@
         }
       }
     },
+    "/v1/admin/logging/debug": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The DEBUG log window now open",
+        "operationId": "status_v1_admin_logging_debug_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugWindowOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Open DEBUG logs for everything or one deal",
+        "operationId": "open_debug_v1_admin_logging_debug_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenDebug"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugWindowOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Close the DEBUG window (or one deal)",
+        "operationId": "close_debug_v1_admin_logging_debug_delete",
+        "parameters": [
+          {
+            "name": "deal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Deal"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugWindowOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/.well-known/jwks.json": {
       "get": {
         "tags": [
@@ -15707,6 +15921,51 @@
         ],
         "title": "DealSummary"
       },
+      "DebugWindowOut": {
+        "properties": {
+          "open": {
+            "type": "string",
+            "title": "Open"
+          },
+          "all_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Until"
+          },
+          "deals": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Deals"
+          },
+          "set_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "open",
+          "all_until",
+          "deals",
+          "set_by"
+        ],
+        "title": "DebugWindowOut"
+      },
       "DecisionIn": {
         "properties": {
           "decision": {
@@ -17957,6 +18216,31 @@
           "unread"
         ],
         "title": "NotificationsOut"
+      },
+      "OpenDebug": {
+        "properties": {
+          "deal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal",
+            "description": "Deal id or number (e.g. D-2026-00042); empty = everything"
+          },
+          "minutes": {
+            "type": "integer",
+            "maximum": 240.0,
+            "minimum": 1.0,
+            "title": "Minutes",
+            "default": 60
+          }
+        },
+        "type": "object",
+        "title": "OpenDebug"
       },
       "OptOutIn": {
         "properties": {

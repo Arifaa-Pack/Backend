@@ -777,6 +777,105 @@ Admin, manager or MD (MFA): set the kill-switch level (off, marketing, calls, te
 
 ---
 
+#### `GET /v1/admin/logging/debug`
+
+The DEBUG log window now open
+
+**Who:** admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Response 200:** `DebugWindowOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": "<open>",
+  "all_until": "<all_until>",
+  "deals": {},
+  "set_by": "<set_by>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/admin/logging/debug`
+
+Open DEBUG logs for everything or one deal
+
+**Who:** admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Request body** (`application/json`): `OpenDebug`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal` | string or null | no | Deal id or number (e.g. D-2026-00042); empty = everything |
+| `minutes` | integer | no | ≥ 1.0; ≤ 240.0; default `60` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "deal": "<deal>",
+  "minutes": 60
+}
+```
+
+</details>
+
+**Response 200:** `DebugWindowOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": "<open>",
+  "all_until": "<all_until>",
+  "deals": {},
+  "set_by": "<set_by>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/admin/logging/debug`
+
+Close the DEBUG window (or one deal)
+
+**Who:** admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal` | query | string or null | no |  |
+
+**Response 200:** `DebugWindowOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": "<open>",
+  "all_until": "<all_until>",
+  "deals": {},
+  "set_by": "<set_by>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
 ### admin: channels
 
 #### `GET /v1/admin/channel-accounts`
@@ -9396,6 +9495,15 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `value` | string or null | no |  |
 | `value_currency` | string or null | no |  |
 
+### `DebugWindowOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `open` | string | yes |  |
+| `all_until` | string or null | yes |  |
+| `deals` | map of string | yes |  |
+| `set_by` | string or null | yes |  |
+
 ### `DecisionIn`
 
 | Field | Type | Required | Notes |
@@ -9861,6 +9969,13 @@ BE-29: an internal note on a deal (staff only).
 |---|---|---|---|
 | `items` | list of `NotificationOut` | yes |  |
 | `unread` | integer | yes |  |
+
+### `OpenDebug`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal` | string or null | no | Deal id or number (e.g. D-2026-00042); empty = everything |
+| `minutes` | integer | no | ≥ 1.0; ≤ 240.0; default `60` |
 
 ### `OptOutIn`
 

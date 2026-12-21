@@ -6,7 +6,7 @@
     python scripts/gen_tester_pack.py            # writes docs/handoff/postman/* and docs/handoff/endpoints.json
 
 Builds EVERY router the API process mounts (arifaa_pack.api: CRM under /v1, channel webhooks, the unsubscribe
-page, the website chat API, channels admin, JWKS and the health checks) with dummy
+page, the website chat API, channels admin, the DEBUG log window, JWKS and the health checks) with dummy
 dependencies, exports one OpenAPI document (hidden routes included) and turns it into:
 
 * postman/Kairox.postman_collection.json: a Postman v2.1 collection, one request per route, in a test order,
@@ -32,6 +32,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.routing import APIRoute
 
+from arifaa_pack.logswitch_api import build_router as logging_admin_router
 from kx.agents import WebsiteDeps, website_router
 from kx.automation import (
     AutomationSettings,
@@ -92,6 +93,7 @@ def full_app() -> FastAPI:
     )
     app.include_router(website_router(web))
     app.include_router(channels_admin_router(_Dummy()))  # type: ignore[arg-type]
+    app.include_router(logging_admin_router())  # WP-G11: the DEBUG log window (admin / MD)
     cms = CmsDeps(databases=_Dbs(), preview_secret="x")  # type: ignore[arg-type]
     app.include_router(build_public_router(cms, ManifestCache(_Dummy())))  # type: ignore[arg-type]
     app.include_router(build_admin_router(cms))
@@ -353,6 +355,9 @@ NAMES: dict[tuple[str, str], str] = {
     ("DELETE", "/v1/company/logo"): "Remove the quote logo (MFA)",
     ("GET", "/v1/admin/kill-switch"): "Kill switch - read level",
     ("PUT", "/v1/admin/kill-switch"): "Kill switch - set level (MFA)",
+    ("GET", "/v1/admin/logging/debug"): "DEBUG log window - read (MFA)",
+    ("POST", "/v1/admin/logging/debug"): "Open the DEBUG log window (MFA)",
+    ("DELETE", "/v1/admin/logging/debug"): "Close the DEBUG log window (MFA)",
     ("GET", "/v1/texts"): "List message texts (saves text_key)",
     ("PUT", "/v1/texts/{key}"): "Edit a message text (MFA)",
     ("POST", "/v1/texts/{key}/reset"): "Reset a message text to default (MFA)",
@@ -675,6 +680,7 @@ BODY: dict[tuple[str, str], Any] = {
     ("PUT", "/v1/users/{user_id}/availability"): {"is_away": False, "backup_user_id": None},
     ("PATCH", "/v1/company"): "{{company_patch_json}}",
     ("PUT", "/v1/admin/kill-switch"): {"level": "{{kill_level}}"},
+    ("POST", "/v1/admin/logging/debug"): {"deal": None, "minutes": 5},
     ("PATCH", "/v1/contacts/{contact_id}"): {
         "designation": "Purchasing Manager",
         "preferred_channel": "whatsapp",
@@ -1378,6 +1384,8 @@ SAFE_NOTE: dict[tuple[str, str], str] = {
     ): "**Safe on staging:** it writes back the state 'List feature switches' read.",
     ("PUT", "/v1/texts/{key}"): "**Safe on staging:** it writes back the text 'List message texts' read.",
     ("PUT", "/v1/admin/kill-switch"): "**Safe on staging:** it writes back the level it has just read.",
+    ("POST", "/v1/admin/logging/debug"): "**Safe on staging:** DEBUG logs for everything for 5 minutes only; "
+    "'Close the DEBUG log window' right after closes it again (WP-G11).",
     ("PATCH", "/v1/company"): "**Safe on staging:** it writes back the phone it has just read.",
     ("PATCH", "/v1/products/{product_id}"): "**Safe on staging:** it writes back what it has just read.",
     ("PUT", "/v1/stock"): "**Safe on staging:** it writes back the quantity it has just read.",

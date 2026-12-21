@@ -1871,6 +1871,121 @@
               }
             }
           ]
+        },
+        {
+          "name": "DEBUG log window - read (MFA)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/logging/debug",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "logging",
+                "debug"
+              ]
+            },
+            "description": "The DEBUG log window now open\n\n**Who may call it:** admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Open the DEBUG log window (MFA)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/logging/debug",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "logging",
+                "debug"
+              ]
+            },
+            "description": "Open DEBUG logs for everything or one deal\n\n**Who may call it:** admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200\n\n**Safe on staging:** DEBUG logs for everything for 5 minutes only; 'Close the DEBUG log window' right after closes it again (WP-G11).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deal\": null,\n  \"minutes\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Close the DEBUG log window (MFA)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/logging/debug",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "logging",
+                "debug"
+              ],
+              "query": [
+                {
+                  "key": "deal",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Close the DEBUG window (or one deal)\n\n**Who may call it:** admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

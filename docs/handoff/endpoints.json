@@ -2934,6 +2934,51 @@
       "package": "Automation"
     },
     {
+      "folder": "02 Users and admin settings",
+      "name": "DEBUG log window - read (MFA)",
+      "method": "GET",
+      "path": "/v1/admin/logging/debug",
+      "who": "admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "admin"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "The DEBUG log window now open",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
+      "name": "Open the DEBUG log window (MFA)",
+      "method": "POST",
+      "path": "/v1/admin/logging/debug",
+      "who": "admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "admin"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "Open DEBUG logs for everything or one deal",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "02 Users and admin settings",
+      "name": "Close the DEBUG log window (MFA)",
+      "method": "DELETE",
+      "path": "/v1/admin/logging/debug",
+      "who": "admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "admin"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "Close the DEBUG window (or one deal)",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
       "folder": "15 CMS: website content and editors",
       "name": "Site",
       "method": "GET",
