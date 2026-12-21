@@ -11,7 +11,7 @@ dependencies = [
     "kx-cms",
     "uvicorn[standard]==0.54.0",
     "alembic==1.20.1",
-    "pyyaml==6.0.3",
+    "pyyaml==6.0.5",
     "celery[redis]==5.7.0",
     # D52 voice plug-ins (16 Nov, approved with the v2 plan): paid engines + the OpenAI-compatible client that
     # reaches our free speech server, and Silero VAD (end of turn = VAD; the turn-detector plug-in is
