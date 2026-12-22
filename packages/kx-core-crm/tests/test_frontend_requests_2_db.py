@@ -72,7 +72,7 @@ async def test_the_product_list_shows_its_list_price_and_a_category_is_corrected
     url = f"/v1/products/{product.id}"
     bad = await client.patch(url, json={"category_code": f"NOPE-{uuid.uuid4().hex[:4]}"})
     assert bad.status_code == 422 and bad.json()["reason"] == "unknown_category"
-    code = f"TRAYS-{uuid.uuid4().hex[:4]}"
+    code = f"TRAYS-{uuid.uuid4().hex[:4].upper()}"  # in capitals, as the workbook reads codes back
     async with databases.transaction(CRM) as s:
         s.add(m.ProductCategory(code=code, name="Trays"))
     ok = await client.patch(url, json={"category_code": code})

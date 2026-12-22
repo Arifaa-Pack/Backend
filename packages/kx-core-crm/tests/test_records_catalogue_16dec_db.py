@@ -118,8 +118,9 @@ async def test_erp_items_keep_the_files_own_names_and_the_import_history_lists_i
 ) -> None:
     client, auth = api
     auth.as_(Role.MANAGER, MGR_ID)
-    lines = SAMPLE.decode().split("\r\n")  # a Category column on every row, filled on the 8325 container only
-    with_category = "\r\n".join(
+    # LF on a Linux checkout, CRLF on Windows; a Category column on every row, filled on the 8325 container only
+    lines = SAMPLE.decode().splitlines()
+    with_category = "\n".join(
         line + ("\tCategory" if i == 0 else "\t8325 Container" if line.startswith("8325-01\t") else "\t")
         if line
         else line
