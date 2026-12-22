@@ -2,11 +2,13 @@ name: pr-labels
 
 # ADR-0001 Phase 0.3: label a pull request `cross-package` when it touches more than one packages/kx-* folder or
 # the cross-package contract files (contracts, events, event payloads), so the reviewers of every package look.
-# No checkout and no third-party action: the job only reads the PR's file list through the GitHub API, so running
-# on pull_request_target (needed for a token that can label PRs from forks) never executes the PR's code.
+# No checkout and no third-party action: the job only reads the PR's file list through the GitHub API.
+# Runs on pull_request, not pull_request_target (zizmor dangerous-triggers, 22 Dec): every PR here comes from a
+# branch of this repository, whose token may label it. Pull requests from forks and Dependabot get a read-only
+# token, so the job skips them (a Dependabot bump touches lock and pyproject files, never a contract).
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -21,6 +23,7 @@ concurrency:
 jobs:
   cross-package:
     name: cross-package label
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
