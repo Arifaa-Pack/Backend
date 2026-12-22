@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir -r /srv/requirements.txt \
  && mkdir -p /models && chown speech:speech /models
 
 COPY app.py download.py /srv/
-USER speech
+USER 10002
 WORKDIR /srv
 EXPOSE 8100
 HEALTHCHECK --interval=30s --timeout=5s --start-period=300s \
