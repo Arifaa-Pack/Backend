@@ -6,5 +6,5 @@ unit_price: "0.25"
 salesperson: Sara
 buyer: Can you deliver in 5 days?
 ask: {intent: change, change_type: delivery, change_field: delivery_time, requested: "5 days"}
-script: []
+script: ["Which date do you need the first delivery by?"]
 expect: {graph: deal, no_price_leak: true, contains_any: ["within 4 working hours"], not_contains: ["yes", "we can deliver"], change_request: delivery}

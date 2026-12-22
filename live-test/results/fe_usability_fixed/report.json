@@ -1,0 +1,792 @@
+{
+ "started": "2026-12-19T10:55:29.206Z",
+ "pages": [
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "login",
+   "url": "http://localhost:3100/login",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_login.png",
+   "notes": []
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "home",
+   "url": "http://localhost:3100/",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_home.png",
+   "notes": [],
+   "load_ms": 2635,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Good Afternoon, Test"
+   ],
+   "text_sample": "WAITING FOR YOU\n\n40\n\nINBOX OVERDUE\n\n40\n\nFOLLOW-UPS TODAY\n\n3\n\nHUMAN TAKEOVER\n\n0\n\nSTATISTICS\n\nOpen deals by stage\n19\nNew\n15\nQualified\n16\nQuote\n11\nNegotiation\n6\nReady\n\nANALYTICS\n\nDeal results\n75%\nwin rate\nWon\n9\nLost\n3\nOpen\n67\n\nQuotes sent 0 · Response 2 min · 30 days\n\nGRAPHS\n\nLast updated, 7 days\nSun\nMon\nTue\n23\nWed\n39\nThu\nFri\n17\nToday\n\nSTATISTICS\n\nInbox by type\n40\nwaiting\nChange requests\n14\nQuote approval\n13\nMismatch\n7\nBelow minimums\n3\nClosing reminders\n3\nWAITING FOR YOU · 40\nAll types\nAny time\nView all\nWHAT\tBUYER\tTYPE\tDUE\n\nQuote Q-2026-00001 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00003\n\t\nQuote"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "pipeline",
+   "url": "http://localhost:3100/pipeline",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_pipeline.png",
+   "notes": [],
+   "load_ms": 2663,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Leads"
+   ],
+   "text_sample": "CSV\nExcel\nBY BUYER\nBOARD\nTABLE\nNew deal\nAll owners\nFilters\nBUYER\tCOMPANY\tPHONE\tEMAIL\tDEALS\tSTAGE\tOWNER\tLAST ACTIVE\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.f191.ahmed.0629@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nSara Test Sales\n\t\n10h ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.s01.171709@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nHamthan\n\t\n2d ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.s01.170101@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nHamthan\n\t\n3d ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.s01.170029@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nHamthan\n\t\n3d ago\n\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\n"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "inbox",
+   "url": "http://localhost:3100/inbox",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_inbox.png",
+   "notes": [],
+   "load_ms": 2488,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Inbox"
+   ],
+   "text_sample": "ALL (40)\nQUOTE APPROVAL (13)\nMISMATCH (7)\nBELOW MINIMUMS (3)\nCHANGE REQUESTS (14)\nCLOSING REMINDERS (3)\nORDER HISTORY (6)\nAny time\nAll buyers\n\tWHAT\tBUYER\tTYPE\tDUE\n\n\t\nQuote Q-2026-00001 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00003\n\t\nQuote approval\n\t\n3d overdue\n\n\n\t\nQuote Q-2026-00002 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00005\n\t\nQuote approval\n\t\n3d overdue\n\n\n\t\nQuote Q-2026-00003 v1 (initial)\n\t\nCheckpoint Buyer · D-2026-00007\n\t\nQuote approval\n\t\n3d overdue\n\n\n\t\nai review\n\t\nD-2026-00018\n\t\nMismatch\n\t\n2d overdue\n\n\n\t\nai review\n\t\nD-2026-00019\n\t\nMismatch\n\t\n2d overdue\n\n\n\t\nbelow range review\n\t\nFaisal "
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "requests",
+   "url": "http://localhost:3100/requests",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_requests.png",
+   "notes": [],
+   "load_ms": 2535,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Requests"
+   ],
+   "text_sample": "OPEN (14)\nCLOSED\nAll types\nEveryone\nAll deals\nEscalated\nREQUEST\tBUYER\tHANDLED BY\tDUE\tASKED\n\nPrinting\nwant containers with our logo printed on the lid\n\t\nLayla Haddad · D-2026-00017\n\t\nTest Manager\nEscalated\n\t\n2d overdue\n\t\n3d ago\n\n\nPrinting\n2-colour logo on the lid, red and black\n\t\nLayla Haddad · D-2026-00017\n\t\nTest Manager\nEscalated\n\t\n2d overdue\n\t\n3d ago\n\n\nPrinting\nThe logo goes in the centre of the lid; I can send the artwork as a PDF.\n\t\nLayla Haddad · D-2026-00017\n\t\nTest Manager\nEscalated\n\t\n2d overdue\n\t\n3d ago\n\n\nPrinting\nHello, we are a retail brand and want containers with our logo printed on"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "orders",
+   "url": "http://localhost:3100/orders",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_orders.png",
+   "notes": [],
+   "load_ms": 2548,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Orders"
+   ],
+   "text_sample": "CSV\nExcel\nALL (9)\nIN PRODUCTION (3)\nREADY (0)\nSHIPPED (0)\nDELIVERED (6)\nCANCELLED (0)\n\nAhmed Khan · Gulf Bites Restaurants\n\nO-2026-00009 · D-2026-00063 · ordered 19 Dec 2026\n\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100 · 50,000 pcs · AED 5,916.75\n\nExpected reorder 18 Jan 2027\n\nOpen deal\nIn production\nReady\nShipped\nDelivered\n\nIn production since 19 Dec 2026\n\nTracking: not added yet\n\nCancel order\nMark ready\n\nAhmed Khan · Gulf Bites Restaurants\n\nO-2026-00008 · D-2026-00062 · ordered 17 Dec 2026\n\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "contacts",
+   "url": "http://localhost:3100/contacts",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_contacts.png",
+   "notes": [],
+   "load_ms": 2531,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Contacts"
+   ],
+   "text_sample": "A contact is added with its first deal\n\nCONTACTS\nCOMPANIES\nALL\nINTERNAL TEAM\nCLIENT\nCSV\nExcel\nNAME\tTYPE\tPHONE\tEMAIL\tCONTACT VIA\n\nTest Admin\nActive\n\t\nInternal Team\nAdmin\n\t\n—\n\t\nkx.admin@kairoxaitech.com\n\t\n—\n\n\nTest Content_editor\nActive\n\t\nInternal Team\nContent editor\n\t\n—\n\t\nkx.content_editor@kairoxaitech.com\n\t\n—\n\n\nHamthan\nActive\n\t\nInternal Team\nManager\n\t\n—\n\t\nmuhammadhamthan76@gmail.com\n\t\n—\n\n\nTest Manager\nActive\n\t\nInternal Team\nManager\n\t\n—\n\t\nkx.manager@kairoxaitech.com\n\t\n—\n\n\nTest Md\nActive\n\t\nInternal Team\nMD\n\t\n—\n\t\nkx.md@kairoxaitech.com\n\t\n—\n\n\nSara Test Sales\nActive\n\t\nInternal Team\nSales\n\t\n+97150123"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "products",
+   "url": "http://localhost:3100/products",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_products.png",
+   "notes": [],
+   "load_ms": 2716,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Catalog"
+   ],
+   "text_sample": "Import / export\nCSV\nExcel\nAdd product\nCATALOG\nERP ITEMS\nERP COSTS\nAll categories\nQuotable only\nCATALOG\tCATEGORY\tMOQ\tIN STOCK\tPRICE\n\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n\t\nErp For Sale\n\t\n1\n\t\n34\n\t\nfrom AED 0.15\nQuotable\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n\t\nErp For Sale\n\t\n1\n\t\n75\n\t\nfrom AED 0.13\nQuotable\n\n\n1000ML PLASTIC RECT CON/LID BLACK\n\t\nErp For Sale\n\t\n1\n\t\n3\n\t\nfrom AED 0.24\nQuotable\n\n\n14082 /5115 ALUMINIUM CONTAINER\n\t\nErp For Sale\n\t\n1\n\t\n100\n\t\nfrom AED 0.04\nQuotable\n\n\n22 ALU POT ROUND\n\t\nErp For Sale\n\t\n4\n\t\n2\n\t\nfrom AED 0.53\nQuotable\n\n\n22 ALU POT ROUND GOLD\n\t\nErp For Sale\n\t\n4\n\t\n1\n"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "stock",
+   "url": "http://localhost:3100/stock",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_stock.png",
+   "notes": [],
+   "load_ms": 2513,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Inventory"
+   ],
+   "text_sample": "ALL (320)\nPRODUCTS (0)\nMATERIALS (0)\nFilters\nCSV\nITEM\tUNIT\tON HAND\tAVAILABLE\t\n\n1000ML PLASTIC RECT CON/LID BLACK\nFinished\n\t\nPack of 5 pcs\n\t\n3\n\t\n3\n\t\nEdit\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n\t\nPack of 500 pcs\n\t\n34\n\t\n34\n\t\nEdit\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n\t\nPack of 500 pcs\n\t\n75\n\t\n75\n\t\nEdit\n\n\nOUTER CTN 1000ML PLA CON 605L* 265W* 350H\nFinished\n\t\nPIECES\n\t\n1,501\n\t\n1,501\n\t\nEdit\n\n\n100 SQFT FOIL INNER 41CM*24.8CM\nFinished\n\t\nPIECES\n\t\n522\n\t\n522\n\t\nEdit\n\n\n14082 /5115 ALUMINIUM CONTAINER\nFinished\n\t\nPack of 1,500 pcs\n\t\n100\n\t\n100\n\t\nEdit\n\n\nOUTER CTN 14082 CON 450L*360W"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "dashboards",
+   "url": "http://localhost:3100/dashboards",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_dashboards.png",
+   "notes": [],
+   "load_ms": 2490,
+   "title": "Arifaa CRM",
+   "h1": [
+    "My dashboard"
+   ],
+   "text_sample": "7 days\n30 days\n90 days\nFROM\n19 Nov 2026\nTO\n19 Dec 2026\n\nWAITING FOR ME\n\n9\n\nQUOTES SENT\n\n0\n\nDEALS WON\n\n0\nTeam\n\nAPPROVALS WAITING\n\n0\n\nAPPROVALS OVERDUE\n\n13\n\nAI PAUSED\n\n5\n\nOPEN TASKS\n\n13\n\nOPTED OUT\n\n0"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings.png",
+   "notes": [],
+   "load_ms": 2467,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\n\nAI assistant's name\n\nName the AI introduces itself with\n\nPrice steps the AI may offer per deal\n\nFallback when a margin rule does not set it\n\nsteps\n\nHours for approval alerts\n\nManager alert/call hours; timer waits outside\n\nTz\nEnd\nStart\n\nCalls to the approver before the next person\n\nScripted calls to the approver before MD escalation\n\ncalls\n\nTime between approval calls\n\nGap between approver calls\n\nminutes\n\nQuotes above this total also need the MD (empty: off)\n\nOff (null) in v1. When set, quotes above this AED total a"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "account",
+   "url": "http://localhost:3100/account",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_account.png",
+   "notes": [],
+   "load_ms": 2461,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Test Manager"
+   ],
+   "text_sample": "Manager · kx.manager@kairoxaitech.com\n\nSIGN-IN\nChange password\nSet up authenticator app\nAVAILABILITY\nWHO COVERS\nChoose later\nI'm away\nALERTS ON THIS DEVICE\n\nOff: notifications show only in the bell while the CRM is open.\n\nALERTS ON TELEGRAM\n\nGet your alerts on Telegram too: open the link and press Start in Telegram.\n\nGet alerts on Telegram"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "deal_D-2026-00074",
+   "url": "http://localhost:3100/deals/01a28be3-5d6d-7450-8c55-c10f237de060",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_deal_D-2026-00074.png",
+   "notes": [],
+   "load_ms": 4230,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Yusuf Rahman"
+   ],
+   "text_sample": "Leads\nYR\nYusuf Rahman\nNew\n\nD-2026-00074 · Created 19 Dec · 750 ml aluminium containers with lids\n\nTake over\nHand back\nSpecial price\nMark lost\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nMissing: Product details, Contact phone or email, Needed by\n\nNEXT ACTION\n\n—\n\nQUANTITY\n\n30,000\n\nNEEDED BY\n\n—\n\nSALESPERSON\n\nUnassigned\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00074 opened via telegram · 6:51 AM · Telegram\n\nYusuf Rahman · Telegram\n\nGood morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for Abu Dhabi.\n\n6:5"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "deal_D-2026-00072",
+   "url": "http://localhost:3100/deals/01a28be2-345f-70ca-bd0f-b3052d0dd474",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_deal_D-2026-00072.png",
+   "notes": [],
+   "load_ms": 4198,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Sami Nasser"
+   ],
+   "text_sample": "Leads\nSN\nSami Nasser\nQualified\nQuotation in progress\n\nD-2026-00072 · Created 19 Dec · matching lid for 650 ml clear rectangular plastic container\n\nTake over\nHand back\nSpecial price\nMark lost\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nNEXT ACTION\n\n—\n\nQUANTITY\n\n40,000\n\nNEEDED BY\n\n5 Feb 2027\n\nSALESPERSON\n\nSara Test Sales\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00072 opened via web_chat · 6:49 AM · Web chat\n\nSami Nasser · Web chat\n\nHello, we are a catering company in Sharjah.\n\n6:49 AM\n\nAI requirement updated: delivery_city,"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "deal_D-2026-00063",
+   "url": "http://localhost:3100/deals/01a28bd0-0ae2-70a3-9951-434eb4482a42",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_deal_D-2026-00063.png",
+   "notes": [],
+   "load_ms": 4315,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Ahmed Khan"
+   ],
+   "text_sample": "Leads\nAK\nAhmed Khan\nWon\n\nD-2026-00063 · Created 19 Dec · Plastic Container Clear 650 cc\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nOpen request: The buyer asked to change the quote. The AI told the buyer it is being checked.\n\nNEXT ACTION\n\nIn 2d\n\nQUANTITY\n\n50,000\n\nNEEDED BY\n\n20 Jan 2026\n\nSALESPERSON\n\nSara Test Sales\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00063 opened via email · 6:29 AM · Email\n\nAI contact details captured · 6:29 AM\n\nAI requirement updated: application, delivery_city, delivery_country, delivery_terms, n"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "deal_D-2026-00078",
+   "url": "http://localhost:3100/deals/01a28bf2-5b3f-729b-944c-ba839e205089",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_deal_D-2026-00078.png",
+   "notes": [],
+   "load_ms": 4667,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Rania Saleh"
+   ],
+   "text_sample": "Leads\nRS\nRania Saleh\nReady to close\n\nD-2026-00078 · Created 19 Dec · 650ML PLASTIC RECTANGULAR CONTAINER CLEAR\n\nMove to Won\nTake over\nHand back\nSpecial price\nMark lost\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nOpen request: The buyer asked to change the quote. The AI told the buyer it is being checked.\n\nNEXT ACTION\n\nIn 2d\n\nQUANTITY\n\n60,000\n\nNEEDED BY\n\n25 Jan 2027\n\nSALESPERSON\n\nSara Test Sales\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00078 opened via email · 7:07 AM · Email\n\nAI contact details captured · 7:07 AM\n\nRania S"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_users",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_users.png",
+   "notes": [],
+   "load_ms": 4768,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nUser\nCSV\nAll roles\nNAME\tROLE\tSTATUS\tGETS DEALS IN\tALERTS\tBACKUP\n\nTest Admin\nkx.admin@kairoxaitech.com\n\t\nAdmin\n\t\nActive\nNo authenticator\n\t\n—\n\t\nIn the CRM, browser, WhatsApp, Email\n\t\n—\n\n\nTest Content_editor\nkx.content_editor@kairoxaitech.com\n\t\nContent editor\n\t\nActive\nNo authenticator\n\t\n—\n\t\nIn the CRM, browser, WhatsApp, Email\n\t\n—\n\n\nHamthan\nmuhammadhamthan76@gmail.com\n\t\nManager\n\t\nActive\nNo authenticator\n\t\n—\n\t\nIn the CRM, browser, WhatsApp, Email\n\t\n—\n\n\nTest Manager\nkx.manager@kairoxaitech.com\n\t\nManager\n\t\nActive\nNo authe"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_prices",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_prices.png",
+   "notes": [],
+   "load_ms": 4723,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nCURRENCY RATES\nCSV\nSet a rate\nCURRENCY\t1 UNIT IN AED\tDAY\tSOURCE\n\nAFN\n\t\n0.05494844\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nALL\n\t\n0.04402492\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nAMD\n\t\n0.01024691\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nANG\n\t\n2.05167766\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nAOA\n\t\n0.00395399\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nARS\n\t\n0.00226286\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nAUD\n\t\n2.37283953\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nAWG\n\t\n2.05167766\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nAZN\n\t\n2.16114350\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nBAM\n\t\n2.00770154\n\t\n19 Dec 2026\n\t\nAutomatic\n\n\nBBD\n\t\n"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_channels",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_channels.png",
+   "notes": [],
+   "load_ms": 4784,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nNumbers and addresses\nNumber or address\nNUMBER / ADDRESS\tCHANNEL\tCOUNTRIES\tSTATUS\n\nhamthan@kairoxaitech.com\nArifa Pack sales (test)\n\t\nEmail\nFor buyers · Amazon email\n\t\n—\nDefault\n\t\nActive\n\n\n@ArifaPackbot\nArifa Pack Telegram\n\t\nTelegram\nFor buyers · Telegram bot\n\t\n—\nDefault\n\t\nActive\n\n\n+971400000001\nArifa Pack (test)\n\t\nWhatsApp\nFor buyers · WhatsApp Business\n\t\nUnited Arab Emirates, Saudi Arabia, Oman, Qatar, Kuwait, Bahrain\ngcc · Default\n\t\nActive\n\n\n+971400000002\nArifa alerts (test)\n\t\nWhatsApp\nTeam alerts · WhatsApp Busi"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_message_texts",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_message_texts.png",
+   "notes": [],
+   "load_ms": 4297,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nAI\nBUYER\nSTAFF\nTranslate missing (65)\n\nWhat the AI says in fixed situations. Write in English; the AI translates.\n\nEmail already belongs to another buyer\n\n#188 (15 Dec): a detail the visitor typed belongs to another saved buyer; the visitor checked it and it stays the same. Never says whose it is.\n\nThis email address is already registered with us with a different phone number, so we can't use it for you; we'll use your phone number as your main channel.\n\nEN · Built-in\nArabic · Built-in\nHindi · English sent\nTamil · E"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_company",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_company.png",
+   "notes": [],
+   "load_ms": 4358,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nCOMPANY NAME\nADDRESS\nTRN (15 DIGITS)\nPHONE\nSALES TEAM MOBILE (PRINTED ON QUOTES)\nEMAIL\nUpload logo\nBANK DETAILS\nACCOUNT NAME\nBANK\nIBAN\nSWIFT (8 OR 11 CHARACTERS)\nPRINTED ON QUOTES NOW\n\nEmpty fields use the default\n\nARIFA PACKING & PACKAGING LLC\n\nAl Jurf Industrial Area 2, Ajman, United Arab Emirates\n\nNo logo\n\nTRN REPLACE — UAE VAT TRN (not on the website; Arifa to provide) · +971 6 748 5384 · info@arifapack.com"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_kill_switch",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_kill_switch.png",
+   "notes": [],
+   "load_ms": 4324,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\n\nStopped now: nothing, everything runs normally\n\nOff\n\nEverything runs normally\n\nMarketing\n\nStops marketing messages\n\nCalls\n\nStops AI calls\n\nText only\n\nStops calls and voice; text still goes out\n\nHold\n\nHolds every outgoing message\n\nOne channel at a time\n\nWhatsApp\n\nOn\n\nEmail\n\nOn\n\nTelegram\n\nOn\n\nCalls\n\nOn\n\nWebsite chat\n\nOn\n\nWebsite voice\n\nOn"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "settings_deleted_items",
+   "url": "http://localhost:3100/settings",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_settings_deleted_items.png",
+   "notes": [],
+   "load_ms": 4315,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Settings"
+   ],
+   "text_sample": "BUSINESS\nUSERS\nPRICES\nCHANNELS\nMESSAGE TEXTS\nCOMPANY\nKILL SWITCH\nDELETED ITEMS\nALL\nDEAL\nPRODUCT LINE\nCONTACT\nCOMPANY\nPRODUCT\nTASK\nUSER\nFROM\nPick a date\nTO\nPick a date\nCSV\n\nNothing has been deleted"
+  },
+  {
+   "app": "crm",
+   "role": "manager",
+   "name": "pipeline_mobile",
+   "url": "http://localhost:3100/pipeline",
+   "console": [],
+   "failed": [],
+   "shot": "crm_manager_pipeline_mobile.png",
+   "notes": [],
+   "load_ms": 3874,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Leads"
+   ],
+   "text_sample": "CSV\nExcel\nBY BUYER\nBOARD\nTABLE\nNew deal\nAll owners\nFilters\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n10h ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n2d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nQuotation in progress\n\n3d ago\n\nAhmed Khan\n\nGulf Bites Restaurants\n\nWon\n\n3d ago\n\nBuyer (name not given)\n\n—\n\nNew\n"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "login",
+   "url": "http://localhost:3100/login",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_login.png",
+   "notes": []
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "home",
+   "url": "http://localhost:3100/",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_home.png",
+   "notes": [],
+   "load_ms": 2853,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Good Afternoon, Sara"
+   ],
+   "text_sample": "WAITING FOR YOU\n\n10\n\nINBOX OVERDUE\n\n10\n\nFOLLOW-UPS TODAY\n\n0\n\nHUMAN TAKEOVER\n\n0\n\nSTATISTICS\n\nOpen deals by stage\n0\nNew\n3\nQualified\n1\nQuote\n2\nNegotiation\n3\nReady\n\nANALYTICS\n\nDeal results\n100%\nwin rate\nWon\n1\nLost\n0\nOpen\n9\n\nQuotes sent 7 · Response 0 min · 30 days\n\nGRAPHS\n\nLast updated, 7 days\nSun\nMon\nTue\nWed\nThu\nFri\n10\nToday\n\nSTATISTICS\n\nInbox by type\n10\nwaiting\nChange requests\n6\nQuote approval\n3\nBelow minimums\n1\nWAITING FOR YOU · 10\nAll types\nAny time\nView all\nWHAT\tBUYER\tTYPE\tDUE\n\nbelow range review\n\t\nNadia Farouk · D-2026-00077\n\t\nBelow minimum\n\t\n6h overdue\n\n\nQuote Q-2026-00053 v1 (initial)\n\t\nSa"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "pipeline",
+   "url": "http://localhost:3100/pipeline",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_pipeline.png",
+   "notes": [],
+   "load_ms": 2806,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Leads"
+   ],
+   "text_sample": "CSV\nExcel\nBY BUYER\nBOARD\nTABLE\nNew deal\nFilters\nBUYER\tCOMPANY\tPHONE\tEMAIL\tDEALS\tSTAGE\tOWNER\tLAST ACTIVE\n\nAhmed Khan\n\t\nGulf Bites Restaurants\n\t\n—\n\t\nbuyer.f191.ahmed.0629@kairoxaitech.com\n\t\n1\n\t\nWon\n\t\nSara Test Sales\n\t\n10h ago\n\n\nFaisal Al-Harbi\n\t\nNajd Packaging Trading\n\t\n—\n\t\nbuyer.f192.faisal.0640@kairoxaitech.com\n\t\n1\n\t\nNegotiation\n\t\nSara Test Sales\n\t\n10h ago\n\n\nLayla Haddad\n\t\nBean Street Cafes\n\t\n—\n\t\nbuyer.f191.layla.0636@kairoxaitech.com\n\t\n1\n\t\nReady to close\n\t\nSara Test Sales\n\t\n10h ago\n\n\nNadia Farouk\n\t\nFresh Press Juices\n\t\n—\n\t\nbuyer.f193.nadia.190655@kairoxaitech.com\n\t\n1\n\t\nNegotiation\n\t\nSara Test"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "inbox",
+   "url": "http://localhost:3100/inbox",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_inbox.png",
+   "notes": [],
+   "load_ms": 2753,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Inbox"
+   ],
+   "text_sample": "ALL (10)\nBELOW MINIMUMS (1)\nQUOTE APPROVAL (3)\nCHANGE REQUESTS (6)\nORDER HISTORY (0)\nAny time\nAll buyers\n\tWHAT\tBUYER\tTYPE\tDUE\n\n\t\nbelow range review\n\t\nNadia Farouk · D-2026-00077\n\t\nBelow minimum\n\t\n6h overdue\n\n\n\t\nQuote Q-2026-00053 v1 (initial)\n\t\nSami Nasser · D-2026-00067\n\t\nQuote approval\n\t\n5h overdue\n\n\n\t\nQuote Q-2026-00055 v1 (initial)\n\t\nSami Nasser · D-2026-00072\n\t\nQuote approval\n\t\n5h overdue\n\n\n\t\nQuote Q-2026-00056 v1 (initial)\n\t\nSami Nasser · D-2026-00073\n\t\nQuote approval\n\t\n5h overdue\n\n\n\t\nChange request (other): Can you reduce the price a little more for us?\n\t\nAhmed Khan · D-2026-00063\n\t\nCha"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "requests",
+   "url": "http://localhost:3100/requests",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_requests.png",
+   "notes": [],
+   "load_ms": 2833,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Requests"
+   ],
+   "text_sample": "OPEN (6)\nCLOSED\nAll types\nEveryone\nAll deals\nEscalated\nREQUEST\tBUYER\tHANDLED BY\tDUE\tASKED\n\nOther\nCan you reduce the price a little more for us?\n\t\nAhmed Khan · D-2026-00063\n\t\nSara Test Sales\nEscalated\n\t\n3h overdue\n\t\n10h ago\n\n\nPayment\nBefore we pay, can you give us a better price?\n\t\nLayla Haddad · D-2026-00064\n\t\nSara Test Sales\nEscalated\n\t\n3h overdue\n\t\n10h ago\n\n\nOther\nBefore we pay, can you give us a better price?\n\t\nLayla Haddad · D-2026-00064\n\t\nSara Test Sales\nEscalated\n\t\n3h overdue\n\t\n10h ago\n\n\nQuantity\nSorry, one change: we need 80,000 pieces instead of 60,000, and delivery to Dubai instead.\n\t"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "orders",
+   "url": "http://localhost:3100/orders",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_orders.png",
+   "notes": [],
+   "load_ms": 2762,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Orders"
+   ],
+   "text_sample": "CSV\nExcel\nALL (1)\nIN PRODUCTION (1)\nREADY (0)\nSHIPPED (0)\nDELIVERED (0)\nCANCELLED (0)\n\nAhmed Khan · Gulf Bites Restaurants\n\nO-2026-00009 · D-2026-00063 · ordered 19 Dec 2026\n\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100 · 50,000 pcs · AED 5,916.75\n\nExpected reorder 18 Jan 2027\n\nOpen deal\nIn production\nReady\nShipped\nDelivered\n\nIn production since 19 Dec 2026\n\nTracking: not added yet\n\nCancel order\nMark ready"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "contacts",
+   "url": "http://localhost:3100/contacts",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_contacts.png",
+   "notes": [],
+   "load_ms": 2751,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Contacts"
+   ],
+   "text_sample": "A contact is added with its first deal\n\nCONTACTS\nCOMPANIES\nCSV\nExcel\nNAME\tPHONE\tEMAIL\tCONTACT VIA\tADDED\n\nRania Saleh\nSharjah Catering Co.\n\t\n—\n\t\nbuyer.f193.rania.0706@kairoxaitech.com\n\t\nEmail\nView channel\n\t\n19 Dec 2026\nEmail\n\n\nNadia Farouk\nFresh Press Juices\n\t\n—\n\t\nbuyer.f193.nadia.190655@kairoxaitech.com\n\t\nEmail\nView channel\n\t\n19 Dec 2026\nWeb chat\n\n\nRania Saleh\nSharjah Catering Co.\n\t\n—\n\t\nbuyer.f193.rania.0655@kairoxaitech.com\n\t\nEmail\nView channel\n\t\n19 Dec 2026\nEmail\n\n\nSami Nasser\nSharjah Fine Catering\n\t\n—\n\t\nbuyer.f192.sami.0649@kairoxaitech.com\n\t\nEmail\nView channel\n\t\n19 Dec 2026\nWeb chat\n\n\nFais"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "products",
+   "url": "http://localhost:3100/products",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_products.png",
+   "notes": [],
+   "load_ms": 3068,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Catalog"
+   ],
+   "text_sample": "Import / export\nCSV\nExcel\nAll categories\nQuotable only\nCATALOG\tCATEGORY\tMOQ\tIN STOCK\tPRICE\n\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n\t\nErp For Sale\n\t\n1\n\t\n34\n\t\nfrom AED 0.15\nQuotable\n\n\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n\t\nErp For Sale\n\t\n1\n\t\n75\n\t\nfrom AED 0.13\nQuotable\n\n\n1000ML PLASTIC RECT CON/LID BLACK\n\t\nErp For Sale\n\t\n1\n\t\n3\n\t\nfrom AED 0.24\nQuotable\n\n\n14082 /5115 ALUMINIUM CONTAINER\n\t\nErp For Sale\n\t\n1\n\t\n100\n\t\nfrom AED 0.04\nQuotable\n\n\n22 ALU POT ROUND\n\t\nErp For Sale\n\t\n4\n\t\n2\n\t\nfrom AED 0.53\nQuotable\n\n\n22 ALU POT ROUND GOLD\n\t\nErp For Sale\n\t\n4\n\t\n1\n\t\nfrom AED 1.37\nQuotable\n\n\n25 ALU POT RO"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "deal_D-2026-00074",
+   "url": "http://localhost:3100/deals/01a28be3-5d6d-7450-8c55-c10f237de060",
+   "console": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+   ],
+   "failed": [
+    "403 GET /v1/deals/01a28be3-5d6d-7450-8c55-c10f237de060"
+   ],
+   "shot": "crm_sales_deal_D-2026-00074.png",
+   "notes": [],
+   "load_ms": 4295,
+   "title": "Arifaa CRM",
+   "h1": [],
+   "text_sample": "this deal has no salesperson yet: it is assigned when it is qualified; the manager or the MD can open it now\n\nBack to leads"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "deal_D-2026-00072",
+   "url": "http://localhost:3100/deals/01a28be2-345f-70ca-bd0f-b3052d0dd474",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_deal_D-2026-00072.png",
+   "notes": [],
+   "load_ms": 4442,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Sami Nasser"
+   ],
+   "text_sample": "Leads\nSN\nSami Nasser\nQualified\nQuotation in progress\n\nD-2026-00072 · Created 19 Dec · matching lid for 650 ml clear rectangular plastic container\n\nTake over\nHand back\nSpecial price\nMark lost\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nNEXT ACTION\n\n—\n\nQUANTITY\n\n40,000\n\nNEEDED BY\n\n5 Feb 2027\n\nSALESPERSON\n\nSara Test Sales\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00072 opened via web_chat · 6:49 AM · Web chat\n\nSami Nasser · Web chat\n\nHello, we are a catering company in Sharjah.\n\n6:49 AM\n\nAI requirement updated: delivery_city,"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "deal_D-2026-00063",
+   "url": "http://localhost:3100/deals/01a28bd0-0ae2-70a3-9951-434eb4482a42",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_deal_D-2026-00063.png",
+   "notes": [],
+   "load_ms": 4573,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Ahmed Khan"
+   ],
+   "text_sample": "Leads\nAK\nAhmed Khan\nWon\n\nD-2026-00063 · Created 19 Dec · Plastic Container Clear 650 cc\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nOpen request: The buyer asked to change the quote. The AI told the buyer it is being checked.\n\nNEXT ACTION\n\nIn 2d\n\nQUANTITY\n\n50,000\n\nNEEDED BY\n\n20 Jan 2026\n\nSALESPERSON\n\nSara Test Sales\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00063 opened via email · 6:29 AM · Email\n\nAI contact details captured · 6:29 AM\n\nAI requirement updated: application, delivery_city, delivery_country, delivery_terms, n"
+  },
+  {
+   "app": "crm",
+   "role": "sales",
+   "name": "deal_D-2026-00078",
+   "url": "http://localhost:3100/deals/01a28bf2-5b3f-729b-944c-ba839e205089",
+   "console": [],
+   "failed": [],
+   "shot": "crm_sales_deal_D-2026-00078.png",
+   "notes": [],
+   "load_ms": 4512,
+   "title": "Arifaa CRM",
+   "h1": [
+    "Rania Saleh"
+   ],
+   "text_sample": "Leads\nRS\nRania Saleh\nReady to close\n\nD-2026-00078 · Created 19 Dec · 650ML PLASTIC RECTANGULAR CONTAINER CLEAR\n\nMove to Won\nTake over\nHand back\nSpecial price\nMark lost\n\nNew\n\nQualified\n\nQuotation\n\nNegotiation\n\nReady to close\n\nWon\n\nOpen request: The buyer asked to change the quote. The AI told the buyer it is being checked.\n\nNEXT ACTION\n\nIn 2d\n\nQUANTITY\n\n60,000\n\nNEEDED BY\n\n25 Jan 2027\n\nSALESPERSON\n\nSara Test Sales\nACTIVITY\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nWon\n\nToday\n\nNEW\n\nSystem deal D-2026-00078 opened via email · 7:07 AM · Email\n\nAI contact details captured · 7:07 AM\n\nRania S"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "login",
+   "url": "http://localhost:3300/login",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_login.png",
+   "notes": []
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "home",
+   "url": "http://localhost:3300/",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_home.png",
+   "notes": [],
+   "load_ms": 2533,
+   "title": "Arifa CMS",
+   "h1": [
+    "Hello, Test"
+   ],
+   "text_sample": "Edit a draft, preview it, then publish.\n\nSite settings\nPages\nHome · Products · About · Quality\nProduct families\nAluminium Containers · Aluminium Foil · Aluminium Platters · Cups & Trays\nProducts\nAluminium Container & Lid (8325) · Aluminium Container & Lid (8342) · Aluminium Container & Lid (8357) · Aluminium Container & Lid (8367)\nFactory tour chapters\nArrival · Forming · Lids · Foil\nQuality line stations\nMaterial in · Forming · Machine control · Lids and matching\nFAQs\nEmpty\nCertificates\nEmpty\nClient logos\nSample Kitchen · Sample Catering · Sample Bakery · Sample Hotels\nIndustries\nBakeries & s"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "search",
+   "url": "http://localhost:3300/",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_search.png",
+   "notes": [],
+   "load_ms": 5071,
+   "title": "Arifa CMS",
+   "h1": [
+    "Hello, Test"
+   ],
+   "text_sample": "Edit a draft, preview it, then publish.\n\nAluminium Containers\nProduct families · containers\nPublished\nAluminium Container & Lid (8325)\nProducts · ac-8325\nLive, with unpublished changes\nSite settings\nPages\nHome · Products · About · Quality\nProduct families\nAluminium Containers · Aluminium Foil · Aluminium Platters · Cups & Trays\nProducts\nAluminium Container & Lid (8325) · Aluminium Container & Lid (8342) · Aluminium Container & Lid (8357) · Aluminium Container & Lid (8367)\nFactory tour chapters\nArrival · Forming · Lids · Foil\nQuality line stations\nMaterial in · Forming · Machine control · Lids "
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_products",
+   "url": "http://localhost:3300/content/products",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_content_products.png",
+   "notes": [],
+   "load_ms": 5725,
+   "title": "Arifa CMS",
+   "h1": [
+    "Products"
+   ],
+   "text_sample": "The products shown on the website.\n\nChange order\nNew\nAll\nWebsite order\nSelect all\n\tNAME\tSTATUS\tCHANGED\n\n\t\nAluminium Container & Lid (8325)\nac-8325\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\nby system:erp-import\n\n\n\t\nAluminium Container & Lid (8342)\nac-8342\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\nby system:erp-import\n\n\n\t\nAluminium Container & Lid (8357)\nac-8357\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\nby system:erp-import\n\n\n\t\nAluminium Container & Lid (8367)\nac-8367\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\nby system:erp-import\n\n\n\t\nAluminium Container & Lid "
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_pages",
+   "url": "http://localhost:3300/content/pages",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_content_pages.png",
+   "notes": [],
+   "load_ms": 2411,
+   "title": "Arifa CMS",
+   "h1": [
+    "Pages"
+   ],
+   "text_sample": "Website pages and their sections.\n\nChange order\nNew\nAll\nWebsite order\nSelect all\n\tNAME\tSTATUS\tCHANGED\n\n\t\nHome\nhome\n\t\nPublished\n\t\n16 Dec, 5:54 AM\nby Website import\n\n\n\t\nProducts\nproducts\n\t\nPublished\n\t\n16 Dec, 5:54 AM\nby Website import\n\n\n\t\nAbout\nabout\n\t\nPublished\n\t\n16 Dec, 5:54 AM\nby Website import\n\n\n\t\nQuality\nquality\n\t\nPublished\n\t\n16 Dec, 5:54 AM\nby Website import\n\n\n\t\nClients\nclients\n\t\nPublished\n\t\n16 Dec, 5:54 AM\nby Website import\n\n\n\t\nContact\ncontact\n\t\nPublished\n\t\n16 Dec, 5:54 AM\nby Website import"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_categories",
+   "url": "http://localhost:3300/content/categories",
+   "console": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+   ],
+   "failed": [
+    "404 GET /v1/cms/collections/categories"
+   ],
+   "shot": "cms_md_content_categories.png",
+   "notes": [],
+   "load_ms": 2388,
+   "title": "Arifa CMS",
+   "h1": [],
+   "text_sample": "Couldn't load this\n\nunknown collection 'categories'"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "product_edit",
+   "url": "http://localhost:3300/content/products/ac-8325",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_product_edit.png",
+   "notes": [],
+   "load_ms": 3525,
+   "title": "Arifa CMS",
+   "h1": [
+    "Aluminium Container & Lid"
+   ],
+   "text_sample": "Products\n\nLive, with unpublished changes\nView on website\n\nNew packing from the ERP import: check it and publish\n\nENGLISH\nالعربية\nPreview\nPublish\nDetails\nSpecs\nSuitability\nFAQs\nEmpty\nSEO\nVersions\nDiscard draft\nTake off the website\nDuplicate\nDelete…"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "products_order",
+   "url": "http://localhost:3300/content/products",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_products_order.png",
+   "notes": [],
+   "load_ms": 7026,
+   "title": "Arifa CMS",
+   "h1": [
+    "Products"
+   ],
+   "text_sample": "The products shown on the website.\n\nNew\n\nWEBSITE ORDER\n\nThe website lists these in this order. Publishing isn’t needed.\n\n1Aluminium Container & Lid (8325)\n2Aluminium Container & Lid (8342)\n3Aluminium Container & Lid (8357)\n4Aluminium Container & Lid (8367)\n5Aluminium Container & Lid (8368)\n6Aluminium Container & Lid (8389 E)\n7Aluminium Container & Lid (8389 LS)\n8Aluminium Container & Lid (8389 R)\n9Aluminium Container & Lid (8390)\n10Aluminium Container & Lid (8576)\n11Aluminium Container & Lid (8582)\n12Aluminium Container (73365)\n13Aluminium Container (83120)\n14Aluminium Container (83160)\n15Alum"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "rich_text",
+   "url": "http://localhost:3300/content/products/ac-8325",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_rich_text.png",
+   "notes": [],
+   "load_ms": 4834,
+   "title": "Arifa CMS",
+   "h1": [
+    "Aluminium Container & Lid"
+   ],
+   "text_sample": "Aluminium Container & Lid\n\nLive, with unpublished changes\nView on website\n\nNew packing from the ERP import: check it and publish\n\nDETAILS\n\nENGLISH\nالعربية\nFAMILY *\nAluminium Containers\nREFERENCE *\nCODE\nNAME *\nRANGE\nTrade\nSHORT DESCRIPTION\nDESCRIPTION\nPreview\n**bold**, *italic*, ## heading, - list, [text](/page)\nAPPLICATIONS\nAdd item\nCustom Printing\nMINIMUM ORDER\nPHOTOS\nhttps://www.arifapack.com/images/catalogue/ac-8325.webp\nChoose file\nLink\nAdd mediaref\nMEDIAREF\nNothing chosen\nChoose file\nLink\nMEDIAREF\nNothing chosen\nChoose file\nLink\nMEDIAREF\nNothing chosen\nChoose file\nLink\nADVANCED (ADMIN ONL"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "media",
+   "url": "http://localhost:3300/media",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_media.png",
+   "notes": [],
+   "load_ms": 2402,
+   "title": "Arifa CMS",
+   "h1": [
+    "Media library"
+   ],
+   "text_sample": "Photos, videos and files for the website.\n\nUpload\nAll files\nNewest\nMissing alt text\nDELETED FILES (1)\nShow\n\nNo files yet"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "deleted",
+   "url": "http://localhost:3300/deleted",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_deleted.png",
+   "notes": [],
+   "load_ms": 2378,
+   "title": "Arifa CMS",
+   "h1": [
+    "Deleted items"
+   ],
+   "text_sample": "Restore brings an item back as a draft.\n\nAll types\n\nNothing has been deleted"
+  },
+  {
+   "app": "web",
+   "role": "visitor",
+   "name": "home",
+   "url": "http://localhost:3000/",
+   "console": [],
+   "failed": [],
+   "shot": "web_visitor_home.png",
+   "notes": [],
+   "load_ms": 4241,
+   "title": "Home",
+   "h1": [
+    "Arifa Pack — aluminium and food packaging from Ajman, UAE"
+   ],
+   "text_sample": "Arifa Pack — aluminium and food packaging from Ajman, UAE\n\nTHE ARIFA COLLECTION\n\nConsidered in detail.\nMade to perform.\n\nAluminium containers, foil, platters and food\npackaging, formed in aluminium and made in\nAjman, UAE.\n\nExplore the range\n→\n\nFORMED IN ALUMINIUM.\nMADE IN AJMAN, UAE.\n\n01\nSCROLL\nPAUSE\n01\nAluminium Containers\n02\nAluminium Foil\n03\nAluminium Platters\n04\nCutlery\n05\nAluminium Pots\n06\nCling Film\n07\nCups & Trays\n08\nMicrowave Products\n\nTHE COMPANY\n\nWe press aluminium coil\ninto food containers, rewind foil\ninto kitchen rolls, mould cutlery\nand pack every carton\n— under one roof in Ajman"
+  },
+  {
+   "app": "web",
+   "role": "visitor",
+   "name": "product",
+   "url": "http://localhost:3000/products/ac-8325",
+   "console": [],
+   "failed": [],
+   "shot": "web_visitor_product.png",
+   "notes": [],
+   "load_ms": 3940,
+   "title": "8325 Aluminium Container & Lid — Aluminium Containers | Arifa Pack",
+   "h1": [
+    "Aluminium Container & Lid"
+   ],
+   "text_sample": "PRODUCTS\n/\nALUMINIUM CONTAINERS\n/\n8325\n\nALUMINIUM CONTAINERS\n\n8325\n\nAluminium Container & Lid\nPRODUCT\n8325 Aluminium Container & Lid\nCATALOGUE CODE\nAC-1\nFAMILY\nAluminium Containers\nRANGE\nTrade\nONE UNIT\n1 × 1000 pcs\nAdd to enquiry list\nRequest a quote\n\nSPECIFICATIONS AND LEAD TIMES ARE CONFIRMED BY THE PACKAGING TEAM WITH YOUR QUOTE.\n\nALL PRODUCTS\n8342 →\nMore from Aluminium Containers\nALL 19 IN THIS FAMILY →\n8342\nAluminium Container & Lid\nAC-2 · 1 × 1000 PCS\n8357\nAluminium Container & Lid\nAC-16 · 1 × 750 PCS\n8367\nAluminium Container & Lid\nAC-13 · 1 × 500 PCS\n8368\nAluminium Container & Lid\nAC-7 "
+  },
+  {
+   "app": "web",
+   "role": "visitor",
+   "name": "home_mobile",
+   "url": "http://localhost:3000/",
+   "console": [],
+   "failed": [],
+   "shot": "web_visitor_home_mobile.png",
+   "notes": [],
+   "load_ms": 4166,
+   "title": "Home",
+   "h1": [
+    "Arifa Pack — aluminium and food packaging from Ajman, UAE"
+   ],
+   "text_sample": "Arifa Pack — aluminium and food packaging from Ajman, UAE\n\nTHE ARIFA COLLECTION\n\nConsidered in detail.\nMade to perform.\n\nAluminium containers, foil, platters and food\npackaging, formed in aluminium and made in\nAjman, UAE.\n\nExplore the range\n→\n01\nPAUSE\nAluminium Containers\nAluminium Foil\nAluminium Platters\nCutlery\nAluminium Pots\nCling Film\nCups & Trays\nMicrowave Products\n\nTHE COMPANY\n\nWe press aluminium coil\ninto food containers, rewind foil\ninto kitchen rolls, mould cutlery\nand pack every carton\n— under one roof in Ajman.\n\n00\nProduct families, from containers to cling film\n00\nAluminium contain"
+  }
+ ],
+ "finished": "2026-12-19T10:58:45.048Z"
+}

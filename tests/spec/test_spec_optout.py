@@ -1,4 +1,7 @@
-"""WP14 spec: the SRS §8.1 STOP rules, one case per example sentence in the SRS (D18)."""
+"""WP14 spec: the SRS §8.1 STOP rules, one case per example sentence in the SRS (D18), as decided on 16 Dec
+(#302 / #303): only a message that is exactly STOP or UNSUBSCRIBE (or the Arabic word) is a fixed rule, and it
+is a stop WORD (the AI asks the buyer once to confirm; only a yes stops); every other wording is read by the AI
+(no phrase list), deletion requests included."""
 
 from __future__ import annotations
 
@@ -15,59 +18,45 @@ from kx.core.optout import (
 )
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["STOP", "Stop.", "stop", "unsubscribe", "CANCEL", "End", "QUIT", "إيقاف"],  # EN + AR only (#42)
-)
-def test_a_stop_word_that_is_the_whole_message_is_always_an_opt_out(text: str) -> None:
-    """Step 1: "When the word is the whole message ... it is always an opt-out"."""
+@pytest.mark.parametrize("text", ["STOP", "Stop.", "stop", "unsubscribe", "UNSUBSCRIBE!", "إيقاف"])
+def test_a_whole_message_stop_or_unsubscribe_is_the_one_fixed_rule(text: str) -> None:
+    """Step 1 with #302: the word is the whole message: a stop word (the AI then asks to confirm)."""
     m = match(text)
     assert (m.kind, m.scope) == ("opt_out", "all") and m.rule.startswith("word:")
 
 
 def test_the_stop_word_sets_the_confirmation_language() -> None:
-    assert (
-        match("إيقاف").language == "ar" and match("STOP").language == "en"  # #42: Hindi reaches the AI
-    )
+    assert match("إيقاف").language == "ar" and match("STOP").language == "en"
 
 
 @pytest.mark.parametrize(
-    "text", ["don't message me", "Please remove me", "stop sending me messages", "Remove my number"]
+    "text",
+    [
+        "CANCEL",
+        "End",
+        "QUIT",
+        "don't message me",
+        "Please remove me",
+        "stop sending me messages",
+        "stop, let me check",
+        "stop, I meant 5,000 not 50,000",
+        "use email instead",
+        "email only please",
+        "don't call me",
+        "delete my information, don't contact me again",
+        "احذف بياناتي ولا تراسلني",
+    ],
 )
-def test_clear_phrases_are_an_opt_out(text: str) -> None:
-    """Step 1: clear phrases ("don't message me", "remove me"); step 6: "stop sending me messages"."""
-    assert match(text).kind == "opt_out"
-
-
-@pytest.mark.parametrize(
-    "text", ["stop, let me check", "stop, I meant 5,000 not 50,000", "stop, that's too expensive"]
-)
-def test_a_stop_word_inside_a_sentence_goes_to_the_ai(text: str) -> None:
-    """Step 1: "When it sits inside a sentence, the meaning of the sentence decides (step 6)"."""
-    assert match(text).kind == "context"
-
-
-def test_channel_stops_stop_one_channel_only() -> None:
-    """Step 6: "use email instead" stops WhatsApp only; "don't call me" stops calls only."""
-    assert (match("Please use email instead").kind, match("Please use email instead").scope) == (
-        "channel_stop",
-        "whatsapp",
-    )
-    assert (
-        match("don't call me").scope == "phone" and match("Don’t call me, WhatsApp is fine").scope == "phone"
-    )
+def test_every_other_wording_is_read_by_the_ai_not_a_rule(text: str) -> None:
+    """#302 / #303 (16 Dec): "cancel", "end", "quit", clear phrases, a stop inside a sentence, a channel
+    preference and a deletion request are read by the AI with the conversation; no fixed rule decides."""
+    assert match(text).kind == "none"
 
 
 def test_ordinary_messages_are_not_stops() -> None:
     """Step 6: "too expensive" is negotiation (§12), not a stop."""
     for text in ("too expensive", "0.25 is high. Can you do 0.21?", "", "   ", "Can you deliver in 5 days?"):
         assert match(text).kind == "none"
-
-
-def test_a_volunteered_reason_is_kept() -> None:
-    """Step 4: free text the buyer writes on their own is saved as the reason."""
-    assert match("remove me, found a cheaper supplier").reason == "found a cheaper supplier"
-    assert match("STOP").reason is None
 
 
 def test_voice_stop_means_wait_and_the_call_ends_only_on_a_clear_request() -> None:
@@ -94,39 +83,3 @@ def test_unknown_language_falls_back_to_english() -> None:
 @given(st.text(max_size=80))
 def test_the_matcher_never_crashes_and_is_deterministic(text: str) -> None:
     assert match(text) == match(text)
-
-
-# ---------------------------------------------------------------- 4 Dec audit (§8.1 steps 1 and 6, #124)
-@pytest.mark.parametrize(
-    "text",
-    [
-        "delete my information, don't contact me again",
-        "Please remove my data and don't contact me",
-        "احذف بياناتي ولا تراسلني",
-    ],
-)
-def test_a_deletion_request_is_not_a_one_channel_stop(text: str) -> None:
-    """#124: a deletion request stops every channel and alerts the manager (the conversation's deletion rule);
-    matched as "don't contact me" it stopped only the channel it was written on."""
-    from kx.core.optout import is_deletion_request, match
-
-    assert match(text).kind == "none" and is_deletion_request(text)
-
-
-@pytest.mark.parametrize(
-    ("text", "kind"),
-    [
-        ("use email instead", "channel_stop"),
-        ("email only please", "channel_stop"),
-        ("please send it by email as well", "none"),
-        ("You can contact me by email or WhatsApp", "none"),
-        ("send it by email", "none"),  # the AI reads it: a quote by email is not leaving WhatsApp
-        ("stop calling me", "channel_stop"),
-    ],
-)
-def test_a_buyer_adding_a_channel_is_not_unsubscribed(text: str, kind: str) -> None:
-    """§8.1 step 6: "use email instead" stops the chat app it is written in; a buyer who only adds email is
-    read by the AI (4 Dec audit: "send it by email as well" unsubscribed WhatsApp)."""
-    from kx.core.optout import match
-
-    assert match(text).kind == kind

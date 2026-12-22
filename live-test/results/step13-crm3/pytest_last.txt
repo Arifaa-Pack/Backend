@@ -1,0 +1,1195 @@
+..........................................................FF............ [ 25%]
+........................................................................ [ 50%]
+........................................................................ [ 75%]
+.......................................................................  [100%]
+=================================== FAILURES ===================================
+_ test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends _
+
+self = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_cursor object at 0x7c89b931d0e0>
+operation = 'INSERT INTO crm.tasks (id, deal_id, kind, assigned_user_id, due_at, status, payload, done_at, done_by, deleted_at, de...MP WITH TIME ZONE, $9::UUID, $10::TIMESTAMP WITH TIME ZONE, $11::VARCHAR, $12::VARCHAR) RETURNING crm.tasks.created_at'
+parameters = (UUID('01a27f6e-8ff9-75f4-989f-fdee804f16b3'), UUID('01a27f6e-8fb1-7233-9fef-61604122bc4c'), 'winback', UUID('00000000...000-8000-0000000000a3'), datetime.datetime(2026, 12, 16, 15, 18, 1, 968431, tzinfo=datetime.timezone.utc), 'open', ...)
+
+    async def _prepare_and_execute(self, operation, parameters):
+        adapt_connection = self._adapt_connection
+    
+        async with adapt_connection._execute_mutex:
+            if adapt_connection._transaction is None:
+                await adapt_connection._start_transaction()
+    
+            if parameters is None:
+                parameters = ()
+    
+            try:
+                prepared_stmt, attributes = await adapt_connection._prepare(
+                    operation, self._invalidate_schema_cache_asof
+                )
+    
+                if attributes:
+                    self._description = [
+                        (
+                            attr.name,
+                            attr.type.oid,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )
+                        for attr in attributes
+                    ]
+                else:
+                    self._description = None
+    
+                if self.server_side:
+                    self._cursor = await prepared_stmt.cursor(*parameters)
+                    self._rowcount = -1
+                else:
+>                   self._rows = deque(await prepared_stmt.fetch(*parameters))
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:605: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py:177: in fetch
+    data = await self.__bind_execute(args, 0, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py:268: in __bind_execute
+    data, status, _ = await self.__do_execute(
+/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py:257: in __do_execute
+    return await executor(protocol)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   return await waiter
+E   asyncpg.exceptions.CheckViolationError: new row for relation "tasks" violates check constraint "tasks_kind_check"
+E   DETAIL:  Failing row contains (01a27f6e-8ff9-75f4-989f-fdee804f16b3, 01a27f6e-8fb1-7233-9fef-61604122bc4c, winback, 00000000-0000-7000-8000-0000000000a3, 2026-12-16 15:18:01.968431+00, open, {"draft": null, "status": "drafting", "channel": "whatsapp", "lo..., 2026-12-16 15:18:01.969549+00, null, null, null, null, null).
+
+asyncpg/protocol/protocol.pyx:197: CheckViolationError
+
+The above exception was the direct cause of the following exception:
+
+self = <sqlalchemy.engine.base.Connection object at 0x7c89baa48aa0>
+dialect = <sqlalchemy.dialects.postgresql.asyncpg.PGDialect_asyncpg object at 0x7c89bc54b100>
+context = <sqlalchemy.dialects.postgresql.asyncpg.PGExecutionContext_asyncpg object at 0x7c89ab21f020>
+statement = <sqlalchemy.dialects.postgresql.asyncpg.PGCompiler_asyncpg object at 0x7c89a9c1f390>
+parameters = [(UUID('01a27f6e-8ff9-75f4-989f-fdee804f16b3'), UUID('01a27f6e-8fb1-7233-9fef-61604122bc4c'), 'winback', UUID('0000000...00-8000-0000000000a3'), datetime.datetime(2026, 12, 16, 15, 18, 1, 968431, tzinfo=datetime.timezone.utc), 'open', ...)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                if not self.engine.hide_parameters:
+                    self._log_info(
+                        "[%s] %r",
+                        stats,
+                        sql_util._repr_params(
+                            effective_parameters,
+                            batches=10,
+                            ismulti=context.executemany,
+                        ),
+                    )
+                else:
+                    self._log_info(
+                        "[%s] [SQL parameters hidden due to "
+                        "hide_parameters=True]",
+                        stats,
+                    )
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1958: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:656: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:167: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:205: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:618: in _prepare_and_execute
+    self._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:568: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:847: in _handle_exception
+    super()._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/connectors/asyncio.py:412: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x7c89b9449c50>
+error = CheckViolationError('new row for relation "tasks" violates check constraint "tasks_kind_check"')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+    
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi.CheckViolationError: new row for relation "tasks" violates check constraint "tasks_kind_check"
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:840: CheckViolationError
+
+The above exception was the direct cause of the following exception:
+
+databases = <kx.core.db.Databases object at 0x7c89ba87f5f0>
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=<conftest.FakeUploader object at 0x7c89b9284a00>, settings=<kx.crm._shared.settings.SettingsService o...fx_source=None, kill_switch=None, continue_link=None, push=None, telegram_bot=None, link_secret=None, production=False)
+
+    async def test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends(
+        databases: Databases, seed: Seed, deps: CrmDeps
+    ) -> None:
+        """#232 (16 Dec): the daily check opens one win-back task for the deal's salesperson and asks the AI for
+        the draft (never twice, never after a full stop, never for a deal lost long ago); the draft alerts the
+        salesperson; a price is refused; WhatsApp after 24 h of silence sends the approved win-back template."""
+        sender = WindowClosed()
+        wired = replace(deps, sender=sender)
+        deal_id = await _lost(databases, wired, days=4)
+        stopped = await _lost(databases, wired, days=4, opted_out=True)
+        old = await _lost(databases, wired, days=12)
+        async with databases.transaction(CRM) as s:
+>           assert await winback.propose(s, wired) >= 1
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py:200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/deals/winback.py:103: in propose
+    await _ask(session, deal, contact, channel, now)
+packages/kx-core-crm/src/kx/crm/deals/winback.py:120: in _ask
+    await session.flush()
+/venv/lib/python3.14/site-packages/sqlalchemy/ext/asyncio/session.py:1030: in flush
+    await greenlet_spawn(self.sync_session.flush, objects=objects)
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:212: in greenlet_spawn
+    result = context.switch(value)
+             ^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:4543: in flush
+    self._flush(objects)
+<sqlalchemy generated warned() wrapper for sqlalchemy.orm.session.Session._flush>:2: in _flush
+    return target(fn, self, objects=objects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:4686: in _flush
+    with util.safe_reraise():
+         ^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/langhelpers.py:166: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:4647: in _flush
+    flush_context.execute()
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/unitofwork.py:467: in execute
+    rec.execute(self)
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/unitofwork.py:643: in execute
+    util.preloaded.orm_persistence._save_obj(
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/persistence.py:92: in _save_obj
+    _emit_insert_statements(
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/persistence.py:1237: in _emit_insert_statements
+    result = connection.execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1463: in execute
+    return meth(
+/venv/lib/python3.14/site-packages/sqlalchemy/sql/elements.py:533: in _execute_on_connection
+    return connection._execute_clauseelement(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1683: in _execute_clauseelement
+    ret = self._execute_context(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1837: in _execute_context
+    return self._exec_single_context(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self._handle_dbapi_exception(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:2347: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1958: in _exec_single_context
+    self.dialect.do_execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:656: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:167: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:205: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:618: in _prepare_and_execute
+    self._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:568: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:847: in _handle_exception
+    super()._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/connectors/asyncio.py:412: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x7c89b9449c50>
+error = CheckViolationError('new row for relation "tasks" violates check constraint "tasks_kind_check"')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+    
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.exc.IntegrityError: (sqlalchemy.dialects.postgresql.asyncpg.CheckViolationError) new row for relation "tasks" violates check constraint "tasks_kind_check"
+E                   [SQL: INSERT INTO crm.tasks (id, deal_id, kind, assigned_user_id, due_at, status, payload, done_at, done_by, deleted_at, deleted_by, delete_reason) VALUES ($1::UUID, $2::UUID, $3::VARCHAR, $4::UUID, $5::TIMESTAMP WITH TIME ZONE, $6::VARCHAR, $7::JSONB, $8::TIMESTAMP WITH TIME ZONE, $9::UUID, $10::TIMESTAMP WITH TIME ZONE, $11::VARCHAR, $12::VARCHAR) RETURNING crm.tasks.created_at]
+E                   [parameters: (UUID('01a27f6e-8ff9-75f4-989f-fdee804f16b3'), UUID('01a27f6e-8fb1-7233-9fef-61604122bc4c'), 'winback', UUID('00000000-0000-7000-8000-0000000000a3'), datetime.datetime(2026, 12, 16, 15, 18, 1, 968431, tzinfo=datetime.timezone.utc), 'open', '{"status":"drafting","channel":"whatsapp","draft":null,"lost_at":"2026-12-12T15:18:01.929045+00:00"}', None, None, None, None, None)]
+E                   (Background on this error at: https://sqlalche.me/e/21/gkpj)
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:840: IntegrityError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 15:18:01 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f6e-8fb1-7233-9fef-61604122bc4c entity=deal:01a27f6e-8fb1-7233-9fef-61604122bc4c timeline=deal_created
+2026-12-16 15:18:01 [debug    ] event.recorded                 recorded_id=01a27f6e-8fb4-7486-905b-024174b8fc06 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 15:18:01 [info     ] deal.resolved                  deal_ref=01a27f6e-8fb1-7233-9fef-61604122bc4c how=created
+2026-12-16 15:18:01 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27f6e-8fb1-7233-9fef-61604122bc4c entity=contact:01a27f6e-8faa-74a5-88c9-e3273a9ed2a3 timeline=contact
+2026-12-16 15:18:01 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f6e-8fcf-7041-8ae6-10423949c8d2 entity=deal:01a27f6e-8fcf-7041-8ae6-10423949c8d2 timeline=deal_created
+2026-12-16 15:18:01 [debug    ] event.recorded                 recorded_id=01a27f6e-8fd0-7487-bad0-ba7b15a452e8 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 15:18:01 [info     ] deal.resolved                  deal_ref=01a27f6e-8fcf-7041-8ae6-10423949c8d2 how=created
+2026-12-16 15:18:01 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27f6e-8fcf-7041-8ae6-10423949c8d2 entity=contact:01a27f6e-8fcc-7493-a4d4-ed8ae971fac7 timeline=contact
+2026-12-16 15:18:01 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f6e-8fe2-77a4-9cec-7e35461b10b5 entity=deal:01a27f6e-8fe2-77a4-9cec-7e35461b10b5 timeline=deal_created
+2026-12-16 15:18:01 [debug    ] event.recorded                 recorded_id=01a27f6e-8fe3-734d-b144-ec968b16b96f recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 15:18:01 [info     ] deal.resolved                  deal_ref=01a27f6e-8fe2-77a4-9cec-7e35461b10b5 how=created
+2026-12-16 15:18:01 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27f6e-8fe2-77a4-9cec-7e35461b10b5 entity=contact:01a27f6e-8fdf-7384-81e8-a03e09eff1f7 timeline=contact
+_ test_the_salesperson_may_skip_the_win_back_or_write_it_while_the_ai_is_still_drafting _
+
+self = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_cursor object at 0x7c89ab1faea0>
+operation = 'INSERT INTO crm.tasks (id, deal_id, kind, assigned_user_id, due_at, status, payload, done_at, done_by, deleted_at, de...MP WITH TIME ZONE, $9::UUID, $10::TIMESTAMP WITH TIME ZONE, $11::VARCHAR, $12::VARCHAR) RETURNING crm.tasks.created_at'
+parameters = (UUID('01a27f6e-918b-72ed-b658-680bf96511d1'), UUID('01a27f6e-9173-7292-bae2-33c7d1185048'), 'winback', UUID('00000000...000-8000-0000000000a3'), datetime.datetime(2026, 12, 16, 15, 18, 2, 369232, tzinfo=datetime.timezone.utc), 'open', ...)
+
+    async def _prepare_and_execute(self, operation, parameters):
+        adapt_connection = self._adapt_connection
+    
+        async with adapt_connection._execute_mutex:
+            if adapt_connection._transaction is None:
+                await adapt_connection._start_transaction()
+    
+            if parameters is None:
+                parameters = ()
+    
+            try:
+                prepared_stmt, attributes = await adapt_connection._prepare(
+                    operation, self._invalidate_schema_cache_asof
+                )
+    
+                if attributes:
+                    self._description = [
+                        (
+                            attr.name,
+                            attr.type.oid,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )
+                        for attr in attributes
+                    ]
+                else:
+                    self._description = None
+    
+                if self.server_side:
+                    self._cursor = await prepared_stmt.cursor(*parameters)
+                    self._rowcount = -1
+                else:
+>                   self._rows = deque(await prepared_stmt.fetch(*parameters))
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:605: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py:177: in fetch
+    data = await self.__bind_execute(args, 0, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py:268: in __bind_execute
+    data, status, _ = await self.__do_execute(
+/venv/lib/python3.14/site-packages/asyncpg/prepared_stmt.py:257: in __do_execute
+    return await executor(protocol)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   return await waiter
+E   asyncpg.exceptions.CheckViolationError: new row for relation "tasks" violates check constraint "tasks_kind_check"
+E   DETAIL:  Failing row contains (01a27f6e-918b-72ed-b658-680bf96511d1, 01a27f6e-9173-7292-bae2-33c7d1185048, winback, 00000000-0000-7000-8000-0000000000a3, 2026-12-16 15:18:02.369232+00, open, {"draft": null, "status": "drafting", "channel": "whatsapp", "lo..., 2026-12-16 15:18:02.369962+00, null, null, null, null, null).
+
+asyncpg/protocol/protocol.pyx:197: CheckViolationError
+
+The above exception was the direct cause of the following exception:
+
+self = <sqlalchemy.engine.base.Connection object at 0x7c89bf8cff20>
+dialect = <sqlalchemy.dialects.postgresql.asyncpg.PGDialect_asyncpg object at 0x7c89bef10510>
+context = <sqlalchemy.dialects.postgresql.asyncpg.PGExecutionContext_asyncpg object at 0x7c89aac2c5a0>
+statement = <sqlalchemy.dialects.postgresql.asyncpg.PGCompiler_asyncpg object at 0x7c89b93d2d50>
+parameters = [(UUID('01a27f6e-918b-72ed-b658-680bf96511d1'), UUID('01a27f6e-9173-7292-bae2-33c7d1185048'), 'winback', UUID('0000000...00-8000-0000000000a3'), datetime.datetime(2026, 12, 16, 15, 18, 2, 369232, tzinfo=datetime.timezone.utc), 'open', ...)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                if not self.engine.hide_parameters:
+                    self._log_info(
+                        "[%s] %r",
+                        stats,
+                        sql_util._repr_params(
+                            effective_parameters,
+                            batches=10,
+                            ismulti=context.executemany,
+                        ),
+                    )
+                else:
+                    self._log_info(
+                        "[%s] [SQL parameters hidden due to "
+                        "hide_parameters=True]",
+                        stats,
+                    )
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1958: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:656: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:167: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:205: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:618: in _prepare_and_execute
+    self._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:568: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:847: in _handle_exception
+    super()._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/connectors/asyncio.py:412: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x7c89a8c7f690>
+error = CheckViolationError('new row for relation "tasks" violates check constraint "tasks_kind_check"')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+    
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi.CheckViolationError: new row for relation "tasks" violates check constraint "tasks_kind_check"
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:840: CheckViolationError
+
+The above exception was the direct cause of the following exception:
+
+databases = <kx.core.db.Databases object at 0x7c89ba88bbf0>
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=<conftest.FakeUploader object at 0x7c89a8cd1450>, settings=<kx.crm._shared.settings.SettingsService o...fx_source=None, kill_switch=None, continue_link=None, push=None, telegram_bot=None, link_secret=None, production=False)
+
+    async def test_the_salesperson_may_skip_the_win_back_or_write_it_while_the_ai_is_still_drafting(
+        databases: Databases, seed: Seed, deps: CrmDeps
+    ) -> None:
+        """#232: nothing goes to the buyer without the salesperson: skipping closes the task; their own text may
+        go before the AI's draft arrives (which then changes nothing); a deal reopened meanwhile drops it."""
+        sender = WindowClosed()
+        wired = replace(deps, sender=sender)
+        skipped, own = await _lost(databases, wired, days=3), await _lost(databases, wired, days=5)
+        reopened = await _lost(databases, wired, days=4)
+        async with databases.transaction(CRM) as s:
+>           await winback.propose(s, wired)
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py:248: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/deals/winback.py:103: in propose
+    await _ask(session, deal, contact, channel, now)
+packages/kx-core-crm/src/kx/crm/deals/winback.py:120: in _ask
+    await session.flush()
+/venv/lib/python3.14/site-packages/sqlalchemy/ext/asyncio/session.py:1030: in flush
+    await greenlet_spawn(self.sync_session.flush, objects=objects)
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:212: in greenlet_spawn
+    result = context.switch(value)
+             ^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:4543: in flush
+    self._flush(objects)
+<sqlalchemy generated warned() wrapper for sqlalchemy.orm.session.Session._flush>:2: in _flush
+    return target(fn, self, objects=objects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/deprecations.py:281: in warned
+    return fn(*args, **kwargs)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:4686: in _flush
+    with util.safe_reraise():
+         ^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/langhelpers.py:166: in __exit__
+    raise exc_value.with_traceback(exc_tb)
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:4647: in _flush
+    flush_context.execute()
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/unitofwork.py:467: in execute
+    rec.execute(self)
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/unitofwork.py:643: in execute
+    util.preloaded.orm_persistence._save_obj(
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/persistence.py:92: in _save_obj
+    _emit_insert_statements(
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/persistence.py:1237: in _emit_insert_statements
+    result = connection.execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1463: in execute
+    return meth(
+/venv/lib/python3.14/site-packages/sqlalchemy/sql/elements.py:533: in _execute_on_connection
+    return connection._execute_clauseelement(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1683: in _execute_clauseelement
+    ret = self._execute_context(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1837: in _execute_context
+    return self._exec_single_context(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self._handle_dbapi_exception(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:2347: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1958: in _exec_single_context
+    self.dialect.do_execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:656: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:167: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:205: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:618: in _prepare_and_execute
+    self._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:568: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:847: in _handle_exception
+    super()._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/connectors/asyncio.py:412: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x7c89a8c7f690>
+error = CheckViolationError('new row for relation "tasks" violates check constraint "tasks_kind_check"')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+    
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.exc.IntegrityError: (sqlalchemy.dialects.postgresql.asyncpg.CheckViolationError) new row for relation "tasks" violates check constraint "tasks_kind_check"
+E                   [SQL: INSERT INTO crm.tasks (id, deal_id, kind, assigned_user_id, due_at, status, payload, done_at, done_by, deleted_at, deleted_by, delete_reason) VALUES ($1::UUID, $2::UUID, $3::VARCHAR, $4::UUID, $5::TIMESTAMP WITH TIME ZONE, $6::VARCHAR, $7::JSONB, $8::TIMESTAMP WITH TIME ZONE, $9::UUID, $10::TIMESTAMP WITH TIME ZONE, $11::VARCHAR, $12::VARCHAR) RETURNING crm.tasks.created_at]
+E                   [parameters: (UUID('01a27f6e-918b-72ed-b658-680bf96511d1'), UUID('01a27f6e-9173-7292-bae2-33c7d1185048'), 'winback', UUID('00000000-0000-7000-8000-0000000000a3'), datetime.datetime(2026, 12, 16, 15, 18, 2, 369232, tzinfo=datetime.timezone.utc), 'open', '{"status":"drafting","channel":"whatsapp","draft":null,"lost_at":"2026-12-12T15:18:02.367454+00:00"}', None, None, None, None, None)]
+E                   (Background on this error at: https://sqlalche.me/e/21/gkpj)
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:840: IntegrityError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 15:18:02 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f6e-9143-762c-a4f0-9c162d10eb58 entity=deal:01a27f6e-9143-762c-a4f0-9c162d10eb58 timeline=deal_created
+2026-12-16 15:18:02 [debug    ] event.recorded                 recorded_id=01a27f6e-9145-7518-a5d4-c01ea90760be recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 15:18:02 [info     ] deal.resolved                  deal_ref=01a27f6e-9143-762c-a4f0-9c162d10eb58 how=created
+2026-12-16 15:18:02 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27f6e-9143-762c-a4f0-9c162d10eb58 entity=contact:01a27f6e-913a-7386-b6e5-4b73a12489ec timeline=contact
+2026-12-16 15:18:02 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f6e-9162-7330-a9df-8da176cc47c3 entity=deal:01a27f6e-9162-7330-a9df-8da176cc47c3 timeline=deal_created
+2026-12-16 15:18:02 [debug    ] event.recorded                 recorded_id=01a27f6e-9163-70b6-ad2f-d6b515a8cd77 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 15:18:02 [info     ] deal.resolved                  deal_ref=01a27f6e-9162-7330-a9df-8da176cc47c3 how=created
+2026-12-16 15:18:02 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27f6e-9162-7330-a9df-8da176cc47c3 entity=contact:01a27f6e-915f-7424-bdf1-563d8a7f60da timeline=contact
+2026-12-16 15:18:02 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f6e-9173-7292-bae2-33c7d1185048 entity=deal:01a27f6e-9173-7292-bae2-33c7d1185048 timeline=deal_created
+2026-12-16 15:18:02 [debug    ] event.recorded                 recorded_id=01a27f6e-9174-72e6-928e-f7eef44d4d6e recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 15:18:02 [info     ] deal.resolved                  deal_ref=01a27f6e-9173-7292-bae2-33c7d1185048 how=created
+2026-12-16 15:18:02 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a27f6e-9173-7292-bae2-33c7d1185048 entity=contact:01a27f6e-9171-777e-b5bc-00a8432f3dd8 timeline=contact
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_api_db.py: 10 warnings
+packages/kx-core-crm/tests/test_approvals_db.py: 85 warnings
+packages/kx-core-crm/tests/test_arifa_tickets_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_assignment_db.py: 83 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 4 warnings
+packages/kx-core-crm/tests/test_auth_db.py: 113 warnings
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 44 warnings
+packages/kx-core-crm/tests/test_company_db.py: 8 warnings
+packages/kx-core-crm/tests/test_contact_identity_db.py: 9 warnings
+packages/kx-core-crm/tests/test_contact_outcome_db.py: 4 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 25 warnings
+packages/kx-core-crm/tests/test_delivery_terms_db.py: 3 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 62 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 71 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 17 warnings
+packages/kx-core-crm/tests/test_handover_db.py: 16 warnings
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 14 warnings
+packages/kx-core-crm/tests/test_phone_summary_db.py: 4 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 71 warnings
+packages/kx-core-crm/tests/test_pricing_needed_once_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 11 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 39 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_records_reports_db.py: 4 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 39 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+packages/kx-core-crm/tests/test_soft_delete_db.py: 2 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 13 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 27 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 4 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 24 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 107 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 7 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+packages/kx-core-crm/tests/test_web_enquiry_db.py: 2 warnings
+packages/kx-core-crm/tests/test_won_lost_db.py: 72 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py: 10 warnings
+packages/kx-core-crm/tests/test_approvals_db.py: 85 warnings
+packages/kx-core-crm/tests/test_arifa_tickets_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_assignment_db.py: 83 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 4 warnings
+packages/kx-core-crm/tests/test_auth_db.py: 113 warnings
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 44 warnings
+packages/kx-core-crm/tests/test_company_db.py: 8 warnings
+packages/kx-core-crm/tests/test_contact_identity_db.py: 9 warnings
+packages/kx-core-crm/tests/test_contact_outcome_db.py: 4 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 25 warnings
+packages/kx-core-crm/tests/test_delivery_terms_db.py: 3 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 62 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 71 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 17 warnings
+packages/kx-core-crm/tests/test_handover_db.py: 16 warnings
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 14 warnings
+packages/kx-core-crm/tests/test_phone_summary_db.py: 4 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 71 warnings
+packages/kx-core-crm/tests/test_pricing_needed_once_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 11 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 39 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_records_reports_db.py: 4 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 39 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+packages/kx-core-crm/tests/test_soft_delete_db.py: 2 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 13 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 27 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 4 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 24 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 107 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 7 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+packages/kx-core-crm/tests/test_web_enquiry_db.py: 2 warnings
+packages/kx-core-crm/tests/test_won_lost_db.py: 72 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 23 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 4 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 1 warning
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 13 warnings
+packages/kx-core-crm/tests/test_erp_api_db.py: 3 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 9 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 10 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 12 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 8 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 10 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 5 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 21 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 16 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:29: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {uid: name for uid, name in rows.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 21 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 4 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 34 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 2 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 18 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 21 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 4 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 34 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 2 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 18 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 12 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 3 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 46 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 11 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_approvals_db.py: 12 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 3 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 1 warning
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 9 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 11 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_audit_fixes_db.py::test_quote_version_needs_deal_access_and_admin_never_contacts_buyers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_quote_lines_carry_cartons_and_brand_and_no_payment_terms
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:89: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    sent_by_version = {vid: (at, sorted(chs)) for vid, at, chs in sent.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/service.py:201: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return [r.tuple() for r in (await session.execute(stmt)).all()]
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/service.py:201: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return [r.tuple() for r in (await session.execute(stmt)).all()]
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:184: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await s.execute(select(Deal.stage, func.count()).group_by(Deal.stage))).tuples().all()
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:201: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_approvals_db.py: 11 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 6 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 10 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_approvals_db.py: 11 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 6 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 10 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_approvals_db.py: 4 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 1 warning
+packages/kx-core-crm/tests/test_contact_identity_db.py: 9 warnings
+packages/kx-core-crm/tests/test_contact_outcome_db.py: 4 warnings
+packages/kx-core-crm/tests/test_delivery_terms_db.py: 2 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 10 warnings
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_soft_delete_db.py: 2 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 1 warning
+packages/kx-core-crm/tests/test_staff_lines_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:571: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_assignment_db.py: 27 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:348: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 8 warnings
+packages/kx-core-crm/tests/test_records_reports_db.py: 28 warnings
+  /work/packages/kx-core-crm/src/kx/crm/reports/dashboards.py:75: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {str(k): int(v) for k, v in (await s.execute(stmt)).tuples().all() if k is not None}
+
+packages/kx-core-crm/tests/test_audit_fixes_db.py::test_sales_export_holds_only_visible_contacts
+packages/kx-core-crm/tests/test_audit_fixes_db.py::test_sales_export_holds_only_visible_contacts
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l4_admin_views_deals_but_never_works_them
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_csv_and_xlsx
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_csv_and_xlsx
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_neutralise_formula_cells
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_neutralise_formula_cells
+  /work/packages/kx-core-crm/src/kx/crm/reports/router.py:329: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    rows = (await s.execute(stmt.limit(50_000))).tuples().all()
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:121: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:143: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:198: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:219: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+  /work/packages/kx-core-crm/src/kx/crm/deals/router.py:220: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    page, nxt = page_of(list((await s.execute(stmt)).tuples()), f.limit, lambda row: (row[1], row[0]))
+
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_a_returning_browser_gives_the_salesperson_probably_the_buyer_once
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_a_returning_browser_gives_the_salesperson_probably_the_buyer_once
+  /work/packages/kx-core-crm/src/kx/crm/deals/identity.py:189: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    found = next(((d, c) for d, c in (await session.execute(stmt)).tuples() if identified(c)), None)
+
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_payment_closes_the_reminder
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_payment_closes_the_reminder
+  /work/packages/kx-core-crm/src/kx/crm/deals/closing.py:77: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_the_contact_carries_its_company
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l3_a_salesperson_sees_only_their_customers_companies
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l3_a_salesperson_sees_only_their_customers_companies
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l4_admin_views_deals_but_never_works_them
+  /work/packages/kx-core-crm/src/kx/crm/records/router.py:90: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    names = {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
+
+packages/kx-core-crm/tests/test_erp_api_db.py: 4 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 11 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:368: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cms_id, packing in rows.tuples():
+
+packages/kx-core-crm/tests/test_erp_api_db.py: 4 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 11 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:354: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return [f"{cms_id} ({name})" for cms_id, name in rows.tuples()]
+
+packages/kx-core-crm/tests/test_flow_db.py::test_stale_prices_block_new_quotes
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:148: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_flow_db.py::test_stale_prices_block_new_quotes
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:194: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for version, deal in list((await session.execute(stmt)).tuples()):
+
+packages/kx-core-crm/tests/test_flow_db.py: 11 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 15 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 88 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:105: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:303: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+packages/kx-core-crm/tests/test_soft_delete_db.py::test_a_deleted_deal_is_hidden_listed_and_restored
+  /work/packages/kx-core-crm/src/kx/crm/trash/service.py:122: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+  /work/packages/kx-core-crm/src/kx/crm/trash/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/imports.py:72: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_reports_db.py::test_fx_override_wins
+  /work/packages/kx-core-crm/src/kx/crm/records/router.py:602: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    stmt = select(FxRate).distinct(FxRate.currency).order_by(FxRate.currency, FxRate.as_of.desc())
+
+packages/kx-core-crm/tests/test_records_reports_db.py::test_dashboards_per_role
+  /work/packages/kx-core-crm/src/kx/crm/reports/router.py:235: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    pipeline = {str(k): Decimal(v) for k, v in (await s.execute(current)).tuples().all()}
+
+packages/kx-core-crm/tests/test_records_reports_db.py::test_dashboards_per_role
+  /work/packages/kx-core-crm/src/kx/crm/reports/router.py:268: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py::test_a_dismissed_lost_proposal_does_not_come_back
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py::test_a_dismissed_lost_proposal_does_not_come_back
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_a_reply_stops_the_lost_proposal
+  /work/packages/kx-core-crm/src/kx/crm/deals/lost_proposals.py:68: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+4.24s call     packages/kx-core-crm/tests/test_erp_variants.py::test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
+1.74s setup    packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+1.41s call     packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_lockout_numbers_are_settings_and_the_answer_says_how_long
+1.37s call     packages/kx-core-crm/tests/test_audit_fixes_db.py::test_salesperson_records_a_stop_add_only
+1.35s call     packages/kx-core-crm/tests/test_won_lost_db.py::test_won_straight_from_ready_to_close_and_never_before
+1.24s call     packages/kx-core-crm/tests/test_stage_gates_api_db.py::test_shipped_needs_its_tracking_reference_and_no_date_is_in_the_future
+1.11s call     packages/kx-core-crm/tests/test_stage_flow_16dec_db.py::test_quotation_only_once_sent_and_negotiation_on_the_buyers_reply
+1.03s setup    packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_feature_switches_say_what_they_do
+1.00s teardown packages/kx-core-crm/tests/test_workbook_db.py::test_apply_refuses_a_stale_preview_or_a_file_with_errors
+0.99s setup    packages/kx-core-crm/tests/test_records_reports_db.py::test_product_edits_touch_only_crm_owned_fields
+=========================== short test summary info ============================
+FAILED packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+FAILED packages/kx-core-crm/tests/test_automation_16dec_db.py::test_the_salesperson_may_skip_the_win_back_or_write_it_while_the_ai_is_still_drafting
+exit=1

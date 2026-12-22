@@ -18,16 +18,16 @@ from kx.core.errors import RuleViolation
 
 S = DealStage
 
-# Allowed stage moves. LOST is reachable from every open stage; WON and LOST are terminal (a returning
-# buyer gets a new deal). Backward moves exist only where the business really goes back: a revised
-# quote (NEGOTIATION -> QUOTATION) or a buyer reopening talks before paying (READY_TO_CLOSE -> NEGOTIATION).
+# Allowed stage moves (#319, 16 Dec: the automatic flow). LOST is reachable from every open stage; WON and
+# LOST are terminal (a returning buyer gets a new deal). The one backward move: a buyer reopening talks
+# before closing (READY_TO_CLOSE -> NEGOTIATION). #327: a revised quote keeps the deal in NEGOTIATION (with
+# the "Quotation in progress" badge) instead of going back to QUOTATION. #321: no PAYMENT stage.
 TRANSITIONS: Final[Mapping[DealStage, frozenset[DealStage]]] = {
     S.NEW: frozenset({S.QUALIFIED, S.LOST}),
     S.QUALIFIED: frozenset({S.QUOTATION, S.LOST}),
     S.QUOTATION: frozenset({S.NEGOTIATION, S.READY_TO_CLOSE, S.LOST}),
-    S.NEGOTIATION: frozenset({S.QUOTATION, S.READY_TO_CLOSE, S.LOST}),
-    S.READY_TO_CLOSE: frozenset({S.NEGOTIATION, S.PAYMENT, S.LOST}),
-    S.PAYMENT: frozenset({S.WON, S.LOST}),
+    S.NEGOTIATION: frozenset({S.READY_TO_CLOSE, S.LOST}),
+    S.READY_TO_CLOSE: frozenset({S.NEGOTIATION, S.WON, S.LOST}),
     S.WON: frozenset(),
     S.LOST: frozenset(),
 }
@@ -57,10 +57,8 @@ class StageFacts:
     check, and nobody moves a deal to a stage it has not earned (WP-E28, 4 Dec)."""
 
     qualified: bool = False  # §8 (#103): at least the BASIC level (a product and one channel)
-    quote_waiting: bool = False  # §5 step 5: a quote drafted and waiting for Approval 1
-    quote_issued: bool = False  # §5 step 8: a quote approved and sent, so the buyer can reply to it
-    final_quote: bool = False  # #104: the latest version is the final quote, approved by Approval 2
-    payment: bool = False  # §15.1: the advance is recorded
+    quote_sent: bool = False  # #319 / #198: a quote approved (Approval 1) AND sent to the buyer
+    final_quote: bool = False  # #104 / #319: the latest version is the final quote, approved and sent
 
 
 # What each stage needs (fact, refusal). Every stage a deal can move to has a gate here; LOST is gated by
@@ -70,16 +68,22 @@ STAGE_GATES: Final[Mapping[DealStage, tuple[str, str]]] = {
         "qualified",
         "QUALIFIED needs the product and one way to reach the buyer (WhatsApp, email or Telegram) (§8)",
     ),
-    S.QUOTATION: ("quote_waiting", "QUOTATION needs a drafted quote: request a quote and the stage follows"),
-    S.NEGOTIATION: ("quote_issued", "NEGOTIATION needs a quote approved and sent to the buyer first"),
-    S.READY_TO_CLOSE: ("final_quote", "READY_TO_CLOSE needs the final quote approved (Approval 2)"),
-    S.PAYMENT: ("payment", "PAYMENT needs the advance confirmed on the payment form"),
-    S.WON: ("payment", "WON needs a confirmed advance payment"),
+    S.QUOTATION: (
+        "quote_sent",
+        "QUOTATION needs the quote approved and sent to the buyer: until then the deal shows 'Quotation in "
+        "progress' (#319, #320)",
+    ),
+    S.NEGOTIATION: ("quote_sent", "NEGOTIATION needs a quote approved and sent to the buyer first (#198)"),
+    S.READY_TO_CLOSE: (
+        "final_quote",
+        "READY_TO_CLOSE needs the final quote approved (Approval 2) and sent to the buyer (#319)",
+    ),
+    S.WON: ("final_quote", "WON needs the final quote approved and sent (READY_TO_CLOSE)"),
 }
 NOTHING_PROVEN: Final = StageFacts()
-# PAYMENT and WON have their own actions (the payment form records the advance; "Mark WON" creates the
-# order), so the generic stage move never offers or makes them: it would skip that record.
-OWN_ACTION_STAGES: Final = frozenset({S.PAYMENT, S.WON})
+# WON has its own action ("Mark WON" creates the order and may record the advance, #193), so the generic
+# stage move never offers or makes it: it would skip that record.
+OWN_ACTION_STAGES: Final = frozenset({S.WON})
 
 
 def check_transition(
@@ -91,12 +95,17 @@ def check_transition(
 ) -> None:
     """Raise RuleViolation unless `current -> target` is on the stage map AND the deal proves what the target
     stage needs (`STAGE_GATES`). #104 (1 Dec): READY_TO_CLOSE only once Approval 2 approved the final quote;
-    WP-E28 (4 Dec): the same for QUALIFIED, QUOTATION, NEGOTIATION and PAYMENT."""
+    WP-E28 (4 Dec): the same for QUALIFIED, QUOTATION and NEGOTIATION; #319 (16 Dec): a quote counts only
+    once it was sent."""
     if target not in TRANSITIONS[current]:
         raise RuleViolation(f"deal cannot move from {current} to {target}", current=current, target=target)
     if target is S.LOST:
         if lost_reason not in LOST_REASONS:
-            raise RuleViolation("LOST needs a lost_reason", allowed=sorted(LOST_REASONS))
+            raise RuleViolation(  # #312: what is missing and where to choose it
+                "choose why the deal was lost (lost_reason) before moving it to LOST",
+                reason="needs_lost_reason",
+                allowed=sorted(LOST_REASONS),
+            )
         return
     fact, refusal = STAGE_GATES[target]
     if not getattr(facts, fact):
@@ -127,6 +136,7 @@ class QualificationFacts:
     has_contact_name: bool
     has_phone_or_email: bool
     channel_verified: bool = False  # the buyer wrote from it, or the Requirement Summary reached it (§8.2)
+    has_needed_by: bool = False  # #319 (16 Dec): the delivery date, required for the FULL level
 
 
 QualificationLevel = Literal["basic", "full"]
@@ -147,6 +157,8 @@ def missing_fields(facts: QualificationFacts) -> tuple[str, ...]:
         out.append("contact_phone_or_email")
     if not facts.has_contact_name and not facts.channel_verified:
         out.append("contact_name")
+    if not facts.has_needed_by:
+        out.append("needed_by")  # #319: by when the buyer needs it (asked once, #238)
     return tuple(out)
 
 
@@ -165,14 +177,14 @@ def missing_for_basic(facts: QualificationFacts) -> tuple[str, ...]:
 
 def qualification_level(facts: QualificationFacts) -> QualificationLevel | None:
     """#103: BASIC = a product description and one channel (and the name while the channel is unverified):
-    QUALIFIED for a manual quotation. FULL = besides, every line a catalogue item with its quantity: the
-    automatic quotation. None = not yet."""
+    QUALIFIED for a manual quotation, moved on by the salesperson. FULL = besides, every line a catalogue
+    item with its quantity, and (#319, 16 Dec) the delivery date: the automatic quotation. None = not yet."""
     basic = (
         facts.has_product and facts.has_phone_or_email and (facts.has_contact_name or facts.channel_verified)
     )
     if not basic:
         return None
-    return "full" if facts.lines_matched and facts.has_quantity else "basic"
+    return "full" if facts.lines_matched and facts.has_quantity and facts.has_needed_by else "basic"
 
 
 def lost_proposal_due(sent_at: datetime) -> datetime:

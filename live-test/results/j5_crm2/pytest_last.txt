@@ -1,0 +1,74 @@
+...                                                                      [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_writing_on_a_chat_or_tapping_a_link_chooses_no_channel
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_writing_on_a_chat_or_tapping_a_link_chooses_no_channel
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_writing_on_a_chat_or_tapping_a_link_chooses_no_channel
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:577: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.30s call     packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+1.07s setup    packages/kx-core-crm/tests/test_channel_from_words_db.py::test_writing_on_a_chat_or_tapping_a_link_chooses_no_channel
+0.46s call     packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+0.37s teardown packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+0.11s call     packages/kx-core-crm/tests/test_channel_from_words_db.py::test_writing_on_a_chat_or_tapping_a_link_chooses_no_channel
+0.02s setup    packages/kx-core-crm/tests/test_channel_from_words_db.py::test_an_approved_quote_is_copied_to_the_email_the_buyer_wrote_from
+0.02s setup    packages/kx-core-crm/tests/test_channel_from_words_db.py::test_no_email_copy_to_a_typed_email_or_after_an_email_stop
+
+(2 durations < 0.005s hidden.  Use -vv to show these durations.)
+exit=0

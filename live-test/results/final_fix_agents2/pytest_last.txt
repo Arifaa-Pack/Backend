@@ -1,0 +1,26 @@
+tar: ./docs: file changed as we read it
+........................................................................ [ 15%]
+........................................................................ [ 30%]
+........................................................................ [ 45%]
+........................................................................ [ 60%]
+........................................................................ [ 75%]
+........................................................................ [ 90%]
+.............................................                            [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+8.94s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_every_model_down_gives_the_safe_reply_and_hands_over
+4.70s call     packages/kx-agent-framework/tests/test_routing.py::test_the_voice_session_gets_an_llm_so_llm_node_runs
+1.56s call     packages/kx-agent-framework/tests/test_routing.py::test_gemini_standby_builds_for_every_tier_and_effort[fast-low]
+1.47s setup    packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+1.11s call     packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+0.84s call     packages/kx-agent-framework/tests/test_db.py::test_one_run_per_trigger_event
+0.61s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_spend_cap_hands_over_before_spending_anything
+0.48s teardown packages/kx-agent-framework/tests/test_written_lines.py::test_the_day_10_reason_is_one_line_and_none_while_a_person_runs_the_deal_or_at_the_cap
+0.45s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_a_mistyped_email_is_asked_once_and_saved_on_yes
+0.41s call     packages/kx-agent-framework/tests/test_db.py::test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_waits
+exit=0

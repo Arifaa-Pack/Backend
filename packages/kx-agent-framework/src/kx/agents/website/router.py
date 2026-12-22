@@ -52,10 +52,12 @@ from kx.agents.site.models import SiteAction, SiteContext
 from kx.agents.voice.service import VoiceRouter
 from kx.agents.website.enquiry import EnquiryIn, to_enquiry
 from kx.agents.website.service import Emit, SiteEvent, WebsiteTurns
+from kx.core.causes import FIXES
 from kx.core.clientip import client_ip as _ip
 from kx.core.contracts import AiRole, ContactPatch, CrmGateway, SiteManifestSource
 from kx.core.db import Databases
 from kx.core.errors import DomainError, Forbidden, RuleViolation, TooManyRequests, Unauthorized, Unavailable
+from kx.core.identity import sha256_hex
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.core.signed import sign, verify
@@ -100,6 +102,8 @@ class WebsiteDeps:
     ai_budget_left: Callable[[], Awaitable[bool]]  # D34 daily AI spend cap
     # D34 voice-minute cap and D35 kill switch at `text_only`: False -> the site uses chat instead
     voice_allowed: Callable[[], Awaitable[bool]] | None = None
+    # #278 (16 Dec): the website assistant's own switch (and the ladder's `hold`): False -> the form instead
+    chat_allowed: Callable[[], Awaitable[bool]] | None = None
     voice: VoiceRouter = field(default_factory=VoiceRouter)
     livekit: LiveKitConfig | None = None
     trusted_ip_header: str | None = None  # D53: "CF-Connecting-IP" on the server
@@ -117,6 +121,17 @@ class SessionIn(BaseModel):
     cookie_consent: bool = False  # the site's cookie banner answer
     country_code: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     context: SiteContext | None = None  # D55: the page the visit starts on
+    # #182 (15 Dec): the random key the website keeps in localStorage for 90 days (only its hash is stored)
+    visitor_key: str | None = Field(default=None, min_length=16, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    # #299 (15 Dec): the token of a "continue the chat" link (`?continue=` on the page address)
+    continue_token: str | None = Field(default=None, max_length=2048)
+
+
+class RenewIn(BaseModel):
+    voice_consent: bool = False  # "Enter the factory" pressed in this visit (§6 step 1)
+
+
+RENEW_GRACE: Final = timedelta(hours=24)
 
 
 class SessionOut(BaseModel):
@@ -125,6 +140,7 @@ class SessionOut(BaseModel):
     expires_at: datetime
     language: str
     voice_available: bool  # false for Sinhala (text only) or when live voice is not configured
+    continued: bool = False  # #299: the chat opened on the buyer's deal from a "continue the chat" link
 
 
 class MessageIn(BaseModel):
@@ -148,6 +164,14 @@ class VoiceOut(BaseModel):
     expires_at: datetime
 
 
+# #231 / #312 (16 Dec): what the visitor reads (what is wrong, how to put it right)
+_NO_ADDRESS: Final = "Please type a phone number (with the country code) or an email address."
+_BAD_ADDRESS: Final = (
+    "That phone number or email does not look right: write the phone with the country code (for example "
+    "+971 50 123 4567) and the email in full (for example name@company.com)."
+)
+
+
 class IdentifyIn(BaseModel):
     phone: str | None = Field(default=None, max_length=32)
     email: str | None = Field(default=None, max_length=320)
@@ -168,6 +192,10 @@ class ContactIn(BaseModel):
     whatsapp_opt_in: bool = False
     email_opt_in: bool = False
     consent_wording: str | None = Field(default=None, max_length=2000)  # the words next to the ticks
+    # WP-H7: "card" = the visitor typed it into the contact card (saved as typed); "chat" = the site's own
+    # copy of details it read in a chat message (only name and company kept: the backend reads the message
+    # itself). Without it, a post with no tick and no consent wording is read as a chat copy.
+    source: Literal["card", "chat"] | None = None
 
 
 class EventIn(BaseModel):
@@ -186,6 +214,9 @@ class EnquiryOut(BaseModel):
     reference: str  # a short reference to show: "We have your enquiry (W-3F9A2C)"
     # #85: with the chat open, the assistant's follow-up question (show it as an assistant message); else null
     reply: str | None = None
+    # #226 (16 Dec): the buyer chose Telegram: the signed link to tap (it joins the bot to this deal); null
+    # when no Telegram bot is set up
+    telegram_url: str | None = None
 
 
 # ---------------------------------------------------------------- helpers
@@ -237,6 +268,12 @@ def voice_refusal(livekit_ready: bool, voice: VoiceRouter, language: str | None)
     return VOICE_NOT_IN_LANGUAGE
 
 
+# #312 / #224 (16 Dec): the visitor sees what happened and what to do, never a vague "not available"
+TURN_FAILED: Final = (
+    "Sorry, something went wrong on our side while answering. Please send your message again in a moment."
+)
+
+
 def sse_event(name: str, data: dict[str, Any]) -> str:
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
@@ -255,10 +292,10 @@ async def stream_turn(run: Callable[[Emit], Awaitable[object]]) -> AsyncIterator
         except DomainError as exc:
             await queue.put(("error", {"status": exc.status, "code": exc.code, "message": exc.detail}))
         except Exception:
-            log.exception("website.stream_failed")
-            await queue.put(
-                ("error", {"status": 503, "code": "unavailable", "message": "the assistant is busy"})
+            log.exception(
+                "website.stream_failed", cause="website_turn_failed", fix=FIXES["website_turn_failed"]
             )
+            await queue.put(("error", {"status": 503, "code": "unavailable", "message": TURN_FAILED}))
         finally:
             await queue.put(None)
 
@@ -272,7 +309,13 @@ async def stream_turn(run: Callable[[Emit], Awaitable[object]]) -> AsyncIterator
 def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small handler per step
     r = APIRouter(prefix="/v1/public", tags=["website"])
     turns = WebsiteTurns(
-        deps.databases, deps.service, deps.gateway, deps.site_manifest, deps.clock, company=deps.company
+        deps.databases,
+        deps.service,
+        deps.gateway,
+        deps.site_manifest,
+        deps.clock,
+        company=deps.company,
+        secret=deps.secret,  # #299: the "continue the chat" links are signed like the session tokens
     )
 
     async def limit(scope: PublicScope, key: str) -> None:
@@ -289,8 +332,9 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         return claims
 
     async def deal_of(session_id: uuid.UUID) -> uuid.UUID:
-        """The visitor's open deal (created on first need; the CRM keys it on the visitor id)."""
-        return await deps.gateway.resolve_deal("web_chat", None, session_id)
+        """The visitor's open deal (created on first need; the CRM keys it on the visitor id): the one the
+        visit's conversation is on (4 Dec, #115), else the newest."""
+        return await turns.current_deal(session_id)
 
     async def human(token: str, ip: str) -> None:
         if deps.human_check is not None and not await deps.human_check.verify(token, ip):
@@ -313,10 +357,14 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
                 country_code=body.country_code,
                 language=language,
                 site_context=body.context.model_dump(mode="json") if body.context else None,
+                visitor_key_hash=sha256_hex(body.visitor_key.encode()) if body.visitor_key else None,
             )
             s.add(visitor)
             await s.flush()
             session_id = visitor.id
+        continued = False
+        if body.continue_token:  # #299: the chat opens as the buyer, on their deal
+            continued = await turns.continue_on(session_id, body.continue_token, language)
         route = deps.voice.route(language)
         token = sign(
             deps.secret,
@@ -326,6 +374,45 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         return SessionOut(
             session_id=session_id,
             session_token=token,
+            expires_at=expires,
+            language=language,
+            voice_available=route.voice_available and deps.livekit is not None,
+            continued=continued,
+        )
+
+    @r.post("/sessions/{session_id}/renew", response_model=SessionOut)
+    async def renew(
+        session_id: uuid.UUID,
+        body: RenewIn,
+        request: Request,
+        authorization: Annotated[str | None, Header()] = None,
+    ) -> SessionOut:
+        """4 Dec (the owner: "in the same visit the second product replaced the first"): a new token for the
+        SAME session, so the visit keeps its contact, deals and chat. Use it instead of `POST /sessions` when
+        the token expired (up to 24 h after) or when the visitor turns voice on (`voice_consent: true`). A
+        new session is a new visitor, with new deals and an empty conversation."""
+        token = (authorization or "").removeprefix("Bearer ").strip()
+        claims = verify(deps.secret, token, now=deps.clock(), grace=RENEW_GRACE) if token else None
+        if claims is None or claims.get("sid") != str(session_id):
+            raise Unauthorized("this session cannot be renewed; start a new one")
+        await limit("ip", _ip(request, deps.trusted_ip_header))
+        now = deps.clock()
+        expires = now + timedelta(hours=deps.session_hours)
+        voice = bool(claims.get("vc")) or body.voice_consent
+        async with deps.databases.transaction(LogicalDb.AGENTS) as s:
+            visitor = await s.get(Visitor, session_id)
+            if visitor is None:
+                raise Unauthorized("this session cannot be renewed; start a new one")
+            if body.voice_consent and visitor.voice_consent_at is None:
+                visitor.voice_consent_at = now
+            visitor.expires_at = max(visitor.expires_at, now + timedelta(days=90))
+            language = visitor.language or str(claims.get("lang") or "en")
+        route = deps.voice.route(language)
+        return SessionOut(
+            session_id=session_id,
+            session_token=sign(
+                deps.secret, {"sid": str(session_id), "lang": language, "vc": voice}, expires_at=expires
+            ),
             expires_at=expires,
             language=language,
             voice_available=route.voice_available and deps.livekit is not None,
@@ -357,7 +444,17 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         await limit("session", str(session_id))
         await limit("global", "all")  # M6: AI turns per minute from all visitors together
         if not await deps.ai_budget_left():
-            raise Unavailable("the assistant is busy; please continue on WhatsApp")
+            raise Unavailable(  # #312: what happened and what to do (the reason, for us, in the log)
+                "Our online assistant has reached its limit for today. Please send your enquiry with the "
+                "form on this page and our sales team will reply.",
+                cause="ai_public_spend_cap",
+            )
+        if deps.chat_allowed is not None and not await deps.chat_allowed():
+            raise Unavailable(  # #278: switched off by the MD or the manager (the kill switch)
+                "Our online assistant is paused just now. Please send your enquiry with the form on this "
+                "page and our sales team will reply.",
+                cause="website_chat_switched_off",
+            )
         deal_id = await deal_of(session_id)
         language = body.language or claims.get("lang")
 
@@ -416,10 +513,10 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
 
     async def save_contact(session_id: uuid.UUID, patch: ContactPatch) -> None:
         deal_id = await deal_of(session_id)
-        try:
+        try:  # #231: the CRM refuses a bad phone or email itself, with reason `invalid` and how to write it
             await deps.gateway.set_contact(deal_id, patch, WEBSITE_ROLE)
         except ValueError as exc:
-            raise RuleViolation("that phone number or email does not look right", reason="invalid") from exc
+            raise RuleViolation(_BAD_ADDRESS, reason="invalid", cause="contact_invalid") from exc
 
     @r.post("/sessions/{session_id}/identify", response_model=IdentifyOut)
     async def identify(
@@ -434,7 +531,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         await limit("ip", _ip(request, deps.trusted_ip_header))
         await limit("session", str(session_id))
         if not (body.phone or body.email):
-            raise RuleViolation("give a phone number or an email", reason="empty")
+            raise RuleViolation(_NO_ADDRESS, reason="empty")
         await save_contact(session_id, ContactPatch(phone=body.phone, email=body.email, name=body.name))
         return IdentifyOut()
 
@@ -450,19 +547,42 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         claims_for(session_id, authorization)
         await limit("ip", _ip(request, deps.trusted_ip_header))
         await limit("session", str(session_id))
+        from_chat = body.source == "chat" or (
+            body.source is None and not (body.whatsapp_opt_in or body.email_opt_in or body.consent_wording)
+        )
+        if from_chat:
+            # WP-H7 (15 Dec): the site's own copy of what it read in a chat message, sent after the reply. The
+            # backend read the same message first (kx.agents.website.contact_reader) and saved or asked about
+            # its email and phone: the copy never writes them (it saved an address the visitor had just taken
+            # back). Its name and company are kept.
+            log.info("website.contact_chat_copy", email=body.email is not None, phone=body.phone is not None)
+            if body.name or body.company:
+                await save_contact(session_id, ContactPatch(name=body.name, company=body.company))
+            return IdentifyOut()
         if not (body.phone or body.email):
-            raise RuleViolation("give a phone number or an email", reason="empty")
+            raise RuleViolation(_NO_ADDRESS, reason="empty")
+        # WP-H2 (15 Dec): one tick is the visitor's choice of channel for the quotation; with both (or none)
+        # ticked the assistant asks which one
+        chosen: Literal["whatsapp", "email"] | None = None
+        if body.whatsapp_opt_in != body.email_opt_in:
+            chosen = "whatsapp" if body.whatsapp_opt_in else "email"
         patch = ContactPatch(
             name=body.name,
             company=body.company,
             phone=body.phone,
             email=body.email,
+            preferred_channel=chosen,
             whatsapp_opt_in=body.whatsapp_opt_in,
             email_opt_in=body.email_opt_in,
             consent_wording=body.consent_wording,
             consent_via="web_chat",
         )
         await save_contact(session_id, patch)
+        # the card is a form: saved as typed; a mistyped-looking email gets a note for the salesperson (WP-H7)
+        try:
+            await turns.check_enquiry_email(None, await deal_of(session_id), body.email)
+        except Exception:
+            log.warning("website.card_email_check_failed", exc_info=True)
         return IdentifyOut()
 
     @r.post("/sessions/{session_id}/events", response_model=EventOut)
@@ -504,21 +624,35 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
             await limit("ip_sessions", ip)  # an enquiry without a session counts like a new session
             visitor_ref = uuid.uuid7()
         if not (body.phone or body.email):
-            raise RuleViolation("give a phone number or an email", reason="empty")
+            raise RuleViolation(_NO_ADDRESS, reason="empty")
         manifest = await turns.manifest()
         try:
             deal_id = await deps.gateway.website_enquiry(visitor_ref, to_enquiry(body, manifest))
         except ValueError as exc:
-            raise RuleViolation("that phone number or email does not look right", reason="invalid") from exc
+            raise RuleViolation(_BAD_ADDRESS, reason="invalid", cause="contact_invalid") from exc
+        # WP-H7: the form's fields are saved as typed; a mistyped-looking email is asked about (chat) or noted
+        pending = None
+        try:
+            pending = await turns.check_enquiry_email(body.session_id, deal_id, body.email)
+        except Exception:
+            log.warning("website.enquiry_email_check_failed", deal_ref=str(deal_id), exc_info=True)
         # #85: with the chat open the assistant goes on: its follow-up question comes back with the answer.
         # The enquiry is saved already: if the AI cannot write the question (a model outage), the answer is
         # still 201
         reply = None
         if body.session_id is not None:
             try:
-                reply = await turns.after_enquiry(body.session_id, deal_id)
+                reply = await turns.after_enquiry(body.session_id, deal_id, pending)
             except Exception:
                 log.warning("website.after_enquiry_failed", deal_ref=str(deal_id), exc_info=True)
-        return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}", reply=reply)
+        telegram_url = None
+        if body.channel == "telegram":  # #226: the card shows the link to tap
+            links = turns.service.channel_links
+            telegram_url = links.telegram_url(deal_id) if links is not None else None
+            if telegram_url is None:
+                log.warning(
+                    "website.enquiry_no_telegram", cause="no_telegram_bot", fix=FIXES["no_telegram_bot"]
+                )
+        return EnquiryOut(reference=f"W-{deal_id.hex[-6:].upper()}", reply=reply, telegram_url=telegram_url)
 
     return r

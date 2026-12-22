@@ -5,23 +5,27 @@ services do the work."""
 # alias; PEP 649 (Python 3.14) lazy annotations resolve it, string annotations would not.
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.db import get_or_404
+from kx.core.errors import DomainError
 from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
+from kx.crm.deals import api as deal_api
 from kx.crm.inbox import api as inbox
-from kx.crm.models import AuditEvent, Product, StockItem
+from kx.crm.models import AuditEvent, Material, Product, StockItem, User
 from kx.crm.orders import api as orders
 from kx.crm.pricing import api as price_lists
+from kx.crm.quotes import api as quotes
 from kx.crm.reports.api import PRICE_LIST_ACTIONS
 
 # §3 "Edit price list: manager and admin" (a person with MFA: prices are money)
@@ -43,6 +47,28 @@ class InboxItemOut(_Out):
     due_at: datetime | None
     created_at: datetime
     overdue: bool
+    title_en: str | None = None  # #323 (16 Dec): the English of a buyer's message not written in English
+    # BE-23 (frontend, 19 Dec): the buyer first
+    buyer_name: str | None = None
+    buyer_identified: bool = False
+    buyer_confirmed: bool = False
+    company_name: str | None = None
+
+
+class TasksDoneIn(BaseModel):
+    """BE-32 (frontend, 19 Dec): several inbox tasks closed in one call."""
+
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class TaskRefused(BaseModel):
+    id: uuid.UUID
+    reason: str  # the refusal's code or reason: not_found, forbidden, closes_itself ...
+
+
+class TasksDoneOut(BaseModel):
+    done: list[uuid.UUID]
+    refused: list[TaskRefused]
 
 
 class TaskOut(_Out):
@@ -94,9 +120,44 @@ class RowErrorOut(BaseModel):
     error: str
 
 
+class TierMoveOut(BaseModel):
+    """#212 (16 Dec): one uploaded tier against today's price for the same quantity (units)."""
+
+    row: int
+    sku: str
+    min_qty: Decimal
+    max_qty: Decimal | None
+    old_price: Decimal | None  # null: no price yet for this quantity
+    new_price: Decimal
+    old_min_price: Decimal | None
+    new_min_price: Decimal | None
+    move_pct: Decimal | None  # + rise / - drop, in %
+    big: bool  # moves more than `big_change_pct`: the upload needs confirm=true
+
+
+class ExpiringQuoteOut(BaseModel):
+    """#212: a sent quotation this upload would make outdated. A list-price one expires at once and its
+    re-quote is drafted (#131); a negotiated one keeps its own end date (`negotiated`, #130)."""
+
+    deal_id: uuid.UUID
+    deal_number: str
+    version_id: uuid.UUID
+    version_no: int
+    changed_lines: list[str]
+    direction: str
+    negotiated: bool
+
+
 class ImportOut(BaseModel):
     saved: int
     errors: list[RowErrorOut]
+    # #212 (16 Dec): the preview (`dry_run=true`) and the saved upload both list each tier's old and new
+    # price; the preview also lists the sent quotations the upload would make outdated
+    dry_run: bool = False
+    big_change_pct: Decimal | None = None
+    needs_confirm: bool = False
+    tiers: list[TierMoveOut] = []
+    expiring_quotes: list[ExpiringQuoteOut] = []
 
 
 class ChangeOut(_Out):
@@ -124,6 +185,31 @@ class StockOut(_Out):
     quantity: Decimal
     reserved_quantity: Decimal
     unit: str
+    # BE-09 (19 Dec, the frontend list): what the item is, and who changed it last (from the change log)
+    product_sku: str | None = None
+    product_name: str | None = None
+    material_name: str | None = None
+    source: str | None = None  # manual (the stock table) | erp (the ERP import)
+    updated_at: datetime | None = None
+    updated_by: str | None = None  # the user id, or the job that changed it
+    updated_by_name: str | None = None  # null for a job
+
+    @field_validator("updated_by", mode="before")
+    @classmethod
+    def _as_text(cls, v: object) -> object:
+        return str(v) if isinstance(v, uuid.UUID) else v  # the row's user id, or a job's name
+
+
+class StockChangeOut(BaseModel):
+    """BE-09: one change of a stock item: when, who, what (`after`: delta, quantity, reserved)."""
+
+    at: datetime
+    action: str  # stock.adjust | stock.reserve | stock.release | stock.consume | stock.erp_set ...
+    actor_type: str
+    actor_id: str
+    actor_name: str | None = None
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
 
 
 class StockIn(BaseModel):
@@ -133,7 +219,179 @@ class StockIn(BaseModel):
     unit: str = "pcs"
 
 
-def router(ctx: ApiContext) -> APIRouter:
+async def _names(s: AsyncSession, ids: Sequence[str]) -> dict[str, str]:
+    """The staff names of these user ids (ids that are not a user's are left out)."""
+    uids = {uuid.UUID(i) for i in ids if _is_uuid(i)}
+    if not uids:
+        return {}
+    rows = await s.execute(select(User.id, User.full_name).where(User.id.in_(uids)))
+    return {str(i): n for i, n in rows.tuples()}
+
+
+async def _stock_history(s: AsyncSession, stock_id: uuid.UUID, limit: int) -> list[StockChangeOut]:
+    await get_or_404(s, StockItem, stock_id, "stock item not found")
+    events = list(
+        (
+            await s.execute(
+                select(AuditEvent)
+                .where(AuditEvent.entity_type == "stock_item", AuditEvent.entity_id == str(stock_id))
+                .order_by(AuditEvent.at.desc(), AuditEvent.id.desc())
+                .limit(limit)
+            )
+        ).scalars()
+    )
+    names = await _names(s, [str(e.actor_id) for e in events if e.actor_type == "user"])
+    return [
+        StockChangeOut(
+            at=e.at,
+            action=e.action,
+            actor_type=e.actor_type,
+            actor_id=str(e.actor_id),
+            actor_name=names.get(str(e.actor_id)) if e.actor_type == "user" else None,
+            before=e.before,
+            after=e.after,
+        )
+        for e in events
+    ]
+
+
+def _is_uuid(text: str) -> bool:
+    try:
+        uuid.UUID(text)
+    except ValueError:
+        return False
+    return True
+
+
+async def _stock_rows(s: AsyncSession, items: list[StockItem]) -> list[StockOut]:
+    """BE-09: the stock rows with the product's code and name, the material's name and the last change (who
+    and when) from the change log, in four queries for the whole table."""
+    if not items:
+        return []
+    pids = [i.product_id for i in items if i.product_id]
+    products = {
+        pid: (sku, name)
+        for pid, sku, name in (
+            await s.execute(select(Product.id, Product.sku, Product.name).where(Product.id.in_(pids)))
+        ).tuples()
+    }
+    codes = [i.material_code for i in items if i.material_code]
+    materials = dict(
+        (await s.execute(select(Material.code, Material.name).where(Material.code.in_(codes)))).tuples().all()
+    )
+    last = {
+        e.entity_id: e
+        for e in (
+            await s.execute(
+                select(AuditEvent)
+                .distinct(AuditEvent.entity_id)
+                .where(
+                    AuditEvent.entity_type == "stock_item",
+                    AuditEvent.entity_id.in_([str(i.id) for i in items]),
+                )
+                .order_by(AuditEvent.entity_id, AuditEvent.at.desc(), AuditEvent.id.desc())
+            )
+        ).scalars()
+    }
+    names = await _names(s, [str(e.actor_id) for e in last.values() if e.actor_type == "user"])
+    out: list[StockOut] = []
+    for i in items:
+        sku, name = products.get(i.product_id, (None, None)) if i.product_id else (None, None)
+        change = last.get(str(i.id))
+        out.append(
+            StockOut.model_validate(i).model_copy(
+                update={
+                    "product_sku": sku,
+                    "product_name": name,
+                    "material_name": materials.get(i.material_code) if i.material_code else None,
+                    "source": i.source,
+                    "updated_at": change.at if change else i.updated_at,
+                    "updated_by": str(change.actor_id)
+                    if change
+                    else (str(i.updated_by) if i.updated_by else None),
+                    "updated_by_name": names.get(str(change.actor_id)) if change else None,
+                }
+            )
+        )
+    return out
+
+
+def _import_out(
+    saved: int,
+    errors: Sequence[price_lists.RowError],
+    moves: Sequence[price_lists.TierMove],
+    pct: Decimal,
+    *,
+    dry_run: bool,
+    expiring: list[ExpiringQuoteOut] | None = None,
+) -> ImportOut:
+    return ImportOut(
+        saved=saved,
+        errors=[RowErrorOut(row=e.row, field=e.field, error=e.error) for e in errors],
+        dry_run=dry_run,
+        big_change_pct=pct,
+        needs_confirm=any(m.big for m in moves),
+        tiers=[
+            TierMoveOut(
+                row=m.row,
+                sku=m.sku,
+                min_qty=m.min_qty,
+                max_qty=m.max_qty,
+                old_price=m.old_price,
+                new_price=m.new_price,
+                old_min_price=m.old_min_price,
+                new_min_price=m.new_min_price,
+                move_pct=m.move_pct,
+                big=m.big,
+            )
+            for m in moves
+        ],
+        expiring_quotes=expiring or [],
+    )
+
+
+async def _preview(s: AsyncSession, data: bytes, now: datetime, actor: Actor, pct: Decimal) -> ImportOut:
+    """#212: the upload checked and compared, nothing saved. The quotations it would make outdated are found
+    by saving it inside a savepoint, reading them, and rolling the savepoint back."""
+    prepared = await price_lists.prepare_import(s, data, at=now, big_change_pct=pct)
+    expiring: list[ExpiringQuoteOut] = []
+    if not prepared.errors:
+        before = {o.version_id for o in await quotes.outdated_quotes(s, now)}
+        async with s.begin_nested() as trial:
+            await price_lists.save_import(s, prepared, valid_from=now, actor=actor)
+            expiring = [
+                ExpiringQuoteOut(
+                    deal_id=o.deal_id,
+                    deal_number=o.deal_number,
+                    version_id=o.version_id,
+                    version_no=o.version_no,
+                    changed_lines=list(o.changed_lines),
+                    direction=o.direction,
+                    negotiated=o.negotiated,
+                )
+                for o in await quotes.outdated_quotes(s, now)
+                if o.version_id not in before
+            ]
+            await trial.rollback()
+    return _import_out(0, prepared.errors, prepared.moves, pct, dry_run=True, expiring=expiring)
+
+
+async def _close_all(s: AsyncSession, p: Principal, ids: list[uuid.UUID], now: datetime) -> TasksDoneOut:
+    """BE-32: each task closed in its own savepoint, so one refusal never undoes the others."""
+    done: list[uuid.UUID] = []
+    refused: list[TaskRefused] = []
+    for task_id in dict.fromkeys(ids):  # a repeated id counts once
+        try:
+            async with s.begin_nested():
+                await inbox.mark_done(s, p, task_id, now)
+        except DomainError as exc:
+            refused.append(TaskRefused(id=task_id, reason=str(exc.extra.get("reason") or exc.code)))
+        else:
+            done.append(task_id)
+    return TasksDoneOut(done=done, refused=refused)
+
+
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per route
     r = APIRouter()
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
@@ -143,7 +401,9 @@ def router(ctx: ApiContext) -> APIRouter:
         s: Session, p: Staff, limit: Annotated[int, Query(ge=1, le=500)] = 200
     ) -> list[InboxItemOut]:
         """§20.2: approvals, change requests, below-minimum alerts, buyer messages on handed-over deals."""
-        return [InboxItemOut.model_validate(i) for i in await inbox.inbox_for(s, p, deps.now(), limit)]
+        items = await inbox.inbox_for(s, p, deps.now(), limit)
+        buyers = await deal_api.buyers_by_deal(s, [i.deal_id for i in items])
+        return [InboxItemOut.model_validate(i).model_copy(update=buyers.get(i.deal_id, {})) for i in items]
 
     @r.post("/tasks/{task_id}/done", response_model=TaskOut, tags=["inbox"])
     async def task_done(task_id: uuid.UUID, s: Session, p: Staff) -> TaskOut:
@@ -153,6 +413,13 @@ def router(ctx: ApiContext) -> APIRouter:
         the colleague covering them), the manager and the MD; others 403. Idempotent: a closed task comes
         back unchanged. 422 `closes_itself` for a kind the CRM closes when the work is done."""
         return TaskOut.model_validate(await inbox.mark_done(s, p, task_id, deps.now()))
+
+    @r.post("/tasks/done", response_model=TasksDoneOut, tags=["inbox"])
+    async def tasks_done(body: TasksDoneIn, s: Session, p: Staff) -> TasksDoneOut:
+        """BE-32 (frontend, 19 Dec): "Mark N done" in one call. Each task follows the rules of
+        `POST /tasks/{task_id}/done`; one refused task never stops the others. Answers which were done and
+        which were refused, with the reason."""
+        return await _close_all(s, p, body.ids, deps.now())
 
     # ------------------------------------------------------------ price list (§10, §20.7)
     @r.get("/products/{product_id}/price-tiers", response_model=list[PriceTierOut], tags=["price list"])
@@ -199,16 +466,30 @@ def router(ctx: ApiContext) -> APIRouter:
         await price_lists.delete_tier(s, tier_id, Actor.user(p), deps.now())
 
     @r.post("/price-list/import", response_model=ImportOut, tags=["price list"])
-    async def import_price_list(request: Request, s: Session, p: PriceEditor) -> ImportOut:
-        """Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency). All rows are
-        validated first; any error saves nothing and returns the row errors (§10)."""
-        result = await price_lists.import_xlsx(
-            s, await request.body(), valid_from=deps.now(), actor=Actor.user(p)
-        )
-        return ImportOut(
-            saved=result.saved,
-            errors=[RowErrorOut(row=e.row, field=e.field, error=e.error) for e in result.errors],
-        )
+    async def import_price_list(
+        request: Request,
+        s: Session,
+        p: PriceEditor,
+        *,
+        dry_run: Annotated[bool, Query()] = False,
+        confirm: Annotated[bool, Query()] = False,
+        file_name: Annotated[str | None, Query(max_length=255)] = None,  # #288: the import history
+    ) -> ImportOut:
+        """Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency; quantities
+        in the item's units). #212 (16 Dec): first `dry_run=true`, the preview, which saves nothing: every
+        tier with its old and new price, the bad rows, and the sent quotations the change would make
+        outdated. Then the same file without `dry_run` saves it ("Apply"). #210: a file with bad rows answers
+        422 `price_list_rows` with every bad row (`errors`: row, field, error) and saves nothing. A price that
+        moves more than the setting `pricing.big_change_pct` (30 %) answers 422 `price_list_big_change`
+        (`big_changes`) until it is sent with `confirm=true`."""
+        data, now, actor = await request.body(), deps.now(), Actor.user(p)
+        pct = (await deps.settings.get(s)).pricing_big_change_pct
+        if not dry_run:
+            result = await price_lists.import_xlsx(
+                s, data, valid_from=now, actor=actor, confirm=confirm, big_change_pct=pct, file_name=file_name
+            )
+            return _import_out(result.saved, result.errors, result.moves, pct, dry_run=False)
+        return await _preview(s, data, now, actor, pct)
 
     @r.get("/price-list/export", tags=["price list"])
     async def export_price_list(s: Session, _: Staff) -> Response:
@@ -255,7 +536,15 @@ def router(ctx: ApiContext) -> APIRouter:
     async def stock(s: Session, _: Staff) -> list[StockOut]:
         """§20.8 stock table: quantity on hand per product or material."""
         rows = (await s.execute(select(StockItem).order_by(StockItem.item_type, StockItem.id))).scalars()
-        return [StockOut.model_validate(x) for x in rows]
+        return await _stock_rows(s, list(rows))
+
+    @r.get("/stock/{stock_id}/history", response_model=list[StockChangeOut], tags=["stock"])
+    async def stock_history(
+        stock_id: uuid.UUID, s: Session, _: Staff, limit: Annotated[int, Query(ge=1, le=500)] = 100
+    ) -> list[StockChangeOut]:
+        """BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with
+        the person's name."""
+        return await _stock_history(s, stock_id, limit)
 
     @r.put("/stock", response_model=StockOut, tags=["stock"])
     async def set_stock(body: StockIn, s: Session, p: StockEditor) -> StockOut:
@@ -269,6 +558,6 @@ def router(ctx: ApiContext) -> APIRouter:
             actor=Actor.user(p),
         )
         await s.refresh(item)
-        return StockOut.model_validate(item)
+        return (await _stock_rows(s, [item]))[0]
 
     return r

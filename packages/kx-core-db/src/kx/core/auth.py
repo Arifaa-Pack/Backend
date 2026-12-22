@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, Header
 
 from kx.core.errors import Forbidden, Unauthorized
+from kx.core.logging import bind_ids
 from kx.core.settings import CoreSettings, get_settings
 
 
@@ -47,6 +48,9 @@ class Principal:
     # WP-E10 (CMS-AUTHOR): the person's readable name (claim `name`), so a package with its own database (the
     # CMS) can show who saved or published without reading the CRM's users table. None in older tokens.
     name: str | None = None
+    # #333 (17 Dec): the sign-in used the authenticator app (claim `amr` has "otp"); `mfa` is any second step
+    # (the authenticator or the emailed code). Only replacing an active authenticator needs this one (D4).
+    authenticator: bool = False
 
     def has(self, *roles: Role) -> bool:
         """D70 (#105, 1 Dec): the MD is the master user and holds every role (manager and admin actions)."""
@@ -156,8 +160,23 @@ class JwtVerifier:
                 options={"require": ["exp", "iat", "sub"]},
             )
         except jwt.PyJWTError as exc:
-            raise Unauthorized("invalid or expired token") from exc
+            raise Unauthorized("invalid or expired token", cause=_token_cause(exc)) from exc
         return principal_from_claims(claims)
+
+
+def _token_cause(exc: jwt.PyJWTError) -> str:
+    """The reason behind "invalid or expired token" (10 Dec): for the log only, never for the caller."""
+    if isinstance(exc, jwt.ExpiredSignatureError):
+        return "token_expired"
+    if isinstance(exc, jwt.InvalidSignatureError):
+        return "token_bad_signature"
+    if isinstance(exc, jwt.InvalidAudienceError | jwt.InvalidIssuerError):
+        return "token_wrong_audience"
+    if isinstance(exc, jwt.MissingRequiredClaimError):
+        return "token_missing_claim"
+    if isinstance(exc, jwt.DecodeError):  # not three base64 parts: an empty variable, quotes, `Bearer Bearer`
+        return "token_malformed"
+    return f"token_invalid ({type(exc).__name__}: {exc})"
 
 
 NAME_MAX = 200  # the CMS stores the name in a varchar(200) column
@@ -184,6 +203,7 @@ def principal_from_claims(claims: dict[str, Any]) -> Principal:
         is_human=role is not Role.SERVICE,
         session_id=uuid.UUID(sid) if sid else None,
         name=clean_name(claims.get("name")),
+        authenticator="otp" in amr,
     )
 
 
@@ -202,8 +222,14 @@ async def current_principal(
     verifier: JwtVerifier = Depends(_get_verifier),
 ) -> Principal:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise Unauthorized("missing bearer token")
-    return verifier.verify(authorization.split(" ", 1)[1])
+        raise Unauthorized("missing bearer token", cause="no_bearer_token")
+    return _who(verifier.verify(authorization.split(" ", 1)[1]))
+
+
+def _who(p: Principal) -> Principal:
+    """WP-G12 (#153): every later log line of this request says who it runs for (user id and role)."""
+    bind_ids(user_id=p.user_id or p.subject, user_role=p.role.value)
+    return p
 
 
 # The process-wide verifier as a FastAPI dependency without parameters of its own, so a router-wide check
@@ -216,28 +242,43 @@ def bearer_principal(authorization: str | None, verifier: JwtVerifier) -> Princi
     required). An invalid token raises Unauthorized, as current_principal does."""
     if not authorization or not authorization.lower().startswith("bearer "):
         return None
-    return verifier.verify(authorization.split(" ", 1)[1])
+    return _who(verifier.verify(authorization.split(" ", 1)[1]))
+
+
+def _role_refused(p: Principal, roles: tuple[Role, ...]) -> Forbidden:
+    need = " or ".join(r.value for r in roles)
+    return Forbidden(
+        f"requires role {need}",
+        cause=f"role_not_allowed (signed in as {p.role.value}, needs {need})",
+        fix=f"sign in as a {need} user; the user signed in now is a {p.role.value}",
+    )
 
 
 def require_role(*roles: Role) -> Callable[..., Awaitable[Principal]]:
     async def _dep(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not p.has(*roles):
-            raise Forbidden(f"requires role {' or '.join(r.value for r in roles)}")
+            raise _role_refused(p, roles)
         return p
 
     return _dep
 
 
 def require_human_mfa(*roles: Role) -> Callable[..., Awaitable[Principal]]:
-    """For approvals and settings: a person, signed in with MFA, holding one of `roles`."""
+    """For approvals and settings: a person, signed in with the two-step verification (the authenticator
+    or the emailed code, #333, 17 Dec), holding one of `roles`."""
 
     async def _dep(p: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not p.is_human:
-            raise Forbidden("service tokens cannot perform this action")
+            raise Forbidden("service tokens cannot perform this action", cause="service_token")
         if not p.mfa:
-            raise Forbidden("multi-factor authentication required")
+            # BE-15 (frontend, 19 Dec): `reason` lets the CRM send the person to the two-step sign-in and back
+            raise Forbidden(
+                "sign in again with the authenticator code or the email code to do this",
+                cause="mfa_required",
+                reason="mfa_required",
+            )
         if roles and not p.has(*roles):
-            raise Forbidden(f"requires role {' or '.join(r.value for r in roles)}")
+            raise _role_refused(p, roles)
         return p
 
     return _dep

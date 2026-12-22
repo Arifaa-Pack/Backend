@@ -18,8 +18,9 @@ from sqlalchemy import select
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Visitor
-from kx.agents.runtime.service import AgentService
-from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
+from kx.agents.runtime.service import AgentService, ConfirmAnswer
+from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
+from kx.agents.website.contact_reader import ContactReading
 from kx.agents.website.enquiry import quantity_of
 from kx.agents.website.router import WebsiteDeps, build_router
 from kx.agents.website.service import WebsiteTurns
@@ -116,7 +117,9 @@ async def env(databases: Any, request: pytest.FixtureRequest) -> AsyncIterator[E
     deal = make_deal()
     no_contact = ContactView(**(deal.contact.model_dump() | {"has_phone": False, "has_email": False}))
     gateway = FakeCrmGateway(deal.model_copy(update={"contact": no_contact}))
-    script = getattr(request, "param", None) or ["Here is our foil range."] * 6  # a test may script its own
+    script = (
+        getattr(request, "param", None) or ["Here is our foil range. Which width do you need?"] * 6
+    )  # a test may script its own
     model = ScriptedChatModel(script=list(script))
     service = AgentService(
         databases=databases, gateway=gateway, models=ModelRouter.static(model), deal_summaries=False
@@ -164,7 +167,7 @@ async def test_a_clear_request_moves_the_page_and_the_place_is_kept(env: Env) ->
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["reply"] == "Here is our foil range."
+    assert body["reply"] == f"{INTRO} Here is our foil range. Which width do you need?"  # #229
     (action,) = body["actions"]
     assert action["type"] == "show_family" and action["family"] == "foil" and action["layer"] == "instant"
     assert action["resolved"]["path_ar"] == "/ar/products?family=foil" and action["id"]
@@ -197,9 +200,14 @@ async def test_the_stream_sends_the_action_before_the_words(env: Env) -> None:
         for block in raw.strip().split("\n\n")
     ]
     names = [n for n, _ in events]
-    assert names[0] == "action" and names[-1] == "done" and "delta" in names
-    assert events[0][1]["family"] == "foil"
-    assert "".join(d["text"] for n, d in events if n == "delta") == "Here is our foil range."
+    # #313 (16 Dec): a status line shows at once; the page moves before the first word of the answer
+    assert names[0] == "status" and events[0][1]["text"] == "Preparing your answer…"
+    assert names.index("action") < names.index("delta") and names[-1] == "done"
+    assert events[names.index("action")][1]["family"] == "foil"
+    assert (
+        "".join(d["text"] for n, d in events if n == "delta")
+        == f"{INTRO} Here is our foil range. Which width do you need?"
+    )
 
 
 @pytest.mark.db
@@ -237,7 +245,7 @@ async def test_nudges_wait_for_the_visitor_and_stay_rare(env: Env) -> None:
     env.clock.now += timedelta(minutes=5)
     assert (await dwell(25))["reply"] is None  # #86: the product nudge comes once a visit
     r = await enquiry_add()
-    assert r["reply"] and [a["type"] for a in r["actions"]] == ["ask_contact"]  # no phone or email yet
+    assert r["reply"] and r["actions"] == []  # #176 (15 Dec): never the contact card, even with no details
     env.clock.now += timedelta(minutes=5)
     assert (await enquiry_add())["reply"] is None  # the enquiry-list nudge once a visit too
 
@@ -285,12 +293,24 @@ CARRY_ON = "Of course. To stop our WhatsApp messages, reply STOP on WhatsApp. An
 
 
 @pytest.mark.db
-@pytest.mark.parametrize("env", [[CARRY_ON]], indirect=True)
+@pytest.mark.parametrize(
+    "env",
+    [
+        [
+            CARRY_ON,
+            tool_call("record_stop", {"words": "delete my data", "delete_data": True}),
+            "Okay.",
+            ConfirmAnswer(answer="yes"),
+        ]
+    ],
+    indirect=True,
+)
 async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confirmed_there(env: Env) -> None:
     """3 Dec (Hamthan): a stop counts only on the channel it is said on and the website chat is never
-    stopped: "stop messaging me" in the chat records nothing and the chat carries on. A request to delete
-    their data (#124, #132) still stops every channel and gets the one plain confirmation in the chat, naming
-    the company (live test 2 Dec: the visitor saw nothing), so automation sends no second one."""
+    stopped: "stop messaging me" in the chat records nothing and the chat carries on. #303 (16 Dec): a request
+    to delete their data is read by the AI and asked once in the chat; on yes every channel stops and the chat
+    shows the one plain confirmation, naming the company (live test 2 Dec: the visitor saw nothing), so
+    automation sends no second one."""
     sid, auth = await start(env)
     r = await env.client.post(
         f"/v1/public/sessions/{sid}/messages",
@@ -298,14 +318,19 @@ async def test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confi
         headers=auth,
     )
     assert r.status_code == 200, r.text
-    assert r.json()["reply"] == CARRY_ON
+    assert r.json()["reply"] == f"{INTRO} {CARRY_ON}"  # #229: the first reply
     assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
-    expected = confirmation_text("en", "Arifa Pack")
     sid, auth = await start(env)
-    r = await env.client.post(
+    asked = await env.client.post(
         f"/v1/public/sessions/{sid}/messages",
         json={"text": "Please delete my data and do not contact me again.", "context": PRODUCTS},
         headers=auth,
+    )
+    assert asked.json()["reply"] == "Do you want us to delete your data and stop contacting you?"
+    assert [c for c in env.gateway.calls if c[0] == "record_opt_out"] == []
+    expected = confirmation_text("en", "Arifa Pack")
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/messages", json={"text": "yes", "context": PRODUCTS}, headers=auth
     )
     assert r.status_code == 200, r.text
     assert r.json()["reply"] == expected and "Arifa Pack" in expected
@@ -325,8 +350,12 @@ async def test_the_contact_card_records_the_opt_ins(env: Env) -> None:
     (patch,) = [p for name, p in env.gateway.calls if name == "set_contact"]
     assert isinstance(patch, ContactPatch)
     assert (patch.whatsapp_opt_in, patch.email_opt_in, patch.consent_via) == (True, False, "web_chat")
-    empty = await env.client.post(f"/v1/public/sessions/{sid}/contact", json={"name": "x"}, headers=auth)
+    card = {"name": "x", "source": "card"}  # a card needs a phone or an email
+    empty = await env.client.post(f"/v1/public/sessions/{sid}/contact", json=card, headers=auth)
     assert empty.status_code == 422
+    # WP-H7: the site's own copy of a chat message keeps a name without a phone or email
+    named = await env.client.post(f"/v1/public/sessions/{sid}/contact", json={"name": "x"}, headers=auth)
+    assert named.status_code == 200
 
 
 @pytest.mark.db
@@ -367,7 +396,9 @@ async def test_an_enquiry_in_a_chat_uses_the_session_not_turnstile(env: Env) -> 
     sent = await env.client.post("/v1/public/enquiries", json=desk, headers=auth)
     assert sent.status_code == 201 and env.human.seen == []
     # #85: the assistant does not let the visitor walk away: a follow-up question comes back with the answer
-    assert sent.json()["reply"] == "Here is our foil range."  # the scripted model's text
+    assert (
+        sent.json()["reply"] == "Here is our foil range. Which width do you need?"
+    )  # the scripted model's text
     r = await env.client.post(
         f"/v1/public/sessions/{sid}/messages", json={"text": "about 500 a week"}, headers=auth
     )
@@ -393,7 +424,12 @@ def test_the_quantity_a_buyer_types(text: str, qty: Decimal | None, unit: str | 
 @pytest.mark.db
 @pytest.mark.parametrize(
     "env",
-    [[tool_call("show_product", {"product_id": "ac-8325"}), "This is our 8325 container."]],
+    [
+        [
+            tool_call("show_product", {"product_id": "ac-8325"}),
+            "This is our 8325 container. How many units do you need?",
+        ]
+    ],
     indirect=True,
 )
 async def test_the_agent_moves_the_page_while_it_answers(env: Env) -> None:
@@ -405,7 +441,7 @@ async def test_the_agent_moves_the_page_while_it_answers(env: Env) -> None:
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["reply"] == "This is our 8325 container."
+    assert body["reply"] == f"{INTRO} This is our 8325 container. How many units do you need?"  # #229
     (action,) = body["actions"]
     assert (action["type"], action["product_id"], action["layer"]) == ("show_product", "ac-8325", "agent")
 
@@ -418,3 +454,162 @@ async def test_the_voice_recording_notice_is_due_once_per_visit(env: Env, databa
     turns = WebsiteTurns(databases, None, env.gateway, Manifests(), env.clock)  # type: ignore[arg-type]
     assert await turns.recording_notice_due(uuid.UUID(sid)) is True
     assert await turns.recording_notice_due(uuid.UUID(sid)) is False
+
+
+# ------------------------------------------------------------------ WP-H7 (15 Dec): the visitor's email in the chat
+def _contacts(gateway: FakeCrmGateway) -> list[ContactPatch]:
+    return [p for name, p in gateway.calls if name == "set_contact"]
+
+
+def _emails(gateway: FakeCrmGateway) -> list[str]:
+    return [p.email for p in _contacts(gateway) if p.email]
+
+
+async def _pending(env: Env, sid: str) -> Any:
+    async with env.databases.transaction(LogicalDb.AGENTS) as s:
+        visitor = await s.get(Visitor, uuid.UUID(sid))
+        assert visitor is not None
+        return visitor.pending_contact
+
+
+async def _say(env: Env, sid: str, auth: dict[str, str], text: str) -> str:
+    r = await env.client.post(f"/v1/public/sessions/{sid}/messages", json={"text": text}, headers=auth)
+    assert r.status_code == 200, r.text
+    return str(r.json()["reply"])
+
+
+@pytest.mark.db
+async def test_the_email_typed_in_the_chat_is_saved_before_the_ai_answers(env: Env) -> None:
+    """Live test, 15 Dec: the email was saved only when the model chose to; the site's own copy came after the
+    reply, so the assistant asked again or sent the visitor to the contact card."""
+    sid, auth = await start(env)
+    unnamed = env.gateway.deal.contact.model_copy(update={"name": None})  # a name only fills an empty one
+    env.gateway.deal = env.gateway.deal.model_copy(update={"contact": unnamed})
+    await _say(
+        env, sid, auth, "my name is ismail and my email is ismail.kx@gmail.com and phone is +91 7397737948"
+    )
+    first = _contacts(env.gateway)[0]  # the rule layer, before any model call
+    assert (first.email, first.phone, first.name) == ("ismail.kx@gmail.com", "+917397737948", "Ismail")
+    assert first.preferred_channel is None and not first.email_opt_in  # never a channel or a consent (D59)
+    assert env.gateway.deal.contact.has_email and env.gateway.deal.contact.has_phone
+
+
+@pytest.mark.db
+async def test_a_mistyped_email_is_asked_once_and_saved_on_yes(env: Env) -> None:
+    """A slip of a provider ("gmial.com") is never saved as typed nor corrected silently: one question."""
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "my email is ismail@gmial.com")
+    assert reply.endswith("did you mean ismail@gmail.com? You wrote ismail@gmial.com."), reply
+    assert reply.startswith(f"{INTRO} Here is our foil range.")  # the AI's answer stays (#229 intro first)
+    assert reply.count("?") == 1  # the one question of the turn (the model's own question gave way)
+    assert not _emails(env.gateway)
+    assert (await _pending(env, sid))["value"] == "ismail@gmail.com"
+
+    await _say(env, sid, auth, "yes")
+    assert _emails(env.gateway) == ["ismail@gmail.com"]
+    assert "kind" not in ((await _pending(env, sid)) or {})  # answered; only the asked values are kept
+
+    await _say(env, sid, auth, "ismail@gmial.com")  # asked once this visit: never again, kept as written
+    assert _emails(env.gateway) == ["ismail@gmail.com", "ismail@gmial.com"]
+
+
+@pytest.mark.db
+async def test_no_to_did_you_mean_keeps_what_they_wrote(env: Env) -> None:
+    """WP-H7 review: "sales@olive.com" -> "did you mean sales@live.com?" -> "no" looped for ever."""
+    sid, auth = await start(env)
+    await _say(env, sid, auth, "my email is sales@olive.com")
+    await _say(env, sid, auth, "no")
+    assert _emails(env.gateway) == ["sales@olive.com"]
+
+
+@pytest.mark.db
+async def test_a_correction_and_an_unclear_answer(env: Env) -> None:
+    sid, auth = await start(env)
+    await _say(env, sid, auth, "ismail@gmial.com")
+    await _say(env, sid, auth, "no, it is hamthan@kairoxaitech.com")
+    assert _emails(env.gateway) == ["hamthan@kairoxaitech.com"]
+
+    sid2, auth2 = await start(env)
+    await _say(env, sid2, auth2, "my email is ahmed@company.comm")
+    await _say(env, sid2, auth2, "how long is delivery?")  # not an answer: cleared, asked once only
+    assert "ahmed@company.com" not in _emails(env.gateway)
+    assert ("add_timeline", "ai_note") in env.gateway.calls
+    assert "kind" not in ((await _pending(env, sid2)) or {})
+
+
+@pytest.mark.db
+async def test_a_number_from_another_country_is_asked_and_saved_on_yes(env: Env) -> None:
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "my number 7397737948")
+    assert "+91 7397 737 948" in reply  # read back with its country code
+    await _say(env, sid, auth, "haan")
+    assert [p.phone for p in _contacts(env.gateway) if p.phone] == ["+917397737948"]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "env",
+    [
+        [
+            ContactReading(email="ismail_k@gmail.com", sure=True),
+            "Here is our foil range. Which width do you need?",
+        ]
+    ],
+    indirect=True,
+)
+async def test_the_stronger_model_settles_a_spelled_out_address(env: Env) -> None:
+    """A doubt the model can settle (spelled out): saved without a question when the model and the rules
+    agree on exactly what the visitor wrote."""
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "email: ismail underscore k at gmail dot com")
+    assert _emails(env.gateway) == ["ismail_k@gmail.com"] and "confirm" not in reply
+
+
+@pytest.mark.db
+async def test_the_sites_own_copy_never_writes_an_email_and_the_card_does(env: Env) -> None:
+    """WP-H7 review: the site's post-turn copy saved the address the visitor had just taken back."""
+    sid, auth = await start(env)
+    url = f"/v1/public/sessions/{sid}/contact"
+    copy = {"email": "hamthan@gmail.com", "name": "Hamthan", "whatsapp_opt_in": False, "email_opt_in": False}
+    assert (await env.client.post(url, json=copy, headers=auth)).status_code == 200
+    ((patch),) = _contacts(env.gateway)
+    assert (patch.email, patch.name) == (None, "Hamthan")
+    card = {"email": "ali@firm.ae", "source": "card"}
+    assert (await env.client.post(url, json=card, headers=auth)).status_code == 200
+    assert _emails(env.gateway) == ["ali@firm.ae"]
+
+
+@pytest.mark.db
+async def test_the_enquiry_desk_slip_is_the_question_after_the_form(env: Env) -> None:
+    """The desk is a form: its fields are saved as typed (no AI). A mistyped email is the one question after it
+    with the chat open, and a note for the salesperson without one."""
+    sid, auth = await start(env)
+    desk = {"email": "ismail@gmail.con", "session_id": sid}
+    sent = await env.client.post("/v1/public/enquiries", json=desk, headers=auth)
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["reply"] == "Just to check, did you mean ismail@gmail.com? You wrote ismail@gmail.con."
+    ((_, enquiry),) = [c for c in env.gateway.calls if c[0] == "website_enquiry"]
+    assert enquiry.contact.email == "ismail@gmail.con"  # the form's own value, as typed
+    assert (await _pending(env, sid))["value"] == "ismail@gmail.com"
+
+    alone = {"email": "ismail@gmial.com", "turnstile_token": "tok"}
+    assert (await env.client.post("/v1/public/enquiries", json=alone)).status_code == 201
+    assert ("add_timeline", "ai_note") in env.gateway.calls
+
+
+@pytest.mark.db
+async def test_the_desk_reads_a_phone_typed_without_plus(env: Env) -> None:
+    """WP-H7 review: a Saudi "966501234567" typed on the desk rejected the whole enquiry."""
+    desk = {"phone": "966501234567", "region": "Elsewhere in the GCC", "turnstile_token": "tok"}
+    assert (await env.client.post("/v1/public/enquiries", json=desk)).status_code == 201
+    ((_, enquiry),) = [c for c in env.gateway.calls if c[0] == "website_enquiry"]
+    assert enquiry.contact.phone == "+966501234567"
+
+
+@pytest.mark.db
+async def test_no_question_after_the_form_for_an_opted_out_buyer(env: Env) -> None:
+    sid, auth = await start(env)
+    env.gateway.deal = env.gateway.deal.model_copy(update={"ai_enabled": False})
+    desk = {"email": "ismail@gmail.con", "session_id": sid}
+    sent = await env.client.post("/v1/public/enquiries", json=desk, headers=auth)
+    assert sent.status_code == 201 and sent.json()["reply"] is None

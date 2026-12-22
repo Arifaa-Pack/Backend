@@ -6,7 +6,7 @@
     python scripts/gen_tester_pack.py            # writes docs/handoff/postman/* and docs/handoff/endpoints.json
 
 Builds EVERY router the API process mounts (arifaa_pack.api: CRM under /v1, channel webhooks, the unsubscribe
-page, the website chat API, channels admin, JWKS and the health checks) with dummy
+page, the website chat API, channels admin, the DEBUG log window, JWKS and the health checks) with dummy
 dependencies, exports one OpenAPI document (hidden routes included) and turns it into:
 
 * postman/Kairox.postman_collection.json: a Postman v2.1 collection, one request per route, in a test order,
@@ -32,6 +32,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.routing import APIRoute
 
+from arifaa_pack.logswitch_api import build_router as logging_admin_router
 from kx.agents import WebsiteDeps, website_router
 from kx.automation import (
     AutomationSettings,
@@ -92,6 +93,7 @@ def full_app() -> FastAPI:
     )
     app.include_router(website_router(web))
     app.include_router(channels_admin_router(_Dummy()))  # type: ignore[arg-type]
+    app.include_router(logging_admin_router())  # WP-G11: the DEBUG log window (admin / MD)
     cms = CmsDeps(databases=_Dbs(), preview_secret="x")  # type: ignore[arg-type]
     app.include_router(build_public_router(cms, ManifestCache(_Dummy())))  # type: ignore[arg-type]
     app.include_router(build_admin_router(cms))
@@ -353,6 +355,9 @@ NAMES: dict[tuple[str, str], str] = {
     ("DELETE", "/v1/company/logo"): "Remove the quote logo (MFA)",
     ("GET", "/v1/admin/kill-switch"): "Kill switch - read level",
     ("PUT", "/v1/admin/kill-switch"): "Kill switch - set level (MFA)",
+    ("GET", "/v1/admin/logging/debug"): "DEBUG log window - read (MFA)",
+    ("POST", "/v1/admin/logging/debug"): "Open the DEBUG log window (MFA)",
+    ("DELETE", "/v1/admin/logging/debug"): "Close the DEBUG log window (MFA)",
     ("GET", "/v1/texts"): "List message texts (saves text_key)",
     ("PUT", "/v1/texts/{key}"): "Edit a message text (MFA)",
     ("POST", "/v1/texts/{key}/reset"): "Reset a message text to default (MFA)",
@@ -675,6 +680,7 @@ BODY: dict[tuple[str, str], Any] = {
     ("PUT", "/v1/users/{user_id}/availability"): {"is_away": False, "backup_user_id": None},
     ("PATCH", "/v1/company"): "{{company_patch_json}}",
     ("PUT", "/v1/admin/kill-switch"): {"level": "{{kill_level}}"},
+    ("POST", "/v1/admin/logging/debug"): {"deal": None, "minutes": 5},
     ("PATCH", "/v1/contacts/{contact_id}"): {
         "designation": "Purchasing Manager",
         "preferred_channel": "whatsapp",
@@ -854,7 +860,8 @@ SAVE_TOKEN = js(
     '  if (d.expires_in) { pm.environment.set("access_expires_at", String(Date.now() + d.expires_in * 1000)); }',
     '  const rc = pm.cookies.get("kx_refresh");',
     '  if (rc) { pm.environment.set("refresh_token", rc); }  // rotates on every renewal (auto-renew script)',
-    '  pm.environment.set("token_" + d.user.role + (d.mfa ? "" : "_emailcode"), d.access_token);',
+    '  pm.environment.set("token_" + d.user.role, d.access_token);  // #333: either second step is a full sign-in',
+    '  if ((d.amr || []).indexOf("email") >= 0) { pm.environment.set("token_" + d.user.role + "_emailcode", d.access_token); }',
     '  pm.environment.set("me_user_id", d.user.id);',
     '  pm.test("Signed in as " + d.user.role + " (mfa=" + d.mfa + ")", function () { pm.expect(d.access_token).to.be.a("string"); });',
     "  if (d.must_change_password) { console.warn(\"must_change_password=true: run '4. Change password' next\"); }",
@@ -1377,6 +1384,8 @@ SAFE_NOTE: dict[tuple[str, str], str] = {
     ): "**Safe on staging:** it writes back the state 'List feature switches' read.",
     ("PUT", "/v1/texts/{key}"): "**Safe on staging:** it writes back the text 'List message texts' read.",
     ("PUT", "/v1/admin/kill-switch"): "**Safe on staging:** it writes back the level it has just read.",
+    ("POST", "/v1/admin/logging/debug"): "**Safe on staging:** DEBUG logs for everything for 5 minutes only; "
+    "'Close the DEBUG log window' right after closes it again (WP-G11).",
     ("PATCH", "/v1/company"): "**Safe on staging:** it writes back the phone it has just read.",
     ("PATCH", "/v1/products/{product_id}"): "**Safe on staging:** it writes back what it has just read.",
     ("PUT", "/v1/stock"): "**Safe on staging:** it writes back the quantity it has just read.",
@@ -1462,7 +1471,9 @@ def who_text(path: str, roles: list[str], mfa: bool, signed: bool) -> str:
         return "public (no sign-in)"
     ordered = sorted(roles, key=lambda r: ROLE_ORDER.index(r) if r in ROLE_ORDER else 99)
     who = ", ".join(ordered) if ordered else "any signed-in staff"
-    return who + (" + signed in with the authenticator app (mfa=true)" if mfa else "")
+    return who + (
+        " + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)" if mfa else ""
+    )
 
 
 def auth_kind(path: str, method: str, signed: bool) -> str:
@@ -1807,7 +1818,7 @@ def negative_items() -> list[dict[str, Any]]:
             "POST",
             "/v1/users",
             [403],
-            "Only admin / MD (with the authenticator app) may create users. Sign in as a salesperson first (saves token_sales).",
+            "Only the admin, the manager or the MD (with the two-step sign-in) may create users. Sign in as a salesperson first (saves token_sales).",
             auth="{{token_sales}}",
             headers=[j],
             body=json_body(BODY[("POST", "/v1/users")]),
@@ -1829,24 +1840,22 @@ def negative_items() -> list[dict[str, Any]]:
             auth="{{token_sales}}",
         ),
         neg(
-            "N06 Email-code login cannot approve -> 403",
-            "PUT",
-            "/v1/admin/kill-switch",
+            "N06 Email-code login cannot replace an active authenticator -> 403",
+            "POST",
+            "/v1/auth/totp/enrol",
             [403],
-            "A session from the EMAIL code has mfa=false. Approvals, price edits and settings need the authenticator app. Sign in as admin with the email code (3.) to get token_admin_emailcode.",
+            "#333 (17 Dec): a sign-in with the EMAIL code has every right the role allows (approvals, prices, settings), except replacing an authenticator that is already active (D4: someone with only the mailbox cannot swap it). Sign in as admin with the email code (3.) to get token_admin_emailcode (the admin has the authenticator set up).",
             auth="{{token_admin_emailcode}}",
             headers=[j],
-            body=json_body({"level": "off"}),
         ),
         neg(
-            "N07 Email-code login cannot approve a quote -> 403",
+            "N07 A one-time password for your own account -> 403",
             "POST",
-            "/v1/approvals/{approval_id}/decision",
+            "/v1/users/{me_user_id}/one-time-password",
             [403],
-            "Same rule for a quote approval (salesperson signed in with the email code).",
-            auth="{{token_sales_emailcode}}",
+            "#334 (17 Dec): the admin, the manager and the MD issue one-time passwords at any time, never for themselves (use Change password, or Forgot password? by email). The sign-in sets me_user_id.",
+            auth="{{token_admin}}",
             headers=[j],
-            body=json_body({"decision": "approve", "note": "should be refused"}),
         ),
         neg(
             "N08 WhatsApp webhook with a wrong signature -> 401",
@@ -1870,10 +1879,10 @@ def negative_items() -> list[dict[str, Any]]:
             body=json_body({"object": "whatsapp_business_account", "entry": []}),
         ),
         neg(
-            "N10 WhatsApp verify with a wrong verify token -> 401",
+            "N10 WhatsApp verify with a wrong verify token -> 403",  # #273 (16 Dec): Meta's answer
             "GET",
             "/webhooks/whatsapp",
-            [401],
+            [403],
             "Meta's subscription check with the wrong hub.verify_token.",
             auth="none",
             query=[
@@ -1990,17 +1999,37 @@ RUNTIME = [  # filled by the collection's scripts while the tester works
     ("access_expires_at", "", "default", "When the access token runs out (ms). Set by the scripts."),
     ("refresh_token", "", "secret", "Set at sign-in; the collections renew the access token with it."),
     ("challenge_token", "", "secret", "Set by '1. Login'."),
-    ("token_sales", "", "secret", "Saved when a salesperson signs in with the authenticator app."),
-    ("token_manager", "", "secret", "Saved when a manager signs in with the authenticator app."),
-    ("token_md", "", "secret", "Saved when the MD signs in with the authenticator app."),
-    ("token_admin", "", "secret", "Saved when an admin signs in with the authenticator app."),
+    (
+        "token_sales",
+        "",
+        "secret",
+        "Saved when a salesperson signs in (the authenticator app or the email code, #333).",
+    ),
+    (
+        "token_manager",
+        "",
+        "secret",
+        "Saved when a manager signs in (the authenticator app or the email code, #333).",
+    ),
+    ("token_md", "", "secret", "Saved when the MD signs in (the authenticator app or the email code, #333)."),
+    (
+        "token_admin",
+        "",
+        "secret",
+        "Saved when an admin signs in (the authenticator app or the email code, #333).",
+    ),
     (
         "token_sales_emailcode",
         "",
         "secret",
-        "Saved when a salesperson signs in with the EMAIL code (mfa=false).",
+        "Saved when a salesperson signs in with the EMAIL code (a full sign-in since #333).",
     ),
-    ("token_admin_emailcode", "", "secret", "Saved when an admin signs in with the EMAIL code (mfa=false)."),
+    (
+        "token_admin_emailcode",
+        "",
+        "secret",
+        "Saved when an admin signs in with the EMAIL code (a full sign-in, #333).",
+    ),
     (
         "bad_token",
         "eyJhbGciOiJSUzI1NiJ9.e30.not-a-real-signature",
@@ -2148,7 +2177,7 @@ def environments() -> tuple[dict[str, Any], dict[str, Any]]:
                 "wa_phone_number_id",
                 "100000000000001",
                 "default",
-                "The live-test stack's fake WhatsApp business number id.",
+                "A test WhatsApp business number id (WhatsApp is off on the local stack until the real account exists, #315).",
             ),
             ("wa_display_number", "971400000001", "default", ""),
             ("telnyx_callback_secret", "", "secret", "Ask the developer (local test value)."),

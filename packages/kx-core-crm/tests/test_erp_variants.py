@@ -4,7 +4,9 @@ the website products.
 The sample is AppSoft's "Stock Status - Location" layout (PartNo, Item Description, Brand, Unit, Quantity,
 CostPrice, CostValue), with rows from Arifa's real file of 27 Nov (the costs are made up): odd part numbers, the
 same item in two brands, colours kept in Brand, a repeated header, numbers with thousands commas. The real file
-itself (`docs/arifa-actual-current-stock.xlsx`) is checked too when it is there."""
+is checked too: Arifa's export when this PC has it (`docs/arifa-actual-current-stock.xlsx`, kept out of git since
+17 Dec: it holds the costs, #112), else the committed copy without the costs (`data/crm/erp-stock.xlsx`, #259),
+the same 320 rows."""
 
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ import io
 import json
 import pathlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -56,7 +58,9 @@ from kx.crm.models import (
 HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parents[2]
 SAMPLE = (HERE / "erp_sample.tsv").read_bytes()
-REAL = ROOT / "docs" / "arifa-actual-current-stock.xlsx"
+# Arifa's export (on the PC only since 17 Dec: it holds the costs, #112), else the committed copy without them (#259)
+_COPIES = (ROOT / "docs" / "arifa-actual-current-stock.xlsx", ROOT / "data" / "crm" / "erp-stock.xlsx")
+REAL = next((p for p in _COPIES if p.exists()), _COPIES[-1])
 SEED = ROOT / "apps" / "arifaa-pack" / "src" / "arifaa_pack" / "seed"
 ACTOR = Actor.system("test")
 # the client's link rules as crm_0026 seeds them (#110)
@@ -510,7 +514,11 @@ async def test_old_items_are_rekeyed_and_the_managers_switch_survives(databases:
         await s.flush()
         s.add(
             StockItem(
-                item_type="finished", product_id=gone.id, quantity=Decimal(94), unit="1*1.350KG", source="erp"
+                item_type="finished",
+                product_id=gone.id,
+                quantity=Decimal(94),
+                unit="1*1.350KG",
+                source="erp",
             )
         )
     data = f"PartNo\tItem Description\tBrand\tUnit\tQuantity\tCostPrice\nT{tag}-01\t{desc}\tARF\t1*500 PCS\t7\t9\n"
@@ -788,7 +796,9 @@ async def test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
         deal_id,
-        RequirementPatch(product_sku=arf.sku, quantity=Decimal(100), delivery_country="AE"),
+        RequirementPatch(
+            product_sku=arf.sku, quantity=Decimal(100), needed_by=date(2027, 1, 31), delivery_country="AE"
+        ),
         AiRole.QUOTATION,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Omar", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
@@ -943,3 +953,28 @@ async def test_the_ai_may_name_the_website_product_or_the_buyers_reference(datab
         lines = await deal_svc.requirements_of(s, deal.id)
         assert [r.product_text for r in lines][1] == "Aluminium Container & Lid (8325)"
         assert lines[0].product_id == one.product_id
+
+
+@pytest.mark.db
+async def test_the_erp_import_sends_each_website_products_packings_to_the_cms(databases: Any) -> None:
+    """4 Dec (the owner: "after the ERP import the CMS is not updated"): one event per linked website product,
+    with its sellable packings and nothing else (no price, cost or stock)."""
+    await _clean(databases)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        for p in WEBSITE:
+            await remember_website_product(s, p)
+    report = await _import(databases)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        rows = (
+            (
+                await s.execute(
+                    select(OutboxEvent.payload).where(OutboxEvent.event_type == ev.ERP_PACKINGS_CHANGED)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    sent = {r["cms_product_id"]: r["packings"] for r in rows}
+    assert report.cms_products == len(sent) > 0
+    assert "1*1000 PCS" in sent.get("ac-8325", [])
+    assert all(set(r) == {"cms_product_id", "packings"} for r in rows)

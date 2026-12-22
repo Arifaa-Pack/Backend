@@ -1,0 +1,71 @@
+....................                                                     [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_message_creates_the_contact_and_lands_on_its_deal
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_message_creates_the_contact_and_lands_on_its_deal
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:572: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+3.95s setup    packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_message_creates_the_contact_and_lands_on_its_deal
+1.83s setup    packages/kx-agent-framework/tests/test_staff_line_db.py::test_a_staff_reply_joins_the_ai_conversation_on_that_channel_only
+1.68s call     packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+0.85s teardown packages/kx-core-crm/tests/test_link_one_account_db.py::test_a_second_whatsapp_number_on_the_link_is_its_own_buyer
+0.54s call     packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_a_deletion_request_on_telegram_asks_then_stops_every_channel
+0.31s call     packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_a_stop_in_other_words_on_telegram_is_read_by_the_ai_and_asked_first
+0.23s call     packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_a_buyer_known_on_whatsapp_keeps_the_deal_context_on_telegram
+0.13s call     packages/kx-agent-framework/tests/test_staff_line_db.py::test_a_staff_reply_joins_the_ai_conversation_on_that_channel_only
+0.10s call     packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_an_invented_certificate_never_reaches_telegram
+0.09s call     packages/kx-core-crm/tests/test_link_one_account_db.py::test_a_second_whatsapp_number_on_the_link_is_its_own_buyer
+exit=0

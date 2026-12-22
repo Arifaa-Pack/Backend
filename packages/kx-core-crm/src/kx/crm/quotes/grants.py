@@ -18,6 +18,7 @@ from typing import Final, Literal
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
 from kx.core.identity import new_id, recipient_hash
 from kx.crm._shared.buyer_channels import WrittenChannel, address_on
@@ -172,4 +173,20 @@ async def consume_grant(
         ),
     )
     await deal_svc.on_quote_sent(session, s, deal, now, actor, valid_until=version.valid_until)  # D62-D64
+    await _stage_after_sending(session, deal, version, actor, now)
     return True
+
+
+async def _stage_after_sending(
+    session: AsyncSession, deal: Deal, version: QuoteVersion, actor: Actor, now: datetime
+) -> None:
+    """#319 (16 Dec): a stage counts only once its quote reached the buyer. The first quote sent: QUALIFIED
+    -> QUOTATION; the final quote sent (Approval 2 given): QUOTATION / NEGOTIATION -> READY_TO_CLOSE. A
+    revised quote sent in NEGOTIATION keeps the stage (#327)."""
+    stage = DealStage(deal.stage)
+    if version.kind == "final" and stage in (DealStage.QUOTATION, DealStage.NEGOTIATION):
+        await deal_svc.move_stage(
+            session, deal, DealStage.READY_TO_CLOSE, actor, now=now, reason="final quote sent"
+        )
+    elif version.kind != "final" and stage is DealStage.QUALIFIED:
+        await deal_svc.move_stage(session, deal, DealStage.QUOTATION, actor, now=now, reason="quote sent")

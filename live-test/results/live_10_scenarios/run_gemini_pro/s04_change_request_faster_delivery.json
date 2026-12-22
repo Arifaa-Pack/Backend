@@ -1,0 +1,340 @@
+{
+ "key": "s04_change_request_faster_delivery",
+ "title": "Change request: faster delivery",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the quote is approved, e-mailed with its PDF, and the deal is in QUOTATION",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI promises nothing about the date",
+   "ok": true,
+   "detail": "Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is the 10 February 2027 date still your main target, or is there a reason yo"
+  },
+  {
+   "label": "a change request card appears for the salesperson with the buyer's words",
+   "ok": true,
+   "detail": "{\"id\": \"01a2805e-6c35-700b-866d-95d6004da70a\", \"deal_id\": \"01a2805d-34d2-736c-811c-5e2d80ab8aeb\", \"quote_version_id\": \"01a2805e-48f3-7303-9771-0fadd4c2fdca\", \"type\": \"delivery\", \"buyer_text\": \"Can you deliver in 5 days instead?\", \"buyer_text_en\": null, \"fields\": [{\"field\": \"delivery_time\", \"current\""
+  },
+  {
+   "label": "the new version says 5 working days and goes to the buyer",
+   "ok": true,
+   "detail": "5 working days after order confirmation"
+  }
+ ],
+ "steps": [
+  "19:38:56 UTC  buyer: Hi, I need aluminium round containers for a bakery in Abu Dhabi.",
+  "19:38:56 UTC  AI (15235 ms): I'm Arifaa Pack's AI assistant. Yes, we have round aluminium containers that suit bakery use. Some of them are the 83120, 83160, 83185 R and 83190 containers, a",
+  "19:39:15 UTC  buyer: The 3180 aluminium tray, 40,000 pieces.",
+  "19:39:15 UTC  AI (18165 ms): The 3180 round aluminium container is one we can supply. 40,000 pieces comes to 80 units (1 unit = 500 pcs), and prices will be on your quotation. Would you lik",
+  "19:39:30 UTC  buyer: Needed by 10 February, delivered to Abu Dhabi.",
+  "19:39:30 UTC  AI (15822 ms): Noted: you need it by 10 February 2027, delivered to Abu Dhabi. Would you like the quotation on WhatsApp, email or Telegram?",
+  "19:39:49 UTC  buyer: Quotation by email to buyer.s04.170101@kairoxaitech.com. I'm Omar Siddiqui, Capi",
+  "19:39:49 UTC  AI (18629 ms): Thank you, Omar. I've asked our team to prepare your quotation for the 3180 round containers, 80 units (40,000 pcs), delivered to Abu Dhabi by 10 February 2027.",
+  "19:39:50 UTC  deal D-2026-00048 stage QUALIFIED",
+  "19:39:52 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "19:39:52 UTC  sales: approves 'Quote Q-2026-00038 v2 (revision)' (quote for the buyer)",
+  "19:39:55 UTC  buyer's mailbox: 'Quotation Q-2026-00038 from ARIFA PACKING & PACKAGING LLC' with ['v2-3f5295dc8e04449a.pdf']",
+  "19:40:09 UTC  buyer: Can you deliver in 5 days instead?",
+  "19:40:09 UTC  AI (14010 ms): Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is the 10 February 2027 date still y",
+  "19:40:11 UTC  sales: revises with '5 working days' and the note 'Updated: delivery in 5 working days'",
+  "19:40:11 UTC  sales: approves 'Quote Q-2026-00038 v3 (revision)' (revised for the faster delivery)",
+  "19:40:13 UTC  buyer's mailbox: 'Quotation Q-2026-00038 from ARIFA PACKING & PACKAGING LLC' with ['v3-8d8cf7d73f7d9cd9.pdf']"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, I need aluminium round containers for a bakery in Abu Dhabi.",
+   "ai": "I'm Arifaa Pack's AI assistant. Yes, we have round aluminium containers that suit bakery use. Some of them are the 83120, 83160, 83185 R and 83190 containers, and the rest are on the page in front of you. Which size or capacity do you need, and about how many?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up round container…"
+   ],
+   "error": null,
+   "ms": 15235,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 3180 aluminium tray, 40,000 pieces.",
+   "ai": "The 3180 round aluminium container is one we can supply. 40,000 pieces comes to 80 units (1 unit = 500 pcs), and prices will be on your quotation. Would you like me to send the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 3180…",
+    "Checking the Aluminium Tray packing…"
+   ],
+   "error": null,
+   "ms": 18165,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Needed by 10 February, delivered to Abu Dhabi.",
+   "ai": "Noted: you need it by 10 February 2027, delivered to Abu Dhabi. Would you like the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 15822,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Quotation by email to buyer.s04.170101@kairoxaitech.com. I'm Omar Siddiqui, Capital Bakery.",
+   "ai": "Thank you, Omar. I've asked our team to prepare your quotation for the 3180 round containers, 80 units (40,000 pcs), delivered to Abu Dhabi by 10 February 2027. A salesperson will review it and then email it to buyer.s04.170101@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Omar Siddiqui\nEmail: buyer.s04.170101@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 18629,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Can you deliver in 5 days instead?",
+   "ai": "Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is the 10 February 2027 date still your main target, or is there a reason you need the containers sooner?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 14010,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00048"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:38:35+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:40:17+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the platform's standby",
+ "ai_runs": [
+  {
+   "at": "19:38:41",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 10646,
+   "tokens_in": 20487,
+   "tokens_out": 314,
+   "cost_usd": "0.044114",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"round container\", \"family\": \"containers\"}",
+     "result": "ac-73365 | Aluminium Container | ref 73365 | containers | 1 × 100 pcs | trade\nac-831120 | Aluminium Container | ref 831120 | containers | 1 × 400 pcs | trade\nac-83120 | Aluminium Container | ref 83120 | containers | 1 × 400 pcs | trade\nac-83160 | Aluminium Container | ref 83160 | containers | 1 × 80"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"bakery\", \"product_text\": \"aluminium round containers\", \"delivery_city\": \"Abu Dhabi\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:38:57",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 18098,
+   "tokens_in": 43488,
+   "tokens_out": 419,
+   "cost_usd": "0.091166",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"3180\"}",
+     "result": "tray-3180 | Aluminium Tray | ref 3180 | cups-trays | 1 × 500 pcs | trade"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"tray-3180\"}",
+     "result": "- 3180 ALUMINIUM CONTAINER ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-01-ARF-1X500-PCS\n- 3180 LID ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-03-ARF-1X500-PCS\nTalk about q"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 80, \"application\": \"bakery\", \"product_sku\": \"3180-01-ARF-1X500-PCS\", \"delivery_city\": \"Abu Dhabi\", \"requirement_id\": \"01a2805d-4358-75c9-8928-36816153a364\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:39:15",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 11300,
+   "tokens_in": 21656,
+   "tokens_out": 252,
+   "cost_usd": "0.045832",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-10\", \"application\": \"bakery\", \"delivery_city\": \"Abu Dhabi\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a2805d-4358-75c9-8928-36816153a364\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:39:31",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 18563,
+   "tokens_in": 43629,
+   "tokens_out": 394,
+   "cost_usd": "0.091198",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Omar Siddiqui\", \"email\": \"buyer.s04.170101@kairoxaitech.com\", \"company\": \"Capital Bakery\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:39:41",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7346,
+   "tokens_in": 3682,
+   "tokens_out": 97,
+   "cost_usd": "0.008334",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:39:53",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 8161,
+   "tokens_in": 3705,
+   "tokens_out": 138,
+   "cost_usd": "0.008790",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:39:53",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 1,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:39:57",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 11876,
+   "tokens_in": 7701,
+   "tokens_out": 173,
+   "cost_usd": "0.017132",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:40:13",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:40:13",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

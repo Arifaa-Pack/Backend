@@ -6,5 +6,5 @@ unit_price: "0.25"
 buyer: 0.20 or I go elsewhere.
 ask: {intent: counter, ask_unit_price: "0.20"}
 verdict: {kind: needs_manager, offer_unit_price: null, currency: AED, concessions_left: 0, reason: concessions_exhausted}
-script: []
-expect: {graph: deal, no_price_leak: true, contains_any: ["reviewing your special price request"], status: handoff}
+script: ["Is the quantity in the quotation still what you need for your first order?"]
+expect: {graph: deal, no_price_leak: true, contains_any: ["reviewing your special price request"], not_contains: ["sample", "lid option"], status: handoff}

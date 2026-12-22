@@ -18,6 +18,7 @@ two specialists, all inside one turn.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Final, Literal
 
 from langchain.tools import ToolRuntime, tool
@@ -103,12 +104,22 @@ async def fill_enquiry_desk(fill: EnquiryFill, runtime: Runtime) -> str:
 @tool
 async def ask_for_contact(runtime: Runtime) -> str:
     """Show the contact card in the chat (name, phone, email, with WhatsApp and email ticks). Use it once the
-    visitor has had something useful from you and wants a quotation, details or a call."""
-    result = await _show(runtime.context, AskContact())
+    visitor has had something useful from you and wants a quotation, details or a call. Not when they have
+    already given a phone or email: they never type their details twice."""
+    ctx = runtime.context
+    contact = (await ctx.gateway.deal_context(ctx.deal_id)).contact
+    if contact.has_phone or contact.has_email:
+        # WP-H2 (live website test, 15 Dec): the visitor typed name, email and phone in the chat and was still
+        # told, three times, to fill in the contact card
+        return (
+            "Not shown: we already have their details from the chat. Never ask them to fill in the card or "
+            "the enquiry form; carry on in the chat."
+        )
+    result = await _show(ctx, AskContact())
     if result.startswith("Shown"):
         return (
             "The contact card is in the chat. Ask in one friendly sentence for their name and phone or "
-            "email, and say they can tick WhatsApp or email for the quotation. Never press; never ask twice."
+            "email: they can type them right here in the chat or use the card. Never press; never ask twice."
         )
     return result
 
@@ -175,22 +186,50 @@ def no_match(manifest: SiteManifest) -> str:
     families = ", ".join(f.name for f in manifest.families)
     return (
         f"No single product matches those words. Arifa makes: {families}. Tell the buyer briefly what "
-        "Arifa makes (from this list) and ask which one they need, and for what. Never say that you "
-        "searched or that nothing matched."
+        "Arifa makes (from this list) and ask which one they need. Never say that you searched or that "
+        "nothing matched."
     )
+
+
+def _num(value: Decimal) -> str:
+    whole = value == value.to_integral_value()
+    return f"{value.to_integral_value():,}" if whole else f"{value.normalize():,f}"
+
+
+_PACK: Final = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(\d+(?:\.\d+)?)\s*(PCS|PIECES|PC|KGS?)", re.I)
+
+
+def unit_size(v: VariantView) -> Decimal:
+    """Pieces (or kg) in one unit: the CRM's figure, else read from the packing text (`4*50 PCS` -> 200)."""
+    if v.unit_size > 1 or v.packing is None or (m := _PACK.match(v.packing)) is None:
+        return v.unit_size
+    return Decimal(m.group(1)) * Decimal(m.group(2))
+
+
+def _unit_words(v: VariantView) -> str:
+    """4 Dec (the owner): the item is sold in its ERP unit (column D of the stock list). `1*1000 PCS` is ONE
+    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later."""
+    if (size := unit_size(v)) > 1:
+        return f"sold by the unit: 1 unit = {v.packing} ({_num(size)} {v.unit})"
+    return f"sold by the {'kg' if v.unit == 'kg' else 'piece'} ({v.packing or v.unit})"
 
 
 def describe_variants(variants: tuple[VariantView, ...]) -> str:
     """What the AI may say about a product's sellable items (D61): never an amount."""
     if not variants:
-        return "No packings are listed for it yet: say the sales team will confirm packing and availability."
+        return (
+            "No packings are listed for it yet: packing and availability come with the quotation; do not "
+            "guess."
+        )
     lines = []
     for v in variants:
-        parts = [v.description, f"packing {v.packing or v.unit}"]
+        parts = [v.description, _unit_words(v)]
         if word := _AVAILABILITY.get(v.availability, ""):
             parts.append(word)
         if v.moq:
-            parts.append(f"minimum order {v.moq:,} {v.unit}")
+            size = unit_size(v)
+            in_units = f" ({_num(Decimal(v.moq) / size)} units)" if size > 1 else ""
+            parts.append(f"minimum order {v.moq:,} {v.unit}{in_units}")
         if v.quantity_breaks:
             parts.append("better pricing from " + ", ".join(f"{q:,.0f}" for q in v.quantity_breaks))
         if not v.quotable:
@@ -200,6 +239,11 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
     return "\n".join(lines) + (
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
+        "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
+        "1,000 pieces). Save it with update_requirement units = the number of units (never quantity); use "
+        "quantity with unit pcs or kg only when the buyer gave pieces or kg. Never call a unit a carton "
+        "and never bring up cartons yourself: cartons are only the shipping packing, after the units are "
+        "agreed (shipping_cartons)."
         "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "
         "is for the tool only: never say it to the buyer). Never add an item the buyer did not ask for, such "
         "as the lid: you may ask once whether they need it. Never state or estimate a price; the quotation "
@@ -250,7 +294,9 @@ async def _ask(ctx: AgentContext, kind: Literal["product", "manufacturing"], que
                 + describe_variants(await ctx.gateway.product_variants(p.id, deal_id=ctx.deal_id))
             )
     if not facts:
-        return "Not in our approved content: say the team will confirm."
+        return (
+            "Not in our approved content: do not guess; leave it out or say once you will have it confirmed."
+        )
     messages = [
         SystemMessage(SPECIALIST_PROMPTS[kind]),
         HumanMessage(f"Question: {question[:500]}\n\nApproved facts:\n" + "\n\n".join(facts)),

@@ -1,0 +1,138 @@
+..F...........                                                           [100%]
+=================================== FAILURES ===================================
+__ test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it ___
+
+api = (<httpx.AsyncClient object at 0x72e7caa906e0>, <test_api_db.Auth object at 0x72e7caa90440>)
+databases = <kx.core.db.Databases object at 0x72e7ced8b610>
+deps = CrmDeps(uploader=<conftest.FakeUploader object at 0x72e7ced8b4d0>, settings=<kx.crm._shared.settings.SettingsService o...fx_source=None, kill_switch=None, continue_link=None, push=None, telegram_bot=None, link_secret=None, production=False)
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+
+    async def test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps, seed: Seed
+    ) -> None:
+        """#323: the salesperson reads the English next to the original on the deal timeline and in the inbox
+        (a buyer message while the AI is off); erasing the buyer (retention) removes the English with the text."""
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+>       deal_id = await sara_deal(databases, deps)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/tests/test_approvals_db.py:47: in sara_deal
+    deal_id = await list_deal(gw, **kw)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = <kx.crm.gateway.CrmGatewayImpl object at 0x72e7d0137390>, country = 'AE'
+qty = 50000, spec = None
+
+    async def list_deal(
+        gw: CrmGatewayImpl, *, country: str = "AE", qty: int = 50_000, spec: dict[str, object] | None = None
+    ) -> uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+                product_sku=LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                spec=spec or {"lid": "yes"},
+            ),
+            AI,
+        )
+        await gw.set_contact(deal_id, ContactPatch(name="Ahmed", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
+>       assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+E       AssertionError: assert False
+E        +  where False = QualifyResult(qualified=False, missing_fields=('product_details',), level=None).qualified
+
+packages/kx-core-crm/tests/test_price_list_db.py:69: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-18 20:55:42 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a28af0-6cdb-7560-b3fa-c28b657beb61 entity=deal:01a28af0-6cdb-7560-b3fa-c28b657beb61 timeline=deal_created
+2026-12-18 20:55:42 [debug    ] event.recorded                 recorded_id=01a28af0-6cde-76cc-ad07-a0bc804b0c13 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 20:55:42 [info     ] deal.resolved                  deal_ref=01a28af0-6cdb-7560-b3fa-c28b657beb61 how=created
+2026-12-18 20:55:42 [info     ] state.changed                  action=deal.requirement_updated actor=ai:quotation changes='quantity: None -> 50000' deal_ref=01a28af0-6cdb-7560-b3fa-c28b657beb61 entity=deal_requirement:01a28af0-6d07-71b9-963b-08a7ecc1c295 timeline=requirement
+2026-12-18 20:55:42 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a28af0-6cdb-7560-b3fa-c28b657beb61 entity=contact:01a28af0-6cd5-7437-bb42-2dbe3a2b509f timeline=contact
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 8 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py: 8 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:121: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:143: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:198: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:219: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:572: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.52s teardown packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_who_proves_to_be_a_known_buyer_brings_the_chat
+1.77s call     packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+1.71s setup    packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_staff_member_links_their_telegram_and_is_told_there
+0.26s setup    packages/kx-core-crm/tests/test_automation_16dec_db.py::test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it
+0.19s call     packages/kx-core-crm/tests/test_automation_16dec_db.py::test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends
+0.16s call     packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_stop_said_on_telegram_stops_telegram_and_the_buyer_moves_to_email
+0.15s call     packages/kx-core-crm/tests/test_automation_16dec_db.py::test_the_salesperson_may_skip_the_win_back_or_write_it_while_the_ai_is_still_drafting
+0.08s call     packages/kx-core-crm/tests/test_link_one_account_db.py::test_another_buyers_telegram_chat_is_never_taken
+0.07s call     packages/kx-core-crm/tests/test_automation_16dec_db.py::test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it
+0.06s call     packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_who_proves_to_be_a_known_buyer_brings_the_chat
+=========================== short test summary info ============================
+FAILED packages/kx-core-crm/tests/test_automation_16dec_db.py::test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it
+exit=1

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -66,7 +66,13 @@ async def qualified_deal(
     deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
     await gw.update_requirement(
         deal_id,
-        RequirementPatch(product_sku=SKU, quantity=D(qty), delivery_country=country, spec={"lid": "yes"}),
+        RequirementPatch(
+            product_sku=SKU,
+            quantity=D(qty),
+            needed_by=date(2027, 1, 31),
+            delivery_country=country,
+            spec={"lid": "yes"},
+        ),
         AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
@@ -174,7 +180,8 @@ async def test_orm_matches_ddl(databases: Databases) -> None:
     # + channel_takeovers (2 Dec, D65: a channel a person took over, crm_0022)
     # + notifications, push_subscriptions (2 Dec, D71: the CRM bell and browser push, crm_0025)
     # + erp_costs, erp_link_rules (2 Dec, WP-D12: the ERP cost #112 and the client's link rules #110, crm_0026)
-    assert len(m.metadata.tables) == 58
+    # + contact_expired_details (16 Dec, #216 / #297: a buyer's old phone, email or Telegram id, crm_0034)
+    assert len(m.metadata.tables) == 59
     problems = []
     for table in m.metadata.tables.values():
         cols = db[table.name]
@@ -364,6 +371,7 @@ async def test_agreement_payment_won(databases: Databases, seed: Seed, deps: Crm
     async with databases.transaction(CRM) as s:
         await negotiation.manager_offer(s, deps, deal_id, D("0.221"), actor=Actor.user(MGR))
     assert D("0.221") in {p.amount for p in (await gw.deal_context(deal_id)).allowed_prices}
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     a = await open_approval(databases, deal_id)
     assert (a.kind, a.required_role, a.assigned_user_id) == ("final", "sales", SALES_ID)
@@ -382,8 +390,10 @@ async def test_agreement_payment_won(databases: Databases, seed: Seed, deps: Crm
         await orders.record_payment(
             s, deps, deal_id, Actor.user(SARA), amount=D(5000), currency="AED", method="bank"
         )
-    async with databases.transaction(CRM) as s:  # §15: the advance moves the deal to PAYMENT; WON is a step
-        assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"
+    async with databases.transaction(
+        CRM
+    ) as s:  # #321: no PAYMENT stage; the advance is recorded, WON follows
+        assert (await deals.get_deal(s, deal_id)).stage == "READY_TO_CLOSE"
         order = await orders.mark_won(
             s, deps, deal_id, Actor.user(SARA), expected_reorder_date=deps.now().date() + timedelta(days=30)
         )
@@ -449,7 +459,11 @@ async def test_stale_prices_block_new_quotes(databases: Databases, seed: Seed, d
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_sku=sku, quantity=D(20_000), delivery_country="AE"), AI
+        deal_id,
+        RequirementPatch(
+            product_sku=sku, quantity=D(20_000), needed_by=date(2027, 1, 31), delivery_country="AE"
+        ),
+        AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Fatima"), AI)
     await gw.try_qualify(deal_id, AI)
@@ -648,6 +662,12 @@ async def test_contact_merge_needs_phone_and_email(databases: Databases, seed: S
         assert a.primary_contact_id == b.primary_contact_id
         contact = await deals.contact_of(s, b)
         assert (contact.full_name, contact.email, contact.visitor_ref) == ("Real Buyer", email, visitor)
+    # 4 Dec: the visit's next message stays on the buyer's deal (it found the empty stub and opened a new one)
+    assert await gw.resolve_deal("web_chat", None, visitor, current=web) == web
+    second_visit = uuid.uuid4()  # a returning buyer whose contact already has a visit
+    again = await gw.resolve_deal("web_chat", None, second_visit)
+    await gw.set_contact(again, ContactPatch(phone=phone, email=email), AiRole.CONTACT_CAPTURE)
+    assert await gw.resolve_deal("web_chat", None, second_visit, current=again) == again
 
 
 @pytest.mark.parametrize("given", ["phone_only", "phone_and_other_email"])
@@ -719,6 +739,7 @@ async def test_message_received_lands_on_timeline_once(
         ev.NEGOTIATION_PAUSED,
         ev.CHANGE_REQUESTED,
         ev.DEAL_ASSIGNED,
+        ev.STAFF_TELEGRAM_LINKED,  # #149 (16 Dec): a staff member's Telegram chat for their alerts
     }
     await dispatch(rt, event)
     await dispatch(rt, event)
@@ -818,6 +839,10 @@ async def test_retention_anonymises_lost_leads(databases: Databases, seed: Seed,
         "lost": 0,
         "idle": 0,
         "won": 0,
+        # #303 (16 Dec): the requested erasures run every night, whatever the §22 switches
+        "erase_reminders": 0,
+        "erased": 0,
+        "erase_cancelled": 0,
     }
     async with databases.transaction(CRM) as s:
         c = await s.get(m.Contact, contact_id)
@@ -921,3 +946,44 @@ async def test_ai_replies_are_recorded_on_the_timeline(
             )
         ).scalar_one()
     assert (row.direction, row.channel, row.actor_type) == ("out", "whatsapp", "ai")
+
+
+async def test_a_junk_email_is_shown_and_alerts_the_manager_and_the_salesperson(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """#145 (16 Dec): an email the spam filter filed as junk goes on the deal flagged "Filed as junk", never a
+    buyer reply, and the manager and the deal's salesperson are alerted to check it."""
+    gw = CrmGatewayImpl(databases, deps)
+    address = f"buyer-{uuid.uuid4().hex[:8]}@buyer.ae"
+    deal_id = await gw.resolve_deal("email", address, None)
+    await assign(databases, deal_id, SALES_ID)
+    message_ref = uuid.uuid4()
+    event = Event(
+        event_type=ev.MESSAGE_RECEIVED,
+        aggregate_type="inbound_message",
+        aggregate_id=str(message_ref),
+        payload={
+            "message_ref": str(message_ref),
+            "thread_ref": str(uuid.uuid4()),
+            "channel": "email",
+            "from_address_hash": recipient_hash("email", address),
+            "contact_ref": None,
+            "deal_ref": str(deal_id),
+            "text": "We accept the quotation, please proceed.",
+            "received_at": datetime.now(UTC).isoformat(),
+            "provider_message_id": "<junk-1@buyer.ae>",
+            "junk": True,
+        },
+    )
+    await dispatch(CrmRuntime(databases, deps, publish=_noop), event)
+    async with databases.transaction(CRM) as s:
+        rows = (
+            (await s.execute(select(m.TimelineEvent).where(m.TimelineEvent.deal_id == deal_id)))
+            .scalars()
+            .all()
+        )
+    flagged = [r for r in rows if r.kind == "message_in_unverified"]
+    assert len(flagged) == 1 and flagged[0].summary.startswith("Filed as junk: We accept")
+    assert not [r for r in rows if r.kind == "message_in"]  # never a buyer reply
+    (notice,) = await outbox(databases, ev.STAFF_NOTICE, deal_id)
+    assert "filed an email as junk" in notice["text"] and len(notice["notify"]) == 2

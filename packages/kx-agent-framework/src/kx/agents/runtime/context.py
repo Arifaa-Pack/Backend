@@ -15,9 +15,11 @@ from typing import Any, Literal
 
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelSet
-from kx.agents.roles.registry import AgentSpec, PromptStore
+from kx.agents.roles.registry import AgentSpec, Phrase, PromptStore
+from kx.agents.runtime.links import ChannelLinks
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.core.contracts import AllowedPrice, Channel, CrmGateway, DealContext, SiteManifest
+from kx.core.money import plain
 
 GuardKind = Literal["price_number", "injection", "disclosure", "cost_leak", "language", "citation"]
 # (reply, allowed prices, run log) -> True when the reply states or implies a price not in the allowed list
@@ -41,6 +43,27 @@ class GuardEventRecord:
     detail: dict[str, Any]
 
 
+@dataclass(frozen=True, slots=True)
+class OfferMade:
+    """#243 (17 Dec live test): the counter-offer the CRM made during this turn (a ladder step). The buyer
+    must hear it before they can accept it, also when the AI's own reply never comes (`amount` is per unit
+    when `pieces` > 1, else per piece; the CRM's figure, never the AI's)."""
+
+    amount: Decimal
+    currency: str
+    pieces: int = 1
+
+    def line(self, prompts: PromptStore, language: str) -> str:
+        """The offer in the fixed, editable words: "Our offer is AED 52.65 per unit of 500 pcs."."""
+        if self.pieces > 1:
+            return prompts.phrase(Phrase.OFFER_PER_UNIT, language).format(
+                currency=self.currency, amount=plain(self.amount), pieces=f"{self.pieces:,}"
+            )
+        return prompts.phrase(Phrase.OFFER_PER_PIECE, language).format(
+            currency=self.currency, amount=plain(self.amount)
+        )
+
+
 @dataclass(slots=True)
 class RunLog:
     tool_calls: list[ToolCallRecord] = field(default_factory=list)
@@ -52,11 +75,17 @@ class RunLog:
     handoff: bool = False
     stopped: bool = False  # #42 / #118: the AI recorded the buyer's stop: no reply after it
     stop_scope: str | None = None  # "all" or the one channel stopped (the website confirms a full stop)
+    # #302 / #303 (16 Dec): the AI read a stop or a deletion request: the reply is the one confirm question
+    confirm: Literal["stop", "delete"] | None = None
     cost_usd: Decimal = Decimal(0)  # D34: summed per model call from the official price table
     site_actions: list[SiteAction] = field(default_factory=list)  # D55: what the website was asked to show
     # #115 (D6b): the AI moved the conversation to another of the buyer's deals (open_new_deal / switch_deal);
     # the reply goes with that deal, so the buyer's thread follows it
     moved_to: uuid.UUID | None = None
+    statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
+    offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
+    # 17 Dec live test: the models that actually answered (a standby too), not only the primary's name
+    models: set[str] = field(default_factory=set)
 
     @property
     def blocked(self) -> bool:
@@ -85,8 +114,16 @@ class AgentContext:
     site: SiteContext | None = None
     manifest: SiteManifest | None = None
     on_action: Callable[[SiteAction], Awaitable[None]] | None = None
+    # #313 (16 Dec): where a live status line goes (step, text) while a tool works (the website stream)
+    on_status: Callable[[str, str], Awaitable[None]] | None = None
     # D56: the fast model the product / manufacturing specialists answer with (None = specialists off)
     specialist_model: ModelSet | None = None
+    channel_links: ChannelLinks | None = None  # 4 Dec: the website's Telegram link (None = no Telegram)
+    # WP-H7 (15 Dec): what the website's contact reader found in the visitor's message this turn, and the one
+    # question to ask when an email or number is in doubt (the reply must ask it)
+    turn_notes: tuple[str, ...] = ()
+    confirm_question: str | None = None
+    confirm_value: str | None = None
 
     @property
     def deal_id(self) -> uuid.UUID:

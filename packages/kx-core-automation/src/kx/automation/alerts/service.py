@@ -33,6 +33,7 @@ from kx.automation.calls.channel import (
 )
 from kx.automation.models import CallAttempt, CallPurpose
 from kx.automation.repo import advisory_lock, is_suppressed
+from kx.core.causes import with_why
 from kx.core.contracts import MessageSender, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.errors import NotFound, RuleViolation
@@ -123,7 +124,9 @@ class CallBridge:
                 callback_urls(self._settings).status(attempt_id),
             )
         except ChannelError as exc:
-            log.warning("click_to_call.failed", attempt_id=str(attempt_id), error=exc.detail)
+            log.warning(
+                "click_to_call.failed", attempt_id=str(attempt_id), error=exc.detail, **with_why({}, exc)
+            )
             async with self._db.transaction(LogicalDb.AUTOMATION) as s:
                 await s.execute(
                     update(CallAttempt)
@@ -180,7 +183,7 @@ class VoiceAlerts:
         try:
             sid = await self._caller.place_call(to_e164, texml, urls.status(attempt_id))
         except ChannelError as exc:
-            log.warning("ivr.call_failed", attempt_id=str(attempt_id), error=exc.detail)
+            log.warning("ivr.call_failed", attempt_id=str(attempt_id), error=exc.detail, **with_why({}, exc))
             await self._update(attempt_id, status="failed", ended_at=self._now())
             return attempt_id
         await self._update(attempt_id, provider_call_id=sid)
@@ -295,12 +298,17 @@ class ApprovalLadder:
 
     async def step(self, ticket: LadderTicket, step: int) -> None:
         if not await self._approvals.is_pending(ticket.ref):
+            log.debug("alerts.ladder_done", kind=ticket.kind, step=step)  # decided: nothing left to chase
             return
         window, now = self._settings.alert_window, self._now()
         if not window.contains(now):
-            await self._scheduler.schedule_ladder_step(ticket, step, window.next_open(now))
+            opens = window.next_open(now)
+            log.info("alerts.ladder_waiting", kind=ticket.kind, step=step, until=opens.isoformat())
+            await self._scheduler.schedule_ladder_step(ticket, step, opens)
             return
         digits = await self._digits(ticket.ref)
+        pressed = ",".join(sorted(digits)) or "none"
+        log.info("alerts.ladder_step", kind=ticket.kind, step=step, replies=pressed)
         if Digit.ESCALATE.value in digits or step >= ESCALATE:
             await self._escalate(ticket)
             return
@@ -484,6 +492,8 @@ async def _notify(
     email too when the person added email to their alert channels (D71, #2: every channel they have)."""
     if contact.email_alerts and contact.email:
         await _email(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
+    if contact.telegram:  # #149 (16 Dec): the staff member linked their Telegram from the CRM
+        await _telegram(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
     to = contact.whatsapp
     if to is None:
         return
@@ -502,7 +512,12 @@ async def _notify(
             )
         )
     except RuleViolation as exc:  # the call still goes out; a refused WhatsApp must not stop it
-        log.warning("alerts.whatsapp_refused", reason=exc.extra.get("reason"), user_ref=str(contact.user_ref))
+        log.warning(
+            "alerts.whatsapp_refused",
+            reason=exc.extra.get("reason"),
+            user_ref=str(contact.user_ref),
+            **with_why({}, exc),
+        )
 
 
 async def _email(
@@ -532,6 +547,35 @@ async def _email(
         )
     except Exception:  # the WhatsApp and the call still go; a refused email must not stop them
         log.warning("alerts.email_refused", user_ref=str(contact.user_ref), exc_info=True)
+
+
+async def _telegram(
+    sender: MessageSender,
+    contact: StaffContact,
+    params: tuple[str, ...],
+    *,
+    key: str,
+    deal_ref: uuid.UUID | None,
+    not_before: datetime | None,
+) -> None:
+    """#149 (16 Dec): the notice on the staff member's own Telegram chat (useful before WhatsApp is live)."""
+    assert contact.telegram is not None
+    text = " — ".join(p for p in params if p)
+    try:
+        await sender.send(
+            OutboundRequest(
+                channel="telegram",
+                to_address=contact.telegram,
+                kind=OutboundKind.MD_NOTICE,
+                body=f"CRM alert: {text}\n\nOpen the CRM for the details.",
+                deal_ref=deal_ref,
+                not_before=not_before,
+                requested_by=_REQUESTED_BY,
+                idempotency_key=f"{key}:telegram",
+            )
+        )
+    except Exception:  # the WhatsApp, the email and the call still go; a refused Telegram must not stop them
+        log.warning("alerts.telegram_refused", user_ref=str(contact.user_ref), exc_info=True)
 
 
 def _stamp(at: datetime) -> str:

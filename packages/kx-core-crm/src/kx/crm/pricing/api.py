@@ -24,13 +24,19 @@ if TYPE_CHECKING:
     from kx.crm.pricing.fx import FxSource
     from kx.crm.pricing.price_list import PriceTier, TierPrice, convert_tier, min_price_for, resolve_tier
     from kx.crm.pricing.price_list_service import (
+        PreparedImport,
         RowError,
+        TierMove,
         add_tier,
         check_xlsx,
         delete_tier,
         export_xlsx,
         import_xlsx,
         parse_rows,
+        prepare_import,
+        refuse_bad_rows,
+        refuse_unconfirmed,
+        save_import,
         tiers_for,
         update_tier,
     )
@@ -55,7 +61,6 @@ if TYPE_CHECKING:
         vat_pct,
     )
     from kx.crm.pricing.types import CostInputs, LadderState, MarginBand, NegotiationState, PricedLine
-
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "CostInputs": "kx.crm.pricing.types",
@@ -104,6 +109,12 @@ _EXPORTS: dict[str, str] = {
     "unit_cost_per_1000": "kx.crm.pricing.engine",
     "update_tier": "kx.crm.pricing.price_list_service",
     "vat_pct": "kx.crm.pricing.service",
+    "PreparedImport": "kx.crm.pricing.price_list_service",
+    "TierMove": "kx.crm.pricing.price_list_service",
+    "prepare_import": "kx.crm.pricing.price_list_service",
+    "refuse_bad_rows": "kx.crm.pricing.price_list_service",
+    "refuse_unconfirmed": "kx.crm.pricing.price_list_service",
+    "save_import": "kx.crm.pricing.price_list_service",
 }
 
 __all__ = [
@@ -113,6 +124,7 @@ __all__ = [
     "ListPricingInputs",
     "MarginBand",
     "NegotiationState",
+    "PreparedImport",
     "PriceMissing",
     "PriceTier",
     "PricedLine",
@@ -120,6 +132,7 @@ __all__ = [
     "PricingNeeded",
     "QuantityOutsideTiers",
     "RowError",
+    "TierMove",
     "TierPrice",
     "add_tier",
     "approve_rate",
@@ -143,11 +156,15 @@ __all__ = [
     "material_freshness",
     "min_price_for",
     "parse_rows",
+    "prepare_import",
     "price_line",
     "pricing_inputs",
     "quote_totals",
+    "refuse_bad_rows",
+    "refuse_unconfirmed",
     "reject_rate",
     "resolve_tier",
+    "save_import",
     "tiers_for",
     "tiers_of_version",
     "unit_cost_per_1000",

@@ -39,6 +39,15 @@ _NAV_WORDS: Final = (
     "do you have",
     "do you sell",
     "do you make",
+    # WP-H4 (live website test, 15 Dec): "foils page can you navigate" moved nothing
+    "navigate",
+    "go",
+    "move to",
+    "redirect",
+    "jump to",
+    "bring me",
+    "take us",
+    "page",
     "أرني",
     "اريني",
     "اعرض",
@@ -121,8 +130,8 @@ def _has(text: str, phrase: str) -> bool:
     p = normalise(phrase)
     if not p:
         return False
-    if p.isascii():
-        return re.search(rf"(?<!\w){re.escape(p)}(?!\w)", text) is not None
+    if p.isascii():  # WP-H4: a plural finds the word too ("foils", "containers", "boxes")
+        return re.search(rf"(?<!\w){re.escape(p)}(?:s|es)?(?!\w)", text) is not None
     return p in text  # Arabic, Devanagari, Tamil, Chinese, Sinhala: no reliable word boundaries
 
 
@@ -185,42 +194,53 @@ def instant_actions(text: str, manifest: SiteManifest, context: SiteContext | No
         return _done(FactoryTour(chapter=chapter, layer="instant"), manifest, context, "factory tour")
 
     # 3. a family, by any of its names or synonyms in any language; the longest phrase wins ("foil
-    #    containers" is the containers family, not foil), and a tie between two families is left to the agent
-    if nav or short:
-        best: dict[str, int] = {}
-        for fam in manifest.families:
-            words = [fam.name, fam.id.replace("-", " "), *fam.names.values()]
-            words += [w for ws in fam.synonyms.values() for w in ws]
-            hits = [len(normalise(w)) for w in words if w and _has(t, w)]
-            if hits:
-                best[fam.id] = max(hits)
-        if best:
-            top = max(best.values())
-            winners = [f for f, n in best.items() if n == top]
-            if len(winners) == 1:
-                fam_id = winners[0]
-                if context and context.page == "products" and context.family == fam_id and not nav:
-                    return []  # already there
-                return _done(ShowFamily(family=fam_id, layer="instant"), manifest, context, "family")
+    #    containers" is the containers family, not foil), and a tie between two families is left to the agent.
+    #    #293 / #305 (15-16 Dec): naming a product family is enough ("do you have aluminium containers for
+    #    biryani?"): no "show me" word and no short-message limit; a message with contact details never moves
+    best: dict[str, int] = {}
+    for fam in manifest.families:
+        words = [fam.name, fam.id.replace("-", " "), *fam.names.values()]
+        words += [w for ws in fam.synonyms.values() for w in ws]
+        hits = [len(normalise(w)) for w in words if w and _has(t, w)]
+        if hits:
+            best[fam.id] = max(hits)
+    if best:
+        top = max(best.values())
+        winners = [f for f, n in best.items() if n == top]
+        if len(winners) == 1:
+            fam_id = winners[0]
+            if context and context.page == "products" and context.family == fam_id and not nav:
+                return []  # already there
+            return _done(ShowFamily(family=fam_id, layer="instant"), manifest, context, "family")
 
-    # 4. a page or one of its sections ("contact", "about", "certificates", "where are you")
-    if (nav or short) and (target := _page_target(t, manifest)) is not None:
+    # 4. a page or one of its sections ("contact", "about", "certificates", "where are you"). WP-H4 (live
+    #    website test, 15 Dec): without a "show me / go to" word only a page the visitor names moves the site;
+    #    "i want in email" and "Please send me the quotation" matched the Contact section's keywords and
+    #    jumped the visitor to the contact form in the middle of the chat
+    if (nav or short) and (target := _page_target(t, manifest, named_only=not nav)) is not None:
         page_key, section = target
         return _done(Navigate(page=page_key, section=section, layer="instant"), manifest, context, "page")
     return []
 
 
-def _page_target(t: str, manifest: SiteManifest) -> tuple[str, str | None] | None:
+def _page_target(
+    t: str, manifest: SiteManifest, *, named_only: bool = False
+) -> tuple[str, str | None] | None:
     """The page (and section) the words point to. Every section is scored by its longest keyword found; a
     page the visitor names counts first; on a tie the dedicated page beats Home (its blocks repeat words
-    like "contact" or "company"); a tie between two other pages is left to the agent."""
+    like "contact" or "company"); a tie between two other pages is left to the agent. `named_only`: only a
+    page the visitor names (no "show me" word: a section keyword alone is not a request to go there)."""
     named = {
         p.key
         for p in manifest.pages
         if any(n and len(normalise(n)) > 2 and _has(t, n) for n in (p.title, p.key, *p.names.values()))
     }
+    if named_only and not named:
+        return None
     scored: list[tuple[int, bool, str, str | None]] = []
     for page in manifest.pages:
+        if named_only and page.key not in named:
+            continue
         for sec in page.sections:
             hits = [len(normalise(k)) for k in sec.keywords if len(k) > 3 and _has(t, k)]
             if hits:

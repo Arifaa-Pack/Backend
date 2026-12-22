@@ -1,5 +1,7 @@
 # Frontend setup for the end-to-end test (2 Dec 2026)
 
+> **16 Dec (#315):** the backend now runs as the authentic local stack, project `kxlocal`, from the root `docker-compose.yml` with the settings of `live-test/local-stack.env.example` in `.env` (`live-test/RUN_FROM_SCRATCH.md` sections 1-4). The old `live.yml` + `frontends.yml` stack and its fakes are in `live-test/archive/`; MinIO now runs on :9000 (profile `storage`). The frontend settings below are unchanged (the API stays on 38000 with `KX_DEV_API_PORT=38000`).
+
 Status: **set up, not tested.** Testing starts only after Hamthan approves it.
 
 ## 1. What is cloned
@@ -60,7 +62,7 @@ Raw logs are in the session scratchpad (`frontend-setup/`).
 Run it only after approval:
 
 ```bash
-docker compose -p kxlive -f live-test/compose/live.yml -f live-test/compose/frontends.yml --env-file .env up -d
+docker compose -p kxlocal --profile mail --profile storage --profile obs up -d   # 16 Dec: was live.yml + frontends.yml
 cd frontend/crm && npm run dev        # :3100
 cd frontend/cms && npm run dev        # :3300
 cd frontend/website && npm run dev    # :3000

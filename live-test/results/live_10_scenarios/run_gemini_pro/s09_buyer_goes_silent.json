@@ -1,0 +1,292 @@
+{
+ "key": "s09_buyer_goes_silent",
+ "title": "The buyer goes silent: follow-ups (Saudi weekend), then LOST",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the quote is approved, e-mailed with its PDF, and the deal is in QUOTATION",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "§16: follow-ups on days 2 / 5 / 10 / 17 / 24 are scheduled",
+   "ok": true,
+   "detail": "['followup_d10', 'followup_d17', 'followup_d2', 'followup_d24', 'followup_d5']"
+  },
+  {
+   "label": "the Saudi buyer's contact hours are Riyadh's (Asia/Riyadh)",
+   "ok": true,
+   "detail": "Asia/Riyadh"
+  },
+  {
+   "label": "none on a Saudi weekend day (Friday, Saturday)",
+   "ok": true,
+   "detail": "['Mon 21 09:00', 'Tue 22 09:00', 'Mon 28 09:00', 'Mon 04 09:00', 'Mon 11 09:00']"
+  },
+  {
+   "label": "each within 09:00-18:00 Riyadh time",
+   "ok": true,
+   "detail": "['09:00', '09:00', '09:00', '09:00', '09:00']"
+  },
+  {
+   "label": "LOST stops the follow-ups (none left waiting)",
+   "ok": true,
+   "detail": "[]"
+  }
+ ],
+ "steps": [
+  "19:46:29 UTC  buyer: Hello, I import packaging into Jeddah, Saudi Arabia.",
+  "19:46:29 UTC  AI (12225 ms): I'm Arifaa Pack's AI assistant. Thanks for that. I've noted that you're importing to Jeddah, Saudi Arabia. Which product are you interested in, and roughly how ",
+  "19:46:49 UTC  buyer: The 650 ml clear rectangular plastic container, 50,000 pieces.",
+  "19:46:49 UTC  AI (19572 ms): Arifa can supply the 650 ml clear plastic container (the one on your screen). 50,000 pieces comes to 100 units, since 1 unit is 500 pieces. Prices will come on ",
+  "19:47:05 UTC  buyer: Needed by 20 February, delivered to Jeddah.",
+  "19:47:05 UTC  AI (15797 ms): Noted: you need it by 20 February, delivered to Jeddah. Our sales team adds delivery as a separate line on the quotation. Would you like to receive the quotatio",
+  "19:47:24 UTC  buyer: Email to buyer.s09.170101@kairoxaitech.com. Yousef Al-Ghamdi, Red Sea Supplies.",
+  "19:47:24 UTC  AI (19074 ms): Thank you, Yousef. Our team is now preparing your quotation for the 100 units (50,000 pcs) of the 650 ml container. They will review it and send it once, by ema",
+  "19:47:24 UTC  deal D-2026-00053 stage QUALIFIED",
+  "19:47:27 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "19:47:27 UTC  sales: approves 'Quote Q-2026-00042 v2 (revision)' (quote for the buyer)",
+  "19:47:29 UTC  buyer's mailbox: 'Quotation Q-2026-00042 from ARIFA PACKING & PACKAGING LLC' with ['v2-4d99ca9b2f4e4e35.pdf']",
+  "19:47:32 UTC  follow-ups: followup_d2 at 2026-12-21 06:00:00+00; followup_d5 at 2026-12-22 06:00:00+00; followup_d10 at 2026-12-28 06:00:00+00; followup_d17 at 2027-01-04 06:00:00+00; followup_d24 at 2027-01-11 06:00:00+00",
+  "19:47:32 UTC  sales: marks the deal LOST (no response)"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, I import packaging into Jeddah, Saudi Arabia.",
+   "ai": "I'm Arifaa Pack's AI assistant. Thanks for that. I've noted that you're importing to Jeddah, Saudi Arabia. Which product are you interested in, and roughly how many units do you need?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 12225,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 650 ml clear rectangular plastic container, 50,000 pieces.",
+   "ai": "Arifa can supply the 650 ml clear plastic container (the one on your screen). 50,000 pieces comes to 100 units, since 1 unit is 500 pieces. Prices will come on the quotation. Would you like WhatsApp, email or Telegram for receiving it?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular container…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 19572,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Needed by 20 February, delivered to Jeddah.",
+   "ai": "Noted: you need it by 20 February, delivered to Jeddah. Our sales team adds delivery as a separate line on the quotation. Would you like to receive the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 15797,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email to buyer.s09.170101@kairoxaitech.com. Yousef Al-Ghamdi, Red Sea Supplies.",
+   "ai": "Thank you, Yousef. Our team is now preparing your quotation for the 100 units (50,000 pcs) of the 650 ml container. They will review it and send it once, by email, to buyer.s09.170101@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Yousef Al-Ghamdi\nEmail: buyer.s09.170101@kairoxaitech.com\nCountry: Saudi Arabia\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 19074,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00053"
+ ],
+ "notes": [
+  "Day 10 carries the AI's reason line when it is due (#330); LOST is proposed 14 days after day 24; the win-back message comes 3 days after LOST (#232). Those dates are weeks away, so the schedule is the proof."
+ ],
+ "started": "2026-12-16T19:46:11+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:47:38+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the platform's standby",
+ "ai_runs": [
+  {
+   "at": "19:46:17",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 8248,
+   "tokens_in": 19411,
+   "tokens_out": 225,
+   "cost_usd": "0.041072",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"delivery_city\": \"Jeddah\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:46:29",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 19515,
+   "tokens_in": 44449,
+   "tokens_out": 517,
+   "cost_usd": "0.094068",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml rectangular container\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-black | Microwave Container with Lid, Black | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nsr-mw-650-clear | "
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 100, \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650ml clear rectangular plastic container\", \"delivery_city\": \"Jeddah\", \"requirement_id\": \"01a28064-3a25-7433-908f-e370a14a3d04\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:46:49",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 11376,
+   "tokens_in": 21647,
+   "tokens_out": 278,
+   "cost_usd": "0.046074",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-20\", \"delivery_city\": \"Jeddah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28064-3a25-7433-908f-e370a14a3d04\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:47:05",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 19007,
+   "tokens_in": 43595,
+   "tokens_out": 471,
+   "cost_usd": "0.091900",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-20\", \"delivery_city\": \"Jeddah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28064-3a25-7433-908f-e370a14a3d04\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Yousef Al-Ghamdi\", \"email\": \"buyer.s09.170101@kairoxaitech.com\", \"company\": \"Red Sea Supplies\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:47:17",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 8017,
+   "tokens_in": 3697,
+   "tokens_out": 116,
+   "cost_usd": "0.008554",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:47:27",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 8432,
+   "tokens_in": 3704,
+   "tokens_out": 117,
+   "cost_usd": "0.008578",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:47:29",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 1,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

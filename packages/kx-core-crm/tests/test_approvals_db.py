@@ -152,6 +152,7 @@ async def test_final_quote_approved_by_the_salesperson_issues_a_single_use_grant
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     first = await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     a = await open_approval(databases, deal_id)
     assert (a.kind, a.assigned_user_id) == ("final", SALES_ID)
@@ -320,11 +321,12 @@ async def test_final_approval_hands_the_deal_to_the_salesperson(databases: Datab
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
     assert (await gw.deal_context(deal_id)).ai_enabled
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     final = await approve_and_send(databases, deps, deal_id, SARA)
     assert (final["salesperson"]["name"], final["manager"]["name"]) == ("Sara", "The Manager")
     ctx = await gw.deal_context(deal_id)
-    # #7 / D65: the channel the final quote went to is taken over; the AI is quiet there only
-    assert (ctx.ai_enabled, ctx.quiet_channels, ctx.stage.value) == (True, ("whatsapp",), "READY_TO_CLOSE")
+    # 19 Dec (Hamthan): no automatic takeover any more: the AI keeps answering; the deal is locked (M3)
+    assert (ctx.ai_enabled, ctx.quiet_channels, ctx.stage.value) == (True, (), "READY_TO_CLOSE")
     first = (await outbox(databases, ev.QUOTE_APPROVED, deal_id))[0]
     assert first["salesperson"] is None  # only the final quote alerts and notifies (§17)

@@ -9,8 +9,11 @@ are the website's own: text chat, then WhatsApp click-to-chat.
 
 The worker runs the SAME AgentService turn as chat (same graphs, same price guard) and re-checks the reply
 against the deal's allowed prices right before TTS: speech cannot be recalled. The recording notice always
-plays first (§6.1). On a call "stop" means "wait" (§8.1 step 10): the agent goes quiet and listens; it ends
-the call only on a clear request, and only "stop calling me" / "don't call me" stops calls.
+plays first (§6.1). 16 Dec (#228, #314): the caller's turn ends after a longer pause (1.2 s, a setting) or,
+when switched on, LiveKit's local end-of-turn model; an answer that takes over 1.5 s starts with a short
+spoken filler, then the reply is spoken sentence by sentence. On a call "stop" means "wait" (§8.1 step 10):
+the agent goes quiet and listens; it ends the call only on a clear request, and only "stop calling me" /
+"don't call me" stops calls.
 livekit-agents is an optional extra; the vendor plugins are installed with the app.
 """
 
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
@@ -127,9 +131,69 @@ async def voice_stop(service: AgentService, deal_id: uuid.UUID, text: str, langu
 class VoicePlugins(Protocol):
     """App-supplied factory for LiveKit STT/TTS/VAD plugin objects (vendor SDKs are app deps)."""
 
-    def stt(self, route: VoiceRoute) -> Any: ...
+    def stt(self, route: VoiceRoute, vad: Any) -> Any:
+        """#227: `vad` is the call's own voice detector: a fallback with a non-streaming engine needs it."""
+        ...
+
     def tts(self, route: VoiceRoute) -> Any: ...
     def vad(self) -> Any: ...
+
+
+@dataclass(frozen=True, slots=True)
+class VoiceTiming:
+    """#228 / #314 (16 Dec): when the AI takes its turn, and how a slow answer starts."""
+
+    pause_seconds: float = 1.2  # #228: silence before the caller's turn ends (LiveKit's default is 0.5 s)
+    # #228: LiveKit's own end-of-turn model, the local `v1-mini` (in livekit-agents, on our server; never
+    # LiveKit's cloud). Off: the pause alone. Both are tried in real calls; the better one stays.
+    turn_detector: bool = False
+    filler_after: float = 1.5  # #314: a short spoken filler when the answer takes longer than this
+
+
+def turn_handling(timing: VoiceTiming) -> dict[str, Any]:
+    """LiveKit's `TurnHandlingOptions` for the session (a TypedDict, so a plain dict)."""
+    options: dict[str, Any] = {"endpointing": {"min_delay": timing.pause_seconds}}
+    if timing.turn_detector:
+        from livekit.agents import inference  # noqa: PLC0415 - voice extra
+
+        options["turn_detection"] = inference.TurnDetector(version="v1-mini")  # local: no cloud call
+    return options
+
+
+# a sentence ends at . ! ? and the Arabic and Devanagari marks before a space, and at the full-width Chinese
+# marks with or without one
+_SENTENCE: Final = re.compile(r"(?<=[.!?\u061f\u0964])\s+|(?<=[\u3002\uff01\uff1f])\s*")
+
+
+def spoken_sentences(text: str) -> list[str]:
+    """#314: the reply in sentences, each spoken as soon as it is ready (LiveKit starts the next while the
+    first plays)."""
+    return [piece for piece in _SENTENCE.split(text.strip()) if piece.strip()]
+
+
+async def spoken(
+    answer: Awaitable[tuple[str | None, str]],
+    *,
+    filler: Callable[[], Awaitable[str]],
+    check: Callable[[str, str], Awaitable[str]],
+    after: float,
+) -> AsyncIterator[str]:
+    """#314 (16 Dec, Hamthan: "voice replies take very long and feel stuck"): the turn runs while we wait;
+    past `after` seconds a short filler is spoken at once; then the checked reply, sentence by sentence.
+    `answer` gives (reply, language); `check` is the last price check before speech (`speakable`). The turn
+    is cancelled if the caller interrupts."""
+    task = asyncio.ensure_future(answer)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=after)
+        if not done:
+            yield await filler()
+        reply, language = await task
+        if reply:
+            for sentence in spoken_sentences(await check(reply, language)):
+                yield sentence
+    finally:
+        if not task.done():
+            task.cancel()
 
 
 def graph_llm() -> Any:
@@ -162,6 +226,7 @@ def make_livekit_entrypoint(
     on_call: CallHook | None = None,
     visit_turn: VisitTurn | None = None,
     visit_hooks: VisitHooks | None = None,
+    timing: VoiceTiming | None = None,
 ) -> Callable[[Any], Any]:
     """Entrypoint for `livekit.agents.cli.run_app(WorkerOptions(entrypoint_fnc=...))`.
     Participant metadata must carry `deal_ref` and `language` (set by the token endpoint). `on_minutes`
@@ -173,6 +238,7 @@ def make_livekit_entrypoint(
     from livekit import agents as lk  # noqa: PLC0415 - optional extra: imported only when the voice worker starts
 
     voice_router = router or VoiceRouter()
+    pace = timing or VoiceTiming()
 
     class KairoxVoiceAgent(lk.Agent):
         def __init__(self, deal_id: uuid.UUID, language: str, room: str, bridge: VoiceBridge | None) -> None:
@@ -192,13 +258,18 @@ def make_livekit_entrypoint(
                 if said:  # "" = stay quiet and listen ("stop" means "wait", §8.1 step 10)
                     yield said
                 return
-            if self._bridge is not None:  # WP-C5: the visit's turn (page actions and captions on the room)
-                reply = await self._bridge.answer(text)
-                if reply:
-                    yield await speakable(
-                        reply, service.gateway, self._deal_id, service.prompts, self._language
-                    )
-                return
+            answer = self._visit_answer(text) if self._bridge is not None else self._turn(text)
+            async for piece in spoken(
+                answer, filler=self._filler, check=self._check, after=pace.filler_after
+            ):
+                yield piece
+
+        async def _visit_answer(self, text: str) -> tuple[str | None, str]:
+            """WP-C5: the visit's turn (page actions and captions on the room)."""
+            assert self._bridge is not None
+            return await self._bridge.answer(text), self._language
+
+        async def _turn(self, text: str) -> tuple[str | None, str]:
             result = await service.handle_turn(
                 InboundTurn(
                     channel="web_voice",
@@ -210,10 +281,23 @@ def make_livekit_entrypoint(
                     language=self._language,
                 )
             )
-            if result.reply:
-                yield await speakable(
-                    result.reply, service.gateway, self._deal_id, service.prompts, result.language
-                )
+            return result.reply, result.language
+
+        async def _check(self, reply: str, language: str) -> str:
+            return await speakable(reply, service.gateway, self._deal_id, service.prompts, language)
+
+        async def _filler(self) -> str:
+            """#314: "One moment, let me check the 8325 for you." (the product on the deal, when known)."""
+            prompts = service.prompts
+            try:
+                async with asyncio.timeout(0.4):
+                    deal = await service.gateway.deal_context(self._deal_id)
+                product = next((r.product_text or r.product_sku for r in deal.requirements), None)
+            except Exception:  # the filler never waits for the database
+                product = None
+            if product:
+                return prompts.phrase(Phrase.VOICE_FILLER_PRODUCT, self._language).format(product=product)
+            return prompts.phrase(Phrase.VOICE_FILLER, self._language)
 
     async def entrypoint(ctx: Any) -> None:
         started = time.monotonic()
@@ -237,8 +321,15 @@ def make_livekit_entrypoint(
                 await on_call(route, False)
 
             ctx.add_shutdown_callback(call_ended)
+        vad = plugins.vad()  # #227: one detector for the session and the speech-to-text backup
         session: Any = lk.AgentSession(
-            stt=plugins.stt(route), tts=plugins.tts(route), vad=plugins.vad(), llm=graph_llm()
+            stt=plugins.stt(route, vad),
+            tts=plugins.tts(route),
+            vad=vad,
+            llm=graph_llm(),
+            turn_handling=cast(
+                "Any", turn_handling(pace)
+            ),  # #228: the pause (or the local end-of-turn model)
         )
         deal_id = uuid.UUID(meta["deal_ref"])
         bridge = _bridge(ctx, meta, deal_id, language=route.language, turn=visit_turn, hooks=visit_hooks)

@@ -76,7 +76,8 @@ async def test_last_attempt_failure_sends_the_safe_reply_once_and_hands_over(dat
     await handlers.last_resort(event)
     await handlers.last_resort(event)  # a retried last resort: still one message (same idempotency key)
     (reply,) = sender.sent.values()
-    assert reply.body == "Let me check with our sales team."
+    # WP-H3 (15 Dec): the safe line, then the next question
+    assert reply.body.startswith("Let me check that for you. ") and reply.body.endswith("?")
     assert reply.idempotency_key == f"agent-reply:{event.event_id}"  # = the normal reply's key
     assert ("pause_ai", "exception") in gw.calls
 

@@ -1,0 +1,304 @@
+{
+ "key": "e03_late_change_and_email_stop",
+ "title": "E-mail buyer: a change after the lock, then a stop on e-mail only",
+ "channels": [
+  "email",
+  "web_chat",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "19 Dec: a change after the lock goes to the salesperson (card or alert), the order stays locked",
+   "ok": true,
+   "detail": "[{'id': '01a28beb-5919-73c1-80fc-483b09532f0d', 'deal_id': '01a28be9-686d-777a-8ab2-fb01ef84bcf6', 'quote_version_id': '01a28bea-ae94-754b-a65a-856eaa082438', 'type': 'quantity', 'buyer_text': 'Sorry, one change: we need 80,000 pieces instead of 60,000, and delivery to Dubai instead.', 'buyer_text_e"
+  },
+  {
+   "label": "the buyer is answered (never silent), without a new price",
+   "ok": true,
+   "detail": "Good question — I've passed this to Sara Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Would you also be looking to make this a recurring order, or is this 160 units (80,000 pcs) a one-time requirement?"
+  },
+  {
+   "label": "#302: the AI asks once before stopping e-mail",
+   "ok": true,
+   "detail": "Your order D-2026-00076 (60,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is takin"
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 150 s for the e-mail stop"
+  }
+ ],
+ "steps": [
+  "01:27:17 UTC  buyer e-mails: Hello,\n\nSharjah Catering Co. here. Please quote the 650 ml clear rectangular pla",
+  "01:28:05 UTC  AI by e-mail 'Arifaa Pack Requirement Summary D-2026-00076' ['D-2026-00076-a76a300f76b4.pdf']: Hi Rania Saleh, here's the summary of what we discussed — 60,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Sharjah. Our team is preparing your quot",
+  "01:28:07 UTC  quote v1 drafted by the CRM: AED 7100.1000",
+  "01:28:07 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "01:28:07 UTC  sales: approves 'Quote Q-2026-00057 v2 (revision)' (the quote for the buyer)",
+  "01:28:18 UTC  AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0655)' ['v2-6123bf11d53e50d7.pdf']: Hi Rania Saleh,\n\nHere is your updated quotation Q-2026-00057 for 60,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 7,100.10, at",
+  "01:28:18 UTC  buyer e-mails: We accept the quotation. Please proceed.",
+  "01:28:52 UTC  AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0655)' : Here are the agreed terms for your confirmation:\n\n- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)\n- Quantity: 120 units (60,000 pc",
+  "01:28:52 UTC  buyer e-mails: Yes, I confirm those terms.",
+  "01:29:20 UTC  AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0655)' : Thank you for confirming the agreed terms. Your order reference is D-2026-00076, and the final quotation now goes to our sales team for confirmation before Sara",
+  "01:29:22 UTC  sales: approves 'Quote Q-2026-00057 v3 (final)' (final quote)",
+  "01:29:31 UTC  AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0655)' ['v3-f0120332a728046c.pdf']: Hi Rania Saleh,\n\nHere is your final quotation Q-2026-00057 for 60,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 7,100.10, at o",
+  "01:29:31 UTC  buyer e-mails: Sorry, one change: we need 80,000 pieces instead of 60,000, and delivery to Duba",
+  "01:30:00 UTC  AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0655)' : Good question — I've passed this to Sara Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Would you also be looking to ma",
+  "01:30:02 UTC  buyer e-mails: Please stop sending me emails.",
+  "01:30:30 UTC  AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0655)' : Your order D-2026-00076 (60,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara"
+ ],
+ "conversation": [
+  {
+   "channel": "email",
+   "buyer": "Hello,\n\nSharjah Catering Co. here. Please quote the 650 ml clear rectangular plastic container, 60,000 pieces, delivered to Sharjah by 25 January. Email is best for us.\n\nRania Saleh",
+   "ai": "Hi Rania Saleh, here's the summary of what we discussed — 60,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Sharjah. Our team is preparing your quotation.\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZTktNjg2ZC03NzdhLThhYjItZmIwMWVmODRiY2Y2IiwiZXhwIjoxODAwMjM1NjcxfQ.7f83ddd189767dbc527872a6167bde45555beaa80149d0b8f91fe8008983d6f2",
+   "subject": "Arifaa Pack Requirement Summary D-2026-00076",
+   "attachments": [
+    "D-2026-00076-a76a300f76b4.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": null,
+   "ai": "Hi Rania Saleh,\n\nHere is your updated quotation Q-2026-00057 for 60,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 7,100.10, at our prices of 2026-12-19.\n\nIf you are planning regular deliveries or have larger quantities in mind, please share your plans with us so we can tailor the offer closely to your needs.\n\n— Sara Test Sales, ARIFA PACKING & PACKAGING LLC\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZTktNjg2ZC03NzdhLThhYjItZmIwMWVmODRiY2Y2IiwiZXhwIjoxODAwMjM1NjkwfQ.ca5b3e229d4122c6d7cd333def001fe2b7350542d95c25150f9e0d8fce5f2bf1",
+   "subject": "Re: 650 ml containers for Sharjah Catering (0655)",
+   "attachments": [
+    "v2-6123bf11d53e50d7.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": "We accept the quotation. Please proceed.",
+   "ai": "Here are the agreed terms for your confirmation:\n\n- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)\n- Quantity: 120 units (60,000 pcs)\n- Unit price: AED 56.35 per unit of 500 pcs\n- Total before VAT: AED 6762.00\n- Delivery time: 10-14 working days after order confirmation\n- Incoterm: Ex-works our Ajman factory (EXW)\n\nDelivery to Sharjah will be arranged and quoted by our salesperson as a separate line on the quotation.\n\nPlease confirm these terms with a clear yes so our sales team can prepare the final quotation for you.",
+   "subject": "Re: 650 ml containers for Sharjah Catering (0655)",
+   "attachments": []
+  },
+  {
+   "channel": "email",
+   "buyer": "Yes, I confirm those terms.",
+   "ai": "Thank you for confirming the agreed terms. Your order reference is D-2026-00076, and the final quotation now goes to our sales team for confirmation before Sara Test Sales sends it to you shortly.\n\nDo you need another product or size from us, as a separate new order?",
+   "subject": "Re: 650 ml containers for Sharjah Catering (0655)",
+   "attachments": []
+  },
+  {
+   "channel": "email",
+   "buyer": null,
+   "ai": "Hi Rania Saleh,\n\nHere is your final quotation Q-2026-00057 for 60,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 7,100.10, at our prices of 2026-12-19.\n\n— Sara Test Sales, ARIFA PACKING & PACKAGING LLC\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZTktNjg2ZC03NzdhLThhYjItZmIwMWVmODRiY2Y2IiwiZXhwIjoxODAwMjM1NzYzfQ.c1906132fb8f8a8047dfc5b109113651b1d54d90cc1cb9cc243918080cbbfa80",
+   "subject": "Re: 650 ml containers for Sharjah Catering (0655)",
+   "attachments": [
+    "v3-f0120332a728046c.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": "Sorry, one change: we need 80,000 pieces instead of 60,000, and delivery to Dubai instead.",
+   "ai": "Good question — I've passed this to Sara Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Would you also be looking to make this a recurring order, or is this 160 units (80,000 pcs) a one-time requirement?",
+   "subject": "Re: 650 ml containers for Sharjah Catering (0655)",
+   "attachments": []
+  },
+  {
+   "channel": "email",
+   "buyer": "Please stop sending me emails.",
+   "ai": "Your order D-2026-00076 (60,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +971501234567. Is there anything else you would like to know about the 650 ml clear rectangular plastic container?",
+   "subject": "Re: 650 ml containers for Sharjah Catering (0655)",
+   "attachments": []
+  }
+ ],
+ "deals": [
+  "D-2026-00076"
+ ],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\final_19dec.py\", line 669, in main\n    fn(sc, staff, args.run)\n    ~~^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\final_19dec.py\", line 602, in e03\n    stops = wait_for(\"the e-mail stop\", lambda: rows(\"pack_automation\", \"select scope from automation.contact_suppressions \"\n                     f\"where contact_ref = '{contact[0]}'\"), timeout=150)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 78, in wait_for\n    raise TimeoutError(f\"waited {timeout:.0f} s for {what}\")\nTimeoutError: waited 150 s for the e-mail stop\n"
+ ],
+ "started": "2026-12-19T01:27:13+00:00",
+ "passed": false,
+ "finished": "2026-12-19T01:33:06+00:00",
+ "ai_runs": [
+  {
+   "at": "01:27:39",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 26010,
+   "tokens_in": 34053,
+   "tokens_out": 862,
+   "cost_usd": "0.045915",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Rania Saleh\", \"company\": \"Sharjah Catering Co.\", \"email_opt_in\": true, \"preferred_channel\": \"email\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"120\", \"quantity\": \"60000\", \"needed_by\": \"2027-01-25\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650 ml clear rectangular plastic container\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****76: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "shipping_cartons",
+     "status": "ok",
+     "args": "{\"confirmed\": false, \"buyer_chose\": false, \"requirement_id\": \"01a28be9-8c6f-71b2-8044-5bd92c5cbe9a\"}",
+     "result": "no carton size on file for this product: suggest how many units go in one shipping carton, from search_knowledge, the product specialist or your packaging knowledge, say it is a suggestion, and call shipping_cartons again with units_per_carton"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:27:53",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 7150,
+   "tokens_in": 2458,
+   "tokens_out": 152,
+   "cost_usd": "0.005470",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:28:09",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 1683,
+   "tokens_in": 2271,
+   "tokens_out": 29,
+   "cost_usd": "0.003624",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:28:11",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 4,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:28:29",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 12433,
+   "tokens_in": 4046,
+   "tokens_out": 922,
+   "cost_usd": "0.016947",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:29:00",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 10926,
+   "tokens_in": 3902,
+   "tokens_out": 583,
+   "cost_usd": "0.013242",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:29:25",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 8,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:29:39",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 13594,
+   "tokens_in": 3859,
+   "tokens_out": 1241,
+   "cost_usd": "0.021216",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:30:17",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 4946,
+   "tokens_in": 3906,
+   "tokens_out": 206,
+   "cost_usd": "0.008914",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:30:38",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 5261,
+   "tokens_in": 3831,
+   "tokens_out": 371,
+   "cost_usd": "0.010780",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

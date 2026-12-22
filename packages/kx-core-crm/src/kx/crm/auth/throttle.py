@@ -40,6 +40,15 @@ class AuthThrottle(Protocol):
         lockouts, whichever IPs they came from)."""
         ...
 
+    async def seconds_left(self, key: str) -> int:
+        """#274 (16 Dec): how long counter `key` still lives (0: gone), for "try again in N minutes"."""
+        ...
+
+    async def entries(self, prefix: str) -> list[tuple[str, int, int]]:
+        """#274: every live counter under `prefix` as (the rest of its key, count, seconds left): the
+        Users screen lists an account's per-PC lock-outs."""
+        ...
+
 
 def ip_key(ip: str | None) -> str:
     return ip or "unknown"
@@ -90,3 +99,15 @@ class MemoryThrottle:
     async def clear_prefix(self, prefix: str) -> None:
         for key in [k for k in self._counters if k.startswith(prefix)]:
             del self._counters[key]
+
+    async def seconds_left(self, key: str) -> int:
+        _, expires = self._counters.get(key, (0, 0.0))
+        return max(0, round(expires - self._clock()))
+
+    async def entries(self, prefix: str) -> list[tuple[str, int, int]]:
+        now = self._clock()
+        return [
+            (key.removeprefix(prefix), n, max(0, round(expires - now)))
+            for key, (n, expires) in self._counters.items()
+            if key.startswith(prefix) and expires > now
+        ]

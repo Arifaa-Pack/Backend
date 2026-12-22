@@ -24,6 +24,9 @@ class WhatsAppSettings(_Group):
     graph_base_url: str = "https://graph.facebook.com"
     graph_version: str = "v23.0"
     phone_number_id: str = ""
+    display_number: str = (
+        ""  # #165 (16 Dec): the company's WhatsApp number (E.164) for the website's wa.me link
+    )
     access_token: SecretStr = SecretStr("")
     app_secret: SecretStr = SecretStr("")
     verify_token: SecretStr = SecretStr("")
@@ -187,6 +190,9 @@ class AutomationSettings(BaseSettings):
     http_timeout_seconds: float = 15.0
     company_name: str = ""  # shown in buyer messages ("You're unsubscribed from <company> messages")
     public_base_url: str = "http://localhost:8000"  # https://api.<domain>: callbacks and unsubscribe links
+    # #144 (16 Dec): check an email's domain for mail servers (MX) before sending; a local test stack whose
+    # buyers have made-up domains sets KX_AUTO_EMAIL_MX_CHECK=false
+    email_mx_check: bool = True
 
     @cached_property
     def alert_window(self) -> Window:

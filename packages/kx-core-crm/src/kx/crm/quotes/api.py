@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.quotes.allowed import allowed_prices_for
-    from kx.crm.quotes.expiry import set_auto_refresh
+    from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
+    from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
     from kx.crm.quotes.pdf import (
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
         QuoteRenderer,
         SummaryDocument,
         SummaryLine,
+        plain_spec,
         summary_caption,
         summary_key,
         summary_phrase,
@@ -39,8 +40,9 @@ if TYPE_CHECKING:
         request_quote,
         revise_quote,
         tiers_of,
+        warn_catalogue_gap,
     )
-
+    from kx.crm.quotes.views import approvals_out, versions_out
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "GrantPolicy": "kx.crm.quotes.grants",
@@ -54,6 +56,7 @@ _EXPORTS: dict[str, str] = {
     "SummaryDocument": "kx.crm.quotes.pdf",
     "SummaryLine": "kx.crm.quotes.pdf",
     "allowed_prices_for": "kx.crm.quotes.allowed",
+    "pieces_per_unit": "kx.crm.quotes.allowed",
     "buyer_country": "kx.crm.quotes.issuing",
     "costs_of": "kx.crm.quotes.service",
     "create_final_version": "kx.crm.quotes.service",
@@ -72,6 +75,11 @@ _EXPORTS: dict[str, str] = {
     "summary_key": "kx.crm.quotes.pdf",
     "summary_phrase": "kx.crm.quotes.pdf",
     "tiers_of": "kx.crm.quotes.service",
+    "approvals_out": "kx.crm.quotes.views",
+    "versions_out": "kx.crm.quotes.views",
+    "outdated_quotes": "kx.crm.quotes.expiry",
+    "plain_spec": "kx.crm.quotes.pdf",
+    "warn_catalogue_gap": "kx.crm.quotes.service",
 }
 
 __all__ = [
@@ -86,6 +94,7 @@ __all__ = [
     "SummaryDocument",
     "SummaryLine",
     "allowed_prices_for",
+    "approvals_out",
     "buyer_country",
     "costs_of",
     "create_final_version",
@@ -95,6 +104,9 @@ __all__ = [
     "lines_of",
     "local_today",
     "manual_quote",
+    "outdated_quotes",
+    "pieces_per_unit",
+    "plain_spec",
     "recipient",
     "recipient_on",
     "request_quote",
@@ -104,6 +116,8 @@ __all__ = [
     "summary_key",
     "summary_phrase",
     "tiers_of",
+    "versions_out",
+    "warn_catalogue_gap",
 ]
 
 

@@ -80,3 +80,28 @@ def test_costs_follow_the_official_price_table() -> None:
     opus = call_cost("claude-opus-5-5", uncached=10_000, cache_write=2_000, cache_read=50_000, output=800)
     assert opus == Decimal("0.076")  # 40,000 + 10,000 + 10,000 + 16,000 per 1M
     assert call_cost("some-other-model", uncached=1, cache_write=0, cache_read=0, output=1) is None
+
+
+def test_gemini_is_counted_by_family_at_the_higher_price() -> None:
+    """#328 (16 Dec): the daily AI cap counts Gemini too. Gemini reports the version it ran (the alias
+    gemini-pro-latest answers as gemini-3.1-pro-preview), so a Gemini model is priced by its family; Flash
+    at its 1 Jan 2027 price, and a cached price the official sources do not give counts as input."""
+    flash = call_cost("gemini-3.8-flash", uncached=10_000, cache_write=0, cache_read=50_000, output=800)
+    assert flash == Decimal("0.0285")  # 15,000 + 7,500 + 6,000 per 1M (1.50 / 0.15 / 7.50)
+    assert (
+        call_cost("models/gemini-3.8-flash", uncached=10_000, cache_write=0, cache_read=50_000, output=800)
+        == flash
+    )
+    assert call_cost(
+        "gemini-flash-latest", uncached=1_000_000, cache_write=0, cache_read=0, output=0
+    ) == Decimal("1.5")
+    pro = call_cost("gemini-3.1-pro-preview", uncached=1_000, cache_write=0, cache_read=1_000, output=1_000)
+    assert pro == Decimal("0.016")  # 2,000 + 2,000 (cached counted as input) + 12,000 per 1M
+    assert (
+        call_cost("gemini-pro-latest", uncached=1_000, cache_write=0, cache_read=1_000, output=1_000) == pro
+    )
+    long = call_cost("gemini-3.1-pro-preview", uncached=250_000, cache_write=0, cache_read=0, output=1_000)
+    assert long == Decimal("1.018")  # above 200K prompt tokens: 4 in / 18 out
+    lite = call_cost("gemini-3.5-flash-lite", uncached=1_000_000, cache_write=0, cache_read=0, output=0)
+    assert lite == Decimal("0.3")
+    assert call_cost("gemini-embedding-2", uncached=1, cache_write=0, cache_read=0, output=0) is None

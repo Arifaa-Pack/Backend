@@ -118,26 +118,28 @@ async def test_quotation_and_negotiation_need_the_quote(
     await assign(databases, deal_id, SALES_ID)
     auth.as_(Role.SALES, SALES_ID)
     assert (await client.get(f"/v1/deals/{deal_id}")).json()["next_stages"] == ["LOST"]
-    _refused(await _move(client, deal_id, "QUOTATION"), "needs_quote_waiting")  # no quote drafted
+    _refused(await _move(client, deal_id, "QUOTATION"), "needs_quote_sent")  # no quote sent
     assert await _stage(client, deal_id) == "QUALIFIED"
 
-    assert (await client.post(f"/v1/deals/{deal_id}/quotes")).status_code == 201  # the real way in
-    assert await _stage(client, deal_id) == "QUOTATION"
-    _refused(await _move(client, deal_id, "NEGOTIATION"), "needs_quote_issued")  # Approval 1 not given
-    _refused(await _move(client, deal_id, "READY_TO_CLOSE"), "needs_final_quote")
-    assert await _stage(client, deal_id) == "QUOTATION"
+    assert (await client.post(f"/v1/deals/{deal_id}/quotes")).status_code == 201  # drafted, Approval 1 next
+    deal = (await client.get(f"/v1/deals/{deal_id}")).json()  # #319 / #320: still QUALIFIED, with the badge
+    assert (deal["stage"], deal["quotation_in_progress"]) == ("QUALIFIED", True)
+    _refused(await _move(client, deal_id, "QUOTATION"), "needs_quote_sent")  # drafted is not sent
 
-    await approve_and_send(databases, deps, deal_id, SARA)  # sent: the buyer may now reply (by phone too)
+    await approve_and_send(databases, deps, deal_id, SARA)  # sent: QUOTATION by itself (#319)
     deal = (await client.get(f"/v1/deals/{deal_id}")).json()
+    assert (deal["stage"], deal["quotation_in_progress"]) == ("QUOTATION", False)
     assert deal["next_stages"] == ["NEGOTIATION", "LOST"]
     _refused(await _move(client, deal_id, "READY_TO_CLOSE"), "needs_final_quote")  # not the final quote
     r = await _move(client, deal_id, "NEGOTIATION", reason="buyer replied on the phone")
     assert r.status_code == 200 and r.json()["stage"] == "NEGOTIATION"
-    _refused(await _move(client, deal_id, "QUOTATION"), "needs_quote_waiting")  # back only with a revision
+    r = await _move(client, deal_id, "QUOTATION")  # #327: no way back; a revised quote keeps NEGOTIATION
+    assert r.status_code == 422
 
 
 async def test_payment_and_won_have_their_own_actions(api: Api, databases: Databases, deps: CrmDeps) -> None:
-    """PAYMENT records the advance and WON creates the order: the stage button would skip both records."""
+    """WON creates the order (and records the advance, #193): the stage button would skip both records. #321:
+    no PAYMENT stage; a payment never moves the stage and a WON deal takes a later balance."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await list_deal(gw)
@@ -147,17 +149,21 @@ async def test_payment_and_won_have_their_own_actions(api: Api, databases: Datab
         with pytest.raises(RuleViolation, match="READY_TO_CLOSE"):
             await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)  # Approval 2 -> READY_TO_CLOSE
     auth.as_(Role.SALES, SALES_ID)
     assert await _stage(client, deal_id) == "READY_TO_CLOSE"
     assert (await client.get(f"/v1/deals/{deal_id}")).json()["next_stages"] == ["NEGOTIATION", "LOST"]
-    _refused(await _move(client, deal_id, "PAYMENT"), "own_action")
-    assert (await client.post(f"/v1/deals/{deal_id}/payments", json={})).status_code == 201
-    assert await _stage(client, deal_id) == "PAYMENT"
     _refused(await _move(client, deal_id, "WON"), "own_action")
-    assert (await client.post(f"/v1/deals/{deal_id}/won", json={})).status_code == 201
+    assert (await client.post(f"/v1/deals/{deal_id}/payments", json={})).status_code == 201
+    assert await _stage(client, deal_id) == "READY_TO_CLOSE"  # a payment never moves the stage
+    advance = {"amount": "5000", "currency": "AED", "paid_on": str(deps.now().date())}
+    assert (await client.post(f"/v1/deals/{deal_id}/won", json={"advance": advance})).status_code == 201
     assert await _stage(client, deal_id) == "WON"
+    assert (
+        await client.post(f"/v1/deals/{deal_id}/payments", json={"amount": "1000", "currency": "AED"})
+    ).status_code == 201
 
 
 async def test_the_buyer_reopening_the_price_still_moves_back(
@@ -170,6 +176,7 @@ async def test_the_buyer_reopening_the_price_still_moves_back(
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AiRole.QUOTATION)
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)
     auth.as_(Role.SALES, SALES_ID)
@@ -193,7 +200,9 @@ async def _sent_deal(databases: Databases, deps: CrmDeps) -> uuid.UUID:
 async def _final_deal(databases: Databases, deps: CrmDeps) -> uuid.UUID:
     """A deal whose final quote passed Approval 2: READY_TO_CLOSE."""
     deal_id = await _sent_deal(databases, deps)
-    await CrmGatewayImpl(databases, deps).mark_agreed(deal_id, AiRole.DEAL_CLOSER)
+    agreeing = CrmGatewayImpl(databases, deps)
+    await agreeing.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
+    await agreeing.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)
     return deal_id
 
@@ -202,8 +211,9 @@ async def test_no_revision_after_the_final_quote_until_the_buyer_reopens_the_pri
     api: Api, databases: Databases, deps: CrmDeps
 ) -> None:
     """§5 / §7A.1: after Approval 2 the quote is not revised (before, it went to Approval 2 again and re-sent a
-    final quote, even on a WON deal). Once the buyer reopens the price, a revision is a revision: Approval 1
-    and QUOTATION; the final quote comes again only when the buyer agrees (§5 step 9, §14.1)."""
+    final quote, even on a WON deal). Once the buyer reopens the price, a revision is a revision: Approval 1,
+    and the deal stays in NEGOTIATION (#327, 16 Dec); the final quote comes again only when the buyer agrees
+    (§5 step 9, §14.1)."""
     client, auth = api
     deal_id = await _final_deal(databases, deps)
     auth.as_(Role.SALES, SALES_ID)
@@ -212,7 +222,7 @@ async def test_no_revision_after_the_final_quote_until_the_buyer_reopens_the_pri
     assert (await _move(client, deal_id, "NEGOTIATION", reason="buyer reopens the price")).status_code == 200
     r = await client.post(revise, json={"delivery_place": "Dubai"})
     assert r.status_code == 201, r.text
-    assert await _stage(client, deal_id) == "QUOTATION"
+    assert await _stage(client, deal_id) == "NEGOTIATION"  # #327: a revised quote keeps NEGOTIATION
     assert (await open_approval(databases, deal_id)).kind == "revision"  # Approval 1, not Approval 2
 
 
@@ -359,6 +369,7 @@ async def test_an_accepted_larger_quantity_is_the_final_quotes_quantity(
     deal_id = await _sent_deal(databases, deps)  # 50,000 x AED 0.25 (the 50,000+ tier)
     verdict = await gw.evaluate_counter(deal_id, D("0.25"), D(70_000), "whatsapp")
     assert (verdict.kind, verdict.quantity) == (CounterVerdictKind.ACCEPT, D(70_000))
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     async with databases.transaction(CRM) as s:
         final = await quotes.latest_version(s, deal_id)

@@ -1,0 +1,350 @@
+{
+ "key": "s08_md_takes_over",
+ "title": "The MD takes over, approves, hands back",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the deal is the MD's while taken over",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the salesperson can still view the deal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "approvals now come to the MD",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 150 s for quotation in buyer.s08.162357@kairoxaitech.com"
+  }
+ ],
+ "steps": [
+  "18:51:39 UTC  buyer: Good morning, we are a hotel chain and need a large quantity of plastic containe",
+  "18:51:39 UTC  AI (21878 ms): Good morning! I'm Arifaa Pack's AI assistant. We can certainly help your hotel chain with that. We have microwave-safe plastic containers available in both blac",
+  "18:52:00 UTC  buyer: 650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, fir",
+  "18:52:00 UTC  AI (21018 ms): The 650 ml clear rectangular container is available from Arifa, sold in units of 500 pieces, so your 1,000,000 pieces a year comes to 2,000 units, with the firs",
+  "18:52:21 UTC  buyer: First lot by 15 February, delivered to Dubai Marina.",
+  "18:52:21 UTC  AI (21826 ms): Thank you, I've noted the first lot for 15 February 2027, delivered to Dubai Marina. So that the quotation reaches you, would you prefer WhatsApp, email or Tele",
+  "18:52:34 UTC  buyer: Send the quotation to buyer.s08.162357@kairoxaitech.com. Sofia Marin, Marina Hot",
+  "18:52:34 UTC  AI (12974 ms): Thank you, Sofia, I've noted Marina Hotels Group and the delivery to Dubai Marina. Just to confirm, is buyer.s08.162357@kairoxaitech.com.sofia your email addres",
+  "18:52:50 UTC  buyer: Yes, that is all correct.",
+  "18:52:50 UTC  AI (15121 ms): Thank you, Sofia. Your quotation request is in, and our team will review it and send it to you by email. I noticed I read your address back with \".sofia\" at the",
+  "18:52:51 UTC  deal D-2026-00029 stage QUALIFIED",
+  "18:52:53 UTC  MD: Take over",
+  "18:52:55 UTC  md: approves 'Quote Q-2026-00020 v2 (revision)' (MD approves during the takeover)"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Good morning, we are a hotel chain and need a large quantity of plastic containers.",
+   "ai": "Good morning! I'm Arifaa Pack's AI assistant. We can certainly help your hotel chain with that. We have microwave-safe plastic containers available in both black and clear, with capacities ranging from 500 cc up to 1000 cc. \n\nWhich capacity and color would work best for your needs?",
+   "statuses": [
+    "Preparing your answer…",
+    "Checking the details for you…",
+    "Looking up plastic container…"
+   ],
+   "error": null,
+   "ms": 21878,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, first lot 200,000.",
+   "ai": "The 650 ml clear rectangular container is available from Arifa, sold in units of 500 pieces, so your 1,000,000 pieces a year comes to 2,000 units, with the first lot of 200,000 pieces being 400 units. Prices will come on the quotation.\n\nHow would you like to receive the quotation: WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear rectangular plastic contain…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 21018,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "First lot by 15 February, delivered to Dubai Marina.",
+   "ai": "Thank you, I've noted the first lot for 15 February 2027, delivered to Dubai Marina. So that the quotation reaches you, would you prefer WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 21826,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Send the quotation to buyer.s08.162357@kairoxaitech.com. Sofia Marin, Marina Hotels Group.",
+   "ai": "Thank you, Sofia, I've noted Marina Hotels Group and the delivery to Dubai Marina. Just to confirm, is buyer.s08.162357@kairoxaitech.com.sofia your email address?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 12974,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Thank you, Sofia. Your quotation request is in, and our team will review it and send it to you by email. I noticed I read your address back with \".sofia\" at the end, which may not be right.\n\nJust to check the details we have for you:\nName: Sofia Marin\nEmail: buyer.s08.162357@kairoxaitech.com.sofia\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 15121,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00029"
+ ],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 557, in main\n    ap = argparse.ArgumentParser()\n            ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 445, in s08\n    \"650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, first lot 200,000.\",\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 93, in wait_mail\n    mail = wait_for(f\"{what} in {box[0]}\", probe, timeout=timeout)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 73, in wait_for\n    time.sleep(every)\n    ~~~~~~~~~~^^^^^^^\nTimeoutError: waited 150 s for quotation in buyer.s08.162357@kairoxaitech.com\n"
+ ],
+ "started": "2026-12-16T18:51:10+00:00",
+ "passed": false,
+ "finished": "2026-12-16T18:55:30+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART)",
+ "ai_runs": [
+  {
+   "at": "18:51:17",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 17478,
+   "tokens_in": 12636,
+   "tokens_out": 1049,
+   "cost_usd": "0.037860",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"plastic container\"}",
+     "result": "mw-1000-black | Plastic Container Black | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-black | Plastic Container Black | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear"
+    },
+    {
+     "tool": "search_knowledge",
+     "status": "ok",
+     "args": "{\"query\": \"plastic containers\"}",
+     "result": "[Microwave Products] Microwave Products\nPlastic containers in black and clear, 500 cc to 1000 cc. Microwave\nحاويات ميكروويف\nعلب بلاستيك\nحاويات بلاستيكية\nmicrowave containers\nplastic containers\nblack containers\nclear containers\npp containers\n\n[Plastic Container Black (750 cc)] Reference 750 cc; catal"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:51:39",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 20928,
+   "tokens_in": 45169,
+   "tokens_out": 935,
+   "cost_usd": "0.006964",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\", \"family\": \"microwave\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"quantity\": 1000000, \"application\": \"hotel chain\", \"product_sku\": \"mw-650-clear\", \"product_text\": \"650 ml clear rectangular plastic container\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 2000, \"application\": \"hotel chain; 1,000,000 pcs per year, first delivery lot 200,000 pcs\", \"product_sku\": \"mw-650-clear\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "add_timeline",
+     "status": "ok",
+     "args": "{\"summary\": \"Buyer (hotel chain) wants 650 ml clear rectangular plastic container, 1,000,000 pcs over the year (2,000 units), first lot 200,000 pcs (400 units).\"}",
+     "result": "noted"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:52:00",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 17836,
+   "tokens_in": 28438,
+   "tokens_out": 993,
+   "cost_usd": "0.024059",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-15\", \"delivery_city\": \"Dubai Marina\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28032-3d41-76a6-8358-6af20bbbd848\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"requirement_id\": \"01a28032-3d41-76a6-8358-6af20bbbd848\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:52:21",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 12902,
+   "tokens_in": 22337,
+   "tokens_out": 769,
+   "cost_usd": "0.004345",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-15\", \"delivery_city\": \"Dubai Marina\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28032-3d41-76a6-8358-6af20bbbd848\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Sofia Marin\", \"company\": \"Marina Hotels Group\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:52:35",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 15041,
+   "tokens_in": 33647,
+   "tokens_out": 1249,
+   "cost_usd": "0.003989",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-15\", \"delivery_city\": \"Dubai Marina\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28032-3d41-76a6-8358-6af20bbbd848\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Sofia Marin\", \"email\": \"buyer.s08.162357@kairoxaitech.com.sofia\", \"company\": \"Marina Hotels Group\", \"confirmed\": true, \"preferred_channel\": \"email\"}}",
+     "result": "saved the rest, but NOT the email: it is in doubt (a slip such as gmial.com, or being confirmed with the visitor). It is saved once they say yes; never save it yourself."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:52:44",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7849,
+   "tokens_in": 3700,
+   "tokens_out": 114,
+   "cost_usd": "0.002202",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:52:54",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7642,
+   "tokens_in": 3707,
+   "tokens_out": 103,
+   "cost_usd": "0.002039",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:52:56",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7639,
+   "tokens_in": 3701,
+   "tokens_out": 98,
+   "cost_usd": "0.002034",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:52:56",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 22,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

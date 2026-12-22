@@ -16,11 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.contracts import DealStage
-from kx.core.event_payloads import ContactAnonymised
+from kx.core.event_payloads import ContactAnonymised, StaffNotice
 from kx.core.identity import Channel, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.retention import PruneRule
 from kx.core.settings import RetentionSettings
+from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
@@ -30,6 +31,7 @@ from kx.crm.models import (
     ChangeRequest,
     Company,
     Contact,
+    ContactExpiredDetail,
     Deal,
     Payment,
     Quote,
@@ -57,8 +59,9 @@ BUYER_TEXT_KINDS: Final = (
     "ai_note",
     "ai_handoff",
 )
-# keys of task payloads that hold the buyer's words (the stop review, a message nobody answered, a reason)
-BUYER_TEXT_KEYS: Final = ("buyer_text", "buyer_reason", "message", "ask_unit_price_words")
+# keys of task payloads that hold the buyer's words (the stop review, a message nobody answered, a reason;
+# #232 the win-back message written from their conversation)
+BUYER_TEXT_KEYS: Final = ("buyer_text", "buyer_reason", "message", "ask_unit_price_words", "draft", "sent")
 REMOVED: Final = "[removed under retention policy]"
 BATCH: Final = 200
 
@@ -101,10 +104,17 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
     for attr in IDENTIFYING:
         setattr(contact, attr, None)
     contact.anonymised_at = now
+    contact.confirmed_at, contact.contact_check = None, {}  # #179: the check's hashes of the details
+    # #216 / #297: the buyer's expired phones, emails and Telegram ids (the notes may name the buyer)
+    await session.execute(
+        update(ContactExpiredDetail)
+        .where(ContactExpiredDetail.contact_id == contact.id)
+        .values(value=None, note="[removed under retention policy]")
+    )
     await session.execute(
         update(TimelineEvent)
         .where(TimelineEvent.contact_id == contact.id, TimelineEvent.kind.in_(MESSAGE_KINDS))
-        .values(summary="[removed under retention policy]")
+        .values(summary="[removed under retention policy]", summary_en=None)  # #323: its English too
     )
     # M8: unverified emails sit on the buyer's deal without the contact (never linked by address alone)
     await session.execute(
@@ -113,7 +123,7 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
             TimelineEvent.kind == "message_in_unverified",
             TimelineEvent.deal_id.in_(select(Deal.id).where(Deal.primary_contact_id == contact.id)),
         )
-        .values(summary="[removed under retention policy]")
+        .values(summary="[removed under retention policy]", summary_en=None)
         .execution_options(synchronize_session=False)
     )
     # D8: the AI's summary of the conversation is a copy of what the buyer said (the transcripts are deleted);
@@ -168,7 +178,7 @@ async def _erase_buyer_text(session: AsyncSession, contact: Contact) -> None:
             TimelineEvent.deal_id.in_(deals) | (TimelineEvent.contact_id == contact.id),
             TimelineEvent.kind.in_(BUYER_TEXT_KINDS),
         )
-        .values(summary=REMOVED)
+        .values(summary=REMOVED, summary_en=None)
         .execution_options(synchronize_session=False)
     )
     await session.execute(
@@ -258,11 +268,67 @@ async def run_retention(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
     on."""
     s = await deps.settings.get(session)
     counts = {"lost": 0, "idle": 0, "won": 0}
+    counts |= await requested_erasures(session, deps)  # #303: always, whatever the §22 switches say
     if not (
         s.retention_lost_lead_months or s.retention_open_lead_chat_months or s.retention_won_customer_years
     ):
         return counts
     return await _policies(session, deps, s, counts)
+
+
+async def requested_erasures(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
+    """#303 (16 Dec, Hamthan): the buyers who asked for their data to be deleted and confirmed it are hidden
+    at once (`contacts.erase_after`); this nightly pass reminds the manager the day before ("erased tomorrow;
+    restore it today if this was a mistake") and erases them for good on the day (anonymised as §22: invoice
+    numbers and amounts stay, VAT law). A buyer the manager restored is never erased."""
+    now = deps.now()
+    stmt = select(Contact).where(Contact.erase_after.is_not(None)).order_by(Contact.erase_after).limit(BATCH)
+    counts = {"erase_reminders": 0, "erased": 0, "erase_cancelled": 0}
+    for contact in (await session.execute(stmt)).scalars().all():
+        due = contact.erase_after
+        assert due is not None
+        if contact.deleted_at is None:  # restored by the manager: the erase is cancelled
+            contact.erase_after, contact.erase_reminded_at = None, None
+            counts["erase_cancelled"] += 1
+        elif due <= now:
+            await anonymise_contact(session, contact, "deletion_request", now)
+            contact.erase_after = None
+            counts["erased"] += 1
+        elif due - timedelta(days=1) <= now and contact.erase_reminded_at is None:
+            await _erase_reminder(session, contact, due)
+            contact.erase_reminded_at = now
+            counts["erase_reminders"] += 1
+    await session.flush()
+    return counts
+
+
+async def _erase_reminder(session: AsyncSession, contact: Contact, due: datetime) -> None:
+    """#303: the second notice to the manager, the day before the erase."""
+    deal_ref = await session.scalar(
+        select(Deal.id).where(Deal.primary_contact_id == contact.id).order_by(Deal.created_at.desc()).limit(1)
+    )
+    manager = await staff.manager_user(session)
+    who = contact.full_name or "a buyer"
+    await record(
+        session,
+        Actor.system("retention"),
+        "contact.erase_reminder",
+        "contact",
+        contact.id,
+        after={"erase_after": due.isoformat()},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "contact",
+            contact.id,
+            StaffNotice(
+                deal_ref=deal_ref,
+                notify=(staff.staff_contact(manager),),
+                text=f"Tomorrow ({due:%d %b %Y}) the data of {who} is erased for good: the buyer asked for "
+                "it. If this was a mistake, restore the buyer from Deleted items today.",
+                key=f"erase-reminder:{contact.id}",
+            ),
+        ),
+    )
 
 
 async def _policies(

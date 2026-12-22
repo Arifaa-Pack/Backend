@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import pathlib
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -23,7 +24,7 @@ import httpx
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
-from arifaa_pack import texts_sync
+from arifaa_pack import texts_sync, vendorlog
 from arifaa_pack.adapters import (
     EMBEDDING_MODELS,
     CmsContentSource,
@@ -44,17 +45,18 @@ from arifaa_pack.adapters import (
 from arifaa_pack.config import AppSettings, Company, app_settings, company
 from arifaa_pack.jobqueue import CeleryKicker
 from arifaa_pack.telemetry import heartbeat
-from arifaa_pack.topics import ARIFA_TOPICS
 from kx.agents import (
     AgentHandlers,
     AgentService,
     AnthropicApiProvider,
+    ChannelLinks,
     GeminiApiProvider,
     KnowledgeBase,
     KnowledgeIndexer,
     LiveKitConfig,
     ModelProvider,
     ModelRouter,
+    ModelTier,
     Tracer,
     VoiceRoute,
     VoiceRouter,
@@ -70,6 +72,7 @@ from kx.automation import (
     AutomationSettings,
     Bucket,
     CallBridge,
+    DnsDomainCheck,
     EmailChain,
     EmailSender,
     EmailVendor,
@@ -96,21 +99,29 @@ from kx.automation import (
 )
 from kx.automation import jobs as auto_jobs
 from kx.automation import retention as automation_retention
-from kx.cms import CmsDeps, ContentService, ManifestCache, WebsiteRevalidator, save_product_draft
+from kx.cms import (
+    CmsDeps,
+    ContentService,
+    ManifestCache,
+    WebsiteRevalidator,
+    save_erp_packings,
+    save_product_draft,
+)
 from kx.cms import retention as cms_retention
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
 from kx.core.contracts import SiteManifestSource
 from kx.core.db import Databases
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.events import Event, relay_once
 from kx.core.fallback import Alert, FallbackChain
-from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker
-from kx.core.logging import get_logger
+from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker, ids_of
+from kx.core.logging import bound_ids, get_logger
 from kx.core.passwords import SeedBox
 from kx.core.platform import Field, Modes, order, resolved
 from kx.core.retention import prune_batches
 from kx.core.settings import AuthSettings, CoreSettings, Environment, LogicalDb, get_settings
+from kx.core.signed import continue_url
 from kx.core.spend import SpendCaps, SpendMeter
 from kx.crm import (
     ApprovalStatusReaderImpl,
@@ -134,6 +145,7 @@ CRM_EVENT: Final = "crm.handle_event"
 log = get_logger(__name__)
 AGENTS_EVENT: Final = "agents.handle_event"
 CMS_PRODUCT_DRAFT: Final = "app.cms_product_draft"  # 18 Nov product workbook -> CMS draft
+CMS_ERP_PACKINGS: Final = "app.cms_erp_packings"  # 4 Dec ERP import -> the website products' packings (draft)
 CMS_REVALIDATE: Final = "app.cms_revalidate"  # D54 a publish -> the website re-renders its pages
 TRANSLATE_TEXT: Final = "app.translate_text"  # 18 Nov edited English message text -> other languages
 
@@ -155,7 +167,15 @@ class EventBus:
 
     async def publish(self, event: Event) -> None:
         payload = {"event": event.model_dump(mode="json")}
-        for task in self._routes.get(event.event_type, ()):
+        tasks = self._routes.get(event.event_type, ())
+        # WP-G3 (8 Dec): which handlers an event starts (none = nobody listens: a missing wire shows here)
+        with bound_ids(**ids_of(payload)):  # the event's own type, id and deal, for this one line
+            log.info(
+                "event.published",
+                aggregate=f"{event.aggregate_type}:{event.aggregate_id}",
+                subscribers=",".join(tasks) or "none",
+            )
+        for task in tasks:
             await self._store.enqueue(task, payload, dedup_key=f"event:{event.event_id}:{task}")
 
 
@@ -228,17 +248,34 @@ def _model_router(
     alert: Alert | None = None,
 ) -> ModelRouter:
     """D27 / D51: Claude Sonnet 5.5 on money turns, Haiku 5.5 on the rest, directly through the Claude API.
-    Gemini 3.8 Flash is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the
-    eval suite against it first, `kx evals --vendor gemini`); when every model fails the agents give the
-    safe reply and hand over. A standby that answers is alerted like any vendor switch (API-05)."""
+    Gemini is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the eval suite
+    against it first, `kx evals --vendor gemini`), or answers first with KX_PLATFORM__LLM_PRIMARY=gemini
+    (#315, 16 Dec: the test stack runs on Gemini; Claude, when its key is set, is then the standby). When
+    every model fails the agents give the safe reply and hand over. A standby that answers is alerted like
+    any vendor switch (API-05)."""
+    if modes.llm_primary == "gemini" and s.gemini_api_key is None:
+        raise RuntimeError(  # fail at start-up, never run silently on Claude instead
+            "KX_PLATFORM__LLM_PRIMARY=gemini needs KX_APP_GEMINI_API_KEY (a paid key); "
+            "set the key or remove KX_PLATFORM__LLM_PRIMARY"
+        )
+    gemini_ids = {
+        ModelTier.FAST: s.gemini_model_fast,
+        ModelTier.SMART: s.gemini_model_smart,
+        ModelTier.JUDGE: s.gemini_model_judge,
+    }
     providers: list[ModelProvider] = []
     for vendor in order(Field.LLM, modes, configured) or ("claude",):
         if vendor == "claude":
-            providers.append(AnthropicApiProvider(s.anthropic_api_key))
-        elif vendor == "gemini":  # 18 Nov: the client's standby when Claude is down
+            claude_ids = {
+                ModelTier.FAST: s.claude_model_fast,
+                ModelTier.SMART: s.claude_model_smart,
+                ModelTier.JUDGE: s.claude_model_judge,
+            }
+            providers.append(AnthropicApiProvider(s.anthropic_api_key, claude_ids))
+        elif vendor == "gemini":  # 18 Nov: the client's standby; #315: or the first vendor on a test stack
             if s.gemini_api_key is None:
                 raise RuntimeError("KX_PLATFORM__LLM_STANDBY=gemini needs KX_APP_GEMINI_API_KEY (a paid key)")
-            providers.append(GeminiApiProvider(s.gemini_api_key))
+            providers.append(GeminiApiProvider(s.gemini_api_key, gemini_ids))
     options = tier_options(s.llm_effort_fast, s.llm_effort_smart, s.llm_effort_judge)
     return ModelRouter(providers, options, alert=alert, company=company)
 
@@ -307,6 +344,14 @@ async def cms_product_draft(service: ContentService, dbs: Databases, job: Job) -
         log.info("cms.product_draft_skipped", code=content.code, reason="not linked to a website product")
         return
     log.info("cms.product_draft_saved", code=content.code, cms_id=saved[0], created=saved[1])
+
+
+async def cms_erp_packings(service: ContentService, dbs: Databases, job: Job) -> None:
+    """4 Dec: an ERP import in the CRM -> the linked website product's packing text, saved as a CMS draft."""
+    content = ErpPackingsChanged.model_validate(Event.model_validate(job.args["event"]).payload)
+    async with dbs.transaction(LogicalDb.CMS) as session:
+        saved = await save_erp_packings(session, content, service)
+    log.info("cms.erp_packings", cms_id=content.cms_product_id, draft=saved is not None)
 
 
 async def cms_revalidate(revalidator: WebsiteRevalidator, job: Job) -> None:
@@ -407,7 +452,10 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         dbs = Databases(core)
         stack.push_async_callback(dbs.dispose)
         http = await stack.enter_async_context(
-            httpx.AsyncClient(timeout=AutomationSettings().http_timeout_seconds)
+            httpx.AsyncClient(
+                timeout=AutomationSettings().http_timeout_seconds,
+                event_hooks=vendorlog.event_hooks(),  # WP-G4a: one vendor.http line per call
+            )
         )
         redis = Redis.from_url(str(core.redis_url))
         stack.push_async_callback(redis.aclose)
@@ -478,6 +526,10 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             if s.vapid_private_key is not None and s.vapid_private_key.get_secret_value().strip()
             else None,  # D71 (#2): browser notifications
             production=core.env is Environment.PRODUCTION,  # CRM-18: no quote with a placeholder letterhead
+            continue_link=continue_link(s.website_url, core.service_token_secret.get_secret_value()),  # #299
+            # #149: a staff member's link to the bot, so CRM notices reach their Telegram too
+            telegram_bot=(auto_s.telegram.bot_username or None) if auto_s.telegram.enabled else None,
+            link_secret=core.service_token_secret.get_secret_value(),
         )
         media = S3MediaStore(s3, st.bucket, prefix="media/")
         whatsapp = WhatsAppClient(http, auto_s.whatsapp)
@@ -509,6 +561,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             unsubscribe_link=unsubscribe_links,
             template_spend=spend,  # D34 WhatsApp-template cap
             telegram=telegram,
+            mail_domains=DnsDomainCheck() if auto_s.email_mx_check else None,  # #144 the MX check
         )
         # §14 (D21): staff reply from the CRM inbox and click-to-call, both through the company number
         crm_deps = replace(
@@ -559,6 +612,8 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             ),
             live_minutes=business.optout_live_minutes,
             company=co.code,
+            company_name=co.name,  # #229: the AI introduces itself with the company's name
+            web_turn_seconds=s.web_turn_seconds,  # #243: KX_APP_WEB_TURN_SECONDS
             on_spend=partial(spend.add, "ai_usd"),  # D34 daily AI cap
             budget_left=partial(spend.left, "ai_usd"),
             on_public_spend=partial(spend.add, "ai_usd_public"),  # M6 the website's own sub-cap
@@ -566,7 +621,12 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             price_second_opinion=s.price_second_opinion,  # M7 layer 3
             site_manifest=site_manifest,  # D61: find_products on every channel
             specialists=True,  # D56: product / manufacturing specialists on the fast model
-            topics=ARIFA_TOPICS,
+            # 4 Dec: the website's Telegram deep link (the bot's username; none = no Telegram offered)
+            channel_links=ChannelLinks(
+                core.service_token_secret.get_secret_value(),
+                auto_s.telegram.bot_username if auto_s.telegram.enabled else None,
+                whatsapp_number=auto_s.whatsapp.display_number or None,  # #165: the wa.me link
+            ),
         )
         indexer = KnowledgeIndexer(dbs, embedder, CmsContentSource(dbs))  # D54: the CMS's published text
         agents = AgentHandlers(
@@ -605,6 +665,8 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         )
         runner.register(CMS_PRODUCT_DRAFT, JobSpec(partial(cms_product_draft, cms_deps.service, dbs)))
         bus.route(ev.CATALOGUE_PRODUCT_CONTENT, CMS_PRODUCT_DRAFT)
+        runner.register(CMS_ERP_PACKINGS, JobSpec(partial(cms_erp_packings, cms_deps.service, dbs)))
+        bus.route(ev.ERP_PACKINGS_CHANGED, CMS_ERP_PACKINGS)
         revalidator = WebsiteRevalidator(
             http,
             s.website_url,
@@ -619,7 +681,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             outbound=outbound,
             ladder=ladder,
             pause_alerts=PauseAlerts(auto_s, voice, outbound),
-            followups=FollowUps(dbs, auto_s, outbound),
+            followups=FollowUps(dbs, auto_s, outbound, writer=agent_service),  # #330: the day-10 reason
             handlers=auto_handlers,
             scraper=PriceScraper(
                 databases=dbs, http=http, sources=auto_s.price_sources, timezone=core.company_timezone
@@ -710,6 +772,19 @@ def _seed_box(core: CoreSettings) -> SeedBox:
     return SeedBox(SeedBox.new_key())
 
 
+def continue_link(website_url: str | None, secret: str) -> Callable[[uuid.UUID], str | None] | None:
+    """#299 (16 Dec): the "continue the chat" link the CRM puts in the quotation and Requirement Summary
+    messages, signed with the website's session secret (30 days); None without a website address."""
+    if not website_url:
+        return None
+    site = website_url
+
+    def link(deal_id: uuid.UUID) -> str | None:
+        return continue_url(site, secret, deal_id, now=datetime.now(UTC))
+
+    return link
+
+
 def _token_issuer(core: CoreSettings) -> TokenIssuer:
     """Every API task must sign with the same key (KX_JWT_PRIVATE_KEY from Secrets Manager); a generated
     key is only for one local process."""
@@ -776,6 +851,9 @@ def _website(
     async def ai_budget_left() -> bool:
         return await spend.left("ai_usd")
 
+    async def chat_allowed() -> bool:  # #278: the website assistant's own switch (and the ladder's `hold`)
+        return not await kill_switch.engaged("web_chat")
+
     async def voice_allowed() -> bool:  # D34 voice-minute cap, D35 kill switch at `text_only`, D52 slots
         return (
             await spend.left("voice_minutes")
@@ -797,6 +875,7 @@ def _website(
         limits=PublicLimiter(limiter, public_buckets(s)),
         ai_budget_left=ai_budget_left,
         voice_allowed=voice_allowed,
+        chat_allowed=chat_allowed,
         voice=VoiceRouter(routes),
         livekit=livekit,
         trusted_ip_header=core.trusted_client_ip_header,

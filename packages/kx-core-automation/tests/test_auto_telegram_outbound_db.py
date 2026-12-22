@@ -2,7 +2,8 @@
 
 Plain text with no 24-hour window; the quote PDF as a document; a template is its approved WhatsApp wording sent
 as plain text (interim decision #139); a "telegram" or "all" stop blocks it, a WhatsApp-only stop does not;
-staff messages never go there; and no delivery-receipt check (D32 is WhatsApp's: Telegram has no receipts).
+an approval alert never goes there, a staff notice to a staff member's own linked chat does (#149); and no
+delivery-receipt check (D32 is WhatsApp's: Telegram has no receipts).
 """
 
 from __future__ import annotations
@@ -181,11 +182,22 @@ async def test_a_whatsapp_only_stop_does_not_block_telegram(tg: TgEnv) -> None:
     assert tg.telegram.sent == [("text", CHAT, "Hello")]
 
 
-@pytest.mark.parametrize("kind", [OutboundKind.APPROVAL_ALERT, OutboundKind.MD_NOTICE])
-async def test_staff_messages_never_go_to_telegram(tg: TgEnv, kind: OutboundKind) -> None:
+async def test_an_approval_alert_never_goes_to_telegram(tg: TgEnv) -> None:
     with pytest.raises(RuleViolation) as info:
-        await tg.service.send(tg_req(kind))
+        await tg.service.send(tg_req(OutboundKind.APPROVAL_ALERT))
     assert info.value.extra["reason"] == "channel" and await tg.rows() == []
+
+
+async def test_a_staff_notice_goes_to_the_staff_members_own_chat_through_the_bot(tg: TgEnv) -> None:
+    """#149 (16 Dec): a notice to the chat a staff member linked from the CRM, through the company's bot (the
+    bot's account, not an alerts number), waiting for the alert hours like every staff notice."""
+    message_id = await tg.service.send(tg_req(OutboundKind.MD_NOTICE, body="CRM alert: approval waiting"))
+    (row,) = await tg.rows()
+    assert row.kind == OutboundKind.MD_NOTICE.value
+    async with tg.db.transaction(LogicalDb.AUTOMATION) as s:
+        account = await s.get(ChannelAccount, row.channel_account_id)
+    assert account is not None and (account.channel, account.purpose) == ("telegram", "customer")
+    assert message_id == row.id
 
 
 async def test_telegram_not_configured_fails_the_message_without_retrying(auto_db: Any, clock: Clock) -> None:

@@ -9,6 +9,7 @@ import os
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -25,6 +26,7 @@ from kx.automation._shared.channels import ChannelError
 from kx.automation._shared.settings import AutomationSettings
 from kx.automation.alerts.service import VoiceAlerts
 from kx.automation.inbound.service import record_telegram
+from kx.automation.optout import service as optout
 from kx.automation.telegram.channel import SECRET_HEADER, parse_update
 from kx.automation.webhooks.router import WebhookDeps, build_router
 from kx.core.errors import install_problem_handlers
@@ -97,40 +99,49 @@ async def test_the_account_follows_a_renamed_bot(auto_db: Any) -> None:
     ]
 
 
-async def test_the_stop_command_stops_telegram_only(auto_db: Any) -> None:
-    """§8.1 steps 1-2 and 9: /stop is the whole-message stop word. 3 Dec: it stops Telegram, the channel it is
-    said on, and nothing else."""
+async def test_the_stop_command_is_passed_on_as_a_stop_word(auto_db: Any) -> None:
+    """§8.1: /stop is the whole-message stop word. #302 (16 Dec): nothing stops at the webhook; the AI asks
+    the buyer once on Telegram and only their yes stops Telegram (3 Dec: only the channel it is said on)."""
     await record(auto_db, tg_update(tg_message(text="/stop")))
-    assert await sql(auto_db, "SELECT channel, address_hash, reason FROM suppressions") == [
-        ("telegram", BUYER_HASH, "rule:telegram")
-    ]
-    logged = await sql(auto_db, "SELECT channel, scope, source, decided_by, exact_words FROM opt_out_log")
-    assert logged == [("telegram", "telegram", "rule", "word:stop", "STOP")]
+    assert await sql(auto_db, "SELECT count(*) FROM suppressions") == [(0,)]
     events = await sql(
         auto_db,
-        "SELECT event_type, payload->>'opted_out', payload->>'channel' FROM outbox_events ORDER BY sequence",
+        "SELECT event_type, payload->>'stop_word', payload->>'channel' FROM outbox_events ORDER BY sequence",
     )
-    assert events == [("consent.opted_out.v1", None, "telegram"), ("message.received.v1", "true", "telegram")]
+    assert events == [("message.received.v1", "true", "telegram")]
 
 
-async def test_use_email_instead_on_telegram_stops_telegram_only(auto_db: Any) -> None:
-    """§8.1 step 6 on the chat the buyer is in: the stop has scope telegram on the address and on the person
-    (the automation_0011 CHECK lists accept it)."""
+async def test_a_confirmed_telegram_stop_is_kept_on_the_address_and_the_person(auto_db: Any) -> None:
+    """§8.1 step 2 on the chat the buyer is in: a stop the buyer confirmed on Telegram (#302) has scope
+    telegram on the address and on the person (the automation_0011 CHECK lists accept it). "Please use email
+    instead" itself is a channel preference the AI reads, never a rule."""
     contact = uuid.uuid4()
     await record(auto_db, tg_update(tg_message(text="hi")))
     await sql(auto_db, "UPDATE threads SET contact_ref = :c", c=contact)
     await record(auto_db, tg_update(tg_message(message_id=12, text="Please use email instead")))
+    assert await sql(auto_db, "SELECT count(*) FROM suppressions") == [(0,)]
+    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
+        await optout.apply_stop(
+            s,
+            optout.StopRecord(
+                scope="telegram",
+                source="ai",
+                channel="telegram",
+                address_hashes=(BUYER_HASH,),
+                contact_ref=contact,
+                deal_ref=None,
+                thread_ref=None,
+                words="yes",
+                reason=None,
+                decided_by="buyer_confirmed:stop",
+                language="en",
+                at=datetime.now(UTC),
+            ),
+        )
     assert await sql(auto_db, "SELECT channel, address_hash FROM suppressions") == [("telegram", BUYER_HASH)]
     assert await sql(auto_db, "SELECT contact_ref, scope FROM contact_suppressions") == [
         (contact, "telegram")
     ]
-    assert await sql(auto_db, "SELECT scope, decided_by FROM opt_out_log") == [
-        ("telegram", "channel:use email instead")
-    ]
-    (scope,) = await sql(
-        auto_db, "SELECT payload->>'scope' FROM outbox_events WHERE event_type = 'consent.opted_out.v1'"
-    )
-    assert scope == ("telegram",)
 
 
 # ---------------------------------------------------------------- files through the bot
@@ -195,7 +206,7 @@ async def test_a_telegram_voice_note_becomes_text_and_a_spoken_channel_stop_stop
     ]
     (said,) = await record(auto_db, tg_update(tg_message(message_id=12, voice=voice | {"file_id": "VOICE2"})))
     await jobs._ingest_media(replace(rt, speech=Speech("please use email instead")), said)
-    assert await sql(auto_db, "SELECT channel, address_hash FROM suppressions") == [("telegram", BUYER_HASH)]
+    assert await sql(auto_db, "SELECT count(*) FROM suppressions") == [(0,)]  # #302: the AI reads it
     await jobs.relay_all(rt)
     received = [e for e in published if e.event_type == "message.received.v1"]
     assert [e.payload["text"] for e in received] == ["I need 50,000 jars", "please use email instead"]
@@ -323,3 +334,15 @@ def test_automation_0011_upgrades_downgrades_and_upgrades_again(pg_databases: di
     finally:
         with psycopg.connect(admin, autocommit=True) as c:
             c.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+async def test_a_staff_members_start_link_goes_to_the_crm_and_never_becomes_a_buyer(auto_db: Any) -> None:
+    """#149 (16 Dec): "/start st_<token>" from the CRM's staff link is passed to the CRM (which checks it): no
+    buyer thread, no inbound message, no AI turn."""
+    update = tg_update(tg_message(text="/start st_" + "A" * 43))
+    assert await record(auto_db, update) == []
+    assert await sql(auto_db, "SELECT count(*) FROM threads") == [(0,)]
+    assert await sql(auto_db, "SELECT count(*) FROM inbound_messages") == [(0,)]
+    (event,) = await sql(auto_db, "SELECT event_type, payload FROM outbox_events")
+    assert event[0] == "staff.telegram_linked.v1"
+    assert (event[1]["payload"], event[1]["chat_id"]) == ("st_" + "A" * 43, BUYER)

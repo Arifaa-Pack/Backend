@@ -12,6 +12,9 @@ from kx.cms.models import SCHEMA, AuditEntry
 from kx.core.event_payloads import EventPayload, make_event
 from kx.core.events import Outbox
 from kx.core.identity import new_id
+from kx.core.logging import get_logger
+
+log = get_logger(__name__)
 
 
 async def record(
@@ -36,6 +39,8 @@ async def record(
             detail=detail or {},
         )
     )
+    # WP-G4c (8 Dec): a CMS change (draft, publish, media, import) as one line
+    log.info("cms.changed", action=action, collection=collection, key=key, version=version, actor=actor)
     for event_type, payload in events:
         await Outbox.add(
             session,

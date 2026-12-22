@@ -84,6 +84,7 @@ def _registered_handlers() -> dict[str, set[str]]:
         out.setdefault(event, set())  # wrapped in `_once`; names are checked below by package
     out.setdefault(ev.MESSAGE_TEXT_CHANGED, set()).add("arifaa_pack.texts_sync:translate_text")
     out.setdefault(ev.CATALOGUE_PRODUCT_CONTENT, set()).add(featuremap.ref(container.cms_product_draft))
+    out.setdefault(ev.ERP_PACKINGS_CHANGED, set()).add(featuremap.ref(container.cms_erp_packings))  # 4 Dec
     out.setdefault(ev.CONTENT_PUBLISHED, set()).add(featuremap.ref(container.cms_revalidate))
     return out
 

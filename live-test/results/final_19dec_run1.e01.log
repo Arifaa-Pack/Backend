@@ -1,0 +1,49 @@
+== e01_email_buyer_to_won: E-mail buyer: first mail to the locked order and WON (Gulf Bites, Dubai)
+  [e01_email_buyer_to_won] buyer e-mails: Hello,
+
+We run Gulf Bites Restaurants in Dubai. We need the 650 ml clear rectang
+  [e01_email_buyer_to_won] AI by e-mail 'Arifaa Pack Requirement Summary D-2026-00063' ['D-2026-00063-27b6d9eaba83.pdf']: Hi Ahmed Khan, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotati
+  [e01_email_buyer_to_won] PASS  M8: the bridged e-mail (Hostinger DKIM) is a trusted sender, not junk
+  [e01_email_buyer_to_won] PASS  §11.1: the AI never states a price before a quote exists
+  [e01_email_buyer_to_won] PASS  the deal is qualified from the e-mails alone
+  [e01_email_buyer_to_won] PASS  J5: the preferred channel is e-mail, from the buyer's own words
+  [e01_email_buyer_to_won] quote v1 drafted by the CRM: AED 5916.7500
+  [e01_email_buyer_to_won] sales: Revise - delivery '10-14 working days after order confirmation'
+  [e01_email_buyer_to_won] sales: approves 'Quote Q-2026-00050 v2 (revision)' (the quote for the buyer)
+  [e01_email_buyer_to_won] AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' ['v2-03c544835b6ce8e8.pdf']: Hi Ahmed Khan,
+
+Here is your updated quotation Q-2026-00050 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at 
+  [e01_email_buyer_to_won] PASS  the approved quote reaches the buyer by e-mail with its PDF, in the thread
+  [e01_email_buyer_to_won] PASS  #319: QUOTATION once the quote was sent
+  [e01_email_buyer_to_won] FAIL  J4: the buyer is told the reference - D-2026-00063
+  [e01_email_buyer_to_won] buyer e-mails: Thank you. We accept the quotation, please go ahead with the order.
+  [e01_email_buyer_to_won] AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : Here are the agreed terms for your order:
+
+- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)
+- Quantity: 100 units (50,000 pcs)
+- Un
+  [e01_email_buyer_to_won] PASS  J3: the first agreement only reads the terms back (no final quote yet)
+  [e01_email_buyer_to_won] buyer e-mails: Yes, those terms are correct. Please go ahead.
+  [e01_email_buyer_to_won] AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : Thank you for confirming. The final quotation for your order reference D-2026-00063 is now being reviewed by our sales team, and Sara Test Sales will send it ov
+  [e01_email_buyer_to_won] PASS  J3: the buyer's clear yes drafts the FINAL quote for Approval 2
+  [e01_email_buyer_to_won] PASS  #335: the final version keeps the delivery the salesperson set
+  [e01_email_buyer_to_won] sales: approves 'Quote Q-2026-00050 v3 (final)' (final quote)
+  [e01_email_buyer_to_won] AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' ['v3-ec128fcd55eacb13.pdf']: Hi Ahmed Khan,
+
+Here is your final quotation Q-2026-00050 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at ou
+  [e01_email_buyer_to_won] PASS  READY_TO_CLOSE after the final quote
+  [e01_email_buyer_to_won] PASS  J2: no automatic takeover at READY_TO_CLOSE
+  [e01_email_buyer_to_won] buyer e-mails: Can you reduce the price a little more for us?
+  [e01_email_buyer_to_won] AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : Your order D-2026-00063 (50,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — erp_units: 100) is confirmed and locked at the agree
+  [e01_email_buyer_to_won] PASS  J3/Q1 (email): the locked-order line names the reference D-2026-00063
+  [e01_email_buyer_to_won] PASS  J3/Q1 (email): and the salesperson's work phone from the CRM
+  [e01_email_buyer_to_won] PASS  J3 (email): no price in the locked-order line
+  [e01_email_buyer_to_won] buyer e-mails: Understood. Separately, do you also sell matching lids for this container?
+  [e01_email_buyer_to_won] AI by e-mail 'Re: Enquiry: 650 ml containers for Gulf Bites (0629)' : I will have it confirmed with our sales team whether matching lids are supplied separately for the 650 cc clear plastic container. 
+
+Would you like us to includ
+  [e01_email_buyer_to_won] PASS  J3: the chat never freezes after the lock (a normal answer)
+  [e01_email_buyer_to_won] sales: Mark WON with the 50% advance AED 2958.38
+  [e01_email_buyer_to_won] PASS  WON with the advance
+== e01_email_buyer_to_won: FAILED (16/17 checks)
+AI spend this call: [['gemini-3.1-pro-preview + gemini-3.8-flash', '6', '0.1247'], ['gemini-3.8-flash', '1', '0.0036'], ['models/gemini-3.8-flash', '2', '0.0000']]

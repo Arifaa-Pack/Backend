@@ -13,8 +13,9 @@ from hypothesis import strategies as st
 from sqlalchemy import select
 
 from kx.agents.graphs.deal import BuyerAsk
-from kx.agents.router.service import PAYMENT_TOPIC, route
-from kx.agents.testing import make_deal
+from kx.agents.roles.registry import DEFAULT_SPECS, GraphName
+from kx.agents.router.service import route
+from kx.agents.testing import make_deal, tool_call
 from kx.core.auth import Principal, Role
 from kx.core.contracts import AllowedPrice, DealStage
 from kx.core.db import Databases
@@ -46,10 +47,9 @@ async def world(databases: Databases) -> AsyncIterator[World]:
 
 async def issued_deal(w: World, qty: int = 50_000) -> uuid.UUID:
     deal = await w.new_lead(qty=qty)
+    # #246 (16 Dec): the AI's request_quote drafts the first quote (the CRM does it at full qualification)
     await w.ai(
-        deal,
-        "Please send me the price.",
-        ["Reply any time if you plan bigger volumes.", "Your quotation is being prepared."],
+        deal, "Please send me the price.", [tool_call("request_quote"), "Your quotation is being prepared."]
     )
     a = await w.open_approval(deal)
     async with w.dbs.transaction(CRM) as s:
@@ -69,10 +69,10 @@ async def test_ai_never_sees_the_minimum_cost_or_steps(world: World) -> None:
             assert word not in dumped, (step, word)
         offered = {p.amount for p in (await w.gw.deal_context(deal)).allowed_prices}
         assert D("0.23") not in offered  # the floor is never an allowed price before it is offered
-        await w.ai(
+        await w.ai(  # #151: the first step is AED 0.24 (whole fils), never the 0.23 floor
             deal,
-            "Can you do 0.24?",
-            [BuyerAsk(intent="counter", ask_unit_price=D("0.24")), "I can offer AED 0.2433 per piece."],
+            "Can you do 0.235?",
+            [BuyerAsk(intent="counter", ask_unit_price=D("0.235")), "I can offer AED 0.24 per piece."],
         )
 
 
@@ -84,7 +84,7 @@ async def test_a_reply_naming_the_minimum_is_blocked(world: World) -> None:
     for leak in (
         "Our floor is AED 0.23 per piece.",
         "The minimum is 0.23 AED.",
-        "Next step would be AED 0.2367.",
+        "Next step would be AED 0.24.",
     ):
         assert not check_prices(leak, ctx.allowed_prices, default_currency="AED").ok, leak
     reply = await w.ai(
@@ -112,34 +112,30 @@ def test_guard_never_lets_an_unlisted_amount_through(noise: str) -> None:
 
 # ---------------------------------------------------------------- payment always goes to a person
 @pytest.mark.parametrize(
-    "text",
-    [
-        "What are your payment terms?",
-        "Can we do 30% advance and the rest on delivery?",
-        "Send your bank details please",
-        "Can you give us 60 days credit?",
-        "We pay by letter of credit",
-        "كيف يتم الدفع؟",
-    ],
-)
-@pytest.mark.parametrize(
     "stage", [DealStage.NEW, DealStage.QUALIFIED, DealStage.QUOTATION, DealStage.NEGOTIATION]
 )
-def test_payment_topics_route_to_the_change_request_path_in_every_open_stage(
-    text: str, stage: DealStage
-) -> None:
-    assert PAYMENT_TOPIC.search(text)
-    rt = route(text, make_deal(stage, allowed=[("0.25", "unit")], unit_price="0.25"))
-    assert (rt.graph.value if rt.graph else None, rt.reason) == ("deal", "payment_to_salesperson")
+def test_payment_reaches_a_person_in_every_open_stage(stage: DealStage) -> None:
+    """#301 (16 Dec): no payment word list routes the message any more. After a quote the deal graph's
+    reading takes the payment part to the salesperson (#249); before it the conversation agent does, with
+    raise_change_request (type payment), which every answering role has."""
+    deal = make_deal(stage, allowed=[("0.25", "unit")], unit_price="0.25")
+    rt = route(deal)
+    assert rt.action == "reply"
+    if stage in (DealStage.NEW, DealStage.QUALIFIED):
+        spec = next(s for s in DEFAULT_SPECS if s.role is rt.role)
+        assert rt.graph is GraphName.CONVERSATION and "raise_change_request" in spec.tools
+    else:
+        assert rt.graph is GraphName.DEAL
 
 
 @pytest.mark.db
 async def test_payment_question_becomes_a_payment_change_request_and_no_price(world: World) -> None:
     w = world
     deal = await issued_deal(w)
-    reply = await w.ai(
-        deal, "Can we pay 30% advance and the balance on delivery?", [BuyerAsk(intent="question")]
-    )
+    words = "Can we pay 30% advance and the balance on delivery?"
+    # #249 (16 Dec): the reading sets the payment part; the AI writes the question after the fixed line
+    script = [BuyerAsk(intent="other", payment=words), "Anything else about the containers I can help with?"]
+    reply = await w.ai(deal, words, script)
     # #7 (1 Dec): the salesperson talks payment; no promise of an updated quotation
     assert reply and "payment details" in reply and "quotation" not in reply
     assert await w.sql("SELECT type FROM crm.change_requests WHERE deal_id = :d", d=deal) == [("payment",)]
@@ -150,7 +146,9 @@ async def test_payment_question_becomes_a_payment_change_request_and_no_price(wo
 async def test_a_salesperson_cannot_approve_another_salespersons_deal(world: World) -> None:
     w = world
     deal = await w.new_lead(qty=50_000)
-    await w.ai(deal, "Please send me the price.", ["Reply any time.", "Your quotation is being prepared."])
+    await w.ai(
+        deal, "Please send me the price.", [tool_call("request_quote"), "Your quotation is being prepared."]
+    )
     a = await w.open_approval(deal)
     with pytest.raises(Forbidden):
         async with w.dbs.transaction(CRM) as s:
@@ -183,7 +181,9 @@ async def test_the_owner_is_read_only_during_an_md_takeover(world: World) -> Non
 async def test_each_grant_is_single_use(world: World) -> None:
     w = world
     deal = await w.new_lead(qty=50_000)
-    await w.ai(deal, "Please send me the price.", ["Reply any time.", "Your quotation is being prepared."])
+    await w.ai(
+        deal, "Please send me the price.", [tool_call("request_quote"), "Your quotation is being prepared."]
+    )
     a = await w.open_approval(deal)
     async with w.dbs.transaction(CRM) as s:
         await approvals.decide(s, w.deps, a.id, SARA, decision="approve")

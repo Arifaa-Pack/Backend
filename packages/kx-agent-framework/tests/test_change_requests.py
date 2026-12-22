@@ -42,11 +42,13 @@ def sara_deal() -> DealContext:
 async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promise() -> None:
     deal = sara_deal()
     gw = FakeCrmGateway(deal)
+    question = "Which city should the delivery go to?"
     model = ScriptedChatModel(
         script=[
             BuyerAsk(
                 intent="change", change_type="delivery", change_field="delivery_time", requested="5 days"
-            )
+            ),
+            question,
         ]
     )
     text = "Can you deliver in 5 days?"
@@ -54,17 +56,14 @@ async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promi
     ((name, (kind, words, fields)),) = gw.calls
     assert (name, kind, words) == ("raise_change_request", "delivery", text)
     assert fields == (ChangeField(field="delivery_time", requested="5 days"),)
-    assert (
-        out["reply"]
-        == (
-            "Good question — I've passed this to Sara from our sales team. "
-            "You'll get an updated quotation within 4 working hours."
-            " Meanwhile, would you like a sample or the lid option?"  # #113: the open request's holding line ends with a follow-up question
-        )
+    assert out["reply"] == (
+        "Good question — I've passed this to Sara from our sales team. "
+        "You'll get an updated quotation within 4 working hours. " + question  # #150: the AI's question
     )
     assert PROMISE.search(out["reply"]) is None
     assert check_prices(out["reply"], ()).ok  # no amount at all
-    assert len(model.calls) == 1  # the reply is the fixed phrase, not LLM-written
+    # the reading, then the question after the fixed phrase (the phrase itself is not LLM-written)
+    assert len(model.calls) == 2 and "Never offer a sample, a lid" in str(model.calls[1][0].content)
 
 
 @pytest.mark.parametrize(
@@ -76,9 +75,12 @@ async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promi
     ],
 )
 async def test_payment_always_goes_to_the_salesperson(text: str) -> None:
+    """#249 / #301 (16 Dec): the model reads the payment part (no word list); the salesperson gets it."""
     deal = sara_deal()
     gw = FakeCrmGateway(deal)
-    model = ScriptedChatModel(script=[BuyerAsk(intent="question")])  # even if the model misses it
+    model = ScriptedChatModel(
+        script=[BuyerAsk(intent="other", payment=text), "Is there anything else about the order I can note?"]
+    )
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(deal, gw))
     assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "payment"
     assert "evaluate_counter" not in [c[0] for c in gw.calls]
@@ -189,6 +191,18 @@ async def test_a_delivery_wish_before_any_quotation_is_the_requirement_not_a_cha
     gw, result = await _call_before_a_quote(stage, "delivery", "Delivery within the next two weeks.")
     assert "raise_change_request" not in [c[0] for c in gw.calls]
     assert result.startswith("not raised") and "update_requirement" in result and "needed_by" in result
+
+
+@pytest.mark.parametrize("stage", [DealStage.NEW, DealStage.QUALIFIED])
+async def test_printing_before_any_quotation_is_saved_on_the_requirement(stage: DealStage) -> None:
+    """§23 scenario 5 (17 Dec live test, Gemini Pro): a logo on the lid was raised as a change request three
+    times ("an updated quotation within 4 working hours", before any quotation existed) and the CRM then
+    quoted the plain container at list price. Saved on the requirement, the CRM makes it a Pricing needed task."""
+    gw, result = await _call_before_a_quote(stage, "printing", "2-colour logo on the lid, red and black")
+    assert "raise_change_request" not in [c[0] for c in gw.calls]
+    (patch,) = [c[1] for c in gw.calls if c[0] == "update_requirement"]
+    assert patch.spec == {"printing": "2-colour logo on the lid, red and black"}
+    assert result.startswith("saved on the requirement") and "4 working hours" not in result
 
 
 async def test_samples_before_any_quotation_still_go_to_the_salesperson() -> None:

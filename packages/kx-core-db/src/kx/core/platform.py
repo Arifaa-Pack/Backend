@@ -62,6 +62,9 @@ ELEVENLABS_ONLY_LANGUAGES: Final = frozenset({"ta"})  # D52: Tamil voice only th
 EMBEDDING_CHOICES: Final = ("bge-m3", "qwen3")
 AI_TRACE_CHOICES: Final = ("phoenix", "langfuse")
 LLM_STANDBY_CHOICES: Final = ("none", "gemini")
+# #315 (16 Dec): which AI vendor answers first. Tests run on Gemini (paid key) with Claude kept for a few
+# capped calls; production uses the split chosen by #294. The other vendor, when configured, is the standby.
+LLM_PRIMARY_CHOICES: Final = ("claude", "gemini")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +76,7 @@ class Modes:
     llm_standby: str = "none"
     embeddings: str = "bge-m3"
     ai_trace: str = "phoenix"
+    llm_primary: str = "claude"
 
     def mode(self, field: Field) -> Plan:
         return self.fields[field]
@@ -85,6 +89,7 @@ def resolve_modes(
     llm_standby: str = "none",
     embeddings: str = "bge-m3",
     ai_trace: str = "phoenix",
+    llm_primary: str = "claude",
 ) -> Modes:
     """Preset + per-field overrides -> one plan per field. Paid-only fields ignore a `free` preset but refuse
     an explicit `free` override (a configuration error, not something to run with silently)."""
@@ -101,12 +106,13 @@ def resolve_modes(
             fields[field] = override or plan
     for name, value, allowed in (
         ("LLM_STANDBY", llm_standby, LLM_STANDBY_CHOICES),
+        ("LLM_PRIMARY", llm_primary, LLM_PRIMARY_CHOICES),
         ("EMBEDDINGS", embeddings, EMBEDDING_CHOICES),
         ("AI_TRACE", ai_trace, AI_TRACE_CHOICES),
     ):
         if value not in allowed:
             raise PlatformConfigError(f"KX_PLATFORM__{name}={value!r}: choose one of {', '.join(allowed)}")
-    return Modes(plan, fields, llm_standby, embeddings, ai_trace)
+    return Modes(plan, fields, llm_standby, embeddings, ai_trace, llm_primary)
 
 
 def order(
@@ -116,13 +122,22 @@ def order(
     to the field's last resort (text chat, safe reply, hand-over …)."""
     plan = modes.mode(field)
     vendors = VENDORS[field][plan]
-    if field is Field.LLM and modes.llm_standby == "gemini":
-        vendors = (*vendors, "gemini")
+    if field is Field.LLM:
+        vendors = _llm_vendors(modes)
     if field in (Field.STT, Field.TTS) and language in TEXT_ONLY_LANGUAGES:
         return ()
     if field is Field.TTS and language is not None:
         vendors = _tts_for_language(vendors, language)
     return tuple(v for v in vendors if v in configured)
+
+
+def _llm_vendors(modes: Modes) -> tuple[str, ...]:
+    """Claude, then Gemini when it is the standby; with `llm_primary=gemini` Gemini answers first and Claude
+    (when its key is set) is the standby, so a test stack runs on Gemini and spends Claude only on a
+    failure."""
+    if modes.llm_primary == "gemini":
+        return ("gemini", "claude")
+    return ("claude", "gemini") if modes.llm_standby == "gemini" else ("claude",)
 
 
 def _tts_for_language(vendors: tuple[str, ...], language: str) -> tuple[str, ...]:
@@ -172,6 +187,7 @@ def summary(modes: Modes, configured: Collection[str]) -> list[dict[str, str]]:
         for r in resolved(modes, configured)
     ]
     rows += [
+        {"field": "llm_primary", "mode": modes.llm_primary, "order": "", "missing": ""},
         {"field": "llm_standby", "mode": modes.llm_standby, "order": "", "missing": ""},
         {"field": "embeddings", "mode": modes.embeddings, "order": "", "missing": ""},
         {"field": "ai_trace", "mode": modes.ai_trace, "order": "", "missing": ""},

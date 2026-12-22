@@ -26,6 +26,7 @@ from test_price_list_db import list_deal
 
 from kx.core import events as ev
 from kx.core.auth import Role
+from kx.core.contracts import AiRole
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import DealQualified, MessageReceived, make_event
@@ -139,11 +140,33 @@ async def test_a_manual_deal_without_a_catalogue_item_asks_a_person_to_price_it(
     assert len(await open_tasks(databases, deal_id, "pricing_needed")) == 1
 
 
-async def test_an_ai_deal_is_not_drafted_by_the_event(databases: Databases, deps: CrmDeps) -> None:
-    """The AI asks for its quote in its own turn: drafting on the event as well would race it."""
-    deal_id = await list_deal(CrmGatewayImpl(databases, deps))
+async def test_an_ai_deal_is_drafted_at_full_qualification_once(databases: Databases, deps: CrmDeps) -> None:
+    """#246 (16 Dec): an AI deal gets its first quote as soon as it is fully qualified, with no price word
+    from the buyer; it waits for Approval 1 as usual. The AI's own request in the same turn, and a replayed
+    event, find the version waiting and never draft a second one (both take the deal row first)."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await list_deal(gw)
     await qualified_event(databases, deps, deal_id)
-    assert await versions(databases, deal_id) == []
+    drafted = await versions(databases, deal_id)
+    assert [(v.version_no, v.status) for v in drafted] == [(1, "pending_approval")]
+    await gw.request_quote(deal_id, AiRole.QUOTATION)  # the AI's request_quote after try_qualify
+    await qualified_event(databases, deps, deal_id)  # a replay
+    assert [v.id for v in await versions(databases, deal_id)] == [drafted[0].id]
+    # D9: the AI's line from quote.submitted is stored once; a redelivered event never replaces it
+    await gw.set_cover_note(deal_id, "Tell us about regular orders.", AiRole.QUOTATION)
+    await gw.set_cover_note(deal_id, "Another line.", AiRole.QUOTATION)
+    assert [v.cover_note for v in await versions(databases, deal_id)] == ["Tell us about regular orders."]
+
+
+async def test_an_ai_deal_quoted_by_the_ai_first_is_not_drafted_again(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """The other order of the same race: the AI's request_quote drafted first; the event then drafts nothing."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await list_deal(gw)
+    await gw.request_quote(deal_id, AiRole.QUOTATION)
+    await qualified_event(databases, deps, deal_id)
+    assert len(await versions(databases, deal_id)) == 1
 
 
 # ---------------------------------------------------------------- WP-E13: staff make the final quote

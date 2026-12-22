@@ -7,6 +7,77 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 19 Dec, afternoon. Hamthan's answers 1-9: the frontend list and the screen fixes (#351-#355)
+
+Hamthan answered the nine questions (OPEN_QUESTIONS #345, #347, #349 confirmed; #351-#355 new) and asked for the
+backend list items that need no decision, the CMS packing field and rich text, and the screen fixes on
+`Hamthan_Fix` in each frontend repo. Usability only: no flow, AI, tool, agent, guard or restriction changes.
+
+- **Backend (`Debug_Logs`, pushed 2f93d54):** 87fa827 the decisions; 020aa0a BE-04 (a new authenticator waits
+  beside the live one, crm_0046); c3e5f08 BE-10, BE-25; afce451 BE-03, 07, 08, 09, 20, 21, 24, 27, 29 (BE-21 / 24
+  paged by `offset`, so the answers keep their shape); d1ae7bf the CMS: one packing field (cms_0004), checked rich
+  text (`kx.cms._shared.richtext`), `x-format` / `x-admin`, bulk, order, search, one version, media usage / rename /
+  deleted list, list thumbnails, editors and missing Arabic; 52ba495 hand-off regenerated; 2f93d54 the approver's
+  agreement line per unit of N pieces, and the soft-delete test on its own product (BE-03).
+- **Corrections:** BE-06 was refused by mistake in the first table: `POST /v1/products` exists (#205). BE-05 and
+  BE-20 (1) were already done. `publish_at` (CMS) is not built yet.
+- **Tests:** CMS 36/36 DB (new `test_cms_19dec_db.py`, 4), 44 non-DB; CRM 544 with one failure, fixed (the
+  soft-delete test used the seed product, now refused by BE-03), then 43/43 on the touched files; root 714/714
+  (tests/db, unit, spec); ruff, mypy --strict and lint-imports (13 kept) clean.
+- **Live stack:** image rebuilt, migrations crm_0046 and cms_0004 run (backup first: 235 of 261 product versions
+  moved `qty` into `specs.pieces_per_carton`, none left). The two CMS "backend errors" re-run from outside: the
+  preview link answers 200; the upload start 201, the file 200, confirm, rename and delete 200. The upload only
+  fails in a PC browser because the signed address names `minio:9000` (a hosts-file line fixes it; R2 on the server).
+- **Screens (`Hamthan_Fix`, pushed):** CRM 6a19510 (walk-through 2.1-3.6, 3.9, BE-31, then the hydration
+  follow-up, the refusal as a sentence and the quote table's two-line cells; build, tsc, eslint pass), CMS 9f93449
+  (b509304 rich-text editor, x-format / x-admin, bulk, order, search, versions, media, sign-in tip; 26ae99e
+  thumbnail fallback and "ERP import"; then Nishath's later 3896887 merged in: her new Overview kept, the search
+  added above it), Website 8990872 (rich text drawn as React elements, packing from `specs.pieces_per_carton`).
+  What changed, item by item: `docs/handoff/improvment_frontend.md` section 0 (images `*_fixed.png`).
+- **Walk-through after the fixes** (`live-test/results/fe_usability_fixed/`): 50 pages, 0 console errors and 0
+  failed calls except the two expected ones (the salesperson's 403 `not_assigned` on another's deal, the script's
+  404 for a CMS collection that does not exist). The hydration errors the first fix caused on four CRM pages
+  (the `<Suspense>` of 2.1) were found and fixed (`HydrationSafeSession`, the page-title slot).
+- **Clean-up:** the test salesperson `kx.sales19` was soft-deleted on the local stack after testing (#349);
+  restore it from Deleted items before a salesperson walk-through. Its 9 local test deals are unchanged.
+- **AI spend:** none this afternoon (no live AI scenario). Total for 19 Dec: Gemini USD 1.62, Claude USD 0.
+
+## 19 Dec. J1-J8 (Hamthan's live test of 18 Dec)
+
+Built in one session on `Debug_Logs` (plan: `docs/V1_CHANGE_PLAN.md` "19 Dec chat-flow plan"; decisions
+OPEN_QUESTIONS #337-#344). Each J ran its narrow tests, then the Linux runner per package, mypy --strict,
+lint-imports (13 kept) and ruff.
+
+- J1-J4: see the plan's table; 524 CRM, 465 agent DB tests green at J4.
+- J5 (e966703): 526 CRM (3 new), 469 agent, 92 root DB / scenario tests green; 1,283 non-DB.
+- J6 (2044a2c): 5 new agent tests (target total, no invented quantity, ex-works wording, waiting line);
+  1,288 non-DB green.
+- J7 (70cfdb9): the CRM run after the note change is recorded in the J7 commit. J8 (e8dec82): the SRS's 19 Dec
+  lines, OPEN_QUESTIONS #337-#344, the plan, the hand-off notes.
+
+## 19 Dec. The final live test (#344): the whole product three times, every channel
+
+Scheduled while Hamthan was away (06:14 IST); decisions taken alone are in OPEN_QUESTIONS #345-#350 for him to
+confirm. Report: `live-test/FINAL_TEST_19DEC.md`; summary: `docs/AI_TESTED_REPORT.md` section 8a; scripts:
+RUN_FROM_SCRATCH section 10a.
+
+- **Runs:** 06:29-07:11 IST on `kxlocal`, Gemini only. Ten scenarios: e-mail (a test buyer at Hostinger, the IMAP
+  bridge restored from f004ea7^ as a test-only helper, in a new `import` mode, #345), Telegram (the real webhook,
+  simulated chats) and the website chat. **10/10 pass**, four of them after a fix and a re-run (first attempts kept
+  under `first_attempt/`), two after re-checking a script mistake from the recorded data.
+- **Bugs fixed** (each with its test; image rebuilt; scenario run again): 3ea27c0 the quote line printed the CRM's
+  own keys (#346); 3ae500d the second of two orders in one chat stayed NEW (#347); e6b5cde the refusal text for a NEW
+  deal without a salesperson (#348); bb697e5 a stop after the quotation was read as a refusal (#350).
+- **Tests after the fixes:** agents package 477 (Linux runner, 0 failures), CRM package 533, CRM-related 35; mypy
+  --strict and ruff clean on the touched files.
+- **AI spend:** USD 1.62 on Gemini (about INR 140 of the INR 500 allowed); Claude USD 0.00 of the USD 4 allowed.
+- **Test setup:** the local test salesperson `kx.sales19` with a test work phone (#349), because `kx.sales` had become
+  Hamthan's own manager login.
+- **The frontend, the same session:** Nishath's current work is on `vercel_version1` (her `Nishath` branch stopped
+  on 2 Dec and is contained in it), Rizwan's on `rizwan`; both pulled into `frontend/` and run against `kxlocal`;
+  the screen walk-through (`live-test/scripts/fe_usability.mjs`) and its findings go to
+  `docs/handoff/improvment_frontend.docx`.
+
 ## WP1. Database migration 0002
 
 **Plan.** Files: `migrations/{crm,automation,agents}/versions/0002_v1_flow.py`, a raw-SQL helper in
@@ -1881,3 +1952,856 @@ format, mypy (364 files), import-linter (13 contracts): clean. `kx map` regenera
 `kx-cms` 29, `kx-agent-framework` 307, `kx-core-automation` 282 (4 skipped: redis-server), root `tests/` 574
 (1 skipped: Redis): 1,630 tests, 0 failures. ruff, ruff format, mypy (364 files), import-linter (13 contracts):
 clean. Hand-off pack and `FEATURE_MAP.md` regenerated.
+
+
+## 4-5 Dec (night): the 4 Dec bug report (branch `Bug_Fix_1`, WP-F1 … WP-F11)
+
+Hamthan's report (4 Dec, 23:13) and his four answers before the run (soft delete + deleted view; Telegram deep link;
+live test from the Desktop repo, test contacts only; frontend repos `Arifaa-Pack/CRM`, `/CMS`, `/Website`). Plan
+and root causes: `V1_CHANGE_PLAN.md` "4 Dec bug report fixes". Questions for later: `OPEN_QUESTIONS.md` #158–#172.
+
+* **Code** (each WP its own commit on `Bug_Fix_1`): WP-F1 the second product never replaces the first (website
+  conversation keeps its deal; ProductKey; no duplicate deal; line ids and other deals in every turn); WP-F2 no
+  glued sentences; WP-F3/F4 quantities in the ERP unit, shipping cartons suggested and confirmed; WP-F5 staff pick a
+  line's catalogue item (`line_not_matched`); WP-F6 exactly one MD; WP-F7 soft delete, deleted-items lists and
+  restore (CRM + CMS; crm_0031, cms_0003); WP-F8 ERP import -> CMS packing drafts; WP-F9 Telegram deep link;
+  WP-F10 one website visit keeps its deals (renew, merge); WP-F11 guard and prompt clarity.
+* **Docs**: SRS lines *(updated 5 Dec)* (one-time permission; ⚠ Arifa must approve), the frontend hand-off
+  `docs/handoff/BUGFIX1_FRONTEND_CHANGES.md`, API docs / OpenAPI / Postman / FEATURE_MAP regenerated, RUN_FROM_SCRATCH.
+* **Live test** (stack `kxlive` from the Desktop repo, image `kxlive/app:bugfix1`, real Claude, fake Telegram Bot
+  API, test staff; Claude as the buyer): `live-test/scripts/bugfix1_live.py` (every scenario checks its result and
+  fails loudly); results `live-test/results/bugfix1/*.json`.
+
+  Final run (5 Dec, after the last change): two_products 23/23, units_talk 12/12, grammar 15/15,
+  quote_and_approve 12/12 (the AI-quoted 8342 container, 6 units = 6,000 pcs, approved by the salesperson: 200),
+  telegram_link 11/11 (the t.me link joins the chat to the website buyer; the next Telegram message updates the
+  same deal), deleted_items 7/7 (delete with reason, the deleted list with who / when / why, restore; a salesperson
+  is refused; the MD is never deleted), three_products_and_lid 16/17 (the "45 cm cling film" exists only as an ERP
+  item with no website product, so the AI could not find it: OPEN_QUESTIONS #173). The live runs also found three
+  defects, fixed the same night: an explicit `units` field (the AI re-saved "6" as pieces), a pack written as the
+  unit, and the same product named differently treated as another product.
+
+**Tests (5 Dec, after the last change; Linux runner, production image, real Postgres):** `kx-core-crm` 456 (+ 98
+re-run after the last two fixes), `tests/db` 36 (migrations up and down, crm_0031, cms_0003), `kx-cms` 32,
+`kx-agent-framework` 318, `kx-core-automation` 282, root `tests/unit` 168, `tests/spec` 293: 0 failures. ruff,
+ruff format, mypy --strict, import-linter (13 contracts): clean. Hand-off pack and `FEATURE_MAP.md` regenerated.
+
+## 8-9 Dec: debug logging for local end-to-end tests (branch `Debug_Logs`, WP-G1 … WP-G7)
+
+Why: a negotiation "froze" in Hamthan's e-mail test and neither SigNoz nor `docker logs` showed why (plan:
+`docs/V1_CHANGE_PLAN.md`, "8 Dec debug logging"). Built: one log line per business step in every package, each
+line carrying its request / job / deal / message ids; texts only with `KX_LOG_CONTENT` (local; production refuses
+it); `kx debug deal` with "Waiting for:"; the `debug.yml` add-on, a local SigNoz starter and a log-capture script;
+`live-test/DEBUGGING.md`.
+
+Found on the way: structlog's JSON stack traces listed every frame's local variables (job args, buyer texts, quote
+figures being computed), unmasked, in production too. They are now off (WP-G3). Loggers cached before telemetry
+started never forwarded to SigNoz (the forwarder went into a new processor list): now changed in place (WP-G2).
+
+Tests: `tests/unit/test_logging_debug.py` (ids, content switch, allow-list, production refusals, job / request /
+refusal / vendor / model / journal lines, the verdict rules), a log check in
+`test_auto_outbound_db.py` and `test_telegram_channel.py`, `tests/db/test_debug_story_db.py`. On Windows: root
+unit + spec and every package's non-DB tests pass; ruff, mypy --strict and import-linter clean. The DB tests run
+in the Linux runner (`live-test/scripts/pytest_in_linux.sh`), which needs Docker Desktop running.
+
+
+### 9 Dec: errors and warnings made unmistakable (WP-G8, same branch)
+
+Hamthan asked whether the setup shows errors and warnings clearly, with no restriction in local tests (on the
+server only secrets hidden). Checked against the real output, it did not: library records (Celery's "Task …
+raised unexpected", uvicorn, SQLAlchemy) printed as a bare sentence with no level, time or ids; `job.retry`,
+`http.refused` and `llm.error` hid their message behind `KX_LOG_CONTENT`; a retried job had no stack trace;
+the readable renderer would write colour codes into `docker logs` files.
+
+Built: library records go through the same structlog renderer (time, level, source logger, ids, stack trace;
+Celery's copy of our own stdout passes unchanged); error and warning messages always in the line, `job.retry`
+with its stack trace, `job.failed_final` with `error=`; colours only on a terminal; local-only switches
+`KX_LOG_MASK=false` and `KX_LOG_LOCALS=true` (each frame's variables, Python's plain format so a Windows
+terminal can print it) and every state field with `KX_LOG_CONTENT`, all three refused in production and on in
+`debug.yml`; `capture_logs.ps1` keeps each container's own order, keeps a stack trace with its line, always
+writes `<run>_errors.log` and prints "ERRORS: n WARNINGS: m" with the kinds; `live-test/DEBUGGING.md` section 4
+"Errors and warnings" and section 8 (local vs server).
+
+## 9 Dec: detailed logs on the server, the DEBUG switch, where / who, the whole AI turn in Phoenix (WP-G9 … G15)
+
+Hamthan's decisions (9 Dec): after deploy he works only from SigNoz and Phoenix, so the server must show what a
+local debug run shows, only secrets hidden (SRS §22 changed with his one-time permission, ⚠ Arifa must approve,
+OPEN_QUESTIONS #174); INFO plus a runtime DEBUG switch; stack-trace variables on the server too; SigNoz logs 30
+days. And Phoenix must show every detail of the AI calls (memory, history, summaries, channel, endpoint, errors and
+where).
+
+Built (one commit per WP on `Debug_Logs`):
+
+- **WP-G9** (21842fd) secret scrubber, always on: registered secret values (the settings' SecretStr fields, DSN
+  passwords, `*_KEY / *_TOKEN / *_SECRET / *_PASSWORD` env, `arifaa_pack.secrets_scan` at every process start),
+  credential formats (Telegram, sk-ant, sk-, gsk_, AIza, Telnyx, AKIA, JWT, Bearer, DSN, PEM, `?t=`), secret-named
+  fields and stack-trace variables -> `[secret]`; before the PII mask (which cut a bot token in two); on stdout,
+  the SigNoz forwarder, library records, FastAPI span URLs and Phoenix.
+- **WP-G10** (07f6908) production allows the three detail switches, still refuses `KX_LOG_SQL` and refuses the
+  detail switches when no secret was registered; `pack.env.example` INFO + content + unmasked + locals.
+- **WP-G11** (0fcfe58) the DEBUG window: everything or one deal, at most 4 hours, in Redis, read every 15 s by
+  each process; `kx log debug`, `GET/POST/DELETE /v1/admin/logging/debug` (admin / MD, MFA).
+- **WP-G12** (6d20fba) `where=` on every line, `raised_at=` on exceptions and refusals, `(at …)` in a failed job's
+  last_error, `user_id` / `user_role` on staff requests, Python warnings logged: #153 closed.
+- **WP-G15** (3476155) Phoenix: one trace per turn with session (conversation), buyer, channel, trigger, endpoint,
+  memory (summary, replayed turns, other channels), the router's decision, every model call as chat messages with
+  tools, tokens and stop reason, TOOL / RETRIEVER / GUARDRAIL spans, summaries, errors with where; the 128-attribute
+  span limit raised.
+- **WP-G13** (284d21a) the SigNoz collector's `transform/kx_secrets` (second layer).
+- **WP-G14** docs: SRS §22, CLAUDE.md, OPEN_QUESTIONS #174 (and #153 done), server README §5 (retention, access,
+  saved views, alerts, disk), GO_LIVE_CHECKLIST, `live-test/DEBUGGING.md` sections 8-11, `debug.yml`.
+
+Tests: `tests/unit/test_secret_scrub.py` (new), `tests/unit/test_logging_debug.py`, the agents' `test_tracing.py`;
+the Windows suites (unit, spec, every package, not DB) pass, `ruff`, `mypy --strict` (378 files) and the import
+contracts clean (the one ruff finding, S608 in crm_0031, was there before).
+
+Still to do: the DB tests in the Linux runner (Docker Desktop was off); load the collector config once in the local
+SigNoz v0.129.0 to confirm the release has the `transform` processor; the local "server rehearsal" (plan step 3:
+pack.env-like settings, a forced vendor error with a real-looking token, `kx log debug --deal`, Phoenix).
+
+## 15 Dec: website chat quality (WP-H1 … H6)
+
+Hamthan's live website transcripts (live.yml, Groq / Gemini through the test proxy) replayed against the kxuser
+stack with a scripted visitor (`/v1/public/sessions/*/messages`, SSE). Before: "Let me check with our sales team."
+alone on most turns (proxy stats: Groq 429 on all three models, every Gemini call 400 "missing thought_signature",
+28 all-failed in one conversation), hold lines on "send me the quotation", "send it on WhatsApp" for a visitor who
+never chose, no page moves on "navigate" / "that page". After (four replays, 25 turns): no failed turn
+(`all_failed` 0), every reply ends with a question, the page moves on every show / go-to request, the visitor is
+asked WhatsApp / email / Telegram before anything is promised or qualified, details typed in the chat are used
+(no card, no enquiry-page redirect), the Telegram link is always given. SigNoz: the proxy's attempts and
+fallbacks (`kx-llmproxy`), no anonymous `<sys>:0:` warnings; Phoenix: one trace per turn.
+
+Tests: `kx-agent-framework` unit 100 % pass, root unit + spec pass, `make lint` parts clean (one pre-existing S608
+in crm 0031, two pre-existing format diffs in migrations). DB tests on a throwaway Postgres: every test touched
+passes; the failures left are the Windows-only PDF engine (WeasyPrint GTK) and two that fail on the unchanged
+code too (`test_quotation_waits_durably_and_resumes` pool timeout, `test_the_story_of_a_deal_whose_buyer_got_no_answer`).
+The full DB gate stays on the Linux runner.
+
+WP-H7 (same day, Hamthan: "email extraction is not happening correctly; many times not at all"): replays against
+the stack with the real models: a typo ("ismail@gmial.com") asked once ("did you mean ...@gmail.com?") and saved on
+"yes"; a spelled-out address ("ismail dot N at gmail dot com") read in full, asked once, saved; "no, it is
+hamthan@kairoxaitech.com" saved the correction; two addresses asked about once; plain addresses saved before the
+AI answered (no card, no repeat). Found on the way: the price guard read the digits of an email address as an
+amount (blocked reply + hand-over), fixed in `kx.core.price_guard`. Tests: `tests/unit/test_contact_text.py`
+(table + hypothesis), the price guard spec, four website DB tests.
+
+## 15-16 Dec: Hamthan's answers in question rounds; the 16 Dec build plan
+
+No code changed in these rounds: each answer went into `docs/OPEN_QUESTIONS.md` part 3 ("Decided 15 Dec" /
+"Decided 16 Dec (Hamthan)") with the work package that builds it.
+
+* **15-16 Dec, the contact details and the chat:** #175-#180 decided on 15 Dec (contact details by chat text only on
+  every channel, no card, form or ticks; consent from the buyer's own typed words; one short check when in doubt;
+  the contact check with a double tick ✓✓; the CRM pipeline by buyer), then #181-#188 (the "already registered"
+  flow, returning visitors, what is asked and when, a name from an email signature, a strong model for doubts) and
+  the new decisions #291-#314 (test with paid models, chat style, page moves, no predefined keywords #301 and what
+  stays fixed, thinking steps, voice speed, clear errors).
+* **The tester's two 5 Dec lists** (Fathima Nishath, "ARIFA – Fixed Issues" and "ARIFA – Not Fixed Issues", 102
+  items, refs F- / N- / K-): checked against the code on 15 Dec (part 1.9, rows 189-290) and all answered by Hamthan
+  on 16 Dec in 29 rounds, with the new decisions #315-#325 (authentic testing, CRUD on almost every field and what
+  stays read-only, the stage flow without a PAYMENT stage, transport, translations for the salesperson, six buyer
+  languages, price tiers only). **Nothing is closed until the whole application passes several end-to-end scenarios
+  (#316).**
+* **The 19 older questions** of 2-5 Dec (#144, #145, #148-#151, #154, #157, #158, #161, #162, #164, #165,
+  #167-#170, #172, #173) answered on 16 Dec, and #326 (the test models: one Gemini Pro call reads a money turn, Flash
+  writes the reply; target under 10 s a money turn). #153, #159, #160, #163 and #166 were answered with the tester
+  items (the logging work of WP-G1 … G17, #282, #284, #267, #317).
+* **Questions for Arifa:** one list in OPEN_QUESTIONS part 1.10, each with what is built meanwhile; Hamthan asks
+  Arifa later (#289).
+* **The build plan** (`V1_CHANGE_PLAN.md`, "16 Dec build plan"): A = WP-H11 (the authentic test stack) → WP-H9 →
+  WP-H8 → WP-H10 → the live end-to-end test → WP-H12; frontend owners Rizwan (website) and Nishath (CRM, CMS);
+  everything pushed to `Debug_Logs` at the very end. Replaced later on 16 Dec by the 18 steps below.
+* **Commits** (local on `Debug_Logs`): `0f08664` WP-H1 … H7 (code), `1cfb2d3` the live-test proxy and mail bridge
+  (WP-H5, WP-H6), `6160b60` the WP-H1 … H7 plan and progress and the decisions of 15-16 Dec (#175-#188, #291-#314),
+  `a29812c` the 102 tester items, #315-#325 and part 1.10, `60cbe87` the 19 older questions and #326, `f004ea7`
+  WP-H11, `14e81ea` the `dnspython` 2.9.2 dependency for the MX check (#144, Hamthan's OK of 16 Dec; the check
+  itself comes with WP-H12) and the Linux test runner on the `kairox/app:local` image.
+
+## 16 Dec: milestone A built (WP-H11): the product tested as it runs on the server (#315)
+
+Hamthan (16 Dec): the live-test stack put test code in the product's path (an AI proxy that sent Claude calls to
+Groq / Gemini, a "fakes" container for WhatsApp, calls, SES, Telegram and storage, a mail bridge), so it was not an
+authentic test. Built in one commit (`f004ea7`):
+
+- **Product:** `KX_PLATFORM__LLM_PRIMARY` (claude | gemini), the AI that answers first; with gemini, Claude (when its
+  key is set) is the standby. The Gemini model per tier is a setting (`KX_APP_GEMINI_MODEL_FAST` / `_SMART` /
+  `_JUDGE`); start-up refuses gemini-first without its key; `kx platform show` lists it. Production keeps `claude`
+  until the side-by-side test (#294).
+- **Local stack = the root `docker-compose.yml`** with the server's processes: worker (queue `kx`) and worker-ai
+  (queue `kx.ai`, threads); a `storage` profile (MinIO, the S3 API of R2) and a `tunnel` profile (Cloudflare quick
+  tunnel, so Telegram calls the product's real webhook); the API port is a setting (`KX_DEV_API_PORT`).
+- **Postgres health checks over TCP** (local and server): on the first start the set-up server answered on the
+  socket only, so `migrate` met "connection refused".
+- **#154:** the OTLP exporter's retry messages show once per 5 minutes, not every few seconds; the local stack
+  exports nothing while `KX_APP_OTLP_ENDPOINT` is empty.
+- **live-test:** the AI proxy and the mail bridge removed; the old `live.yml` stack, its add-ons and the dated
+  one-off scripts moved to `live-test/archive/`; `local-stack.env.example` holds every setting of the authentic
+  stack; `RUN_FROM_SCRATCH.md` rewritten (project `kxlocal`; logins before the data load); `telegram_tunnel.ps1`;
+  `website_live_api.py` sends the Turnstile test token and takes `--project`.
+
+**Checked on the developer's PC (16 Dec):** a fresh stack built and started (`migrate` exit 0), mail set up, data
+loaded (128 CMS documents, 78 website products, 320 ERP items of which 105 for sale, all priced with test prices,
+223 knowledge chunks). The website test (`live-test/scripts/website_live_api.py`) passed against the real product:
+76 model calls, all Gemini 3.8 Flash (median about 2 s, the longest 7 s), Claude never called; the pages moved,
+Arabic was answered in Arabic, no price in any reply; the deal, the WhatsApp consent and the enquiry note were
+saved. Turns took 5-22 s because a turn makes about 8 model calls: fewer calls per turn (#326) and the 25 s turn
+limit (#243) come with WP-H9, voice speed with WP-H10. Report: `live-test/TEST_REPORT.md` §18.
+
+Tests: 378 unit / spec passed; ruff, mypy --strict, import-linter clean.
+
+Not done yet: the Cloudflare tunnel for the real Telegram test (starting it needs Hamthan's permission), a buyer's
+e-mail sent to the local mail server, voice; the data loader still seeds two fake WhatsApp channel accounts (they go
+when the safe loader is committed, #259). Next: WP-H9.
+
+## 16 Dec: one session, step by step; the last answers (#327-#330); the documents (step 1)
+
+* **Parallel agents tried and stopped.** To go faster the work was split into units for parallel agents (up to 14
+  at once). They hit the 5-hour usage limit within minutes; runs with 4, 6 and 3 agents followed, and Hamthan then
+  chose **one session, no agents**. No agent code was committed; the partial work of two units (the AI router, the
+  AI runtime) is kept as patches outside the repo and is the starting point of steps 2 and 3. The unit design (the
+  interface names, the migration numbers in order: `crm_0032` …, `agents_0011` …, `automation_0012` …, `cms_0004` …)
+  stays.
+* **How the work runs (Hamthan, 16 Dec):** documents first, then the backend step by step, then the frontend code;
+  the Word copies are made once the product is built; each step ends with its tests passing, a local commit and a
+  short update; push to `Debug_Logs` at the very end. The 18 steps with their hours: `V1_CHANGE_PLAN.md`, "Steps
+  and hours" (about 57-61 h).
+* **The last answers of 16 Dec:** #302 no answer is not a stop; #209 a hand-typed price goes to the manager only
+  below the minimum, a product with no tier still to the manager; #319 the delivery date is required for the full
+  QUALIFIED; #327 a revised quote keeps the deal in NEGOTIATION with the badge; #328 Gemini prices in the AI spend
+  cap; #329 no work-package numbers in the SRS; #330 the day-10 follow-up reason is written by the AI and never offers
+  a sample or a lid; #297, #303, #279 and #173 as Claude suggested. OPEN_QUESTIONS part 1 now holds only what waits
+  for Arifa (1.1, 1.10); sections 1.2-1.9 are one-line pointers to where their rows went.
+* **Step 1, the documents (16 Dec):** the SRS (7th one-time permission: the lines the 15-16 Dec decisions change,
+  marked *(updated 16 Dec)* and "⚠ Arifa must approve"), CLAUDE.md (two new rules: no predefined keyword lists,
+  #301; live tests run the real product, #315), CONTRACTS, ARCHITECTURE, DATABASE, PLATFORM_MODES, LOCAL_DEV,
+  DEPLOYMENT, REUSE_CATALOGUE, GO_LIVE_CHECKLIST, the server README and runbooks, the live-test guides and report
+  (§18), CLAUDE_MEMORY; the hand-off folder: `FRONTEND_CHANGES_16DEC.md` (new: every frontend change of 15-16 Dec, by
+  owner, with the backend step it waits for), `ARIFA_TICKETS_STATUS.md` (the 102 items of the 5 Dec lists with their
+  decisions), notes in the older pages and the API heads, the generated API documents regenerated. Not regenerated
+  yet: the Word copies (after the product is built).
+
+## 16 Dec: step 2 built (WP-H9 part a): the AI reads the buyer's words; no word list decides (#301)
+
+Started from the partial work of the stopped agent run (its patch, reviewed and finished here).
+
+* **The router** (`kx/agents/router/service.py`) routes from the deal's state alone: an opt-out is silent, a
+  channel a person took over is quiet (then the holding line after the fallback hours), every message after a
+  quote goes to the deal graph, before it to the conversation agent; won and lost deals keep their roles. The
+  price, counter, agreement, payment, change and topic words are gone with `arifaa_pack/topics.py`,
+  `TopicWords` and `PAYMENT_TOPIC` (#244-#250, the tester's K-1 ... K-5).
+* **The deal graph** (`graphs/deal.py`) makes ONE reading of each message after a quote on the SMART tier, with
+  the conversation's last turns and the quotation as the buyer saw it: the intent (counter, acceptance in any
+  wording, question, change, refusal, closing, other), the numbers the buyer wrote (a price the buyer never
+  wrote is dropped), the payment part, and whether it is about the request our team is deciding (#247-#251);
+  the FAST tier writes the reply (#326). A message about something else goes to the conversation agent. The
+  fixed lines (holding, change request, payment, special price) keep only their fixed sentence and the AI writes
+  the question after it, never a sample or a lid on its own (#150; `graphs/hold.py`); when the model fails, the
+  question comes from what the deal still needs.
+* **The first quote at full qualification** (#246): the CRM drafts it when the deal is fully qualified and has a
+  channel (`jobs.on_deal_qualified`), with no price word from the buyer; the AI's own request in the same turn
+  and a replayed event find the version waiting and never draft twice (both take the deal row first).
+* **The cover line (D9)**: the quotation graph wrote it in the turn that asked for the quote; now that the CRM
+  drafts the quote, the AI writes it when Approval 1 opens (`quote.submitted.v1`, new handler
+  `agents.cover_note`), on the FAST tier, once per event, never with an amount; a line already on the version is
+  never replaced. Without it the CRM's approved variants are used, as before.
+* **Payment before a quote** goes to the salesperson with the payment line ("{name} will go through the
+  payment details with you"), not the change-request line that promised an updated quotation (#7).
+* **Model tiers (#326):** the quotation role and the role that answers other questions on an open quote moved to
+  the FAST tier (the money is read once on SMART); the price second opinion, a hard read, moved to SMART. To
+  measure at checkpoint 2 (step 14): a priced reply can now take a SMART reading, a FAST reply and a SMART
+  second opinion; the target is under 10 s.
+* **The daily AI cap counts Gemini (#328):** `kx/agents/runtime/runs.py` prices Gemini by family (Gemini reports
+  the version it ran, e.g. `gemini-3.1-pro-preview` for the alias `gemini-pro-latest`): Flash $1.50 / $0.15
+  cached / $7.50 per 1M (its 2027 price, so the cap never counts less than the bill), Flash-Lite $0.30 / $2.50,
+  Pro $2 / $12 (above 200K prompt tokens $4 / $18; Google's price page, 16 Dec). A model without a price logs
+  `agent.model_unpriced` once (cause `model_unpriced`).
+* **Also:** `docs/FEATURE_MAP.md` regenerated (stale since WP-H6: relay every 2 s, mail read every 10 s; the new
+  `quote.submitted.v1` subscriber); the lint note on CRM migration 0031 (its table names are a constant); the
+  Linux test runner no longer copies `.claude/` (Claude Code's agent worktrees, 764 MB) or `data/`.
+* **Tests:** the scenario tests, the stop-reading tests and the tier tests follow the new flow (the quote is
+  asked for with `request_quote`, the reading comes first after a quote, the fixed lines end with the AI's
+  question, D27 tiers as #326 changed them); new: `test_ai_router.py` (the reading, the hold, the tiers),
+  `test_cover_note_db.py` (the cover line), the Gemini costs, the AI deal drafted once at full qualification.
+  Non-database: 1,377 passed, 0 failed. Database (Linux runner, one session per package, as their `conftest`
+  imports need): scenarios and agents 129, CRM 241, automation 131, CMS 15, root db and integration 41 (1
+  skipped), all passing; `test_debug_story_db` made deterministic (its Telegram message, dated in whole seconds,
+  sorted before the deal created in the same second now and then). Ruff, mypy --strict, import-linter clean.
+* **Not done here:** the translation review workbook still shows the old endings of the fixed lines (the
+  sample / lid question): it is refreshed with the other text changes in step 15.
+
+## 16 Dec: step 3 built (WP-H9 part b): how a chat reply reads
+
+Started from the partial work of the second stopped agent unit (prompts, question order, texts, contract fields),
+merged with step 2 and finished here.
+
+* **Short replies (#292):** the base prompt asks for one to three sentences and one follow-up question; a chat
+  reply longer than that is logged (`turn.reply_long`) so long replies can be found and the prompt tuned.
+* **One emoji (#295):** at most one in a website, WhatsApp or Telegram reply, none in an email: the prompt rule
+  and a check on the AI's own reply (`kx/agents/guard/text.py` `one_emoji`; a family or skin-tone emoji counts
+  as one).
+* **The AI says what it is (#229):** the first reply of every conversation, on every channel, says it is the
+  company's AI assistant: when the AI's own reply does not, the editable line `ai.assistant_intro` ("I'm
+  {company}'s AI assistant.", six languages) goes in, after a short greeting ("Hello Ahmed!") or first. The app
+  passes the company's name (`AgentService(company_name=...)`). This also applies to a first reply that is the
+  safe reply or a guard's line.
+* **Closing read by the AI (#309):** the fixed thanks / bye list is gone. When a reply asks nothing, one FAST
+  reading of the buyer's message and our reply decides whether the buyer is closing (then a warm goodbye with
+  no question); otherwise, or when the reading fails, the next question is added (WP-H3).
+* **What the AI asks, and when (#184, #183, #298, #238, #322):** product and quantity; on the website where the
+  quotation should go and that address; the name once; the delivery place; then by when (the needed-by date,
+  worked out from today's date, which the AI now sees in the buyer's time zone) and collect-or-deliver, each
+  once. The fallback question never asks a detail our earlier replies asked. On WhatsApp and Telegram a missing
+  email is asked once, after the Requirement Summary, with the reason. The check of the AI's own wording for a
+  known detail comes with step 6.
+* **Collect or deliver (#322):** `deal_requirements.delivery_terms` ('collect' / 'deliver', migration
+  `crm_0032`) on the deal, in the AI's facts and in the staff API (`RequirementIn` / `RequirementOut`); the AI
+  never prices freight, the salesperson adds it as a separate quotation line.
+* **No contact card, no form (#176, #177, #306):** the AI's `ask_for_contact` and `fill_enquiry_desk` tools are
+  gone; the AI reads the buyer's choice of channel (no word list), and the buyer's own message goes with it as
+  the consent proof (`consent_wording`, kept by the CRM with the channel and the time).
+* **Moved:** the contact check (#179) to step 7: it shows the buyer their stored phone and email, which the AI
+  never sees, so the backend builds that message with the ✓✓ storage.
+* **Tests:** the question order, ask once, the buyer's words as consent, no card, the closing reading, the
+  emoji check, the intro and the facts (`test_next_step.py`, `test_reply_style.py`, `test_step_limit_handover.py`);
+  the collect-or-deliver answer saved (`test_delivery_terms_db.py`); the tests of first replies now expect the
+  intro, and scripted turns whose reply asks nothing script the closing reading. Non-database 1,385 passed;
+  database: agents and scenarios 116, CRM 242, root 41 (1 skipped), all passing; ruff, mypy --strict,
+  import-linter clean.
+
+## 16 Dec: step 4 built (WP-H9 part c): the automatic stage flow, no PAYMENT stage
+
+* **The flow (#319, #320, #198):** NEW -> QUALIFIED by itself at the FULL level, which now needs the needed-by
+  date too (without it the deal is BASIC and the salesperson moves it on; the AI asks for the date once). The
+  quote is drafted right away (step 2) and the deal stays QUALIFIED with the "Quotation in progress" badge
+  (`quotation_in_progress` on `GET /v1/deals` and `GET /v1/deals/{id}`) until the approved quote is sent: then
+  QUOTATION (`grants.consume_grant`). Any buyer message after the quote reached them moves QUOTATION to
+  NEGOTIATION (`jobs.on_message_received`); a quote only approved never counts (`needs_quote_sent`). The final
+  quote approved (Approval 2) and sent moves the deal to READY_TO_CLOSE.
+* **A revised quote keeps NEGOTIATION (#327)**, with the badge; there is no NEGOTIATION -> QUOTATION move any
+  more. A quote in progress can be revised while the deal is QUALIFIED.
+* **No PAYMENT stage (#321, #193):** gone from the code and the database (migration `crm_0033`: a deal in
+  PAYMENT moves back to READY_TO_CLOSE with a stage history row; `deals.stage` allows the seven stages left;
+  old history rows that name PAYMENT read as READY_TO_CLOSE). WON straight from READY_TO_CLOSE; Mark WON
+  (`POST /v1/deals/{id}/won`) takes the advance (`advance`, optional); a payment is recorded in READY_TO_CLOSE
+  or on a WON deal (a later balance) and never moves the stage.
+* **A separate order (#223):** `open_new_deal(separate_order=true)` from the AI; the CRM opens a new deal even
+  for a product the buyer already has a deal for.
+* **Also:** stage history now uses the same clock as the move (the reply-after-the-quote check compares with
+  it); a staff final quote before any quote was sent says `quote_not_sent`.
+* **Tests:** `test_rules.py` (the map, the gates, the date for FULL), `test_stage_flow_16dec_db.py` (drafted ->
+  badge, sent -> QUOTATION, a reply -> NEGOTIATION, no PAYMENT, WON with the advance and a later balance, a
+  separate order), the separate-order tool; the test helpers that qualify deals give the delivery date, and the
+  tests of the old flow follow the new one. Non-database 1,386 passed; database: CRM 246, agents and scenarios
+  116, automation 130, root 41 (1 skipped), all passing; ruff, mypy --strict, import-linter clean.
+
+## 16 Dec: step 5, part 1 built (WP-H9 part d): the website chat while the AI works
+
+* **Thinking steps (#313):** the website stream sends `status` events (`{"step", "text"}`): "Preparing your
+  answer…" at once, then at most one line per kind of tool step ("Looking up aluminium containers…", "Checking the
+  8325 container packing…", "Checking the details for you…", "Preparing your quotation request…"); editable texts
+  `ai.status_*` (English, Arabic); a line that would carry a price gives the general one. The tool wrapper sends
+  them (`runtime/middleware.py`), the website passes the stream (`InboundTurn.on_status`).
+* **25 seconds at most (#243):** a website turn stops waiting after `KX_APP_WEB_TURN_SECONDS` (25): the visitor
+  gets the short line and the next question, the log names the models (`cause=website_turn_slow`).
+* **Telegram on the enquiry card (#226):** `channel: "telegram"` on `POST /v1/public/enquiries`; the answer carries
+  `telegram_url` (the signed link to the bot).
+* **The page follows the product named (#293, #305, #296):** a family name moves the page at any length, with no
+  "show me" word (a product code still opens the product); the AI names at most five products of a family,
+  never a price, then points to the page and offers to narrow it down. A new navigation vector covers it.
+* **Clear website errors (#312, #224):** a failed turn says what happened and to send the message again; the day's
+  limit says to use the form; both with `cause=` in the log.
+* **Tests:** the status lines (first at once, a price never in one), the family at any length, the stream order
+  (status, action, words); non-database 1,388 passed; database agents and scenarios 116 passed; ruff, mypy
+  --strict clean.
+* **Next, part 2:** the browser key (#182), the "continue the chat" link (#299) and the greeting for new visitors
+  (#233, #308).
+
+## 16 Dec: step 5, part 2 built: returning website visitors and the one greeting for new ones
+
+* **The browser key (#182):** the website sends `visitor_key` (kept 90 days in the browser) on session start; only
+  its SHA-256 is stored (`visitors.visitor_key_hash`, migration `agents_0011`); the same key in the last 90 days is a
+  returning visitor. Linking it to the buyer for the salesperson comes with step 7.
+* **The "continue the chat" link (#299):** `kx.core.signed.continue_token` (30 days; its claim is not a session's,
+  so neither token stands in for the other). `POST /v1/public/sessions` takes `continue_token` and answers
+  `continued`: the visit opens on the buyer's deal while it is open; an old or broken link is an ordinary visit.
+  The link (`<website>/?continue=<token>`, text `buyer.continue_chat`) is in the quotation message (the CRM, through
+  `CrmDeps.continue_link`, signed by the app with the website's session secret) and the Requirement Summary email
+  (event field `continue_url`); the WhatsApp summary template needs Meta's approval first (GO_LIVE A13b).
+* **One greeting for a new visitor (#233, #308):** the website sends a `greeting` event after about 40 seconds; the
+  FAST model writes one greeting from the page (what the assistant can do, a question that fits the page), with the
+  AI line (#229), no price, at most one emoji; once a visit, never after the visitor wrote, never for a returning
+  visitor or a continued chat. It creates no deal: it waits on the visit (`visitors.greeting`) and joins the chat,
+  and the deal's timeline, when the visitor writes, so the AI does not introduce itself twice. Its cost counts in
+  the AI budgets.
+* **Nudges (#176):** the enquiry nudge no longer brings the contact card; the contact-page nudge no longer promises to
+  fill the form ("Tell me here what you need and I will pass it to our sales team").
+* **Tests:** `test_website_returning_db.py` (the token, a new visitor's greeting and no deal, the greeting joining the
+  chat, a returning browser, a continued chat); non-database 1,389 passed; database: website 36, CRM 246,
+  automation 130, root 41 (1 skipped) passing; ruff, mypy --strict, import-linter clean.
+
+## 16 Dec: step 6 built (WP-H8 part a): the AI's contact tools
+
+* **What became of a typed detail (#175, #181, #188):** `CrmGateway.set_contact` now answers a `ContactOutcome`
+  (phone and email each saved, registered to another saved buyer, or none; the visitor proved to be a saved
+  buyer). A registered detail is never copied (D-4); the other one becomes the new buyer's main channel. The AI
+  asks the visitor once to check the registered detail, then says the fixed line (`ai.already_registered_phone`
+  / `_email`, English, Arabic), never whose it is.
+* **Both details other buyers' (#297, #300):** the visitor checks them once, then hears `ai.details_registered_both`
+  with the deal's salesperson's work phone and email (from the CRM profile, never a private mobile); the
+  salesperson has the note. The CRM action "these details now belong to a new buyer" comes with step 7.
+* **A saved buyer with another name (#241):** the record stays; the typed name becomes a note for the salesperson.
+* **Names from email (#185):** a new email contact is named from its address (`name_from_email_address`: role
+  addresses such as info@, sales@, accounts@ give none); on email the AI may take the name from the signature of
+  the buyer's own newest message (never quoted or forwarded parts). The contact check (step 7) confirms it.
+* **The stronger model for hard reads (#186):** the website contact reader already reads a doubt on SMART; email
+  names are rules.
+* **WhatsApp click-to-chat (#165):** with `KX_AUTO_WHATSAPP__DISPLAY_NUMBER` set, the website AI's
+  `offer_whatsapp_link` gives a wa.me link whose prefilled message carries a 24-hour signed reference; automation
+  reads it from the buyer's first WhatsApp message (`inbound.website_ref`), and the CRM joins the number to the
+  website buyer as verified (`link_whatsapp`; a saved buyer's number moves the visit to them). Works once
+  WhatsApp is live (GO_LIVE A13c).
+* **Moved:** the second channel for a quote (#148: "here and by email") to step 11, with the CRM's sending.
+* **Tests:** the AI's answers per outcome, the wa.me link and its reference, the CRM outcomes (one registered,
+  both other buyers' with the work contact, a saved buyer's new name as a note), `link_whatsapp` (a new number, a
+  saved buyer's); non-database 1,392 passed; database: agents and scenarios 121, CRM 251, automation 130, root 41
+  (1 skipped) passing; ruff, mypy --strict, import-linter clean.
+
+## 16 Dec: step 7 built (WP-H8 part b): who the buyer is, in the CRM
+
+* **The contact check (#179, #187):** once the CRM holds the buyer's name, a phone or an email, and the delivery
+  country, the backend adds one message after the reply (`ai.contact_check` with the labels `ai.check_*`, six
+  languages; the country by name) with the stored values, only those not confirmed yet and never the same ones
+  twice (`contacts.contact_check`: short hashes of what was shown and confirmed, crm_0034). The AI's own history
+  keeps only which details were shown, never the values; on the buyer's next message one FAST reading (#301)
+  says which they confirmed and which they say are wrong (`CrmGateway.confirm_contact`). A full yes is the double
+  tick (`contacts.confirmed_at`; `confirmed` on the contact, the deal and the board); a changed detail loses it
+  and only that detail is shown again. The quotation never waits. Not on calls, after a hand-over, or when a
+  detail in doubt is asked that turn. **To confirm:** the check needs a phone OR an email (not both).
+* **The board by buyer (#180):** `GET /v1/deals/buyers` (one card per buyer with their deals; `identified` false
+  for a website visitor not identified yet); every deal row carries `contact_id`, `buyer_name`, `buyer_confirmed`,
+  `buyer_identified`; `GET /v1/deals?contact_id=`.
+* **Staff corrections (#216, #217) and "these details now belong to a new buyer" (#297):** `PATCH
+  /v1/contacts/{id}` takes the phone, email and Telegram id (and a note); another buyer's value gets 409 with the
+  reason (D-4, never merged). `POST /v1/contacts/{id}/claim-details` (note required) moves a detail from the buyer
+  that held it, kept there as an expired detail (`contact_expired_details`, crm_0034; not readable by the
+  reporting role) and listed on the contact (`expired_details`). Anonymising a buyer clears their check hashes and
+  their expired values.
+* **"Probably <buyer>" (#182):** the first message of a visit from a browser that came before sends the earlier
+  visits' deals to the CRM (`CrmGateway.note_probable_buyer`), which notes "Probably <name> ..." once on the new
+  deal (timeline kind `probable_buyer`) when one belongs to a saved buyer; nothing moves, the AI is told nothing.
+* **Already there:** a typed detail registered to another buyer is never copied (only the other one is kept,
+  step 6).
+* **Tests:** the check's message, history line and reading, when it is not added; the CRM check (once, the double
+  tick, only the changed detail, a wrong detail), the board by buyer (rows, cards, pages, a salesperson's view),
+  the staff edit (409), claim and expired history with anonymising, the probable-buyer note once; the website end
+  to end (the visitor reads the values, the stored turn does not hold them; the yes is confirmed; the earlier
+  deal sent on the first message only); scenario 10 now ends with the check. Non-database 1,402 passed; database:
+  CRM 256, agents and scenarios 123, automation 130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict
+  (389 files), import-linter clean.
+
+## 16 Dec: step 8, checkpoint 1: the whole product tested, the website chat live
+
+* **Tests:** every package's lint, types and tests as at step 7 (non-database 1,402; database CRM 256, agents and
+  scenarios 123, automation 130, root 41, CMS 15), and again for the agents after the fixes below (123).
+* **The real stack:** the image rebuilt from the code, `kxlocal` started (migrations to crm_0034 and agents_0011,
+  the catalogue data kept), the AI on Gemini with Claude as standby.
+* **Live website test** (`live-test/scripts/checkpoint1_website.py`, a visitor through the public API, the real
+  Gemini model; results in `live-test/results/checkpoint1/`): the AI line in the first reply, live status lines,
+  no price, at most one emoji, the contact check once with the stored name, number and country, the double tick
+  after the visitor's yes, no values in the AI's stored history, no greeting for a returning browser and
+  "probably <buyer>" for the salesperson: **13 of 13 passed** on the last run.
+* **Fixed on the way:** the answer to the contact check was read before the AI's answer and added 2 s (one turn
+  passed the 25-second limit): it now runs beside it; a visitor's "yes" to a check that came with a carton
+  suggestion was answered "Your order is confirmed": the AI's history now says the check asked only about the
+  contact details, and a base rule says the AI never tells the buyer an order is confirmed, placed or booked.
+* **Measured (for Hamthan's decision, see the step 8 report):** a website turn takes 9-17 s (first run: two turns
+  reached the 25-second limit and gave the holding line). The causes: several model rounds per turn for the tools
+  (up to 7 FAST calls), single Gemini Flash calls of 12-15 s now and then, and the price re-check on the SMART
+  model (4-6 s), which runs for every reply with a digit or a money word (product codes, quantities, dates).
+  Also seen: the AI says "20 units of 1,000 pieces" (the ERP unit) where #92 says to talk in pieces.
+* **Still to do in this checkpoint:** the mail test #290 (needs the addresses to send to).
+
+## 16 Dec: step 9 built (WP-H10): voice timing, staff sign-in, clear errors
+
+* **Voice, why calls got no answer (#227):** in LiveKit 1.8 the paid version's speech-to-text fallback
+  (Deepgram -> our faster-whisper, which is not a streaming engine) cannot be built without a voice detector, so
+  no paid-version call started. The fallback now gets the call's own Silero detector (loaded once per process).
+* **When the AI takes its turn (#228):** after a 1.2 s pause (`KX_APP_VOICE_PAUSE_SECONDS`; LiveKit's default was
+  0.5 s), or with LiveKit's end-of-turn model (`KX_APP_VOICE_TURN_DETECTOR=true`). Checked first: the old
+  plug-in is deprecated; its replacement is inside the LiveKit library we already have
+  (`livekit-local-inference` 0.2.7 is in `uv.lock`), so **no new library**; its `v1-mini` model runs on our
+  server (about 244 MB more per voice process) and the code never asks for the cloud `v1`.
+* **Not stuck (#314):** an answer that takes over 1.5 s starts with "One moment, let me check the 8325 for you."
+  (six languages), then the reply is spoken sentence by sentence after the last price check; an interruption
+  cancels the turn. Real calls (trying the pause against the model, the Phoenix timing of each step, the
+  paid-version call #227) need a person on the call: checkpoint 2.
+* **Sign-in (#274, #277, #280, #270, #169):** the lock-out numbers are CRM settings (crm_0035; manager, MD,
+  admin), a lock-out says "try again in N minutes" (`Retry-After`), the Users screen lists the PCs locked out
+  (`GET /v1/users/{id}/lockouts`); a one-time password works 24 hours, `POST /v1/users/{id}/one-time-password`
+  issues a new one (the manager or the MD at any time, the admin once it expired); a refused authenticator code
+  says why (already used, the phone's clock, an older QR code); `kx md transfer --to` / `kx md reset-mfa` on
+  the server only, in the audit. `.env.example`: the three `KX_AUTH__*` lock-out lines replaced by a note.
+* **Clear errors (#231, #312):** a phone, email or Telegram id that cannot be read answers `422` with `reason`
+  `invalid`, the `field` and how to write it (website identify, card and enquiry, the CRM, staff edits); the
+  286 refusals of the three APIs were listed and the unclear ones rewritten (page link, LOST reason, the
+  salesperson dashboard); security answers stay vague, with the cause in the log.
+* **Test runner:** the PC's Docker network stalled downloads today (installing `uv` hung for 10 minutes);
+  `pytest_in_linux.sh` retries the install and a local image `kairox/app:test` with `uv` already in it
+  (`KX_TEST_IMAGE=kairox/app:test`) avoids it.
+* **Tests:** the voice filler, sentences in every script, the interruption, the pause and the local model, the
+  fallback built with the detector; lock-out settings with the wait and the PC list, the one-time password rules,
+  the code hints, the MD transfer; non-database 1,408 passed.
+
+## 16 Dec: step 10 built (WP-H12 part a): stops confirmed by the buyer, deletion soft then erase, kill switch per channel, the manager's rights
+
+* **Stops (#302):** `kx.core.optout.match` reads only an exact STOP or UNSUBSCRIBE (or the Arabic words); the
+  phrase lists are gone (the AI reads every other wording, #301). Nothing stops at the webhook: the message goes
+  on as a stop word (`MessageReceived.stop_word`) and the AI asks once, "Do you want us to stop messaging you
+  here?" (`ai.stop_confirm`, six languages); the AI's own reading (`record_stop`) asks the same way. The buyer's
+  next message is read by the AI: only a yes stops (STOP again is a yes), only on the channel it was said on; no,
+  another topic or a failed reading stops nothing. The old 24-hour timer ("no answer = opt-out") stops nothing.
+* **Deletion (#303):** the deletion phrases are gone; the AI asks "Do you want us to delete your data and stop
+  contacting you?" (`ai.delete_confirm`); on yes every channel stops, the buyer and their deals are hidden at once
+  (soft delete), the manager hears the erase date; the nightly CRM job reminds the manager the day before and
+  erases (anonymises) the buyer after 30 days (`contacts.erase_after`, crm_0036); restoring the buyer cancels it
+  and brings their deals back.
+* **Kill switch per channel (#278):** `PUT /v1/admin/kill-switch/channels/{channel}` (WhatsApp, email, Telegram,
+  calls, website chat, website voice); the website assistant now has its own switch (`web_chat`).
+* **The manager's rights (#168):** the kill switch (levels and channels), the channel accounts, deal takeover and
+  hand-back.
+* **Found on the way:** the contact reader took the local part of `cc@gmail.com` for "cc" (a copy to someone
+  else); it now reads only the words around an address.
+* **Tests:** the confirm flow (an exact STOP, STOP again, no / another topic, a failed reading, the AI's reading,
+  a deletion, the website chat), on Telegram through the handlers, the webhook (nothing stops at once), no answer
+  is not a stop; the deletion lifecycle and the restore; the per-channel switch and the manager's rights; the
+  takeover by the manager. Non-database 1,397 passed; database CRM 264, agents and scenarios 126, automation
+  130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict (391 files), import-linter clean.
+* **Also fixed:** step 9's MD-transfer test left another user as the MD for the tests after it (two CRM
+  failures in the step 9 run); it now puts the seeded MD back. The database test runner was slow because the
+  image's HOME is /tmp (uv's cache volume was never used) and Docker Desktop stalls on many parallel downloads:
+  `UV_CACHE_DIR` and `UV_CONCURRENT_DOWNLOADS=3` (a full package sync now takes about 90 s).
+
+## 16 Dec: step 11 built (WP-H12 part b): quotes and pricing
+
+* **Quotes page and names (#218, #214):** each quote version on the deal's quotes page and on the approval screen
+  carries its lines (as the PDF prints them), its newest approval with the name of who decided, and when and on
+  which channels it was sent; every approval names the people beside their ids (`kx/crm/quotes/views.py`, one
+  query per kind of row).
+* **Price tiers (#192, #197):** an edited tier that overlaps another is refused before anything is written, naming
+  that tier ("overlaps the tier 10,000 - 49,999 units"); before, only a new tier did, and an edit got the
+  database's generic message.
+* **Price-list upload (#212, #210):** `dry_run=true` previews the file and saves nothing: each tier against today's
+  price for the same quantity, the bad rows, and the sent quotations the change would make outdated (found by
+  saving inside a savepoint and rolling it back); saving a file with bad rows answers 422 with every row; a price
+  moving more than `pricing.big_change_pct` (30 %, crm_0037) needs `confirm=true`.
+* **Hand prices (#209):** a hand-typed price goes to the manager only below the item's minimum, or when no minimum
+  is known (no catalogue item, no tier for the quantity); at or above it the salesperson approves it like any quote.
+* **Two decimals per unit (#151):** every ladder step is rounded to fils, never below the minimum (250.00 / 243.33 /
+  236.67 / 230.00 per unit). With the per-piece test price list the steps become 0.25 / 0.24 / 0.23 (equal fils
+  collapse), so scenarios 2 and 3 and the negotiation tests were updated; a buyer's own ask between two steps is
+  still accepted as written.
+* **Freight line (#322):** `quote_lines.line_type` ('product' / 'freight', crm_0037); the salesperson adds,
+  changes or removes the freight when revising; revisions, the final quotation and a re-quote after a price change
+  keep it; the AI sees it apart from the products (`QuoteView.freight`), so a one-product quote is still one item.
+* **Terms and bank details (#219):** the quotation's standard lines are editable texts (`buyer.quote_terms_*`); the
+  extra terms are the setting `quote.extra_terms` (English and Arabic, no amounts); the validity line prints only on
+  a quotation that has an end date (set when the quote is issued, `kx/crm/quotes/terms.py`); `company.yaml` carries
+  mock bank details marked REPLACE, which production refuses on a quote.
+* **Requirement Summary (#286):** units with the pieces, the buyer's own specifications in plain words, the shipping
+  cartons once planned; the CRM's own keys never reach the PDF.
+* **Quote failures (#206):** every pricing refusal names the line, the cause (`reason`) and the way out (quote it by
+  hand); the staff button answers 422 and still keeps the manager's and the MD's notice about a catalogue gap (no
+  price, or no tier for the quantity), through `kx.core.errors.problem_response` (the refusal is returned, not
+  raised, so the transaction commits); new `cause` / `fix` entries for every new reason.
+* **"Here and by email" (#148):** the AI's `quote_by_email_too` marks the deal (`deals.quote_also_email`); each
+  approved version then also goes by email with its own single-use grant (`QUOTE_RESEND_REQUESTED`, `why`
+  also_email); one already sent goes at once.
+* **Tests:** the quotes page and names, the overlap message, the preview (old and new price, expiring quotes,
+  nothing saved, the confirm), the freight line through revisions and the AI's view, the email copy (on approval and
+  at once), a quote failure that keeps the manager's notice (`test_quotes_pricing_16dec_db.py`); the terms, the
+  extra-terms setting, the mock bank details, the plain summary and the tier comparison
+  (`test_quotes_pricing_16dec.py`). The scenario harness now also allows a price the CRM accepted in that turn
+  (agreeing drafts the final quotation, which supersedes the sent one). Non-database 1,405 passed; database CRM
+  273, agents and scenarios 126, automation 130, root 41 (1 skipped), CMS 15 passing; ruff, mypy --strict (394
+  files), import-linter clean.
+
+## 16 Dec: step 12 part 1 built (WP-H12 part c): records and catalogue
+
+* **v2 routes hidden (#207, #204):** the raw-material rate routes (`/v1/price-proposals`, `/v1/materials/freshness`)
+  answer 404 while v1 runs price-list mode and leave the API docs; the dashboard leaves out the materials list. The
+  code stays for v2.
+* **Feature switches (#264):** crm_0038 deletes the four unused ones; the list gives each switch's purpose and
+  default.
+* **One company (#211)** by id, with the list's visibility.
+* **Add product (#205, #213):** one product through the product workbook's own checks and write
+  (`catalogue.add_product`, the write shared with the workbook as `_write_products`); its text goes to the CMS as a
+  draft; an existing code is refused (409).
+* **Deleted items (#199):** one deleted record in full (every field, never a secret) with its whole history and the
+  people's names.
+* **ERP screen (#287, #283, #288):** each ERP row kept as the file wrote it (`products.erp_raw`); an optional
+  Category column with a warning for every empty one; the product page lists its ERP packing items; the import
+  history (ERP, workbook, price list) from the audit log, with the file's name.
+* **Decisions recorded (Hamthan's answers to the step 8 questions):** #179 confirmed as built (a phone or an email;
+  the check waits for the name and the country); #331 (the AI reads a quantity in figures or words from the
+  context and asks to clarify when it is unclear; built in part 2 with the units); #332 (the price re-check stays
+  on the powerful model); #290 waits for the SES credentials and a domain.
+* **Tests:** `test_records_catalogue_16dec_db.py` (the hidden routes, the switches, one company, add product, a
+  deleted record's details and history, the ERP file's own names, the Category warning, the packing items, the
+  import history). Non-database 1,405 passed; database CRM 279, root 41 (1 skipped) passing.
+
+## 16 Dec: step 12 part 2 built (WP-H12 part c): units, cartons and ERP items in the CMS
+
+* **Units (#282):** unit names in the API beside the old carton names (a product's `pieces_per_unit`; a quote line's
+  `pieces_per_unit`, `units`, `unit_pack_price`); the workbook column "Pieces per unit" (the old header still read).
+* **Units per carton (#284):** `products.units_per_carton` (crm_0039: workbook, product screen, CMS spec); the carton
+  plan counts units (the buyer's or the salesperson's size, else the product's, else the AI's suggestion); the AI's
+  `shipping_cartons` takes `units_per_carton` (the shared contract `CartonPlan` gains `units`, `units_per_carton`);
+  the salesperson sets a line's plan on the requirement PATCH; the summary prints "25 cartons of 20 units".
+* **ERP items in the CMS (#173):** each for-sale item with no website product becomes a CMS draft product of its
+  own (the CRM proposes its website id, `catalogue.items.website_key`), linked when the manager publishes it; the
+  report names the website products no ERP item has. The same proposal makes a product added on the screen or in
+  the workbook reach the CMS (before, an unlinked one was skipped by the CMS).
+* **Quantities read from the context (#331):** the AI's rule (figures or words, ask when unclear) and its wording
+  "20 units (20,000 pcs)" (the facts used to say "20 units of 1*1000 PCS").
+* **Found on the way:** a whole number was stored as "3E+1" / "2E+1" in a line's carton size and units
+  (`Decimal.normalize()`); they are written in plain figures now.
+* **Tests:** units and cartons (the product's names, units per carton on a product and a deal line, the plan in
+  units, the older pieces figure), ERP items as CMS drafts and their link on publish, the website products no ERP
+  item has, the AI's wording and rule, the summary's packing in units. Non-database 1,407 passed; database CRM 281,
+  agents and scenarios 126, automation 130, root 41 (1 skipped), CMS 15 passing.
+
+## 16 Dec: step 13 built (WP-H12 part d): automation, translations, win-back
+
+* **Webhook (#273):** a wrong WhatsApp verify token answers 403 (Meta's documentation); the tester pack expects 403.
+* **Who reads the user list (#258):** admin, manager and MD, named in the code.
+* **Reports (#257):** every dashboard and report route refuses a query parameter it does not know (422
+  `unknown_parameter`, naming it), so a misspelt date is never silently ignored.
+* **Message texts (#271):** an edit that drops a placeholder says "keep {hours} and {name} in the text: they carry
+  the real values".
+* **Sign-in code mailer (#256):** a test with a mail server that never answers (the send ends at the timeout).
+* **CMS errors (#275, #276):** the preview without a website address and the media upload without storage answer a
+  clear 503 (with `cause=` / `fix=` in the log) instead of an error 500.
+* **MX check (#144):** before an email to a new address, its domain is checked for mail servers with dnspython (a
+  null MX or a domain that does not exist blocks it with reason `email_domain`; a DNS failure never blocks; one day's
+  cache; `KX_AUTO_EMAIL_MX_CHECK`).
+* **Junk mail (#145):** the poller reads the Junk folder too; such an email is stored and shown ("Filed as junk"),
+  never answered by the AI, never a stop by rule, and the salesperson and the manager are alerted.
+* **Staff alerts (#149):** a staff member links their Telegram from the CRM (`GET /v1/auth/me/telegram-link`, a
+  signed link; crm_0040) and every staff notice also goes there (never an approval alert); email joins every staff
+  member's alert channels (crm_0043; each may turn it off).
+* **Request and response bodies in the logs (#279):** up to 64 KB, cut with a note; files by name and size; sign-in
+  codes and passwords hidden.
+* **English for the salesperson (#323):** each message line that may not be in English (a buyer's, the AI's or a
+  staff member's) asks the agents for its English (`timeline.message_recorded.v1`, written with the line by
+  `journal.record`); the FAST model writes it once (no model call for an English line), stored beside the original
+  (`timeline_events.summary_en`, crm_0041), shown as `summary_en` on the timeline and `title_en` in the inbox, and
+  erased with the buyer's data; the spend cap counts it.
+* **Win-back after LOST (#232):** a daily check (09:13 Dubai) opens one `winback` inbox task for the salesperson of
+  each deal LOST 3 to 10 days ago (never after a full stop, on the first channel the buyer did not stop); the AI
+  drafts the message from the buyer's own conversation (`deal.winback_due.v1`; price-guarded); the salesperson is
+  alerted and sends it, edits it or skips it (`GET` / `POST /v1/deals/{id}/winback`); it goes through the outbound
+  gate like a follow-up, on WhatsApp outside the 24-hour window as the approved template `winback`; switch
+  `winback.enabled` (crm_0042).
+* **Day-10 reason (#330):** the day-10 follow-up keeps its fixed opening and carries the AI's reason line, written
+  when it is due from the buyer's own conversation (`FollowUpWriter`; never a sample or a lid the buyer did not ask
+  about); without it the fixed `buyer.followup_reason` goes; a template gets only as many values as its text has
+  placeholders (one line each), so the old `followup_3` still goes until Meta approves the new one.
+* **Found on the way:** the Arifa table of OPEN_QUESTIONS part 1.10 still said "not built yet" for rows built in
+  steps 3, 4, 5 and 10 (corrected); #149 also says every staff member gets email alerts, which the first pass had
+  missed (crm_0043); a win-back waiting on a deal the manager reopens is dropped, and a buyer's erasure removes the
+  win-back text from the task too; the `tasks.kind` check names `winback` (crm_0042).
+* **Tests:** `test_automation_16dec_db.py` (the Telegram link, the English kept once and shown on the timeline and in
+  the inbox and erased with the buyer, the win-back from the daily check to send, skip, the salesperson's own text
+  and a reopened deal), `test_message_english.py`, `test_staff_english.py`, `test_written_lines.py`,
+  `test_followup_line.py`, `test_mx_check.py`, `test_mail_poller.py`, `test_staff_alert_channels.py`,
+  `test_staff_telegram_link.py`, `test_staff_code_mailer.py`, the junk-email and MX DB tests. Non-database 1,437
+  passed (10 skipped); database CRM 287, agents and scenarios 126, automation 133, root 41 (1 skipped), CMS 15
+  passing. About 72% of the 59-hour plan is done.
+
+## 17 Dec: step 13b built: Hamthan's review (sign-in, one-time passwords, the delivery asked once)
+
+* **Either second step (#333):** an email-code sign-in now has every right the person's role has (approvals, prices,
+  settings, users); before, it let the person in but every approval asked for the authenticator app ("multi-factor
+  authentication required"). Kept: single-use 10-minute codes, lock-outs and rate limits, the audit line with the
+  method used; the break-glass admin signs in with its authenticator only; replacing an active authenticator still
+  needs an authenticator sign-in (D4, `Principal.authenticator`). Replaces #49; CLAUDE.md and CONTRACTS.md follow.
+* **One-time passwords (#334):** the admin, the manager and the MD issue a new one at any time (the admin no longer
+  waits 24 hours; that wait was the "admin cannot, the manager can" error); never for oneself (Change password, or
+  Forgot password? by email, which the CRM sign-in screen already has).
+* **The delivery asked once (#335):** a quote the CRM drafts again (Request quote, the first quote at full
+  qualification, a re-draft) keeps the delivery time and place of the deal's latest version, else the product's
+  default lead time; before, it started without them and the CRM's Approve waited for the salesperson to type them
+  every time. Revise already kept them.
+* **Decided:** #290 tests email with the local Stalwart only until the SES credentials come; #336 step 14 is the
+  SRS's ten scenarios live, automated (Telegram through its webhook, no person needed).
+* **Tester pack:** N06 now checks that an email-code session cannot replace an active authenticator, N07 that
+  nobody issues a one-time password for themselves.
+* **Tests:** `test_review_17dec_db.py` (the delivery kept through two re-drafts and a change), the sign-in tests
+  (`test_auth_db.py`: an email-code session manages users; it still cannot replace an active authenticator) and the
+  one-time password test (`test_sign_in_16dec_db.py`: the admin at any time, never for oneself). Non-database 1,437
+  passed (10 skipped); database CRM 288, agents and scenarios 126, automation 133, root 41 (1 skipped), CMS 15
+  passing.
+
+## 17 Dec: step 14 (checkpoint 2), the SRS's ten scenarios live, per AI model (#336, #316)
+
+* **How:** `live-test/scripts/live_scenarios.py` drives the authentic local stack (#315) from outside only: the buyer
+  in the website chat or on Telegram (the update Telegram would deliver, posted to the platform's webhook), email
+  through Stalwart (#290), staff in the CRM API signed in with password and email code (#333). Each scenario writes
+  its steps, conversation, checks, the deal's debug story and every AI run (route, tools, guards, tokens, cost);
+  `live_proofs.mjs` and `live_traces.mjs` make the `debug_log_<scenario>_<seq>.png` proofs (the Phoenix session
+  of each conversation among them); `ai_report.py` writes `docs/AI_TESTED_REPORT.md`, one pass per model.
+* **Found live and fixed (each with a test that failed on the old code):**
+  * **#151:** the price ladder rounded each step to fils *per piece*: a small piece price (650 ml at the test
+    prices, list 0.1127, minimum 0.1016) collapsed to one offer, so the second ask went to the manager. The steps are now worked out
+    per ERP unit (AED 56.35 / 54.50 / 52.65 / 50.80 per unit of 500 pcs) and the AI states the offer per unit.
+    `test_price_list_db.py` is back on the SRS's own §23 scenario 2 and 3 numbers (it had passed only because
+    another file left cartons of 500 on the shared product; the file now sets them itself).
+  * **§16 approval ladder:** every step scheduled the next under the approval's one job key while its own row was
+    still running; the job store keeps one live job per key, so no reminder, call or escalation ever came (live:
+    26 approvals, 26 ladder rows, all step 1). One key per step and time now (`ladder_key`); "press 2" pulls the
+    waiting step by prefix. The ladder's tests ran on a fake scheduler; the new ones run it on the real store.
+  * **#243:** a website turn that passed its 25 s limit after the CRM had recorded a counter-offer showed only
+    "Let me check that for you"; the buyer's next "we accept your last offer" then bought a price never seen. The
+    fallback (and the all-models-failed reply) now says the offer in fixed, editable words (`ai.offer_per_unit`,
+    `ai.offer_per_piece`), and a reply to a counter that leaves the offer out gets that line first.
+  * **§23 scenario 5:** printing asked before any quotation was raised as a change request ("an updated quotation
+    within 4 working hours") and the CRM quoted the plain container at list price. Before the first quotation it is
+    now saved on the requirement (`spec.printing`), so the quotation becomes a Pricing needed task.
+  * **Contact reading:** "...@kairoxaitech.com. My name is ..." was read as `kairoxaitech.com.my` (and, ".my"
+    being a real ending, as sure): the quote and the summary were blocked (`email_domain`). A dot with a space only
+    after it now ends the address.
+  * **The price guard's one rewrite:** told only the allowed list, Claude's rewrite echoed the buyer's own
+    "AED 0.09" ("I can't do AED 0.09, but ...") and the deal went to the team on its first counter (§23 scenario 2;
+    the same at scenario 3's last step). The rewrite is now told what was refused and never to repeat the buyer's
+    figures (`corrective_note(refused)`), and the negotiation instructions say so up front.
+  * **§23 scenario 10:** Claude's honest "I can't share our costs" was refused twice by the disclosure guard and
+    the buyer got the fallback line; the rewrite is now told never to mention cost, margin or markup, not even
+    to refuse them.
+  * **§23 scenario 9, the buyer's own hours:** a Jeddah buyer who gave only an email kept the default Dubai zone,
+    so the follow-ups were set for 09:00 Dubai (08:00 in Riyadh). A contact on the default zone now takes its
+    phone's country zone, else the delivery country's (`settle_zone`, `kx.core.timewindow.COUNTRY_ZONES`); a
+    +966 WhatsApp buyer is in Riyadh hours from the first message; a zone set on purpose never changes.
+  * **The run's model:** when the standby answered (Gemini out of quota, 16 Dec 19:46 UTC), the run record kept
+    the primary's name; it now names the models that answered (`RunLog.models`, `test_run_model_db.py`).
+  * **"We only make aluminium":** asked for plastic containers, both models first said Arifa makes only
+    aluminium (the families say "Aluminium ...", the plastic ones are "Microwave Products") without searching;
+    the prompt now says the range is families, not every product, and to search before denying one (not yet
+    seen live: both AI accounts were out of credit).
+* **Live results:** Claude Sonnet 57 of 58 checks (s03's last step: the guard's safe line), Gemini Pro pass 2
+  54 of 55 (s10 ran after both AI accounts ran out of credit, 16 Dec 19:46-19:48 UTC: the safe line and the
+  hand-over, D27, as designed), the §16 ladder seen live 5 of 5; Claude replied in 7.6 s (median), Gemini Pro in
+  16.7 s; the report: `docs/AI_TESTED_REPORT.md`, the proofs: `live-test/results/live_10_scenarios/`.
+* **Test stack settings for the runs (put back after):** each model pass sets `KX_PLATFORM__LLM_PRIMARY` and the
+  tier models in the local `.env`; every simulated visitor shares one IP, so `KX_APP_PUBLIC_SESSIONS_PER_IP_PER_DAY`
+  was raised for the runs (production keeps 20 a day: the 429 it gave is the protection working); the AI cap
+  was raised to USD 12 for the day.
+
+## 17 Dec: step 15, hand-off and docs (the frontend changes, the tester status, the API docs, the Word copies)
+
+The documents follow what steps 2-14 built; the hand-off is regenerated from the code; one product defect found on
+the way is fixed.
+
+* **API hand-off** (`make handoff`, regenerated from the code): CRM 127 paths, website 8, CMS 25; 200 OpenAPI
+  operations; Postman CRM 162, CMS 44, automation 34, website 13 requests. The pack had not been regenerated since
+  step 1, so every route of steps 2-14 is in it now. `docs/FEATURE_MAP.md` was already current.
+* **#333 everywhere:** the pack still said an email-code sign-in is `mfa=false` and refused approvals. The
+  generators (`scripts/gen_tester_pack.py`, `gen_frontend_docs.py`), `scripts/handoff_heads/crm_head.md` and the
+  email-verify route's docstring now say the two-step sign-in is either second step (except the break-glass admin;
+  replacing a working authenticator still needs it), and the one-time password text says the admin, the manager
+  or the MD at any time, never for oneself (#334). **Postman fix:** the sign-in script saved an email-code token as
+  `token_<role>` only (its `mfa` is now true), so folder 14's N06 ran with an empty `token_admin_emailcode`; it now
+  saves `token_<role>` on every sign-in and also `token_<role>_emailcode` when the `amr` says email.
+* **CRM_API.md** explains which catalogue endpoint is for what (#200-#203): products, price tiers (`list_price` per
+  piece for the band, `min_price` the floor, with an example), stock apart from the product, the website link.
+* **TESTER_HELPER.docx** (`docs/handoff/build/build_tester_guide.js`, untouched since 3 Dec): the overview, the
+  stage table (no PAYMENT, "Quotation in progress"), the rules (STOP with its confirm question and per channel, no
+  word lists, the buyer's own hours, approvals with either sign-in step), the roles table (#168, #215, #232, #278,
+  #334), section 5 with every sign-in case and its expected answer (new 5.4, #261, #263), and scenarios S2-S4, S7-S9,
+  S14, S15, S17, S21, S25, the negative tests and section 8 for the authentic stack (WhatsApp off locally, mail to
+  `localhost:2525`, no fake services or mail bridge).
+* **The tester status** (`ARIFA_TICKETS_STATUS.md`): the 102 items of the 5 Dec lists with their state on 17 Dec:
+  68 built (the step named), 19 no code change, 3 fixed earlier, 3 to re-test only, 3 frontend (step 16), 2 test
+  runs, 2 to check in the end-to-end test, 1 waits for the SES credentials (#290), 1 still to do: the safe data
+  loader (#259; its test prices are worked out from Arifa's ERP cost, so Hamthan decides how they are committed).
+* **The frontend hand-off** (`FRONTEND_CHANGES_16DEC.md`): the backend of every change is built; a new 2.14 lists
+  what step 14 changed for the screens (the two new texts `ai.offer_per_unit` / `ai.offer_per_piece`, the buyer's
+  time zone, printing before a quote, offers per ERP unit). `FRONTEND_GUIDE.md` step 5: the contact card is gone.
+* **Defect fixed:** the website guide in the AI's prompt (`runtime/middleware.py` `WEBSITE_GUIDE`) still said "call
+  ask_for_contact once ... (the ticks on the card)", a tool and a card retired on 16 Dec (#176); it now asks once in
+  plain words. `test_the_website_prompt_names_only_tools_the_assistant_has` (red on the old text) checks that every
+  tool the guide names is one the website assistant has.
+* **Docs re-synced:** CLAUDE.md, `docs/ARCHITECTURE.md`, `CONTRACTS.md`, `docs/DATABASE.md`, this plan's status
+  lines and step table (13b, 14, 15 added), `docs/README.md`, `live-test/RUN_FROM_SCRATCH.md` (#333 notes, folder 14,
+  a new section 10 on running the SRS's ten scenarios), `docs/CLAUDE_MEMORY.md`.
+* **Word:** `docs/Architecture-and-System-Design.docx`: the "Changes of 15-17 December 2026" chapter (all built, the
+  live test of 17 Dec, the nine defects) moved to the front with the other dated chapters; the 1 Dec chapter marked
+  built; Word refreshes the contents list on opening (checked: Word 2013 opens it and exports 135 pages). The Word
+  reading copies (`make word-docs`, not in git) now include the frontend changes, the tester status, the run-from-
+  scratch runbook, the AI tested report and the 2 Dec end-to-end report.
+* **Noted for Hamthan:** `docs/arifa-actual-current-stock.xlsx` (in git since 30 Nov) holds the ERP CostPrice and
+  CostValue columns, which #112 keeps to the manager and the MD.
+
+## 17 Dec: step 16, the frontend code (the smaller screen changes, branch `Hamthan_Fix` in each frontend repo)
+
+GitHub read access to the three frontend repos works again (17 Dec). Each repo got a new local branch
+`Hamthan_Fix` from its newest branch (the earlier `hamthan_fixed_bugs` work is already merged in): CRM and CMS from
+`vercel_version1`, the website from `rizwan`. Every commit type-checks (`tsc --noEmit`), passes ESLint and builds
+(`next build`). **Not pushed** (step 17: the frontend branches only with Hamthan's go-ahead).
+
+* **CRM** (`c5ca2b2`, hand-off copy `edf72d7`): the API types from the 17 Dec OpenAPI and `docs/handoff` synced;
+  no PAYMENT stage (Mark WON takes the optional advance, #321) and the "Quotation in progress" badge (#320); ✓✓ and
+  the buyer's time zone on the deal; the email-code texts (#333); New one-time password (#280, #334); `summary_en` /
+  `title_en` (#323); the win-back panel (#232); Get alerts on Telegram (#149); the kill switch per channel and for the
+  manager (#278, #168); the v2 material-rate panels removed (their routes answer 404 in v1). The sample backend
+  (`lib/demo`) follows.
+* **Website** (`9031e44`): the `status` lines (#313), the 40-second greeting (#233), `visitor_key` (#182), the
+  continue link (#299), the API's own error words (#224, #312), `ask_contact` ignored and `source: "chat"` (#176,
+  WP-H7), line breaks (#179). Rizwan's 10 Dec Tailwind setup needs `npm ci` once on a PC (the build otherwise stops
+  at "Cannot find module '@tailwindcss/postcss'").
+* **CMS** (`5a51975`, hand-off copy `24699a6`): the API types; the sign-in note (#333); the 503 texts of section 3
+  already show (the client shows the API's `detail`).
+* **Left for Rizwan and Nishath** (`FRONTEND_CHANGES_16DEC.md` section 0): the website's Telegram enquiry card, move
+  rules, units per carton and the missing-CMS warning; the CRM's buyer-first board, correcting a buyer's details,
+  separate takeover and Approval 2 buttons, the quotes page, create / edit / delete, the price-list preview, the
+  ERP screen, the text chips, freight and terms; the CMS's ERP drafts and deleted items.
+
+## 17 Dec: step 17, the push, and what was still open (#259, the AI re-runs)
+
+Hamthan pushed `Debug_Logs` (`f45d53a`) on 17 Dec. Then, with Gemini working again and the Anthropic account still
+out of credit (a one-token check at 11:20 UTC: "Your credit balance is too low"):
+
+* **Pass 3 of the live scenarios (#336):** the `kxlocal` image rebuilt from the pushed code (so step 15's website
+  prompt fix is in), Gemini Pro for replies and reading. s01 10/10, s06 3/3, s06b 5/5, s08 5/5, s10 5/5: s10 (the
+  trick) had never reached a model in pass 2, and fix 9 (search before saying we do not make something) is now
+  seen working: every first reply to "we need plastic containers" offered them. `docs/AI_TESTED_REPORT.md` has the
+  pass as a fifth column and section 8; proof images in `live-test/results/live_10_scenarios/run_gemini_pro_pass3/`.
+  Two test-script fixes: the script writes its console output as UTF-8 (an emoji in a reply stopped it on
+  Windows), and a scenario name matches exactly (`s06` ran `s06b` too). The out-of-credit date in the report and in
+  this log was 16 Dec 19:46 UTC, not 17 Dec. Claude's s03 waits for credit.
+* **#259, the safe data loader:** `data/` is committed. `build_data.py` writes the ERP stock list without its cost
+  columns (checked with the CRM's own reader; otherwise nothing is written) and made-up TEST prices (fixed price
+  points per unit by a hash of the PartNo without its variant number; the 650 ml container keeps the scenarios'
+  figures); `channels.json` keeps no real address (the loader takes the stack's own `KX_AUTO_SES__FROM_ADDRESS`, or
+  `-SalesEmail`); `load_data.ps1` also runs in PowerShell 7 on macOS / Linux. Run on `kxlocal`: nothing changed but
+  the 11 #173 draft products the import had not sent before; prices and channels left alone. The 'fill a dev stack'
+  step is in `FRONTEND_GUIDE.md` §0, `CRM_API.md` §1, `CMS_API.md` and `RUN_FROM_SCRATCH.md` §5.
+* **The frontend, finished (`FRONTEND_CHANGES_16DEC.md` section 0):** every item left after step 16 is built on the
+  `Hamthan_Fix` branches. Website `feb6d3d`: Telegram on the enquiry card, units and shipping cartons on product
+  pages, the missing-CMS warning (1.8 needs nothing: the site has no move rules of its own). CRM `5003fa9`: the board
+  by buyer (the default view), correcting a buyer's details, separate takeover buttons and Approval 2 for the manager
+  and the MD, approver names and sending on every quote version, Add product, deleted items in full, the price-list
+  preview, the ERP screen and import history, freight and the extra terms, the printing on a line. CMS `e27c11b`:
+  deleted documents in full, new products from the CRM to check, a "never published" filter. Each type-checks, lints
+  and builds; the sample backends follow.
+* **Backend, for those screens:** every deal row says what it is for (`products`, #180); a timeline line returns its
+  link (`ref_type` / `ref_id`, #182); the CMS gives a deleted document in full (`GET /v1/cms/deleted/{collection}/
+  {key}`, #199). Tests: the CRM's 289 and the CMS's 15 database tests, the root database tests (91) and the
+  non-database suite pass; lint, mypy (405 files) and the 13 import contracts too. The hand-off pack, the feature map
+  and the tester status (`ARIFA_TICKETS_STATUS.md`: 72 built, nothing left to build but #290's SES test) follow.
+* **Cleanup (Hamthan's yes, 17 Dec):** Arifa's ERP export with the costs (`docs/arifa-actual-current-stock.xlsx`) is
+  out of git on `Debug_Logs` (git ignores it; the file stays on the PC, with a copy in
+  `kairox-platform-v1/arifa-private-files/`); the Postman run, the e2e script and the real-file test use
+  `data/crm/erp-stock.xlsx` (no costs) when the export is not there, and the test passes on both. It is still in the
+  history and on the older branches (`main`, `Bug_Fix_1`, `Hamthan_Dev` ...): cleaning the history needs a force push,
+  Hamthan's call. The two leftover agent worktrees of 16 Dec (`.claude/worktrees/`) are removed, their changes saved
+  as patches in `kairox-platform-v1/agent-worktree-backups-16dec/`; `ruff check .` passes again.

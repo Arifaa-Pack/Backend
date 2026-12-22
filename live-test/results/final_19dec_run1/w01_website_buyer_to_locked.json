@@ -1,0 +1,440 @@
+{
+ "key": "w01_website_buyer_to_locked",
+ "title": "Website buyer: chat to the locked order (Dubai cafe chain)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J5: the preferred channel is e-mail, from the buyer's words",
+   "ok": true,
+   "detail": "['01a28bd5-e582-778a-a699-54e6e2c95063', 'email', 'buyer.f191.layla.0636@kairoxaitech.com', '{\"shown\": {\"name\": \"4d5bbcde12c7b0c1\", \"email\": \"0f0d88589b3ef020\", \"country\": \"5bb02226da24b1ad\"}, \"confirmed\": {}}', '']"
+  },
+  {
+   "label": "J4: the buyer is told the reference",
+   "ok": true,
+   "detail": "D-2026-00064"
+  },
+  {
+   "label": "the approved quote is e-mailed with its PDF",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J3: no final quote before the buyer confirms the read-back",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "READY_TO_CLOSE",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J3/Q1 (website): the locked-order line names the reference D-2026-00064",
+   "ok": true,
+   "detail": "Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +97150"
+  },
+  {
+   "label": "J3/Q1 (website): and the salesperson's work phone from the CRM",
+   "ok": true,
+   "detail": "Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +97150"
+  },
+  {
+   "label": "J3 (website): no price in the locked-order line",
+   "ok": false,
+   "detail": "Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +97150"
+  },
+  {
+   "label": "J3: the website chat goes on after the lock",
+   "ok": true,
+   "detail": "We offer containers in a wide variety of capacities, including popular options like the 83120, 83160, 83185 N, 83190, and 83241. You can see our full container range right on the page opened on your s"
+  }
+ ],
+ "steps": [
+  "01:06:26 UTC  buyer: Hello, we run a chain of cafes in Dubai and need takeaway packaging.",
+  "01:06:26 UTC  AI (6042 ms): Hello! I am Arifa's AI sales assistant, and I would be glad to help your cafes across Dubai. We supply aluminium containers, platters, cups and trays, cutlery, ",
+  "01:06:50 UTC  buyer: The 650 ml clear rectangular plastic container, 30,000 pieces, delivered to Busi",
+  "01:06:50 UTC  AI (24285 ms): I have opened order reference D-2026-00064 for 60 units (30,000 pcs) of the 650 cc clear plastic container shown on your screen, set for delivery to Business Ba",
+  "01:07:05 UTC  buyer: I am Layla Haddad, Bean Street Cafes. Please send the quotation by email to buye",
+  "01:07:05 UTC  AI (14201 ms): I have saved your details for Bean Street Cafes under order reference D-2026-00064, and our team will review the quotation and send it over to buyer.f191.layla.",
+  "01:07:06 UTC  deal D-2026-00064 stage QUALIFIED",
+  "01:07:09 UTC  quote v1 drafted by the CRM: AED 3550.0500",
+  "01:07:09 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "01:07:09 UTC  sales: approves 'Quote Q-2026-00051 v2 (revision)' (the quote for the buyer)",
+  "01:07:24 UTC  buyer's mailbox: 'Quotation Q-2026-00051 from ARIFA PACKING & PACKAGING LLC' with ['v2-21256768a0e7ff80.pdf']",
+  "01:07:38 UTC  buyer: Great, we accept the quotation. Please go ahead.",
+  "01:07:38 UTC  AI (13988 ms): To confirm the agreed terms, this is for 60 units (30,000 pcs) of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) at AED 56.35 per unit of 50",
+  "01:07:50 UTC  buyer: Yes, I confirm those terms.",
+  "01:07:50 UTC  AI (9585 ms): Thank you, your order reference is D-2026-00064 for the Plastic Container Clear 650 cc. The final quotation now goes to our sales team for confirmation, and Sar",
+  "01:07:52 UTC  sales: approves 'Quote Q-2026-00051 v3 (final)' (final quote)",
+  "01:07:54 UTC  buyer's mailbox: 'Quotation Q-2026-00051 from ARIFA PACKING & PACKAGING LLC' with ['v3-9238018008c46f29.pdf']",
+  "01:08:06 UTC  buyer: Before we pay, can you give us a better price?",
+  "01:08:06 UTC  AI (11076 ms): Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara",
+  "01:08:19 UTC  buyer: OK. What other container sizes do you have?",
+  "01:08:19 UTC  AI (12924 ms): We offer containers in a wide variety of capacities, including popular options like the 83120, 83160, 83185 N, 83190, and 83241. You can see our full container "
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we run a chain of cafes in Dubai and need takeaway packaging.",
+   "ai": "Hello! I am Arifa's AI sales assistant, and I would be glad to help your cafes across Dubai. We supply aluminium containers, platters, cups and trays, cutlery, foil, and cling film for food service. Could you tell me what specific takeaway items or dishes you are looking to pack?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up takeaway container…"
+   ],
+   "error": null,
+   "ms": 6042,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 650 ml clear rectangular plastic container, 30,000 pieces, delivered to Business Bay, Dubai by 25 January.",
+   "ai": "I have opened order reference D-2026-00064 for 60 units (30,000 pcs) of the 650 cc clear plastic container shown on your screen, set for delivery to Business Bay by 25 January. Would you like to receive the quotation on WhatsApp, by email or on Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml plastic…",
+    "Checking the Plastic Container Clear packing…",
+    "Checking the details for you…"
+   ],
+   "error": null,
+   "ms": 24285,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "I am Layla Haddad, Bean Street Cafes. Please send the quotation by email to buyer.f191.layla.0636@kairoxaitech.com.",
+   "ai": "I have saved your details for Bean Street Cafes under order reference D-2026-00064, and our team will review the quotation and send it over to buyer.f191.layla.0636@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Layla Haddad\nEmail: buyer.f191.layla.0636@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 14201,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Great, we accept the quotation. Please go ahead.",
+   "ai": "To confirm the agreed terms, this is for 60 units (30,000 pcs) of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) at AED 56.35 per unit of 500 pcs, bringing the total before VAT to AED 3,381.00. The price is ex-works our Ajman factory (EXW) with delivery in 10-14 working days after order confirmation, and delivery to Dubai will be arranged and quoted as a separate line by our salesperson. Could you please confirm these terms with a clear yes so our sales team can prepare your final quotation?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 13988,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, I confirm those terms.",
+   "ai": "Thank you, your order reference is D-2026-00064 for the Plastic Container Clear 650 cc. The final quotation now goes to our sales team for confirmation, and Sara Test Sales will email it to you shortly. Do you need another product or size from us, as a separate new order?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 9585,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Before we pay, can you give us a better price?",
+   "ai": "Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +971501234567. Sara Test Sales from our sales team will go through the payment details with you. Would you need another product or container size from our range as a separate new order?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 11076,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "OK. What other container sizes do you have?",
+   "ai": "We offer containers in a wide variety of capacities, including popular options like the 83120, 83160, 83185 N, 83190, and 83241. You can see our full container range right on the page opened on your screen. What size or capacity are you looking to pack for your cafes?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up rectangular…"
+   ],
+   "error": null,
+   "ms": 12924,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00064"
+ ],
+ "notes": [],
+ "started": "2026-12-19T01:06:14+00:00",
+ "passed": false,
+ "finished": "2026-12-19T01:08:24+00:00",
+ "ai_runs": [
+  {
+   "at": "01:06:20",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 4207,
+   "tokens_in": 11951,
+   "tokens_out": 103,
+   "cost_usd": "0.018699",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "show_family",
+     "status": "ok",
+     "args": "{\"family\": \"containers\"}",
+     "result": "Shown on the website (/products?family=containers). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"takeaway container\", \"family\": \"containers\"}",
+     "result": "ac-73365 | Aluminium Container | ref 73365 | containers | 1 × 100 pcs | trade\nac-831120 | Aluminium Container | ref 831120 | containers | 1 × 400 pcs | trade\nac-83120 | Aluminium Container | ref 83120 | containers | 1 × 400 pcs | trade\nac-83160 | Aluminium Container | ref 83160 | containers | 1 × 80"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:06:26",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 24192,
+   "tokens_in": 38467,
+   "tokens_out": 2410,
+   "cost_usd": "0.057231",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml plastic\", \"family\": \"microwave\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-black | Plastic Container Black | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear "
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "ask_product_specialist",
+     "status": "ok",
+     "args": "{\"question\": \"Does mw-650-clear come with a matching lid or include a lid?\"}",
+     "result": "product specialist (for you, not the buyer; check before you use it): Yes, the 650 cc clear microwave container includes a lid. It is supplied as a microwave container with lid."
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"60\", \"quantity\": \"30000\", \"needed_by\": \"2027-01-25\", \"application\": \"takeaway packaging\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"Plastic Container Clear 650 cc\", \"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****64: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:06:51",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 11797,
+   "tokens_in": 26132,
+   "tokens_out": 585,
+   "cost_usd": "0.033654",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Layla Haddad\", \"email\": \"buyer.f191.layla.0636@kairoxaitech.com\", \"company\": \"Bean Street Cafes\", \"consent_via\": \"web_chat\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:07:01",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2097,
+   "tokens_in": 2270,
+   "tokens_out": 26,
+   "cost_usd": "0.003600",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:07:11",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2649,
+   "tokens_in": 2270,
+   "tokens_out": 26,
+   "cost_usd": "0.003600",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:07:22",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 11,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:07:26",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 11725,
+   "tokens_in": 4716,
+   "tokens_out": 923,
+   "cost_usd": "0.018129",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:07:40",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 9488,
+   "tokens_in": 4558,
+   "tokens_out": 569,
+   "cost_usd": "0.014122",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:07:54",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:07:55",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 8820,
+   "tokens_in": 4291,
+   "tokens_out": 853,
+   "cost_usd": "0.015036",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:08:06",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 12828,
+   "tokens_in": 15614,
+   "tokens_out": 666,
+   "cost_usd": "0.031704",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"rectangular\", \"family\": \"containers\"}",
+     "result": "ac-73365 | Aluminium Container | ref 73365 | containers | 1 × 100 pcs | trade\nac-831120 | Aluminium Container | ref 831120 | containers | 1 × 400 pcs | trade\nac-83120 | Aluminium Container | ref 83120 | containers | 1 × 400 pcs | trade\nac-83160 | Aluminium Container | ref 83160 | containers | 1 × 80"
+    },
+    {
+     "tool": "show_family",
+     "status": "ok",
+     "args": "{\"family\": \"containers\"}",
+     "result": "Shown on the website (/products?family=containers). Refer to it in one short phrase, do not describe the page."
+    }
+   ],
+   "guards": []
+  }
+ ],
+ "rechecked": [
+  {
+   "label": "J3 (website): no price in the locked-order line",
+   "ok": true,
+   "detail": "Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is taking care of it from here. If it is urgent, you can reach Sara Test Sales from our sales team on +97150",
+   "why": "live_lib.PRICE read '...4567. Sara' as the currency SAR"
+  }
+ ],
+ "passed_after_recheck": true
+}

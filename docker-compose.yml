@@ -1,6 +1,8 @@
 # Local development stack (16 Nov v2; docs/LOCAL_DEV.md). One profile at a time on a small laptop.
 #   docker compose up -d postgres redis                 # make up: databases only (run the app with `uv run kx …`)
-#   docker compose up --build -d                        # make up-all: + migrate, api, worker, beat
+#   docker compose up --build -d                        # make up-all: + migrate, api, worker, worker-ai, beat
+#   docker compose --profile storage up -d minio        # S3-compatible file store (the server uses R2)
+#   docker compose --profile tunnel up -d cloudflared   # public address for the Telegram webhook (local test)
 #   docker compose --profile voice up -d                # make up-voice: LiveKit (dev) + free speech server + voice
 #   docker compose --profile mail up -d stalwart        # make up-mail
 #   docker compose --profile obs up -d                  # make up-obs: Phoenix (AI audit trail)
@@ -76,7 +78,9 @@ services:
       - ./infra/server/postgres/db_bootstrap.sh:/kx/db_bootstrap.sh:ro
       - ./docker/postgres/initdb.sh:/docker-entrypoint-initdb.d/10-kairox.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d pack_agents"]
+      # 16 Dec: over TCP, not the socket: on the first start the image's temporary set-up server answers on the
+      # socket only, so a socket check passed too early and `migrate` met "connection refused" during the restart
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pack_agents"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -148,7 +152,7 @@ services:
     command: ["--model-id", "${LOCAL_EMBEDDING_MODEL_ID:-Qwen/Qwen3-Embedding-0.6B}", "--port", "80",
               "--auto-truncate", "--max-batch-tokens", "1024"]
     ports:
-      - "${KX_DEV_BIND:-127.0.0.1}:8080:80"
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_EMBED_PORT:-8080}:80"   # left: the port on your PC (SigNoz uses 8080)
     volumes:
       - ${KX_MODELS_DIR:-D:/kx-models}/tei:/data
     deploy:
@@ -232,7 +236,7 @@ services:
       KX_PROCESS: api
       KX_APP_FORWARDED_ALLOW_IPS: "*"
     ports:
-      - "${KX_DEV_BIND:-127.0.0.1}:8000:8000"
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_API_PORT:-8000}:8000"   # KX_DEV_API_PORT=38000 keeps Postman's port
     deploy:
       resources:
         limits: { memory: 1g }
@@ -242,15 +246,36 @@ services:
       redis:
         condition: service_healthy
 
+  # #315 (16 Dec): the same two workers as the server (infra/server/stacks/compose.app.yml), so a local test
+  # runs the product exactly as production does: `worker` takes sends, CRM and automation events and PDFs;
+  # `worker-ai` takes the buyer turns that call the model (D-6), in threads.
   worker:
     <<: *kx-app
-    command: ["worker"]
+    command: ["worker", "--queues", "kx"]
     environment:
       <<: *kx-env
       KX_PROCESS: worker
+    stop_grace_period: 120s
     deploy:
       resources:
         limits: { memory: 1536m }
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker-ai:
+    <<: *kx-app
+    command: ["worker", "--queues", "kx.ai", "--pool", "threads"]
+    environment:
+      <<: *kx-env
+      KX_PROCESS: worker
+      KX_APP_WORKER_CONCURRENCY: ${KX_AI_WORKER_THREADS:-4}
+    stop_grace_period: 120s
+    deploy:
+      resources:
+        limits: { memory: 1g }
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -294,8 +319,40 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # #315: files (media, quote PDFs, inbound mail) on an S3-compatible store, as the server uses Cloudflare R2
+  # through the same S3 API. Local only; set KX_STORAGE__* in .env (docs: live-test/RUN_FROM_SCRATCH.md).
+  minio:
+    image: bitnamilegacy/minio:2025.7.23
+    profiles: ["storage"]
+    environment:
+      MINIO_ROOT_USER: ${KX_DEV_MINIO_USER:-kxlocal}
+      MINIO_ROOT_PASSWORD: ${KX_DEV_MINIO_PASSWORD:-kxlocal-minio-secret}
+      MINIO_DEFAULT_BUCKETS: "kx-local:download"   # the bucket, with anonymous read (the public media URL)
+    ports:
+      - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_MINIO_PORT:-9000}:9000"
+      - "${KX_DEV_BIND:-127.0.0.1}:9001:9001"
+    volumes: [miniodata:/bitnami/minio/data]
+    deploy:
+      resources:
+        limits: { memory: 512m }
+    logging: *logs
+
+  # #315: Telegram delivers a bot's messages only to a public HTTPS webhook. A Cloudflare quick tunnel gives the
+  # local API a temporary public address, so Telegram itself calls the product's real webhook, as on the
+  # server (no stand-in). `live-test/scripts/telegram_tunnel.ps1` reads the address and points the bot at it.
+  cloudflared:
+    image: cloudflare/cloudflared:${KX_DEV_CLOUDFLARED_TAG:-latest}
+    profiles: ["tunnel"]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://api:8000"]
+    depends_on: [api]
+    deploy:
+      resources:
+        limits: { memory: 128m }
+    logging: *logs
+
 volumes:
   pgdata:
   pgadmin:
+  miniodata:
   stalwart-v1:
   stalwart-v1-etc:

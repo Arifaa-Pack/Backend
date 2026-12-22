@@ -24,8 +24,7 @@ class DealStage(StrEnum):
     QUALIFIED = "QUALIFIED"
     QUOTATION = "QUOTATION"
     NEGOTIATION = "NEGOTIATION"
-    READY_TO_CLOSE = "READY_TO_CLOSE"
-    PAYMENT = "PAYMENT"
+    READY_TO_CLOSE = "READY_TO_CLOSE"  # #321 (16 Dec): no PAYMENT stage; WON follows READY_TO_CLOSE
     WON = "WON"
     LOST = "LOST"
 
@@ -97,6 +96,16 @@ class ContactView(_Frozen):
     # address yet. Live Telegram test, 3 Dec: the AI promised "by email" and "to your phone" while the CRM
     # sent the quotation to Telegram.
     quote_channel: str | None = None
+    # WP-H7 (15 Dec): hashes of the stored email and phone (kx.core.identity.recipient_hash), so a caller can
+    # tell whether the value it sent was stored (D-4 may refuse one) without seeing the address itself. Never
+    # shown to the AI (get_deal_context leaves them out).
+    email_ref: str | None = None
+    phone_ref: str | None = None
+    confirmed: bool = False  # #179: the buyer confirmed the contact check (✓✓ in the CRM)
+
+
+# #322 (16 Dec): how the order reaches the buyer; quotes are EXW Ajman, freight is a separate line
+DeliveryTerms = Literal["collect", "deliver"]
 
 
 class RequirementView(_Frozen):
@@ -110,6 +119,32 @@ class RequirementView(_Frozen):
     delivery_country: str | None
     delivery_city: str | None
     needed_by: date | None
+    # 4 Dec (the owner): quantities are talked in the item's ERP unit (1 unit = 1*1000 PCS); `quantity`
+    # stays in pieces / kg for pricing, `units` is what the buyer asked for and `unit_label` names one unit
+    units: Decimal | None = None
+    unit_label: str | None = None
+    # the shipping packing (cartons) once discussed: pieces per carton, cartons, suggested | confirmed;
+    # #284 (16 Dec): counted in units (units per carton), the pieces kept beside
+    carton_pcs: int | None = None
+    cartons: int | None = None
+    carton_plan: str | None = None
+    carton_units: Decimal | None = None
+    delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
+
+
+class CartonPlan(_Frozen):
+    """4 Dec: the shipping cartons for one requirement line, worked out by the backend (never by the AI): the
+    pieces to ship, pieces per carton, whole cartons, and where the carton size came from. #284 (16 Dec): the
+    size is in the item's units (20 units a carton: 500 units = 25 cartons); for an item sold by the piece a
+    unit is one piece."""
+
+    pieces: Decimal
+    pieces_per_carton: int
+    cartons: int
+    source: Literal["product", "ai_suggestion", "buyer", "staff"]
+    status: Literal["suggested", "confirmed"]
+    units: Decimal | None = None  # #284: the units to ship
+    units_per_carton: Decimal | None = None
 
 
 class QuoteLineView(_Frozen):
@@ -130,6 +165,9 @@ class QuoteView(_Frozen):
     lines: tuple[QuoteLineView, ...]
     delivery_time_text: str | None = None  # §14.2: confirmed back to the buyer on agreement
     incoterm: str | None = None
+    # #322 (16 Dec): the freight the salesperson added as its own line (not in `lines`); the AI never
+    # prices it
+    freight: Decimal | None = None
 
 
 class OtherDeal(_Frozen):
@@ -167,6 +205,14 @@ class DealContext(_Frozen):
     # #115 (D6b): one deal per product; the buyer's other open deals, so the AI can tell which one a message
     # is about (switch_deal) or open a new one for a new product (open_new_deal)
     other_open_deals: tuple[OtherDeal, ...] = ()
+    # 19 Dec (Hamthan: "the AI confirms the terms twice; then the deal is locked"): `to_confirm` = the buyer
+    # agreed and the AI read the terms back, so the buyer's clear yes drafts the final quote; `locked` = the
+    # final quote waits for Approval 2 or was approved: no more price talk, the salesperson has the order
+    agreement: Literal["to_confirm", "locked"] | None = None
+    # the newest offer per piece the CRM made on the issued quote (a price the buyer was already told); an
+    # agreement in words ("ok, deal") is to this price, never to the first quoted one
+    latest_offer: Decimal | None = None
+    salesperson_phone: str | None = None  # 19 Dec (Q1): the salesperson's work phone from the CRM
 
 
 class RequirementPatch(BaseModel):
@@ -175,15 +221,28 @@ class RequirementPatch(BaseModel):
     product_sku: str | None = None
     product_text: str | None = None
     spec: dict[str, str | int | float | bool | None] | None = None
-    quantity: Decimal | None = Field(default=None, gt=0)
+    quantity: Decimal | None = Field(default=None, gt=0)  # pieces or kg (with `unit`)
     unit: str | None = None
+    # 4 Dec: how many of the item's own units the buyer wants (1 unit = 1*1000 PCS), multiplied out by the CRM
+    units: Decimal | None = Field(default=None, gt=0)
     application: str | None = None
-    delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
+    # WP-H5 (15 Dec): the model wrote "India" / "UAE"; the description is in the tool schema it reads
+    delivery_country: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=2,
+        description="Two-letter ISO country code, e.g. AE for the UAE, IN for India, SA for Saudi Arabia.",
+    )
     delivery_city: str | None = None
     needed_by: date | None = None
-    # #115 (D6b): a second product joins this deal only when the buyer asked to keep it here or it is the
-    # matching lid of a product already on it; otherwise it is a new deal (open_new_deal)
-    same_deal: bool | None = None
+    # #115 (D6b), 19 Dec (Hamthan): a second product joins this deal only when it is the matching lid of a
+    # product already on it, never because the buyer asked; any other product is a new deal (open_new_deal)
+    same_deal: bool | None = Field(
+        default=None,
+        description="True only for the matching lid of a product already on this deal; any other product "
+        "is its own deal (open_new_deal)",
+    )
+    delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
 
 
 class ContactPatch(BaseModel):
@@ -202,6 +261,7 @@ class ContactPatch(BaseModel):
     consent_via: (
         Literal["web_chat", "web_voice", "web_form", "whatsapp", "email", "phone", "telegram"] | None
     ) = None
+    confirmed: bool | None = None  # #179: the buyer confirmed the contact check
 
     @field_validator("language", mode="after")
     @classmethod
@@ -215,6 +275,49 @@ class ContactPatch(BaseModel):
     def _timezone(cls, v: str | None) -> str | None:
         """L8: only a zone ZoneInfo can load ("Asia/Dubai"); "Not/AZone" is dropped (it broke follow-ups)."""
         return v.strip() if v and valid_timezone(v.strip()) else None
+
+
+class ContactOutcome(_Frozen):
+    """#175 / #181 / #188 / #297 (15-16 Dec): what became of the phone and email the buyer typed, never whose
+    they are. `registered`: the detail belongs to another saved buyer (D-4: never copied onto this one);
+    `known_buyer`: the phone AND the email are one saved buyer's, so the conversation moved to that buyer.
+    When both details are other buyers', the deal's salesperson's WORK phone and email (#300, never a private
+    mobile) for the AI to give."""
+
+    phone: Literal["saved", "registered", "none"] = "none"
+    email: Literal["saved", "registered", "none"] = "none"
+    known_buyer: bool = False
+    salesperson_phone: str | None = None
+    salesperson_email: str | None = None
+
+
+LinkOutcome = Literal["linked", "link_used", "chat_taken"]
+
+
+class ChannelLink(_Frozen):
+    """19 Dec (Hamthan: "one phone, one chat, one session"): what opening a website t.me / wa.me link did.
+
+    * `linked`: the chat joined the website buyer; the conversation continues on `deal_id`.
+    * `link_used`: the website buyer already has another Telegram chat (or WhatsApp number): the link was
+      opened from a second account, so nothing joined and that account goes on as its own buyer.
+    * `chat_taken`: this Telegram chat already belongs to another real buyer: it stays theirs (never moved
+      silently); staff see a note on both deals and join them by hand if it is the same person."""
+
+    deal_id: uuid.UUID | None = None
+    outcome: LinkOutcome = "linked"
+
+
+# #179 (16 Dec): the details the contact check shows the buyer
+CheckKind = Literal["name", "email", "phone", "country"]
+
+
+class ContactCheckView(_Frozen):
+    """#179 / #187 (15-16 Dec): the buyer's details for the contact check, from the CRM, in the order name,
+    email, phone, country (the country as its ISO code). The backend writes them into the buyer's message;
+    they never go to the model (its history keeps only which details were shown). Empty: nothing to check
+    now."""
+
+    details: tuple[tuple[CheckKind, str], ...] = ()
 
 
 class QualifyResult(_Frozen):
@@ -236,7 +339,10 @@ class CounterVerdictKind(StrEnum):
 
 class CounterVerdict(_Frozen):
     kind: CounterVerdictKind
-    offer_unit_price: Decimal | None
+    offer_unit_price: Decimal | None  # per piece
+    # #151 (17 Dec live test): the ERP unit the offer was worked out in; the AI states the price per unit (2
+    # decimals) with the pieces beside, never a 5-decimal piece price. None = per piece only
+    pieces_per_unit: int | None = None
     currency: str
     concessions_left: int
     # D67 (#9): a step is tied to more quantity, goodwill (step 1), or what the AI judged from the chat
@@ -287,6 +393,7 @@ class VariantView(_Frozen):
     description: str  # the ERP item: 8325 ALUMINIUM CONTAINER
     packing: str | None  # 1*1000 PCS, 1*1.400 KG, CARTON
     unit: str
+    unit_size: Decimal = Decimal(1)  # 4 Dec: pieces (or kg) in ONE unit of this item: 1*1000 PCS -> 1000
     availability: Availability
     moq: int | None = None
     quantity_breaks: tuple[Decimal, ...] = ()  # e.g. (10000, 50000): better pricing starts there
@@ -305,6 +412,10 @@ class WebEnquiry(_Frozen):
 
 
 # ---------------- protocols implemented by packages, wired by the app -----------------------------
+# #148 (16 Dec): what became of a buyer's "send it by email too"
+QuoteEmailCopy = Literal["now", "on_approval", "already", "no_email"]
+
+
 @runtime_checkable
 class CrmGateway(Protocol):
     """What agents may ask of the CRM. Implemented by kx.crm.
@@ -314,25 +425,89 @@ class CrmGateway(Protocol):
     or puts the message in front of the salesperson."""
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
-    ) -> uuid.UUID: ...
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        """The buyer's open deal. `current`: the deal the conversation is on (the AI may have moved it to
+        another of the buyer's deals, #115); kept while it is still an open deal of the same buyer, else the
+        newest open deal (4 Dec: the website chat always fell back to the newest deal, so a buyer talking
+        about their first product after a switch had it saved on the second product's deal)."""
+        ...
+
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext: ...
     async def update_requirement(
         self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole
     ) -> None: ...
-    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
-        """#115 (D6b): a new deal for the same buyer (a new product or a separate order); returns its id."""
+    async def open_deal(
+        self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        """#115 (D6b): a new deal for the same buyer (a new product or a separate order); returns its id.
+        #223 (16 Dec): `separate_order` opens a new deal even for a product the buyer already has a deal
+        for."""
         ...
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
         """#115 (D6b): the id of another open deal of the same buyer, by its number (NotFound otherwise)."""
         ...
 
-    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None: ...
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
+        """4 Dec: the buyer tapped the website's t.me link: their Telegram chat joins this deal's contact and
+        the result names the deal the Telegram conversation continues on. 19 Dec: only the first Telegram
+        account joins (`link_used` for another one) and a chat of another real buyer never moves
+        (`chat_taken`)."""
+        ...
+
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
+        """#165 (16 Dec): the buyer sent the website's wa.me message from this number: it joins this deal's
+        buyer (proven: they wrote from it). 19 Dec: a buyer who already has another WhatsApp number keeps it
+        (`link_used`: the new number goes on as its own buyer)."""
+        ...
+
+    async def plan_cartons(
+        self,
+        deal_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        units_per_carton: Decimal | None,
+        *,
+        confirmed: bool,
+        source: Literal["ai_suggestion", "buyer"],
+        actor: AiRole,
+    ) -> CartonPlan | None:
+        """4 Dec: the shipping cartons of a line (saved on it); None when no carton size is known yet.
+        #284 (16 Dec): the size is in units per carton."""
+        ...
+
+    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome: ...
+    async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
+        """#179: the details to show the buyer now (they count as shown from here: never twice)."""
+        ...
+
+    async def note_probable_buyer(
+        self, deal_id: uuid.UUID, earlier_deals: tuple[uuid.UUID, ...], actor: AiRole
+    ) -> None:
+        """#182: a website visit from a browser that came before: the salesperson reads "probably <buyer>" on
+        the deal (once) when an earlier visit's deal belongs to a saved buyer. Staff only: the AI uses nothing
+        of that buyer's until a phone or email the visitor types matches (D-4)."""
+        ...
+
+    async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
+        """#179: the buyer answered the check: every detail shown is confirmed except `wrong`; True once
+        the buyer has the double tick."""
+        ...
+
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
     ) -> QualifyResult: ...
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None: ...
+    async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
+        """#148 (16 Dec): the buyer asked for the quotation by email as well: "now" (the approved one goes by
+        email at once), "on_approval" (each approved version also goes by email), "already" (it went by
+        email), "no_email" (ask for the address first)."""
+        ...
+
     async def evaluate_counter(
         self,
         deal_id: uuid.UUID,
@@ -344,7 +519,14 @@ class CrmGateway(Protocol):
     ) -> CounterVerdict: ...
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None: ...
     async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None: ...
-    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None: ...
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """19 Dec: the buyer agreed and the AI read the terms back; the buyer's yes comes next."""
+        ...
+
+    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """§14: the buyer confirmed the terms read back (refused otherwise): the final quote is drafted."""
+        ...
+
     async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None: ...
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None: ...
     async def product_variants(
@@ -370,6 +552,18 @@ class CrmGateway(Protocol):
     ) -> None:
         """A buyer message (`in`) or an AI reply (`out`) on the deal timeline (SRS: every message on the
         deal). Inbound WhatsApp and email are recorded by the CRM from `message.received`."""
+        ...
+
+    async def save_english(self, line_id: int, original: str, english: str) -> bool:
+        """#323 (16 Dec): the English of a message line not written in English, for the salesperson, stored
+        once beside the original; kept only while the line still holds `original` (an erased line stays
+        erased). False when nothing was stored."""
+        ...
+
+    async def save_winback(self, deal_id: uuid.UUID, task_ref: uuid.UUID, text: str | None) -> bool:
+        """#232 (16 Dec): the AI's win-back draft on the salesperson's inbox task (None: the AI could not
+        write it, the salesperson writes or skips it); the salesperson is alerted. Once per task; False when
+        the task is gone or already has its draft."""
         ...
 
     async def raise_change_request(
@@ -453,6 +647,17 @@ class MessageSender(Protocol):
     """Implemented by kx.automation (OutboundService). The only way anything leaves the platform."""
 
     async def send(self, request: OutboundRequest) -> uuid.UUID: ...
+
+
+@runtime_checkable
+class FollowUpWriter(Protocol):
+    """#330 (16 Dec): the AI's reason line for a follow-up whose reason the conversation decides (day 10).
+    Implemented by kx.agents, used by kx.automation when the follow-up is due: one short sentence from the
+    buyer's own conversation, in `language`, never a price, and never a sample or a lid the buyer did not ask
+    about (samples are the salesperson's decision). None: the fixed line goes instead (AI paused, the spend
+    cap, a model failure, a guard block)."""
+
+    async def followup_line(self, deal_ref: uuid.UUID, language: str) -> str | None: ...
 
 
 @runtime_checkable

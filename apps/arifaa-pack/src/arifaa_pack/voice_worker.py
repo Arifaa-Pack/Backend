@@ -45,10 +45,16 @@ def prewarm(_proc: Any) -> None:
     without it the `VendorSwitch` metric of a mid-call STT / TTS fallback was dropped in voice processes."""
     from livekit.plugins import silero  # noqa: PLC0415 - voice process only
 
+    from arifaa_pack.logswitch import start_refresher  # noqa: PLC0415
+    from arifaa_pack.secrets_scan import register_app_secrets  # noqa: PLC0415
     from arifaa_pack.telemetry import init_telemetry  # noqa: PLC0415
+    from kx.core.logging import configure_from_settings  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
 
     core = get_settings()
+    register_app_secrets(core)  # WP-G9: before the first log line
+    configure_from_settings(core)  # WP-G1: the same KX_LOG_* switches as api and worker
+    start_refresher(core)  # WP-G11: the runtime DEBUG window
     init_telemetry(app_settings(), component="voice", company=core.company_code, environment=core.env.value)
     _STATE["vad"] = silero.VAD.load()
     _preload()
@@ -68,7 +74,7 @@ async def entry(ctx: Any) -> None:
     """One website voice call. Builds the container on the process's first call, then reuses it."""
     if "fn" not in _STATE:
         from arifaa_pack.container import build  # noqa: PLC0415 - heavy import, job process only
-        from kx.agents import VoiceRouter, WebsiteTurns, make_livekit_entrypoint  # noqa: PLC0415
+        from kx.agents import VoiceRouter, VoiceTiming, WebsiteTurns, make_livekit_entrypoint  # noqa: PLC0415
 
         stack = AsyncExitStack()
         c = await stack.enter_async_context(build())
@@ -86,6 +92,11 @@ async def entry(ctx: Any) -> None:
                 on_call=slots.on_call,  # D52 free-version calls at once
                 visit_turn=visit.turn,
                 visit_hooks=visit,
+                timing=VoiceTiming(  # #228 / #314
+                    pause_seconds=s.voice_pause_seconds,
+                    turn_detector=s.voice_turn_detector,
+                    filler_after=s.voice_filler_seconds,
+                ),
             ),
         )
     await _STATE["fn"](ctx)

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections import Counter
+from datetime import date
 from decimal import Decimal as D
 
 import httpx
@@ -42,7 +43,11 @@ async def new_deal(
 ) -> uuid.UUID:
     deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_sku=LIST_SKU, quantity=D(50_000), delivery_country=country), AI
+        deal_id,
+        RequirementPatch(
+            product_sku=LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31), delivery_country=country
+        ),
+        AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed", language=language), AiRole.CONTACT_CAPTURE)
     return deal_id
@@ -190,8 +195,8 @@ async def test_scenario_8_md_takes_over_and_hands_back(
     await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AI)
-    auth.as_(Role.MANAGER, MGR_ID)
-    assert (await client.post(f"/v1/deals/{deal_id}/takeover")).status_code == 403  # MD only
+    auth.as_(Role.SALES, SALES_ID)
+    assert (await client.post(f"/v1/deals/{deal_id}/takeover")).status_code == 403  # #168: MD or manager
     auth.as_(Role.MD, MD_ID)
     r = (await client.post(f"/v1/deals/{deal_id}/takeover")).json()
     assert (r["taken_over_by"], r["ai_enabled"], r["taken_over_channels"]) == (

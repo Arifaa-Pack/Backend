@@ -1,0 +1,152 @@
+{
+ "key": "s01_happy_path_website_to_won",
+ "title": "Happy path, website to WON (Dubai restaurant group)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the deal is qualified from the chat alone (#246)",
+   "ok": true,
+   "detail": "QUALIFIED"
+  },
+  {
+   "label": "the approved quote reaches the buyer by e-mail with its PDF",
+   "ok": true,
+   "detail": "{\"at\": \"2026-12-16T17:34:56Z\", \"subject\": \"Quotation Q-2026-00010 from ARIFA PACKING & PACKAGING LLC\", \"preview\": \"Hi Ahmed Khan,\\n\\nHere is your updated quotation Q-2026-00010 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at our prices of 2026-12-1"
+  },
+  {
+   "label": "#319: QUOTATION once the approved quote was sent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the buyer's agreement drafts the FINAL quote for Approval 2",
+   "ok": true,
+   "detail": "[{\"kind\": \"approval\", \"ref_id\": \"01a27fec-0a04-705b-844e-79ab639e3c12\", \"deal_id\": \"01a27feb-1971-70b9-b844-53643e0fd014\", \"deal_number\": \"D-2026-00016\", \"title\": \"Quote Q-2026-00010 v3 (final)\", \"due_at\": \"2026-12-17T05:35:05.209007Z\", \"created_at\": \"2026-12-16T17:35:05.209007Z\", \"overdue\": false, "
+  },
+  {
+   "label": "#335: the final version keeps the delivery the salesperson set",
+   "ok": true,
+   "detail": "10-14 working days after order confirmation"
+  },
+  {
+   "label": "the final quote sent: READY_TO_CLOSE, the salesperson's",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "WON (#321: straight from READY_TO_CLOSE with the advance)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "an order record is created",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the order is delivered",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "17:34:14 UTC  buyer: Hello, we run a restaurant group in Dubai and need plastic containers for delive",
+  "17:34:14 UTC  AI (11051 ms): Hello, I am Arifa's AI sales assistant. We offer microwave-safe plastic meal containers in both black and clear, in popular sizes such as 500 cc, 650 cc, 750 cc",
+  "17:34:28 UTC  buyer: The 650 ml clear rectangular plastic container, 50,000 pieces every month.",
+  "17:34:28 UTC  AI (14007 ms): Arifa can supply the 650 cc clear plastic container, packed in units of 500 pieces, so 50,000 pieces is 100 units. Would you also need the matching clear lids f",
+  "17:34:39 UTC  buyer: We need the first 50,000 pieces by 20 January, delivered to our kitchen in Al Qu",
+  "17:34:39 UTC  AI (11318 ms): I have noted the delivery to Al Quoz, Dubai by 20 January 2027. Would you prefer to receive the quotation by WhatsApp, email, or Telegram?",
+  "17:34:51 UTC  buyer: Please send the quotation by email to buyer.s01.162303@kairoxaitech.com. My name",
+  "17:34:51 UTC  AI (11813 ms): Thank you, Ahmed. I have asked our sales team to prepare the quotation for 100 units (50,000 pcs) of the 650 ml clear rectangular plastic containers delivered t",
+  "17:34:52 UTC  deal D-2026-00016 stage QUALIFIED",
+  "17:34:55 UTC  quote v1 drafted by the CRM: AED 5916.7500, delivery ''",
+  "17:34:55 UTC  sales: Revise - delivery 10-14 working days, delivered (DAP) to Al Quoz, Dubai",
+  "17:34:55 UTC  sales: approves 'Quote Q-2026-00010 v2 (revision)' (SRS scenario 1 step 4)",
+  "17:34:57 UTC  buyer's mailbox: 'Quotation Q-2026-00010 from ARIFA PACKING & PACKAGING LLC' with ['v2-47a0f911d831f961.pdf']",
+  "17:35:11 UTC  buyer: OK, confirmed. We accept the quotation, please go ahead with the order.",
+  "17:35:11 UTC  AI (13628 ms): We have confirmed your order terms for 100 units (50,000 pcs) of the 650 ml clear rectangular plastic container at AED 0.1127 per piece, bringing the total to A",
+  "17:35:13 UTC  sales: approves 'Quote Q-2026-00010 v3 (final)' (final quote)",
+  "17:35:16 UTC  buyer's mailbox: 'Quotation Q-2026-00010 from ARIFA PACKING & PACKAGING LLC' with ['v3-3ac31556e33b56dd.pdf']",
+  "17:35:16 UTC  sales: Mark WON with the 50% advance AED 2958.38 and a re-order date in a month",
+  "17:35:16 UTC  sales: order O-2026-00003 -> ready",
+  "17:35:16 UTC  sales: order O-2026-00003 -> shipped",
+  "17:35:16 UTC  sales: order O-2026-00003 -> delivered"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we run a restaurant group in Dubai and need plastic containers for delivery meals.",
+   "ai": "Hello, I am Arifa's AI sales assistant. We offer microwave-safe plastic meal containers in both black and clear, in popular sizes such as 500 cc, 650 cc, 750 cc, and 1000 cc. What size or capacity are you looking for, and how many units would you need?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up plastic containers meal delivery…"
+   ],
+   "error": null,
+   "ms": 11051,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 650 ml clear rectangular plastic container, 50,000 pieces every month.",
+   "ai": "Arifa can supply the 650 cc clear plastic container, packed in units of 500 pieces, so 50,000 pieces is 100 units. Would you also need the matching clear lids for these containers?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 clear…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 14007,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We need the first 50,000 pieces by 20 January, delivered to our kitchen in Al Quoz, Dubai.",
+   "ai": "I have noted the delivery to Al Quoz, Dubai by 20 January 2027. Would you prefer to receive the quotation by WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 11318,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Please send the quotation by email to buyer.s01.162303@kairoxaitech.com. My name is Ahmed Khan, Gulf Bites Restaurants.",
+   "ai": "Thank you, Ahmed. I have asked our sales team to prepare the quotation for 100 units (50,000 pcs) of the 650 ml clear rectangular plastic containers delivered to Al Quoz, and they will review and email it to you shortly.\n\nJust to check the details we have for you:\nName: Ahmed Khan\nEmail: buyer.s01.162303@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 11813,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "OK, confirmed. We accept the quotation, please go ahead with the order.",
+   "ai": "We have confirmed your order terms for 100 units (50,000 pcs) of the 650 ml clear rectangular plastic container at AED 0.1127 per piece, bringing the total to AED 5,635.00 before VAT. Delivery is 10 to 14 working days after order confirmation under DAP Al Quoz, Dubai. The final quotation will be reviewed by our sales team and sent to your email shortly. Would you like me to note anything else for the team?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 13628,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00016"
+ ],
+ "notes": [],
+ "started": "2026-12-16T17:33:57+00:00",
+ "passed": true,
+ "finished": "2026-12-16T17:35:18+00:00"
+}

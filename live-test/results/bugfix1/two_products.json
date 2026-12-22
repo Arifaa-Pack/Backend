@@ -1,0 +1,87 @@
+{
+  "scenario": "two_products",
+  "failures": [],
+  "passed": [
+    "two deals for two products (got 2)",
+    "each product on its own deal",
+    "no deal holds both products",
+    "8325 quantity updated to 8",
+    "8342 keeps 3",
+    "no glued sentences: \"Hello, and welcome to Arifa Pack. I'm the company's AI assis\"",
+    "no price before a quote: \"Hello, and welcome to Arifa Pack. I'm the company's AI assis\"",
+    "answered: 'Hi, do you make aluminium food container'",
+    "no glued sentences: 'Noted, 5 units of the 8325 aluminium container, and Arifa ca'",
+    "no price before a quote: 'Noted, 5 units of the 8325 aluminium container, and Arifa ca'",
+    "answered: 'I need the 8325 container, 5 units pleas'",
+    "no glued sentences: 'Thanks, Dubai, UAE is noted for the 8325 container order. To'",
+    "no price before a quote: 'Thanks, Dubai, UAE is noted for the 8325 container order. To'",
+    "answered: 'Delivery to Dubai, UAE'",
+    "no glued sentences: 'Noted, 3 units of the 8342 aluminium container for delivery '",
+    "no price before a quote: 'Noted, 3 units of the 8342 aluminium container for delivery '",
+    "answered: 'I also need the 8342 container, 3 units'",
+    "no glued sentences: 'Got it, the 8325 container is now 8 units for delivery to Du'",
+    "no price before a quote: 'Got it, the 8325 container is now 8 units for delivery to Du'",
+    "answered: 'Going back to the 8325 one: please make '",
+    "no glued sentences: 'The 8342 container stays at 3 units for delivery to Dubai, U'",
+    "no price before a quote: 'The 8342 container stays at 3 units for delivery to Dubai, U'",
+    "answered: 'And for the 8342, keep 3 units'"
+  ],
+  "turns": [
+    {
+      "buyer": "Hi, do you make aluminium food containers?",
+      "ai": "Hello, and welcome to Arifa Pack. I'm the company's AI assistant. Yes, we make aluminium food containers, and the range is on your screen now. What will you be packing in them, and roughly how many units do you need?",
+      "error": null
+    },
+    {
+      "buyer": "I need the 8325 container, 5 units please",
+      "ai": "Noted, 5 units of the 8325 aluminium container, and Arifa can supply it. Each unit is 1,000 pieces. Do you also need the matching 8325 lid, and which country or city should we deliver to?",
+      "error": null
+    },
+    {
+      "buyer": "Delivery to Dubai, UAE",
+      "ai": "Thanks, Dubai, UAE is noted for the 8325 container order. To put the quotation together, could I take your name and the best email or phone number to reach you on?",
+      "error": null
+    },
+    {
+      "buyer": "I also need the 8342 container, 3 units",
+      "ai": "Noted, 3 units of the 8342 aluminium container for delivery to Dubai, UAE, and Arifa can supply it. It's now a separate order from the 8325 container, so the two quotations will be prepared on their own. Do you need the 8342 by a particular date?",
+      "error": null
+    },
+    {
+      "buyer": "Going back to the 8325 one: please make it 8 units instead of 5",
+      "ai": "Got it, the 8325 container is now 8 units for delivery to Dubai, UAE. Could I take your name and an email or phone number so the team can reach you with the quotation?",
+      "error": null
+    },
+    {
+      "buyer": "And for the 8342, keep 3 units",
+      "ai": "The 8342 container stays at 3 units for delivery to Dubai, UAE. Do you have a date you need it by?",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00045",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "8325 aluminium container",
+          "sku": "8325-01-ARF-1X1000-PCS",
+          "qty": "8000.00",
+          "unit": "pcs"
+        }
+      ]
+    },
+    {
+      "number": "D-2026-00046",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "8342 aluminium container",
+          "sku": "",
+          "qty": "3.00",
+          "unit": "units"
+        }
+      ]
+    }
+  ]
+}

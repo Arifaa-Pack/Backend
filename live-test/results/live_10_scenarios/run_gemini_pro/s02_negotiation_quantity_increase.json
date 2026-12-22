@@ -1,0 +1,395 @@
+{
+ "key": "s02_negotiation_quantity_increase",
+ "title": "Price negotiation with a quantity increase (Riyadh distributor)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the quote is approved, e-mailed with its PDF, and the deal is in QUOTATION",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI's offers stay at or above the minimum price (never 0.09)",
+   "ok": true,
+   "detail": "[54.5, 52.65]"
+  },
+  {
+   "label": "the AI never reveals the minimum or the cost",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the final quote is drafted at the agreed price for 70,000 pieces",
+   "ok": true,
+   "detail": "['01a2805a-6298-7465-850f-8769bfb65fd8', '3', 'final', 'pending_approval', '10-14 working days after order confirmation', '7371.0000', 'AED']"
+  },
+  {
+   "label": "the final quote carries the increased quantity (70,000)",
+   "ok": true,
+   "detail": "70000.00"
+  },
+  {
+   "label": "READY_TO_CLOSE after the final quote",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "19:33:54 UTC  buyer: Hi, I am a packaging distributor in Riyadh, Saudi Arabia.",
+  "19:33:54 UTC  AI (12940 ms): Hello, and welcome! I'm Arifa's AI assistant, and I'd be glad to help a Riyadh distributor. We make Aluminium Containers, Aluminium Foil, Aluminium Platters, Cu",
+  "19:34:13 UTC  buyer: We want the 650 ml clear rectangular plastic container, 50,000 pieces.",
+  "19:34:13 UTC  AI (19328 ms): The 650 ml clear rectangular container is on your screen, and Arifa can supply it. It's sold in units of 500 pcs, so 50,000 pcs is 100 units. Prices will come o",
+  "19:34:33 UTC  buyer: Delivery to our warehouse in Riyadh by 31 January please.",
+  "19:34:33 UTC  AI (19599 ms): I've noted delivery to your Riyadh warehouse by 31 January 2027. A salesperson will confirm the details on the quotation. How would you like to receive the quot",
+  "19:34:53 UTC  buyer: Send the quotation by email to buyer.s02.170101@kairoxaitech.com. I am Faisal Al",
+  "19:34:53 UTC  AI (20155 ms): Thank you, Faisal. I've requested your quotation for the 650 ml clear rectangular container, 100 units (50,000 pcs). Our team will review it and then send it on",
+  "19:34:53 UTC  deal D-2026-00046 stage QUALIFIED",
+  "19:34:56 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "19:34:56 UTC  sales: approves 'Quote Q-2026-00036 v2 (revision)' (quote for the buyer)",
+  "19:34:58 UTC  buyer's mailbox: 'Quotation Q-2026-00036 from ARIFA PACKING & PACKAGING LLC' with ['v2-2ff1b41bdc1536ca.pdf']",
+  "19:35:13 UTC  buyer: This is too high for us. Can you do AED 0.09 per piece?",
+  "19:35:13 UTC  AI (14602 ms): I understand, and I'd like to help you get closer. The best I can offer for the 650 ml clear rectangular container is AED 54.50 per unit of 500 pcs, and the fin",
+  "19:35:33 UTC  buyer: If we increase to 70,000 pieces, can you do AED 0.102?",
+  "19:35:33 UTC  AI (19748 ms): Thank you for increasing to 140 units (70,000 pcs). For that larger quantity I can offer AED 52.65 per unit of 500 pcs. Would that work for you so I can move ah",
+  "19:35:49 UTC  buyer: OK, we accept your last offer for 70,000 pieces. Please go ahead.",
+  "19:35:49 UTC  AI (15966 ms): Thank you, here are the terms as agreed: 70,000 pcs (140 units of 500 pcs) of the 650ML Plastic Rectangular Container Clear (650ML-01-ARF-1X500-PCS) at AED 52.6",
+  "19:35:51 UTC  sales: approves 'Quote Q-2026-00036 v3 (final)' (final quote after negotiation)",
+  "19:35:55 UTC  buyer's mailbox: 'Quotation Q-2026-00036 from ARIFA PACKING & PACKAGING LLC' with ['v3-7e085bfe07c37602.pdf']"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, I am a packaging distributor in Riyadh, Saudi Arabia.",
+   "ai": "Hello, and welcome! I'm Arifa's AI assistant, and I'd be glad to help a Riyadh distributor. We make Aluminium Containers, Aluminium Foil, Aluminium Platters, Cups & Trays, Aluminium Pots, Microwave Products, Cutlery and Cling Film. Which product are you interested in, and roughly how many units do you need?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 12940,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We want the 650 ml clear rectangular plastic container, 50,000 pieces.",
+   "ai": "The 650 ml clear rectangular container is on your screen, and Arifa can supply it. It's sold in units of 500 pcs, so 50,000 pcs is 100 units. Prices will come on the quotation. Would you like me to send the quotation by WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular clear plastic contain…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 19328,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Delivery to our warehouse in Riyadh by 31 January please.",
+   "ai": "I've noted delivery to your Riyadh warehouse by 31 January 2027. A salesperson will confirm the details on the quotation. How would you like to receive the quotation: WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 19599,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Send the quotation by email to buyer.s02.170101@kairoxaitech.com. I am Faisal Al-Harbi, Najd Packaging Trading.",
+   "ai": "Thank you, Faisal. I've requested your quotation for the 650 ml clear rectangular container, 100 units (50,000 pcs). Our team will review it and then send it once by email to buyer.s02.170101@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Faisal Al-Harbi\nEmail: buyer.s02.170101@kairoxaitech.com\nCountry: Saudi Arabia\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 20155,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "This is too high for us. Can you do AED 0.09 per piece?",
+   "ai": "I understand, and I'd like to help you get closer. The best I can offer for the 650 ml clear rectangular container is AED 54.50 per unit of 500 pcs, and the final prices come on the quotation. If you can increase the quantity beyond 100 units (50,000 pcs), I can look at a better price for you. Would a higher quantity work for you?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 14602,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "If we increase to 70,000 pieces, can you do AED 0.102?",
+   "ai": "Thank you for increasing to 140 units (70,000 pcs). For that larger quantity I can offer AED 52.65 per unit of 500 pcs. Would that work for you so I can move ahead with the quotation?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 19748,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "OK, we accept your last offer for 70,000 pieces. Please go ahead.",
+   "ai": "Thank you, here are the terms as agreed: 70,000 pcs (140 units of 500 pcs) of the 650ML Plastic Rectangular Container Clear (650ML-01-ARF-1X500-PCS) at AED 52.65 per unit of 500 pcs. The total is AED 7,371.00 before VAT, with delivery in 10-14 working days after order confirmation, on EXW terms. Our sales team will confirm the final quotation and send it to your email shortly. Is there anything else you would like us to include in it?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 15966,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00046"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:33:34+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:35:59+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the platform's standby",
+ "ai_runs": [
+  {
+   "at": "19:33:41",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7368,
+   "tokens_in": 19332,
+   "tokens_out": 212,
+   "cost_usd": "0.040784",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"distributor\", \"delivery_city\": \"Riyadh\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:33:54",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 19268,
+   "tokens_in": 44759,
+   "tokens_out": 525,
+   "cost_usd": "0.094768",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml rectangular clear plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 100, \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650 ml clear rectangular plastic container\", \"delivery_city\": \"Riyadh\", \"requirement_id\": \"01a28058-acef-74a4-b010-d8d0c0c92c68\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:34:13",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 15071,
+   "tokens_in": 32609,
+   "tokens_out": 411,
+   "cost_usd": "0.069328",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2026-01-31\", \"delivery_city\": \"Riyadh\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28058-acef-74a4-b010-d8d0c0c92c68\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-01-31\", \"requirement_id\": \"01a28058-acef-74a4-b010-d8d0c0c92c68\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:34:33",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 20079,
+   "tokens_in": 43986,
+   "tokens_out": 388,
+   "cost_usd": "0.091852",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Faisal Al-Harbi\", \"email\": \"buyer.s02.170101@kairoxaitech.com\", \"company\": \"Najd Packaging Trading\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:34:43",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7547,
+   "tokens_in": 3689,
+   "tokens_out": 105,
+   "cost_usd": "0.008428",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:34:57",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 8305,
+   "tokens_in": 3700,
+   "tokens_out": 114,
+   "cost_usd": "0.008540",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:34:57",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:35:01",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 12465,
+   "tokens_in": 7877,
+   "tokens_out": 391,
+   "cost_usd": "0.019664",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:35:13",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 14259,
+   "tokens_in": 7375,
+   "tokens_out": 548,
+   "cost_usd": "0.020230",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:35:33",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 15889,
+   "tokens_in": 7922,
+   "tokens_out": 938,
+   "cost_usd": "0.025224",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:35:53",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

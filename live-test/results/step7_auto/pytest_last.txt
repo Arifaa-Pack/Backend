@@ -1,0 +1,20 @@
+........................................................................ [ 55%]
+..........................................................               [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+3.51s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+1.12s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.83s teardown packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_the_crm_stops_followups_by_event
+0.37s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_deliver_sends_once_and_emits_status
+0.24s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_deliver_email_with_attachment
+0.21s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_staff_alert_template_bypasses_the_budget_and_a_sent_template_is_counted
+0.19s setup    packages/kx-core-automation/tests/test_auto_outbound_db.py::test_buyer_template_held_when_the_daily_budget_is_used_up
+0.18s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_deliver_pdf_quote_by_whatsapp_document
+0.17s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_voice_note_becomes_text_and_its_audio_is_not_kept
+0.14s setup    packages/kx-core-automation/tests/test_auto_outbound_db.py::test_deliver_pdf_quote_by_whatsapp_document
+exit=0

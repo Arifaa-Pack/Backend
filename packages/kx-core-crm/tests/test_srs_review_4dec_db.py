@@ -42,6 +42,7 @@ async def test_no_ai_follow_up_after_the_final_quote(databases: Databases, deps:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(databases, deps, deal_id, SARA)
     before = len(await outbox(databases, ev.DEAL_NEXT_ACTION_SET, deal_id))

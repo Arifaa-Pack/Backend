@@ -1,0 +1,249 @@
+{
+ "key": "s05_custom_printed_product",
+ "title": "Custom printed product (no list price)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 120 s for the Pricing needed task"
+  }
+ ],
+ "steps": [
+  "18:40:13 UTC  buyer: Hello, we are a retail brand and want containers with our logo printed on the li",
+  "18:40:13 UTC  AI (17627 ms): Hello, I am Arifa's AI assistant. I have passed your request for logo printing on the lids to our sales team, and they will review it for you. To help us find t",
+  "18:40:35 UTC  buyer: 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo o",
+  "18:40:35 UTC  AI (22057 ms): Good question — I've passed your request for the 2-colour logo printing to our sales team, and you'll get an updated quotation within 4 working hours. \n\nI have ",
+  "18:40:58 UTC  buyer: The logo goes in the centre of the lid; I can send the artwork as a PDF. We need",
+  "18:40:58 UTC  AI (22984 ms): I have passed the details about the artwork and logo placement to our sales team, and I have also noted your delivery to Dubai for 1 March. To send you the quot",
+  "18:41:23 UTC  buyer: Please email the quotation to buyer.s05.162357@kairoxaitech.com. My name is Layl",
+  "18:41:23 UTC  AI (25189 ms): Let me check that for you.\n\nJust to check the details we have for you:\nName: Layla Haddad\nEmail: buyer.s05.162357@kairoxaitech.com\nCountry: United Arab Emirates"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we are a retail brand and want containers with our logo printed on the lid.",
+   "ai": "Hello, I am Arifa's AI assistant. I have passed your request for logo printing on the lids to our sales team, and they will review it for you. To help us find the right containers for your brand, what size or capacity are you looking for?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 17627,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.",
+   "ai": "Good question — I've passed your request for the 2-colour logo printing to our sales team, and you'll get an updated quotation within 4 working hours. \n\nI have also added 100,000 pieces of the 650 cc clear container to your requirement. To help the team prepare everything, by what date do you need these delivered?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear rectangular container…"
+   ],
+   "error": null,
+   "ms": 22057,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.",
+   "ai": "I have passed the details about the artwork and logo placement to our sales team, and I have also noted your delivery to Dubai for 1 March. To send you the quotation, would you prefer to receive it on WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 22984,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Please email the quotation to buyer.s05.162357@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.",
+   "ai": "Let me check that for you.\n\nJust to check the details we have for you:\nName: Layla Haddad\nEmail: buyer.s05.162357@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear rectangular…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 25189,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00027"
+ ],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 557, in main\n    staff = {role: Staff(role) for role in (\"sales\", \"manager\", \"md\")}\n            ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 339, in s05\n    task = wait_for(\"the Pricing needed task\", lambda: [i for i in sales.ok(\"GET\", \"/v1/inbox\")\n                                                       if i[\"deal_id\"] == deal_id and i[\"kind\"] == \"pricing_needed\"], timeout=120)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 73, in wait_for\n    time.sleep(every)\n    ~~~~~~~~~~^^^^^^^\nTimeoutError: waited 120 s for the Pricing needed task\n"
+ ],
+ "started": "2026-12-16T18:39:49+00:00",
+ "passed": false,
+ "finished": "2026-12-16T18:43:28+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART)",
+ "ai_runs": [
+  {
+   "at": "18:39:56",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 10966,
+   "tokens_in": 12102,
+   "tokens_out": 853,
+   "cost_usd": "0.034440",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "raise_change_request",
+     "status": "ok",
+     "args": "{\"type\": \"printing\", \"field\": \"printing\", \"requested\": \"logo printed on the lid\", \"buyer_words\": \"Hello, we are a retail brand and want containers with our logo printed on the lid.\"}",
+     "result": "raised; tell the buyer exactly: Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Then ask ONE short follow-up question that fits the conversation; never offer a sample or a lid yourself."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:40:13",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 21717,
+   "tokens_in": 20820,
+   "tokens_out": 1482,
+   "cost_usd": "0.059424",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-clear | Microwave Container with Lid, Clear | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | P"
+    },
+    {
+     "tool": "raise_change_request",
+     "status": "ok",
+     "args": "{\"type\": \"printing\", \"field\": \"printing\", \"requested\": \"2-colour logo on lid (red and black)\", \"buyer_words\": \"2-colour logo on the lid, red and black\"}",
+     "result": "raised; tell the buyer exactly: Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Then ask ONE short follow-up question that fits the conversation; never offer a sample or a lid yourself."
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"quantity\": \"100000\", \"product_text\": \"650 ml clear rectangular container\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:40:35",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 15526,
+   "tokens_in": 13653,
+   "tokens_out": 997,
+   "cost_usd": "0.039270",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "raise_change_request",
+     "status": "ok",
+     "args": "{\"type\": \"printing\", \"field\": \"printing_details\", \"requested\": \"Logo in the centre of the lid, artwork available as PDF\", \"buyer_words\": \"The logo goes in the centre of the lid; I can send the artwork as a PDF.\"}",
+     "result": "raised; tell the buyer exactly: Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Then ask ONE short follow-up question that fits the conversation; never offer a sample or a lid yourself."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-03-01\", \"delivery_city\": \"Dubai\", \"requirement_id\": \"01a28027-e176-77b1-99eb-b8fbfa9b54dd\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:40:58",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 25089,
+   "tokens_in": 30788,
+   "tokens_out": 1559,
+   "cost_usd": "0.080284",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not checked yet: still missing product details. Get that first (one question at a time); then ask where they want the quotation.\nOnly the exact catalogue items are missing, which is our job, never the buyer's: first call product_variants for the product (find_products gives its id) and save each ite"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Layla Haddad\", \"email\": \"buyer.s05.162357@kairoxaitech.com\", \"company\": \"Fresh Box Retail\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-clear | Microwave Container with Lid, Clear | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | P"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); made to order; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_r"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"quantity\": \"100000\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"requirement_id\": \"01a28027-e176-77b1-99eb-b8fbfa9b54dd\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:41:24",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 11483,
+   "tokens_in": 2397,
+   "tokens_out": 891,
+   "cost_usd": "0.015486",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

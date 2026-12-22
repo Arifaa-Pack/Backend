@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="41" time="27.867" timestamp="2026-12-19T09:46:31.166510+00:00" hostname="f5d1db37c68c"><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_the_product_list_shows_its_list_price_and_a_category_is_corrected" time="1.814" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_a_product_on_an_open_deal_is_not_deleted" time="0.635" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_orders_name_the_buyer_the_product_and_the_value_and_the_md_board_counts_them" time="2.005" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_stock_rows_say_what_the_item_is_and_who_changed_it_with_its_history" time="0.530"><failure message="pydantic_core._pydantic_core.ValidationError: 1 validation error for StockOut&#10;updated_by&#10;  Input should be a valid string [type=string_type, input_value=UUID('00000000-0000-7000-8000-0000000000a2'), input_type=UUID]&#10;    For further information visit https://errors.pydantic.dev/2.14/v/string_type">api = (&lt;httpx.AsyncClient object at 0x72174c44c2b0&gt;, &lt;test_api_db.Auth object at 0x72174c976060&gt;)
+databases = &lt;kx.core.db.Databases object at 0x721750784b00&gt;
+
+    async def test_stock_rows_say_what_the_item_is_and_who_changed_it_with_its_history(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases
+    ) -&gt; None:
+        """BE-09: the product's code and name or the material's name, who changed the row last and when, and the
+        row's history newest first with the person's name."""
+        client, auth = api
+        product = await _product(databases)
+        auth.as_(Role.MANAGER, MGR_ID)
+&gt;       first = await client.put(
+            "/v1/stock", json={"product_id": str(product.id), "quantity": "100", "unit": "pcs"}
+        )
+
+packages/kx-core-crm/tests/test_frontend_requests_2_db.py:157: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/httpx/_client.py:1896: in put
+    return await self.request(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_client.py:1730: in _send_single_request
+    response = await transport.handle_async_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_transports/asgi.py:170: in handle_async_request
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/applications.py:1194: in __call__
+    await super().__call__(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/venv/lib/python3.14/site-packages/fastapi/telemetry/_asgi.py:151: in __call__
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/venv/lib/python3.14/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2811: in app
+    await route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1839: in handle
+    await self.original_router.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2894: in handle
+    await included_router._handle_selected(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1850: in _handle_selected
+    await route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1839: in handle
+    await self.original_router.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2894: in handle
+    await included_router._handle_selected(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1865: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1328: in handle
+    await effective_context.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:166: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:152: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/fastapi/routing.py:745: in app
+    raw_response = await run_endpoint_function(
+/venv/lib/python3.14/site-packages/fastapi/routing.py:372: in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/src/kx/crm/screens/router.py:556: in set_stock
+    return (await _stock_rows(s, [item]))[0]
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+s = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x721746e219b0&gt;
+items = [&lt;kx.crm.models.fulfilment.StockItem object at 0x721746f57230&gt;]
+
+    async def _stock_rows(s: AsyncSession, items: list[StockItem]) -&gt; list[StockOut]:
+        """BE-09: the stock rows with the product's code and name, the material's name and the last change (who
+        and when) from the change log, in four queries for the whole table."""
+        if not items:
+            return []
+        pids = [i.product_id for i in items if i.product_id]
+        products = {
+            pid: (sku, name)
+            for pid, sku, name in (
+                await s.execute(select(Product.id, Product.sku, Product.name).where(Product.id.in_(pids)))
+            ).tuples()
+        }
+        codes = [i.material_code for i in items if i.material_code]
+        materials = dict(
+            (await s.execute(select(Material.code, Material.name).where(Material.code.in_(codes)))).tuples().all()
+        )
+        last = {
+            e.entity_id: e
+            for e in (
+                await s.execute(
+                    select(AuditEvent)
+                    .distinct(AuditEvent.entity_id)
+                    .where(
+                        AuditEvent.entity_type == "stock_item",
+                        AuditEvent.entity_id.in_([str(i.id) for i in items]),
+                    )
+                    .order_by(AuditEvent.entity_id, AuditEvent.at.desc(), AuditEvent.id.desc())
+                )
+            ).scalars()
+        }
+        names = await _names(s, [str(e.actor_id) for e in last.values() if e.actor_type == "user"])
+        out: list[StockOut] = []
+        for i in items:
+            sku, name = products.get(i.product_id, (None, None)) if i.product_id else (None, None)
+            change = last.get(str(i.id))
+            out.append(
+&gt;               StockOut.model_validate(i).model_copy(
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+                    update={
+                        "product_sku": sku,
+                        "product_name": name,
+                        "material_name": materials.get(i.material_code) if i.material_code else None,
+                        "source": i.source,
+                        "updated_at": change.at if change else i.updated_at,
+                        "updated_by": str(change.actor_id)
+                        if change
+                        else (str(i.updated_by) if i.updated_by else None),
+                        "updated_by_name": names.get(str(change.actor_id)) if change else None,
+                    }
+                )
+            )
+E           pydantic_core._pydantic_core.ValidationError: 1 validation error for StockOut
+E           updated_by
+E             Input should be a valid string [type=string_type, input_value=UUID('00000000-0000-7000-8000-0000000000a2'), input_type=UUID]
+E               For further information visit https://errors.pydantic.dev/2.14/v/string_type
+
+packages/kx-core-crm/src/kx/crm/screens/router.py:297: ValidationError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_requests_page_by_offset_and_count_open_and_closed" time="0.379" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_deleted_items_are_searched_dated_and_paged" time="0.494" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_settings_have_a_label_and_a_unit_and_texts_a_title" time="0.363" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_an_internal_note_is_on_the_timeline_with_its_author_and_never_reaches_the_ai" time="0.300" /><testcase classname="packages.kx-core-crm.tests.test_frontend_requests_2_db" name="test_a_new_authenticator_waits_beside_the_live_one_until_its_first_code" time="0.906" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_raise_builds_the_card_and_alerts_the_salesperson" time="0.297" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_sla_counts_alert_hours_only" time="0.285" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_scenario_4_full_lifecycle_through_the_api" time="0.756" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_decline_needs_a_reason_and_closes_the_card" time="0.291" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_resolve_with_an_issued_version_only" time="0.433" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_untouched_card_is_escalated_after_120_alert_hour_minutes" time="0.324" /><testcase classname="packages.kx-core-crm.tests.test_order_status_api_db" name="test_the_deals_salesperson_tracks_the_order" time="1.072" /><testcase classname="packages.kx-core-crm.tests.test_record_scoping_api_db" name="test_l3_a_salesperson_sees_only_their_customers_companies" time="0.456" /><testcase classname="packages.kx-core-crm.tests.test_record_scoping_api_db" name="test_l4_admin_views_deals_but_never_works_them" time="0.431" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_the_v2_material_rate_routes_are_hidden_in_v1" time="0.366" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_the_feature_switches_say_what_they_do" time="0.403" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_one_company_by_id" time="0.765" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_add_one_product_like_a_workbook_row" time="0.378" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_a_deleted_record_shows_its_details_and_whole_history" time="0.385" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it" time="0.584" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan" time="0.418" /><testcase classname="packages.kx-core-crm.tests.test_records_catalogue_16dec_db" name="test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named" time="0.836" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_contacts_follow_deal_visibility" time="0.394" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_product_edits_touch_only_crm_owned_fields" time="0.344" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_fx_override_wins" time="0.355" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_dashboards_per_role" time="0.451" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_exports_csv_and_xlsx" time="0.772" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_exports_neutralise_formula_cells" time="0.371" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_waiting_for_me_counts_what_the_inbox_shows" time="0.387" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_deleted_deal_is_hidden_listed_and_restored" time="0.075" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_deleted_line_leaves_the_deal" time="0.088" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_contact_with_open_deals_and_the_md_are_kept" time="0.055" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_deleted_product_is_off_for_the_ai_until_restored" time="0.039" /><testcase classname="packages.kx-core-crm.tests.test_stops_deletion_16dec_db" name="test_a_confirmed_deletion_hides_now_reminds_the_day_before_and_erases_after_30_days" time="0.146" /><testcase classname="packages.kx-core-crm.tests.test_stops_deletion_16dec_db" name="test_restoring_the_buyer_cancels_the_erase_and_brings_their_deals_back" time="0.443" /><testcase classname="packages.kx-core-crm.tests.test_stops_deletion_16dec_db" name="test_each_channel_has_its_own_switch_and_the_manager_sets_it" time="0.725" /><testcase classname="packages.kx-core-crm.tests.test_stops_deletion_16dec_db" name="test_the_manager_takes_a_deal_over_and_hands_it_back" time="1.045" /></testsuite></testsuites>

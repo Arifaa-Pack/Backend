@@ -16,13 +16,13 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import Seed
+from conftest import MD_ID, Seed, set_setting
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
-from kx.core.errors import install_problem_handlers
+from kx.core.errors import RuleViolation, install_problem_handlers
 from kx.core.passwords import SeedBox, totp_now
 from kx.core.settings import AuthSettings, LogicalDb, RateLimit, get_settings
 from kx.crm._shared.journal import Actor
@@ -31,7 +31,7 @@ from kx.crm.auth import service as svc
 from kx.crm.auth import session_guard
 from kx.crm.auth.throttle import MemoryThrottle, account_key
 from kx.crm.deps import CrmDeps
-from kx.crm.models import AuditEvent, OutboxEvent, StaffCredential
+from kx.crm.models import AuditEvent, OutboxEvent, StaffCredential, User
 
 pytestmark = pytest.mark.db
 
@@ -91,6 +91,8 @@ async def env(
 async def new_user(env: Env, role: str = "admin", *, break_glass: bool = False) -> tuple[str, str, uuid.UUID]:
     email = f"staff-{uuid.uuid4().hex[:10]}@test.ae"
     async with env.databases.transaction(LogicalDb.CRM) as s:
+        if role == "md":  # exactly one MD (4 Dec): the test's MD replaces the seeded one
+            await s.execute(update(User).where(User.role == "md").values(role="manager"))
         user, password = await svc.create_user(
             s,
             env.deps,
@@ -137,14 +139,16 @@ async def totp_login(env: Env, email: str, password: str, secret: str) -> dict[s
     return result
 
 
-async def test_email_code_then_totp_gives_mfa(env: Env) -> None:
+async def test_the_email_code_or_the_authenticator_is_the_two_step_sign_in(env: Env) -> None:
+    """#333 (17 Dec, Hamthan): either second step is enough, for everything the role allows."""
     email, password, user_id = await new_user(env)
 
-    # first sign-in: only the email code is on offer; the session has no MFA and must change the password
+    # first sign-in: only the email code is on offer; the session is a full two-step sign-in (#333) and must
+    # change the one-time password first
     first = (await env.client.post("/v1/auth/login", json={"email": email, "password": password})).json()
     assert first["methods"] == ["email"] and not first["totp_enrolled"]
     tokens = await email_login(env, email, password)
-    assert tokens["mfa"] is False and tokens["amr"] == ["pwd", "email"]
+    assert tokens["mfa"] is True and tokens["amr"] == ["pwd", "email"]
     assert tokens["must_change_password"] is True and tokens["user"]["id"] == str(user_id)
     me = await env.client.get("/v1/auth/me", headers=bearer(tokens))
     assert me.status_code == 200 and me.json()["email"] == email
@@ -164,13 +168,13 @@ async def test_email_code_then_totp_gives_mfa(env: Env) -> None:
     # the session in use survives its own password change (every other one ends)
     r = await env.client.get("/v1/users", headers=bearer(tokens))
     assert r.status_code == 200  # reading the team is fine
-    # an email-code session cannot approve or manage users (require_human_mfa)
+    # #333: an email-code session approves and manages users like an authenticator one (before: 403)
     r = await env.client.post(
         "/v1/users",
-        json={"email": "x@test.ae", "full_name": "X", "role": "sales"},
+        json={"email": f"x-{uuid.uuid4().hex[:8]}@test.ae", "full_name": "X", "role": "sales"},
         headers=bearer(tokens),
     )
-    assert r.status_code == 403
+    assert r.status_code == 201, r.text
 
     secret = await enrol_totp(env, tokens)
     mfa = await totp_login(env, email, new_password, secret)
@@ -187,16 +191,16 @@ async def test_email_code_then_totp_gives_mfa(env: Env) -> None:
 
 
 async def test_an_email_code_session_cannot_replace_an_active_authenticator(env: Env) -> None:
-    """D4: with only the mailbox (email-code sign-in, mfa=false) nobody may swap the authenticator and so gain
-    approval rights. A TOTP session may, and the user is told by email. After an admin reset, the email-code
-    session may enrol again (lost-phone recovery)."""
+    """D4: with only the mailbox (an email-code sign-in) nobody may swap an active authenticator (#333 kept
+    this one: the email code is a full sign-in otherwise). A TOTP session may, and the user is told by email.
+    After an admin reset, the email-code session may enrol again (lost-phone recovery)."""
     email, password, user_id = await new_user(env, role="sales")
     first = await email_login(env, email, password)
     secret = await enrol_totp(env, first)  # first enrolment: allowed from the email-code session
 
     # an attacker with the mailbox: email-code session -> replacing the active seed is refused, seed untouched
     attacker = await email_login(env, email, password)
-    assert attacker["mfa"] is False
+    assert attacker["mfa"] is True and attacker["amr"] == ["pwd", "email"]  # #333: a full sign-in
     r = await env.client.post("/v1/auth/totp/enrol", headers=bearer(attacker))
     assert r.status_code == 403, r.text
     still = await totp_login(env, email, password, secret)  # the real authenticator still works
@@ -230,34 +234,55 @@ async def _mfa_session(env: Env, role: str) -> tuple[dict[str, Any], uuid.UUID]:
     return await totp_login(env, email, new_password, secret), user_id
 
 
-async def test_only_the_md_manages_md_and_nobody_changes_their_own_role(env: Env) -> None:
-    """D12(a), decided 17 Nov: the MD role reads cost data, so only an MD may create an MD, give or remove the
-    role, deactivate an MD or reset an MD's authenticator; nobody changes their own role."""
+async def test_exactly_one_md_who_is_never_removed(env: Env) -> None:
+    """4 Dec (the owner): the MD is the one master user: a second MD is refused (API and service), nobody
+    (the MD included) deactivates or demotes the MD, nobody else edits the MD's account, nobody changes their
+    own role. The manager manages the other users (never the admin's or the MD's account)."""
+    md, md_id = await _mfa_session(env, "md")
     admin, admin_id = await _mfa_session(env, "admin")
-    md, _ = await _mfa_session(env, "md")
+    manager, _ = await _mfa_session(env, "manager")
     _, _, sales_id = await new_user(env, role="sales")
-    _, _, other_md_id = await new_user(env, role="md")
-    new = {"full_name": "New MD", "role": "md"}
 
-    async def create(tokens: dict[str, Any]) -> int:
-        body = {**new, "email": f"md-{uuid.uuid4().hex[:8]}@test.ae"}
+    async def create(tokens: dict[str, Any], role: str) -> int:
+        body = {"full_name": "New", "role": role, "email": f"u-{uuid.uuid4().hex[:8]}@test.ae"}
         return (await env.client.post("/v1/users", json=body, headers=bearer(tokens))).status_code
 
-    async def patch(tokens: dict[str, Any], user_id: uuid.UUID, body: dict[str, Any]) -> int:
-        return (await env.client.patch(f"/v1/users/{user_id}", json=body, headers=bearer(tokens))).status_code
+    async def patch(tokens: dict[str, Any], user_id: uuid.UUID, body: dict[str, Any]) -> Any:
+        return await env.client.patch(f"/v1/users/{user_id}", json=body, headers=bearer(tokens))
 
-    async def reset(tokens: dict[str, Any], user_id: uuid.UUID) -> int:
-        return (await env.client.post(f"/v1/users/{user_id}/reset-mfa", headers=bearer(tokens))).status_code
+    assert await create(admin, "md") == 403
+    assert await create(md, "md") == 422  # md_exists
+    with pytest.raises(RuleViolation):
+        await new_user_raw(env, "md")
+    for tokens in (admin, manager):
+        r = await patch(tokens, md_id, {"phone_e164": "+971500000000"})
+        assert r.status_code == 422 and r.json()["reason"] == "md_protected"
+        assert (await patch(tokens, sales_id, {"role": "md"})).status_code == 422
+    assert (await patch(md, md_id, {"is_active": False})).status_code == 422  # not even the MD
+    assert (await patch(md, md_id, {"role": "manager"})).status_code == 422
+    assert (await patch(md, md_id, {"full_name": "The MD"})).status_code == 200
+    assert (
+        await patch(admin, admin_id, {"role": "manager"})
+    ).status_code == 403  # nobody changes their own role
+    assert (await patch(manager, sales_id, {"languages": ["en", "ar"]})).status_code == 200
+    assert (await patch(manager, admin_id, {"full_name": "x"})).status_code == 403
+    assert await create(manager, "sales") == 201 and await create(manager, "admin") == 403
+    async with env.databases.transaction(LogicalDb.CRM) as s:  # the seeded MD back for the other tests
+        await s.execute(update(User).where(User.id == md_id).values(role="manager", is_active=False))
+        await s.execute(update(User).where(User.id == MD_ID).values(role="md"))
 
-    assert await create(admin) == 403 and await create(md) == 201
-    assert await patch(admin, sales_id, {"role": "md"}) == 403  # an admin cannot hand out the MD role
-    assert await patch(admin, other_md_id, {"role": "sales"}) == 403  # ... or take it away
-    assert await patch(admin, other_md_id, {"is_active": False}) == 403  # ... or switch an MD off
-    assert await reset(admin, other_md_id) == 403  # ... or reset an MD's authenticator
-    assert await patch(admin, admin_id, {"role": "manager"}) == 403  # nobody changes their own role
-    assert await patch(admin, sales_id, {"role": "manager"}) == 200  # ordinary role changes still work
-    assert await patch(md, sales_id, {"role": "md"}) == 200
-    assert await reset(md, other_md_id) == 200
+
+async def new_user_raw(env: Env, role: str) -> None:
+    """create_user straight from the service (as the CLI does), without the test's MD swap."""
+    async with env.databases.transaction(LogicalDb.CRM) as s:
+        await svc.create_user(
+            s,
+            env.deps,
+            email=f"x-{uuid.uuid4().hex[:8]}@test.ae",
+            full_name="X",
+            role=role,
+            actor=Actor.system("t"),
+        )
 
 
 async def test_wrong_password_locks_after_five(env: Env) -> None:
@@ -523,19 +548,21 @@ async def test_a_known_ip_is_not_held_back_by_attempts_from_elsewhere(env: Env) 
 
 
 async def test_account_wide_lock_is_a_backstop_across_many_ips(env: Env) -> None:
-    """M3: failures from many IPs together still lock the account (`account_lock_failures`)."""
-    auth = AuthSettings(cookie_secure=False, account_lock_failures=6)
-    async with _client_with(env, auth) as client:
+    """M3: failures from many IPs together still lock the account (`auth.account_lock_failures`, a CRM
+    setting since #274)."""
+    await set_setting(env.databases, "auth.account_lock_failures", 6)
+    try:
         email, password, _ = await new_user(env, "sales")
         for n in range(6):
             body = {"email": email, "password": "nope-nope"}
             assert (
-                await client.post("/v1/auth/login", json=body, headers=_from(f"192.0.2.{n}"))
+                await env.client.post("/v1/auth/login", json=body, headers=_from(f"192.0.2.{n}"))
             ).status_code == 401
         body = {"email": email, "password": password}
-        assert (
-            await client.post("/v1/auth/login", json=body, headers=_from("192.0.2.99"))
-        ).status_code == 429
+        locked = await env.client.post("/v1/auth/login", json=body, headers=_from("192.0.2.99"))
+        assert locked.status_code == 429 and locked.headers["Retry-After"] == "900"  # 15 minutes
+    finally:
+        await set_setting(env.databases, "auth.account_lock_failures", 50)
 
 
 async def test_login_is_rate_limited_per_ip_and_per_account(env: Env) -> None:

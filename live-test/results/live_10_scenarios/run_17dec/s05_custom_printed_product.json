@@ -1,0 +1,83 @@
+{
+ "key": "s05_custom_printed_product",
+ "title": "Custom printed product (no list price)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 60 s for the visit's deal"
+  }
+ ],
+ "steps": [
+  "17:35:51 UTC  buyer: Hello, we are a retail brand and want containers with our logo printed on the li",
+  "17:35:51 UTC  AI (23929 ms): Hello, I am Arifa's AI sales assistant. Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Which contai",
+  "17:36:10 UTC  buyer: 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo o",
+  "17:36:10 UTC  AI (18878 ms): Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. We can supply the 650 ml clear rectangular container",
+  "17:36:24 UTC  buyer: The logo goes in the centre of the lid; I can send the artwork as a PDF. We need",
+  "17:36:24 UTC  AI (13866 ms): Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Would you prefer to receive the quotation by WhatsAp",
+  "17:36:36 UTC  buyer: Please email the quotation to buyer.s05@kairoxaitech.com. My name is Layla Hadda",
+  "17:36:36 UTC  AI (11815 ms): I have noted your details and our team will review the quotation and email it to buyer.s05@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: L"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we are a retail brand and want containers with our logo printed on the lid.",
+   "ai": "Hello, I am Arifa's AI sales assistant. Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Which container size or capacity are you looking for?",
+   "statuses": [
+    "Preparing your answer…",
+    "Checking the details for you…"
+   ],
+   "error": null,
+   "ms": 23929,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.",
+   "ai": "Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. We can supply the 650 ml clear rectangular container for 200 units (100,000 pcs). Would you prefer to receive the quotation by WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 18878,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.",
+   "ai": "Good question — I've passed this to our sales team. You'll get an updated quotation within 4 working hours. Would you prefer to receive the quotation by WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 13866,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Please email the quotation to buyer.s05@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.",
+   "ai": "I have noted your details and our team will review the quotation and email it to buyer.s05@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Layla Haddad\nEmail: buyer.s05@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 11815,
+   "status": 200
+  }
+ ],
+ "deals": [],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 502, in main\n    if args.only and not any(key.startswith(o) for o in args.only):\n        ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 314, in s05\n    v = Visitor()\n    \n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 69, in wait_for\n    raise TimeoutError(f\"waited {timeout:.0f} s for {what}\")\nTimeoutError: waited 60 s for the visit's deal\n"
+ ],
+ "started": "2026-12-16T17:35:21+00:00",
+ "passed": false,
+ "finished": "2026-12-16T17:37:36+00:00"
+}

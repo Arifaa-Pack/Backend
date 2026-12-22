@@ -1,0 +1,42 @@
+Deal D-2026-00069 (01a28bdd-0bb9-75e0-8b4f-a5f63b82116d)  stage NEW
+Times in Asia/Dubai.
+
+19 Dec 05:14:09  crm         deal created                                        | stage now NEW
+19 Dec 05:14:09  crm         timeline deal_created (system, internal, web_chat)  | Deal D-20*****69 opened via web_chat
+19 Dec 05:14:09  crm         audit deal.created (system)                         | trace dd217c9e63d609f7f424e03720e9b232
+19 Dec 05:14:09  agents      web_chat: buyer                                     | Hi, I need the 3180 aluminium tray, 15,000 pieces, delivered to Ajman by 12 February.
+19 Dec 05:14:09  agents      AI run factory_concierge/conversation: ok           | 31405+357 tokens, 13000 ms
+19 Dec 05:14:09  crm         timeline message_in (buyer, in, web_chat)           | Hi, I need the 3180 aluminium tray, 15,000 pieces, delivered to Ajman by 12 February.
+19 Dec 05:14:09  crm         audit message.received (ai)                         | trace dd217c9e63d609f7f424e03720e9b232
+19 Dec 05:14:15  crm         timeline requirement (ai, internal)                 | Requirement updated: application, delivery_city, delivery_country, delivery_terms, needed_by, product_sku, product_text, quantity, unit, units
+19 Dec 05:14:22  agents      web_chat: ai (factory_concierge)                    | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****69 for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman. Would you like to receive your quotation by WhatsApp, email, or Telegram?
+19 Dec 05:14:22  crm         timeline message_out (ai, out, web_chat)            | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****69 for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman. Would you like to receive your quotation by WhatsApp, email, or Telegram?
+19 Dec 05:14:22  crm         audit message.sent (ai)                             | trace dd217c9e63d609f7f424e03720e9b232
+19 Dec 05:14:24  agents      web_chat: buyer                                     | I am Hana Kareem, Ajman Sweets. Can we continue on Telegram? Please send me the Telegram link.
+19 Dec 05:14:24  agents      AI run contact_capture/conversation: ok             | 12961+570 tokens, 9437 ms
+19 Dec 05:14:24  crm         timeline message_in (buyer, in, web_chat)           | I am Hana Kareem, Ajman Sweets. Can we continue on Telegram? Please send me the Telegram link.
+19 Dec 05:14:24  crm         audit message.received (ai)                         | trace b2562d803b46c46ccd830c2dc2f383c2
+19 Dec 05:14:24  crm         audit deal.ai_summary_updated (system)              | trace 1b67d2c09b5e3cfc2b82600c043d22fb
+19 Dec 05:14:26  crm         timeline contact (ai, internal)                     | Contact details captured
+19 Dec 05:14:33  agents      web_chat: ai (contact_capture)                      | You can continue directly on Telegram using this link: https://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js Tapping it opens our Telegram chat so we can carry on there, and the link works for 24 hours. This link is only for your own Telegram account, so please do not share it.…
+19 Dec 05:14:33  crm         timeline message_out (ai, out, web_chat)            | You can continue directly on Telegram using this link: https://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js Tapping it opens our Telegram chat so we can carry on there, and the link works for 24 hours. This link is only for your own Telegram account, so please do not share it.…
+19 Dec 05:14:33  crm         audit message.sent (ai)                             | trace b2562d803b46c46ccd830c2dc2f383c2
+19 Dec 05:14:34  crm         timeline message_in (buyer, in, telegram)           | Hello
+19 Dec 05:14:34  automation  buyer message in (telegram, text)                   | Hello
+19 Dec 05:14:36  crm         timeline channel_linked (ai, internal)              | Buyer joined on Telegram from the website
+19 Dec 05:14:42  agents      telegram: buyer                                     | Hello
+19 Dec 05:14:42  agents      AI run factory_concierge/conversation: ok           | 5487+561 tokens, 6863 ms
+19 Dec 05:14:48  automation  message out 'reply': sending                        | Hello Hana, I am Arifa's AI sales assistant. We have your request for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman under order reference D-20*****69. Could you please share your email address so we can also send your quotation and documents there?
+19 Dec 05:14:48  agents      telegram: ai (factory_concierge)                    | Hello Hana, I am Arifa's AI sales assistant. We have your request for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman under order reference D-20*****69. Could you please share your email address so we can also send your quotation and documents there?
+19 Dec 05:14:48  crm         timeline message_out (ai, out, telegram)            | Hello Hana, I am Arifa's AI sales assistant. We have your request for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman under order reference D-20*****69. Could you please share your email address so we can also send your quotation and documents there?
+19 Dec 05:14:48  crm         audit message.sent (ai)                             | trace 6894b0368b8c30f29eaed57b5f988b73
+19 Dec 05:14:54  crm         audit message.received (system)                     | trace 904685de919a54633b693bb9f4b4104f
+19 Dec 05:14:54  crm         audit deal.ai_summary_updated (system)              | trace 48624735e3a143bf5f5b68d17f04faec
+19 Dec 05:15:02  crm         timeline channel (ai, internal)                     | Another Telegram account opened this buyer's website link: it was started as a separate buyer (each link works for one account only). If it is the same buyer on a new phone, change the contact's details by hand.
+19 Dec 05:15:02  crm         audit timeline.channel (ai)                         | trace c671f578b260ba8694c8c926ff95156e
+
+Jobs still open or failed:
+  automation.deliver_outbound  running  due 19 Dec 05:14:48 tries 1
+
+Waiting for:
+  nothing: no rule matched (read the last steps above)

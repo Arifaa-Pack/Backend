@@ -1,0 +1,38 @@
+Deal D-2026-00073 (01a28be2-aa23-7052-938a-a926f01432c4)  stage QUALIFIED
+Times in Asia/Dubai.
+
+19 Dec 05:20:17  crm         deal created                                                     | stage now QUALIFIED
+19 Dec 05:20:17  crm         timeline requirement (ai, internal)                              | Requirement updated: delivery_city, delivery_country, delivery_terms, product_sku, product_text, same_deal, units
+19 Dec 05:20:17  crm         timeline deal_created (ai, internal, web_chat)                   | Deal D-20*****73 opened via web_chat
+19 Dec 05:20:17  crm         audit deal.created (ai)                                          | trace b76c0445392ff9b5ab2ffb4470834256
+19 Dec 05:20:22  crm         timeline message_out (ai, out, web_chat)                         | Your order reference for 50 units (25,000 pcs) of the 3180 aluminium tray is D-20*****73. Would you also need the matching round lids for these trays?
+19 Dec 05:20:22  crm         audit message.sent (ai)                                          | trace b76c0445392ff9b5ab2ffb4470834256
+19 Dec 05:20:25  agents      AI run lead_qualification/conversation: ok                       | 26891+422 tokens, 13513 ms
+19 Dec 05:20:25  crm         timeline message_in (buyer, in, web_chat)                        | Everything delivered to Sharjah Industrial Area by 5 February.
+19 Dec 05:20:25  crm         audit message.received (ai)                                      | trace 93188c7c040809e5b71af0f77e805da6
+19 Dec 05:20:27  crm         audit deal.ai_summary_updated (system)                           | trace c2794e9bb479730c54ab33a758fc71ea
+19 Dec 05:20:27  crm         timeline requirement (ai, internal)                              | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, requirement_id
+19 Dec 05:20:45  crm         timeline assignment (system, internal)                           | Deal assigned to Sara Test Sales (returning customer)
+19 Dec 05:20:45  crm         timeline stage (ai, internal)                                    | NEW → QUALIFIED (requirements complete (full))
+19 Dec 05:20:45  crm         audit deal.stage_changed (ai)                                    | trace 42fd8a6c12adb6bd48eb3a647abc7ce2
+19 Dec 05:20:45  crm         audit deal.qualified (ai)                                        | trace 42fd8a6c12adb6bd48eb3a647abc7ce2
+19 Dec 05:20:45  crm         audit deal.assigned (system)                                     | trace 42fd8a6c12adb6bd48eb3a647abc7ce2
+19 Dec 05:20:45  crm         timeline approval (ai, internal)                                 | Quote Q-20*****56 v1 awaits Sara Test Sales's initial quote approval (AED 3,428.25)
+19 Dec 05:20:45  crm         timeline quote (ai, internal)                                    | Quote Q-20*****56 v1 (initial) drafted: AED 3,428.25
+19 Dec 05:20:45  crm         quote v1 initial                                                 | now pending_approval
+19 Dec 05:20:47  crm         timeline summary (system, internal)                              | Requirement Summary sent to the buyer's email (no prices)
+19 Dec 05:20:47  crm         audit deal.requirement_summary (system)                          | trace be132fdf13244e829117bbe5b58a6ec5
+19 Dec 05:20:47  automation  message out 'md_notice': queued, held until 19 Dec 04:00:00 UTC  | New deal D-20*****73 assigned to you Open the CRM for the details.
+19 Dec 05:20:47  automation  message out 'md_notice': queued, held until 19 Dec 04:00:00 UTC  | Hello New deal D-20*****73 assigned to you, this is a test template staff_notice.
+19 Dec 05:20:49  automation  message out 'summary_pdf': sent                                  | Hi Sami Nasser, here's the summary of what we discussed — 25,000 3180 ALUMINIUM CONTAINER ROUND, delivery to Sharjah. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZTItYWEyMy03MDUyLTkzOGEtYTk…
+19 Dec 05:20:51  agents      AI run quotation/quotation: ok                                   | 2336+27 tokens, 2090 ms
+
+Jobs still open or failed:
+  automation.run_approval_ladder todo     due 19 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 19 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 19 Dec 08:00:00 tries 0
+
+Waiting for:
+  - Approval 'initial' waits for the sales since 19 Dec 05:20:45 (deadline 19 Dec 10:00:00).
+  - A 'md_notice' message is held until 19 Dec 08:00:00 (contact hours / rate limit).
+  - A 'md_notice' message is held until 19 Dec 08:00:00 (contact hours / rate limit).

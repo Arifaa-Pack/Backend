@@ -104,10 +104,14 @@ def test_parse_a_text_message() -> None:
     "command", ["/start", "/start abc123", "/start web-deal-42", "/start@ArifaPackBot", "  /START  "]
 )
 def test_start_with_or_without_a_payload_is_a_greeting(command: str) -> None:
-    """Every chat opens with /start (a deep link adds a payload): the AI reads "Hello", the raw keeps it all."""
+    """Every chat opens with /start (a deep link adds a payload): the AI reads "Hello". 4 Dec: a website link
+    payload (8-64 characters) is passed on as `start_payload` and never stored in the raw message."""
     m = parse_update(tg_update(tg_message(text=command)))
     assert m is not None and (m.kind, m.text) == ("text", "Hello")
-    assert m.raw["text"] == command
+    if command == "/start web-deal-42":
+        assert (m.start_payload, m.raw["text"]) == ("web-deal-42", "/start")
+    else:
+        assert m.start_payload is None and m.raw["text"] == command
 
 
 @pytest.mark.parametrize("text", ["/started", "/startup now", "please /start"])

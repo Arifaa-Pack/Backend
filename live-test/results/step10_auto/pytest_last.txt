@@ -1,0 +1,83 @@
+...F.................................................................... [ 55%]
+..........................................................               [100%]
+=================================== FAILURES ===================================
+_________________ test_admin_adds_channel_accounts_without_sql _________________
+
+client = (<httpx.AsyncClient object at 0x72c557c7d220>, [Principal(subject='manager', user_id=UUID('b53f4626-d8ed-416d-9c0f-8a3463bfd083'), role=<Role.MANAGER: 'manager'>, mfa=True, is_human=True, session_id=None, name=None)])
+
+    async def test_admin_adds_channel_accounts_without_sql(
+        client: tuple[httpx.AsyncClient, list[Principal]],
+    ) -> None:
+        c, who = client
+        r = await c.post("/v1/admin/channel-accounts", json=BOT)
+        assert r.status_code == 201, r.text
+        bot = r.json()
+        assert bot["channel"] == "telegram" and bot["is_default"] and "secret_ref" not in bot
+        assert bot["id"] in {a["id"] for a in (await c.get("/v1/admin/channel-accounts")).json()}
+    
+        # the same provider account twice, and a second default for telegram / customer, are refused
+        assert (await c.post("/v1/admin/channel-accounts", json=BOT)).status_code == 409
+        second = BOT | {"external_account_id": "7000002", "address": "@ArifaPack2bot"}
+        assert (await c.post("/v1/admin/channel-accounts", json=second)).status_code == 409
+        r = await c.post("/v1/admin/channel-accounts", json=second | {"is_default": False})
+        assert r.status_code == 201
+        # making the second one default by an edit is refused too (unset the first one first)
+        assert (
+            await c.patch(f"/v1/admin/channel-accounts/{r.json()['id']}", json={"is_default": True})
+        ).status_code == 409
+    
+        # a regional WhatsApp number: the number and the countries are stored the way routing matches them
+        ksa = {
+            "channel": "whatsapp",
+            "provider": "meta_cloud",
+            "external_account_id": "100000000000009",
+            "display_name": "Arifa Pack KSA",
+            "address": "+966 50 123 4567",
+            "secret_ref": "env:KX_AUTO_WHATSAPP__ACCESS_TOKEN",
+            "region": "ksa",
+            "countries": ["sa"],
+        }
+        r = await c.post("/v1/admin/channel-accounts", json=ksa)
+        assert r.status_code == 201 and r.json()["address"] == "+966501234567" and r.json()["countries"] == ["SA"]
+        assert (
+            await c.post("/v1/admin/channel-accounts", json=ksa | {"provider": "stalwart"})
+        ).status_code == 422
+    
+        # admin with the authenticator only: a manager may read the list but not add a sending identity
+        who[0] = Principal("manager", uuid.uuid4(), Role.MANAGER, mfa=True, is_human=True)
+        assert (await c.get("/v1/admin/channel-accounts")).status_code == 200
+        third = BOT | {"external_account_id": "7000003", "is_default": False}
+>       assert (await c.post("/v1/admin/channel-accounts", json=third)).status_code == 403
+E       assert 201 == 403
+E        +  where 201 = <Response [201 Created]>.status_code
+
+packages/kx-core-automation/tests/test_auto_admin_db.py:174: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 11:56:51 [info     ] admin.channel_account_added    account=01a27eb6-60ba-7402-bf11-1fd4ca5a48f9 by=admin channel=telegram
+2026-12-16 11:56:51 [warning  ] http.refused                   cause='this channel account already exists' code=conflict detail='this channel account already exists' fix='the record is not in a state that allows this: read the detail text, reload the record, do the step it names first' raised_at=kx.automation.admin.service:create_channel_account:218 route=/v1/admin/channel-accounts status=409
+2026-12-16 11:56:51 [warning  ] http.refused                   cause='another telegram account is already the default for customer: unset its default first' code=conflict detail='another telegram account is already the default for customer: unset its default first' fix='the record is not in a state that allows this: read the detail text, reload the record, do the step it names first' raised_at=kx.automation.admin.service:create_channel_account:228 route=/v1/admin/channel-accounts status=409
+2026-12-16 11:56:51 [info     ] admin.channel_account_added    account=01a27eb6-60cc-7477-bb48-9ee1f9637583 by=admin channel=telegram
+2026-12-16 11:56:51 [warning  ] http.refused                   cause='conflicts with an existing channel account (same provider account, or a second default)' code=conflict detail='conflicts with an existing channel account (same provider account, or a second default)' fix='the record is not in a state that allows this: read the detail text, reload the record, do the step it names first' raised_at=kx.automation.admin.service:flush_or_conflict:245 route=/v1/admin/channel-accounts/{account_id} status=409
+2026-12-16 11:56:51 [info     ] admin.channel_account_added    account=01a27eb6-60da-743f-9a66-9c635ae2d9b8 by=admin channel=whatsapp
+2026-12-16 11:56:51 [warning  ] http.invalid                   cause="body: Value error, provider 'stalwart' does not send whatsapp: use meta_cloud" fields=body fix='send the fields as the API documents them (the OpenAPI schema, docs/handoff/CRM_API.md); a missing or mistyped field, or Content-Type not application/json' route=/v1/admin/channel-accounts
+2026-12-16 11:56:51 [info     ] admin.channel_account_added    account=01a27eb6-60e4-777b-931e-08ffa03998d7 by=manager channel=telegram
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.08s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+1.06s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.65s teardown packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_the_crm_stops_followups_by_event
+0.21s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_voice_note_becomes_text_and_its_audio_is_not_kept
+0.14s call     packages/kx-core-automation/tests/test_auto_jobs.py::test_retry_backs_off_then_fails
+0.10s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_a_reply_over_the_recipient_limit_is_held_then_refused_past_five_minutes
+0.06s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.06s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_admin_adds_channel_accounts_without_sql
+0.05s call     packages/kx-core-automation/tests/test_auto_optout_db.py::test_the_buyer_writing_again_restarts_the_conversation_not_the_follow_ups
+0.04s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_a_quote_email_continues_the_buyers_thread_when_the_buyer_emailed
+=========================== short test summary info ============================
+FAILED packages/kx-core-automation/tests/test_auto_admin_db.py::test_admin_adds_channel_accounts_without_sql
+exit=1

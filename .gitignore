@@ -16,6 +16,11 @@ infra/server/stacks/secrets/
 **/userlist.txt
 dist/
 build/
+# #259: the data folder's own build script (it writes the safe, committed data files)
+!data/build/
+# #112 / #259 (17 Dec): Arifa's ERP export holds CostPrice / CostValue (manager and MD only): kept on the PC,
+# never in git; data/crm/erp-stock.xlsx is the committed copy without the costs
+docs/arifa-actual-current-stock.xlsx
 # Office lock files (they hold the Windows account name)
 ~$*
 # local pytest runs of the round-2 fixes (evidence of record is in the reports)
@@ -31,3 +36,5 @@ docs/handoff/postman/.postman/
 docs/handoff/postman/postman/
 # test logins and codes for the live-test stack (postman_login_help.py); never committed
 live-test/.local/
+# saved backend logs of local test runs (capture_logs.ps1, WP-G6): they hold test buyer texts; never committed
+live-test/results/logs/

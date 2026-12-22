@@ -39,6 +39,7 @@ START_TEXT: Final = "Hello"  # /start opens every chat: a greeting, whatever dee
 STOP_TEXT: Final = "STOP"  # /stop is the §8.1 stop word, so the same rules apply as to a typed STOP
 _MEDIA_KEY: Final = "kx_media"  # where parse_update keeps the file to fetch in the stored raw (`raw_media`)
 _START: Final = re.compile(r"/start(?:@\w+)?(?:\s.*)?", re.IGNORECASE | re.DOTALL)
+_START_PAYLOAD: Final = re.compile(r"/start(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})\s*")
 _STOP: Final = re.compile(r"/stop(?:@\w+)?(?:\s.*)?", re.IGNORECASE | re.DOTALL)
 
 
@@ -159,6 +160,7 @@ class TgInbound:
     profile_name: str | None  # the name the buyer shows on Telegram (§8.2, like the WhatsApp profile name)
     reply_to: str | None
     raw: dict[str, Any]
+    start_payload: str | None = None  # 4 Dec: "/start <payload>" from the website's t.me link
 
 
 def message_ref(chat_id: str, message_id: int) -> str:
@@ -181,6 +183,9 @@ def parse_update(payload: dict[str, Any]) -> TgInbound | None:
         return None
     kind, text, media = _content(m)
     raw = m.model_dump(mode="json", by_alias=True, exclude_none=True)
+    link = start_payload(m.text)
+    if link is not None:  # never stored: it joins a chat to a buyer while it is valid
+        raw["text"] = "/start"
     if media is not None:
         raw[_MEDIA_KEY] = _media_raw(media)
     return TgInbound(
@@ -194,7 +199,15 @@ def parse_update(payload: dict[str, Any]) -> TgInbound | None:
         profile_name=_display_name(m.from_),
         reply_to=message_ref(chat_id, m.reply_to_message.message_id) if m.reply_to_message else None,
         raw=raw,
+        start_payload=link,
     )
+
+
+def start_payload(text: str | None) -> str | None:
+    """4 Dec: the deep-link payload of "/start <payload>" (t.me/<bot>?start=<payload>), else None."""
+    if text is None or (m := _START_PAYLOAD.fullmatch(text.strip())) is None:
+        return None
+    return m.group(1)
 
 
 def _content(m: _Message) -> tuple[InboundKind, str, TgMedia | None]:

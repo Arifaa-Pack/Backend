@@ -4,7 +4,9 @@ Expected values are the worked examples of the business flow, verbatim:
 * §11.1   50,000 pcs at AED 0.25 = 12,500.00; VAT 5% = 625.00; total 13,125.00; export in USD at 3.6725
           = 3,403.68
 * §12.1   ladder 0.2500 / 0.2433 / 0.2367 / 0.2300 (3 equal steps, 4 dp); line totals 12,500 / 12,165 /
-          11,835 / 11,500
+          11,835 / 11,500. #151 (16 Dec): every step has 2 decimals per unit, so the same ladder per unit of
+          1,000 pcs is 250.00 / 243.33 / 236.67 / 230.00; the §12.2 rule tests still take the SRS's
+          per-piece ladder (LADDER) as given
 * §12.2   rules 1-5 on every buyer counter-offer
 * §23     scenario 2 (70,000 x 0.2367 = 16,569.00; 2 steps; 5.3 % average discount; quantity +40 %) and
           scenario 3 (all steps used, buyer insists lower -> the AI pauses)
@@ -133,15 +135,41 @@ def test_negotiation_range_converts_at_the_same_rate_and_the_floor_rounds_up() -
 
 
 # ---------------------------------------------------------------- §12.1 the ladder
-def test_ladder_three_equal_steps_at_four_decimals() -> None:
-    assert ladder_between(D("0.25"), D("0.23"), 3) == LADDER
-    assert [display(p * 50_000, "AED") for p in LADDER] == [
+def test_ladder_three_equal_steps_at_two_decimals_per_unit() -> None:
+    """#151 (16 Dec, SRS §12.1): with 1 unit = 1,000 pcs the §12.1 steps are AED 250.00, 243.33, 236.67 and
+    230.00 per unit; 50 units at each step."""
+    per_unit = ladder_between(D(250), D(230), 3)
+    assert per_unit == (D("250"), D("243.33"), D("236.67"), D("230.00"))
+    assert [display(p * 50, "AED") for p in per_unit] == [
         D("12500.00"),
-        D("12165.00"),
-        D("11835.00"),
+        D("12166.50"),
+        D("11833.50"),
         D("11500.00"),
     ]
-    assert (D("0.25") - D("0.23")) / 3 == pytest.approx(D("0.006667"), abs=D("0.000001"))
+    assert (D(250) - D(230)) / 3 == pytest.approx(D("6.666667"), abs=D("0.000001"))
+
+
+def test_steps_that_round_to_the_same_fils_collapse() -> None:
+    """#151: per piece, AED 0.25 down to 0.23 in 3 steps rounds to whole fils: 0.25, 0.24, 0.23 (one step
+    less), never 0.2433; a minimum between two fils rounds up, never below it."""
+    assert ladder_between(D("0.25"), D("0.23"), 3) == (D("0.25"), D("0.24"), D("0.23"))
+    assert ladder_between(D("0.28"), D("0.255"), 3) == (D("0.28"), D("0.27"), D("0.26"))
+    assert all(p == p.quantize(D("0.01")) for p in ladder_between(D(406), D("371.70"), 3)[1:])
+
+
+def test_a_piece_price_ladder_is_worked_out_per_erp_unit() -> None:
+    """#151 (17 Dec live test): a line priced per piece negotiates per ERP unit. AED 0.25 down to 0.23 a
+    piece in a 500-piece unit is 125.00, 121.67, 118.33, 115.00 per unit: 0.25, 0.24334, 0.23666, 0.23 a piece
+    (the SRS's scenario 2), never collapsed. The live case: 0.1127 down to 0.1016 (a 500-piece unit) keeps
+    its three steps instead of becoming one offer of 0.11, above the minimum."""
+    srs = ladder_between(D("0.25"), D("0.23"), 3, per_unit=D(500))
+    assert srs == (D("0.25"), D("0.24334"), D("0.23666"), D("0.23"))
+    assert [p * 500 for p in srs] == [D("125.00"), D("121.67000"), D("118.33000"), D("115.00")]
+    live = ladder_between(D("0.1127"), D("0.1016"), 3, per_unit=D(500))
+    assert len(live) == 4 and live[-1] == D("0.1016") and all(a > b for a, b in itertools.pairwise(live))
+    assert all((p * 500) == (p * 500).quantize(D("0.01")) for p in live[1:])  # whole fils per unit
+    odd = ladder_between(D("0.1"), D("0.0901"), 3, per_unit=D(7))  # a unit price that does not divide evenly
+    assert odd[-1] >= D("0.0901") and all(p == p.quantize(D("0.000001")) for p in odd)
 
 
 def test_ladder_edge_cases() -> None:

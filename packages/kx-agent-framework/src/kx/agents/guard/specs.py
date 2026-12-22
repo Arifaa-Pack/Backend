@@ -26,6 +26,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from kx.agents.guard.claims import facts_of
 from kx.agents.guard.service import with_note
+from kx.agents.guard.text import CONFIRM_LINES, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
 
 # the unit words, each mapped to one canonical unit (cc = ml, #92); longest first so "mm" wins over "m..."
@@ -98,9 +99,17 @@ _SENTENCE: Final = re.compile(r"(?<=[.!?؟。])\s+|\n+")
 NOTE: Final = (
     "IMPORTANT: your last answer stated a product size, capacity, weight, thickness, dimension or packing "
     "that no tool result in this conversation gave you. Answer again without it: state only the "
-    "specifications find_products or product_variants returned, or say our team will confirm."
+    "specifications find_products or product_variants returned. Only if the buyer asked for that detail, say "
+    "once that you will have it confirmed."
+)
+# WP-H3: the buyer's question is about a size, capacity, weight, thickness, dimension or packing
+ASKED: Final = re.compile(
+    r"size|capacity|dimension|how (?:big|large|much does it hold)|thick|weight|width|length|depth|micron|"
+    r"\b(?:ml|cc|mm|cm|kg|gsm)\b|litre|liter|packing|per carton|pcs|مقاس|حجم|سعة|سماكة|وزن",
+    re.IGNORECASE,
 )
 CONFIRM: Final = {"en": "Our team will confirm.", "ar": "سيؤكد فريقنا ذلك لك."}
+CONFIRM_LINES.update(CONFIRM.values())  # 4 Dec: one confirm line per reply, whichever guard
 
 
 # one base unit per measure, so "1 litre" and "1000 ml", "45 cm" and "450 mm" are the same figure
@@ -158,11 +167,12 @@ def unsupported(text: str, facts: str) -> list[str]:
     return [written for written, canon in claims_in(text) if canon not in known]
 
 
-def without_specs(text: str, facts: str, language: str) -> str:
-    """The reply minus every sentence with an unsupported specification, then the team-will-confirm line."""
-    kept = [s for s in _SENTENCE.split(text) if s.strip() and not unsupported(s, facts)]
+def without_specs(text: str, facts: str, language: str, *, question: str | None = None) -> str:
+    """The reply minus every sentence with an unsupported specification, then the team-will-confirm line when
+    the buyer asked for such a detail (`question`: their message; None = always, as before)."""
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return " ".join([*kept, confirm]) if kept else confirm
+    asked = question is None or SIZE.search(question) is not None or ASKED.search(question) is not None
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts)), confirm, add_confirm=asked)
 
 
 def _question(messages: Sequence[BaseMessage]) -> str:
@@ -196,7 +206,7 @@ class SpecGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         ):
             ctx.log.guard_events.append(GuardEventRecord("citation", "rewritten", {"spec": specs[:10]}))
             return retry
-        text = without_specs(msg.text, facts, ctx.language)
+        text = without_specs(msg.text, facts, ctx.language, question=_question(request.messages))
         ctx.log.guard_events.append(GuardEventRecord("citation", "blocked", {"spec": specs[:10]}))
         if ctx.knowledge is not None and (question := _question(request.messages)):
             await ctx.knowledge.record_gap(

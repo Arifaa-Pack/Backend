@@ -12,11 +12,11 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from kx.cms import CmsDeps, ContentService, ManifestCache, build_public_router, import_site, plain_document
-from kx.cms.content.drafts import save_product_draft
+from kx.cms.content.drafts import save_erp_packings, save_product_draft
 from kx.cms.preview.service import issue
 from kx.core.db import Databases
-from kx.core.errors import Conflict, RuleViolation, install_problem_handlers
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.errors import Conflict, NotFound, RuleViolation, install_problem_handlers
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -286,9 +286,10 @@ async def test_workbook_saves_a_product_draft_never_live(dbs: Databases) -> None
         assert (key, created) == ("ac-8325", False)
         doc = await svc.get(s, "products", "ac-8325")
     assert doc.draft is not None and doc.draft.data["en"]["specs"]["capacity"] == "1000 ml"
-    assert (
-        doc.published is not None and "specs" not in doc.published.data["en"]
-    )  # live until a manager publishes
+    assert (  # live until a manager publishes (#353: the old packing text is its only spec)
+        doc.published is not None
+        and doc.published.data["en"]["specs"] == {"pieces_per_carton": "1 x 1000 pcs"}
+    )
 
 
 async def test_import_site_is_idempotent(dbs: Databases) -> None:
@@ -354,3 +355,68 @@ async def test_import_site_is_idempotent(dbs: Databases) -> None:
         ).scalar_one()
     assert row["en"]["legacy_paths"] == ["/8325.php"]
     assert row["en"]["photos"][0]["url"].endswith("/ac-8325.webp")
+
+
+async def test_the_erp_import_updates_the_products_packing_as_a_draft(dbs: Databases) -> None:
+    """4 Dec: the CRM's ERP import reaches the CMS: the packing text of the linked website product as a draft
+    (live until a manager publishes); nothing when it is the same; an unknown product is never created."""
+    await publish(dbs, "families", "containers", FAMILY)
+    await publish(dbs, "products", "ac-8342", product("8342"))
+    svc = ContentService()
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        same = ErpPackingsChanged(cms_product_id="ac-8342", packings=["1*1000 PCS"])
+        assert await save_erp_packings(s, same, svc) is None  # "1 x 1000 pcs" already
+        both = ErpPackingsChanged(cms_product_id="ac-8342", packings=["1*1000 PCS", "1*500 PCS"])
+        assert await save_erp_packings(s, both, svc) == "ac-8342"
+        assert (
+            await save_erp_packings(
+                s, ErpPackingsChanged(cms_product_id="ac-9999", packings=["1*5 PCS"]), svc
+            )
+            is None
+        )
+        doc = await svc.get(s, "products", "ac-8342")
+    # #353 (19 Dec): the packing text lives in "Pieces per unit" (it was `qty`)
+    draft, live = doc.draft, doc.published
+    assert (
+        draft is not None and draft.data["en"]["specs"]["pieces_per_carton"] == "1 x 1000 pcs / 1 x 500 pcs"
+    )
+    assert live is not None and live.data["en"]["specs"]["pieces_per_carton"] == "1 x 1000 pcs"
+    assert "qty" not in draft.data["en"] and "qty" not in live.data["en"]
+
+
+async def test_a_delete_is_soft_listed_and_restored_as_a_draft(dbs: Databases) -> None:
+    """4 Dec (the owner): a CMS delete takes the page off the website (the same events as unpublish), keeps
+    every version, shows in the manager's deleted list (who, when, why) and comes back as a DRAFT."""
+    await publish(dbs, "families", "containers", FAMILY)
+    await publish(dbs, "products", "ac-8342", product("8342"))
+    svc = ContentService()
+    before = sum(t == "content.published.v1" for t, _ in await events(dbs))
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        await svc.delete(
+            s, "products", "ac-8342", actor="user:mgr", actor_name="Manager One", reason="old model"
+        )
+    assert sum(t == "content.published.v1" for t, _ in await events(dbs)) == before + 1  # the unpublish event
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        assert "ac-8342" not in {d.key for d in await svc.list_documents(s, "products")}
+        gone = [d for d in await svc.deleted(s) if d.key == "ac-8342"]
+        assert gone and (gone[0].deleted_by_name, gone[0].delete_reason) == ("Manager One", "old model")
+        # #199 (17 Dec): the deleted document in full, every version kept (newest first)
+        doc, versions = await svc.deleted_document(s, "products", "ac-8342")
+        assert doc.delete_reason == "old model" and versions and versions[0].data["en"]["ref"] == "8342"
+        with pytest.raises(NotFound):  # a live document is not in the deleted items
+            await svc.deleted_document(s, "families", "containers")
+        with pytest.raises(Conflict):  # the key is kept: no new document over a deleted one
+            await svc.save_draft(s, "products", "ac-8342", product("8342"), actor=ACTOR)
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        await svc.undelete(s, "products", "ac-8342", actor="user:mgr")
+        doc = await svc.get(s, "products", "ac-8342")
+    assert doc.published is None and doc.draft is not None and doc.draft.data["en"]["ref"] == "8342"
+
+
+async def test_discarding_a_never_published_draft_is_a_soft_delete(dbs: Databases) -> None:
+    await publish(dbs, "families", "containers", FAMILY)
+    svc = ContentService()
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        await svc.save_draft(s, "products", "ac-1111", product("1111"), actor=ACTOR)
+        await svc.discard_draft(s, "products", "ac-1111", actor=ACTOR)
+        assert [d.key for d in await svc.deleted(s)] == ["ac-1111"]

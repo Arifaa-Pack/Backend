@@ -1,0 +1,249 @@
+{
+ "key": "s06_salesperson_does_not_respond",
+ "title": "The salesperson doesn't respond: reminders, escalation, the manager approves",
+ "channels": [
+  "web_chat",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§16: a next ladder step (reminder, call, escalation) is waiting for this approval",
+   "ok": true,
+   "detail": "[['1', '2026-12-17 08:00', 'todo']]"
+  },
+  {
+   "label": "the waiting step falls inside the alert hours (08:00-22:00 Dubai)",
+   "ok": true,
+   "detail": "[['1', '2026-12-17 08:00', 'todo']]"
+  },
+  {
+   "label": "the buyer gets the quote with no extra delay",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "19:08:04 UTC  buyer: Hi, we need clear plastic containers for our cafe chain in Dubai.",
+  "19:08:04 UTC  AI (6210 ms): Hello, I'm Arifa's AI assistant. Yes, we have clear plastic containers in our Microwave range, which is open on your screen now. The Plastic Container Clear com",
+  "19:08:11 UTC  buyer: 650 ml clear rectangular plastic containers, 30,000 pieces.",
+  "19:08:11 UTC  AI (6310 ms): I've noted 60 packs (30,000 pcs) of the Plastic Container Clear 650 cc for your Dubai cafes. Prices will come on the quotation. Would you like to receive it on ",
+  "19:08:19 UTC  buyer: By 5 February, delivered to Business Bay, Dubai.",
+  "19:08:19 UTC  AI (8181 ms): Thank you, I've noted delivery to Business Bay, Dubai by 5 February. Our sales team will add delivery to the quotation as a separate line. Would you like to rec",
+  "19:08:28 UTC  buyer: Email me the quotation at buyer.s06.170030@kairoxaitech.com. Karim Nasser, Bean ",
+  "19:08:28 UTC  AI (8740 ms): Thank you, Karim. I've asked our team to prepare your quotation, and once they've reviewed it, it will be emailed to buyer.s06.170030@kairoxaitech.com.\n\nJust to",
+  "19:08:28 UTC  deal D-2026-00035 stage QUALIFIED",
+  "19:08:30 UTC  the quote waits for the salesperson's approval (Quote Q-2026-00026 v1 (initial)); nobody acts",
+  "19:08:31 UTC  approval ladder (§16): step 1 at 2026-12-17 08:00 Dubai (todo)",
+  "19:08:31 UTC  the manager approves instead (SRS scenario 6 step 3)",
+  "19:08:35 UTC  buyer's mailbox: 'Quotation Q-2026-00026 from ARIFA PACKING & PACKAGING LLC' with ['v1-cf19b1b1c950ec3e.pdf']"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, we need clear plastic containers for our cafe chain in Dubai.",
+   "ai": "Hello, I'm Arifa's AI assistant. Yes, we have clear plastic containers in our Microwave range, which is open on your screen now. The Plastic Container Clear comes in 500 cc, 650 cc, 750 cc and 1000 cc, and each pack holds 500 pcs. Which size suits your cafes, and roughly how many packs would you need?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up clear plastic containers…"
+   ],
+   "error": null,
+   "ms": 6210,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 30,000 pieces.",
+   "ai": "I've noted 60 packs (30,000 pcs) of the Plastic Container Clear 650 cc for your Dubai cafes. Prices will come on the quotation. Would you like to receive it on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up clear plastic container 650 rectangular…"
+   ],
+   "error": null,
+   "ms": 6310,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "By 5 February, delivered to Business Bay, Dubai.",
+   "ai": "Thank you, I've noted delivery to Business Bay, Dubai by 5 February. Our sales team will add delivery to the quotation as a separate line. Would you like to receive the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 8181,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email me the quotation at buyer.s06.170030@kairoxaitech.com. Karim Nasser, Bean Street Cafes.",
+   "ai": "Thank you, Karim. I've asked our team to prepare your quotation, and once they've reviewed it, it will be emailed to buyer.s06.170030@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Karim Nasser\nEmail: buyer.s06.170030@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 8740,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00035"
+ ],
+ "notes": [
+  "Dubai alert hours are 08:00-22:00 (approval.alert_hours): a step that falls after 22:00 waits until 08:00 (SRS scenario 6 step 4). Steps: 1 alert, 2 reminder (+30 min), 3 call (+60), 4 the manager (+120)."
+ ],
+ "started": "2026-12-16T19:07:52+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:08:38+00:00",
+ "models": "Claude Sonnet 5.5: replies and reading both claude-sonnet-5-5 (KX_APP_CLAUDE_MODEL_FAST and _SMART), no standby",
+ "ai_runs": [
+  {
+   "at": "19:07:58",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 4254,
+   "tokens_in": 20390,
+   "tokens_out": 236,
+   "cost_usd": "0.010487",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"clear plastic containers\"}",
+     "result": "mw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-750-clear | Plastic Container Clear |"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:08:04",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 6244,
+   "tokens_in": 32782,
+   "tokens_out": 419,
+   "cost_usd": "0.018078",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"clear plastic container 650 rectangular\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 60, \"application\": \"cafe chain\", \"product_sku\": \"mw-650-clear\", \"product_text\": \"Plastic Container Clear 650 cc\", \"delivery_city\": \"Dubai\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:08:11",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 5733,
+   "tokens_in": 21732,
+   "tokens_out": 275,
+   "cost_usd": "0.011763",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-05\", \"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28041-3988-73b9-be05-8fa3d4993397\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:08:19",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 8673,
+   "tokens_in": 43730,
+   "tokens_out": 428,
+   "cost_usd": "0.024655",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-05\", \"delivery_city\": \"Dubai\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28041-3988-73b9-be05-8fa3d4993397\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Karim Nasser\", \"email\": \"buyer.s06.170030@kairoxaitech.com\", \"company\": \"Bean Street Cafes\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:08:25",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 4073,
+   "tokens_in": 3700,
+   "tokens_out": 123,
+   "cost_usd": "0.008630",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:08:33",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

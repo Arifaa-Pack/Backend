@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
@@ -33,6 +33,24 @@ class DealSummary(_Out):
     opted_out_at: datetime | None = None  # §8.1 step 8: the Opted out badge
     version: int
     updated_at: datetime
+    created_at: datetime | None = None  # BE-26 (frontend, 19 Dec): when the deal started
+    # #320 / #327 (16 Dec): a quote (or revised quote) drafted and waiting for Approval 1, not sent yet
+    quotation_in_progress: bool = False
+    # #180 (16 Dec): the board shows the buyer first: the deal's buyer, their name, whether they confirmed
+    # their contact details (#179: the double tick) and whether a website visitor has been identified yet
+    # (False: "Website visitor (not identified)")
+    contact_id: uuid.UUID | None = Field(
+        default=None, validation_alias=AliasChoices("primary_contact_id", "contact_id")
+    )
+    buyer_name: str | None = None
+    buyer_confirmed: bool = False
+    buyer_identified: bool = False
+    # #180 (17 Dec): what the deal is for: each line's product name, else the buyer's own words, in line order
+    products: list[str] = Field(default_factory=list)
+    # BE-11 (frontend, 19 Dec): the buyer's company and the current quotation's total (None before one)
+    company_name: str | None = None
+    value: Decimal | None = None
+    value_currency: str | None = None
 
 
 class RequirementOut(_Out):
@@ -45,6 +63,7 @@ class RequirementOut(_Out):
     delivery_country: str | None
     delivery_city: str | None
     needed_by: date | None
+    delivery_terms: str | None = None  # #322: 'collect' or 'deliver'
 
 
 class CompanyRef(_Out):
@@ -71,6 +90,24 @@ class ContactOut(_Out):
     company_id: uuid.UUID | None = None
     company: CompanyRef | None = None  # CRM-15: id + name, so the deal page needs no second call
     telegram_chat_id: str | None = None  # #116: the buyer's private chat with the Telegram bot (staff only)
+    # #179 (16 Dec): the double tick: the buyer confirmed the details we hold now (and when they last did)
+    confirmed: bool = False
+    confirmed_at: datetime | None = None
+
+
+class BuyerCard(_Out):
+    """#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115).
+    `identified` False: a website visitor we cannot reach yet ("Website visitor (not identified)")."""
+
+    contact_id: uuid.UUID
+    name: str | None
+    company: CompanyRef | None = None
+    phone: str | None = None
+    email: str | None = None
+    confirmed: bool = False
+    identified: bool = False
+    last_activity_at: datetime
+    deals: list[DealSummary]
 
 
 class DealDetail(DealSummary):
@@ -87,7 +124,7 @@ class DealDetail(DealSummary):
     taken_over_channels: list[str] = []  # D65 (#113): the AI is quiet on these channels only
     open_request: Literal["special_price", "change_request", "review"] | None = None  # D65: AI holds
     qualification: Literal["basic", "full"] | None = None  # D68 (#103): manual or automatic quotation
-    # WP-E28: the stage moves that will work right now (POST /stage); PAYMENT and WON have their own actions
+    # WP-E28: the stage moves that will work right now (POST /stage); WON has its own action (POST /won)
     next_stages: list[DealStage] = []
 
 
@@ -103,6 +140,28 @@ class StaffMessageIn(BaseModel):
 
 class StaffMessageOut(BaseModel):
     message_id: uuid.UUID  # automation outbound message; its delivery status arrives on the timeline
+
+
+class WinbackOut(BaseModel):
+    """#232 (16 Dec): the win-back message of a LOST deal. `status`: drafting (the AI is writing it), ready
+    (its draft waits for the salesperson), write (the AI could not write one: write it or skip it), sent,
+    skipped. `draft` is the AI's text; `sent` what went to the buyer."""
+
+    task_id: uuid.UUID
+    status: Literal["drafting", "ready", "write", "sent", "skipped"]
+    channel: Literal["whatsapp", "email", "telegram"] | None
+    draft: str | None
+    sent: str | None
+    lost_at: datetime | None
+    created_at: datetime
+
+
+class WinbackIn(BaseModel):
+    """#232: the salesperson sends the win-back message (the AI's draft, or `text` when they edited it or
+    wrote their own) or skips it. Nothing goes to the buyer without this."""
+
+    action: Literal["send", "skip"]
+    text: str | None = Field(default=None, max_length=1000)
 
 
 class CallIn(BaseModel):
@@ -247,6 +306,8 @@ class PaymentOut(_Out):
 
 class WonIn(BaseModel):
     expected_reorder_date: date | None = None  # D20: optional; when filled, v2 re-order follow-ups use it
+    # #321 / #193 (16 Dec): no PAYMENT stage; the advance, when there is one, is recorded with Mark WON
+    advance: PaymentIn | None = None
 
 
 class OrderStatusIn(BaseModel):
@@ -270,13 +331,22 @@ class TimelineOut(_Out):
     channel: str | None
     direction: str | None
     summary: str
+    # #323 (16 Dec): the English of a message line not written in English, shown next to the original (which
+    # stays as written); null for an English line, or for a few seconds while the AI writes it
+    summary_en: str | None = None
     actor_type: str
     actor_id: str | None
     at: datetime
+    # #182 (17 Dec): what the line points to, for a link (a `probable_buyer` line: `contact` and the saved
+    # buyer's id); null for most lines
+    ref_type: str | None = None
+    ref_id: str | None = None
+    actor_name: str | None = None  # BE-29 (19 Dec): the staff member's name on a line a person wrote
 
 
 class QuoteLineOut(_Out):
     line_no: int
+    line_type: str = "product"  # #322: product | freight (the transport line the salesperson adds)
     description: str
     quantity: Decimal
     unit: str
@@ -289,6 +359,22 @@ class QuoteLineOut(_Out):
     carton_qty: int | None = None
     cartons: Decimal | None = None
     carton_price: Decimal | None = None
+    # #282 (16 Dec): the same figures under unit names (an ERP pack is a unit, a carton is only the shipping
+    # carton); the carton names above stay a while so the screens do not break
+    pieces_per_unit: int | None = None
+    units: Decimal | None = None
+    unit_pack_price: Decimal | None = None
+
+
+class ApprovalBrief(BaseModel):
+    """#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided."""
+
+    kind: str
+    status: str
+    decided_by: uuid.UUID | None = None
+    decided_by_name: str | None = None
+    decided_at: datetime | None = None
+    decision_note: str | None = None
 
 
 class QuoteVersionOut(_Out):
@@ -320,6 +406,11 @@ class QuoteVersionOut(_Out):
     pdf_s3_key: str | None
     created_at: datetime
     lines: list[QuoteLineOut] = []
+    # #218 (16 Dec): the version's newest approval, when it was sent and where (filled by the quotes page and
+    # the version screen; null / empty elsewhere)
+    approval: ApprovalBrief | None = None
+    sent_at: datetime | None = None
+    sent_channels: list[str] = []
 
 
 class LineCostOut(_Out):
@@ -351,6 +442,10 @@ class ApprovalOut(_Out):
     decided_by: uuid.UUID | None
     decided_at: datetime | None
     decision_note: str | None
+    # #214 (16 Dec): the names beside the ids ("Approved by Zaabir")
+    assigned_user_name: str | None = None
+    approver_name: str | None = None
+    decided_by_name: str | None = None
 
 
 class LineEditIn(BaseModel):
@@ -375,6 +470,10 @@ class QuoteEditsIn(BaseModel):
     buyer_note: str | None = Field(default=None, max_length=500)  # e.g. "Updated: delivery in 5 working days"
     cover_note: str | None = Field(default=None, max_length=500)
     currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")  # the buyer asked for e.g. USD
+    # #322 (16 Dec): the freight as its own line of the quotation, in the quote currency (the salesperson
+    # prices it; never inside a product price). 0 removes it; null keeps the freight line as it is.
+    freight: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    freight_description: str | None = Field(default=None, min_length=1, max_length=300)
 
     def to_edits(self, note: str | None) -> QuoteEdits:
         """The service's QuoteEdits (review D8: the revise and change-request routes built it twice).
@@ -395,6 +494,8 @@ class QuoteEditsIn(BaseModel):
             cover_note=self.cover_note,
             note=note,
             currency=self.currency,
+            freight=self.freight,
+            freight_description=self.freight_description,
         )
 
 
@@ -416,6 +517,11 @@ class ChangeRequestOut(_Out):
     resolved_version_id: uuid.UUID | None
     decline_reason: str | None
     created_at: datetime
+    # BE-23 (frontend, 19 Dec): the buyer first, without looking the deal up in another list
+    buyer_name: str | None = None
+    buyer_identified: bool = False
+    buyer_confirmed: bool = False
+    company_name: str | None = None
 
 
 class ManualLineIn(BaseModel):
@@ -501,6 +607,10 @@ class SettingOut(_Out):
     value: Any
     description: str
     updated_at: datetime
+    # BE-27 (19 Dec): the screen's label and the unit; for a setting with several values, a label per part
+    label: str | None = None
+    unit: str | None = None
+    parts: dict[str, str] | None = None
 
 
 class SettingIn(BaseModel):
@@ -512,11 +622,14 @@ class FlagIn(BaseModel):
 
 
 class FlagOut(_Out):
-    """§20.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1)."""
+    """§20.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1). #264
+    (16 Dec): with what it does and its default."""
 
     key: str
     enabled: bool
     updated_at: datetime
+    purpose: str = ""
+    default: bool = False
 
 
 class DashboardSummary(BaseModel):
@@ -526,4 +639,5 @@ class DashboardSummary(BaseModel):
     approvals_overdue: int
     open_tasks: int
     ai_paused_deals: int
-    materials: list[FreshnessOut]
+    # #207 (16 Dec): the raw-material rates' age, v2 cost pricing only (left out of the answer in v1)
+    materials: list[FreshnessOut] | None = None

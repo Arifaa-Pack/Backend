@@ -1,0 +1,109 @@
+...............                                                          [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_price_list_db.py: 74 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_price_list_db.py: 74 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_price_list_db.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:571: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:148: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:194: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for version, deal in list((await session.execute(stmt)).tuples()):
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:105: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.71s teardown packages/kx-core-crm/tests/test_price_list_db.py::test_the_buyers_country_gives_their_contact_hours
+1.36s setup    packages/kx-core-crm/tests/test_price_list_db.py::test_dubai_quote_from_the_price_list
+1.30s call     packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_2_negotiation_with_a_quantity_increase
+0.44s call     packages/kx-core-crm/tests/test_price_list_db.py::test_open_quote_keeps_its_prices_when_the_price_list_changes
+0.30s call     packages/kx-core-crm/tests/test_price_list_db.py::test_scenario_3_insisting_below_the_minimum_pauses_the_ai
+0.28s call     packages/kx-core-crm/tests/test_price_list_db.py::test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval
+0.27s call     packages/kx-core-crm/tests/test_price_list_db.py::test_all_steps_used_then_lower_pauses_with_concessions_exhausted
+0.24s call     packages/kx-core-crm/tests/test_price_list_db.py::test_deal_context_never_carries_the_minimum
+0.12s call     packages/kx-core-crm/tests/test_price_list_db.py::test_dubai_quote_from_the_price_list
+0.10s call     packages/kx-core-crm/tests/test_price_list_db.py::test_riyadh_export_in_usd_at_the_printed_rate
+exit=0

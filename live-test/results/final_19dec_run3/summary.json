@@ -1,0 +1,64 @@
+{
+ "scenarios": [
+  [
+   "e03_late_change_and_email_stop",
+   true,
+   5,
+   5
+  ],
+  [
+   "t03_arabic_stop_on_telegram_only",
+   true,
+   4,
+   4
+  ],
+  [
+   "w04_trick_and_below_minimum",
+   true,
+   6,
+   6
+  ]
+ ],
+ "spend": [
+  {
+   "since": "2026-12-19 01:25:00.545643+00",
+   "by_model": [
+    [
+     "gemini-3.1-pro-preview + gemini-3.8-flash",
+     "15",
+     "0.2895"
+    ],
+    [
+     "gemini-3.8-flash",
+     "3",
+     "0.0614"
+    ],
+    [
+     "models/gemini-3.8-flash",
+     "3",
+     "0.0000"
+    ]
+   ]
+  },
+  {
+   "since": "2026-12-19 01:36:58.016982+00",
+   "by_model": [
+    [
+     "gemini-3.1-pro-preview + gemini-3.8-flash",
+     "5",
+     "0.0904"
+    ],
+    [
+     "gemini-3.8-flash",
+     "3",
+     "0.0203"
+    ],
+    [
+     "models/gemini-3.8-flash",
+     "2",
+     "0.0000"
+    ]
+   ]
+  }
+ ]
+}

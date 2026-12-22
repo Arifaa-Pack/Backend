@@ -1,0 +1,36 @@
+== w02_two_products_and_lid: Website buyer: containers with matching lids, plus a tray (two orders)
+  [w02_two_products_and_lid] buyer: Hello, we are a catering company in Sharjah.
+  [w02_two_products_and_lid] AI (6515 ms): Hello, I am Arifa's AI sales assistant. Welcome! We supply catering packaging across the UAE, including aluminium containers, platters, foil, and cling film. Wh
+  [w02_two_products_and_lid] buyer: We need the 650 ml clear rectangular plastic container with its matching lid, 40
+  [w02_two_products_and_lid] AI (18332 ms): We have noted your order reference D-2026-00072 for 80 units (40,000 pcs) of the 650 cc clear plastic container and matching lids. Would you prefer to receive t
+  [w02_two_products_and_lid] buyer: We also need the 3180 aluminium tray, 25,000 pieces.
+  [w02_two_products_and_lid] AI (13304 ms): Your order reference for 50 units (25,000 pcs) of the 3180 aluminium tray is D-2026-00073. Would you also need the matching round lids for these trays?
+  [w02_two_products_and_lid] buyer: Everything delivered to Sharjah Industrial Area by 5 February.
+  [w02_two_products_and_lid] AI (13603 ms): I have updated both orders for delivery to Sharjah Industrial Area by 5 February. Would you prefer to receive the quotations by WhatsApp, email, or Telegram?
+  [w02_two_products_and_lid] buyer: I'm Sami Nasser, Sharjah Fine Catering. Send the quotations by email to buyer.f1
+  [w02_two_products_and_lid] AI (16042 ms): I have saved your details for Sharjah Fine Catering, and our team is preparing the quotations to email to you at buyer.f192.sami.0649@kairoxaitech.com for order
+  [w02_two_products_and_lid] deals: {'D-2026-00072': 'matching lid for 650 ml clear rectangular plastic container', 'D-2026-00073': '3180 Aluminium Tray'}
+  [w02_two_products_and_lid] PASS  §12, 19 Dec: one order per product: the tray is its own deal
+  [w02_two_products_and_lid] PASS  Q3: the matching lid stays on the container's deal
+  [w02_two_products_and_lid] PASS  J4: the buyer is told each order's reference
+  [w02_two_products_and_lid] PASS  J5: preferred channel e-mail from the buyer's words
+== w02_two_products_and_lid: PASSED (4/4 checks)
+== t02_takeover_by_hand: Telegram buyer: the salesperson takes the chat over by hand, then hands it back
+  [t02_takeover_by_hand] Telegram buyer (Yusuf): Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for A -> webhook 200
+  [t02_takeover_by_hand] bot (1 message(s)): Hello, I am Arifa's AI sales assistant. We can certainly supply 750 ml aluminium containers with lids for Abu Dhabi. That quantity is 30 units (30,000 pcs). Wou
+  [t02_takeover_by_hand] Telegram buyer (Yusuf): My name is Yusuf Rahman, Capital Kitchens. My phone is +971 55 432 1098. -> webhook 200
+  [t02_takeover_by_hand] bot (1 message(s)): Could you please double-check your phone number, as it seems there might be a typing slip?
+  [t02_takeover_by_hand] the deal's salesperson: none yet (NEW): the manager acts
+  [t02_takeover_by_hand] PASS  J2: nothing is taken over automatically
+  [t02_takeover_by_hand] manager: Take over the Telegram chat (by hand)
+  [t02_takeover_by_hand] PASS  the Telegram channel is taken over
+  [t02_takeover_by_hand] Telegram buyer (Yusuf): Hello? Can you tell me the delivery time to Abu Dhabi? -> webhook 200
+  [t02_takeover_by_hand] bot (0 message(s)): 
+  [t02_takeover_by_hand] PASS  J2: the AI stays quiet on the taken-over channel
+  [t02_takeover_by_hand] PASS  J2/Q2: the buyer's message on the taken-over channel alerts the salesperson
+  [t02_takeover_by_hand] manager: Hand the Telegram chat back to the AI
+  [t02_takeover_by_hand] Telegram buyer (Yusuf): Thanks. Also, do the lids fit tightly for soups? -> webhook 200
+  [t02_takeover_by_hand] bot (1 message(s)): Our sales team will confirm the exact delivery time to Abu Dhabi on your quotation. I will also have the team confirm the lid fit for soups to ensure it suits y
+  [t02_takeover_by_hand] PASS  after the hand-back the AI answers again on Telegram
+== t02_takeover_by_hand: PASSED (5/5 checks)
+AI spend this call: [['gemini-3.1-pro-preview + gemini-3.8-flash', '5', '0.1922'], ['gemini-3.8-flash', '5', '0.0837']]

@@ -49,7 +49,7 @@ jobs:
       - name: Install Python 3.14 and the workspace
         run: |
           uv python install 3.14
-          uv sync --frozen
+          uv sync --frozen --all-packages --all-extras
 
       - name: ruff
         run: |

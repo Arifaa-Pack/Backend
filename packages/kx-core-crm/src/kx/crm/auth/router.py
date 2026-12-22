@@ -19,13 +19,14 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import JwtVerifier, Principal, bearer_principal, current_principal, token_verifier
 from kx.core.clientip import client_ip
 from kx.core.errors import Forbidden, TooManyRequests, Unauthorized, Unavailable
 from kx.core.settings import LogicalDb
+from kx.core.signed import staff_link_token
 from kx.crm._shared.api_context import ApiContext
 from kx.crm.auth import service as svc
 from kx.crm.models import User
@@ -69,13 +70,27 @@ class StaffUserOut(BaseModel):
     countries: list[str]
     category_codes: list[str]
     alert_channels: list[str]
+    telegram_chat_id: str | None = Field(default=None, exclude=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def telegram_linked(self) -> bool:
+        """#149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram."""
+        return self.telegram_chat_id is not None
+
+
+class TelegramLinkOut(BaseModel):
+    """#149: open this on the phone and press Start once; valid 24 hours."""
+
+    url: str
+    linked: bool
 
 
 class TokenOut(BaseModel):
     access_token: str
     token_type: Literal["Bearer"] = "Bearer"  # noqa: S105 - the OAuth token type name, not a secret
     expires_in: int
-    mfa: bool  # true only after the authenticator-app step: approvals need it
+    mfa: bool  # #333: true after the two-step sign-in (authenticator or email code): approvals need it
     amr: list[str]
     must_change_password: bool
     totp_enrolled: bool
@@ -116,7 +131,13 @@ def _client(request: Request, ip_header: str | None = None) -> tuple[str | None,
 
 
 def _refuse(r: svc.Refused) -> Exception:
-    return TooManyRequests(r.detail) if r.status == 429 else Unauthorized(r.detail)
+    """The caller gets the same vague text as before; the log line gets the real cause (10 Dec). #274: a
+    lock-out also says how long to wait (`retry_after`, the Retry-After header)."""
+    if r.status == 429 and r.retry_after is not None:
+        return TooManyRequests(r.detail, cause=r.cause, retry_after=r.retry_after)
+    if r.status == 429:
+        return TooManyRequests(r.detail, cause=r.cause)
+    return Unauthorized(r.detail, cause=r.cause)
 
 
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per auth step
@@ -128,7 +149,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         origin = request.headers.get("origin")
         allowed = deps.auth.crm_origins
         if origin is not None and allowed is not None and origin not in allowed:
-            raise Forbidden("staff sign-in is only available from the CRM")
+            raise Forbidden(
+                "staff sign-in is only available from the CRM", cause=f"wrong_origin (Origin: {origin})"
+            )
 
     r = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(crm_origin_only)])
 
@@ -201,7 +224,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/mfa/email/verify", response_model=TokenOut)
     async def mfa_email_verify(body: CodeIn, request: Request, response: Response) -> TokenOut:
-        """Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP is used)."""
+        """Step 2 with the email code: `mfa=true` like the authenticator (#333, 17 Dec), except the
+        break-glass admin; replacing a working authenticator still needs an authenticator sign-in."""
         ip, ua = who(request)
         async with tx() as s:
             result = await svc.verify_second_step(
@@ -221,7 +245,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """A new access token. The refresh token rotates; a reused old one ends all the user's sessions."""
         token = (body.refresh_token if body else None) or kx_refresh
         if not token:
-            raise Unauthorized("no session")
+            raise Unauthorized("no session", cause="no_refresh_token")
         ip, ua = who(request)
         async with tx() as s:
             result = await svc.refresh(s, deps, token, ip=ip, user_agent=ua)
@@ -252,21 +276,42 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         async with tx() as s:
             user = await s.get(User, p.user_id) if p.user_id else None
             if user is None:
-                raise Unauthorized("unknown user")
+                raise Unauthorized("unknown user", cause="token_user_gone")
             return StaffUserOut.model_validate(user)
+
+    @r.get("/me/telegram-link", response_model=TelegramLinkOut)
+    async def telegram_link(p: Signed) -> TelegramLinkOut:
+        """#149 (16 Dec): the signed-in staff member's link to the company's Telegram bot (24 hours). Opening
+        it and pressing Start once makes CRM notices (approval waiting, special price, pricing needed ...)
+        reach their Telegram too. 503 when the bot is not set up."""
+        uid = _uid(p)
+        if not deps.telegram_bot or not deps.link_secret:
+            raise Unavailable(
+                "Telegram is not set up for this CRM",
+                cause="telegram_unset",
+                fix="set KX_AUTO_TELEGRAM__BOT_TOKEN, __BOT_USERNAME and __WEBHOOK_SECRET, then restart",
+            )
+        async with tx() as s:
+            user = await s.get(User, uid)
+            linked = user is not None and user.telegram_chat_id is not None
+        token = staff_link_token(deps.link_secret, uid, now=deps.now())
+        return TelegramLinkOut(
+            url=f"https://t.me/{deps.telegram_bot.lstrip('@')}?start={token}", linked=linked
+        )
 
     @r.post("/totp/enrol", response_model=TotpEnrolOut)
     async def totp_enrol(p: Signed) -> TotpEnrolOut:
         """A new authenticator seed for the signed-in user (active only after /totp/confirm). Replacing an
         active authenticator needs a TOTP sign-in (D4) and the user is told by email."""
         async with tx() as s:
-            secret, uri, warn = await svc.begin_totp(s, deps, _uid(p), mfa=p.mfa)
+            # D4 / #333: replacing an active authenticator needs an authenticator sign-in (not the email code)
+            secret, uri, warn = await svc.begin_totp(s, deps, _uid(p), mfa=p.authenticator)
         if warn is not None and deps.mailer is not None:
             await deps.mailer.send_code(
                 warn,
                 "Your authenticator app is being replaced",
                 "A new authenticator app is being set up for your CRM account. If this was not you, tell "
-                "your admin at once: approvals need the authenticator app.",
+                "your admin at once.",
             )
         return TotpEnrolOut(secret=secret, otpauth_uri=uri)
 
@@ -274,9 +319,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def totp_confirm(body: TotpConfirmIn, p: Signed) -> None:
         """The first code from the app switches TOTP on. Sign in again to get an MFA session."""
         async with tx() as s:
-            ok = await svc.confirm_totp(s, deps, _uid(p), body.code)
-        if not ok:
-            raise Unauthorized("the code is not correct")
+            refused = await svc.confirm_totp(s, deps, _uid(p), body.code)
+        if refused is not None:  # #270: says why (an older QR code, the phone's clock)
+            raise Unauthorized(svc.CODE_HINTS[refused], cause=refused)
 
     @r.post("/password", status_code=204)
     async def password_change(body: PasswordChangeIn, p: Signed, request: Request) -> None:
@@ -320,7 +365,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
 def _uid(p: Principal) -> uuid.UUID:
     if p.user_id is None:
-        raise Unauthorized("token has no CRM user id")
+        raise Unauthorized("token has no CRM user id", cause="token_no_user")
     return p.user_id
 
 

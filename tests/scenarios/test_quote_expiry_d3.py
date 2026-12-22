@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -306,7 +306,11 @@ async def test_one_click_never_switches_the_brand(world: World) -> None:
     await w.gw.update_requirement(
         deal,
         RequirementPatch(
-            product_sku=f"T{tag}-ARF", quantity=D(100), delivery_country="AE", delivery_city="Dubai"
+            needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+            product_sku=f"T{tag}-ARF",
+            quantity=D(100),
+            delivery_country="AE",
+            delivery_city="Dubai",
         ),
         AiRole.LEAD_QUALIFICATION,
     )

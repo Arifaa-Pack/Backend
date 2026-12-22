@@ -81,6 +81,17 @@ def phone_kind(raw: str, default_region: str = "AE") -> PhoneKind:
     return "unknown"
 
 
+def phone_region(e164: str | None) -> str | None:
+    """The ISO country of an E.164 number ("+966..." -> "SA"), None when unknown."""
+    if not e164:
+        return None
+    try:
+        region = phonenumbers.region_code_for_number(phonenumbers.parse(e164, None))
+    except phonenumbers.NumberParseException:
+        return None
+    return region if region and region != "ZZ" else None
+
+
 def normalise_email(raw: str) -> str:
     email = raw.strip().lower()
     local, sep, domain = email.partition("@")

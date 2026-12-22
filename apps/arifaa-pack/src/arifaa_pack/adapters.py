@@ -17,6 +17,7 @@ from sqlalchemy import text
 from kx.agents import KbSource, PublicScope, ReplyAddress, VoiceRoute
 from kx.automation import Bucket
 from kx.cms import plain_document
+from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.errors import Unavailable
 from kx.core.fallback import FallbackChain
@@ -256,11 +257,17 @@ class PlatformVoicePlugins:
         self._speech = (speech_url or "http://speech:8100").rstrip("/") + "/v1"
         self._on_switch = on_switch
 
-    def stt(self, route: VoiceRoute) -> Any:
+    def stt(self, route: VoiceRoute, vad: Any) -> Any:
+        """#227 (16 Dec): the fallback adapter gets the call's own voice detector (Silero, loaded once per
+        process): our faster-whisper backup is not a streaming engine, and LiveKit 1.8 refuses to build the
+        adapter without one, so a paid-version call (Deepgram -> faster-whisper) never started and the caller
+        got no answer. A single engine is wrapped by the session itself, with the same detector."""
         from livekit.agents import stt as lk_stt  # noqa: PLC0415 - voice process only
 
         engines = [self._stt(v, route.language) for v in route.stt]
-        return engines[0] if len(engines) == 1 else self._watch(lk_stt.FallbackAdapter(engines), "stt", route)
+        if len(engines) == 1:
+            return engines[0]
+        return self._watch(lk_stt.FallbackAdapter(engines, vad=vad), "stt", route)
 
     def tts(self, route: VoiceRoute) -> Any:
         from livekit.agents import tts as lk_tts  # noqa: PLC0415 - voice process only
@@ -379,7 +386,12 @@ class StaffCodeMailer:
                     sender.send(to_address=to_email, subject=subject, body=body), timeout=STAFF_CODE_TIMEOUT
                 )
             except Exception as exc:
-                log.warning("staff_code_mail_failed", vendor_index=index, error=type(exc).__name__)
+                log.warning(
+                    "staff_code_mail_failed",
+                    vendor_index=index,
+                    error=type(exc).__name__,
+                    **with_why({}, exc),
+                )
                 continue
             if index:
                 log.warning("vendor_switch", field="email", purpose="staff_code", vendor_index=index)
@@ -490,6 +502,30 @@ class RedisAuthThrottle:
                 await self._redis.delete(*keys)
         except Exception:
             log.warning("auth_throttle.redis_unavailable", op="clear_prefix")
+
+    async def seconds_left(self, key: str) -> int:
+        """#274: Redis' own time to live of the counter (-2 / -1: gone or no expiry -> 0)."""
+        try:
+            ttl = int(await self._redis.ttl(f"{self._prefix}:{key}"))
+        except Exception:
+            log.warning("auth_throttle.redis_unavailable", op="seconds_left")
+            return await self._local.seconds_left(key)
+        return max(0, ttl)
+
+    async def entries(self, prefix: str) -> list[tuple[str, int, int]]:
+        """#274: an account's per-PC counters for the Users screen (a SCAN: a few keys per account)."""
+        start = f"{self._prefix}:{prefix}"
+        found: list[tuple[str, int, int]] = []
+        try:
+            async for raw in self._redis.scan_iter(match=f"{start}*", count=500):
+                key = raw.decode() if isinstance(raw, bytes) else str(raw)
+                count, ttl = await self._redis.get(key), await self._redis.ttl(key)
+                if count is not None and int(ttl) > 0:
+                    found.append((key.removeprefix(start), int(count), int(ttl)))
+        except Exception:
+            log.warning("auth_throttle.redis_unavailable", op="entries")
+            return await self._local.entries(prefix)
+        return found
 
 
 class OpsNotifier:

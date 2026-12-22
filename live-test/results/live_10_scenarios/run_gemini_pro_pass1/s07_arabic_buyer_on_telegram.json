@@ -1,0 +1,51 @@
+{
+ "key": "s07_arabic_buyer_on_telegram",
+ "title": "Arabic-speaking buyer (Telegram; WhatsApp is not live yet)",
+ "channels": [
+  "telegram",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the platform accepts Telegram's updates",
+   "ok": false,
+   "detail": ""
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 120 s for the Telegram buyer's deal"
+  }
+ ],
+ "steps": [
+  "18:47:49 UTC  Telegram update delivered to the platform's webhook -> 404",
+  "18:48:16 UTC  Telegram update delivered to the platform's webhook -> 404",
+  "18:48:43 UTC  Telegram update delivered to the platform's webhook -> 404"
+ ],
+ "conversation": [
+  {
+   "channel": "telegram",
+   "buyer": "مرحبا، نحتاج حاويات ألمنيوم لمطاعمنا في الرياض",
+   "webhook_status": 404
+  },
+  {
+   "channel": "telegram",
+   "buyer": "نريد الحاوية الألمنيوم الدائرية 3180، الكمية 40000 قطعة",
+   "webhook_status": 404
+  },
+  {
+   "channel": "telegram",
+   "buyer": "اسمي خالد العتيبي، شركة مطاعم الرياض، ورقم هاتفي +966501234567",
+   "webhook_status": 404
+  }
+ ],
+ "deals": [],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 557, in main\n    staff = {role: Staff(role) for role in (\"sales\", \"manager\", \"md\")}\n            ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 400, in s07\n    deal_id = wait_for(\"the Telegram buyer's deal\", lambda: psql(\n        \"pack_agents\", \"select deal_ref from agents.conversations where channel = 'telegram' and deal_ref is not null \"\n                       f\"and (langgraph_thread_id like '%{buyer.chat_id}%' or langgraph_thread_id = '{thread}') limit 1\"), timeout=120)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 73, in wait_for\n    time.sleep(every)\n    ~~~~~~~~~~^^^^^^^\nTimeoutError: waited 120 s for the Telegram buyer's deal\n"
+ ],
+ "started": "2026-12-16T18:47:47+00:00",
+ "passed": false,
+ "finished": "2026-12-16T18:51:10+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART)",
+ "ai_runs": []
+}

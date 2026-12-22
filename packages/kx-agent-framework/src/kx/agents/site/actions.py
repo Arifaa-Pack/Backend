@@ -9,6 +9,8 @@ prices like everything else the AI writes.
 
 from __future__ import annotations
 
+import re
+
 from kx.agents.site.models import (
     AddToEnquiry,
     AskContact,
@@ -23,12 +25,45 @@ from kx.agents.site.models import (
     SiteContext,
     intent_id,
 )
+from kx.core.causes import FIXES
 from kx.core.contracts import SiteManifest
 from kx.core.logging import get_logger
 from kx.core.no_prices import find_price
 
 log = get_logger(__name__)
 FLOOR_SECTION = "floor"  # HM-05 "Walk the floor": where the factory film's chapters live
+
+
+def without_site_ids(text: str, manifest: SiteManifest | None) -> str:
+    """WP-H4 (live website test, 15 Dec): "We offer Aluminium Foil (foil-30), Aluminium Foil Blue Line
+    (foil-30-blue) ...": the website's internal product ids reached the buyer although the prompt forbids it.
+    A product id in brackets goes; one in the sentence becomes the product's reference (or name)."""
+    if manifest is None:
+        return text
+    lowered = text.lower()
+    for p in manifest.products:
+        pid = p.id
+        if "-" not in pid or not any(c.isdigit() for c in pid) or pid.lower() not in lowered:
+            continue
+        text = re.sub(rf"\s*\(\s*{re.escape(pid)}\s*\)", "", text, flags=re.IGNORECASE)
+        text = re.sub(rf"(?<![\w-]){re.escape(pid)}(?![\w-])", p.ref or p.name, text, flags=re.IGNORECASE)
+    return text
+
+
+def usable_manifest(manifest: SiteManifest | None) -> SiteManifest | None:
+    """The site map, or None when it has no families and no products (WP-H4, 15 Dec). On a stack whose CMS
+    content was never loaded, the map was empty but present: the AI got the site tools, every show_family
+    answered "the website has no such page", find_products listed "Arifa makes: ." and the visitor read "I
+    can't open that page here". Without a map the AI answers in words and gets no site tools at all."""
+    if manifest is None or manifest.families or manifest.products:
+        return manifest
+    log.warning(
+        "website.site_map_empty",
+        revision=manifest.revision,
+        cause="site_map_empty",
+        fix=FIXES["site_map_empty"],
+    )
+    return None
 
 
 def _ar(path: str) -> str:

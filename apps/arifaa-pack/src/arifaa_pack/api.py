@@ -9,12 +9,16 @@ from typing import Any
 import orjson
 from fastapi import Depends, FastAPI, Request, Response
 
+from arifaa_pack.accesslog import AccessLog
 from arifaa_pack.bodylimit import BodyLimit
 from arifaa_pack.config import app_settings
 from arifaa_pack.container import build
 from arifaa_pack.cors import SplitCors
 from arifaa_pack.errorlog import LogUnhandled
 from arifaa_pack.inputguard import RejectNul, SecurityHeaders
+from arifaa_pack.logswitch import start_refresher
+from arifaa_pack.logswitch_api import build_router as logging_admin_router
+from arifaa_pack.secrets_scan import register_app_secrets
 from arifaa_pack.telemetry import beat_health, init_telemetry, instrument_api
 from kx.agents import website_router
 from kx.automation import admin_router as channels_admin_router
@@ -23,7 +27,7 @@ from kx.cms import build_admin_router as cms_admin_router
 from kx.cms import build_media_router as cms_media_router
 from kx.cms import build_public_router as content_router
 from kx.core.errors import Unavailable, install_problem_handlers
-from kx.core.logging import configure_logging
+from kx.core.logging import configure_from_settings
 from kx.core.settings import Environment, get_settings
 from kx.crm import SessionGuard
 from kx.crm import build_router as crm_router
@@ -31,7 +35,9 @@ from kx.crm import build_router as crm_router
 
 def create_app() -> FastAPI:
     core = get_settings()
-    configure_logging(core.log_level, core.log_json)
+    register_app_secrets(core)  # WP-G9: before the first log line
+    configure_from_settings(core)
+    start_refresher(core)  # WP-G11: the runtime DEBUG window, read from Redis every 15 s
     init_telemetry(app_settings(), component="api", company=core.company_code, environment=core.env.value)
 
     @asynccontextmanager
@@ -48,6 +54,10 @@ def create_app() -> FastAPI:
                 )
             app.include_router(  # §20.11 numbers and templates; staff only, so the L1 live-session guard too
                 channels_admin_router(c.databases),
+                dependencies=[Depends(SessionGuard(c.databases, c.crm_deps.now).dependency())],
+            )
+            app.include_router(  # WP-G11: the runtime DEBUG log window (admin / MD, two-step login)
+                logging_admin_router(),
                 dependencies=[Depends(SessionGuard(c.databases, c.crm_deps.now).dependency())],
             )
             app.state.container = c
@@ -78,6 +88,9 @@ def create_app() -> FastAPI:
         crm_origins=app_settings().cors_origins,
         public_origins=app_settings().cors_public_origins,
     )
+    # WP-G3 (8 Dec): outermost, so every answer is logged (also CORS refusals, 413s and 400s), with a
+    # request id that every log line of the request carries
+    app.add_middleware(AccessLog)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

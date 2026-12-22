@@ -4,6 +4,10 @@
 #   docker_stats  CPU / memory / network per container (read-only Docker API proxy, M15)
 #   filelog       every container's log file; lines of the app containers are dropped here because the app
 #                 sends its own logs over OTLP with their trace id (label kx.logs=otlp, see compose.app.yml)
+# and one processor (WP-G13, 9 Dec):
+#   transform/kx_secrets  the second safety layer behind the app's own scrubber (kx.core.logging.scrub, WP-G9):
+#                 the same credential formats replaced by [secret] in every log body, log attribute and span
+#                 attribute (http.url / http.target query strings too), for the app's lines and every container's
 # Mounted by compose.signoz-overrides.yml. Keep the rest identical to upstream when upgrading SigNoz.
 connectors:
   signozmeter:
@@ -94,6 +98,47 @@ receivers:
         from: attributes.log
         to: body
 processors:
+  # kx (WP-G13): secrets never stored in SigNoz, even if the app missed one. RE2 regexes (no look-arounds);
+  # "$$" is a literal "$" here (the collector expands ${...} itself); "\\" is one backslash inside an OTTL
+  # string. Keep in step with kx.core.logging._FORMATS.
+  transform/kx_secrets:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements: &kx_secret_attributes
+          - replace_all_patterns(attributes, "value", "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----", "[secret]")
+          - replace_all_patterns(attributes, "value", "[0-9]{6,12}:[A-Za-z0-9_-]{30,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "sk-ant-[A-Za-z0-9_-]{10,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "sk-[A-Za-z0-9_-]{20,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "gsk_[A-Za-z0-9]{20,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "AIza[0-9A-Za-z_-]{30,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "KEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "(AKIA|ASIA)[0-9A-Z]{16}", "[secret]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{10,}\\.[0-9a-f]{64}", "[secret]")
+          - replace_all_patterns(attributes, "value", "(Bearer|Basic) [A-Za-z0-9._~+/=-]{6,}[0-9][A-Za-z0-9._~+/=-]*", "$${1} [secret]")
+          - replace_all_patterns(attributes, "value", "([a-z][a-z0-9+.-]*://[^:/@\\s]*:)[^@\\s/]+@", "$${1}[secret]@")
+          - replace_all_patterns(attributes, "value", "([?&](t|sig|code|key|preview|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
+      - context: log
+        statements:
+          - replace_pattern(body, "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----", "[secret]")
+          - replace_pattern(body, "[0-9]{6,12}:[A-Za-z0-9_-]{30,}", "[secret]")
+          - replace_pattern(body, "sk-ant-[A-Za-z0-9_-]{10,}", "[secret]")
+          - replace_pattern(body, "sk-[A-Za-z0-9_-]{20,}", "[secret]")
+          - replace_pattern(body, "gsk_[A-Za-z0-9]{20,}", "[secret]")
+          - replace_pattern(body, "AIza[0-9A-Za-z_-]{30,}", "[secret]")
+          - replace_pattern(body, "KEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}", "[secret]")
+          - replace_pattern(body, "(AKIA|ASIA)[0-9A-Z]{16}", "[secret]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "[secret]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{10,}\\.[0-9a-f]{64}", "[secret]")
+          - replace_pattern(body, "(Bearer|Basic) [A-Za-z0-9._~+/=-]{6,}[0-9][A-Za-z0-9._~+/=-]*", "$${1} [secret]")
+          - replace_pattern(body, "([a-z][a-z0-9+.-]*://[^:/@\\s]*:)[^@\\s/]+@", "$${1}[secret]@")
+          - replace_pattern(body, "([?&](t|sig|code|key|preview|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
+    trace_statements:
+      - context: span
+        statements: *kx_secret_attributes
+      - context: spanevent
+        statements: *kx_secret_attributes
   batch:
     send_batch_size: 10000
     send_batch_max_size: 11000
@@ -168,7 +213,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [signozspanmetrics/delta, batch]
+      processors: [transform/kx_secrets, signozspanmetrics/delta, batch]
       exporters: [clickhousetraces, metadataexporter, signozmeter]
     metrics:
       receivers: [otlp]
@@ -180,7 +225,7 @@ service:
       exporters: [signozclickhousemetrics, metadataexporter, signozmeter]
     logs:
       receivers: [otlp]
-      processors: [batch]
+      processors: [transform/kx_secrets, batch]
       exporters: [clickhouselogsexporter, metadataexporter, signozmeter]
     metrics/meter:
       receivers: [signozmeter]
@@ -193,5 +238,5 @@ service:
       exporters: [signozclickhousemetrics, metadataexporter]
     logs/containers:
       receivers: [filelog/containers]
-      processors: [resourcedetection, batch]
+      processors: [resourcedetection, transform/kx_secrets, batch]
       exporters: [clickhouselogsexporter, metadataexporter]

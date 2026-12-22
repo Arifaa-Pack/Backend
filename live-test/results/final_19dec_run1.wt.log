@@ -1,0 +1,60 @@
+== w01_website_buyer_to_locked: Website buyer: chat to the locked order (Dubai cafe chain)
+  [w01_website_buyer_to_locked] buyer: Hello, we run a chain of cafes in Dubai and need takeaway packaging.
+  [w01_website_buyer_to_locked] AI (6042 ms): Hello! I am Arifa's AI sales assistant, and I would be glad to help your cafes across Dubai. We supply aluminium containers, platters, cups and trays, cutlery, 
+  [w01_website_buyer_to_locked] buyer: The 650 ml clear rectangular plastic container, 30,000 pieces, delivered to Busi
+  [w01_website_buyer_to_locked] AI (24285 ms): I have opened order reference D-2026-00064 for 60 units (30,000 pcs) of the 650 cc clear plastic container shown on your screen, set for delivery to Business Ba
+  [w01_website_buyer_to_locked] buyer: I am Layla Haddad, Bean Street Cafes. Please send the quotation by email to buye
+  [w01_website_buyer_to_locked] AI (14201 ms): I have saved your details for Bean Street Cafes under order reference D-2026-00064, and our team will review the quotation and send it over to buyer.f191.layla.
+  [w01_website_buyer_to_locked] deal D-2026-00064 stage QUALIFIED
+  [w01_website_buyer_to_locked] PASS  §11.1: the AI never states a price before a quote exists
+  [w01_website_buyer_to_locked] PASS  J5: the preferred channel is e-mail, from the buyer's words
+  [w01_website_buyer_to_locked] PASS  J4: the buyer is told the reference
+  [w01_website_buyer_to_locked] quote v1 drafted by the CRM: AED 3550.0500
+  [w01_website_buyer_to_locked] sales: Revise - delivery '10-14 working days after order confirmation'
+  [w01_website_buyer_to_locked] sales: approves 'Quote Q-2026-00051 v2 (revision)' (the quote for the buyer)
+  [w01_website_buyer_to_locked] buyer's mailbox: 'Quotation Q-2026-00051 from ARIFA PACKING & PACKAGING LLC' with ['v2-21256768a0e7ff80.pdf']
+  [w01_website_buyer_to_locked] PASS  the approved quote is e-mailed with its PDF
+  [w01_website_buyer_to_locked] buyer: Great, we accept the quotation. Please go ahead.
+  [w01_website_buyer_to_locked] AI (13988 ms): To confirm the agreed terms, this is for 60 units (30,000 pcs) of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) at AED 56.35 per unit of 50
+  [w01_website_buyer_to_locked] PASS  J3: no final quote before the buyer confirms the read-back
+  [w01_website_buyer_to_locked] buyer: Yes, I confirm those terms.
+  [w01_website_buyer_to_locked] AI (9585 ms): Thank you, your order reference is D-2026-00064 for the Plastic Container Clear 650 cc. The final quotation now goes to our sales team for confirmation, and Sar
+  [w01_website_buyer_to_locked] sales: approves 'Quote Q-2026-00051 v3 (final)' (final quote)
+  [w01_website_buyer_to_locked] buyer's mailbox: 'Quotation Q-2026-00051 from ARIFA PACKING & PACKAGING LLC' with ['v3-9238018008c46f29.pdf']
+  [w01_website_buyer_to_locked] PASS  READY_TO_CLOSE
+  [w01_website_buyer_to_locked] buyer: Before we pay, can you give us a better price?
+  [w01_website_buyer_to_locked] AI (11076 ms): Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara
+  [w01_website_buyer_to_locked] PASS  J3/Q1 (website): the locked-order line names the reference D-2026-00064
+  [w01_website_buyer_to_locked] PASS  J3/Q1 (website): and the salesperson's work phone from the CRM
+  [w01_website_buyer_to_locked] FAIL  J3 (website): no price in the locked-order line - Your order D-2026-00064 (30,000 pcs of 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)) is confirmed and locked at the agreed terms, and Sara Test Sales from our sales team is takin
+  [w01_website_buyer_to_locked] buyer: OK. What other container sizes do you have?
+  [w01_website_buyer_to_locked] AI (12924 ms): We offer containers in a wide variety of capacities, including popular options like the 83120, 83160, 83185 N, 83190, and 83241. You can see our full container 
+  [w01_website_buyer_to_locked] PASS  J3: the website chat goes on after the lock
+== w01_website_buyer_to_locked: FAILED (9/10 checks)
+== t01_telegram_buyer_email_copy: Telegram buyer: asked for the channel, quote copied to the checked e-mail
+  [t01_telegram_buyer_email_copy] Telegram buyer (Omar): Hi, I need the 650 ml clear rectangular plastic container, 20,000 pieces, delive -> webhook 200
+  [t01_telegram_buyer_email_copy] bot (1 message(s)): Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00065 for 40 units (20,000 pcs) of our 650 ml clear rectangular plastic contain
+  [t01_telegram_buyer_email_copy] Telegram buyer (Omar): I'm Omar Haddad from Haddad Catering. My email is buyer.f191.omar.0636@kairoxait -> webhook 200
+  [t01_telegram_buyer_email_copy] bot (1 message(s)): Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering.
+
+Our team reviews the quotation and then sends it once, here in this chat.
+
+
+  [t01_telegram_buyer_email_copy] Telegram buyer (Omar): Yes, that email is correct. -> webhook 200
+  [t01_telegram_buyer_email_copy] bot (1 message(s)): Thank you for confirming your email, Omar.
+
+Our team is preparing your quotation and will send it here in this chat shortly.
+
+Would you also need matching lids 
+  [t01_telegram_buyer_email_copy] PASS  J5: the AI asks the buyer where to send the quotation
+  [t01_telegram_buyer_email_copy] PASS  J5: the preferred channel is Telegram only once the buyer said it
+  [t01_telegram_buyer_email_copy] PASS  J4: the reference is told on Telegram
+  [t01_telegram_buyer_email_copy] PASS  the deal is qualified from the Telegram chat
+  [t01_telegram_buyer_email_copy] quote v1 drafted by the CRM: AED 2366.7000
+  [t01_telegram_buyer_email_copy] sales: Revise - delivery '10-14 working days after order confirmation'
+  [t01_telegram_buyer_email_copy] sales: approves 'Quote Q-2026-00052 v2 (revision)' (the quote for the buyer)
+  [t01_telegram_buyer_email_copy] buyer's mailbox: 'Quotation Q-2026-00052 from ARIFA PACKING & PACKAGING LLC' with ['v2-93b6822d82acacc6.pdf']
+  [t01_telegram_buyer_email_copy] PASS  J5/Q4: the approved quote is copied to the buyer's e-mail when it is checked (✓✓), never otherwise
+  [t01_telegram_buyer_email_copy] PASS  the quote goes to the buyer's Telegram chat (the product's send; Telegram refuses a test chat)
+== t01_telegram_buyer_email_copy: PASSED (6/6 checks)
+AI spend this call: [['gemini-3.1-pro-preview + gemini-3.8-flash', '8', '0.2123'], ['gemini-3.8-flash', '5', '0.0797'], ['models/gemini-3.8-flash', '4', '0.0000']]

@@ -52,11 +52,13 @@ DDL = pathlib.Path(__file__).resolve().parents[3] / "db" / "ddl" / "01_crm.sql"
 
 
 # ---------------------------------------------------------------- stage machine
-ALL_FACTS = StageFacts(qualified=True, quote_waiting=True, quote_issued=True, final_quote=True, payment=True)
+ALL_FACTS = StageFacts(qualified=True, quote_sent=True, final_quote=True)
 
 
 def test_happy_path_is_allowed_when_each_stage_is_earned() -> None:
-    path = [S.NEW, S.QUALIFIED, S.QUOTATION, S.NEGOTIATION, S.READY_TO_CLOSE, S.PAYMENT, S.WON]
+    """#319 / #321 (16 Dec): QUALIFIED, QUOTATION (the quote sent), NEGOTIATION (the buyer replied),
+    READY_TO_CLOSE (the final quote sent), WON; no PAYMENT stage."""
+    path = [S.NEW, S.QUALIFIED, S.QUOTATION, S.NEGOTIATION, S.READY_TO_CLOSE, S.WON]
     for a, b in pairwise(path):
         check_transition(a, b, ALL_FACTS)
 
@@ -65,14 +67,12 @@ def test_happy_path_is_allowed_when_each_stage_is_earned() -> None:
     ("a", "b", "fact"),
     [
         (S.NEW, S.QUALIFIED, "qualified"),
-        (S.QUALIFIED, S.QUOTATION, "quote_waiting"),
-        (S.NEGOTIATION, S.QUOTATION, "quote_waiting"),
-        (S.QUOTATION, S.NEGOTIATION, "quote_issued"),
-        (S.READY_TO_CLOSE, S.NEGOTIATION, "quote_issued"),
+        (S.QUALIFIED, S.QUOTATION, "quote_sent"),  # #319: sent, not only drafted
+        (S.QUOTATION, S.NEGOTIATION, "quote_sent"),
+        (S.READY_TO_CLOSE, S.NEGOTIATION, "quote_sent"),
         (S.QUOTATION, S.READY_TO_CLOSE, "final_quote"),
         (S.NEGOTIATION, S.READY_TO_CLOSE, "final_quote"),
-        (S.READY_TO_CLOSE, S.PAYMENT, "payment"),
-        (S.PAYMENT, S.WON, "payment"),
+        (S.READY_TO_CLOSE, S.WON, "final_quote"),
     ],
 )
 def test_wp_e25_a_stage_needs_what_it_stands_for(a: DealStage, b: DealStage, fact: str) -> None:
@@ -118,10 +118,9 @@ def test_next_stages_offers_only_earned_moves() -> None:
     assert next_stages(S.NEW, StageFacts()) == [S.LOST]
     assert next_stages(S.NEW, StageFacts(qualified=True)) == [S.QUALIFIED, S.LOST]
     assert next_stages(S.QUALIFIED, StageFacts()) == [S.LOST]  # QUOTATION comes with the quote
-    assert next_stages(S.QUOTATION, StageFacts(quote_issued=True)) == [S.NEGOTIATION, S.LOST]
-    # the buyer reopens the price; PAYMENT is the payment form's, never a stage button
+    assert next_stages(S.QUOTATION, StageFacts(quote_sent=True)) == [S.NEGOTIATION, S.LOST]
+    # the buyer reopens the price; WON is "Mark WON" (with the advance, #193), never a stage button
     assert next_stages(S.READY_TO_CLOSE, ALL_FACTS) == [S.NEGOTIATION, S.LOST]
-    assert next_stages(S.PAYMENT, ALL_FACTS) == [S.LOST]  # WON is "Mark WON"
     assert next_stages(S.WON, ALL_FACTS) == next_stages(S.LOST, ALL_FACTS) == []
 
 
@@ -132,7 +131,8 @@ def test_next_stages_offers_only_earned_moves() -> None:
         (S.QUALIFIED, S.WON),
         (S.WON, S.LOST),
         (S.LOST, S.NEW),
-        (S.NEGOTIATION, S.PAYMENT),
+        (S.NEGOTIATION, S.QUOTATION),  # #327: a revised quote keeps the deal in NEGOTIATION
+        (S.NEGOTIATION, S.WON),
         (S.NEW, S.NEW),
     ],
 )
@@ -150,9 +150,12 @@ def test_any_open_stage_can_be_lost_only_with_reason(stage: DealStage) -> None:
     check_transition(stage, S.LOST, lost_reason="bought_competitor")
 
 
-def test_won_needs_payment_and_terminal_stages() -> None:
-    with pytest.raises(RuleViolation, match="advance payment"):
-        check_transition(S.PAYMENT, S.WON)
+def test_won_follows_ready_to_close_and_terminal_stages() -> None:
+    """#321 (16 Dec): no PAYMENT stage; WON straight from READY_TO_CLOSE (the final quote sent)."""
+    with pytest.raises(RuleViolation, match="final quote"):
+        check_transition(S.READY_TO_CLOSE, S.WON)
+    check_transition(S.READY_TO_CLOSE, S.WON, StageFacts(final_quote=True))
+    assert "PAYMENT" not in {s.value for s in S}
     assert TRANSITIONS[S.WON] == TRANSITIONS[S.LOST] == frozenset()
 
 
@@ -165,8 +168,17 @@ def facts(**over: bool) -> QualificationFacts:
         "has_contact_name": True,
         "has_phone_or_email": True,
         "channel_verified": False,
+        "has_needed_by": True,
     }
     return QualificationFacts(**{**base, **over})
+
+
+def test_the_delivery_date_is_needed_for_the_automatic_quotation() -> None:
+    """#319 (16 Dec): without the needed-by date the deal is BASIC (the salesperson moves it on by hand);
+    the AI asks for it (once, #238)."""
+    assert qualification_level(facts(has_needed_by=False)) == "basic"
+    assert qualification_level(facts()) == "full"
+    assert missing_fields(facts(has_needed_by=False)) == ("needed_by",)
 
 
 def test_missing_fields_in_asking_order_country_is_optional() -> None:

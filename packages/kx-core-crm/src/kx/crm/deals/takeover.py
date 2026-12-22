@@ -7,9 +7,11 @@ Two separate things replace the deal's single "AI off" switch:
   a limit (a price-guard double block, every model down, the buyer asking for a person: an `ai_review` task).
   The buyer gets a holding line plus a follow-up question and the chat goes on; the AI never decides, states
   or negotiates anything on that request.
-* **A channel taken over** by a person (the salesperson, the manager, the MD; automatically the channel the
-  final quote went to at READY_TO_CLOSE, #7; a staff reply from the CRM inbox takes that channel): the AI is
-  quiet on that channel only. When the buyer writes there and no staff member replies within
+* **A channel taken over** by a person (the salesperson, the manager, the MD), always by their own action:
+  the AI is quiet on that channel only. 19 Dec (Hamthan: "take over should not be automatic"): nothing takes
+  a channel over by itself any more (before: the final quote's channel at READY_TO_CLOSE, #7, and a staff
+  reply from the CRM inbox). Every buyer message on a taken-over channel alerts the person who took it and
+  the deal's salesperson at once (`notify_buyer_wrote`). When no staff member replies within
   `takeover.ai_fallback_hours` working hours, the AI answers there with a holding line only and re-alerts the
   salesperson. The website chat is never taken over. Pausing the AI is a takeover (one channel or all).
 
@@ -32,10 +34,11 @@ from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import followups
-from kx.crm.models import ChangeRequest, ChannelTakeover, Deal, Task, TimelineEvent
+from kx.crm.models import ChangeRequest, ChannelTakeover, Deal, Task, TimelineEvent, User
 
 TakeoverChannel = Literal["whatsapp", "email", "phone", "telegram"]
 BUYER_CHANNELS: Final[tuple[str, ...]] = get_args(TakeoverChannel)
+# 19 Dec: only "manual" and "md_takeover" are made now; the others stay readable on older rows
 TakeoverReason = Literal["manual", "ready_to_close", "md_takeover", "staff_reply", "reopened"]
 OpenRequest = Literal["special_price", "change_request", "review"]
 _CHANGE_OPEN: Final = ("open", "in_progress")
@@ -245,6 +248,51 @@ async def realert(
             ),
         ),
     )
+
+
+async def notify_buyer_wrote(
+    session: AsyncSession, deal: Deal, channel: str, message_ref: str, actor: Actor
+) -> bool:
+    """19 Dec (Hamthan: "if the buyer messages we have to alert and notify the salesperson"): on a channel a
+    person took over, every buyer message alerts that person and the deal's salesperson at once (one notice
+    per message; before, only after the fallback working hours). False when the channel is not taken over."""
+    rows = [t for t in await taken_over(session, deal) if t.channel == channel]
+    if not rows:
+        return False
+    owner = await staff.approver_for(session, deal)
+    people: dict[object, User] = {owner.id: owner}
+    for row in rows:
+        if row.taken_by is not None and row.taken_by not in people:
+            user = await session.get(User, row.taken_by)
+            if user is not None and user.is_active:
+                people[user.id] = user
+    text = _BUYER_WROTE.format(number=deal.number, channel=_LABEL.get(channel, channel))
+    await record(
+        session,
+        actor,
+        "deal.taken_over_message",
+        "deal",
+        deal.id,
+        after={"channel": channel, "notified": len(people)},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
+            deal.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=tuple(staff.staff_contact(u) for u in people.values()),
+                text=text,
+                key=f"taken-msg:{deal.id}:{message_ref}",
+            ),
+        ),
+    )
+    return True
+
+
+_BUYER_WROTE: Final = (
+    "Deal {number}: the buyer wrote on {channel}. You took this channel over, so the AI is quiet there: "
+    "please reply from the CRM inbox."
+)
 
 
 async def close_open_requests(

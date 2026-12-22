@@ -19,6 +19,9 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.identity import new_id
+from kx.core.logging import get_logger
+
+log = get_logger(__name__)
 
 # ---- event catalogue (name.vN). Add new versions; never change an existing payload. ----------
 DEAL_QUALIFIED: Final = "deal.qualified.v1"
@@ -49,6 +52,8 @@ DEAL_WON: Final = "deal.won.v1"  # §17 "Payment recorded / WON": manager + MD n
 CONSENT_OPTED_OUT: Final = "consent.opted_out.v1"
 CONSENT_STOP_UNCLEAR: Final = "consent.stop_unclear.v1"  # §8.1 step 6: follow-ups pause; ask or review
 STAFF_NOTICE: Final = "staff.notice_requested.v1"  # a one-line notice to named staff (alert hours)
+# #149 (16 Dec): a staff member started the bot from the CRM's link: their Telegram gets staff notices too
+STAFF_TELEGRAM_LINKED: Final = "staff.telegram_linked.v1"
 DEAL_REQUIREMENT_SUMMARY: Final = (
     "deal.requirement_summary.v1"  # §6.5 / §8.2: the PDF that confirms the number
 )
@@ -60,6 +65,8 @@ PRICE_LIST_CHANGED: Final = "catalogue.price_list_changed.v1"
 CATALOGUE_PRODUCT_PUBLISHED: Final = "catalogue.product_published.v1"  # §7: CMS product -> CRM by code
 # 18 Nov: the product workbook changed a product's website content -> saved as a CMS draft (never prices)
 CATALOGUE_PRODUCT_CONTENT: Final = "catalogue.product_content_changed.v1"
+# 4 Dec (the owner): an ERP import in the CRM -> each linked website product's packings, as a CMS draft
+ERP_PACKINGS_CHANGED: Final = "catalogue.erp_packings_changed.v1"
 # 18 Nov: a manager / MD changed an English message text -> the AI translates the other languages
 MESSAGE_TEXT_CHANGED: Final = "texts.text_changed.v1"
 CONVERSATION_SUMMARY_UPDATED: Final = "conversation.summary_updated.v1"  # §7A.2: AI summary on the deal
@@ -69,6 +76,13 @@ CONTENT_PUBLISHED: Final = "content.published.v1"
 DEAL_FOLLOWUPS_STOPPED: Final = "deal.followups_stopped.v1"
 # #156 (4 Dec): the manager (or MD) set a special price: the AI tells the buyer at once on their chat channel
 SPECIAL_PRICE_SET: Final = "negotiation.special_price_set.v1"
+# #323 (16 Dec): a message line on the deal timeline may not be in English: the agents write its English
+MESSAGE_RECORDED: Final = "timeline.message_recorded.v1"
+# #232 (16 Dec): a deal LOST 3 days ago: the AI drafts one win-back message for the salesperson to check
+DEAL_WINBACK_DUE: Final = "deal.winback_due.v1"
+# 19 Dec (Hamthan: a takeover is never automatic): a salesperson wrote to the buyer from the CRM inbox; the AI
+# keeps answering on that channel, so its history gets what our team said
+STAFF_REPLIED: Final = "deal.staff_replied.v1"
 
 # Events written to the outbox that nothing subscribes to, on purpose, and why. A unit test keeps the list
 # true both ways (tests/unit/test_featuremap.py): an event without a handler must be listed here, and a
@@ -118,6 +132,10 @@ class Outbox:
                 "p": orjson.dumps(event.payload, default=str).decode(),
             },
         )
+        # WP-G3: the event is written with the state change; the relay publishes it after the commit
+        log.debug(
+            "event.recorded", recorded_type=event.event_type, recorded_id=str(event.event_id), schema=schema
+        )
 
 
 Publisher = Callable[[Event], Awaitable[None]]
@@ -160,6 +178,7 @@ async def relay_once(session: AsyncSession, schema: str, publish: Publisher, lim
             ),
             {"ids": [r["id"] for r in rows]},
         )
+        log.debug("event.relayed", schema=schema, count=len(rows))  # only when there was something to relay
     return len(rows)
 
 

@@ -1,0 +1,18 @@
+.....                                                                    [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+0.94s setup    packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+0.67s teardown packages/kx-agent-framework/tests/test_cover_note_db.py::test_no_line_after_an_opt_out
+0.05s call     packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+0.04s call     packages/kx-agent-framework/tests/test_cover_note_db.py::test_a_line_with_an_amount_is_never_stored
+0.03s call     packages/kx-agent-framework/tests/test_cover_note_db.py::test_the_final_quote_and_a_special_price_carry_no_line[special_price]
+0.03s call     packages/kx-agent-framework/tests/test_cover_note_db.py::test_the_final_quote_and_a_special_price_carry_no_line[final]
+0.03s call     packages/kx-agent-framework/tests/test_cover_note_db.py::test_no_line_after_an_opt_out
+
+(3 durations < 0.005s hidden.  Use -vv to show these durations.)
+exit=0

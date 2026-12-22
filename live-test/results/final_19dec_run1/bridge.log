@@ -1,0 +1,9 @@
+{"event": "bridge.started", "at": "06:25:48", "sender": "buyer.f191.", "minutes": 180.0, "mode": "idle"}
+{"event": "bridge.copied", "at": "06:26:15", "uid": "357", "bytes": 5312, "smtp_s": 7.281}
+{"event": "bridge.started", "at": "06:29:37", "sender": "buyer.f191.", "minutes": 180.0, "mode": "idle"}
+{"event": "bridge.copied", "at": "06:29:40", "uid": "357", "bytes": 5312, "mode": "import", "s": 2.098}
+{"event": "bridge.copied", "at": "06:29:52", "uid": "358", "bytes": 5310, "mode": "import", "s": 2.086}
+{"event": "bridge.copied", "at": "06:30:32", "uid": "359", "bytes": 5500, "mode": "import", "s": 2.053}
+{"event": "bridge.copied", "at": "06:31:03", "uid": "360", "bytes": 5600, "mode": "import", "s": 2.059}
+{"event": "bridge.copied", "at": "06:31:50", "uid": "361", "bytes": 5717, "mode": "import", "s": 2.063}
+{"event": "bridge.copied", "at": "06:32:20", "uid": "362", "bytes": 5749, "mode": "import", "s": 2.062}

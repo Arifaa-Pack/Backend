@@ -62,6 +62,91 @@
         }
       }
     },
+    "/v1/public/sessions/{session_id}/renew": {
+      "post": {
+        "tags": [
+          "website"
+        ],
+        "summary": "Renew",
+        "description": "4 Dec (the owner: \"in the same visit the second product replaced the first\"): a new token for the\nSAME session, so the visit keeps its contact, deals and chat. Use it instead of `POST /sessions` when\nthe token expired (up to 24 h after) or when the visitor turns voice on (`voice_consent: true`). A\nnew session is a new visitor, with new deals and an empty conversation.",
+        "operationId": "renew_v1_public_sessions__session_id__renew_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/public/sessions/{session_id}/messages": {
       "post": {
         "tags": [
@@ -746,6 +831,21 @@
               }
             ],
             "title": "Consent Wording"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "chat"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
           }
         },
         "type": "object",
@@ -1039,7 +1139,8 @@
                 "enum": [
                   "email",
                   "call",
-                  "whatsapp"
+                  "whatsapp",
+                  "telegram"
                 ]
               },
               {
@@ -1171,6 +1272,17 @@
               }
             ],
             "title": "Reply"
+          },
+          "telegram_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Telegram Url"
           }
         },
         "type": "object",
@@ -1188,7 +1300,8 @@
               "product_open",
               "product_dwell",
               "enquiry_add",
-              "idle"
+              "idle",
+              "greeting"
             ],
             "title": "Type"
           },
@@ -1618,6 +1731,17 @@
         ],
         "title": "Navigate"
       },
+      "RenewIn": {
+        "properties": {
+          "voice_consent": {
+            "type": "boolean",
+            "title": "Voice Consent",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RenewIn"
+      },
       "Resolved": {
         "properties": {
           "path_en": {
@@ -1744,6 +1868,32 @@
                 "type": "null"
               }
             ]
+          },
+          "visitor_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 16,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitor Key"
+          },
+          "continue_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continue Token"
           }
         },
         "type": "object",
@@ -1772,6 +1922,11 @@
           "voice_available": {
             "type": "boolean",
             "title": "Voice Available"
+          },
+          "continued": {
+            "type": "boolean",
+            "title": "Continued",
+            "default": false
           }
         },
         "type": "object",

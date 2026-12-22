@@ -10,10 +10,20 @@ from sqlalchemy import ARRAY, CHAR, BigInteger, Boolean, Integer, Text
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from kx.crm.models.base import DB_DEFAULT, TOUCHED, TZ, Base, created_at, ref, updated_at, uuid_pk
+from kx.crm.models.base import (
+    DB_DEFAULT,
+    TOUCHED,
+    TZ,
+    Base,
+    SoftDeleted,
+    created_at,
+    ref,
+    updated_at,
+    uuid_pk,
+)
 
 
-class User(Base):
+class User(SoftDeleted, Base):
     __tablename__ = "users"
     __mapper_args__ = TOUCHED
 
@@ -22,12 +32,14 @@ class User(Base):
     email: Mapped[str] = mapped_column(CITEXT, unique=True)
     full_name: Mapped[str] = mapped_column(Text)
     phone_e164: Mapped[str | None] = mapped_column(Text)
+    # #149 (16 Dec): the staff member's own Telegram chat with the bot (crm_0040); notices go there too
+    telegram_chat_id: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)  # md | manager | admin | sales
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # D4: preferred alert channels per user (CRM in-app notifications are always on, §16)
     alert_channels: Mapped[list[str]] = mapped_column(
         ARRAY(Text),
-        default=lambda: ["in_app", "browser", "whatsapp"],  # D71 (#2), crm_0025
+        default=lambda: ["in_app", "browser", "whatsapp", "email"],  # D71 (#2) crm_0025, #149 crm_0043
     )
     # D66 (#101): where the 30-minute reminder of the below-minimum ladder goes (crm_0022)
     preferred_alert_channel: Mapped[str] = mapped_column(Text, default="whatsapp")
@@ -89,6 +101,12 @@ class StaffCredential(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(TZ)
     is_break_glass: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+    # #280 (16 Dec): a one-time password works 24 hours (empty once the person set their own password)
+    temp_password_expires_at: Mapped[datetime | None] = mapped_column(TZ)
+    # #270: the seed a new set-up replaced, only for the hint "scan the newest QR code" (never signs in)
+    totp_previous_enc: Mapped[str | None] = mapped_column(Text)
+    # BE-04 (19 Dec): a replacement authenticator waiting for its first code (the live one keeps working)
+    totp_pending_enc: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(Base):

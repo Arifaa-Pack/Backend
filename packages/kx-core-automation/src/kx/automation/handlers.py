@@ -51,16 +51,14 @@ from kx.core.event_payloads import (
 from kx.core.events import Event, inbox_once
 from kx.core.identity import new_id, recipient_hash
 from kx.core.logging import get_logger
-from kx.core.optout import StopMatch, confirmation_text, where_said
+from kx.core.optout import confirmation_text
 from kx.core.settings import LogicalDb
 from kx.core.texts import TEXTS
 
 log = get_logger(__name__)
 
 Handler = Callable[[AsyncSession, Event], Awaitable[None]]
-_NO_FOLLOWUP_STAGES: Final = frozenset(
-    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
-)
+_NO_FOLLOWUP_STAGES: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 
 # SQL twin of kx.core.identity.recipient_hash for addresses we store normalised (E.164 / lower-case
 # email). Kept next to its only use; tests/test_auto_db.py checks both agree.
@@ -157,8 +155,10 @@ class EventHandlers:
             await self._final_quote_notices(event, p)
 
     async def _quote_resend(self, _: AsyncSession, event: Event) -> None:
-        """D32: the same approved quote, by email, with the CRM's new single-use email grant."""
+        """D32: the same approved quote, by email, with the CRM's new single-use email grant; #148: also the
+        copy the buyer asked for by email."""
         p = parse_payload(event, QuoteResendRequested)
+        why = "quote_also_email" if p.why == "also_email" else "quote_not_delivered"
         await _send_or_skip(
             self.sender,
             OutboundRequest(
@@ -174,7 +174,7 @@ class EventHandlers:
                 contact_ref=p.contact_ref,
                 buyer_timezone=p.buyer_timezone,
                 language=p.language,
-                requested_by="system:quote_not_delivered",
+                requested_by=f"system:{why}",
                 idempotency_key=f"quote-resend:{p.grant_ref}",
             ),
         )
@@ -206,7 +206,15 @@ class EventHandlers:
 
     async def _next_action_set(self, _: AsyncSession, event: Event) -> None:
         action = parse_payload(event, DealNextActionSet)
-        await self.scheduler.schedule_followup(action, max(action.due_at, self.clock()))
+        at = max(action.due_at, self.clock())
+        await self.scheduler.schedule_followup(action, at)
+        log.info(
+            "followup.scheduled",
+            reason=action.reason,
+            run_at=at.isoformat(),
+            preferred_channel=action.preferred_channel,
+            theme=action.theme,
+        )
 
     async def _stage_changed(self, _: AsyncSession, event: Event) -> None:
         """D63 (#98): no AI follow-up once the deal reaches READY_TO_CLOSE (the salesperson has the buyer's
@@ -431,7 +439,7 @@ class EventHandlers:
                 OutboundRequest(
                     channel="email",
                     to_address=p.email,
-                    body=p.caption,
+                    body=_with_continue_link(p.caption, p.continue_url, p.language),  # #299
                     subject=TEXTS.get(
                         "buyer.summary_email_subject",
                         p.language,
@@ -532,42 +540,16 @@ async def answered_since(s: AsyncSession, p: StopUnclear) -> bool:
 
 
 async def stop_after_no_answer(s: AsyncSession, p: StopUnclear, now: datetime) -> uuid.UUID | None:
-    """The 24-hour timer: no answer to "should we stop messaging you?" -> an opt-out (step 6)."""
-    if await answered_since(s, p):
-        return None
-    found = await _buyer_thread(
-        s,
-        OptedOut(
-            contact_ref=p.contact_ref,
-            deal_ref=p.deal_ref,
-            thread_ref=p.thread_ref,
-            scope="all",
-            source="no_answer",
-            channel="whatsapp",
-            decided_by="rule:no_answer",
-            at=now,
-        ),
+    """#302 (16 Dec, Hamthan): **no answer is not a stop.** The 24-hour timer used to turn no answer to
+    "should we stop messaging you?" into an opt-out; it stops nothing now (only the buyer's yes stops a
+    channel). A timer still queued from before only logs, with the deal, so the salesperson can look."""
+    log.info(
+        "optout.no_answer_is_not_a_stop",
+        deal_ref=str(p.deal_ref),
+        due=now.isoformat(),
+        open_db=s.is_active,
     )
-    hashes = (recipient_hash(found[1], found[0].external_key),) if found else ()
-    # 3 Dec: the unanswered "should we stop?" stops the channel the buyer wrote the stop on, only that one
-    here = where_said(StopMatch("opt_out"), found[1] if found else "whatsapp").scope
-    return await optout.apply_stop(
-        s,
-        optout.StopRecord(
-            scope=here,
-            source="no_answer",
-            channel=found[1] if found else "whatsapp",
-            address_hashes=hashes,
-            contact_ref=p.contact_ref,
-            deal_ref=p.deal_ref,
-            thread_ref=found[0].id if found else p.thread_ref,
-            words=p.exact_words,
-            reason=None,
-            decided_by=f"rule:no_answer_{int((now - p.asked_at).total_seconds() // 3600)}h",
-            language=None,
-            at=now,
-        ),
-    )
+    return None
 
 
 async def anonymise(s: AsyncSession, p: ContactAnonymised, now: datetime) -> None:
@@ -615,3 +597,9 @@ async def anonymise(s: AsyncSession, p: ContactAnonymised, now: datetime) -> Non
             ),
             {"ch": ALL_CHANNELS, "h": hashes},
         )
+
+
+def _with_continue_link(body: str, url: str | None, language: str) -> str:
+    """#299 (16 Dec): the Requirement Summary email ends with the "continue the chat" link, when there is
+    one."""
+    return f"{body}\n\n{TEXTS.get('buyer.continue_chat', language, url=url)}" if url else body

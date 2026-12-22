@@ -15,7 +15,7 @@ import asyncio
 import pathlib
 import re
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from datetime import date
 from decimal import Decimal
@@ -26,6 +26,7 @@ from typing import Any, Final, Protocol, runtime_checkable
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
+from kx.core.causes import with_why
 from kx.core.logging import get_logger
 from kx.core.metrics import emit_metric
 from kx.core.money import display
@@ -54,6 +55,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "Estimated delivery",
         "delivery_note": "estimated, confirmed by our team",
         "version": "Version",
+        "order_ref": "Order reference",  # 19 Dec: the deal number the AI tells the buyer
         "delivery_time": "Delivery time",
         "place": "Delivery place",
         "payment": "Payment terms",
@@ -62,8 +64,8 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "Bank",
         "fx": "Exchange rate",
         "contact": "Your contact",
-        "cartons": "cartons of",
-        "per_carton": "per carton of",
+        "cartons": "units of",  # 4 Dec: an ERP pack is a "unit" (1 unit = 1*1000 PCS), not a carton
+        "per_carton": "per unit of",
         "brand": "Brand",
         "aed_ref": "For reference",
         "valid_on": "Prices are valid on {date}. Reading this later? "
@@ -88,6 +90,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "موعد التسليم التقديري",
         "delivery_note": "تقديري، يؤكده فريقنا",
         "version": "الإصدار",
+        "order_ref": "مرجع الطلب",
         "delivery_time": "مدة التسليم",
         "place": "مكان التسليم",
         "payment": "شروط الدفع",
@@ -96,8 +99,8 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "البنك",
         "fx": "سعر الصرف",
         "contact": "جهة الاتصال",
-        "cartons": "كرتونة من",
-        "per_carton": "للكرتونة من",
+        "cartons": "وحدة من",
+        "per_carton": "للوحدة من",
         "brand": "العلامة التجارية",
         "aed_ref": "للمرجع",
         "valid_on": "الأسعار صالحة بتاريخ {date}. إذا قرأت هذا العرض لاحقاً، يرجى التأكد مع فريقنا قبل الطلب",
@@ -224,6 +227,8 @@ class QuoteDocument:
     buyer_email: str | None = None
     buyer_phone: str | None = None
     change_summary: str | None = None
+    # 19 Dec (Hamthan: "tell the buyer this deal is 003"): the order reference, the deal number
+    order_ref: str | None = None
 
     @property
     def lang(self) -> str:
@@ -410,7 +415,7 @@ async def render_pdf(html: str, engines: Sequence[PdfEngine], company: str = "")
             data = await engine.render(html)
         except Exception as exc:
             last = exc
-            log.warning("pdf.engine_failed", engine=engine.name, error=str(exc)[:300])
+            log.warning("pdf.engine_failed", engine=engine.name, error=str(exc)[:300], **with_why({}, exc))
             continue
         if i > 0:
             emit_metric("VendorSwitch", 1, company=company or "unknown", field="pdf", vendor=engine.name)
@@ -471,6 +476,11 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "next": "Next steps",
         "next_text": "Our sales team is preparing your quotation. You'll receive it on WhatsApp shortly.",
         "no_prices": "This summary lists what you asked for. Prices follow in your quotation.",
+        # #286 (16 Dec): the quantity and the packing in plain words
+        "units": "units",
+        "packing": "Packing",
+        "cartons_of": "{cartons} cartons of {pcs} pcs",
+        "cartons_of_units": "{cartons} cartons of {units} units",  # #284: counted in units
     },
     "ar": {
         "title": "ملخص الطلب",
@@ -485,8 +495,37 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "next": "الخطوات التالية",
         "next_text": "يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك على واتساب قريباً.",
         "no_prices": "يعرض هذا الملخص ما طلبته. ستصلك الأسعار في عرض السعر.",
+        "units": "وحدة",
+        "packing": "التعبئة",
+        "cartons_of": "{cartons} كرتونة، في كل منها {pcs} قطعة",
+        "cartons_of_units": "{cartons} كرتونة، في كل منها {units} وحدة",
     },
 }
+
+# #286 (16 Dec): what the CRM keeps on a requirement line for itself (the units, the carton plan, the website
+# link): never printed as a specification on the buyer's summary
+INTERNAL_SPEC_KEYS: Final = frozenset(
+    {
+        "erp_units",
+        "units_pending",
+        "website_product",
+        "carton_pcs",
+        "carton_units",
+        "cartons",
+        "carton_plan",
+        "carton_source",
+    }
+)
+
+
+def plain_spec(spec: Mapping[str, object] | None) -> tuple[tuple[str, str], ...]:
+    """#286: the buyer's own specifications in plain words ("Printing: 2-colour logo"), internal keys left
+    out."""
+    return tuple(
+        (str(k).replace("_", " ").strip().capitalize(), str(v))
+        for k, v in (spec or {}).items()
+        if v not in (None, "") and str(k) not in INTERNAL_SPEC_KEYS and not str(k).startswith("_")
+    )
 
 
 def summary_labels(lang: str) -> dict[str, str]:
@@ -509,7 +548,11 @@ class SummaryLine:
     code: str | None
     quantity: Decimal | None
     unit: str
-    spec: tuple[tuple[str, str], ...] = ()
+    spec: tuple[tuple[str, str], ...] = ()  # plain words only (`plain_spec`)
+    units: Decimal | None = None  # #286: the item's units ("8 units (8,000 pcs)"), when sold in units
+    cartons: int | None = None  # #286: the shipping cartons ("Packing: 25 cartons of 320 pcs")
+    carton_pcs: int | None = None
+    carton_units: Decimal | None = None  # #284: "Packing: 25 cartons of 20 units"
 
 
 @dataclass(frozen=True, slots=True)

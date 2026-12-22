@@ -1,0 +1,180 @@
+{
+ "key": "t02_takeover_by_hand",
+ "title": "Telegram buyer: the salesperson takes the chat over by hand, then hands it back",
+ "channels": [
+  "telegram",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the scenario ran to the end (RuntimeError)",
+   "ok": false,
+   "detail": "sales GET /v1/deals/01a28bdb-d1dd-7697-a628-ba630ec0ce26 -> 403: {\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"this deal is assigned to another salesperson\",\"instance\":\"/v1/deals/01a28bdb-d1dd-7697-a628-ba630ec0ce26\"}"
+  }
+ ],
+ "steps": [
+  "01:12:47 UTC  Telegram buyer (Yusuf): Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for A -> webhook 200",
+  "01:13:27 UTC  bot (1 message(s)): Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00068 for 30,000 pieces of aluminium containers with lids for Abu Dhabi. \n\nCoul",
+  "01:13:29 UTC  Telegram buyer (Yusuf): My name is Yusuf Rahman, Capital Kitchens. My phone is +971 55 432 1098. -> webhook 200",
+  "01:14:03 UTC  bot (1 message(s)): Thank you, Yusuf Rahman. I have saved your contact details and updated order reference D-2026-00068 for 40 units (30,000 pcs) of the 8357 aluminium containers a"
+ ],
+ "conversation": [
+  {
+   "channel": "telegram",
+   "buyer": "Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for Abu Dhabi.",
+   "ai": "Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00068 for 30,000 pieces of aluminium containers with lids for Abu Dhabi. \n\nCould you share the approximate dimensions or the reference number you usually use, or would our reference 8357 suit your requirement?",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "My name is Yusuf Rahman, Capital Kitchens. My phone is +971 55 432 1098.",
+   "ai": "Thank you, Yusuf Rahman. I have saved your contact details and updated order reference D-2026-00068 for 40 units (30,000 pcs) of the 8357 aluminium containers and 40 units (30,000 pcs) of the matching lids for Abu Dhabi.\n\nJust to check the details we have for you:\nName: Yusuf Rahman\nPhone: +971554321098\nCountry: United Arab Emirates\nIs everything correct?",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  }
+ ],
+ "deals": [
+  "D-2026-00068"
+ ],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\final_19dec.py\", line 666, in main\n    fn(sc, staff, args.run)\n    ~~^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\final_19dec.py\", line 459, in t02\n    sc.check(\"J2: nothing is taken over automatically\", taken_over(sales, deal_id) == [])\n                                                        ~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\final_19dec.py\", line 253, in taken_over\n    return list(staff.ok(\"GET\", f\"/v1/deals/{deal_id}\").get(\"taken_over_channels\") or [])\n                ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 202, in ok\n    raise RuntimeError(f\"{self.role} {method} {path} -> {r.status_code}: {r.text[:400]}\")\nRuntimeError: sales GET /v1/deals/01a28bdb-d1dd-7697-a628-ba630ec0ce26 -> 403: {\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"this deal is assigned to another salesperson\",\"instance\":\"/v1/deals/01a28bdb-d1dd-7697-a628-ba630ec0ce26\"}\n"
+ ],
+ "started": "2026-12-19T01:12:45+00:00",
+ "passed": false,
+ "finished": "2026-12-19T01:14:07+00:00",
+ "ai_runs": [
+  {
+   "at": "01:12:53",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 24348,
+   "tokens_in": 63814,
+   "tokens_out": 739,
+   "cost_usd": "0.053433",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"750 ml aluminium container\"}",
+     "result": "ac-8357 | Aluminium Container & Lid | ref 8357 | containers | 1 × 750 pcs | trade\nac-73365 | Aluminium Container | ref 73365 | containers | 1 × 100 pcs | trade\nac-831120 | Aluminium Container | ref 831120 | containers | 1 × 400 pcs | trade\nac-83120 | Aluminium Container | ref 83120 | containers | 1 "
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"ac-8357\"}",
+     "result": "- 8357 ALUMINIUM CONTAINER; sold by the unit: 1 unit = 1*750 PCS (750 pcs); available; better pricing from 7,500; item code 8357-01-ARF-1X750-PCS\n- 8357 LID; sold by the unit: 1 unit = 1*750 PCS (750 pcs); available; better pricing from 7,500; item code 8357-02-BOARD-02-1X750-PCS\nTalk about quantity"
+    },
+    {
+     "tool": "ask_product_specialist",
+     "status": "ok",
+     "args": "{\"question\": \"What is the capacity of container ref 8357? Is it 750 ml? Or do we have another container that is 750 ml?\"}",
+     "result": "product specialist (for you, not the buyer; check before you use it): The capacity of container reference 8357 is not in our approved content. We do have 750 cc microwave plastic containers available in clear and black options."
+    },
+    {
+     "tool": "search_knowledge",
+     "status": "ok",
+     "args": "{\"query\": \"750 ml container aluminium\"}",
+     "result": "[Aluminium Container (73365)] Reference 73365; catalogue code AC-8; family containers; packing 1 × 100 pcs\n1 × 100 pcs\n73365\nAC-8\nAluminium Container\nAluminium Container 73365\n\n[Aluminium Container & Lid Pack (73365)] Reference 73365; catalogue code ARF-73365; family containers; packing 10 pcs × 8 p"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****68\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":null,\"company\":null,\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":false,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":null,\"quote_channel\":\"teleg"
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"750 cc\"}",
+     "result": "mw-750-black | Plastic Container Black | ref 750 cc | microwave | 1 × 500 pcs | trade\nmw-750-clear | Plastic Container Clear | ref 750 cc | microwave | 1 × 500 pcs | trade\nsr-mw-750-black | Microwave Container with Lid, Black | ref 750 cc | microwave | 5 pcs × 45 pkt | retail pack\nsr-mw-750-clear | "
+    },
+    {
+     "tool": "search_knowledge",
+     "status": "ok",
+     "args": "{\"query\": \"capacity aluminium container\"}",
+     "result": "[Aluminium Container & Lid (8342)] Reference 8342; catalogue code AC-2; family containers; packing 1 × 1000 pcs\n1 × 1000 pcs\n8342\nAC-2\nAluminium Container & Lid\nAluminium Container & Lid 8342\n\n[Aluminium Container (831120)] Reference 831120; catalogue code AC-24; family containers; packing 1 × 400 p"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"quantity\": \"30000\", \"product_text\": \"750 ml aluminium containers with lids\", \"delivery_city\": \"Abu Dhabi\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****68: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****68\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":null,\"company\":null,\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":false,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":null,\"quote_channel\":\"teleg"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:13:35",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 19063,
+   "tokens_in": 38048,
+   "tokens_out": 918,
+   "cost_usd": "0.038175",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"8357\"}",
+     "result": "ac-8357 | Aluminium Container & Lid | ref 8357 | containers | 1 × 750 pcs | trade"
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"750 ml aluminium container\"}",
+     "result": "ac-8357 | Aluminium Container & Lid | ref 8357 | containers | 1 × 750 pcs | trade\nac-73365 | Aluminium Container | ref 73365 | containers | 1 × 100 pcs | trade\nac-831120 | Aluminium Container | ref 831120 | containers | 1 × 400 pcs | trade\nac-83120 | Aluminium Container | ref 83120 | containers | 1 "
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Yusuf Rahman\", \"phone\": \"+971 55 432 1098\", \"company\": \"Capital Kitchens\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"ac-8357\"}",
+     "result": "- 8357 ALUMINIUM CONTAINER; sold by the unit: 1 unit = 1*750 PCS (750 pcs); available; better pricing from 7,500; item code 8357-01-ARF-1X750-PCS\n- 8357 LID; sold by the unit: 1 unit = 1*750 PCS (750 pcs); available; better pricing from 7,500; item code 8357-02-BOARD-02-1X750-PCS\nTalk about quantity"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"40\", \"quantity\": \"30000\", \"application\": null, \"product_sku\": \"8357-01-ARF-1X750-PCS\", \"product_text\": \"8357 Aluminium Container\", \"delivery_city\": \"Abu Dhabi\", \"requirement_id\": \"01a28bdc-2209-753a-996d-8a7b149e7853\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"40\", \"quantity\": \"30000\", \"same_deal\": true, \"product_sku\": \"8357-02-BOARD-02-1X750-PCS\", \"product_text\": \"8357 Lid\", \"delivery_city\": \"Abu Dhabi\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****68\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":\"Yusuf Rahman\",\"company\":\"Capital Kitchens\",\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":true,\"has_email\":false,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":\"mob"
+    }
+   ],
+   "guards": []
+  }
+ ]
+}

@@ -22,7 +22,9 @@ from decimal import Decimal
 from typing import Annotated, Any, Final, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 from openpyxl import Workbook  # type: ignore[import-untyped]  # types-openpyxl not in uv.lock
 from openpyxl.cell import WriteOnlyCell  # type: ignore[import-untyped]
 from pydantic import BaseModel
@@ -31,11 +33,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from kx.core.auth import Role
-from kx.core.errors import Forbidden, RuleViolation
+from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.crm._shared.api_context import ApiContext, Manager, Staff
 from kx.crm._shared.api_context import MdOnly as Md
 from kx.crm.deals.api import visible_to
 from kx.crm.models import (
+    Approval,
+    ChangeRequest,
     Company,
     Contact,
     Deal,
@@ -43,6 +47,7 @@ from kx.crm.models import (
     Order,
     Product,
     Quote,
+    QuoteLine,
     QuoteVersion,
     User,
 )
@@ -76,6 +81,31 @@ def xlsx_cell(ws: Any, v: object) -> object:
     return v
 
 
+class SalesPoint(BaseModel):
+    """BE-25: the deals won in one hour of the day, one day or one month (company time) and their value."""
+
+    key: str  # "09" (an hour of the day), "2026-12-19" (a day), "2026-12" (a month)
+    deals: int
+    won_aed: Decimal
+
+
+class BestSeller(BaseModel):
+    """BE-25: one product on the final quotations of the deals won in the period."""
+
+    product_id: uuid.UUID | None  # null: a line typed by hand
+    sku: str | None
+    name: str
+    deals: int
+    won_aed: Decimal  # the product's lines, VAT not included
+
+
+class WebsiteFigures(BaseModel):
+    """BE-25: what the website chat brought in the period (page visitors are not counted in v1)."""
+
+    website_deals: int  # deals the website chat opened in the period
+    became_buyers: int  # of those, the ones won so far
+
+
 class MdBoard(BaseModel):
     period_from: date
     period_to: date
@@ -87,6 +117,25 @@ class MdBoard(BaseModel):
     deals_by_channel: dict[str, int]
     top_buyers: list[dict[str, Any]]  # company, won value in AED
     takeover_queue: list[uuid.UUID]  # open deals the MD has taken over
+    # BE-25 (19 Dec, the frontend list)
+    won_deals: int = 0
+    best_sellers: list[BestSeller] = []  # the ten best by won value
+    sales_by_hour: list[SalesPoint] = []
+    sales_by_day: list[SalesPoint] = []
+    sales_by_month: list[SalesPoint] = []
+    escalated_count: int = 0  # approvals and change requests escalated to the manager in the period
+    website: WebsiteFigures | None = None
+    previous: MdBoard | None = None  # BE-10: `compare=previous`, the period of the same length before
+
+
+Compare = Annotated[Literal["previous"] | None, Query()]
+
+
+def _previous(tz: str, start: date, end: date) -> tuple[date, date, datetime, datetime]:
+    """BE-10: the period of the same length just before (1-19 Dec -> 12-30 Nov)."""
+    days = (end - start).days + 1
+    last = start - timedelta(days=1)
+    return _period(tz, last - timedelta(days=days - 1), last)
 
 
 def _period(tz: str, start: date | None, end: date | None) -> tuple[date, date, datetime, datetime]:
@@ -157,8 +206,189 @@ _EXPORTS: dict[str, tuple[Any, tuple[str, ...]]] = {
 }
 
 
-def router(ctx: ApiContext) -> APIRouter:
-    r = APIRouter(tags=["dashboards"])
+def _query_names(dependant: Dependant) -> set[str]:
+    """The query parameters a route takes, its dependencies' included."""
+    names = {f.alias for f in dependant.query_params}
+    for sub in dependant.dependencies:
+        names |= _query_names(sub)
+    return names
+
+
+async def known_parameters(request: Request) -> None:
+    """#257 (16 Dec): a dashboard or report given a query parameter it does not know answers 422 naming it, so
+    a misspelt date (`period_form`) is never ignored silently."""
+    route = request.scope.get("route")
+    if not isinstance(route, APIRoute):
+        return
+    known = _query_names(route.dependant)
+    if unknown := sorted(set(request.query_params) - known):
+        raise RuleViolation(
+            f"unknown query parameter{'s' if len(unknown) > 1 else ''} {', '.join(unknown)}: this report "
+            f"takes {', '.join(sorted(known)) or 'none'}",
+            reason="unknown_parameter",
+            fields=unknown,
+        )
+
+
+def _won_quotes[*T](stmt: Select[*T], since: datetime, until: datetime) -> Select[*T]:
+    """The deals won in the period with their current (final) quotation."""
+    return (
+        stmt.select_from(Deal)
+        .join(Quote, Quote.deal_id == Deal.id)
+        .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
+        .where(Deal.won_at >= since, Deal.won_at < until)
+    )
+
+
+async def _sales_by(
+    s: AsyncSession, fmt: str, zone: str, since: datetime, until: datetime
+) -> list[SalesPoint]:
+    """BE-25: the won deals and their value per hour of the day, day or month, in the company's time zone."""
+    key = func.to_char(func.timezone(zone, Deal.won_at), fmt)
+    stmt = _won_quotes(
+        select(key, func.count(func.distinct(Deal.id)), func.coalesce(func.sum(QuoteVersion.total_aed), 0)),
+        since,
+        until,
+    )
+    rows = (await s.execute(stmt.group_by(key).order_by(key))).tuples().all()
+    return [SalesPoint(key=str(k), deals=int(n), won_aed=Decimal(v)) for k, n, v in rows]
+
+
+async def _best_sellers(s: AsyncSession, since: datetime, until: datetime) -> list[BestSeller]:
+    """BE-25: the ten products with the highest won value (their final quotation lines, in AED)."""
+    value = func.coalesce(func.sum(QuoteLine.line_total * QuoteVersion.fx_rate_to_aed), 0)
+    stmt = _won_quotes(
+        select(
+            QuoteLine.product_id,
+            Product.sku,
+            func.coalesce(Product.name, func.min(QuoteLine.description)),
+            func.count(func.distinct(Deal.id)),
+            value,
+        ),
+        since,
+        until,
+    )
+    stmt = (
+        stmt.join(QuoteLine, QuoteLine.quote_version_id == QuoteVersion.id)
+        .outerjoin(Product, Product.id == QuoteLine.product_id)
+        .where(QuoteLine.line_type == "product")
+        .group_by(QuoteLine.product_id, Product.sku, Product.name)
+        .order_by(value.desc())
+        .limit(10)
+    )
+    return [
+        BestSeller(product_id=pid, sku=sku, name=str(name), deals=int(n), won_aed=Decimal(v))
+        for pid, sku, name, n, v in (await s.execute(stmt)).tuples().all()
+    ]
+
+
+async def _escalated(s: AsyncSession, since: datetime, until: datetime) -> int:
+    """BE-25: approvals and change requests escalated to the manager in the period."""
+    approvals = await s.scalar(
+        select(func.count()).where(Approval.escalated_at >= since, Approval.escalated_at < until)
+    )
+    requests = await s.scalar(
+        select(func.count()).where(ChangeRequest.escalated_at >= since, ChangeRequest.escalated_at < until)
+    )
+    return int(approvals or 0) + int(requests or 0)
+
+
+async def _website(s: AsyncSession, since: datetime, until: datetime) -> WebsiteFigures:
+    """BE-25: the deals the website chat opened in the period, and how many of them are won."""
+    web = (Deal.source == "web_chat", Deal.created_at >= since, Deal.created_at < until)
+    opened = await s.scalar(select(func.count()).where(*web))
+    won = await s.scalar(select(func.count()).where(*web, Deal.stage == "WON"))
+    return WebsiteFigures(website_deals=int(opened or 0), became_buyers=int(won or 0))
+
+
+async def md_board(s: AsyncSession, zone: str, period: tuple[date, date, datetime, datetime]) -> MdBoard:
+    """§21 MD board for one period (the route adds the previous period for BE-10)."""
+    start, end, since, until = period
+    current = (
+        select(Deal.stage, func.coalesce(func.sum(QuoteVersion.total_aed), 0))
+        .join(Quote, Quote.deal_id == Deal.id)
+        .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
+        .where(Deal.stage.in_(OPEN))
+        .group_by(Deal.stage)
+    )
+    pipeline = {str(k): Decimal(v) for k, v in (await s.execute(current)).tuples().all()}
+    won = await s.scalar(select(func.count()).where(Deal.won_at >= since, Deal.won_at < until)) or 0
+    lost = await s.scalar(select(func.count()).where(Deal.lost_at >= since, Deal.lost_at < until)) or 0
+    created = (Deal.created_at >= since, Deal.created_at < until)
+    v1 = aliased(QuoteVersion)
+    first = (
+        select(v1.total_aed)
+        .where(v1.quote_id == Quote.id)
+        .order_by(v1.version_no)
+        .limit(1)
+        .correlate(Quote)
+        .scalar_subquery()
+    )
+    discount = await s.scalar(
+        select(func.avg(1 - QuoteVersion.total_aed / func.nullif(first, 0)))
+        .select_from(Deal)
+        .join(Quote, Quote.deal_id == Deal.id)
+        .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
+        .where(Deal.won_at >= since, Deal.won_at < until)
+    )
+    top = (
+        (
+            await s.execute(
+                select(Company.name, func.sum(QuoteVersion.total_aed))
+                .join(Deal, Deal.company_id == Company.id)
+                .join(Quote, Quote.deal_id == Deal.id)
+                .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
+                .where(Deal.won_at >= since, Deal.won_at < until)
+                .group_by(Company.name)
+                .order_by(func.sum(QuoteVersion.total_aed).desc())
+                .limit(10)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return MdBoard(
+        period_from=start,
+        period_to=end,
+        pipeline_aed_by_stage=pipeline,
+        win_rate=won / (won + lost) if won + lost else None,
+        avg_discount_from_list=float(discount) if discount is not None else None,
+        deals_by_country=await counts(
+            s,
+            select(DealRequirement.delivery_country, func.count(func.distinct(Deal.id)))
+            .join(Deal, Deal.id == DealRequirement.deal_id)
+            .where(*created)
+            .group_by(DealRequirement.delivery_country),
+        ),
+        deals_by_category=await counts(
+            s,
+            select(Product.category_code, func.count(func.distinct(Deal.id)))
+            .join(DealRequirement, DealRequirement.product_id == Product.id)
+            .join(Deal, Deal.id == DealRequirement.deal_id)
+            .where(*created)
+            .group_by(Product.category_code),
+        ),
+        deals_by_channel=await counts(
+            s, select(Deal.source, func.count()).where(*created).group_by(Deal.source)
+        ),
+        top_buyers=[{"company": n, "won_aed": Decimal(v or 0)} for n, v in top],
+        takeover_queue=list(
+            (
+                await s.execute(select(Deal.id).where(Deal.taken_over_by.is_not(None), Deal.stage.in_(OPEN)))
+            ).scalars()
+        ),
+        won_deals=won,
+        best_sellers=await _best_sellers(s, since, until),
+        sales_by_hour=await _sales_by(s, "HH24", zone, since, until),
+        sales_by_day=await _sales_by(s, "YYYY-MM-DD", zone, since, until),
+        sales_by_month=await _sales_by(s, "YYYY-MM", zone, since, until),
+        escalated_count=await _escalated(s, since, until),
+        website=await _website(s, since, until),
+    )
+
+
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per route
+    r = APIRouter(tags=["dashboards"], dependencies=[Depends(known_parameters)])
     Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
@@ -169,112 +399,62 @@ def router(ctx: ApiContext) -> APIRouter:
     async def salesperson(
         s: Session,
         p: Staff,
+        *,
         user_id: uuid.UUID | None = None,
         period_from: date | None = None,
         period_to: date | None = None,
+        compare: Compare = None,
     ) -> SalespersonBoard:
         """§21 salesperson: my open deals by stage, items waiting for me, response times, sent and won."""
         target = user_id or p.user_id
         if p.role is Role.SALES and target != p.user_id:
             raise Forbidden("a salesperson sees their own dashboard")
         user = await s.get(User, target) if target else None
-        if user is None:
-            raise Forbidden("no CRM user")
-        _, _, since, until = _period(await tz(s), period_from, period_to)
-        return await salesperson_board(s, user, since, until)
+        if user is None:  # #312: a service token, or an id that is not a staff user
+            raise NotFound("no staff user with this id: pick a salesperson from the team list")
+        zone = await tz(s)
+        start, end, since, until = _period(zone, period_from, period_to)
+        board = await salesperson_board(s, user, since, until)
+        if compare:
+            _, _, before, upto = _previous(zone, start, end)
+            board.previous = await salesperson_board(s, user, before, upto)
+        return board
 
     @r.get("/dashboards/manager", response_model=ManagerBoard)
     async def manager(
-        s: Session, _: Manager, period_from: date | None = None, period_to: date | None = None
+        s: Session,
+        _: Manager,
+        period_from: date | None = None,
+        period_to: date | None = None,
+        compare: Compare = None,
     ) -> ManagerBoard:
         """§21 manager: everyone's board, below-minimum requests, change requests by type, SLA breaches,
         price-list changes, plus opt-outs and the buyers' own reasons (§8.1)."""
-        start, end, since, until = _period(await tz(s), period_from, period_to)
-        return await manager_board(s, start, end, since, until)
+        zone = await tz(s)
+        start, end, since, until = _period(zone, period_from, period_to)
+        board = await manager_board(s, start, end, since, until)
+        if compare:
+            board.previous = await manager_board(s, *_previous(zone, start, end))
+        return board
 
     @r.get("/dashboards/md", response_model=MdBoard)
     async def md(
-        s: Session, _: Md, period_from: date | None = None, period_to: date | None = None
+        s: Session,
+        _: Md,
+        period_from: date | None = None,
+        period_to: date | None = None,
+        compare: Compare = None,
     ) -> MdBoard:
         """§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category /
-        channel, top buyers, takeover queue."""
-        start, end, since, until = _period(await tz(s), period_from, period_to)
-        current = (
-            select(Deal.stage, func.coalesce(func.sum(QuoteVersion.total_aed), 0))
-            .join(Quote, Quote.deal_id == Deal.id)
-            .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-            .where(Deal.stage.in_(OPEN))
-            .group_by(Deal.stage)
-        )
-        pipeline = {str(k): Decimal(v) for k, v in (await s.execute(current)).tuples().all()}
-        won = await s.scalar(select(func.count()).where(Deal.won_at >= since, Deal.won_at < until)) or 0
-        lost = await s.scalar(select(func.count()).where(Deal.lost_at >= since, Deal.lost_at < until)) or 0
-        created = (Deal.created_at >= since, Deal.created_at < until)
-        v1 = aliased(QuoteVersion)
-        first = (
-            select(v1.total_aed)
-            .where(v1.quote_id == Quote.id)
-            .order_by(v1.version_no)
-            .limit(1)
-            .correlate(Quote)
-            .scalar_subquery()
-        )
-        discount = await s.scalar(
-            select(func.avg(1 - QuoteVersion.total_aed / func.nullif(first, 0)))
-            .select_from(Deal)
-            .join(Quote, Quote.deal_id == Deal.id)
-            .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-            .where(Deal.won_at >= since, Deal.won_at < until)
-        )
-        top = (
-            (
-                await s.execute(
-                    select(Company.name, func.sum(QuoteVersion.total_aed))
-                    .join(Deal, Deal.company_id == Company.id)
-                    .join(Quote, Quote.deal_id == Deal.id)
-                    .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-                    .where(Deal.won_at >= since, Deal.won_at < until)
-                    .group_by(Company.name)
-                    .order_by(func.sum(QuoteVersion.total_aed).desc())
-                    .limit(10)
-                )
-            )
-            .tuples()
-            .all()
-        )
-        return MdBoard(
-            period_from=start,
-            period_to=end,
-            pipeline_aed_by_stage=pipeline,
-            win_rate=won / (won + lost) if won + lost else None,
-            avg_discount_from_list=float(discount) if discount is not None else None,
-            deals_by_country=await counts(
-                s,
-                select(DealRequirement.delivery_country, func.count(func.distinct(Deal.id)))
-                .join(Deal, Deal.id == DealRequirement.deal_id)
-                .where(*created)
-                .group_by(DealRequirement.delivery_country),
-            ),
-            deals_by_category=await counts(
-                s,
-                select(Product.category_code, func.count(func.distinct(Deal.id)))
-                .join(DealRequirement, DealRequirement.product_id == Product.id)
-                .join(Deal, Deal.id == DealRequirement.deal_id)
-                .where(*created)
-                .group_by(Product.category_code),
-            ),
-            deals_by_channel=await counts(
-                s, select(Deal.source, func.count()).where(*created).group_by(Deal.source)
-            ),
-            top_buyers=[{"company": n, "won_aed": Decimal(v or 0)} for n, v in top],
-            takeover_queue=list(
-                (
-                    await s.execute(
-                        select(Deal.id).where(Deal.taken_over_by.is_not(None), Deal.stage.in_(OPEN))
-                    )
-                ).scalars()
-            ),
-        )
+        channel, top buyers, takeover queue; BE-25 (19 Dec): won deals, best sellers, sales by hour / day /
+        month, escalations and what the website chat brought. BE-10: `compare=previous` adds `previous`, the
+        same board for the period of the same length just before."""
+        zone = await tz(s)
+        period = _period(zone, period_from, period_to)
+        board = await md_board(s, zone, period)
+        if compare:
+            board.previous = await md_board(s, zone, _previous(zone, period[0], period[1]))
+        return board
 
     @r.get("/exports/{entity}", tags=["exports"])
     async def export(

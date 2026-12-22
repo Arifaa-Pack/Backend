@@ -1,0 +1,73 @@
+{
+  "started": "2026-12-19T11:08:17.597Z",
+  "pages": [
+    {
+      "app": "cms",
+      "role": "md",
+      "name": "overview_merged",
+      "url": "http://localhost:3300/",
+      "console": [],
+      "failed": [],
+      "shot": "cms_md_overview_merged.png",
+      "notes": [
+        "hits: 10"
+      ],
+      "load_ms": 7165,
+      "title": "Arifa CMS",
+      "h1": [
+        "Hello, Test"
+      ],
+      "text_sample": "Edit a draft, preview it, then publish.\n\nAluminium Containers\nProduct families · containers\nPublished\nAluminium Container & Lid (8325)\nProducts · ac-8325\nLive\nSite settings\nPages\nProduct families\nProducts\nFactory tour chapters\nQuality line stations\nFAQs\nCertificates\nClient logos\nIndustries\nCustomer stories\nLeadership\nWAITING TO PUBLISH\nAll types\nAluminium Container & Lid (8325)\nAluminium Container & Lid (8342)\nAluminium Container & Lid (8357)\nAluminium Container & Lid (8367)\nAluminium Container & Lid (8368)\nAluminium Container & Lid (8389 E)\nAluminium Container & Lid (8389 LS)\nAluminium Contai"
+    },
+    {
+      "app": "cms",
+      "role": "md",
+      "name": "overview_merged_full",
+      "url": "http://localhost:3300/",
+      "console": [],
+      "failed": [],
+      "shot": "cms_md_overview_merged_full.png",
+      "notes": [],
+      "load_ms": 4083,
+      "title": "Arifa CMS",
+      "h1": [
+        "Hello, Test"
+      ],
+      "text_sample": "Edit a draft, preview it, then publish.\n\nSite settings\nPages\nProduct families\nProducts\nFactory tour chapters\nQuality line stations\nFAQs\nCertificates\nClient logos\nIndustries\nCustomer stories\nLeadership\nWAITING TO PUBLISH\nAll types\nAluminium Container & Lid (8325)\nAluminium Container & Lid (8342)\nAluminium Container & Lid (8357)\nAluminium Container & Lid (8367)\nAluminium Container & Lid (8368)\nAluminium Container & Lid (8389 E)\nAluminium Container & Lid (8389 LS)\nAluminium Container & Lid (8389 R)\nAluminium Container & Lid (8390)\nAluminium Container & Lid (8576)\nAluminium Container & Lid (8582)\n"
+    },
+    {
+      "app": "cms",
+      "role": "md",
+      "name": "rich_text_merged",
+      "url": "http://localhost:3300/content/products/ac-8325",
+      "console": [],
+      "failed": [],
+      "shot": "cms_md_rich_text_merged.png",
+      "notes": [
+        "bold buttons: 1"
+      ],
+      "load_ms": 6413,
+      "title": "Arifa CMS",
+      "h1": [
+        "Aluminium Container & Lid"
+      ],
+      "text_sample": "Aluminium Container & Lid\n\nLive\nView on website\n\nDETAILS\n\nENGLISH\nالعربية\nFAMILY\nAluminium Containers\nREFERENCE\nCODE\nNAME\nRANGE\nTrade\nSHORT DESCRIPTION\nDESCRIPTION\nPreview\n**bold**, *italic*, ## heading, - list, [text](/page)\nAPPLICATIONS\nAdd item\nCustom Printing\nMINIMUM ORDER\nPHOTOS\nhttps://www.arifapack.com/images/catalogue/ac-8325.webp\nChoose file\nLink\nAdd mediaref\nMEDIAREF\nNothing chosen\nChoose file\nLink\nMEDIAREF\nNothing chosen\nChoose file\nLink\nMEDIAREF\nNothing chosen\nChoose file\nLink\nADVANCED (ADMIN ONLY)\nORDER IN LISTS\nSave\nCancel"
+    },
+    {
+      "app": "cms",
+      "role": "md",
+      "name": "products_merged",
+      "url": "http://localhost:3300/content/products",
+      "console": [],
+      "failed": [],
+      "shot": "cms_md_products_merged.png",
+      "notes": [],
+      "load_ms": 7899,
+      "title": "Arifa CMS",
+      "h1": [
+        "Products"
+      ],
+      "text_sample": "The products shown on the website.\n\nChange order\nNew\nAll\nWebsite order\nSelect all\n\tNAME\tSTATUS\tCHANGED\n\n\t\nAluminium Container & Lid (8325)\nac-8325\n\t\nLive\n\t\n18 Dec, 6:10 AM\nby ERP import\n\n\n\t\nAluminium Container & Lid (8342)\nac-8342\n\t\nLive\n\t\n18 Dec, 6:10 AM\nby ERP import\n\n\n\t\nAluminium Container & Lid (8357)\nac-8357\n\t\nLive\n\t\n18 Dec, 6:10 AM\nby ERP import\n\n\n\t\nAluminium Container & Lid (8367)\nac-8367\n\t\nLive\n\t\n18 Dec, 6:10 AM\nby ERP import\n\n\n\t\nAluminium Container & Lid (8368)\nac-8368\n\t\nLive\n\t\n18 Dec, 6:10 AM\nby ERP import\n\n\n\t\nAluminium Container & Lid (8389 E)\nac-8389-e\n\t\nLive\n\t\n18 Dec, 6:10 AM\nby E"
+    }
+  ]
+}

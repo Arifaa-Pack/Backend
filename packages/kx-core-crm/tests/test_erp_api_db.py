@@ -67,7 +67,7 @@ async def test_the_erp_cost_is_for_the_manager_and_the_md_only(
     for role, user in ((Role.SALES, SALES_ID), (Role.ADMIN, uuid.uuid4())):
         auth.as_(role, user)
         assert (await client.get("/v1/catalogue/erp-costs")).status_code == 403
-    auth.as_(Role.MANAGER, MGR_ID, mfa=False)  # an email-code login is not enough
+    auth.as_(Role.MANAGER, MGR_ID, mfa=False)  # no second step (an old session; #333)
     assert (await client.get("/v1/catalogue/erp-costs")).status_code in {401, 403}
 
     for role, user in ((Role.MANAGER, MGR_ID), (Role.MD, MD_ID)):

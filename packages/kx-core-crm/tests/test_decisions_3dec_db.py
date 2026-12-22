@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal as D
 
 import httpx
@@ -83,7 +83,11 @@ async def test_a_product_without_a_price_warns_the_manager_and_the_md(
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_sku=product.sku, quantity=D(5000), delivery_country="AE"), AI
+        deal_id,
+        RequirementPatch(
+            product_sku=product.sku, quantity=D(5000), needed_by=date(2027, 1, 31), delivery_country="AE"
+        ),
+        AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed"), AiRole.CONTACT_CAPTURE)
     assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified

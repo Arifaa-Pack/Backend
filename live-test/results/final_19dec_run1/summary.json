@@ -1,0 +1,64 @@
+{
+ "scenarios": [
+  [
+   "e01_email_buyer_to_won",
+   false,
+   16,
+   17
+  ],
+  [
+   "t01_telegram_buyer_email_copy",
+   true,
+   6,
+   6
+  ],
+  [
+   "w01_website_buyer_to_locked",
+   false,
+   9,
+   10
+  ]
+ ],
+ "spend": [
+  {
+   "since": "2026-12-19 00:59:37.118101+00",
+   "by_model": [
+    [
+     "gemini-3.1-pro-preview + gemini-3.8-flash",
+     "6",
+     "0.1247"
+    ],
+    [
+     "gemini-3.8-flash",
+     "1",
+     "0.0036"
+    ],
+    [
+     "models/gemini-3.8-flash",
+     "2",
+     "0.0000"
+    ]
+   ]
+  },
+  {
+   "since": "2026-12-19 01:06:07.756419+00",
+   "by_model": [
+    [
+     "gemini-3.1-pro-preview + gemini-3.8-flash",
+     "8",
+     "0.2123"
+    ],
+    [
+     "gemini-3.8-flash",
+     "5",
+     "0.0797"
+    ],
+    [
+     "models/gemini-3.8-flash",
+     "4",
+     "0.0000"
+    ]
+   ]
+  }
+ ]
+}

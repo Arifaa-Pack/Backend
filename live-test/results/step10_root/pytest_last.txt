@@ -1,0 +1,21 @@
+........................................s                                [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.88s call     tests/integration/test_app_smoke.py::test_api_boots_and_routes_events
+2.05s call     tests/integration/test_site_nav_eval.py::test_the_instant_resolver_on_the_real_site
+1.94s setup    tests/integration/test_app_smoke.py::test_migrations_create_all_schemas
+1.84s teardown tests/db/test_migrations_v1.py::test_agents_columns
+1.06s setup    tests/db/test_core_db.py::test_outbox_relay_in_order_once
+0.98s setup    tests/db/test_migrations_v1.py::test_versions_are_head
+0.57s teardown tests/integration/test_whole_app_flow.py::test_a_visitor_becomes_a_lead_across_every_package
+0.46s call     tests/db/test_migrations_v1.py::test_sql_is_idempotent_when_rerun
+0.30s call     tests/db/test_debug_story_db.py::test_the_story_of_a_deal_whose_buyer_got_no_answer
+0.09s call     tests/db/test_migrations_v1.py::test_settings_seeded_and_existing_values_kept
+=========================== short test summary info ============================
+SKIPPED [1] tests/integration/test_whole_app_flow.py:133: needs KX_TEST_REDIS_URL
+exit=0

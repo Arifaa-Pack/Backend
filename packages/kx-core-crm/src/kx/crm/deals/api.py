@@ -14,6 +14,14 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.deals.followups import on_quote_sent, restart_if_waiting, stop_followups
+    from kx.crm.deals.identity import (
+        buyers_by_deal,
+        claim_details,
+        edit_identity,
+        email_trusted,
+        expired_details,
+        is_confirmed,
+    )
     from kx.crm.deals.service import (
         add_note,
         contact_of,
@@ -34,17 +42,24 @@ if TYPE_CHECKING:
         taken_over,
     )
     from kx.crm.deals.views import deal_detail, visible_to
+    from kx.crm.deals.winback import stopped_channels
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "BUYER_CHANNELS": "kx.crm.deals.takeover",
+    "buyers_by_deal": "kx.crm.deals.identity",
     "add_note": "kx.crm.deals.service",
     "channel_state": "kx.crm.deals.takeover",
+    "claim_details": "kx.crm.deals.identity",
     "close_open_requests": "kx.crm.deals.takeover",
     "contact_of": "kx.crm.deals.service",
     "deal_detail": "kx.crm.deals.views",
+    "edit_identity": "kx.crm.deals.identity",
+    "email_trusted": "kx.crm.deals.identity",
+    "expired_details": "kx.crm.deals.identity",
     "get_deal": "kx.crm.deals.service",
     "hand_over": "kx.crm.deals.service",
+    "is_confirmed": "kx.crm.deals.identity",
     "move_stage": "kx.crm.deals.service",
     "on_quote_sent": "kx.crm.deals.followups",
     "open_request": "kx.crm.deals.takeover",
@@ -54,6 +69,7 @@ _EXPORTS: dict[str, str] = {
     "requirements_of": "kx.crm.deals.service",
     "set_next_action": "kx.crm.deals.service",
     "stop_followups": "kx.crm.deals.followups",
+    "stopped_channels": "kx.crm.deals.winback",
     "take_over": "kx.crm.deals.takeover",
     "taken_over": "kx.crm.deals.takeover",
     "visible_to": "kx.crm.deals.views",
@@ -62,12 +78,18 @@ _EXPORTS: dict[str, str] = {
 __all__ = [
     "BUYER_CHANNELS",
     "add_note",
+    "buyers_by_deal",
     "channel_state",
+    "claim_details",
     "close_open_requests",
     "contact_of",
     "deal_detail",
+    "edit_identity",
+    "email_trusted",
+    "expired_details",
     "get_deal",
     "hand_over",
+    "is_confirmed",
     "move_stage",
     "on_quote_sent",
     "open_request",
@@ -77,6 +99,7 @@ __all__ = [
     "restart_if_waiting",
     "set_next_action",
     "stop_followups",
+    "stopped_channels",
     "take_over",
     "taken_over",
     "visible_to",

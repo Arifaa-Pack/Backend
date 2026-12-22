@@ -36,7 +36,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import Availability, VariantView
 from kx.core.event_payloads import ProductPublished
 from kx.crm._shared.journal import Actor, record
-from kx.crm.catalogue.items import COLOURS, OWN_BRAND, colour_of, in_base_units, is_retail, unit_of
+from kx.crm.catalogue.items import (
+    COLOURS,
+    OWN_BRAND,
+    colour_of,
+    in_base_units,
+    is_retail,
+    pack_size,
+    unit_of,
+)
 from kx.crm.models import DealRequirement, ErpLinkRule, Product, StockItem, WebsiteProduct
 from kx.crm.pricing import api as pricing
 
@@ -459,6 +467,7 @@ async def variants_of(
                 description=item_text(main),
                 packing=main.erp_packing,
                 unit=main.unit,
+                unit_size=pack_size(main.erp_packing),
                 availability=word,
                 moq=main.moq,
                 quantity_breaks=tuple(steps[1:]) if len(steps) > 1 else (),  # the first band is the base

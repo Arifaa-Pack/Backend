@@ -1,0 +1,61 @@
+Deal D-2026-00011 (01a27fe5-52c7-7312-90c3-3fd8f3a707cf)  stage NEW
+Times in Asia/Dubai.
+
+16 Dec 21:27:45  crm         deal created                                        | stage now NEW
+16 Dec 21:27:45  crm         timeline deal_created (system, internal, web_chat)  | Deal D-20*****11 opened via web_chat
+16 Dec 21:27:45  crm         audit deal.created (system)                         | trace -
+16 Dec 21:27:45  agents      web_chat: buyer                                     | Hello, we run a restaurant group in Dubai and need plastic containers for delivery meals.
+16 Dec 21:27:45  agents      AI run factory_concierge/conversation: ok           | 25669+692 tokens, 17279 ms
+16 Dec 21:27:45  crm         timeline message_in (buyer, in, web_chat)           | Hello, we run a restaurant group in Dubai and need plastic containers for delivery meals.
+16 Dec 21:27:45  crm         audit message.received (ai)                         | trace -
+16 Dec 21:27:55  crm         timeline requirement (ai, internal)                 | Requirement updated: application, delivery_city, delivery_country, product_text
+16 Dec 21:28:02  agents      web_chat: ai (factory_concierge)                    | Hello, I am Arifa's AI sales assistant. We supply microwave-safe plastic containers for delivery meals in both black and clear, ranging from 500 cc to 1000 cc. Which size or capacity would suit your meals best?
+16 Dec 21:28:02  crm         timeline message_out (ai, out, web_chat)            | Hello, I am Arifa's AI sales assistant. We supply microwave-safe plastic containers for delivery meals in both black and clear, ranging from 500 cc to 1000 cc. Which size or capacity would suit your meals best?
+16 Dec 21:28:02  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:28:04  agents      web_chat: buyer                                     | The 650 ml clear rectangular plastic container, 50,000 pieces every month.
+16 Dec 21:28:04  agents      AI run lead_qualification/conversation: ok          | 33279+666 tokens, 15000 ms
+16 Dec 21:28:04  crm         timeline message_in (buyer, in, web_chat)           | The 650 ml clear rectangular plastic container, 50,000 pieces every month.
+16 Dec 21:28:04  crm         audit message.received (ai)                         | trace -
+16 Dec 21:28:04  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:28:11  crm         timeline requirement (ai, internal)                 | Requirement updated: application, delivery_city, delivery_country, product_sku, product_text, quantity, requirement_id, unit, units
+16 Dec 21:28:19  agents      web_chat: ai (lead_qualification)                   | We can supply the 650 cc clear plastic container for your delivery meals, which comes to 100 units (50,000 pcs) per order. Would you prefer to receive your quotation by WhatsApp, email or Telegram?
+16 Dec 21:28:19  crm         timeline message_out (ai, out, web_chat)            | We can supply the 650 cc clear plastic container for your delivery meals, which comes to 100 units (50,000 pcs) per order. Would you prefer to receive your quotation by WhatsApp, email or Telegram?
+16 Dec 21:28:19  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:28:19  agents      web_chat: buyer                                     | We need the first 50,000 pieces by 20 January, delivered to our kitchen in Al Quoz, Dubai.
+16 Dec 21:28:19  agents      AI run lead_qualification/conversation: ok          | 12729+550 tokens, 12243 ms
+16 Dec 21:28:19  crm         timeline message_in (buyer, in, web_chat)           | We need the first 50,000 pieces by 20 January, delivered to our kitchen in Al Quoz, Dubai.
+16 Dec 21:28:19  crm         audit message.received (ai)                         | trace -
+16 Dec 21:28:21  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, requirement_id
+16 Dec 21:28:31  agents      web_chat: ai (lead_qualification)                   | I have noted your delivery requirement of 100 units (50,000 pcs) to Al Quoz, Dubai by 20 January 2027. Would you prefer to receive the quotation by WhatsApp, email or Telegram?
+16 Dec 21:28:31  crm         timeline message_out (ai, out, web_chat)            | I have noted your delivery requirement of 100 units (50,000 pcs) to Al Quoz, Dubai by 20 January 2027. Would you prefer to receive the quotation by WhatsApp, email or Telegram?
+16 Dec 21:28:31  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:28:34  crm         timeline contact_match (ai, internal)               | NOT linked: the email belongs to Ahmed Khan. A website buyer joins an existing contact only when their phone AND email both belong to that one contact, so the email is not saved on this deal and the quotation cannot go there yet. Check with the buyer and merge by hand if it is the same person.
+16 Dec 21:28:34  agents      web_chat: buyer                                     | Please send the quotation by email to b***@kairoxaitech.com. My name is Ahmed Khan, Gulf Bites Restaurants.
+16 Dec 21:28:34  agents      AI run contact_capture/conversation: ok             | 12636+96 tokens, 4006 ms
+16 Dec 21:28:34  crm         timeline message_in (buyer, in, web_chat)           | Please send the quotation by email to b***@kairoxaitech.com. My name is Ahmed Khan, Gulf Bites Restaurants.
+16 Dec 21:28:34  crm         audit message.received (ai)                         | trace -
+16 Dec 21:28:34  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:28:36  crm         timeline contact (ai, internal)                     | Contact details captured
+16 Dec 21:28:38  agents      web_chat: ai (contact_capture)                      | Thank you, Ahmed. It looks like there might have been a quick typing slip with that email address. Could you please double-check your email address for me?
+16 Dec 21:28:38  crm         timeline message_out (ai, out, web_chat)            | Thank you, Ahmed. It looks like there might have been a quick typing slip with that email address. Could you please double-check your email address for me?
+16 Dec 21:28:38  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:28:38  agents      web_chat: buyer                                     | Yes, that is all correct.
+16 Dec 21:28:38  agents      AI run contact_capture/conversation: ok             | 19477+148 tokens, 5237 ms
+16 Dec 21:28:38  crm         timeline message_in (buyer, in, web_chat)           | Yes, that is all correct.
+16 Dec 21:28:38  crm         audit message.received (ai)                         | trace -
+16 Dec 21:28:42  crm         timeline contact (ai, internal)                     | Contact details captured
+16 Dec 21:28:44  agents      web_chat: ai (contact_capture)                      | This email address is already registered with us with a different phone number, so we can't use it for you; we'll use your phone number as your main channel. What phone number can we reach you on for your quotation?
+16 Dec 21:28:44  crm         timeline message_out (ai, out, web_chat)            | This email address is already registered with us with a different phone number, so we can't use it for you; we'll use your phone number as your main channel. What phone number can we reach you on for your quotation?
+16 Dec 21:28:44  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:28:44  agents      web_chat: buyer                                     | That's everything, please prepare the quotation.
+16 Dec 21:28:44  agents      AI run contact_capture/conversation: ok             | 26498+118 tokens, 8062 ms
+16 Dec 21:28:44  crm         timeline message_in (buyer, in, web_chat)           | That's everything, please prepare the quotation.
+16 Dec 21:28:44  crm         audit message.received (ai)                         | trace -
+16 Dec 21:28:51  crm         timeline contact (ai, internal)                     | Contact details captured
+16 Dec 21:28:52  agents      web_chat: ai (contact_capture)                      | To prepare your quotation, we just need a phone number to reach you on WhatsApp or phone. Which phone number would you like us to use?
+16 Dec 21:28:52  crm         timeline message_out (ai, out, web_chat)            | To prepare your quotation, we just need a phone number to reach you on WhatsApp or phone. Which phone number would you like us to use?
+16 Dec 21:28:52  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:28:56  crm         audit deal.ai_summary_updated (system)              | trace -
+
+Waiting for:
+  nothing: no rule matched (read the last steps above)

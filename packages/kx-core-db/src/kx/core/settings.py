@@ -48,8 +48,10 @@ class AuthSettings(BaseModel):
     refresh_ttl_seconds: int = Field(default=43_200, ge=600)  # 12 h sliding, rotated on every use
     # M3: wrong passwords / codes are counted per account AND client IP: one attacker locks only their own
     # address out, never the staff member everywhere. The account-wide lock stays as a much higher backstop.
-    max_failed_attempts: int = Field(default=5, ge=1)  # per account + IP, then that IP is locked out
-    account_lock_failures: int = Field(default=50, ge=1)  # from all IPs together, then the account is locked
+    # #274 / #277 (16 Dec): these three are CRM settings now (`auth.*`, crm_0035), changed in the CRM by the
+    # manager, the MD or the admin; the fields stay only so an older .env that sets them still starts.
+    max_failed_attempts: int = Field(default=5, ge=1)
+    account_lock_failures: int = Field(default=50, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
     # M3: Redis token buckets (per client IP and per account) on the unauthenticated auth routes
     rate_login_ip: RateLimit = RateLimit(burst=20, per_minute=10)
@@ -88,6 +90,7 @@ class PlatformModes(BaseModel):
     calls: Plan | None = None  # 'free' is refused until an Asterisk adapter exists
     whatsapp: Plan | None = None  # 'free' is refused: Meta only
     llm_standby: str = "none"  # none | gemini (paid, used only when Claude fails; D27, OPEN #74)
+    llm_primary: str = "claude"  # claude | gemini: the vendor that answers first (#315: tests on Gemini)
     embeddings: str = "bge-m3"  # bge-m3 | qwen3 (both free; a change needs `kx reindex`)
     ai_trace: str = "phoenix"  # phoenix | langfuse (both free, both OTLP)
 
@@ -166,8 +169,14 @@ class CoreSettings(BaseSettings):
     # through Cloudflare); unset = the direct peer (uvicorn's proxy headers handling)
     trusted_client_ip_header: str | None = None
 
-    log_level: str = "INFO"
+    log_level: str = "INFO"  # DEBUG = every step of our own code (8 Dec, WP-G1); libraries stay at INFO
     log_json: bool = True
+    # WP-G10 (9 Dec): message texts, AI answers and every state field in the log lines (cut at 2,000
+    # characters); on in local debug runs and on the server (secrets are always scrubbed, kx.core.logging)
+    log_content: bool = False
+    log_sql: bool = False  # SQL with its parameters: local testing only (production refuses it)
+    log_mask: bool = True  # false = phones / e-mails as written (local debug runs and the server)
+    log_locals: bool = False  # true = each frame's variables in stack traces (secrets scrubbed)
 
     def modes(self) -> Modes:
         """The resolved paid / free version per field; raises PlatformConfigError on an impossible setting."""
@@ -185,6 +194,7 @@ class CoreSettings(BaseSettings):
             llm_standby=p.llm_standby,
             embeddings=p.embeddings,
             ai_trace=p.ai_trace,
+            llm_primary=p.llm_primary,
         )
 
     def dsn_for(self, db: LogicalDb) -> str:

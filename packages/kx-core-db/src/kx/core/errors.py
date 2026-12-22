@@ -6,6 +6,13 @@ from typing import Any, ClassVar, Final
 
 import orjson
 from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+
+from kx.core.causes import explain
+from kx.core.logging import get_logger, raised_at, route_of
+
+log = get_logger(__name__)
 
 
 class DomainError(Exception):
@@ -13,9 +20,15 @@ class DomainError(Exception):
     code: ClassVar[str] = "domain_error"
     title: ClassVar[str] = "Request cannot be completed"
 
-    def __init__(self, detail: str, **extra: object) -> None:
+    def __init__(
+        self, detail: str, *, cause: str | None = None, fix: str | None = None, **extra: object
+    ) -> None:
+        """`cause` and `fix` (10 Dec) go to the log line only, never to the caller: the real reason (which a
+        vague answer such as "email or password is not correct" hides on purpose) and what to do about it."""
         super().__init__(detail)
         self.detail = detail
+        self.cause = cause
+        self.fix = fix
         self.extra = extra
 
 
@@ -115,19 +128,77 @@ def _document_problems_on(app: FastAPI) -> None:
     app.openapi = openapi  # type: ignore[method-assign]
 
 
+def _route(request: Request) -> str:
+    """The route template (`/v1/deals/{deal_id}`), not the raw path: ids and tokens stay out of the line."""
+    return route_of(request.scope)
+
+
+def _field(error: Any) -> str:
+    return ".".join(str(p) for p in error.get("loc", ())[1:]) or "body"
+
+
+def _log_refusal(request: Request, exc: DomainError) -> None:
+    """WP-G3 (8 Dec): every business refusal was silent, so a tester saw a 409 in Postman and nothing in
+    the logs. Every refusal is a WARNING (10 Dec, Hamthan: a 401 for a wrong password is a problem to see,
+    not an INFO line), a 5xx an ERROR; with the detail text the caller was told, and (WP-G12, #153)
+    `raised_at`: the line of the `raise` that refused, not of this handler; and (10 Dec) `cause` / `fix`."""
+    fields: dict[str, object] = {"status": exc.status, "code": exc.code, "route": _route(request)}
+    if (at := raised_at(exc)) is not None:
+        fields["raised_at"] = at
+    if (reason := exc.extra.get("reason")) is not None:
+        fields["reason"] = str(reason)
+    why = explain(exc)  # 10 Dec: the real cause and what to do (log only)
+    fields["cause"], fields["fix"] = why.cause, why.fix
+    if exc.status >= 500:
+        log.error("http.refused", **fields, detail=exc.detail)
+    else:
+        log.warning("http.refused", **fields, detail=exc.detail)
+
+
 def install_problem_handlers(app: FastAPI) -> None:
     _document_problems_on(app)
 
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError) -> Response:
+        """FastAPI's own 422, unchanged; a WARNING with the bad fields and what is wrong with each (10 Dec:
+        `quantity: Input should be a valid integer`), never the values sent."""
+        errors = exc.errors()
+        names = sorted({_field(e) for e in errors})
+        problems = "; ".join(f"{_field(e)}: {e.get('msg', '')}" for e in errors[:10])
+        log.warning(
+            "http.invalid",
+            route=_route(request),
+            fields=",".join(names)[:500],
+            cause=problems[:1000] or "the request body is not valid",
+            fix="send the fields as the API documents them (the OpenAPI schema, docs/handoff/CRM_API.md); "
+            "a missing or mistyped field, or Content-Type not application/json",
+        )
+        return await request_validation_exception_handler(request, exc)
+
     @app.exception_handler(DomainError)
     async def _domain(request: Request, exc: DomainError) -> Response:
-        body = {
-            "type": f"https://errors.kairox.ai/{exc.code}",
-            "title": exc.title,
-            "status": exc.status,
-            "detail": exc.detail,
-            "instance": str(request.url.path),
-            **exc.extra,
-        }
-        return Response(
-            orjson.dumps(body, default=str), status_code=exc.status, media_type="application/problem+json"
-        )
+        return problem_response(request, exc)
+
+
+def problem_response(request: Request, exc: DomainError) -> Response:
+    """The problem+json answer to a refusal, logged like every other (`http.refused` with cause and fix). A
+    route that must keep what it wrote before refusing (#206, 16 Dec: the manager's catalogue warning when a
+    quote cannot be made) returns this instead of raising, so its transaction still commits."""
+    _log_refusal(request, exc)
+    body = {
+        "type": f"https://errors.kairox.ai/{exc.code}",
+        "title": exc.title,
+        "status": exc.status,
+        "detail": exc.detail,
+        "instance": str(request.url.path),
+        **exc.extra,
+    }
+    # #274 (16 Dec): a lock-out or rate limit that knows its wait says it the standard way too
+    wait = exc.extra.get("retry_after")
+    headers = {"Retry-After": str(wait)} if isinstance(wait, int) and wait > 0 else None
+    return Response(
+        orjson.dumps(body, default=str),
+        status_code=exc.status,
+        media_type="application/problem+json",
+        headers=headers,
+    )

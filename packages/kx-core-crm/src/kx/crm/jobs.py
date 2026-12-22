@@ -19,12 +19,14 @@ from datetime import datetime, timedelta
 from functools import wraps
 from typing import Any, Final
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.causes import FIXES
 from kx.core.contracts import DealStage
 from kx.core.db import Databases
+from kx.core.errors import RuleViolation
 from kx.core.event_payloads import (
     ConversationSummaryUpdated,
     DealQualified,
@@ -36,22 +38,24 @@ from kx.core.event_payloads import (
     ProductPublished,
     QuoteNotDelivered,
     StaffNotice,
+    StaffTelegramLinked,
     parse_payload,
 )
 from kx.core.events import Event, Publisher, inbox_once, relay_once
 from kx.core.jobs import RetryLater
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
+from kx.core.signed import read_staff_link
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
-from kx.crm.deals import closing, followups, lost_proposals, summary, takeover
+from kx.crm.deals import closing, followups, lost_proposals, summary, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Contact, Deal, FxRate
+from kx.crm.models import Contact, Deal, FxRate, StageHistory, User
 from kx.crm.models.base import SCHEMA
 from kx.crm.negotiation import service as negotiation
 from kx.crm.notifications import alerts as staff_alerts
@@ -111,6 +115,12 @@ async def run_approval_sweep(rt: CrmRuntime) -> int:
 async def run_lost_proposals(rt: CrmRuntime) -> int:
     async with rt.databases.transaction(LogicalDb.CRM) as s:
         return await lost_proposals.propose_lost(s, rt.deps)
+
+
+async def run_winback(rt: CrmRuntime) -> int:
+    """Daily: #232 (16 Dec) a deal LOST 3 days ago gets one win-back message for its salesperson to check."""
+    async with rt.databases.transaction(LogicalDb.CRM) as s:
+        return await winback.propose(s, rt.deps)
 
 
 async def run_closing_reminders(rt: CrmRuntime) -> int:
@@ -184,7 +194,7 @@ UNMATCHED_RETRY_WINDOW: Final = timedelta(seconds=60)
 async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """Inbound buyer message -> deal timeline (text truncated; full chat stays in automation/agents)."""
     m = parse_payload(event, MessageReceived)
-    if not m.sender_verified:
+    if not m.sender_verified or m.junk:  # #145 (16 Dec): a junk email is shown and checked the same way
         await _unverified_message(session, deps, m)
         return
     deal = await _deal_for_message(session, m)
@@ -220,8 +230,20 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
             at=m.received_at,  # in order on the timeline even when recorded after a retry (D-3)
         ),
     )
+    # 19 Dec: on a channel a person took over, every buyer message alerts them and the salesperson at once
+    await takeover.notify_buyer_wrote(session, deal, m.channel, str(m.message_ref), Actor.system("inbound"))
     # D63 (#98): the reply cancels what is pending; the one fresh sequence runs from the buyer's last message
     await followups.on_buyer_message(session, await deps.settings.get(session), deal, m.received_at)
+    # #198 / #319 (16 Dec): the buyer replied after the quote reached them: QUOTATION -> NEGOTIATION by itself
+    if DealStage(deal.stage) is DealStage.QUOTATION and await _after_the_quote(session, deal, m.received_at):
+        await deal_svc.move_stage(
+            session,
+            deal,
+            DealStage.NEGOTIATION,
+            Actor.system("inbound"),
+            now=deps.now(),
+            reason="buyer replied to the quote",
+        )
     # #138 (WP-E13): after a sent quote, a message the AI will not answer may be an acceptance nobody sees
     if DealStage(deal.stage) in negotiation.FALLBACK_STAGES and (
         why := await _why_the_ai_is_quiet(session, deps, deal, m.channel)
@@ -229,6 +251,17 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
         await negotiation.final_quote_needed(
             session, deps, deal, why=why, channel=m.channel, text=m.text, actor=Actor.system("inbound")
         )
+
+
+async def _after_the_quote(session: AsyncSession, deal: Deal, received_at: datetime) -> bool:
+    """#198: the message came after the quote reached the buyer (the deal entered QUOTATION when it was
+    sent, #319); a message written before it is no reply to it."""
+    entered = await session.scalar(
+        select(func.max(StageHistory.at)).where(
+            StageHistory.deal_id == deal.id, StageHistory.to_stage == DealStage.QUOTATION.value
+        )
+    )
+    return entered is not None and received_at >= entered
 
 
 async def _why_the_ai_is_quiet(
@@ -345,22 +378,57 @@ async def on_message_status(session: AsyncSession, deps: CrmDeps, event: Event) 
 @once("crm.requirement_summary")
 async def on_deal_qualified(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """§5 step 3 / §6.5 / §17 row 1: the qualified deal's Requirement Summary goes to the buyer; a deal a
-    salesperson entered by hand also gets its first quote (#103, WP-E6)."""
+    salesperson entered by hand also gets its first quote (#103, WP-E6), an AI deal at full qualification
+    (#246)."""
     p = parse_payload(event, DealQualified)
     deal = await session.get(Deal, p.deal_ref)
     if deal is not None:
         await summary.send_requirement_summary(session, deps, deal)
         await _first_quote_of_manual_deal(session, deps, deal)
+        await _first_quote_at_full_qualification(session, deps, deal)
+
+
+async def _first_quote_at_full_qualification(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
+    """#246 (16 Dec, Hamthan): an AI deal gets its first quote as soon as it is fully qualified and the
+    quotation channel is known, with no price word from the buyer; it still goes out only after Approval 1,
+    and the AI tells the buyer it is being prepared. The deal row is locked first, as the AI's own request
+    takes it (`CrmGatewayImpl.request_quote`), so the two never draft twice. A BASIC deal keeps the AI's
+    request (the "Pricing needed" task). In its own savepoint, like the manual deal's."""
+    if deal.source == "manual":  # _first_quote_of_manual_deal
+        return
+    deal = await deal_svc.get_deal(session, deal.id, lock=True)
+    if DealStage(deal.stage) is not DealStage.QUALIFIED or deal.qualification != "full":
+        return
+    if await quotes.latest_version(session, deal.id) is not None:
+        return
+    try:
+        quotes.recipient(await deal_svc.contact_of(session, deal))
+    except RuleViolation:  # no WhatsApp, Telegram or email yet: the AI asks where, then requests the quote
+        log.info("crm.first_quote.no_channel", deal_ref=str(deal.id))
+        return
+    deal_id = deal.id
+    try:
+        async with session.begin_nested():
+            await quotes.draft_first_quote(session, deps, deal_id, Actor.system("full_qualification"))
+    except Exception as exc:  # the summary still goes out; the salesperson can request the quote by hand
+        log.warning(
+            "crm.first_quote_failed",
+            deal_ref=str(deal_id),
+            error=type(exc).__name__,
+            cause="first_quote_not_drafted",
+            fix=FIXES["first_quote_not_drafted"],
+            exc_info=True,
+        )
 
 
 async def _first_quote_of_manual_deal(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
     """#103 (SRS §8 qualification levels; CRM-10): a deal entered by hand has no AI conversation, so nobody
     asked for its quote. FULL gets the automatic quotation (approval 1 by the salesperson, as usual), BASIC
     the "Pricing needed" task: the same code as the AI's quotation tool (`quotes.draft_first_quote`).
-    Only a manual deal still QUALIFIED with no quote version: an AI deal is quoted by the AI in its own turn
-    (drafting here as well would race it and draft twice), and a salesperson who pressed "Request quote"
-    first already has a version. In its own savepoint: if drafting fails, the Requirement Summary still goes
-    out and the salesperson can press "Request quote"."""
+    Only a manual deal still QUALIFIED with no quote version (an AI deal is drafted by
+    `_first_quote_at_full_qualification`, #246); a salesperson who pressed "Request quote" first already has a
+    version. In its own savepoint: if
+    drafting fails, the Requirement Summary still goes out and the salesperson can press "Request quote"."""
     if deal.source != "manual" or DealStage(deal.stage) is not DealStage.QUALIFIED:
         return
     if await quotes.latest_version(session, deal.id) is not None:
@@ -424,11 +492,13 @@ async def _latest_deal(session: AsyncSession, contact_id: uuid.UUID) -> Deal | N
 
 
 async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageReceived) -> None:
-    """M8: an email whose SPF/DKIM/DMARC did not pass. It goes on the timeline of the deal its address
+    """M8: an email whose SPF/DKIM/DMARC did not pass; #145 (16 Dec): or one the spam filter filed as junk.
+    It goes on the timeline of the deal its address
     claims, flagged and not attributed to the contact (no contact update, no buyer-reply signal), and the
     manager and that deal's salesperson are alerted. Automation already skipped the stop rule; the agents
     do not answer it. #138: after a sent quote it may be an acceptance, so the salesperson also gets the
     `final_quote_needed` task (a person checks it and makes the final quote; nothing changes on its own)."""
+    junk = m.junk and m.sender_verified  # #145: from the Junk folder (a forged one says so first)
     claimed = await _deal_for_message(session, m)  # by the address only: to show it, never to act on it
     manager = await staff.manager_user(session)
     owner = await staff.owner_of(session, claimed) if claimed is not None else None
@@ -438,14 +508,14 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
     await record(
         session,
         Actor.system("inbound"),
-        "message.received_unverified",
+        "message.received_junk" if junk else "message.received_unverified",
         entity[0],
         entity[1],
-        after={"sender_verified": False, "message_ref": str(m.message_ref)},
+        after={"sender_verified": m.sender_verified, "junk": m.junk, "message_ref": str(m.message_ref)},
         timeline=(
             Timeline(
                 UNVERIFIED_KIND,
-                f"Sender not verified: {m.text}"[:SUMMARY_CHARS],
+                f"{'Filed as junk' if junk else 'Sender not verified'}: {m.text}"[:SUMMARY_CHARS],
                 claimed.id,
                 None,  # not linked to the buyer's contact by the address alone
                 channel=m.channel,
@@ -465,9 +535,12 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
             StaffNotice(
                 deal_ref=claimed.id if claimed is not None else None,
                 notify=notify,
-                text=f"{where}: an email failed the sender checks (SPF/DKIM/DMARC) and may be forged. The AI "
+                text=f"{where}: the spam filter filed an email as junk. The AI did not answer it (it may be "
+                "spam) and nothing was changed automatically; please check it in the CRM."
+                if junk
+                else f"{where}: an email failed the sender checks (SPF/DKIM/DMARC) and may be forged. The AI "
                 "did not answer it and nothing was changed automatically; please check it.",
-                key=f"unverified-email:{m.message_ref}",
+                key=f"{'junk' if junk else 'unverified'}-email:{m.message_ref}",
             ),
         ),
     )
@@ -494,6 +567,52 @@ async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal |
     return await _latest_deal(session, contact_id)
 
 
+@once("crm.staff_telegram_linked")
+async def on_staff_telegram_linked(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
+    """#149 (16 Dec): a staff member started the bot from the CRM's link: that chat becomes their Telegram
+    alert channel (one chat, one user), and the chat is told so. A forged or expired link changes nothing."""
+    linked = parse_payload(event, StaffTelegramLinked)
+    user_id = read_staff_link(deps.link_secret, linked.payload, now=deps.now()) if deps.link_secret else None
+    user = await session.get(User, user_id) if user_id is not None else None
+    if user is None or not user.is_active:
+        log.warning(
+            "staff.telegram_link_refused",
+            cause="staff_link_invalid",
+            fix="the link is forged, older than 24 hours or for a deactivated user: open a new one in the "
+            "CRM (Profile > Telegram)",
+        )
+        return
+    await session.execute(
+        update(User)
+        .where(User.telegram_chat_id == linked.chat_id, User.id != user.id)
+        .values(telegram_chat_id=None)
+    )
+    before = user.telegram_chat_id is not None
+    user.telegram_chat_id = linked.chat_id
+    await session.flush()
+    only_telegram = staff.staff_contact(user).model_copy(update={"whatsapp": None, "email_alerts": False})
+    await record(
+        session,
+        Actor.system("telegram"),
+        "user.telegram_linked",
+        "user",
+        user.id,
+        before={"telegram_linked": before},
+        after={"telegram_linked": True},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "user",
+            user.id,
+            StaffNotice(
+                deal_ref=None,
+                notify=(only_telegram,),
+                text=f"{user.full_name}: Telegram alerts are on. CRM notices will also come to this chat.",
+                key=f"telegram-linked:{user.id}:{linked.chat_id}",
+            ),
+        ),
+    )
+
+
 @once("crm.staff_alert")
 async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """D71 (#2): the CRM bell and the browser push for a staff alert (automation sends WhatsApp / email)."""
@@ -511,6 +630,7 @@ HANDLERS: Final[dict[str, EventHandler]] = {
     ev.CATALOGUE_PRODUCT_PUBLISHED: on_product_published,
     ev.PRICE_LIST_CHANGED: on_price_list_changed,
     ev.QUOTE_NOT_DELIVERED: on_quote_not_delivered,
+    ev.STAFF_TELEGRAM_LINKED: on_staff_telegram_linked,  # #149
 }
 
 
@@ -549,6 +669,9 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
     async def closing_(_: datetime) -> int:
         return await run_closing_reminders(rt)
 
+    async def winback_(_: datetime) -> int:
+        return await run_winback(rt)
+
     async def retention_(_: datetime) -> dict[str, int]:
         return await run_retention(rt)
 
@@ -564,6 +687,7 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
         "crm.price_staleness": staleness,
         "crm.lost_proposals": lost,
         "crm.closing_reminders": closing_,
+        "crm.winback": winback_,
         "crm.retention": retention_,
         "crm.scheduled_reports": reports,
         "crm.fx_rates": fx_rates,

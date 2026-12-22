@@ -1,0 +1,96 @@
+Deal D-2026-00049 (01a2805e-c4f2-724b-9a52-bbc44a44dd00)  stage NEGOTIATION  next: followup at 19 Dec 09:00:00
+Times in Asia/Dubai.
+
+16 Dec 23:40:24  crm         deal created                                                     | stage now NEGOTIATION
+16 Dec 23:40:24  crm         timeline deal_created (system, internal, web_chat)               | Deal D-20*****49 opened via web_chat
+16 Dec 23:40:24  crm         audit deal.created (system)                                      | trace -
+16 Dec 23:40:24  agents      web_chat: buyer                                                  | Hello, we are a retail brand and want containers with our logo printed on the lid.
+16 Dec 23:40:24  agents      AI run factory_concierge/conversation: ok                        | 20193+284 tokens, 12005 ms
+16 Dec 23:40:24  crm         timeline message_in (buyer, in, web_chat)                        | Hello, we are a retail brand and want containers with our logo printed on the lid.
+16 Dec 23:40:24  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:40:28  crm         timeline requirement (ai, internal)                              | Requirement updated: spec
+16 Dec 23:40:36  agents      web_chat: ai (factory_concierge)                                 | Hello, I'm Arifa's AI assistant. Thanks for your interest. Printed lids are something our sales team prices individually, and I've passed your request to them. Which container size or style do you have in mind, and roughly how many units would you need?
+16 Dec 23:40:36  crm         timeline message_out (ai, out, web_chat)                         | Hello, I'm Arifa's AI assistant. Thanks for your interest. Printed lids are something our sales team prices individually, and I've passed your request to them. Which container size or style do you have in mind, and roughly how many units would you need?
+16 Dec 23:40:36  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:40:40  agents      web_chat: buyer                                                  | 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.
+16 Dec 23:40:40  agents      AI run lead_qualification/conversation: ok                       | 45115+781 tokens, 20167 ms
+16 Dec 23:40:40  crm         timeline message_in (buyer, in, web_chat)                        | 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.
+16 Dec 23:40:40  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:40:41  crm         audit deal.ai_summary_updated (system)                           | trace -
+16 Dec 23:40:52  crm         timeline requirement (ai, internal)                              | Requirement updated: spec
+16 Dec 23:40:52  crm         timeline requirement (ai, internal)                              | Requirement updated: application, product_sku, requirement_id, units
+16 Dec 23:41:00  agents      web_chat: ai (lead_qualification)                                | The 650 ml clear rectangular container is on your screen. 100,000 pieces comes to 200 units, with 1 unit being 500 pcs. I've passed your 2-colour red and black lid logo to our sales team, who will price the printing. Would you like the quotation on WhatsApp, email or Telegram?
+16 Dec 23:41:00  crm         timeline message_out (ai, out, web_chat)                         | The 650 ml clear rectangular container is on your screen. 100,000 pieces comes to 200 units, with 1 unit being 500 pcs. I've passed your 2-colour red and black lid logo to our sales team, who will price the printing. Would you like the quotation on WhatsApp, email or Telegram?
+16 Dec 23:41:00  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:41:00  agents      web_chat: buyer                                                  | The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.
+16 Dec 23:41:00  agents      AI run lead_qualification/conversation: ok                       | 22165+514 tokens, 12615 ms
+16 Dec 23:41:00  crm         timeline message_in (buyer, in, web_chat)                        | The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.
+16 Dec 23:41:00  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:41:05  crm         timeline requirement (ai, internal)                              | Requirement updated: application, delivery_city, delivery_country, needed_by, requirement_id
+16 Dec 23:41:05  crm         timeline requirement (ai, internal)                              | Requirement updated: spec
+16 Dec 23:41:13  agents      web_chat: ai (lead_qualification)                                | Thank you. I've noted the centred red and black logo, the PDF artwork, and delivery to Dubai by 1 March 2027 for our sales team. Would you like the quotation on WhatsApp, email or Telegram?
+16 Dec 23:41:13  crm         timeline message_out (ai, out, web_chat)                         | Thank you. I've noted the centred red and black logo, the PDF artwork, and delivery to Dubai by 1 March 2027 for our sales team. Would you like the quotation on WhatsApp, email or Telegram?
+16 Dec 23:41:13  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:41:18  crm         timeline contact (ai, internal)                                  | Contact details captured
+16 Dec 23:41:18  agents      web_chat: buyer                                                  | Please email the quotation to b***@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.
+16 Dec 23:41:18  agents      AI run lead_qualification/conversation: ok                       | 44763+334 tokens, 18489 ms
+16 Dec 23:41:18  crm         timeline message_in (buyer, in, web_chat)                        | Please email the quotation to b***@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.
+16 Dec 23:41:18  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:41:19  crm         audit deal.ai_summary_updated (system)                           | trace -
+16 Dec 23:41:22  crm         timeline contact (ai, internal)                                  | Contact details captured
+16 Dec 23:41:26  crm         timeline assignment (system, internal)                           | Deal assigned to Test Sales (round robin)
+16 Dec 23:41:26  crm         timeline stage (ai, internal)                                    | NEW → QUALIFIED (requirements complete (full))
+16 Dec 23:41:26  crm         audit deal.stage_changed (ai)                                    | trace -
+16 Dec 23:41:26  crm         audit deal.qualified (ai)                                        | trace -
+16 Dec 23:41:26  crm         audit deal.assigned (system)                                     | trace -
+16 Dec 23:41:27  crm         timeline pricing_needed (system, internal)                       | Pricing needed for Test Sales: line '650ML-01-ARF-1X500-PCS': printed 650ML-01-ARF-1X500-PCS: the salesperson prices printed variants by hand (quote it by hand (manual quotation) and negotiate it yourself)
+16 Dec 23:41:27  crm         timeline summary (system, internal)                              | Requirement Summary sent to the buyer's email (no prices)
+16 Dec 23:41:27  crm         audit deal.requirement_summary (system)                          | trace -
+16 Dec 23:41:27  crm         audit quote.pricing_needed (system)                              | trace -
+16 Dec 23:41:27  automation  message out 'md_notice': queued, held until 17 Dec 04:00:00 UTC  | New deal D-20*****49 assigned to you Open the CRM for the details.
+16 Dec 23:41:29  automation  message out 'summary_pdf': sent                                  | Hi Layla Haddad, here's the summary of what we discussed — 100,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Dubai. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjgwNWUtYzRmMi03MjRi…
+16 Dec 23:41:36  agents      web_chat: ai (lead_qualification)                                | Thank you, Layla. I've requested your quotation. Our team will review it and then email it to b***@kairoxaitech.com, with prices on the quotation. [Contact check shown to the buyer: name, email, country. Their values are not shown here. We asked only whether these contact details are correct: a yes …
+16 Dec 23:41:36  crm         timeline message_out (ai, out, web_chat)                         | Thank you, Layla. I've requested your quotation. Our team will review it and then email it to b***@kairoxaitech.com, with prices on the quotation. Just to check the details we have for you: Name: Layla Haddad Email: b***@kairoxaitech.com Country: United Arab Emirates Is everything correct?
+16 Dec 23:41:36  crm         audit message.sent (ai)                                          | trace -
+16 Dec 23:41:39  crm         timeline approval (user, internal)                               | Quote Q-20*****39 v1 awaits Test Sales's initial quote approval (AED 17,325.00)
+16 Dec 23:41:39  crm         timeline quote (user, internal)                                  | Quote Q-20*****39 v1 (initial) drafted: AED 17,325.00
+16 Dec 23:41:39  crm         quote v1 initial                                                 | now sent
+16 Dec 23:41:39  crm         timeline quote_approved (user, internal)                         | Commercial quote Q-20*****39 v1 approved (sales); ready to send
+16 Dec 23:41:39  crm         timeline approval (user, internal)                               | Initial approval: approved — hand-priced printed product
+16 Dec 23:41:41  agents      AI run quotation/quotation: ok                                   | 3672+93 tokens, 7440 ms
+16 Dec 23:41:41  automation  message out 'quote': sent                                        | Hi Layla Haddad, Here is your quotation Q-20*****39 for 100,000 pcs 650 ml clear rectangular container, 2-colour printed lid (red, black): AED 17,325.00, valid until 2026-12-23. Planning repeat orders or a larger run? Share a bit about your needs and we'll shape the offer around them. — Test Sales, …
+16 Dec 23:41:41  crm         timeline stage (system, internal)                                | QUALIFIED → QUOTATION (quote sent)
+16 Dec 23:41:41  crm         timeline quote_sent (system, out)                                | Quote version 1 sent
+16 Dec 23:41:41  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:41  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:41  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:41  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:41  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:41  crm         audit deal.stage_changed (system)                                | trace -
+16 Dec 23:41:41  agents      AI run quotation/quotation: ok                                   | 0+0 tokens, 4 ms
+16 Dec 23:41:44  agents      web_chat: buyer                                                  | Can you do AED 0.14 per piece for the printed ones?
+16 Dec 23:41:44  agents      AI run deal_closer/deal: ok                                      | 7124+100 tokens, 7518 ms
+16 Dec 23:41:44  crm         timeline message_in (buyer, in, web_chat)                        | Can you do AED 0.14 per piece for the printed ones?
+16 Dec 23:41:44  crm         audit message.received (ai)                                      | trace -
+16 Dec 23:41:44  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:44  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:44  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:44  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:44  crm         audit deal.next_action_set (system)                              | trace -
+16 Dec 23:41:47  crm         timeline negotiation (ai, internal, web_chat)                    | Buyer asked AED 0.14/pc → change_request
+16 Dec 23:41:47  crm         timeline stage (ai, internal)                                    | QUOTATION → NEGOTIATION (buyer countered)
+16 Dec 23:41:47  crm         audit deal.stage_changed (ai)                                    | trace -
+16 Dec 23:41:47  crm         audit negotiation.round (ai)                                     | trace -
+16 Dec 23:41:47  crm         timeline change_request (ai, internal)                           | Change request (other) for Test Sales: Can you do AED 0.14 per piece for the printed ones?
+16 Dec 23:41:51  agents      web_chat: ai (deal_closer)                                       | Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Are the printed ones for a specific design or logo that you already have ready as artwork?
+16 Dec 23:41:51  crm         timeline message_out (ai, out, web_chat)                         | Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Are the printed ones for a specific design or logo that you already have ready as artwork?
+16 Dec 23:41:51  crm         audit message.sent (ai)                                          | trace -
+
+Jobs still open or failed:
+  automation.deliver_outbound  todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 17 Dec 08:00:00 tries 0
+
+Waiting for:
+  - Change request 'other' is open since 16 Dec 23:41:47.
+  - A 'md_notice' message is held until 17 Dec 08:00:00 (contact hours / rate limit).

@@ -1,0 +1,288 @@
+{
+ "key": "s08_md_takes_over",
+ "title": "The MD takes over, approves, hands back",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the deal is the MD's while taken over",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the salesperson can still view the deal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "approvals now come to the MD",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "handed back: the salesperson's again",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "§23 scenario 8 step 2: Sara is notified of the takeover (at night it waits for 08:00)",
+   "ok": true,
+   "detail": "[['kx.sales@kairoxaitech.com', 'queued', '17 Dec 08:00'], ['kx.manager@kairoxaitech.com', 'queued', '17 Dec 08:00']]"
+  }
+ ],
+ "steps": [
+  "19:26:04 UTC  buyer: Good morning, we are a hotel chain and need a large quantity of plastic containe",
+  "19:26:04 UTC  AI (5199 ms): Good morning, and welcome. I'm Arifa's AI assistant. Our range is made from aluminium rather than plastic, and it includes Aluminium Containers, Aluminium Platt",
+  "19:26:13 UTC  buyer: 650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, fir",
+  "19:26:13 UTC  AI (9295 ms): We do have a 650 ml clear rectangular plastic container, which I've opened on your screen. I've noted your first lot as 400 units (200,000 pcs), with 1,000,000 ",
+  "19:26:20 UTC  buyer: First lot by 15 February, delivered to Dubai Marina.",
+  "19:26:20 UTC  AI (7268 ms): I've noted 15 February 2027 for the first lot, delivered to Dubai Marina. Our sales team adds delivery as a separate line on the quotation. Would you like the q",
+  "19:26:28 UTC  buyer: Send the quotation to buyer.s08.170051@kairoxaitech.com. Sofia Marin, Marina Hot",
+  "19:26:28 UTC  AI (7228 ms): Thank you, Sofia. I've requested your quotation, and our team will review it and send it once by email to buyer.s08.170051@kairoxaitech.com.\n\nJust to check the ",
+  "19:26:28 UTC  deal D-2026-00042 stage QUALIFIED",
+  "19:26:31 UTC  MD: Take over",
+  "19:26:33 UTC  md: approves 'Quote Q-2026-00032 v2 (revision)' (MD approves during the takeover)",
+  "19:26:35 UTC  buyer's mailbox: 'Quotation Q-2026-00032 from ARIFA PACKING & PACKAGING LLC' with ['v2-a84d6f29c29df18a.pdf']",
+  "19:26:35 UTC  MD: Hand back to the salesperson",
+  "19:26:36 UTC  takeover notices: kx.sales@kairoxaitech.com/queued/17 Dec 08:00; kx.manager@kairoxaitech.com/queued/17 Dec 08:00"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Good morning, we are a hotel chain and need a large quantity of plastic containers.",
+   "ai": "Good morning, and welcome. I'm Arifa's AI assistant. Our range is made from aluminium rather than plastic, and it includes Aluminium Containers, Aluminium Platters, Aluminium Pots, Cups & Trays, and Microwave Products. We also make Aluminium Foil, Cutlery and Cling Film. Would aluminium containers work for your hotels, and roughly how many do you need?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 5199,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, first lot 200,000.",
+   "ai": "We do have a 650 ml clear rectangular plastic container, which I've opened on your screen. I've noted your first lot as 400 units (200,000 pcs), with 1,000,000 pcs over the year. Prices will come on the quotation. Would you like the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular container…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 9295,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "First lot by 15 February, delivered to Dubai Marina.",
+   "ai": "I've noted 15 February 2027 for the first lot, delivered to Dubai Marina. Our sales team adds delivery as a separate line on the quotation. Would you like the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 7268,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Send the quotation to buyer.s08.170051@kairoxaitech.com. Sofia Marin, Marina Hotels Group.",
+   "ai": "Thank you, Sofia. I've requested your quotation, and our team will review it and send it once by email to buyer.s08.170051@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Sofia Marin\nEmail: buyer.s08.170051@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 7228,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00042"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:25:52+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:26:39+00:00",
+ "models": "Claude Sonnet 5.5: replies and reading both claude-sonnet-5-5 (KX_APP_CLAUDE_MODEL_FAST and _SMART), no standby",
+ "ai_runs": [
+  {
+   "at": "19:25:59",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2467,
+   "tokens_in": 9652,
+   "tokens_out": 139,
+   "cost_usd": "0.004367",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:26:04",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 9234,
+   "tokens_in": 44760,
+   "tokens_out": 623,
+   "cost_usd": "0.026848",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml rectangular container\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-black | Microwave Container with Lid, Black | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nsr-mw-650-clear | "
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 400, \"application\": \"Hotel chain; first lot 200,000 pcs, 1,000,000 pcs over the year (2,000 units)\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650ml clear rectangular plastic container\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:26:13",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 4680,
+   "tokens_in": 21833,
+   "tokens_out": 285,
+   "cost_usd": "0.012065",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-15\", \"delivery_city\": \"Dubai Marina\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28051-be21-77f6-a001-13fde798482a\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:26:21",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 7159,
+   "tokens_in": 43880,
+   "tokens_out": 410,
+   "cost_usd": "0.024775",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"delivery_city\": \"Dubai Marina\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28051-be21-77f6-a001-13fde798482a\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Sofia Marin\", \"email\": \"buyer.s08.170051@kairoxaitech.com\", \"company\": \"Marina Hotels Group\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:26:26",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2752,
+   "tokens_in": 3695,
+   "tokens_out": 101,
+   "cost_usd": "0.008400",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:26:32",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2315,
+   "tokens_in": 3690,
+   "tokens_out": 106,
+   "cost_usd": "0.008440",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:26:34",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:26:34",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 1,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

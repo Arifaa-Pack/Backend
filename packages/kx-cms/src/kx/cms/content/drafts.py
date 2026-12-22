@@ -19,11 +19,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.cms._shared.localized import BASE_LOCALE
+from kx.cms.content.schemas import move_legacy_packing
 from kx.cms.content.service import ContentService
 from kx.cms.models import Document, Version
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 
 ACTOR: Final = "system:product-workbook"
+ERP_ACTOR: Final = "system:erp-import"
 _SPEC_FIELDS: Final = {
     "material": "material",
     "capacity": "capacity",
@@ -31,6 +33,7 @@ _SPEC_FIELDS: Final = {
     "thickness": "thickness",
     "colours": "colours",
     "lidOptions": "lid_options",
+    "units_per_carton": "units_per_carton",  # #284 (16 Dec): the CRM product's units per shipping carton
 }
 
 
@@ -52,6 +55,42 @@ async def _find(s: AsyncSession, key: str) -> tuple[Document, dict[str, Any]] | 
     return (row[0], row[1].data) if row else None
 
 
+def packing_text(packings: list[str]) -> str:
+    """`1*1000 PCS` -> "1 x 1000 pcs" (the website's packing text); several packings joined with " / "."""
+
+    def one(p: str) -> str:
+        m = re.match(r"^\s*([\d.]+)\s*[*xX]\s*([\d.]+)\s*([A-Za-z]+)", p)
+        return f"{m.group(1)} x {m.group(2)} {m.group(3).lower()}" if m else p.strip().lower()
+
+    return " / ".join(one(p) for p in packings)[:80]
+
+
+async def save_erp_packings(
+    s: AsyncSession, content: ErpPackingsChanged, service: ContentService
+) -> str | None:
+    """4 Dec (the owner: "after the ERP import the CMS is not updated"): the ERP's packings of a website
+    product saved as a DRAFT of its packing text (`specs.pieces_per_carton`, #353; it was `qty`); a manager
+    previews and publishes it. Nothing is
+    created (an ERP item never becomes a website product) and nothing is saved when the text is the same.
+    Returns the document key when a draft was saved."""
+    found = await _find(s, content.cms_product_id)
+    if found is None or not content.packings:
+        return None
+    doc_key, data = found[0].key, dict(found[1])
+    en: dict[str, Any] = move_legacy_packing("products", dict(data.get(BASE_LOCALE, {})))
+    specs = dict(en.get("specs") or {})
+    text = packing_text(content.packings)
+    if specs.get("pieces_per_carton") == text:
+        return None
+    specs["pieces_per_carton"] = text
+    en["specs"] = specs
+    data[BASE_LOCALE] = en
+    doc = await service.get(s, "products", doc_key)
+    revision = doc.draft.revision if doc and doc.draft else None
+    await service.save_draft(s, "products", doc_key, data, actor=ERP_ACTOR, revision=revision)
+    return doc_key
+
+
 async def save_product_draft(
     s: AsyncSession, content: ProductContentChanged, service: ContentService
 ) -> tuple[str, bool] | None:
@@ -64,7 +103,7 @@ async def save_product_draft(
     created = found is None
     key = found[0].key if found else slug(content.cms_product_id)
     data: dict[str, Any] = dict(found[1]) if found else {}
-    en: dict[str, Any] = dict(data.get(BASE_LOCALE, {}))
+    en: dict[str, Any] = move_legacy_packing("products", dict(data.get(BASE_LOCALE, {})))
     if created:
         en.update({"ref": content.code, "family": (content.category_code or "").lower()})
     en["name"] = content.name
@@ -76,6 +115,8 @@ async def save_product_draft(
             en["description"] = str(value)
         elif field in {"customPrinting", "custom_printing"}:
             en["custom_printing"] = bool(value)
+        elif field == "packing" and not specs.get("pieces_per_carton"):  # #173 / #353: "1*1000 PCS"
+            specs["pieces_per_carton"] = str(value)[:80]
         elif field in _SPEC_FIELDS:
             specs[_SPEC_FIELDS[field]] = str(value)
     for field in content.cleared:

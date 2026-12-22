@@ -222,7 +222,7 @@ async def pricing_inputs(
     now: datetime,
 ) -> PricingInputs:
     if req.product_id is None or req.quantity is None:
-        raise RuleViolation("requirement needs a matched product and a quantity before quoting")
+        raise await line_not_matched(session, req)
     product = await session.get(Product, req.product_id)
     assert product is not None
     costing = await current_costing(session, product.id, now)
@@ -277,8 +277,20 @@ async def pricing_inputs(
     )
 
 
+# 19 Dec final live test: the CRM's own bookkeeping on a requirement (the ERP units of #80 / #92, the cartons
+# of #114, a key starting with "_") was printed on the buyer's quote line and read back to them ("— erp_units:
+# 100"). The quote shows units and cartons in their own columns; the line names only what the buyer asked for.
+_OWN_SPEC_KEYS: Final = frozenset(
+    {"erp_units", "units_pending", "cartons", "carton_pcs", "carton_units", "carton_plan", "carton_source"}
+)
+
+
 def _describe(product: Product, req: DealRequirement) -> str:
-    spec = ", ".join(f"{k}: {v}" for k, v in sorted(req.spec.items()) if v not in (None, ""))
+    spec = ", ".join(
+        f"{k}: {v}"
+        for k, v in sorted((req.spec or {}).items())
+        if v not in (None, "") and k not in _OWN_SPEC_KEYS and not k.startswith("_")
+    )
     return f"{product.name} ({product.sku})" + (f" — {spec}" if spec else "")
 
 
@@ -388,14 +400,23 @@ class PriceMissing(PricingNeeded):
     tier, or switched off for quoting), so besides the salesperson's "Pricing needed" task the manager and
     the MD are warned. A custom-printing item is priced by hand by design (D8) and is not this case."""
 
-    def __init__(self, detail: str, product: Product) -> None:
-        super().__init__(detail, sku=product.sku)
+    def __init__(self, detail: str, product: Product, **extra: Any) -> None:
+        super().__init__(detail, sku=product.sku, **extra)
         self.product_id, self.sku, self.name = product.id, product.sku, product.name
 
 
 class QuantityOutsideTiers(RuleViolation):
-    """D12 / §13 "Quantity": below the MOQ or outside the listed tiers. A change request goes to the
-    salesperson; the AI promises nothing."""
+    """D12 / §13 "Quantity": below the MOQ (`reason` below_moq) or outside the listed tiers (outside_tiers:
+    the catalogue needs a tier, #206, so the manager is warned). A change request goes to the salesperson;
+    the AI promises nothing."""
+
+    def __init__(self, detail: str, product: Product, **extra: Any) -> None:
+        super().__init__(detail, sku=product.sku, **extra)
+        self.product_id, self.sku, self.name = product.id, product.sku, product.name
+
+
+# #206 (16 Dec): what the salesperson can do when the backend may not price a line
+BY_HAND: Final = "quote it by hand (manual quotation) and negotiate it yourself"
 
 
 # Requirement spec keys that mean the buyer wants printing or branding (§13 "Printing / branding").
@@ -493,34 +514,97 @@ async def category_min_pct(session: AsyncSession, category_code: str) -> Decimal
     )
 
 
+async def line_not_matched(session: AsyncSession, req: DealRequirement) -> PricingNeeded:
+    """4 Dec (the owner: "the product is in the catalogue but approving the AI's quotation says it is not"):
+    the deal line named the website product (the 8342 "Container & Lid" covers several ERP items) but no
+    exact catalogue item, so nothing could be priced, and the screen had no way to pick the item. The refusal
+    now names the line and the catalogue items to pick from (PATCH /v1/deals/{id}/requirements/{line})."""
+    website = (req.spec or {}).get("website_product")
+    candidates: list[str] = []
+    if website:
+        rows = await session.execute(
+            select(Product.sku)
+            .where(
+                func.lower(Product.cms_product_id) == str(website).lower(),
+                Product.sellable,
+                Product.is_active,
+            )
+            .order_by(Product.sku)
+        )
+        candidates = list(rows.scalars())
+    what = "a quantity" if req.product_id is not None else "the exact catalogue item"
+    return PricingNeeded(
+        f"the line '{req.product_text or website or 'product'}' needs {what} before it can be priced: "
+        "pick it on the deal (or quote it by hand)",
+        reason="line_not_matched" if req.product_id is None else "line_no_quantity",
+        requirement_id=str(req.id),
+        candidates=candidates,
+    )
+
+
 async def list_pricing_inputs(
     session: AsyncSession, req: DealRequirement, *, quote_fx: Decimal, now: datetime
 ) -> ListPricingInputs:
     """§11.1 steps 1-3 for one requirement. No staleness block in price-list mode (D14)."""
     if req.product_id is None or req.quantity is None:
-        raise PricingNeeded("requirement needs a matched catalogue product and a quantity before quoting")
+        raise await line_not_matched(session, req)
     product = await session.get(Product, req.product_id)
     assert product is not None
     # #109 (1 Dec): Arifa's own item first; when it has not enough stock for the quantity, the same item of
     # another brand that has (and has a price) is quoted, and the quote line names its brand
     product = await catalogue.offered_item(session, product, req.quantity, now)
+    # #206 (16 Dec): every refusal names the line, the exact cause and what the salesperson can do
+    line = f"line '{req.product_text or product.sku}'"
+    where = {"requirement_id": str(req.id)}
     if not product.is_active or not product.is_quotable:
-        missing = f"{product.sku} has no list price; the salesperson prices it by hand"
         if product.custom_printing:  # D8: priced by hand by design
-            raise PricingNeeded(missing)
-        raise PriceMissing(missing, product)  # #126: the manager is warned too
+            raise PricingNeeded(
+                f"{line}: {product.sku} is priced by hand: {BY_HAND}",
+                reason="priced_by_hand",
+                sku=product.sku,
+                **where,
+            )
+        raise PriceMissing(  # #126: the manager is warned too
+            f"{line}: {product.sku} has no list price: {BY_HAND}; the manager is told to price it",
+            product,
+            reason="price_missing",
+            **where,
+        )
     if wants_printing(req.spec):
-        raise PricingNeeded(f"printed {product.sku}: the salesperson prices printed variants by hand")
+        raise PricingNeeded(
+            f"{line}: printed {product.sku}: the salesperson prices printed variants by hand ({BY_HAND})",
+            reason="priced_by_hand",
+            sku=product.sku,
+            **where,
+        )
     if product.moq is not None and req.quantity < product.moq:
-        raise QuantityOutsideTiers(f"{req.quantity:,.0f} pcs is below the MOQ of {product.sku}")
+        raise QuantityOutsideTiers(
+            f"{line}: {req.quantity:,.0f} {product.unit} is below the minimum order of {product.sku} "
+            f"({product.moq:,} {product.unit})",
+            product,
+            reason="below_moq",
+            **where,
+        )
     tiers = await current_tiers(session, product.id, now)
     if not tiers:
-        raise PriceMissing(f"{product.sku} has no price list yet; the salesperson prices it by hand", product)
+        raise PriceMissing(
+            f"{line}: {product.sku} has no price list yet: {BY_HAND}; the manager is told to add its price "
+            "tiers",
+            product,
+            reason="price_missing",
+            **where,
+        )
     qty = cartons_up(req.quantity, product.carton_qty)  # #114: the quote is in whole cartons
     try:
         tier = resolve_tier(tiers, qty)
     except LookupError as exc:
-        raise QuantityOutsideTiers(f"{qty:,.0f} pcs is outside the price tiers of {product.sku}") from exc
+        raise QuantityOutsideTiers(
+            f"{line}: {qty:,.0f} {product.unit} is outside the price tiers of {product.sku}: {BY_HAND}; the "
+            "manager is told to add a tier",
+            product,
+            reason="outside_tiers",
+            **where,
+        ) from exc
     floor = min_price_for(tier, await category_min_pct(session, product.category_code))
     tier = TierPrice(list_price=tier.list_price, min_price=floor, tier_id=tier.tier_id)
     in_quote = convert_tier(tier, quote_fx)

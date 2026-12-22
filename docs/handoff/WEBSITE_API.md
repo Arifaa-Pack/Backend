@@ -10,6 +10,14 @@ comes from), `CRM_API.md` (staff app).
 
 ---
 
+> **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the website: Rizwan):** no contact card (the
+> `ask_contact` action is retired when step WP-H8a is built), Telegram on the enquiry card, the `status` event while
+> the assistant works, one greeting for a new visitor, the browser remembered for 90 days, the continue link, the
+> real error instead of "I'm not available", units and cartons: see `FRONTEND_CHANGES_16DEC.md` §1. Each item says
+> the backend step it waits for; the endpoints below show what is built today.
+>
+> **4 Dec fixes (branch `Bug_Fix_1`):** renew the SAME session (`POST /v1/public/sessions/{id}/renew`) instead of starting a new visitor; deltas carry their own spacing; Telegram links in replies: see `BUGFIX1_FRONTEND_CHANGES.md` §3.
+
 ## 1. Working against a mock
 
 ```bash
@@ -251,6 +259,8 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
 | `cookie_consent` | boolean | no | default `false` |
 | `country_code` | string or null | no |  |
 | `context` | `SiteContext` or null | no |  |
+| `visitor_key` | string or null | no |  |
+| `continue_token` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -273,7 +283,9 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
       "<enquiry_list>"
     ],
     "input": "text"
-  }
+  },
+  "visitor_key": "<visitor_key>",
+  "continue_token": "<continue_token>"
 }
 ```
 
@@ -289,7 +301,57 @@ The 20 Nov item "`showProduct()` keeps the previous search (`?q=30 cm`)" was not
   "session_token": "eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOiIuLi4ifQ.signature",
   "expires_at": "2026-12-15T09:00:00+04:00",
   "language": "en",
-  "voice_available": false
+  "voice_available": false,
+  "continued": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/public/sessions/{session_id}/renew`
+
+4 Dec (the owner: "in the same visit the second product replaced the first"): a new token for the SAME session, so the visit keeps its contact, deals and chat. Use it instead of `POST /sessions` when the token expired (up to 24 h after) or when the visitor turns voice on (`voice_consent: true`). A new session is a new visitor, with new deals and an empty conversation.
+
+**Who:** the website session: header `Authorization: Bearer <session_token>`
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `session_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `RenewIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `voice_consent` | boolean | no | default `false` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "voice_consent": false
+}
+```
+
+</details>
+
+**Response 200:** `SessionOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "session_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "session_token": "eyJhbGciOiJIUzI1NiJ9.eyJzaWQiOiIuLi4ifQ.signature",
+  "expires_at": "2026-12-15T09:00:00+04:00",
+  "language": "en",
+  "voice_available": false,
+  "continued": false
 }
 ```
 
@@ -467,6 +529,7 @@ The chat's contact card (D59): details plus the WhatsApp / email opt-ins with th
 | `whatsapp_opt_in` | boolean | no | default `false` |
 | `email_opt_in` | boolean | no | default `false` |
 | `consent_wording` | string or null | no |  |
+| `source` | `card` \| `chat` or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -478,7 +541,8 @@ The chat's contact card (D59): details plus the WhatsApp / email opt-ins with th
   "email": "qa.buyer@example.com",
   "whatsapp_opt_in": false,
   "email_opt_in": false,
-  "consent_wording": "<consent_wording>"
+  "consent_wording": "<consent_wording>",
+  "source": "card"
 }
 ```
 
@@ -516,7 +580,7 @@ The visitor moved on the site. Their place is saved; the assistant may nudge (ra
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` | yes |  |
+| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` \| `greeting` | yes |  |
 | `context` | `SiteContext` | yes |  |
 | `seconds` | number or null | no |  |
 
@@ -584,7 +648,7 @@ CT-01 enquiry desk (replaces `mailto:`). With a session token the enquiry joins 
 | `name` | string or null | no |  |
 | `company` | string or null | no |  |
 | `trade` | string or null | no |  |
-| `channel` | `email` \| `call` \| `whatsapp` or null | no |  |
+| `channel` | `email` \| `call` \| `whatsapp` \| `telegram` or null | no |  |
 | `email` | string or null | no |  |
 | `phone` | string or null | no |  |
 | `extra` | string or null | no |  |
@@ -639,7 +703,8 @@ CT-01 enquiry desk (replaces `mailto:`). With a session token the enquiry joins 
 {
   "ok": true,
   "reference": "<reference>",
-  "reply": "Yes: 8325 is our 1-litre aluminium container with lid, packed 1 x 1000 pcs."
+  "reply": "Yes: 8325 is our 1-litre aluminium container with lid, packed 1 x 1000 pcs.",
+  "telegram_url": "<telegram_url>"
 }
 ```
 
@@ -687,6 +752,7 @@ The chat's contact card. The opt-ins are separate ticks (never pre-ticked on the
 | `whatsapp_opt_in` | boolean | no | default `false` |
 | `email_opt_in` | boolean | no | default `false` |
 | `consent_wording` | string or null | no |  |
+| `source` | `card` \| `chat` or null | no |  |
 
 ### `EnquiryFill`
 
@@ -724,7 +790,7 @@ The enquiry desk's fields (their own names), the enquiry list and the consents.
 | `name` | string or null | no |  |
 | `company` | string or null | no |  |
 | `trade` | string or null | no |  |
-| `channel` | `email` \| `call` \| `whatsapp` or null | no |  |
+| `channel` | `email` \| `call` \| `whatsapp` \| `telegram` or null | no |  |
 | `email` | string or null | no |  |
 | `phone` | string or null | no |  |
 | `extra` | string or null | no |  |
@@ -743,12 +809,13 @@ The enquiry desk's fields (their own names), the enquiry list and the consents.
 | `ok` | boolean | no | default `true` |
 | `reference` | string | yes |  |
 | `reply` | string or null | no |  |
+| `telegram_url` | string or null | no |  |
 
 ### `EventIn`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` | yes |  |
+| `type` | `page_view` \| `product_open` \| `product_dwell` \| `enquiry_add` \| `idle` \| `greeting` | yes |  |
 | `context` | `SiteContext` | yes |  |
 | `seconds` | number or null | no |  |
 
@@ -835,6 +902,12 @@ RFC 9457 problem details. A refused business rule (422) also carries `reason` (a
 | `instance` | string | no |  |
 | `reason` | string | no |  |
 
+### `RenewIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `voice_consent` | boolean | no | default `false` |
+
 ### `Resolved`
 
 Where the action lands, in both site languages (filled by the server, never by the model).
@@ -865,6 +938,8 @@ Where the action lands, in both site languages (filled by the server, never by t
 | `cookie_consent` | boolean | no | default `false` |
 | `country_code` | string or null | no |  |
 | `context` | `SiteContext` or null | no |  |
+| `visitor_key` | string or null | no |  |
+| `continue_token` | string or null | no |  |
 
 ### `SessionOut`
 
@@ -875,6 +950,7 @@ Where the action lands, in both site languages (filled by the server, never by t
 | `expires_at` | string (date-time) | yes |  |
 | `language` | string | yes |  |
 | `voice_available` | boolean | yes |  |
+| `continued` | boolean | no | default `false` |
 
 ### `ShowFamily`
 

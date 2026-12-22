@@ -44,7 +44,7 @@ def test_a_broken_edit_never_breaks_a_message() -> None:
 @pytest.mark.parametrize(
     ("key", "text", "problem"),
     [
-        ("ai.change_request", "I've passed this to {name}.", "keep the placeholders {hours}"),
+        ("ai.change_request", "I've passed this to {name}.", "keep {hours} in the text: they carry the real"),
         ("ai.handoff", "Hi {buyer}, we'll reply.", "unknown placeholders {buyer}"),
         ("ai.price_fallback", "Pricing from AED 0.20, our team will confirm.", "no amounts with a currency"),
         ("ai.handoff", "Reply {soon", "not closed"),

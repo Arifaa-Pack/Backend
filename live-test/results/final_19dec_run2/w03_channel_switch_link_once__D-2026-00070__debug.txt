@@ -1,0 +1,22 @@
+Deal D-2026-00070 (01a28bdd-dd23-7589-9b6b-f3736c5c2d98)  stage NEW
+Times in Asia/Dubai.
+
+19 Dec 05:15:00  automation  buyer message in (telegram, text)                   | Hello
+19 Dec 05:15:02  crm         deal created                                        | stage now NEW
+19 Dec 05:15:02  crm         timeline deal_created (system, internal, telegram)  | Deal D-20*****70 opened via telegram
+19 Dec 05:15:02  crm         audit deal.created (system)                         | trace c671f578b260ba8694c8c926ff95156e
+19 Dec 05:15:02  automation  message out 'reply': sending                        | Please note: this link is already connected to another Telegram account (each link works for one account only), so we have started a new, separate chat for you here.
+19 Dec 05:15:08  agents      telegram: buyer                                     | Hello
+19 Dec 05:15:08  agents      AI run factory_concierge/conversation: ok           | 10064+35 tokens, 2765 ms
+19 Dec 05:15:10  automation  message out 'reply': queued                         | Hello! I am Arifa's AI sales assistant. How can I help you with your packaging needs today?
+19 Dec 05:15:10  agents      telegram: ai (factory_concierge)                    | Hello! I am Arifa's AI sales assistant. How can I help you with your packaging needs today?
+19 Dec 05:15:10  crm         timeline message_out (ai, out, telegram)            | Hello! I am Arifa's AI sales assistant. How can I help you with your packaging needs today?
+19 Dec 05:15:10  crm         audit message.sent (ai)                             | trace c671f578b260ba8694c8c926ff95156e
+
+Jobs still open or failed:
+  automation.deliver_outbound  running  due 19 Dec 05:15:02 tries 1
+  crm.handle_event             todo     due 19 Dec 05:15:08 tries 1  last error: RetryLater: no deal yet for message 01a28bdd-dbed-73b2-8012-f4852f745870 (at kx.crm.jobs:on_message_received:206) | fix: raised_at= says where; the stack trace (and its variables) shows the values
+  automation.deliver_outbound  todo     due 19 Dec 05:15:10 tries 0
+
+Waiting for:
+  nothing: no rule matched (read the last steps above)

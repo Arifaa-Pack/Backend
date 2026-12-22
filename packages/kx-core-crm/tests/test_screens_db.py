@@ -54,28 +54,36 @@ async def test_inbox_shows_my_approvals_and_change_requests_with_timers(
 
 
 @pytest.mark.db
-async def test_inbox_shows_buyer_messages_on_handed_over_deals(
+async def test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand(
     api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
 ) -> None:
+    """19 Dec (Hamthan: "take over should not be automatic"): after the final quote the AI keeps answering, so
+    the buyer's message is not one only a person answers; once the salesperson takes the channel over by hand
+    it is (before, the final quote's channel was taken over by itself, #7)."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
-    await approve_and_send(databases, deps, deal_id, SARA)  # final -> handover
-    async with databases.transaction(CRM) as s:
-        s.add(
-            m.TimelineEvent(
-                deal_id=deal_id,
-                kind="message_in",
-                summary="How do I pay?",
-                channel="whatsapp",  # the channel the final quote went to: taken over (#7)
-                actor_type="buyer",
+    await approve_and_send(databases, deps, deal_id, SARA)  # final -> READY_TO_CLOSE, nothing taken over
+
+    async def buyer_wrote(words: str) -> list[tuple[str, str]]:
+        async with databases.transaction(CRM) as s:
+            s.add(
+                m.TimelineEvent(
+                    deal_id=deal_id, kind="message_in", summary=words, channel="whatsapp", actor_type="buyer"
+                )
             )
-        )
-    auth.as_(Role.SALES, SALES_ID)
-    items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
-    assert [(i["kind"], i["title"]) for i in items] == [("buyer_message", "How do I pay?")]
+        auth.as_(Role.SALES, SALES_ID)
+        items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
+        return [(i["kind"], i["title"]) for i in items if i["kind"] == "buyer_message"]
+
+    assert await buyer_wrote("How do I track my order?") == []  # the AI answers it
+    async with databases.transaction(CRM) as s:
+        deal = await deals.get_deal(s, deal_id, lock=True)
+        await takeover.take_over(s, deal, ("whatsapp",), Actor.user(SARA), "manual", now=deps.now())
+    assert await buyer_wrote("How do I pay?") == [("buyer_message", "How do I pay?")]
 
 
 @pytest.mark.db
@@ -188,7 +196,8 @@ async def test_excel_export_and_import(api: tuple[httpx.AsyncClient, Auth], data
             [("ALC-750-L", 5000, None, "0.30", "0.35", "AED"), ("UNKNOWN", 1, None, "1", None, "AED")]
         ),
     )
-    assert bad.status_code == 200 and bad.json()["saved"] == 0
+    # #210 (16 Dec): a file with bad rows answers 422 with every bad row; nothing is saved
+    assert bad.status_code == 422 and bad.json()["reason"] == "price_list_rows"
     assert {(e["row"], e["field"]) for e in bad.json()["errors"]} == {(2, "min_price"), (3, "sku")}
     async with databases.transaction(CRM) as s:
         before = len(list((await s.execute(select(m.ProductPriceTier.id))).scalars()))
@@ -198,7 +207,7 @@ async def test_excel_export_and_import(api: tuple[httpx.AsyncClient, Auth], data
             [("ALU-750", 1000, 9999, "0.40", "0.36", "AED"), ("ALU-750", 10000, None, "0.35", None, "AED")]
         ),
     )
-    assert good.json() == {"saved": 2, "errors": []}
+    assert (good.json()["saved"], good.json()["errors"], good.json()["dry_run"]) == (2, [], False)
     async with databases.transaction(CRM) as s:
         assert len(list((await s.execute(select(m.ProductPriceTier.id))).scalars())) == before + 2
     auth.as_(Role.SALES, SALES_ID)

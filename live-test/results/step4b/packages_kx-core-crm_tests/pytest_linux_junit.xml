@@ -1,0 +1,1143 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="34" skipped="0" tests="246" time="70.151" timestamp="2026-12-16T03:56:53.702728+00:00" hostname="136b8619d10d"><testcase classname="packages.kx-core-crm.tests.test_api_db" name="test_staff_api_flow" time="1.563"><failure message="AssertionError: assert ('NEW' == 'NEW'&#10;  &#10;    NEW and ['needed_by'] == []&#10;  &#10;  Left contains one more item: 'needed_by'&#10;  Use -v to get more diff)">api = (&lt;httpx.AsyncClient object at 0x74f468f92900&gt;, &lt;test_api_db.Auth object at 0x74f468f92660&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f4701e70e0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f46bf5bb60&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4701e7a10&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: Any, deps: CrmDeps) -&gt; None:
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+        deal_ids = []
+        for _ in range(3):
+            deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+            await gw.update_requirement(
+                deal_id,
+                RequirementPatch(product_sku=SKU, quantity=D(50_000), delivery_country="AE"),
+                AiRole.QUOTATION,
+            )
+            await gw.set_contact(deal_id, ContactPatch(name="Omar"), AiRole.CONTACT_CAPTURE)
+            deal_ids.append(deal_id)
+    
+        # keyset pagination over the pipeline
+        first = (await client.get("/v1/deals", params={"limit": 2})).json()
+        assert len(first["items"]) == 2 and first["next_cursor"]
+        second = (await client.get("/v1/deals", params={"limit": 2, "cursor": first["next_cursor"]})).json()
+        assert {d["id"] for d in first["items"]}.isdisjoint({d["id"] for d in second["items"]})
+        bad = await client.get("/v1/deals", params={"cursor": "%%%"})
+        assert bad.status_code == 422 and bad.headers["content-type"] == "application/problem+json"
+    
+        deal = (await client.get(f"/v1/deals/{deal_ids[0]}")).json()
+&gt;       assert deal["stage"] == "NEW" and deal["missing_fields"] == [] and deal["contact"]["full_name"] == "Omar"
+E       AssertionError: assert ('NEW' == 'NEW'
+E         
+E           NEW and ['needed_by'] == []
+E         
+E         Left contains one more item: 'needed_by'
+E         Use -v to get more diff)
+
+packages/kx-core-crm/tests/test_api_db.py:67: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_salesperson_approves_own_deal_not_another_salespersons" time="0.282" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_manager_approves_any_deal" time="0.401" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_during_an_md_takeover_the_owner_is_read_only" time="0.219"><failure message="kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED">databases = &lt;kx.core.db.Databases object at 0x74f468e22780&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f468e23a80&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f46899bce0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_during_an_md_takeover_the_owner_is_read_only(databases: Databases, deps: CrmDeps) -&gt; None:
+        """#105 (1 Dec): the MD, the master user, approves any deal (tests/scenarios/test_roles_d8.py); while it
+        holds a deal the owner cannot approve and new approvals come to the MD."""
+        deal_id = await sara_deal(databases, deps)
+        a = await open_approval(databases, deal_id)
+        await take_over(databases, deal_id, MD_ID)
+        try:
+            with pytest.raises(Forbidden, match="taken over"):  # the owner is read-only meanwhile
+                await _decide(databases, deps, a.id, SARA)
+            await _decide(databases, deps, a.id, MD)
+            # §23 scenario 8: while taken over, new approvals come to the MD
+            async with databases.transaction(CRM) as s:
+&gt;               await quotes.revise_quote(
+                    s, deps, deal_id, quotes.QuoteEdits(delivery_place="Riyadh warehouse"), Actor.user(MD)
+                )
+
+packages/kx-core-crm/tests/test_approvals_db.py:112: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/quotes/service.py:963: in revise_quote
+    _ensure_revisable(DealStage(deal.stage))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = &lt;DealStage.QUALIFIED: 'QUALIFIED'&gt;
+
+    def _ensure_revisable(stage: DealStage) -&gt; None:
+        """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+        while it is being discussed; after the final quote the buyer first reopens the price (back to
+        NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+        if stage is DealStage.LOST:
+            raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+        if stage not in _REVISABLE:
+            hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+                stage is DealStage.READY_TO_CLOSE
+            )
+&gt;           raise RuleViolation(
+                f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            )
+E           kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED
+
+packages/kx-core-crm/src/kx/crm/quotes/service.py:940: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_owner_cannot_edit_during_a_takeover" time="0.528" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_final_quote_approved_by_the_salesperson_issues_a_single_use_grant" time="0.385" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_edit_then_approve_stays_between_minimum_and_list" time="0.112"><failure message="kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED">databases = &lt;kx.core.db.Databases object at 0x74f468fad7b0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f468fac5a0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f46334c270&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_edit_then_approve_stays_between_minimum_and_list(databases: Databases, deps: CrmDeps) -&gt; None:
+        deal_id = await sara_deal(databases, deps)
+        edits = quotes.QuoteEdits(
+            lines=(quotes.LineEdit(1, unit_price=D("0.24")),), incoterm="DAP", delivery_place="Dubai"
+        )
+        async with databases.transaction(CRM) as s:
+&gt;           v2 = await quotes.revise_quote(s, deps, deal_id, edits, Actor.user(SARA))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_approvals_db.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/quotes/service.py:963: in revise_quote
+    _ensure_revisable(DealStage(deal.stage))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = &lt;DealStage.QUALIFIED: 'QUALIFIED'&gt;
+
+    def _ensure_revisable(stage: DealStage) -&gt; None:
+        """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+        while it is being discussed; after the final quote the buyer first reopens the price (back to
+        NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+        if stage is DealStage.LOST:
+            raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+        if stage not in _REVISABLE:
+            hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+                stage is DealStage.READY_TO_CLOSE
+            )
+&gt;           raise RuleViolation(
+                f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            )
+E           kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED
+
+packages/kx-core-crm/src/kx/crm/quotes/service.py:940: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_the_buyer_can_get_the_quote_in_another_currency" time="0.115"><failure message="kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED">databases = &lt;kx.core.db.Databases object at 0x74f46334dae0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f46334e9c0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f46334e580&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_the_buyer_can_get_the_quote_in_another_currency(databases: Databases, deps: CrmDeps) -&gt; None:
+        """Live test 18 Nov: the buyer asked "can you share me in the usd", but the quote currency followed the
+        delivery country only. A revision may now switch currency: prices convert at today's rate and the tier
+        range is re-read in that currency, so the minimum still holds (below it: the manager first)."""
+        deal_id = await sara_deal(databases, deps)
+        async with databases.transaction(CRM) as s:
+&gt;           v2 = await quotes.revise_quote(s, deps, deal_id, quotes.QuoteEdits(currency="usd"), Actor.user(SARA))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_approvals_db.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/quotes/service.py:963: in revise_quote
+    _ensure_revisable(DealStage(deal.stage))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = &lt;DealStage.QUALIFIED: 'QUALIFIED'&gt;
+
+    def _ensure_revisable(stage: DealStage) -&gt; None:
+        """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+        while it is being discussed; after the final quote the buyer first reopens the price (back to
+        NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+        if stage is DealStage.LOST:
+            raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+        if stage not in _REVISABLE:
+            hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+                stage is DealStage.READY_TO_CLOSE
+            )
+&gt;           raise RuleViolation(
+                f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            )
+E           kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED
+
+packages/kx-core-crm/src/kx/crm/quotes/service.py:940: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_scenario_3_special_price_needs_the_manager_then_the_salesperson" time="0.415" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_special_price_declined_keeps_the_quote_unsent" time="0.116"><failure message="kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED">databases = &lt;kx.core.db.Databases object at 0x74f472929d50&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f463254650&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f463256850&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_special_price_declined_keeps_the_quote_unsent(databases: Databases, deps: CrmDeps) -&gt; None:
+        deal_id = await sara_deal(databases, deps)
+        async with databases.transaction(CRM) as s:
+&gt;           await quotes.revise_quote(
+                s,
+                deps,
+                deal_id,
+                quotes.QuoteEdits(lines=(quotes.LineEdit(1, unit_price=D("0.20")),)),
+                Actor.user(SARA),
+            )
+
+packages/kx-core-crm/tests/test_approvals_db.py:255: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/quotes/service.py:963: in revise_quote
+    _ensure_revisable(DealStage(deal.stage))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = &lt;DealStage.QUALIFIED: 'QUALIFIED'&gt;
+
+    def _ensure_revisable(stage: DealStage) -&gt; None:
+        """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+        while it is being discussed; after the final quote the buyer first reopens the price (back to
+        NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+        if stage is DealStage.LOST:
+            raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+        if stage not in _REVISABLE:
+            hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+                stage is DealStage.READY_TO_CLOSE
+            )
+&gt;           raise RuleViolation(
+                f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            )
+E           kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED
+
+packages/kx-core-crm/src/kx/crm/quotes/service.py:940: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_escalation_counts_alert_hours_only[submitted_dubai0-due_dubai0]" time="0.115" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_escalation_counts_alert_hours_only[submitted_dubai1-due_dubai1]" time="0.115" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_md_value_limit_routes_to_the_md_only_when_set" time="0.229" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_sent_quote_message_carries_the_ai_cover_line_signature_and_region" time="0.339" /><testcase classname="packages.kx-core-crm.tests.test_approvals_db" name="test_final_approval_hands_the_deal_to_the_salesperson" time="0.443" /><testcase classname="packages.kx-core-crm.tests.test_arifa_tickets_api_db" name="test_arifa_002_an_overlapping_tier_is_refused_naming_the_tier" time="0.470" /><testcase classname="packages.kx-core-crm.tests.test_arifa_tickets_api_db" name="test_arifa_006_lead_days_min_above_max_is_a_422" time="0.316" /><testcase classname="packages.kx-core-crm.tests.test_arifa_tickets_api_db" name="test_arifa_009_a_period_ending_before_it_starts_is_refused" time="0.272" /><testcase classname="packages.kx-core-crm.tests.test_arifa_tickets_api_db" name="test_arifa_010_an_unknown_product_is_a_404" time="0.232" /><testcase classname="packages.kx-core-crm.tests.test_arifa_tickets_api_db" name="test_arifa_004_an_unknown_payment_field_is_refused" time="0.206" /><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_qualifying_assigns_a_salesperson_and_alerts_them" time="0.041"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f462847070&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f462ac6990&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f462ac6d50&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_qualifying_assigns_a_salesperson_and_alerts_them(databases: Databases, deps: CrmDeps) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await new_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f462682210&gt;, phone = None
+language = 'en', country = 'AE'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_concurrent_assignments_take_turns_without_duplicates" time="0.041"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f461256690&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f461257e30&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4612f40e0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_concurrent_assignments_take_turns_without_duplicates(
+        databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       ids = [await new_deal(gw) for _ in range(10)]
+               ^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f4695871d0&gt;, phone = None
+language = 'en', country = 'AE'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_returning_customer_goes_to_their_last_salesperson" time="0.773"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f46a93f150&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f461285850&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4612d4a50&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_returning_customer_goes_to_their_last_salesperson(databases: Databases, deps: CrmDeps) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+        phone = new_phone()
+&gt;       first = await new_deal(gw, phone=phone)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f461132dd0&gt;
+phone = '+971507751798', language = 'en', country = 'AE'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_language_rule_and_away_backup" time="0.041"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f461130b50&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f4612af250&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4612d5a50&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_language_rule_and_away_backup(databases: Databases, deps: CrmDeps) -&gt; None:
+        from conftest import set_setting
+    
+        gw = CrmGatewayImpl(databases, deps)
+        await set_setting(databases, "assignment.rules", ["language"])
+        try:
+&gt;           arabic = await new_deal(gw, language="ar", country="SA")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f461141050&gt;, phone = None
+language = 'ar', country = 'SA'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_away_salesperson_open_approvals_go_to_the_backup" time="0.038"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f462f2dcc0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f462f2d9b0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f462f2c670&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_away_salesperson_open_approvals_go_to_the_backup(databases: Databases, deps: CrmDeps) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await new_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:140: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f462f2c520&gt;, phone = None
+language = 'en', country = 'AE'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_scenario_6_manager_reassigns_and_the_pending_approval_follows" time="0.167"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">api = (&lt;httpx.AsyncClient object at 0x74f460e987c0&gt;, &lt;test_api_db.Auth object at 0x74f460e985a0&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f463218210&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f462f2d4e0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4631c94e0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_scenario_6_manager_reassigns_and_the_pending_approval_follows(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await new_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:161: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f4632f1630&gt;, phone = None
+language = 'en', country = 'AE'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_scenario_8_md_takes_over_and_hands_back" time="0.404"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">api = (&lt;httpx.AsyncClient object at 0x74f468ea6c50&gt;, &lt;test_api_db.Auth object at 0x74f468ea6a50&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f4632a13d0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f4630c9af0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4631fb2f0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_scenario_8_md_takes_over_and_hands_back(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await new_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_assignment_db.py:194: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f4631faed0&gt;, phone = None
+language = 'en', country = 'AE'
+
+    async def new_deal(
+        gw: CrmGatewayImpl, *, phone: str | None = None, language: str = "en", country: str = "AE"
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=LIST_SKU, quantity=D(50_000, needed_by=date(2027, 1, 31)), delivery_country=country
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_assignment_db.py:48: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_assignment_db" name="test_availability_route" time="0.438" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_salesperson_records_a_stop_add_only" time="0.277" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_product_and_price_list_change_history" time="0.325" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_team_board_unassigned_and_escalated" time="0.232" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_scheduled_reports_go_once_to_manager_and_md" time="0.078" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_scheduled_reports_wait_for_their_time" time="0.031" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_sales_export_holds_only_visible_contacts" time="0.298" /><testcase classname="packages.kx-core-crm.tests.test_audit_fixes_db" name="test_quote_version_needs_deal_access_and_admin_never_contacts_buyers" time="0.665" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_email_code_then_totp_gives_mfa" time="0.479" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_an_email_code_session_cannot_replace_an_active_authenticator" time="0.392" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_exactly_one_md_who_is_never_removed" time="0.734" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_wrong_password_locks_after_five" time="0.362" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_refresh_rotates_and_reuse_ends_every_session" time="0.279" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_codes_are_bounded_and_single_use" time="0.340" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_break_glass_sign_in_alerts_md_and_manager" time="0.271" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_reset_password_by_email_code" time="0.289" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_auth_routes_refuse_a_browser_origin_that_is_not_the_crm" time="0.701" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_wrong_passwords_lock_out_the_attacker_ip_not_the_staff_member" time="0.613" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_signing_out_ends_the_access_token_at_once_even_with_the_session_cache" time="0.446" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_a_known_ip_is_not_held_back_by_attempts_from_elsewhere" time="0.438" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_account_wide_lock_is_a_backstop_across_many_ips" time="0.469" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_login_is_rate_limited_per_ip_and_per_account" time="0.466" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_mfa_email_send_is_rate_limited" time="0.666" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_reset_one_live_code_capped_starts_and_a_lock_after_wrong_codes" time="0.322" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_l1_signing_out_ends_the_access_token_too" time="0.336" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_l1_deactivation_and_a_role_change_end_the_token" time="0.633" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_l7_a_session_has_an_absolute_end_and_a_locked_account_cannot_refresh" time="0.323" /><testcase classname="packages.kx-core-crm.tests.test_auth_db" name="test_l6_reset_start_answers_before_the_code_is_mailed" time="0.297" /><testcase classname="packages.kx-core-crm.tests.test_catalogue_db" name="test_publish_updates_description_but_never_prices_moq_or_quotability" time="0.042" /><testcase classname="packages.kx-core-crm.tests.test_catalogue_db" name="test_a_website_product_without_erp_items_creates_nothing_but_is_remembered" time="0.023" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_raise_builds_the_card_and_alerts_the_salesperson" time="0.263" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_sla_counts_alert_hours_only" time="0.314" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_scenario_4_full_lifecycle_through_the_api" time="1.041" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_decline_needs_a_reason_and_closes_the_card" time="0.274" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_resolve_with_an_issued_version_only" time="0.377" /><testcase classname="packages.kx-core-crm.tests.test_change_requests_db" name="test_untouched_card_is_escalated_after_120_alert_hour_minutes" time="0.389" /><testcase classname="packages.kx-core-crm.tests.test_company_db" name="test_details_are_printed_and_bank_changes_alert_the_md_and_manager" time="0.053" /><testcase classname="packages.kx-core-crm.tests.test_decisions_3dec_db" name="test_a_list_price_quote_goes_out_without_an_end_date" time="0.275" /><testcase classname="packages.kx-core-crm.tests.test_decisions_3dec_db" name="test_a_product_without_a_price_warns_the_manager_and_the_md" time="0.195"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">api = (&lt;httpx.AsyncClient object at 0x74f46114ce90&gt;, &lt;test_api_db.Auth object at 0x74f46114cf50&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f461acb950&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f45ba2f7a0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f46120cc50&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_a_product_without_a_price_warns_the_manager_and_the_md(
+        api: Api, databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        product = await _unpriced_product(databases)
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=product.sku, quantity=D(5000, needed_by=date(2027, 1, 31)), delivery_country="AE"
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_decisions_3dec_db.py:88: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_decisions_3dec_db" name="test_two_working_days_skip_the_weekend" time="0.024" /><testcase classname="packages.kx-core-crm.tests.test_decisions_3dec_db" name="test_a_deal_waiting_at_ready_to_close_is_reminded" time="0.195" /><testcase classname="packages.kx-core-crm.tests.test_decisions_3dec_db" name="test_a_payment_closes_the_reminder" time="0.149" /><testcase classname="packages.kx-core-crm.tests.test_decisions_3dec_db" name="test_a_deletion_request_removes_the_buyers_files" time="0.281" /><testcase classname="packages.kx-core-crm.tests.test_delivery_terms_db" name="test_the_buyers_answer_on_transport_is_saved_on_the_deal" time="0.107" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_a_manual_deal_with_a_full_requirement_gets_its_first_quote" time="0.687" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_a_manual_deal_without_a_catalogue_item_asks_a_person_to_price_it" time="0.304" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_an_ai_deal_is_drafted_at_full_qualification_once" time="0.233" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_an_ai_deal_quoted_by_the_ai_first_is_not_drafted_again" time="0.165" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_staff_make_the_final_quote_only_after_a_sent_quote" time="0.294"><failure message="AssertionError: assert (422 == 422 and 'stage' == 'quote_not_sent'&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code&#10;  &#10;  - quote_not_sent&#10;  + stage)">api = (&lt;httpx.AsyncClient object at 0x74f45b3cd550&gt;, &lt;test_api_db.Auth object at 0x74f4633e0af0&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f45b8600b0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f4626e7a20&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4616a0a10&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_staff_make_the_final_quote_only_after_a_sent_quote(
+        api: Api, databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        client, auth = api
+        deal_id = await sara_deal(databases, deps)
+        url = f"/v1/deals/{deal_id}/final-quote"
+        auth.as_(Role.SALES, SALES_ID)
+        early = await client.post(url, json={})
+&gt;       assert early.status_code == 422 and early.json()["reason"] == "quote_not_sent"
+E       AssertionError: assert (422 == 422 and 'stage' == 'quote_not_sent'
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+E         
+E         - quote_not_sent
+E         + stage)
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py:181: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson" time="0.563" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers" time="0.398" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_done_closes_a_task_for_its_people_only" time="0.706" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_quote_lines_carry_cartons_and_brand_and_no_payment_terms" time="0.349" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_staff_open_the_pdf_that_was_sent" time="0.460" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_the_contact_carries_its_company" time="0.387" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_the_team_mobile_is_set_with_the_company_details" time="0.263" /><testcase classname="packages.kx-core-crm.tests.test_e2e_fixes_3dec_db" name="test_production_refuses_to_send_a_quote_with_a_placeholder_letterhead" time="0.131" /><testcase classname="packages.kx-core-crm.tests.test_erase_api_db" name="test_only_a_manager_with_mfa_erases_a_buyer" time="0.357" /><testcase classname="packages.kx-core-crm.tests.test_erp_api_db" name="test_the_import_reports_on_the_appsoft_layout" time="0.946" /><testcase classname="packages.kx-core-crm.tests.test_erp_api_db" name="test_the_erp_cost_is_for_the_manager_and_the_md_only" time="0.345" /><testcase classname="packages.kx-core-crm.tests.test_erp_api_db" name="test_erp_items_the_for_sale_switch_and_links" time="0.380" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_import_keys_items_and_saves_stock_and_cost" time="0.413" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_old_items_are_rekeyed_and_the_managers_switch_survives" time="0.184" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_links_rules_warnings_and_the_report" time="0.247" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_arifas_own_brand_first_then_a_brand_with_stock" time="0.115" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost" time="0.059"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f462f4d7f0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f463d656d0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f468f0d250&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    @pytest.mark.db
+    @pytest.mark.usefixtures("seed")
+    async def test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost(
+        databases: Any, deps: Any
+    ) -&gt; None:
+        """#109: Arifa's own roll has 15 kg and the buyer wants 100 kg: the quote line is NJM's (150 kg). #112: NJM's
+        ERP cost (30.7771 a 1.5 kg roll = 20.518 a kg) is above the 12.50 list price: the manager and the MD are told
+        before anyone approves it, with no figure in the notice."""
+        from conftest import new_phone
+    
+        from kx.core.contracts import AiRole
+        from kx.crm.gateway import CrmGatewayImpl
+        from kx.crm.quotes import service as quotes
+        from kx.crm.quotes.issuing import lines_of
+    
+        arf, njm, web = await _brands(databases, arf="10", njm="100")
+        async with databases.transaction(LogicalDb.CRM) as s:
+            s.add(
+                ErpCost(
+                    product_id=njm.id,
+                    cost_per_unit=Decimal("30.7771"),  # a figure nothing else can match
+                    erp_unit="1*1.500 KG",
+                    imported_at=datetime.now(UTC),
+                    imported_by="test",
+                )
+            )
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=arf.sku, quantity=Decimal(100, needed_by=date(2027, 1, 31)), delivery_country="AE"
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AiRole.QUOTATION,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_erp_variants.py:792: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_the_ais_variants_follow_the_buyers_quantity_on_the_deal" time="0.100" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_one_item_in_two_brands_is_still_one_product" time="0.058" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_opt_ins_are_recorded_with_their_wording" time="0.043" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_the_ai_may_name_the_website_product_or_the_buyers_reference" time="0.180" /><testcase classname="packages.kx-core-crm.tests.test_erp_variants" name="test_the_erp_import_sends_each_website_products_packings_to_the_cms" time="0.143" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_orm_matches_ddl" time="0.034" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_happy_path_new_to_needs_manager" time="0.067"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f4683e1c10&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f45b4ab9d0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f462f31250&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+uploader = &lt;conftest.FakeUploader object at 0x74f45b4ab9d0&gt;
+
+    async def test_happy_path_new_to_needs_manager(
+        databases: Databases, seed: Seed, deps: CrmDeps, uploader: FakeUploader
+    ) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+        phone = new_phone()
+        deal_id = await gw.resolve_deal("whatsapp", phone, None)
+        assert await gw.resolve_deal("whatsapp", phone, None) == deal_id  # one person = one open deal
+        assert not (await gw.try_qualify(deal_id, AI)).qualified
+        ctx = await gw.deal_context(deal_id)
+        assert ctx.stage is DealStage.NEW and "product" in ctx.missing_fields
+    
+&gt;       deal_id = await qualified_deal(gw, phone=phone)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_flow_db.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f462f31f10&gt;, country = 'ae'
+qty = 50000, phone = '+971503051003'
+
+    async def qualified_deal(
+        gw: CrmGatewayImpl, *, country: str = "ae", qty: int = 50_000, phone: str | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(qty, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country=country,
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:71: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_agreement_payment_won" time="0.044"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f4683e1d30&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f468323430&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f45b4e2ab0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_agreement_payment_won(databases: Databases, seed: Seed, deps: CrmDeps) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await qualified_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_flow_db.py:364: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f45b4e2b10&gt;, country = 'ae'
+qty = 50000, phone = None
+
+    async def qualified_deal(
+        gw: CrmGatewayImpl, *, country: str = "ae", qty: int = 50_000, phone: str | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(qty, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country=country,
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:71: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_deal_context_has_no_cost_fields" time="0.044"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f463fd7bf0&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f468396b20&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f47325ac90&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_deal_context_has_no_cost_fields(databases: Databases, seed: Seed, deps: CrmDeps) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await qualified_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_flow_db.py:409: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f47325acf0&gt;, country = 'ae'
+qty = 50000, phone = None
+
+    async def qualified_deal(
+        gw: CrmGatewayImpl, *, country: str = "ae", qty: int = 50_000, phone: str | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(qty, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country=country,
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:71: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_stale_prices_block_new_quotes" time="0.052"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f4684de750&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f45b4abfc0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4684bb470&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_stale_prices_block_new_quotes(databases: Databases, seed: Seed, deps: CrmDeps) -&gt; None:
+        code, sku, now = f"PP_{uuid.uuid4().hex[:6]}", f"CUP-{uuid.uuid4().hex[:6]}", datetime.now(UTC)
+        async with databases.transaction(CRM) as s:
+            s.add(m.Material(code=code, name="Polypropylene"))
+            await s.flush()
+            product = m.Product(sku=sku, name="PP cup 300 ml", category_code=CATEGORY)
+            s.add(product)
+            await s.flush()
+            s.add_all(
+                [
+                    m.ProductCosting(
+                        product_id=product.id,
+                        material_code=code,
+                        kg_per_1000=D(4),
+                        yield_pct=D(95),
+                        production_cost_per_1000=D(20),
+                        packaging_cost_per_1000=D(3),
+                        pieces_per_day=50_000,
+                        effective_from=now - timedelta(days=30),
+                    ),
+                    m.MaterialRate(
+                        material_code=code,
+                        rate_per_unit=D("6.5"),
+                        source="manual",
+                        status="approved",
+                        decided_by=MGR_ID,
+                        decided_at=now - timedelta(days=8),
+                        effective_at=now - timedelta(days=8),
+                    ),
+                ]
+            )
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+&gt;               product_sku=sku, quantity=D(20_000, needed_by=date(2027, 1, 31)), delivery_country="AE"
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:459: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_warn_level_is_flagged_for_the_approver" time="0.042"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f468443830&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f473169540&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4683628d0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_warn_level_is_flagged_for_the_approver(
+        databases: Databases, seed: Seed, deps: CrmDeps
+    ) -&gt; None:
+        later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=4))
+        gw = CrmGatewayImpl(databases, later)
+&gt;       deal_id = await qualified_deal(gw, country="lk")  # Colombo lane: freight + risk buffer
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_flow_db.py:517: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f468360b30&gt;, country = 'lk'
+qty = 50000, phone = None
+
+    async def qualified_deal(
+        gw: CrmGatewayImpl, *, country: str = "ae", qty: int = 50_000, phone: str | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(qty, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country=country,
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:71: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_overdue_sweep_escalates_to_the_manager" time="0.041"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f46875d7f0&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f4687038e0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4687ce570&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_overdue_sweep_escalates_to_the_manager(
+        databases: Databases, seed: Seed, deps: CrmDeps
+    ) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await qualified_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_flow_db.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f4687ce5d0&gt;, country = 'ae'
+qty = 50000, phone = None
+
+    async def qualified_deal(
+        gw: CrmGatewayImpl, *, country: str = "ae", qty: int = 50_000, phone: str | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(qty, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country=country,
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:71: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_md_limit_and_correction_flow" time="0.043"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f472fc2270&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f45b43f070&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f472fbee70&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_md_limit_and_correction_flow(databases: Databases, seed: Seed, deps: CrmDeps) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await qualified_deal(gw)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_flow_db.py:560: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x74f472fbeed0&gt;, country = 'ae'
+qty = 50000, phone = None
+
+    async def qualified_deal(
+        gw: CrmGatewayImpl, *, country: str = "ae", qty: int = 50_000, phone: str | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", phone or new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(qty, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country=country,
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_flow_db.py:71: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_lost_requires_reason_and_optimistic_lock" time="0.060" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_contact_merge_needs_phone_and_email" time="0.086" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_a_known_phone_alone_does_not_take_over_the_buyer[phone_only]" time="0.079" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_a_known_phone_alone_does_not_take_over_the_buyer[phone_and_other_email]" time="0.078" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_message_received_lands_on_timeline_once" time="0.063" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_an_unverified_email_is_shown_flagged_and_alerts_manager_and_salesperson" time="0.078" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_settings_update_validates_and_emits" time="0.047" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_retention_anonymises_lost_leads" time="0.098" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_first_message_of_a_new_buyer_waits_for_the_deal" time="0.059" /><testcase classname="packages.kx-core-crm.tests.test_flow_db" name="test_ai_replies_are_recorded_on_the_timeline" time="0.045" /><testcase classname="packages.kx-core-crm.tests.test_fx_auto_db" name="test_daily_rates_keep_manual_overrides_and_refuse_big_jumps" time="0.038" /><testcase classname="packages.kx-core-crm.tests.test_fx_auto_db" name="test_the_currencies_asked_for" time="0.000" /><testcase classname="packages.kx-core-crm.tests.test_hand_priced_db" name="test_a_manual_quote_for_a_catalogue_product_goes_to_the_manager_first" time="0.155" /><testcase classname="packages.kx-core-crm.tests.test_hand_priced_db" name="test_a_custom_item_without_a_catalogue_product_also_goes_to_the_manager_first" time="0.530" /><testcase classname="packages.kx-core-crm.tests.test_hand_priced_db" name="test_a_quantity_outside_every_tier_makes_the_revision_a_special_price" time="0.132"><failure message="kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED">databases = &lt;kx.core.db.Databases object at 0x74f468892210&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f45b999450&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f45a03b410&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_a_quantity_outside_every_tier_makes_the_revision_a_special_price(
+        databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        deal = await sara_deal(databases, deps)  # 50,000 pcs from the price list
+        async with databases.transaction(CRM) as s:
+&gt;           await quotes.revise_quote(
+                s,
+                deps,
+                deal,
+                quotes.QuoteEdits(lines=(quotes.LineEdit(1, quantity=D(1_000)),)),  # below the 5,000 MOQ
+                Actor.user(SARA),
+            )
+
+packages/kx-core-crm/tests/test_hand_priced_db.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/quotes/service.py:963: in revise_quote
+    _ensure_revisable(DealStage(deal.stage))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+stage = &lt;DealStage.QUALIFIED: 'QUALIFIED'&gt;
+
+    def _ensure_revisable(stage: DealStage) -&gt; None:
+        """D10: a closed deal gets no new priced version. WP-E28 (§5 stage rules, §7A.1): a quote is revised only
+        while it is being discussed; after the final quote the buyer first reopens the price (back to
+        NEGOTIATION), and PAYMENT / WON deals keep the quote their order was made from."""
+        if stage is DealStage.LOST:
+            raise RuleViolation("this deal is LOST: reopen it before revising the quote", reason="deal_lost")
+        if stage not in _REVISABLE:
+            hint = " (move it back to NEGOTIATION if the buyer reopens the price)" * (
+                stage is DealStage.READY_TO_CLOSE
+            )
+&gt;           raise RuleViolation(
+                f"the quote is revised in QUOTATION or NEGOTIATION; the deal is {stage}{hint}", reason="stage"
+            )
+E           kx.core.errors.RuleViolation: the quote is revised in QUOTATION or NEGOTIATION; the deal is QUALIFIED
+
+packages/kx-core-crm/src/kx/crm/quotes/service.py:940: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_whatsapp_reply_is_signed_goes_through_the_gate_and_stops_the_ai" time="0.069" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_a_double_tap_sends_once" time="0.068" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_a_price_outside_an_approved_quote_is_refused_before_anything_leaves" time="0.058" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_payment_terms_in_percent_are_for_people_to_discuss" time="0.070" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_only_the_deals_salesperson_or_a_manager_may_write" time="0.055" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_after_24_hours_the_reopen_template_restarts_the_chat" time="0.070" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_email_reply_uses_the_company_address_with_the_salespersons_name" time="0.063" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_an_opted_out_buyer_gets_nothing" time="0.051" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_click_to_call_rings_through_the_company_number_and_is_logged" time="0.054" /><testcase classname="packages.kx-core-crm.tests.test_handover_db" name="test_ai_summary_lands_on_the_deal_without_bumping_its_version" time="0.069" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_the_ai_cannot_add_a_different_product_to_a_deal" time="0.066" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_the_matching_lid_or_a_buyer_who_asks_stays_on_the_same_deal" time="0.073" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_staff_add_lines_freely" time="0.064" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_a_new_product_opens_its_own_deal_for_the_same_buyer" time="0.116" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_the_ai_moves_only_between_the_same_buyers_open_deals" time="0.120" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_a_line_never_changes_to_another_product" time="0.071" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_the_same_words_with_another_model_number_are_another_product" time="0.077" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_a_product_on_another_deal_sends_the_ai_there" time="0.102" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_no_second_deal_for_a_product_the_buyer_already_has" time="0.083" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_with_several_deals_a_bare_quantity_must_name_its_line" time="0.115" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_the_conversation_keeps_the_deal_it_is_on" time="0.091" /><testcase classname="packages.kx-core-crm.tests.test_one_deal_per_product_db" name="test_the_same_product_named_differently_is_the_same_line" time="0.070" /><testcase classname="packages.kx-core-crm.tests.test_order_status_api_db" name="test_the_deals_salesperson_tracks_the_order" time="0.625" /><testcase classname="packages.kx-core-crm.tests.test_phone_summary_db" name="test_qualified_deal_gets_a_summary_and_whatsapp_signals_confirm_the_number" time="0.123" /><testcase classname="packages.kx-core-crm.tests.test_phone_summary_db" name="test_a_failed_summary_goes_by_email_else_the_salesperson_is_told" time="0.158" /><testcase classname="packages.kx-core-crm.tests.test_phone_summary_db" name="test_a_blocked_send_says_nothing_about_the_number" time="0.063" /><testcase classname="packages.kx-core-crm.tests.test_phone_summary_db" name="test_an_unknown_delivery_tells_the_salesperson_and_keeps_the_phone_status" time="0.069" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_dubai_quote_from_the_price_list" time="0.122" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_riyadh_export_in_usd_at_the_printed_rate" time="0.119" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_no_staleness_block_in_price_list_mode" time="0.116" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_quotes_the_ai_may_not_price[3000-None-QuantityOutsideTiers]" time="0.112" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_quotes_the_ai_may_not_price[50000-spec1-PricingNeeded]" time="0.098" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_scenario_2_negotiation_with_a_quantity_increase" time="0.363" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_scenario_3_insisting_below_the_minimum_pauses_the_ai" time="0.685" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_all_steps_used_then_lower_pauses_with_concessions_exhausted" time="0.378" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval" time="0.292"><failure message="AssertionError: assert 'NEGOTIATION' == 'QUOTATION'&#10;  &#10;  - QUOTATION&#10;  + NEGOTIATION">databases = &lt;kx.core.db.Databases object at 0x74f4623b2cf0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f4624f65d0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f462121730&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval(
+        databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await list_deal(gw, qty=20_000)  # 10,000-49,999 tier: AED 0.28
+        await gw.request_quote(deal_id, AI)
+        await approve_and_send(databases, deps, deal_id, MGR)
+        v = await gw.evaluate_counter(deal_id, D("0.24"), D(50_000), "whatsapp")
+        # the AI gets no price: the 0.25 revision waits for the salesperson (§12.2 rule 5)
+        assert (v.kind, v.offer_unit_price, v.requires_approval) == (K.REQUOTE, None, True)
+        async with databases.transaction(CRM) as s:
+            rev = await quotes.latest_version(s, deal_id)
+            assert rev is not None and (rev.kind, rev.status, rev.version_no) == (
+                "revision",
+                "pending_approval",
+                2,
+            )
+            ((line, _),) = await quotes.tiers_of(s, rev.id)
+            assert (line.quantity, line.unit_price) == (D(50_000), D("0.25"))
+&gt;           assert (await deals.get_deal(s, deal_id)).stage == "QUOTATION"
+E           AssertionError: assert 'NEGOTIATION' == 'QUOTATION'
+E             
+E             - QUOTATION
+E             + NEGOTIATION
+
+packages/kx-core-crm/tests/test_price_list_db.py:269: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_open_quote_keeps_its_prices_when_the_price_list_changes" time="0.338" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_deal_context_never_carries_the_minimum" time="0.304" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_delivery_answer_is_the_product_default_without_calculation" time="0.084" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_staleness_job_is_off_in_price_list_mode" time="0.063" /><testcase classname="packages.kx-core-crm.tests.test_price_list_db" name="test_current_tiers_many_matches_one_product_at_a_time" time="0.066" /><testcase classname="packages.kx-core-crm.tests.test_pricing_needed_once_db" name="test_a_second_request_reuses_the_open_pricing_task" time="0.056" /><testcase classname="packages.kx-core-crm.tests.test_quote_fallback_db" name="test_same_quote_goes_by_email_with_its_own_grant" time="0.275" /><testcase classname="packages.kx-core-crm.tests.test_quote_fallback_db" name="test_without_an_email_the_salesperson_is_told_to_call" time="0.366" /><testcase classname="packages.kx-core-crm.tests.test_record_scoping_api_db" name="test_l3_a_salesperson_sees_only_their_customers_companies" time="0.432" /><testcase classname="packages.kx-core-crm.tests.test_record_scoping_api_db" name="test_l4_admin_views_deals_but_never_works_them" time="0.394" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_contacts_follow_deal_visibility" time="0.835" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_product_edits_touch_only_crm_owned_fields" time="0.304" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_fx_override_wins" time="0.312" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_dashboards_per_role" time="0.450" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_exports_csv_and_xlsx" time="0.314" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_exports_neutralise_formula_cells" time="0.373" /><testcase classname="packages.kx-core-crm.tests.test_records_reports_db" name="test_waiting_for_me_counts_what_the_inbox_shows" time="0.895" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_inbox_shows_my_approvals_and_change_requests_with_timers" time="0.572" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_inbox_shows_buyer_messages_on_handed_over_deals" time="0.608" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]" time="0.455" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]" time="0.832" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_price_tier_crud_is_manager_only_and_audited" time="0.274" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_excel_export_and_import" time="0.287" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_stock_table_is_set_by_the_manager_and_read_by_sales" time="0.248" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_new_settings_are_editable_by_the_manager_and_validated" time="0.306" /><testcase classname="packages.kx-core-crm.tests.test_screens_db" name="test_tiers_added_one_by_one_make_one_price_list" time="0.080" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_deleted_deal_is_hidden_listed_and_restored" time="0.098" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_deleted_line_leaves_the_deal" time="0.080" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_contact_with_open_deals_and_the_md_are_kept" time="0.045" /><testcase classname="packages.kx-core-crm.tests.test_soft_delete_db" name="test_a_deleted_product_is_off_for_the_ai_until_restored" time="0.032" /><testcase classname="packages.kx-core-crm.tests.test_srs_11nov_db" name="test_a_salesperson_lists_only_their_own_deals" time="0.320" /><testcase classname="packages.kx-core-crm.tests.test_srs_11nov_db" name="test_reopen_needs_the_manager_with_mfa" time="0.854" /><testcase classname="packages.kx-core-crm.tests.test_srs_11nov_db" name="test_personal_contact_shared_is_recorded" time="0.329" /><testcase classname="packages.kx-core-crm.tests.test_srs_11nov_db" name="test_the_ai_stop_is_handed_to_automation_with_every_address" time="0.245" /><testcase classname="packages.kx-core-crm.tests.test_srs_11nov_db" name="test_an_unclear_stop_pauses_and_asks_or_goes_to_the_salesperson" time="0.165" /><testcase classname="packages.kx-core-crm.tests.test_srs_review_4dec_db" name="test_follow_ups_go_on_the_buyers_channel_telegram_first" time="0.030" /><testcase classname="packages.kx-core-crm.tests.test_srs_review_4dec_db" name="test_no_ai_follow_up_after_the_final_quote" time="0.404" /><testcase classname="packages.kx-core-crm.tests.test_srs_review_4dec_db" name="test_a_reply_in_the_website_chat_restarts_the_follow_ups" time="0.263" /><testcase classname="packages.kx-core-crm.tests.test_srs_review_4dec_db" name="test_a_dismissed_lost_proposal_does_not_come_back" time="0.324" /><testcase classname="packages.kx-core-crm.tests.test_srs_review_4dec_db" name="test_deleting_the_buyers_data_removes_their_words_everywhere" time="0.311" /><testcase classname="packages.kx-core-crm.tests.test_staff_lines_db" name="test_an_unmatched_line_names_itself_and_staff_pick_the_item" time="0.096" /><testcase classname="packages.kx-core-crm.tests.test_staff_lines_db" name="test_staff_add_a_line_that_never_merges" time="0.078" /><testcase classname="packages.kx-core-crm.tests.test_staff_lines_db" name="test_a_telegram_link_joins_the_chat_to_the_website_buyer" time="0.096" /><testcase classname="packages.kx-core-crm.tests.test_stage_flow_16dec_db" name="test_quotation_only_once_sent_and_negotiation_on_the_buyers_reply" time="0.169"><failure message="kx.core.errors.Forbidden: this deal is assigned to another salesperson">databases = &lt;kx.core.db.Databases object at 0x74f468b0acf0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f462d2b700&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4619fa090&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_quotation_only_once_sent_and_negotiation_on_the_buyers_reply(
+        databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await list_deal(gw)
+        await gw.request_quote(deal_id, AiRole.QUOTATION)
+        assert await stage(databases, deal_id) is DealStage.QUALIFIED and await badge(databases, deal_id)  # #320
+&gt;       await approve_and_send(databases, deps, deal_id, SARA)
+
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py:56: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/tests/test_flow_db.py:113: in approve_and_send
+    await decide(dbs, deps, deal_id, who)
+packages/kx-core-crm/tests/test_flow_db.py:106: in decide
+    return await approvals.decide(s, deps, a.id, who, decision=decision, note=note)  # type: ignore[arg-type]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/src/kx/crm/approvals/service.py:195: in decide
+    access.ensure_can_approve(principal, deal, approval, covering=await staff.covering_user(session, deal))
+packages/kx-core-crm/src/kx/crm/_shared/access.py:96: in ensure_can_approve
+    ensure_can_edit(p, deal, covering=covering)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+p = Principal(subject='00000000-0000-7000-8000-0000000000a3', user_id=UUID('00000000-0000-7000-8000-0000000000a3'), role=&lt;Role.SALES: 'sales'&gt;, mfa=True, is_human=True, session_id=None, name=None)
+deal = &lt;kx.crm.models.deals.Deal object at 0x74f45baefd90&gt;, covering = None
+
+    def ensure_can_edit(p: Principal, deal: Deal, *, covering: uuid.UUID | None = None) -&gt; None:
+        """Edits by staff (quotes, requirement, stage, change requests). 403 for the owner during a takeover.
+        L4 (security review 19 Nov): Admin / IT runs users, settings, catalogue and prices (§3), not deals: it may
+        view a deal but never quote, move, price or record anything on one."""
+        if p.role is Role.ADMIN:
+            raise Forbidden("Admin / IT accounts can view deals but not work on them")
+        if deal.deleted_at is not None:  # 4 Dec: restore it first (deleted-items list)
+            raise Conflict("this deal is deleted: a manager or the MD restores it first", reason="deleted")
+        if p.role is Role.SALES:
+            if deal.taken_over_by is not None:
+                raise Forbidden(TAKEN_OVER)
+            if not _mine(p, deal, covering):
+&gt;               raise Forbidden("this deal is assigned to another salesperson")
+E               kx.core.errors.Forbidden: this deal is assigned to another salesperson
+
+packages/kx-core-crm/src/kx/crm/_shared/access.py:42: Forbidden</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_stage_flow_16dec_db" name="test_a_quote_approved_but_not_sent_never_counts" time="0.181" /><testcase classname="packages.kx-core-crm.tests.test_stage_flow_16dec_db" name="test_no_payment_stage_won_with_the_advance_and_a_later_balance" time="0.126"><failure message="kx.core.errors.RuleViolation: no approved quote for this deal">databases = &lt;kx.core.db.Databases object at 0x74f45a11ffb0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f460c7a8f0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4627023f0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_no_payment_stage_won_with_the_advance_and_a_later_balance(
+        databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        """#321 / #193: payments in READY_TO_CLOSE and on a WON deal; the stage never moves for a payment."""
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await list_deal(gw)
+        async with databases.transaction(CRM) as s:
+            with pytest.raises(RuleViolation) as early:  # before the final quote is out
+                await orders.record_payment(s, deps, deal_id, Actor.user(SARA), amount=D(100), currency="AED")
+        assert early.value.extra["reason"] == "stage"
+        async with databases.transaction(CRM) as s:  # the deal at READY_TO_CLOSE (the flow tests cover the path)
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            deal.stage = DealStage.READY_TO_CLOSE.value
+        async with databases.transaction(CRM) as s:
+&gt;           await orders.record_payment(s, deps, deal_id, Actor.user(SARA), amount=D(5000), currency="AED")
+
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py:88: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x74f45b8e0130&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f460c7a8f0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4627023f0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+deal_id = UUID('01a27cff-d8c1-73ab-b9db-4e64d6b067fb')
+actor = Actor(type='user', id='00000000-0000-7000-8000-0000000000a3', user_id=UUID('00000000-0000-7000-8000-0000000000a3'))
+amount = Decimal('5000'), currency = 'AED', method = None, reference = None
+paid_on = None, note = None, proof_s3_key = None
+
+    async def record_payment(
+        session: AsyncSession,
+        deps: CrmDeps,
+        deal_id: uuid.UUID,
+        actor: Actor,
+        *,
+        amount: Decimal | None = None,
+        currency: str | None = None,
+        method: str | None = None,
+        reference: str | None = None,
+        paid_on: date | None = None,
+        note: str | None = None,
+        proof_s3_key: str | None = None,
+    ) -&gt; Payment:
+        """§15.1: the salesperson confirms a payment received outside the system. Every detail is optional (D20);
+        an amount without a currency is refused (it could not be read back). #321 / #193 (16 Dec): there is no
+        PAYMENT stage and the stage never moves here: the advance is recorded in READY_TO_CLOSE (or with "Mark
+        WON"), and a WON deal takes later payments (a balance); before the final quote is out it is refused."""
+        if actor.user_id is None:
+            raise RuleViolation("a payment is confirmed by a CRM user")
+        if amount is not None and not currency:
+            raise RuleViolation("give the currency of the advance amount (or leave the amount empty)")
+        now = deps.now()
+        deal = await deal_svc.get_deal(session, deal_id, lock=True)
+        stage = DealStage(deal.stage)
+        if stage not in (DealStage.READY_TO_CLOSE, DealStage.WON):
+            raise RuleViolation(
+                "a payment is confirmed after the final quote is sent (READY_TO_CLOSE) or on a WON deal; "
+                "the deal "
+                f"is {stage}",
+                reason="stage",
+            )
+        final = await latest_version(session, deal.id, ISSUED)
+        if final is None:
+&gt;           raise RuleViolation("no approved quote for this deal")
+E           kx.core.errors.RuleViolation: no approved quote for this deal
+
+packages/kx-core-crm/src/kx/crm/orders/service.py:86: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_stage_flow_16dec_db" name="test_a_separate_order_opens_its_own_deal" time="0.151"><failure message="kx.core.errors.RuleViolation: this product is already on the buyer's deal D-2026-00172: switch to it first">databases = &lt;kx.core.db.Databases object at 0x74f45a11c170&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f461b23520&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f45b9a4830&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_a_separate_order_opens_its_own_deal(databases: Databases, deps: CrmDeps) -&gt; None:
+        """#223: the same product as a separate order (another branch) is a new deal, not the old one."""
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await list_deal(gw)
+        line = (await gw.deal_context(deal_id)).requirements[0]
+        same = RequirementPatch(product_sku=line.product_sku, quantity=D(10_000))
+        assert await gw.open_deal(deal_id, same, AiRole.LEAD_QUALIFICATION) == deal_id  # one deal per product
+&gt;       other = await gw.open_deal(deal_id, same, AiRole.LEAD_QUALIFICATION, separate_order=True)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/src/kx/crm/gateway.py:229: in open_deal
+    opened = await deal_svc.open_deal_for_product(
+packages/kx-core-crm/src/kx/crm/deals/service.py:346: in open_deal_for_product
+    line = await patch_requirement(session, deal, first_line.model_copy(update={"same_deal": True}), actor)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-core-crm/src/kx/crm/deals/service.py:432: in patch_requirement
+    req = await _line_for(session, deal, reqs, data, line_id=line_id, actor=actor, same_deal=same_deal)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;sqlalchemy.ext.asyncio.session.AsyncSession object at 0x74f460110c90&gt;
+deal = &lt;kx.crm.models.deals.Deal object at 0x74f45bfd82d0&gt;, reqs = []
+data = {'product_sku': 'ALC-750-L', 'quantity': Decimal('10000')}
+line_id = None, actor = Actor(type='ai', id='lead_qualification', user_id=None)
+same_deal = True
+
+    async def _line_for(
+        session: AsyncSession,
+        deal: Deal,
+        reqs: list[DealRequirement],
+        data: dict[str, Any],
+        *,
+        line_id: uuid.UUID | None,
+        actor: Actor,
+        same_deal: bool = False,
+    ) -&gt; DealRequirement | None:
+        """The line a patch is about (#115). For the AI, a product never replaces another one (4 Dec, the owner:
+        "the second product must not replace the first deal's product"): a line keeps its product, a different
+        product goes to its own deal, and a product already on another of the buyer's deals goes there."""
+        ai = actor.type == "ai"
+        names_product = data.get("product_sku") is not None or data.get("product_text") is not None
+        key = await _patch_key(session, data) if names_product else ProductKey()
+        if line_id is not None:
+            for r in reqs:
+                if r.id == line_id:
+                    if ai and names_product and key.conflicts(await _line_key(session, r)):
+                        raise RuleViolation(_NEW_PRODUCT, reason="new_product")
+                    return r
+            raise NotFound(f"requirement {line_id} is not on this deal")
+        if names_product:
+            for r in reqs:
+                if key.same(await _line_key(session, r)):
+                    return r
+            empty = [r for r in reqs if r.product_id is None and not r.product_text]
+            if empty:
+                return empty[0]
+            if ai and (other := await _deal_with_product(session, deal, key)) is not None:
+&gt;               raise RuleViolation(
+                    f"this product is already on the buyer's deal {other.number}: switch to it first",
+                    reason="other_deal",
+                    deal_number=other.number,
+                )
+E               kx.core.errors.RuleViolation: this product is already on the buyer's deal D-2026-00172: switch to it first
+
+packages/kx-core-crm/src/kx/crm/deals/service.py:616: RuleViolation</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_the_4_dec_session_is_refused_at_every_step" time="0.393" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_a_manual_qualified_goes_through_the_qualify_step" time="0.786" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_quotation_and_negotiation_need_the_quote" time="0.278"><failure message="AssertionError: {'type': 'https://errors.kairox.ai/rule_violation', 'title': 'Business rule violated', 'status': 422, 'detail': &quot;QUOTATION needs the quote approved and sent to the buyer: until then the deal shows 'Quotation in progress' (#319, #320)&quot;, ...}&#10;assert 'needs_quote_sent' == 'needs_quote_waiting'&#10;  &#10;  - needs_quote_waiting&#10;  + needs_quote_sent">api = (&lt;httpx.AsyncClient object at 0x74f468c39b50&gt;, &lt;test_api_db.Auth object at 0x74f460c78d20&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f459892930&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f461d7b5c0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f45bcd32f0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_quotation_and_negotiation_need_the_quote(
+        api: Api, databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await list_deal(gw)
+        await assign(databases, deal_id, SALES_ID)
+        auth.as_(Role.SALES, SALES_ID)
+        assert (await client.get(f"/v1/deals/{deal_id}")).json()["next_stages"] == ["LOST"]
+&gt;       _refused(await _move(client, deal_id, "QUOTATION"), "needs_quote_waiting")  # no quote drafted
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_stage_gates_api_db.py:121: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = &lt;Response [422 Unprocessable Entity]&gt;, reason = 'needs_quote_waiting'
+
+    def _refused(r: httpx.Response, reason: str) -&gt; dict[str, Any]:
+        assert r.status_code == 422, r.text
+        body: dict[str, Any] = r.json()
+&gt;       assert body["reason"] == reason, body
+E       AssertionError: {'type': 'https://errors.kairox.ai/rule_violation', 'title': 'Business rule violated', 'status': 422, 'detail': "QUOTATION needs the quote approved and sent to the buyer: until then the deal shows 'Quotation in progress' (#319, #320)", ...}
+E       assert 'needs_quote_sent' == 'needs_quote_waiting'
+E         
+E         - needs_quote_waiting
+E         + needs_quote_sent
+
+packages/kx-core-crm/tests/test_stage_gates_api_db.py:62: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_payment_and_won_have_their_own_actions" time="0.583"><failure message="KeyError: 'reason'">api = (&lt;httpx.AsyncClient object at 0x74f460bea750&gt;, &lt;test_api_db.Auth object at 0x74f4602ddea0&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f461ac80b0&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f459fee490&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f460a47e30&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_payment_and_won_have_their_own_actions(api: Api, databases: Databases, deps: CrmDeps) -&gt; None:
+        """PAYMENT records the advance and WON creates the order: the stage button would skip both records."""
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+        deal_id = await list_deal(gw)
+        await assign(databases, deal_id, SALES_ID)
+        await gw.request_quote(deal_id, AiRole.QUOTATION)
+        async with databases.transaction(CRM) as s:  # §15.1: no advance before the final quote is out
+            with pytest.raises(RuleViolation, match="READY_TO_CLOSE"):
+                await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
+        await approve_and_send(databases, deps, deal_id, SARA)
+        await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
+        await approve_and_send(databases, deps, deal_id, SARA)  # Approval 2 -&gt; READY_TO_CLOSE
+        auth.as_(Role.SALES, SALES_ID)
+        assert await _stage(client, deal_id) == "READY_TO_CLOSE"
+        assert (await client.get(f"/v1/deals/{deal_id}")).json()["next_stages"] == ["NEGOTIATION", "LOST"]
+&gt;       _refused(await _move(client, deal_id, "PAYMENT"), "own_action")
+
+packages/kx-core-crm/tests/test_stage_gates_api_db.py:155: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = &lt;Response [422 Unprocessable Entity]&gt;, reason = 'own_action'
+
+    def _refused(r: httpx.Response, reason: str) -&gt; dict[str, Any]:
+        assert r.status_code == 422, r.text
+        body: dict[str, Any] = r.json()
+&gt;       assert body["reason"] == reason, body
+               ^^^^^^^^^^^^^^
+E       KeyError: 'reason'
+
+packages/kx-core-crm/tests/test_stage_gates_api_db.py:62: KeyError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_the_buyer_reopening_the_price_still_moves_back" time="0.575" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_no_revision_after_the_final_quote_until_the_buyer_reopens_the_price" time="0.637"><failure message="AssertionError: assert 'NEGOTIATION' == 'QUOTATION'&#10;  &#10;  - QUOTATION&#10;  + NEGOTIATION">api = (&lt;httpx.AsyncClient object at 0x74f4730896d0&gt;, &lt;test_api_db.Auth object at 0x74f460295090&gt;)
+databases = &lt;kx.core.db.Databases object at 0x74f46015e450&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f46012db80&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4603c9eb0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_no_revision_after_the_final_quote_until_the_buyer_reopens_the_price(
+        api: Api, databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        """§5 / §7A.1: after Approval 2 the quote is not revised (before, it went to Approval 2 again and re-sent a
+        final quote, even on a WON deal). Once the buyer reopens the price, a revision is a revision: Approval 1
+        and QUOTATION; the final quote comes again only when the buyer agrees (§5 step 9, §14.1)."""
+        client, auth = api
+        deal_id = await _final_deal(databases, deps)
+        auth.as_(Role.SALES, SALES_ID)
+        revise = f"/v1/deals/{deal_id}/quotes/revise"
+        _refused(await client.post(revise, json={"delivery_place": "Dubai"}), "stage")
+        assert (await _move(client, deal_id, "NEGOTIATION", reason="buyer reopens the price")).status_code == 200
+        r = await client.post(revise, json={"delivery_place": "Dubai"})
+        assert r.status_code == 201, r.text
+&gt;       assert await _stage(client, deal_id) == "QUOTATION"
+E       AssertionError: assert 'NEGOTIATION' == 'QUOTATION'
+E         
+E         - QUOTATION
+E         + NEGOTIATION
+
+packages/kx-core-crm/tests/test_stage_gates_api_db.py:215: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_a_change_request_is_resolved_only_by_a_newer_version" time="0.267" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_the_managers_special_price_only_lowers_an_open_quote" time="0.723" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_shipped_needs_its_tracking_reference_and_no_date_is_in_the_future" time="0.412" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_a_special_price_rejected_on_the_approval_screen_is_a_decline" time="0.355" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_the_managers_special_price_goes_to_the_buyer_at_once" time="0.539" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_no_negotiation_after_the_final_quote" time="0.389" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_an_accepted_larger_quantity_is_the_final_quotes_quantity" time="0.299" /><testcase classname="packages.kx-core-crm.tests.test_stage_gates_api_db" name="test_a_quantity_in_another_tier_gets_that_tiers_list_price" time="0.283" /><testcase classname="packages.kx-core-crm.tests.test_telegram_crm_db" name="test_a_telegram_message_creates_the_contact_and_lands_on_its_deal" time="0.066" /><testcase classname="packages.kx-core-crm.tests.test_telegram_crm_db" name="test_only_a_private_chat_id_fits_and_one_chat_is_one_contact" time="0.048" /><testcase classname="packages.kx-core-crm.tests.test_telegram_crm_db" name="test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram" time="0.042"><failure message="TypeError: this function got an unexpected keyword argument 'needed_by'">databases = &lt;kx.core.db.Databases object at 0x74f458d9aa50&gt;
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f473264b40&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f4614b5130&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    @pytest.mark.usefixtures("cost_mode")  # the 4 Nov flow helpers of test_flow_db
+    async def test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram(
+        databases: Databases, seed: Seed, deps: CrmDeps
+    ) -&gt; None:
+        gw, chat = CrmGatewayImpl(databases, deps), new_chat()
+        deal_id = await gw.resolve_deal("telegram", chat, None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                product_sku=SKU,
+&gt;               quantity=D(50_000, needed_by=date(2027, 1, 31)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                delivery_country="ae",
+                spec={"lid": "yes"},
+            ),
+            AI,
+        )
+E       TypeError: this function got an unexpected keyword argument 'needed_by'
+
+packages/kx-core-crm/tests/test_telegram_crm_db.py:133: TypeError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_telegram_crm_db" name="test_a_stop_said_on_telegram_stops_telegram_and_the_buyer_moves_to_email" time="0.074" /><testcase classname="packages.kx-core-crm.tests.test_telegram_crm_db" name="test_anonymising_a_telegram_buyer_clears_the_chat_and_the_profile_name" time="0.059" /><testcase classname="packages.kx-core-crm.tests.test_telegram_crm_db" name="test_a_telegram_buyer_who_proves_to_be_a_known_buyer_brings_the_chat" time="0.067" /><testcase classname="packages.kx-core-crm.tests.test_units_and_cartons_db" name="test_units_are_multiplied_out_to_pieces" time="0.091" /><testcase classname="packages.kx-core-crm.tests.test_units_and_cartons_db" name="test_units_given_before_the_item_is_matched_count_once_it_is" time="0.078" /><testcase classname="packages.kx-core-crm.tests.test_units_and_cartons_db" name="test_cartons_are_suggested_confirmed_and_counted_by_the_backend" time="0.118" /><testcase classname="packages.kx-core-crm.tests.test_units_and_cartons_db" name="test_the_products_own_carton_size_is_the_first_suggestion" time="0.116" /><testcase classname="packages.kx-core-crm.tests.test_units_and_cartons_db" name="test_the_units_field_a_pack_unit_and_a_repeated_number" time="0.189" /><testcase classname="packages.kx-core-crm.tests.test_web_enquiry_db" name="test_an_enquiry_is_a_web_form_deal_with_its_salesperson" time="0.111" /><testcase classname="packages.kx-core-crm.tests.test_web_enquiry_db" name="test_an_enquiry_after_a_chat_joins_the_chats_deal" time="0.078" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_scenario_1_advance_then_won_with_the_reorder_date" time="0.404"><failure message="AssertionError: assert 'READY_TO_CLOSE' == 'PAYMENT'&#10;  &#10;  - PAYMENT&#10;  + READY_TO_CLOSE">databases = &lt;kx.core.db.Databases object at 0x74f4596d6e10&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f458b38280&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f458b02e10&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_scenario_1_advance_then_won_with_the_reorder_date(databases: Databases, deps: CrmDeps) -&gt; None:
+        deal_id = await agreed_deal(databases, deps)
+        async with databases.transaction(CRM) as s:  # an amount needs its currency (it could not be read back)
+            with pytest.raises(RuleViolation, match="currency"):
+                await orders.record_payment(s, deps, deal_id, Actor.user(SARA), amount=D(6562))
+        async with databases.transaction(CRM) as s:
+            pay = await orders.record_payment(
+                s,
+                deps,
+                deal_id,
+                Actor.user(SARA),
+                amount=D("6562.50"),
+                currency="aed",
+                method="bank transfer",
+                reference="TT-1001",
+                proof_s3_key="pack/payments/tt-1001.pdf",
+            )
+            assert (pay.currency, pay.proof_s3_key) == ("AED", "pack/payments/tt-1001.pdf")
+&gt;           assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"  # the advance moves it to PAYMENT
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: assert 'READY_TO_CLOSE' == 'PAYMENT'
+E             
+E             - PAYMENT
+E             + READY_TO_CLOSE
+
+packages/kx-core-crm/tests/test_won_lost_db.py:61: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_won_needs_the_advance" time="0.394"><failure message="Failed: DID NOT RAISE RuleViolation">databases = &lt;kx.core.db.Databases object at 0x74f458dac470&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f468838ff0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f468596870&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_won_needs_the_advance(databases: Databases, deps: CrmDeps) -&gt; None:
+        deal_id = await agreed_deal(databases, deps)
+        async with databases.transaction(CRM) as s:
+&gt;           with pytest.raises(RuleViolation):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: DID NOT RAISE RuleViolation
+
+packages/kx-core-crm/tests/test_won_lost_db.py:81: Failed</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_advance_confirmed_without_details_then_won_without_a_reorder_date" time="0.858"><failure message="AssertionError: assert 'READY_TO_CLOSE' == 'PAYMENT'&#10;  &#10;  - PAYMENT&#10;  + READY_TO_CLOSE">databases = &lt;kx.core.db.Databases object at 0x74f45b1d9070&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x74f45b1d67b0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...tle object at 0x74f45b12c6b0&gt;, sender=None, caller=None, fx_source=None, kill_switch=None, push=None, production=False)
+
+    async def test_advance_confirmed_without_details_then_won_without_a_reorder_date(
+        databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        """§15.1-2 (11 Nov, D20): confirming the advance is required, its details are optional; marking WON is
+        mandatory, the expected re-order date optional."""
+        deal_id = await agreed_deal(databases, deps)
+        async with databases.transaction(CRM) as s:
+            pay = await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
+            assert (pay.amount, pay.currency, pay.method) == (None, None, None)
+&gt;           assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"
+E           AssertionError: assert 'READY_TO_CLOSE' == 'PAYMENT'
+E             
+E             - PAYMENT
+E             + READY_TO_CLOSE
+
+packages/kx-core-crm/tests/test_won_lost_db.py:94: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_manager_reopens_a_lost_deal_to_the_stage_it_was_lost_from" time="0.154" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_lost_closes_open_approvals_change_requests_and_unused_grants" time="0.340" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_lost_reasons_are_section_15" time="0.024" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_lost_with_a_new_reason_and_a_note" time="0.133" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_scenario_9_lost_is_proposed_14_days_after_the_last_follow_up" time="0.024" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost" time="0.287" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_a_reply_stops_the_lost_proposal" time="0.257" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_won_notifies_manager_and_md_and_thanks_the_buyer" time="0.414" /><testcase classname="packages.kx-core-crm.tests.test_won_lost_db" name="test_opt_out_pauses_the_deal_for_the_salesperson" time="0.161" /><testcase classname="packages.kx-core-crm.tests.test_workbook_db" name="test_a_downloaded_workbook_uploads_back_with_no_change" time="0.070" /><testcase classname="packages.kx-core-crm.tests.test_workbook_db" name="test_apply_updates_crm_prices_and_sends_only_details_to_the_cms" time="0.221" /><testcase classname="packages.kx-core-crm.tests.test_workbook_db" name="test_apply_refuses_a_stale_preview_or_a_file_with_errors" time="0.403" /></testsuite></testsuites>

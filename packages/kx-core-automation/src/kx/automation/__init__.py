@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from kx.automation.calls.channel import TelnyxCaller
     from kx.automation.email.chain import EmailChain, EmailVendor
     from kx.automation.email.channel import EmailSender
+    from kx.automation.email.mx import DnsDomainCheck
     from kx.automation.email.stalwart import JmapClient, MailboxPoller, StalwartSender
     from kx.automation.followups.service import FollowUps
     from kx.automation.handlers import EventHandlers
@@ -62,6 +63,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "JmapClient": ("kx.automation.email.stalwart", "JmapClient"),
     "MailboxPoller": ("kx.automation.email.stalwart", "MailboxPoller"),
     "StalwartSender": ("kx.automation.email.stalwart", "StalwartSender"),
+    "DnsDomainCheck": ("kx.automation.email.mx", "DnsDomainCheck"),  # #144 the MX check
     "TelnyxCaller": ("kx.automation.calls.channel", "TelnyxCaller"),
     # staff alerts, follow-ups, price checks
     "ApprovalLadder": ("kx.automation.alerts.service", "ApprovalLadder"),
@@ -87,6 +89,7 @@ __all__ = [
     "AutomationSettings",
     "Bucket",
     "CallBridge",
+    "DnsDomainCheck",
     "EmailChain",
     "EmailSender",
     "EmailVendor",

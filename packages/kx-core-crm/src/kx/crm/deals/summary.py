@@ -12,6 +12,7 @@ salesperson is told." (§8.2 step 4).
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from sqlalchemy import select
@@ -30,6 +31,7 @@ from kx.crm.quotes.api import (
     SummaryDocument,
     SummaryLine,
     local_today,
+    plain_spec,
     summary_caption,
     summary_key,
     summary_phrase,
@@ -58,20 +60,37 @@ async def build_summary(
         language=contact.language,
         buyer_name=contact.full_name or "",
         buyer_company=company.name if company else None,
-        lines=tuple(
-            SummaryLine(
-                description=name or req.product_text or "",
-                code=sku,
-                quantity=req.quantity,
-                unit=req.unit,
-                spec=tuple((str(k), str(v)) for k, v in (req.spec or {}).items() if v not in (None, "")),
-            )
-            for req, name, sku in rows
-        ),
+        lines=tuple(_line(req, name, sku) for req, name, sku in rows),
         delivery_country=first.delivery_country if first else None,
         delivery_city=first.delivery_city if first else None,
         needed_by=first.needed_by if first else None,
         letterhead=await company_svc.letterhead(session, deps),
+    )
+
+
+def _number(value: object) -> Decimal | None:
+    try:
+        return Decimal(str(value)) if value not in (None, "") else None
+    except InvalidOperation:
+        return None
+
+
+def _line(req: DealRequirement, name: str | None, sku: str | None) -> SummaryLine:
+    """#286 (16 Dec): the line in plain words: the units with the pieces beside them, the buyer's own
+    specifications, and the shipping cartons once planned; the CRM's own keys never reach the buyer."""
+    spec = req.spec or {}
+    cartons, per = _number(spec.get("cartons")), _number(spec.get("carton_pcs"))
+    per_units = _number(spec.get("carton_units"))  # #284: cartons counted in units
+    return SummaryLine(
+        description=name or req.product_text or "",
+        code=sku,
+        quantity=req.quantity,
+        unit=req.unit,
+        spec=plain_spec(spec),
+        units=_number(spec.get("erp_units")),
+        cartons=int(cartons) if cartons else None,
+        carton_pcs=int(per) if per else None,
+        carton_units=per_units,
     )
 
 
@@ -123,6 +142,7 @@ async def send_requirement_summary(
                 email=email,
                 language=contact.language,
                 buyer_country=doc.delivery_country,
+                continue_url=deps.continue_link(deal.id) if deps.continue_link else None,  # #299
             ),
         ),
     )

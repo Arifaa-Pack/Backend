@@ -13,7 +13,7 @@ import uuid
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 from decimal import Decimal
-from typing import Final, Literal
+from typing import Final, Literal, TypeGuard
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,9 +21,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import (
     AiRole,
     AllowedPrice,
+    CartonPlan,
     ChangeField,
     ChangeType,
     Channel,
+    ChannelLink,
+    CheckKind,
+    ContactCheckView,
+    ContactOutcome,
     ContactPatch,
     ContactView,
     CounterVerdict,
@@ -31,8 +36,10 @@ from kx.core.contracts import (
     DealContext,
     DealStage,
     DeliveryEstimateView,
+    DeliveryTerms,
     OptOutScope,
     QualifyResult,
+    QuoteEmailCopy,
     QuoteLineView,
     QuoteView,
     RequirementPatch,
@@ -42,9 +49,10 @@ from kx.core.contracts import (
 )
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
-from kx.core.identity import phone_kind
+from kx.core.identity import phone_kind, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
+from kx.crm._shared import english as message_english
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor
 from kx.crm.approvals import service as approvals
@@ -52,7 +60,7 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
-from kx.crm.deals import followups, takeover
+from kx.crm.deals import followups, identity, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -74,7 +82,7 @@ from kx.crm.pricing.service import (
     current_costing,
     lead_time_text,
 )
-from kx.crm.quotes import grants
+from kx.crm.quotes import grants, issuing
 from kx.crm.quotes import service as quotes
 from kx.crm.quotes.allowed import issued_offer
 from kx.crm.rules import pause_reason
@@ -95,7 +103,24 @@ def contact_view(c: Contact, company: Company | None) -> ContactView:
         phone_status=c.phone_status,
         phone_kind=phone_kind(number) if (number := c.whatsapp_e164 or c.phone_e164) else None,
         quote_channel=_quote_channel(c),
+        email_ref=_ref("email", c.email),
+        phone_ref=_ref("phone", c.whatsapp_e164 or c.phone_e164),
+        confirmed=identity.is_confirmed(c),  # #179: the double tick
     )
+
+
+def _is_check_kind(kind: str) -> TypeGuard[CheckKind]:
+    return kind in identity.CHECK_KINDS
+
+
+def _ref(kind: Literal["email", "phone"], address: str | None) -> str | None:
+    """WP-H7: the stored address as a hash (ContactView.email_ref / phone_ref)."""
+    if not address:
+        return None
+    try:
+        return recipient_hash(kind, address)
+    except ValueError:
+        return None
 
 
 def _quote_channel(c: Contact) -> str | None:
@@ -107,7 +132,22 @@ def _quote_channel(c: Contact) -> str | None:
         return None
 
 
-def requirement_view(r: DealRequirement, sku: str | None) -> RequirementView:
+def _delivery_terms(value: str | None) -> DeliveryTerms | None:
+    """#322: the stored answer as the contract's type (the column's check allows only these two)."""
+    if value == "collect":
+        return "collect"
+    if value == "deliver":
+        return "deliver"
+    return None
+
+
+def _int(value: object) -> int | None:
+    return int(str(value)) if value not in (None, "") else None
+
+
+def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = None) -> RequirementView:
+    spec = r.spec or {}
+    units = spec.get("erp_units")
     return RequirementView(
         requirement_id=r.id,
         product_sku=sku,
@@ -119,6 +159,13 @@ def requirement_view(r: DealRequirement, sku: str | None) -> RequirementView:
         delivery_country=r.delivery_country,
         delivery_city=r.delivery_city,
         needed_by=r.needed_by,
+        delivery_terms=_delivery_terms(r.delivery_terms),
+        units=Decimal(str(units)) if units is not None else None,
+        unit_label=packing,
+        carton_pcs=_int(spec.get("carton_pcs")),
+        cartons=_int(spec.get("cartons")),
+        carton_plan=spec.get("carton_plan"),
+        carton_units=Decimal(str(spec["carton_units"])) if spec.get("carton_units") else None,  # #284
     )
 
 
@@ -141,15 +188,18 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
                 line_total=ln.line_total,
             )
             for ln in lines
+            if ln.line_type != "freight"
         ),
+        # #322: the freight line apart, so a one-product quote with freight is still one item for the AI
+        freight=sum((ln.line_total for ln in lines if ln.line_type == "freight"), Decimal(0)) or None,
     )
 
 
 log = get_logger(__name__)
 # §16: no follow-up after the final quote (READY_TO_CLOSE stops them for good; none on PAYMENT, WON, LOST)
-_NO_FOLLOW_UPS: Final = frozenset(
-    {DealStage.READY_TO_CLOSE, DealStage.PAYMENT, DealStage.WON, DealStage.LOST}
-)
+_NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
+# #246: a version drafted and not yet approved (a new draft would supersede it)
+_WAITING_APPROVAL: Final = ("draft", "pending_approval", "overdue")
 
 
 class CrmGatewayImpl:
@@ -163,11 +213,15 @@ class CrmGatewayImpl:
         return self._dbs.transaction(LogicalDb.CRM)
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
     ) -> uuid.UUID:
         async with self._tx() as s:
             deal = await deal_svc.resolve_deal(
-                s, channel, address, visitor_ref, Actor.system(f"inbound:{channel}")
+                s, channel, address, visitor_ref, Actor.system(f"inbound:{channel}"), current=current
             )
             return deal.id
 
@@ -181,21 +235,92 @@ class CrmGatewayImpl:
                 s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
             )
 
-    async def open_deal(self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole) -> uuid.UUID:
-        """#115 (D6b): a new deal for the same buyer, for a new product or a separate order."""
+    async def open_deal(
+        self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        """#115 (D6b): a new deal for the same buyer, for a new product or a separate order (#223)."""
         async with self._tx() as s:
             from_deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            return (await deal_svc.open_deal_for_product(s, from_deal, first_line, Actor.ai(actor))).id
+            opened = await deal_svc.open_deal_for_product(
+                s, from_deal, first_line, Actor.ai(actor), separate_order=separate_order
+            )
+            return opened.id
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
         """#115 (D6b): another open deal of the same buyer, by its number."""
         async with self._tx() as s:
             return (await deal_svc.other_open_deal(s, await deal_svc.get_deal(s, deal_id), number)).id
 
-    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
         async with self._tx() as s:
-            await deal_svc.patch_contact(
-                s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            return await deal_svc.link_telegram(s, deal, chat_id, Actor.ai(actor))
+
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            return await deal_svc.link_whatsapp(s, deal, phone, Actor.ai(actor))
+
+    async def plan_cartons(
+        self,
+        deal_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        units_per_carton: Decimal | None,
+        *,
+        confirmed: bool,
+        source: Literal["ai_suggestion", "buyer"],
+        actor: AiRole,
+    ) -> CartonPlan | None:
+        """4 Dec: the shipping cartons of one line (the backend counts them; the AI only suggests a size).
+        #284 (16 Dec): the size in units per carton."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            plan = await deal_svc.plan_cartons(
+                s,
+                deal,
+                requirement_id,
+                units_per_carton,
+                confirmed=confirmed,
+                source=source,
+                actor=Actor.ai(actor),
+            )
+        return CartonPlan.model_validate(plan) if plan is not None else None
+
+    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome:
+        """Save what the buyer gave and say what became of the phone and email they typed (#175, #188,
+        #297): never whose they are."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            before = deal.primary_contact_id
+            contact = await deal_svc.patch_contact(s, deal, patch, Actor.ai(actor))
+            return await deal_svc.contact_outcome(
+                s, deal, contact, patch, moved=deal.primary_contact_id != before, actor=Actor.ai(actor)
+            )
+
+    async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
+        """#179 (16 Dec): the details the buyer is shown to confirm, from the CRM (the AI never sees them)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            contact = await deal_svc.contact_of(s, deal)
+            show = await identity.contact_check(s, deal, contact, Actor.ai(actor))
+            return ContactCheckView(details=tuple((k, v) for k, v in show.items() if _is_check_kind(k)))
+
+    async def note_probable_buyer(
+        self, deal_id: uuid.UUID, earlier_deals: tuple[uuid.UUID, ...], actor: AiRole
+    ) -> None:
+        """#182: "probably <buyer>" for the salesperson, from the same browser's earlier visits."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id)
+            contact = await deal_svc.contact_of(s, deal)
+            await identity.note_probable_buyer(s, deal, contact, earlier_deals, Actor.ai(actor))
+
+    async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
+        """#179: the buyer's answer to the check (read by the AI from their message, #301)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            contact = await deal_svc.contact_of(s, deal)
+            return await identity.confirm_contact(
+                s, deal, contact, wrong, actor=Actor.ai(actor), now=self._deps.now()
             )
 
     async def try_qualify(
@@ -214,9 +339,25 @@ class CrmGatewayImpl:
         """Draft the quote. A product the AI may not price (custom, printed, unpriced: D8) becomes a
         "Pricing needed" task; a quantity below the MOQ or outside the tiers becomes a change request (D12).
         Either way the buyer is told the sales team prepares the quotation; the AI never guesses a price.
-        The same code drafts the first quote of a deal a salesperson entered by hand (WP-E6, #103)."""
+        The same code drafts the first quote of a deal a salesperson entered by hand (WP-E6, #103).
+        #246 (16 Dec): the CRM drafts the first quote itself at full qualification (`jobs.on_deal_qualified`),
+        so a version still waiting for approval is never drafted again (a second draft would supersede it);
+        both take the deal row first."""
         async with self._tx() as s:
+            await deal_svc.get_deal(s, deal_id, lock=True)
+            latest = await quotes.latest_version(s, deal_id)
+            if latest is not None and latest.status in _WAITING_APPROVAL:
+                log.info("gateway.quote_already_waiting", deal_ref=str(deal_id), status=latest.status)
+                return
             await quotes.draft_first_quote(s, self._deps, deal_id, Actor.ai(actor))
+
+    async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
+        """#148 (16 Dec): the buyer asked for the quotation by email as well (the AI read it in any words)."""
+        async with self._tx() as s:
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            outcome = await issuing.quote_by_email_too(s, self._deps, deal, Actor.ai(actor))
+        log.info("gateway.quote_email_copy", deal_ref=str(deal_id), outcome=outcome)
+        return outcome
 
     async def evaluate_counter(
         self,
@@ -247,7 +388,9 @@ class CrmGatewayImpl:
         the manager decides; anything else -> a review for the salesperson. The AI keeps the buyer engaged."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            if deal.opted_out_at is None:
+            if deal.opted_out_at is not None:  # WP-G4c: the buyer stopped everything; nothing to pause
+                log.info("gateway.pause_skipped", reason=reason, why="opted_out")
+            else:
                 db_reason = pause_reason(reason)
                 await negotiation.pause_ai(
                     s,
@@ -262,9 +405,14 @@ class CrmGatewayImpl:
                     actor=Actor.ai(actor),
                 )
 
-    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         async with self._tx() as s:
-            await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor))
+            await negotiation.read_back_terms(s, self._deps, deal_id, Actor.ai(actor))
+
+    async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """19 Dec: the AI drafts the final quote only on the buyer's yes to the terms it read back."""
+        async with self._tx() as s:
+            await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor), confirmed=True)
 
     async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None:
         """A follow-up the buyer asked for. §16 (4 Dec SRS review): never after the final quote
@@ -342,6 +490,14 @@ class CrmGatewayImpl:
                 # site chat still got the day-N follow-up (4 Dec SRS review)
                 await followups.on_buyer_message(s, await self._deps.settings.get(s), deal, self._deps.now())
 
+    async def save_english(self, line_id: int, original: str, english: str) -> bool:
+        async with self._tx() as s:
+            return await message_english.save(s, line_id, original, english)
+
+    async def save_winback(self, deal_id: uuid.UUID, task_ref: uuid.UUID, text: str | None) -> bool:
+        async with self._tx() as s:
+            return await winback.save_draft(s, deal_id, task_ref, text)
+
     async def raise_change_request(
         self,
         deal_id: uuid.UUID,
@@ -412,9 +568,9 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
     req_rows = (
         (
             await s.execute(
-                select(DealRequirement, Product.sku)
+                select(DealRequirement, Product.sku, Product.erp_packing)
                 .outerjoin(Product, Product.id == DealRequirement.product_id)
-                .where(DealRequirement.deal_id == deal.id)
+                .where(DealRequirement.deal_id == deal.id, DealRequirement.deleted_at.is_(None))
                 .order_by(DealRequirement.created_at)
             )
         )
@@ -429,6 +585,8 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
     left = await negotiation.steps_left(s, deal, settings)
     quiet, fallback = await takeover.channel_state(s, settings, deal, deps.now())
     estimate = await _latest_estimate(s, deal.id)
+    owner = await staff.owner_of(s, deal)
+    terms = await negotiation.agreed_terms(s, deal, settings) if offer is not None else None
     return DealContext(
         deal_id=deal.id,
         number=deal.number,
@@ -436,14 +594,14 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         ai_enabled=deal.ai_enabled and settings.flag("ai_enabled", True),
         currency=deal.currency,
         contact=contact_view(contact, company),
-        requirements=tuple(requirement_view(r, sku) for r, sku in req_rows),
+        requirements=tuple(requirement_view(r, sku, packing) for r, sku, packing in req_rows),
         missing_fields=await deal_svc.missing_for(s, deal),
         latest_quote=latest_quote,
         allowed_prices=prices,
         concessions_left=left,
         estimated_delivery=(estimate.confirmed_date or estimate.estimated_delivery) if estimate else None,
         next_action_at=deal.next_action_at,
-        salesperson_name=owner.full_name if (owner := await staff.owner_of(s, deal)) else None,
+        salesperson_name=owner.full_name if owner else None,
         change_request_hours=settings.change_request_sla_working_hours,
         ai_paused_reason=deal.ai_paused_reason,
         team_available=settings.alert_window().contains(deps.now()),
@@ -451,6 +609,9 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         quiet_channels=quiet,
         fallback_channels=fallback,
         other_open_deals=await deal_svc.other_open_deals(s, deal),  # #115 (D6b)
+        agreement=await negotiation.agreement_state(s, deal),  # 19 Dec: confirm twice, then locked
+        latest_offer=terms[1] if terms is not None else None,
+        salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
     )
 
 

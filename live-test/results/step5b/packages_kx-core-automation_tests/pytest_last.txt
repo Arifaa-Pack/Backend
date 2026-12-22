@@ -1,0 +1,20 @@
+........................................................................ [ 55%]
+..........................................................               [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+3.22s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+1.05s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.62s teardown packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_the_crm_stops_followups_by_event
+0.15s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_voice_note_becomes_text_and_its_audio_is_not_kept
+0.13s call     packages/kx-core-automation/tests/test_auto_jobs.py::test_retry_backs_off_then_fails
+0.08s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_a_reply_over_the_recipient_limit_is_held_then_refused_past_five_minutes
+0.06s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.05s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_priced_template_hash_covers_rendered_params
+0.04s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_admin_adds_channel_accounts_without_sql
+0.04s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_followup_weekly_cap_and_window
+exit=0

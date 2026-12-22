@@ -23,23 +23,36 @@ from kx.agents.memory.service import TurnStore
 from kx.agents.orm import SCHEMA
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
+from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
-from kx.core.contracts import AiRole, BuyerChannel, MessageSender, OutboundKind, OutboundRequest
+from kx.core.causes import FIXES
+from kx.core.contracts import (
+    AiRole,
+    BuyerChannel,
+    ChannelLink,
+    MessageSender,
+    OutboundKind,
+    OutboundRequest,
+)
 from kx.core.db import Databases
 from kx.core.event_payloads import (
     ChangeRequestClosed,
     ContactAnonymised,
     KbContentPublished,
     MessageReceived,
+    MessageRecorded,
     QuoteApproved,
     QuoteCorrectionRequested,
     QuoteRejected,
+    QuoteSubmitted,
     SpecialPriceSet,
+    StaffReplied,
+    WinbackDue,
     parse_payload,
 )
 from kx.core.events import Event, inbox_once
-from kx.core.logging import get_logger
+from kx.core.logging import bind_ids, get_logger
 from kx.core.money import plain
 from kx.core.settings import LogicalDb
 
@@ -68,6 +81,7 @@ SPECIAL_PRICE_INSTRUCTION = (
 
 HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.MESSAGE_RECEIVED: "agents.reply",
+    ev.QUOTE_SUBMITTED: "agents.cover_note",  # D9 / #246 (16 Dec): the AI's line for the quote message
     ev.QUOTE_APPROVED: "agents.quotation_resume",
     ev.QUOTE_REJECTED: "agents.quotation_resume",
     ev.QUOTE_CORRECTION_REQUESTED: "agents.quotation_resume",
@@ -75,6 +89,9 @@ HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.SPECIAL_PRICE_SET: "agents.tell_special_price",
     ev.CONTACT_ANONYMISED: "agents.anonymise",
     ev.KB_CONTENT_PUBLISHED: "agents.kb_reindex",
+    ev.MESSAGE_RECORDED: "agents.english",  # #323 (16 Dec): the English of a message line for the salesperson
+    ev.DEAL_WINBACK_DUE: "agents.winback",  # #232 (16 Dec): the win-back draft for the salesperson to check
+    ev.STAFF_REPLIED: "agents.staff_line",  # 19 Dec: what a salesperson wrote joins the AI's history
 }
 
 
@@ -123,6 +140,7 @@ class AgentHandlers:
     def handlers(self) -> dict[str, EventHandler]:
         impl: dict[str, EventHandler] = {
             ev.MESSAGE_RECEIVED: self._message,
+            ev.QUOTE_SUBMITTED: self._cover_note,
             ev.QUOTE_APPROVED: self._quote,
             ev.QUOTE_REJECTED: self._quote,
             ev.QUOTE_CORRECTION_REQUESTED: self._quote,
@@ -130,6 +148,9 @@ class AgentHandlers:
             ev.SPECIAL_PRICE_SET: self._special_price,
             ev.CONTACT_ANONYMISED: self._anonymise,
             ev.KB_CONTENT_PUBLISHED: self._kb,
+            ev.MESSAGE_RECORDED: self._english,
+            ev.DEAL_WINBACK_DUE: self._winback,
+            ev.STAFF_REPLIED: self._staff_line,
         }
         return {t: self._once(HANDLERS[t], h) for t, h in impl.items()}
 
@@ -150,6 +171,7 @@ class AgentHandlers:
                     )
                 ).first()
             if seen is not None:
+                log.debug("agents.event_already_handled", handler=name)
                 return
             await handler(event)
             async with self.databases.transaction(LogicalDb.AGENTS) as s:
@@ -176,18 +198,67 @@ class AgentHandlers:
 
         return send
 
+    async def _linked_deal(self, payload: str, addr: ReplyAddress) -> ChannelLink | None:
+        """4 Dec: the deal a website t.me link names (signed, 24 h); the chat joins that buyer. #165 (16 Dec):
+        the same for the wa.me link's reference on WhatsApp. None for an expired or forged link: the chat then
+        starts as a new buyer, as before. 19 Dec: the CRM may refuse the join (a second account, or another
+        buyer's chat); the result says which, so the buyer is told why the chat is a new one."""
+        links = self.service.channel_links
+        deal = links.read(payload) if links is not None else None
+        if deal is None or addr.channel not in ("telegram", "whatsapp"):
+            log.info("agents.channel_link_refused", channel=addr.channel)
+            return None
+        if addr.channel == "whatsapp":
+            return await self.service.gateway.link_whatsapp(deal, addr.address, AiRole.ORCHESTRATOR)
+        return await self.service.gateway.link_telegram(deal, addr.address, AiRole.ORCHESTRATOR)
+
+    async def _link_notice(
+        self, link: ChannelLink | None, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, text: str
+    ) -> None:
+        """19 Dec (Hamthan): a buyer whose link opened a separate chat reads why, before the AI's answer, so
+        nobody thinks the earlier conversation was lost (or that it is someone else's)."""
+        if link is None or link.outcome == "linked":
+            return
+        phrase = Phrase.LINK_USED if link.outcome == "link_used" else Phrase.CHAT_TAKEN
+        channel = "Telegram" if addr.channel == "telegram" else "WhatsApp"
+        language = reply_language(text, None)
+        line = self.service.prompts.phrase(phrase, language).format(channel=channel)
+        await self._deliver(addr, deal_ref, f"link-notice:{event.event_id}")(line, language)
+        log.info("agents.link_notice_sent", outcome=link.outcome, channel=addr.channel)
+
+    async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
+        """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
+        the AI may have moved it, 4 Dec), else the newest open deal."""
+        current = None
+        if self.databases is not None:  # unit tests wire the handlers without a database
+            async with self.databases.transaction(LogicalDb.AGENTS) as s:
+                current = await TurnStore.deal_of_thread(s, thread_key)
+        return await self.service.gateway.resolve_deal(addr.channel, addr.address, None, current=current)
+
     async def _message(self, event: Event) -> None:
         m = parse_payload(event, MessageReceived)
         if not m.sender_verified:  # M8: a forged sender gets no AI answer (staff review it)
             log.info("agents.unverified_sender_no_reply", message_ref=str(m.message_ref))
             return
+        if m.junk:  # #145 (16 Dec): filed as junk by the spam filter: staff check it, the AI never answers
+            log.info("agents.junk_email_no_reply", message_ref=str(m.message_ref))
+            return
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
+        link = None
+        if m.start_payload and addr is not None:
+            link = await self._linked_deal(m.start_payload, addr)
+        if link is not None and link.outcome == "linked" and link.deal_id is not None:
+            deal_ref = link.deal_id  # 4 Dec: the website buyer tapped the t.me link
         if deal_ref is None and addr is not None:
-            deal_ref = await self.service.gateway.resolve_deal(addr.channel, addr.address, None)
+            deal_ref = await self._current_deal(f"{m.channel}:{m.thread_ref}", addr)
         if deal_ref is None or not m.text.strip():
-            log.info("agents.message_skipped", message_ref=str(m.message_ref))
+            reason = "no_deal" if deal_ref is None else "empty_text"
+            log.info("agents.message_skipped", message_ref=str(m.message_ref), reason=reason)
             return
+        if addr is not None:  # 19 Dec: the link opened a separate chat: say so first
+            await self._link_notice(link, addr, deal_ref, event, m.text)
+        bind_ids(deal_ref=deal_ref)  # WP-G4b: the deal this turn runs on (resolved or linked just now)
         if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
             log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
             return
@@ -197,6 +268,7 @@ class AgentHandlers:
             # usually spent it already, so only a quiet worker waits (never longer than the window)
             age = (datetime.now(UTC) - m.received_at).total_seconds()
             if 0 <= age < self.merge_seconds:
+                log.debug("agents.merge_wait", seconds=round(self.merge_seconds - age, 1))
                 await asyncio.sleep(self.merge_seconds - age)
             texts = await self.burst.unanswered(m.thread_ref, m.message_ref)
             if texts is None:
@@ -207,6 +279,8 @@ class AgentHandlers:
                 log.info("agents.messages_merged", message_ref=str(m.message_ref), count=len(texts))
         key = f"agent-reply:{event.event_id}"
         deliver = self._deliver(addr, deal_ref, key) if addr else None
+        if deliver is None:  # the AI still answers (timeline), but nothing can be sent
+            log.warning("agents.no_reply_address", thread=str(m.thread_ref))
         await self.service.handle_turn(
             InboundTurn(
                 channel=m.channel,
@@ -216,7 +290,7 @@ class AgentHandlers:
                 trigger_event=event.event_type,
                 trigger_event_id=event.event_id,
                 contact_ref=m.contact_ref,
-                stop_word=m.stop_in_sentence,
+                stop_word=m.stop_word or m.stop_in_sentence,  # #302: an exact STOP: the AI asks first
                 # #115 (D6b): the same reply (same key) with the deal the AI moved to
                 retarget=(lambda moved: self._deliver(addr, moved, key)) if addr else None,
             ),
@@ -232,7 +306,7 @@ class AgentHandlers:
         if event.event_type != ev.MESSAGE_RECEIVED:
             return
         m = parse_payload(event, MessageReceived)
-        if m.opted_out or not m.sender_verified or not m.text.strip():
+        if m.opted_out or not m.sender_verified or m.junk or not m.text.strip():
             return
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref = m.deal_ref
@@ -243,9 +317,61 @@ class AgentHandlers:
         language = reply_language(m.text, None)
         if addr is not None:
             deliver = self._deliver(addr, deal_ref, f"agent-reply:{event.event_id}")
-            await deliver(self.service.prompts.phrase(Phrase.SAFE_REPLY, language), language)
+            line = self.service.prompts.phrase(Phrase.SAFE_REPLY, language)
+            try:  # WP-H3 (15 Dec): never the safe line alone; the deal may be what failed, so it is optional
+                deal = await self.service.gateway.deal_context(deal_ref)
+                line = with_next_question(line, deal, addr.channel, self.service.prompts, language)
+            except Exception:
+                log.warning("agents.last_resort_no_question", deal_ref=str(deal_ref), exc_info=True)
+            await deliver(line, language)
         await self.service.gateway.pause_ai(deal_ref, "exception", AiRole.ORCHESTRATOR)
-        log.error("agents.turn_failed_last_resort", deal_ref=str(deal_ref), event_id=str(event.event_id))
+        log.error(
+            "agents.turn_failed_last_resort",
+            deal_ref=str(deal_ref),
+            event_id=str(event.event_id),
+            cause="ai_turn_failed",
+            fix=FIXES["ai_turn_failed"],
+        )
+
+    async def _cover_note(self, event: Event) -> None:
+        """D9 / #246 (16 Dec): Approval 1 of a quote opened (the CRM drafted it at full qualification, or the
+        AI's or a salesperson's request): the AI writes the line for the message that will carry it. Not for
+        the final quote (Approval 2) or a special price: those carry no such line."""
+        p = parse_payload(event, QuoteSubmitted)
+        if p.kind != "commercial":
+            return
+        await self.service.write_cover_note(
+            p.deal_ref, trigger_event=event.event_type, trigger_event_id=event.event_id
+        )
+
+    async def _english(self, event: Event) -> None:
+        """#323 (16 Dec): a message line that may not be in English: its English beside it in the CRM."""
+        p = parse_payload(event, MessageRecorded)
+        await self.service.write_english(p.line_id, p.text, p.language)
+
+    async def _staff_line(self, event: Event) -> None:
+        """19 Dec (Hamthan: "take over should not be automatic"): a salesperson wrote to the buyer from the
+        CRM inbox and the AI keeps answering on that channel, so the line joins the AI's conversation as what
+        "our team" said: the AI's next answer follows it instead of contradicting it. No conversation there
+        yet (the AI never talked with the buyer on that channel): nothing to add."""
+        p = parse_payload(event, StaffReplied)
+        if self.databases is None or not p.text.strip():
+            return
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            conv = await TurnStore.conversation_on(s, p.deal_ref, p.channel)
+            if conv is None:
+                log.info("agents.staff_line_no_conversation", deal_ref=str(p.deal_ref), channel=p.channel)
+                return
+            await TurnStore.append(s, conv, "human", p.text)
+        log.info("agents.staff_line_added", deal_ref=str(p.deal_ref), channel=p.channel)
+
+    async def _winback(self, event: Event) -> None:
+        """#232 (16 Dec): a deal LOST 3 days ago: the AI drafts one win-back message from the buyer's own
+        conversation; it goes on the salesperson's inbox task (they send, edit or skip it), never to the buyer
+        from here. No draft (a failure, the spend cap, a guard block): the task asks them to write it."""
+        p = parse_payload(event, WinbackDue)
+        text = await self.service.write_winback(p)
+        await self.service.gateway.save_winback(p.deal_ref, p.task_ref, text)
 
     async def _quote(self, event: Event) -> None:
         if event.event_type == ev.QUOTE_APPROVED:

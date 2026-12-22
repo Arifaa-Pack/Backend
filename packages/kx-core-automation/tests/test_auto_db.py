@@ -39,6 +39,7 @@ from kx.core.event_payloads import (
 )
 from kx.core.events import Event
 from kx.core.identity import recipient_hash
+from kx.core.jobs import Job, JobRunner, JobSpec, JobStore
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -332,6 +333,81 @@ async def test_press_2_escalates_to_the_manager_now(auto_db: Any, clock: Clock) 
     await ladder.step(t, 3)  # the pulled-forward step
     assert caller.calls[-1][0] == MANAGER.phone
     assert sender.requests[-1].template_name == "approval_escalation"
+
+
+class NoKicks:
+    async def kick(self, queued: Any, *, resend: bool = False) -> list[uuid.UUID]:
+        return [k.job_id for k in queued]
+
+
+def ladder_through_the_store(
+    db: Any, clock: Clock
+) -> tuple[ApprovalLadder, JobStore, JobRunner, RecordingSender]:
+    """The real ladder on the real job store and runner (the fake scheduler above hid the 17 Dec bug)."""
+    store, sender = JobStore(db, kicker=NoKicks(), clock=clock), RecordingSender()
+    ladder = ApprovalLadder(
+        databases=db,
+        settings=SETTINGS,
+        approvals=Approvals(),
+        voice=VoiceAlerts(db, SETTINGS, Caller(), clock),
+        sender=sender,
+        scheduler=jobs.JobScheduler(store),
+        clock=clock,
+    )
+    runner = JobRunner(store)
+
+    async def step(job: Job) -> None:  # the app's handler (kx.automation.jobs.register_jobs)
+        await ladder.step(LadderTicket.model_validate(job.args["ticket"]), int(job.args["step"]))
+
+    runner.register(jobs.LADDER, JobSpec(step))
+    return ladder, store, runner, sender
+
+
+async def waiting_steps(db: Any) -> list[Any]:
+    return await sql(db, "SELECT id, (args->>'step')::int, run_at FROM scheduled_jobs WHERE status = 'todo'")
+
+
+async def test_every_ladder_step_comes_through_the_job_store(auto_db: Any, clock: Clock) -> None:
+    """Live test 17 Dec: each step queued the next under the approval's one key while its own row was still
+    `running`; the store keeps one live job per key, so no reminder, call or escalation ever came."""
+    ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+    start = clock.now
+    await ladder.start(ticket(clock))
+    ran = []
+    for _ in range(4):
+        [(job_id, step, run_at)] = await waiting_steps(auto_db)
+        clock.now = max(clock.now, run_at)
+        assert await runner.run(job_id) == "done"
+        ran.append((step, run_at - start))
+    assert ran == [
+        (1, timedelta(0)),
+        (2, timedelta(minutes=30)),
+        (3, timedelta(minutes=60)),
+        (4, timedelta(hours=2)),
+    ]
+    assert await waiting_steps(auto_db) == []
+    assert [r.template_name for r in sender.requests] == [
+        "approval_request",
+        "approval_reminder",
+        "approval_escalation",
+    ]
+
+
+async def test_a_step_due_at_night_waits_for_the_morning_through_the_job_store(
+    auto_db: Any, clock: Clock
+) -> None:
+    """A step that falls after 22:00 Dubai re-queues itself for 08:00 while it is running (same bug)."""
+    ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+    clock.now = clock.now.replace(hour=17, minute=45)  # 21:45 Dubai: the reminder falls at 22:15
+    await ladder.start(ticket(clock))
+    [(first, _, _)] = await waiting_steps(auto_db)
+    assert await runner.run(first) == "done"
+    [(second, step, run_at)] = await waiting_steps(auto_db)
+    clock.now = run_at
+    assert await runner.run(second) == "done"  # 22:15 Dubai: outside the alert hours
+    [(_, step_after, morning)] = await waiting_steps(auto_db)
+    assert (step, step_after) == (2, 2) and morning.isoformat() == "2026-11-04T04:00:00+00:00"
+    assert [r.template_name for r in sender.requests] == ["approval_request"]
 
 
 async def test_change_request_runs_the_same_ladder_with_its_own_script(auto_db: Any, clock: Clock) -> None:
@@ -672,8 +748,10 @@ _STOP_MAIL = (
 async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
     auto_db: Any, auth: bytes, verified: bool
 ) -> None:
-    """M8: "STOP" from a forged From address must not opt the real buyer out. The mail is still stored and
-    announced, flagged, without the buyer's contact or deal (never linked by the address alone)."""
+    """M8: "STOP" from a forged From address must not reach the stop flow. The mail is still stored and
+    announced, flagged, without the buyer's contact or deal (never linked by the address alone). #302 (16
+    Dec): a verified STOP stops nothing at once either: it is passed on as a stop word, and the AI asks the
+    buyer to confirm."""
     mid = uuid.uuid4().hex
     raw = auth + _STOP_MAIL.replace(b"{mid}", mid.encode())
     published: list[Event] = []
@@ -691,7 +769,7 @@ async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
         "SELECT count(*) FROM suppressions WHERE address_hash = :h",
         h=recipient_hash("email", "ahmed@buyer.ae"),
     )
-    assert (stops[0][0] > 0) is verified
+    assert stops[0][0] == 0  # nothing stops before the buyer confirms (#302)
     stored = await sql(
         auto_db,
         "SELECT raw->>'sender_verified' FROM inbound_messages WHERE provider_message_id = :m",
@@ -703,7 +781,8 @@ async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
     assert received.payload["sender_verified"] is verified
     assert (received.payload["deal_ref"] is not None) is verified
     assert (received.payload["contact_ref"] is not None) is verified
-    assert received.payload["opted_out"] is verified
+    assert received.payload["opted_out"] is False
+    assert received.payload["stop_word"] is verified  # only a verified sender's STOP reaches the stop flow
 
 
 # ---------------------------------------------------------------- WP7: final quote (§14.5, §17)
@@ -735,3 +814,29 @@ async def test_final_quote_is_sent_then_the_salesperson_alerted_and_the_manager_
     assert (alert.template_name, alert.to_address) == ("final_quote_alert", SALES.whatsapp)
     assert (notice.template_name, notice.to_address) == ("staff_notice", MANAGER.whatsapp)
     assert "Q-2026-00012" in alert.template_params[0] and alert.not_before is not None
+
+
+async def test_a_junk_email_is_kept_flagged_and_never_stops_or_moves_the_thread(auto_db: Any) -> None:
+    """#145 (16 Dec): an email the spam filter filed as junk is read too: stored and announced flagged `junk`
+    (the CRM alerts staff, the AI never answers it), never a stop by rule, and the buyer's thread is not moved
+    ("last heard from" picks the reply channel)."""
+    mid = uuid.uuid4().hex
+    raw = (
+        b"Authentication-Results: mail.arifapack.com; spf=pass; dkim=pass; dmarc=pass\n"
+        + _STOP_MAIL.replace(b"{mid}", mid.encode())
+    )
+    published: list[Event] = []
+    rt = runtime(auto_db, published, FakeMedia(), FakeMedia({"inbound/junk": raw}))
+    await sql(
+        auto_db,
+        "INSERT INTO threads (channel_account_id, external_key, contact_ref, deal_ref) "
+        "SELECT id, 'ahmed@buyer.ae', :c, :d FROM channel_accounts WHERE channel = 'email'",
+        c=uuid.uuid4(),
+        d=uuid.uuid4(),
+    )
+    await jobs._ingest_email(rt, "inbound/junk", junk=True)
+    await jobs.relay_all(rt)
+    (received,) = [e for e in published if e.event_type == ev.MESSAGE_RECEIVED]
+    assert received.payload["junk"] is True and received.payload["stop_word"] is False
+    moved = await sql(auto_db, "SELECT last_inbound_at FROM threads WHERE external_key = 'ahmed@buyer.ae'")
+    assert moved == [(None,)]

@@ -1,7 +1,28 @@
 # v1 change plan
 
-Six plans live in this file:
+Thirteen plans live in this file:
 
+* **19 Dec frontend-list plan (branch `Debug_Logs` + `Hamthan_Fix` in each frontend repo, built and pushed 19 Dec):**
+  Hamthan's answers 1-9 (OPEN_QUESTIONS #351-#355): the frontend team's backend list (FRONTEND_REQUESTS_19DEC.md),
+  the CMS packing field and rich text, the screen fixes of improvment_frontend.md. Work packages FL1-FL6, below, first.
+* **19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8 built 19 Dec; the final live test F1-F6 run 19 Dec):** Hamthan's decisions after his 18 Dec live
+  Telegram and website test (OPEN_QUESTIONS #337-#344). Below, first.
+* **16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come):**
+  Hamthan's answers of 15-17 Dec (OPEN_QUESTIONS part 3: the 19 older questions #144-#173, #175-#188, the tester's
+  102 items #189-#290, #291-#336) in build order: WP-H11 (the authentic test stack, built `f004ea7`), WP-H9, WP-H8,
+  WP-H10, WP-H12, Hamthan's 17 Dec review, the live end-to-end test (the SRS's ten scenarios, passed 17 Dec), the
+  hand-off. Below, first.
+* **15 Dec website chat quality (branch `Debug_Logs`, built 15 Dec, committed `0f08664`):** the website chat never
+  stops on a fixed line, asks the channel before any promise, moves the page, reads the visitor's contact details.
+  Work packages WP-H1 ... WP-H7.
+* **9 Dec detailed server logs (branch `Debug_Logs`, built 9 Dec):** the server shows what a local debug run shows,
+  only secrets hidden; a runtime DEBUG switch; where / who on every line; the whole AI turn in Phoenix. WP-G9 ...
+  WP-G15, below, first. How to use them: `live-test/DEBUGGING.md` section 9 (the server) and 10 (Phoenix).
+* **8 Dec debug logging (branch `Debug_Logs`, built 8-9 Dec):** full step-by-step logs for Hamthan's local
+  end-to-end tests. Work packages WP-G1 ... WP-G8. How to use them: `live-test/DEBUGGING.md`.
+* **4 Dec bug report fixes (branch `Bug_Fix_1`, built 4-5 Dec):** Hamthan's 4 Dec report: website deals replaced,
+  "no such product" at approval, units and cartons, grammar, Telegram from the website, the ERP import not reaching
+  the CMS, CRUD and soft delete, one MD. Work packages WP-F1 ... WP-F11, below, first.
 0. **2 Dec end-to-end test fixes:** backend defects found by the live test of the CRM, CMS and website frontends
    against the backend (report: `docs/handoff/E2E_TEST_REPORT.md`), then Hamthan's 3 Dec answers. Work packages
    WP-E1 … WP-E13 (built 2-3 Dec), WP-E14 … WP-E22 (built 3 Dec), WP-E23 (the live Telegram test fixes) and
@@ -19,7 +40,7 @@ Six plans live in this file:
 
 | Short name | File | What it decides |
 |---|---|---|
-| **SRS** | `docs/Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | Business rules. "§" numbers below refer to it. Read-only, except the lines changed with the owner's permission, each flagged for Arifa's approval and listed under "Changes since 5 Nov" at its top (16 Nov: the §4 / §22 hosting lines; 20 Nov: §2, §4, §5, §6, §7, §9, plus reading aids that change no rule; 1 Dec: Hamthan's answers, marked *(updated 1 Dec)* in §2–§26) |
+| **SRS** | `docs/Arifaa Pack — Detailed Business Flow v1 (SRS basis) (2).md` | Business rules. "§" numbers below refer to it. Read-only, except the lines changed with the owner's permission, each flagged for Arifa's approval and listed under "Changes since 5 Nov" at its top (16 Nov: the §4 / §22 hosting lines; 20 Nov: §2, §4, §5, §6, §7, §9, plus reading aids that change no rule; 1 Dec: Hamthan's answers, marked *(updated 1 Dec)* in §2–§26; then 3, 5 and 9 Dec; 15–16 Dec: the decisions of the 16 Dec build plan, marked *(updated 15 Dec)* / *(updated 16 Dec)*, decided, not built) |
 | **Server plan v2** | `docs/Arifaa Platform — Platforms, Pricing & Fallbacks/Arifaa Platform — Accounts & Server Plan (for Arifa IT) v2.docx` | **The platform per field (§2), paid version cost (§3), free version cost (§4), the server (§5).** Wins over every other platform file |
 | **Platform docs** | same folder: `Recommendation.md`, `Fallback plan.md`, `Options by field.md` (+ `Options by field — alternatives and usage.docx`), `Platform contest.md`, `Official sources.md` | Vendors, fallbacks, costs and measurements. Updated to v2 on 16 Nov; edit them only to follow the server plan |
 
@@ -30,6 +51,257 @@ Keep the rules in `CONTRACTS.md`: packages never import each other; shared helpe
 The 11 Nov and 5 Nov sections keep the file paths of their day (`kx/crm/services/*`, `services/…`, `docs/frontend/…`).
 Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.md`,
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
+
+---
+
+## 19 Dec frontend-list plan (FL1-FL6)
+
+Usability only (Hamthan's rule): no product flow, AI chat, tool, agent, guard or restriction changes.
+
+| WP | What | State |
+|---|---|---|
+| FL1 | Decisions: #345, #347, #349 confirmed; #351 (sales keep the minimum and FX), #352 (no attachments), #353 (one packing field), #354 (rich text), #355 (Claude fixes the screens on `Hamthan_Fix`) | done 87fa827 |
+| FL2 | CRM list items: BE-04 (pending authenticator, crm_0046), BE-03, 07, 08, 09, 10, 20, 21, 24, 25, 27, 29, BE-31 answer | done 020aa0a c3e5f08 afce451 |
+| FL3 | CMS: one packing field (cms_0004), rich text, x-format / x-admin, bulk, order, search, one version, media usage / rename / deleted, list fields | done d1ae7bf; `publish_at` still to build |
+| FL4 | The approver's agreement line per unit (2.3); hand-off and feature map regenerated | done 2f93d54 52ba495 |
+| FL5 | Screens on `Hamthan_Fix`: CRM 6a19510, CMS 9f93449, Website 8990872 (improvment_frontend.md section 0) | done, pushed |
+| FL6 | Live check on `kxlocal`: migrations, the CMS endpoints from outside, the walk-through after the fixes | done (`live-test/results/fe_usability_fixed/`) |
+
+## 19 Dec chat-flow plan (branch `Debug_Logs`, J1-J8)
+
+From Hamthan's 18 Dec live test (his Telegram and website chat, quote Q-2026-00003). One commit each, the §
+and # in the message; % done after each in the session.
+
+| J | What | Commit |
+|---|---|---|
+| J1 | One Telegram account (or WhatsApp number) per website link; a second phone is its own buyer; the "don't share the link" line (#116, #165) | 3d41cfe |
+| J2 | No automatic takeover; a buyer message on a channel taken over by hand alerts the salesperson (#113, D65; crm_0044) | cdcea8a |
+| J3 | Terms read back, then a clear yes drafts the final quote and locks the order; locked-order line with the work phone (§12.2, §14; crm_0045) | 204765b |
+| J4 | One order per product, its reference told to the buyer and printed on the quotation; only the matching lid joins (#115, D6b) | 01997b5 |
+| J5 | The preferred channel only from the buyer's words, the AI asks; the email copy of an approved quote when the email is the buyer's (#184, #148, #147) | e966703 |
+| J6 | A target total becomes a price per piece in code; no invented quantity; ex-works said plainly (§12.2, §14.2, #322) | 2044a2c |
+| J7 | The negotiation note a system line per unit; the waiting line in complete sentences | 70cfdb9 |
+| J8 | SRS *(updated 19 Dec)* lines, OPEN_QUESTIONS, this plan, the hand-off notes, full tests; then the final 3x live test (#344) | e8dec82 |
+| F1 | The final live test (#344): three runs, 10 scenarios on email (Stalwart + the IMAP bridge, test only), Telegram and the website chat; `live-test/FINAL_TEST_19DEC.md` | the test-tooling commit |
+| F2 | Bug: the quote line printed the CRM's own keys ("— erp_units: 100") (#346) | 3ea27c0 |
+| F3 | Bug: two products in one chat, the second order stayed NEW without a quotation (#347) | 3ae500d |
+| F4 | Usability: a NEW deal with no salesperson says why it is refused (#348) | e6b5cde |
+| F5 | Bug: a stop after the quotation was read as a refusal; on a locked order no stop question (#350) | bb697e5 |
+| F6 | The hand-off pack, the feature map and every .md for the final test | the docs commit |
+
+## 16 Dec build plan (branch `Debug_Logs`; steps 0-15 built 16-17 Dec, the frontend and the push to come)
+
+### Why
+
+Hamthan answered every open point on 15-16 Dec, in question rounds: the website contact details (#175-#188), the
+tester's two 5 Dec issue lists (102 items, rows #189-#290, refs F- / N- / K-, 29 rounds), the 19 older questions
+(#144-#173) and the new decisions #291-#330 (#327-#330 from the open-points check of 16 Dec). Each answer is in `docs/OPEN_QUESTIONS.md` part 3 ("Decided 15 Dec" /
+"Decided 16 Dec (Hamthan)"), with the work package that builds it in "Code to change (not done yet, WP-Hx)"; the
+questions for Arifa are in part 1.10, each with what is built meanwhile. The 15 Dec tests also showed that the test
+stack was not the product: an AI proxy (a main cause of the weak replies, #291), fake vendors and a mail bridge sat
+in its path (#315); and the tester's keyword bugs (K-1 … K-8) showed fixed word lists deciding what the AI does
+(#301). Hamthan set the build order on 16 Dec: the authentic test stack first (milestone A), then the AI reading
+every message, the contact details, voice and clear errors, the live end-to-end test, the CRM / CMS fixes.
+
+**State on 17 Dec:** steps 0 to 16 are built (16-17 Dec; the log is `docs/V1_PROGRESS.md`) and `Debug_Logs` is
+pushed (Hamthan, `f45d53a`); the SRS's ten scenarios passed live on 17 Dec (step 14, and pass 3 on the pushed build:
+`docs/AI_TESTED_REPORT.md`); #259 (the safe data loader) is built; every screen change of the 15-17 Dec decisions is
+built on `Hamthan_Fix` in the three frontend repos (`FRONTEND_CHANGES_16DEC.md` section 0). Left: Claude's live
+re-run (its account has no credit), the SES test (#290, the credentials) and the full end-to-end test (#316).
+
+### How the work runs (Hamthan, 16 Dec)
+
+- **Order:** first every `.md` document, the hand-off folder, Claude's memory notes and `CLAUDE.md`; then the backend,
+  step by step; then the frontend code (locally, branch `Hamthan_Fix` in each frontend repo). The Word copies
+  (`docs/word-documents/`, the Word architecture guide) are regenerated only when the product is finished.
+- **One session, no agents:** after parallel agents used the 5-hour token budget in about 20 minutes (16 Dec,
+  06:30 IST), Hamthan chose to continue in a single session; each step ends with its tests passing and a local
+  commit, then a short update with the % done. Push to `Debug_Logs` only at the very end.
+
+### Steps and hours (single session, as given to Hamthan on 16 Dec; estimates)
+
+| # | Step | What is built or done | Hours |
+|---|---|---|---|
+| 0 | Record the last answers | #327-#330 and the confirmed suggestions into OPEN_QUESTIONS and the SRS | 0.5 (done) |
+| 1 | Documents | check and finish the 16 Dec document updates, the hand-off folder, the memory notes, `CLAUDE.md`; commit | 2 |
+| 2 | WP-H9 a: AI router | the AI reads intent with the history (no keyword lists), one SMART reading + a FAST reply per money turn, Gemini prices in the cap (#328) | 3 |
+| 3 | WP-H9 b: AI reply style | 1-3 sentences + one question, one emoji, the AI intro line, ask once, channel read by the AI, transport and date questions, no contact card (built 16 Dec; the contact check moved to step 7) | 3.5 |
+| 4 | WP-H9 c: CRM stages | the new stage flow, no PAYMENT (migration), automatic first quote, NEGOTIATION on the reply, a revised quote stays in NEGOTIATION (#327), payment at WON, separate-order deals  (built 16 Dec) | 3 |
+| 5 | WP-H9 d: website | thinking steps, the greeting for new visitors, browser key, continue link, page moves on names, 5-product lists, Telegram on the enquiry card, 25 s limit, clear errors (built 16 Dec in two parts: status lines, 25 s, Telegram card, page moves and five products, website errors; the browser key, the continue link, the greeting) | 3.5 |
+| 6 | WP-H8 a: AI contact tools | the 'already registered' line, the salesperson's work contact, names from email, the stronger model for hard reads, wa.me link (built 16 Dec; the second channel for a quote, #148, moved to step 11 with the CRM side) | 2.5 |
+| 7 | WP-H8 b: CRM identity | keep only the unregistered detail, staff edit and 'expired details' action, the contact check (#179: the backend shows the buyer their stored details, which the AI never sees) and ✓✓ stored, browser-key match (built 16 Dec: the board by buyer, the check and ✓✓, the phone / email / Telegram edit and 'these details now belong to a new buyer', 'probably <buyer>') | 3 |
+| 8 | Checkpoint 1 | full lint, types and database tests; rebuild; the real stack; the live website test (done 16 Dec: 13 of 13 live checks; two fixes; the mail test #290 waits for the addresses) | 2.5 |
+| 9 | WP-H10 | voice (speech-to-text fix, pause setting, filler, sentence by sentence, one call measured); sign-in (lock-out settings, 24 h one-time passwords, authenticator hints, unlock, MD command); clear errors (built 16 Dec; the real calls with a person on the call move to checkpoint 2) | 4.5 |
+| 10 | WP-H12 a | stops with one confirm (no answer is not a stop), deletion soft then erase (reminder the day before), per-channel kill switch, the manager's rights (built 16 Dec) | 3 |
+| 11 | WP-H12 b | quotes and pricing: preview, approver names, quotes page, the hand-price rule, terms and bank details, 2 decimals per unit, freight line, summary PDF, two channels, quote failures that name the cause (built 16 Dec) | 4.5 |
+| 12 | WP-H12 c | records, catalogue, CMS: add product, company page, deleted items, flags, v2 routes hidden, ERP category / Excel names / import history, units, units per carton, ERP items as CMS drafts, quantities read from the context (#331) (built 16 Dec) | 4.5 |
+| 13 | WP-H12 d | automation: MX check, junk mail, staff Telegram and email alerts, webhook 403, wa.me code (built in step 6), win-back, translations for the salesperson, the day-10 reason (#330), clear CMS errors, request and response bodies in the logs (built 16 Dec) | 4.5 |
+| 13b | Hamthan's 17 Dec review | either second sign-in step for everything (#333), one-time passwords from the admin, manager or MD (#334), the delivery asked once (#335) (built 17 Dec) | 1 |
+| 14 | Checkpoint 2 | every test; rebuild; the live scenarios (website, email in and out, Telegram through the tunnel, voice timing); fixes (#316) (done 17 Dec, #336: the SRS's ten scenarios live per AI model, Claude Sonnet 57/58 and Gemini Pro 54/55 checks, the approval ladder 5/5; nine defects fixed; the real calls with a person and the SES mail test still to run) | 3.5 |
+| 15 | Hand-off and docs | the frontend changes per owner, the tester status, the regenerated API docs, feature map and Word copies (done 17 Dec) | 2.5 |
+| 16 | Frontend code | pull the three frontend repos; the screen changes on branch `Hamthan_Fix` (done 17 Dec: every item; CRM `c5ca2b2`, `5003fa9`; website `9031e44`, `feb6d3d`; CMS `5a51975`, `e27c11b`; `FRONTEND_CHANGES_16DEC.md` section 0) | 6-10 |
+| 17 | Push | `Debug_Logs`, and the frontend branches if Hamthan approves (`Debug_Logs` pushed by Hamthan on 17 Dec, `f45d53a`; the later commits and the frontend branches at the end) | 0.5 |
+| | **Total** | backend and docs about 51 h; frontend 6-10 h | **about 57-61 h** |
+
+### Work packages
+
+| WP | Scope | Decisions it builds (OPEN_QUESTIONS part 3) | Main files | State |
+|---|---|---|---|---|
+| WP-H11 (milestone A) | Test the real product exactly as it runs on the server, only `.env` differs: the root `docker-compose.yml` with the server's processes (worker, worker-ai), a `storage` profile (MinIO, the S3 API of R2) and a `tunnel` profile (Cloudflare quick tunnel, so Telegram calls the real webhook), the API port a setting (`KX_DEV_API_PORT`); `KX_PLATFORM__LLM_PRIMARY` (claude / gemini) and the Gemini model per tier (`KX_APP_GEMINI_MODEL_FAST` / `_SMART` / `_JUDGE`); Postgres health checks over TCP (local and server); the OTLP exporter's retries shown once per 5 minutes; `live-test/` cleaned: the AI proxy and the mail bridge removed, the old stack and dated scripts in `live-test/archive/`, `local-stack.env.example`, `RUN_FROM_SCRATCH.md` rewritten (project `kxlocal`), `scripts/telegram_tunnel.ps1` | #315, #154, #326 (the model settings; the per-turn split is WP-H9); the test side of #171 and #291 (the product calls the paid Gemini key first, Claude capped by the US$4 daily AI limit); still open: #259 (commit the data loader without the cost column, real contacts or secrets and without its two fake WhatsApp channel accounts; a "fill a dev stack" step in FRONTEND_GUIDE) | `kx/core/platform.py`, `kx/core/settings.py`, `arifaa_pack/config.py`, `container.py`, `telemetry.py`, `docker-compose.yml`, `infra/server/stacks/compose.data.yml`, `compose.obs.yml`, `pack.env.example`, `live-test/` | **built 16 Dec** (`f004ea7`) except #259 |
+| WP-H9 | The AI reads every buyer message with the conversation's history and context; no fixed word list decides what happens, except what Hamthan kept fixed (an exact STOP / UNSUBSCRIBE with one confirm question, the safety checks on the AI's own replies, the fast page moves, the voice pause words, the Telegram link check, reading contact details). Chat style (one to three sentences, then one question), page moves on any product or family named, thinking-step lines while the AI works, one greeting before a new visitor writes, a win-back message after LOST, the automatic stage flow without a PAYMENT stage, transport asked once, prices rounded per unit; fewer model calls per turn (one Pro call reads a money turn, Flash writes the reply; target under 10 s) and a 25 s limit per website turn | #301 with #244-#249, #250, #251; #302, #252, #253 (STOP); #303 (deletion: hidden at once, erased after 30 days); #307, #309; kept fixed: #304, #305, #310, #311; #292, #296, #150, #229; #293 (page moves); #313; #233, #308 (greeting); #226; #232 (win-back); #223 (separate order = new deal); #238 (needed-by date); #319, #320, #321, #198, #193 (stages, payments); #322; #151; #326, #171; #243 | `kx/agents/router/service.py`, `graphs/deal.py`, `runtime/` (`service.py`, `next_step.py`, `middleware.py`), `roles/registry.py`, `site/resolver.py`, `tools/site.py`, `website/` (`service.py`, `router.py`, `enquiry.py`), `voice/service.py`, `llm/service.py`; `kx/core/optout.py`, `texts.py`, `contracts.py` (`DealStage`); `kx/crm/rules.py`, `deals/service.py`, `quotes/`, `orders/service.py`, `pricing/`, `retention/service.py`; `kx/automation/inbound/`, `followups/`; a CRM migration; `docs/handoff/` (status events, the greeting timer, the badge) | built 16 Dec: part a (step 2: the router, the deal graph's one SMART reading, FAST replies, Gemini in the AI cap) part b (step 3: reply style, question order, the AI's intro, emoji, closing read by the AI, date and transport) part c (step 4: the stage flow without PAYMENT, the badge, a separate order) and part d (step 5: the website) built 16 Dec |
+| WP-H8 | Contact details by chat text on every channel (website, WhatsApp, Telegram, email), like ChatGPT: no contact card, form or tick boxes, nothing asked twice; consent from the buyer's own typed words (kept as proof); one short check when in doubt; the contact check in one message, shown as a double tick (✓✓) in the CRM; the "already registered" flow (never whose); returning visitors (a 90-day browser key, a 30-day "continue the chat" link); a name from an email signature or address; at most one emoji; the CRM pipeline by buyer; staff edit a buyer's phone, email or Telegram id; a WhatsApp click-to-chat (wa.me) link | #176, #177, #306, #178, #179, #187, #175, #181, #188, #297, #300, #182, #299, #183, #184, #298, #185, #186, #295, #180, #216, #217, #241, #165; closed with the end-to-end test: #222, #225, #235, #237, #239, #240 | `kx/agents/tools/` (`service.py`, `site.py`), `runtime/` (`next_step.py`, `middleware.py`), `roles/registry.py`, `guard/text.py`, `website/` (`service.py`, `router.py`, `contact_reader.py`); `kx/core/contact_text.py`, `signed.py`, `texts.py`; `kx/crm/deals/` (`service.py`, `router.py`), `records/router.py`; `kx/automation/inbound/`, the email inbound path; a CRM revision; `docs/handoff/` (CRM_API, BUGFIX1_FRONTEND_CHANGES) | built 16 Dec (steps 6-7) |
+| WP-H10 | Voice: the speech-to-text backup gets the call's voice detector (Silero); a longer pause tried in real calls; LiveKit's turn detector only if it runs on our own server (the app's notes say the plug-in is deprecated and its replacement calls LiveKit Cloud, which is outside the server plan v2), so it is checked first and not added otherwise; a spoken filler when an answer takes over about 1.5 s, then the reply spoken sentence by sentence; each step of a call measured (Phoenix) and the slow ones fixed; the 10-call load test on the server before voice goes live. Clear errors everywhere: every error a person sees says what is wrong and how to put it right; only the security cases stay vague on purpose, with the full cause in the log | #227, #228, #314, #230; #312, #231 (with #224, #236: the widget shows the real error, frontend hand-off) | `kx/agents/voice/service.py`, `arifaa_pack/adapters.py` (`stt`), `voice_worker.py`, `uv.lock` (the turn-detector plug-in); `kx/core/errors.py` and the routers of `kx.crm`, `kx.agents.website`, `kx.cms`; `kx/crm/deals/service.py` `patch_contact`, `kx/agents/website/router.py` `save_contact` | built 16 Dec (step 9; the real calls and the 10-call load test still to run) |
+| Live end-to-end test (checkpoint 2, step 14) | The whole application on the authentic stack: a scripted buyer on the website and by email, people on Telegram (the real bot through the tunnel), the CRM and CMS screens, voice; the negotiation by the scripted buyer, then by the tester by hand; the side-by-side Claude / Gemini test; money turns measured against the 10 s target and reported to Hamthan; every tester item re-tested | #316, #234, #294, #326; re-tests #172, #236, #290; the items fixed in the code but open until then (#221, #224, #242); #266, #285, #286 checked in it | `live-test/scripts/`, `live-test/results/`, `live-test/TEST_REPORT.md` | done 17 Dec (#336) |
+| WP-H12 | CRM, CMS and platform fixes from the tester items and the older questions: create / edit / soft delete on almost every field, five records read-only (sent quotes, approvals, audit history, consent proofs, messages); add a product; a price-list preview, 422 with every bad row; a "Deleted items" section with details and history; an import history; the Excel's own names and a Category column; units everywhere and units per shipping carton; names on approvals; one company by id; the quotes page; the manager's extra rights; an MD-transfer server command; a kill switch per channel; lock-out settings; unlock frees the PCs; authenticator hints; one-time passwords for 24 h; English translations for the salesperson; ERP items into the CMS; hand-typed prices to the manager only below the minimum; editable quotation terms and bank details; quote failures that name the cause; the v2 material-rate routes hidden; the email MX check (`dnspython`); the Junk folder read; two-channel quotes; staff alerts on Telegram; request and response bodies in the logs; smaller API fixes | #317, #318, #166; #205, #213; #212, #210; #199; #288; #287, #283; #282, #284, #266, #286; #214; #211; #218; #168; #169; #278; #274, #277; #272; #270, #260, #262; #280; #323, #324; #173; #209; #219; #206; #207, #204; #192, #197; #256; #257; #258; #264; #271; #273; #275, #276; #279; #144; #145; #148; #149; frontend hand-off (Nishath): #215, #220; TESTER_HELPER: #261, #263 | `kx/crm/` (`records/`, `trash/`, `screens/`, `pricing/`, `catalogue/`, `quotes/`, `deals/`, `auth/`, `operations/`, `assignment/`, `admin/`, `reports/`, `_shared/`), `kx/automation/` (`email/`, `alerts/`, `webhooks/`), `kx/cms/` (`content/`, `preview/`, `media/`), `kx/agents/memory/` (the translations, #323), `arifaa_pack/accesslog.py`, `kx/core/` (`logging.py`, `settings.py`, `texts.py`), CRM / CMS migrations, the hand-offs; `dnspython` 2.9.2 already in `kx-core-automation`'s `pyproject.toml` and `uv.lock` (`14e81ea`, 16 Dec) | built 16 Dec (steps 10-13) |
+
+Three rows name WP-H9 for work that sits elsewhere here: the test-stack part of #171 and #291 (the paid Gemini key
+first, Claude capped) was done by WP-H11, and the production split between Claude and Gemini (#294) is chosen
+after the side-by-side test of the live end-to-end test (no code until then).
+
+**Rules for this plan (Hamthan, 16 Dec):**
+
+- **Nothing is closed until the whole application is built and passes several end-to-end scenarios** (website,
+  Telegram, email, voice, CRM, CMS) (#316). "Fixed in the code" or "decided" only means ready for that test.
+- **Authentic testing** (#315): the same image and processes as the server (the root `docker-compose.yml`), only
+  `.env` differs, nothing inserted in the product's path; test scripts act only from outside, like a buyer or a
+  staff member (`live-test/RUN_FROM_SCRATCH.md`).
+- **Frontend owners:** the website is Rizwan's; the CRM and CMS screens are Nishath's (Fathima Nishath, also the
+  tester). Each gets a clear hand-off; where a frontend change is small Claude makes it locally so Hamthan can test
+  the whole product, on a `Hamthan_Fix` branch in the website, CRM and CMS repos (#259).
+- **Push at the end:** everything stays local on `Debug_Logs` and is pushed only at the very end (the frontend
+  branches with it).
+- **Production keeps Claude first** (`KX_PLATFORM__LLM_PRIMARY=claude`) until the side-by-side test (#294); the local
+  test stack runs Gemini first.
+- **SRS:** the lines these decisions change (e.g. §5 stages, §6 steps 2 and 8, §8.1, §16; D59) are marked
+  *(updated 15 Dec)* or *(updated 16 Dec)*, the day of the decision, with Hamthan's seventh one-time permission
+  (16 Dec), and listed under "Changes since 5 Nov"; built 16-17 Dec like this plan. ⚠ Arifa must approve
+  them (#119; OPEN_QUESTIONS part 1.10).
+
+---
+
+## 15 Dec website chat quality (live test with live.yml, Groq / Gemini through llm_proxy)
+
+### Why
+
+Hamthan's live website tests (15 Dec): the chat said "Let me check with our sales team." again and again and
+stopped there, then "Our sales team is looking into this ..." on every "please send me the quotation"; it promised
+"our team will contact you / send it on WhatsApp" before the visitor had said how to reach them; "show the product",
+"go to that page", "foils page can you navigate" did not move the page; a visitor who typed name, email and phone
+was sent to the contact card and the enquiry desk; replies ended without a follow-up question. Causes found by
+replaying his conversations against the stack: the test proxy failed every Gemini call (400 "missing
+thought_signature") once Groq's free tier rate-limited (429), so every model failed; a review opened by our own
+failure held every later price ask; nothing stopped the model promising contact or choosing a channel (and an
+opt-in) itself; an empty site map on a stack without CMS content; weak models forgetting the question.
+
+### Work packages
+
+| WP | What | Where |
+|---|---|---|
+| WP-H1 | A review (our own failure, a guard, a person asked for) holds price talk only after a quote; before it, "send me the quotation" is the first quotation; the per-turn facts no longer mention it before a quote | `kx/agents/router/service.py`, `runtime/middleware.py` |
+| WP-H2 | Website: nothing qualified, requested or promised before the visitor chooses WhatsApp, email or Telegram (`try_qualify`, `request_quote`, `handoff_to_human` ask first); a channel or an opt-in only in the visitor's own words (an address is not a choice; D59); one card tick = the choice; the card and the Contact nudge not when we have their details; never sent to the card / enquiry form to retype; the per-turn facts say what we have; a promised Telegram link is always there; the CRM's possible-match note once per deal, saying which detail belongs to whom; no "Contact details captured" when nothing changed | `tools/service.py`, `tools/site.py`, `runtime/next_step.py`, `runtime/middleware.py`, `runtime/service.py`, `website/router.py`, `website/service.py`, `kx/crm/deals/service.py` |
+| WP-H3 | The chat never stops on a fixed line: the safe reply, the price-guard line and the last-resort line carry the next question from the deal (editable texts `ai.next_*`, en + ar); an answer without a question gets one; an empty model answer gets one plain retry before any fixed line; the website is never handed over for our own failure; guards add "Our team will confirm ..." only when the buyer asked about it; prompts and tool results stop telling the model to "say the team will confirm"; hand over only on request or complaint | `runtime/service.py`, `runtime/next_step.py`, `handlers.py`, `guard/*`, `roles/registry.py`, `tools/*`, `kx/core/texts.py` |
+| WP-H4 | Website actions: an empty site map is treated as none (logged with cause / fix); the instant resolver knows "navigate", "go", "redirect", "page" and plurals, and a section keyword alone no longer jumps to the Contact form; the prompt says to show what it talks about and never to say it cannot move pages; internal product ids never reach the buyer | `site/actions.py`, `site/resolver.py`, `runtime/middleware.py` |
+| WP-H5 | Logs: the test proxy logs every attempt, fallback, wait and outage with cause / fix (stdout and SigNoz service `kx-llmproxy`) and puts the reasons in the 529, keeps Gemini's thought signatures, low reasoning effort, waits up to 15 s for a cooled-down model; `turn.handover` and the last-resort line carry cause / fix; Python warnings are a named `python.warning` event; tool calls and guard events are bulk-inserted (the "<sys>:0: SAWarning" flood is gone); explaining an httpx error never raises; the country field tells the model "two-letter ISO code" | `live-test/scripts/llm_proxy.py`, `live.yml`, `runtime/service.py`, `runtime/runs.py`, `orm.py`, `kx/core/logging.py`, `kx/core/causes.py`, `kx/core/contracts.py` |
+| WP-H6 | Email speed: the live-test IMAP bridge stays connected and uses IMAP IDLE (copies a reply the moment Hostinger has it; `*` = any sender); the Stalwart inbox poll 30 -> 10 s (`KX_APP_MAIL_POLL_SECONDS`); outbox relays 5 -> 2 s | `live-test/scripts/imap_bridge.py`, `arifaa_pack/config.py`, `schedule.py` |
+| WP-H7 | The website visitor's email, phone and name from their own words, saved before the AI answers (the email was saved only when the model chose to, and the site sent its copy after the reply). A rule layer (`kx.core.contact_text`: plain, spaced and spelled-out emails, provider slips such as gmial.com, real endings, `phonenumbers`, a name said outright) saves what is sure; the stronger (SMART) model checks a doubt; a doubt that remains is asked once with a fixed editable text (`ai.confirm_email`, `ai.confirm_email_typo`, `ai.confirm_phone`), kept in `visitors.pending_contact` (agents_0010) and answered yes / no / a new value. The enquiry desk stays a form (its fields saved as typed); a mistyped-looking email there is the question after the form, or a salesperson note. The model may not save a doubtful email itself; the site's own post-turn copy of one is held. The price guard no longer reads the digits of an email address as an amount | `kx/core/contact_text.py`, `kx/core/price_guard.py`, `kx/agents/website/contact_reader.py`, `website/service.py`, `website/router.py`, `runtime/*`, `tools/service.py`, `migrations/agents/0010` |
+
+**State:** built 15 Dec and committed on `Debug_Logs` (local; pushed at the end of the 16 Dec plan): `0f08664`
+(WP-H1 … H7 in the product: 979 unit / spec tests passed; ruff, mypy --strict, import-linter clean) and `1cfb2d3`
+(the live-test parts of WP-H5 and WP-H6: the proxy's logs and Gemini signatures, the IMAP bridge). The proxy and the
+bridge were removed again on 16 Dec by WP-H11: the product is now tested without them (#315).
+
+#175 (a visitor whose phone and email belong to two different contacts gets no quotation channel) was decided by
+Hamthan on 15 Dec (with #181, #188): the visitor is asked to check the detail, then a new buyer and deal are made with
+the detail that is not registered. Built in WP-H8 (16 Dec, step 6).
+
+---
+
+## 9 Dec detailed server logs (branch `Debug_Logs`)
+
+### Why
+
+After deploy Hamthan works only from SigNoz (logs, traces) and Phoenix (AI calls). The server was quieter than a
+local debug run (no texts, masked phones, allow-listed state, stack traces without variables), so a live buyer's
+problem could not be traced. Hamthan's decisions (9 Dec): full detail on the server now, only secrets hidden (SRS
+§22 changed with his one-time permission, ⚠ Arifa must approve, OPEN_QUESTIONS #174); INFO on the server plus a
+runtime DEBUG switch; stack-trace variables with secret scrubbing; SigNoz logs 30 days (was 15), traces 30, Phoenix
+60. And: Phoenix must show every detail of the AI calls (memory, history, summaries, channel, endpoint, errors and
+where).
+
+### Work packages
+
+| WP | What | Where |
+|---|---|---|
+| WP-G9 | Secret scrubber on every line, in every environment: registered secret values (`register_secrets`; `arifaa_pack.secrets_scan` walks the settings and env at start), credential formats, secret-named fields and stack-trace variables -> `[secret]`; before the PII mask; on stdout, the SigNoz forwarder, library records, FastAPI span URLs and Phoenix (`redact`) | `kx/core/logging.py`, `arifaa_pack/secrets_scan.py`, `telemetry.py`, `kx/agents/tracing` |
+| WP-G10 | Production allows `KX_LOG_CONTENT`, `KX_LOG_MASK=false`, `KX_LOG_LOCALS`; still refuses `KX_LOG_SQL` and refuses the detail switches when no secret was registered; `pack.env.example` set; JSON locals cut at 200 characters | `kx/core/logging.py`, `pack.env.example`, `debugstory.py` |
+| WP-G11 | Runtime DEBUG window (all, or one deal, at most 4 h): `_debug_gate`; Redis `kx:<company>:log_debug`, read every 15 s by each process; `kx log debug`; `GET/POST/DELETE /v1/admin/logging/debug` (admin / MD, MFA); a WARNING `logging.debug_window` line per change | `kx/core/logging.py`, `arifaa_pack/logswitch.py`, `logswitch_api.py`, `cli.py` |
+| WP-G12 | `where=module:function:line` on every line; `raised_at=` on every exception line and on `http.refused`; `(at …)` in a failed job's last_error; `user_id` / `user_role` on staff requests; Python warnings as WARNING lines (closes #153) | `kx/core/logging.py`, `errors.py`, `auth.py`, `jobs.py` |
+| WP-G13 | Second layer: `transform/kx_secrets` in the SigNoz collector (logs, traces, container logs). To check once in the local SigNoz v0.129.0 (Docker was off on 9 Dec) | `infra/server/signoz/otel-collector-config.yaml` |
+| WP-G14 | Server SigNoz / Phoenix setup (retention 30 / 30 / 60 days, accounts, tunnel, saved views, alerts), DEBUGGING.md sections 9-11, SRS §22, OPEN_QUESTIONS #174, this plan, the progress log | docs |
+| WP-G15 | Phoenix: one trace per turn (AGENT root: session = conversation, user = buyer, channel, trigger, request / job / endpoint, SigNoz trace id, deal as the AI sees it, outcome, tokens, cost, tools, guards, hand-over reason, error + where), memory and router spans, every model call as chat messages with tools and tokens, TOOL / RETRIEVER / GUARDRAIL spans, the summary calls; `endpoint` bound on every request line | `kx/agents/tracing/service.py`, `runtime/service.py`, `memory/service.py`, `tools/service.py`, `accesslog.py` |
+
+## 8 Dec debug logging (branch `Debug_Logs`, from `Bug_Fix_1`)
+
+### Why
+
+During the end-to-end test a buyer's e-mail reply in a negotiation "froze" and nothing showed why: SigNoz held only
+the API request spans and `docker logs` almost nothing. The code wrote about 90 log lines in all (none in the CRM
+services, the router, the guards or the AI graphs), no line carried a deal or message id, and most refusals were
+silent. Hamthan's decisions (8 Dec): docker logs **and** a local SigNoz; message texts and AI answers in the logs
+in local debug mode only (masked, cut at 2,000 characters, refused in production); a `kx debug deal` command; a new
+branch `Debug_Logs` from `Bug_Fix_1`.
+
+### Work packages
+
+| WP | What | Where |
+|---|---|---|
+| WP-G1 | Logging core: `bind_ids` / `bound_ids` (the ids every line carries), `content()` (texts, `KX_LOG_CONTENT`), `safe_fields()` (state allow-list: never a price, cost, markup, minimum or ladder), `KX_LOG_SQL`; production refuses the local-only switches; libraries never below INFO | `kx/core/logging.py`, `kx/core/settings.py` |
+| WP-G2 | Library logs to SigNoz from `KX_APP_OTLP_LIBRARY_LOG_LEVEL`; Celery follows `KX_LOG_LEVEL` | `arifaa_pack/telemetry.py`, `cli.py` |
+| WP-G3 | Request id + one `http.request` line; `http.refused` / `http.invalid`; jobs bind job, task, deal, message (`job.*` lines); `event.published`; no local variables in stack traces (they held job args and quote figures) | `arifaa_pack/accesslog.py`, `kx/core/errors.py`, `kx/core/jobs.py`, `container.py` |
+| WP-G4a | Automation: `message.received`, `email.parsed`, `outbound.requested / queued / refused / sent / failed`, `followup.scheduled`, approval ladder, `vendor.http` (Telegram token cut out) | `kx.automation`, `arifaa_pack/vendorlog.py` |
+| WP-G4b | AI: `turn.started / routed / handover / finished`, `llm.done` on every model, `tool.call`, `guard.price`, `deal.ask / verdict` | `kx.agents` |
+| WP-G4c | CRM / CMS: `state.changed` from `journal.record` (audit rows now keep the trace id), `deal.resolved`, `quote.needs_person`, `followup.on_hold`, `cms.changed` | `kx.crm`, `kx.cms` |
+| WP-G5 | `kx debug deal <id or number>` (`--texts`, `--since-hours`) and `kx debug recent`: one deal's rows from three databases in time order, then "Waiting for:" | `arifaa_pack/debugstory.py` |
+| WP-G6 | `live-test/compose/debug.yml`, `live-test/signoz/start.ps1` (SigNoz v0.129.0), `live-test/scripts/capture_logs.ps1` | `live-test/` |
+| WP-G7 | `live-test/DEBUGGING.md`, RUN_FROM_SCRATCH §7, this plan, the progress log, FEATURE_MAP | docs |
+
+Level rule: INFO = one line per business step, DEBUG = detail and texts, WARNING = a refusal or retry a person may
+need to see, ERROR = a step failed for good (with its stack trace).
+
+## 4 Dec bug report fixes (branch `Bug_Fix_1`)
+
+### Why
+
+Hamthan's report of 4 Dec (23:13), tested in Chrome against the CRM frontend (`vercel_version1`) and on a colleague's
+stack: (1) on the website, a second product in the same visit replaced the first deal's product; (2) approving the
+AI's quotation for a catalogue item said the product was not in the catalogue; (3) quantities must be talked in the
+item's ERP unit (column D of the stock list), cartons only at packing, suggested by the AI and confirmed by the
+buyer; (4) the AI's answers read as grammatically bad; (5) Telegram is not connected from the website and the
+context must be one across channels; (6) an ERP import in the CRM does not update the CMS; (7) CRUD for all data,
+every delete soft, a deleted-items view for the manager and the MD, exactly one MD who is never deleted. Decisions he
+gave before the run (4 Dec, 23:13): soft delete + deleted view; Telegram by deep link; live test from the Desktop
+repo with test contacts only; doubts go to OPEN_QUESTIONS (part 1.7).
+
+Each finding was reproduced or traced in the code first. The live test (Claude as the buyer, real Claude model,
+`live-test/scripts/bugfix1_live.py`) checks every scenario and fails loudly; results in `live-test/results/bugfix1/`.
+
+### Work packages
+
+| WP | Finding | Root cause (checked) | Change | State |
+|---|---|---|---|---|
+| WP-F1 | (1) The second product replaced the first (#115 rule, decided 1 Dec, built WP-D6) | a. Every website message went to the visitor's NEWEST open deal: after the AI moved back to the first product's deal, the next message landed on the second deal. b. A line was matched by its words even when the item code named another product ("aluminium container" for both); a named line (`requirement_id`) took any other product. c. A product already on another deal opened a duplicate deal. d. A bare "make it 8" went to the current deal's line even when the buyer meant another deal. e. The AI never saw the line ids or the other deals in its turn. | `resolve_deal(current=)`; the conversation keeps the deal it moved to (`TurnStore.set_deal`, website `current_deal`, written channels too); `ProductKey` (item, website product, model numbers): a line never changes product, a product on another deal sends the AI there (`other_deal`), no duplicate deal; with several deals a quantity must name its line (`which_line` + `requirement_id`); line ids and other deals in every turn. | **done 4 Dec** (`15cb0cb`); live: two products = two deals, "back to the 8325, make it 8" updates deal 1 only |
+| WP-F2 | (4) Grammar: "Arifa Pack.Yes, we make ..." on every website reply | `website/service.sentences()` dropped the space between sentences; the widget joins the SSE deltas | pieces keep their separator (`"".join(pieces) == reply`, hypothesis test) | **done** (`ac44539`); live: no glued sentence in any scenario |
+| WP-F3 | (3) Quantities in units | the ERP unit (`1*1000 PCS`) was shown to the AI as "packing" and called a carton; "8 units" was saved as 8 with the unit "units", which the quote reads as 8 pieces (not 8,000) | the AI talks and saves quantities in the item's unit ("sold by the unit: 1 unit = 1*1000 PCS"); the line keeps pieces for pricing plus `spec.erp_units`; units given before the item is matched are converted once it is; the quote PDF says "units of 1000" instead of "cartons of 1000" (#114 wording) | **done** (`cc5e56c`); live: "1 unit is 1,000 pieces", 4 units saved as 4,000 pcs |
+| WP-F4 | (3) Shipping cartons | no such step | `shipping_cartons` tool: the AI suggests a size (the product's `spec.shipping_carton_pcs`, else its own packaging knowledge, said as a suggestion), the buyer confirms or chooses; the backend counts whole cartons (rounded up) and keeps the plan on the line (`carton_pcs`, `cartons`, `carton_plan`); the AI sees it in the deal facts | **done** (`cc5e56c`); live: cartons only at the packing question |
+| WP-F5 | (2) "No such product in the catalogue" at approval | the deal line named the website product ("Container & Lid (8342)": several ERP items) but no catalogue item; pricing refused with "requirement needs a matched catalogue product" and staff had no way to pick the item (lines were AI-only). The stock list has no 8345: the report is taken as the 8342 (OPEN_QUESTIONS #158) | 422 `line_not_matched` names the line (`requirement_id`) and the candidate items; `POST /v1/deals/{id}/requirements` and `PATCH .../requirements/{line}` for staff | **done** (`c5c6c2b`); live: the AI-quoted 8342 container approved by the salesperson (200) |
+| WP-F6 | (7) One MD, never removed; the manager near-MD | unlimited MDs (an MD could create MDs); an MD could deactivate itself or demote another; an admin could edit the MD's details | `create_user` refuses a second MD (`md_exists`; API, CLI, first-run); the MD row: no role change, no deactivation, no delete, edited by the MD only (`md_protected`); the manager manages users (not the admin's or the MD's account); `users_one_md` index (crm_0031, guarded) | **done** (`027cbec`, `45753fd`) |
+| WP-F7 | (7) CRUD, soft delete, deleted-items view | no delete routes; the few deletes were hard (CMS drafts, never-published documents) | crm_0031 / cms_0003 columns; CRM `DELETE` deals, lines, contacts, companies, products, tasks, users; `GET /v1/deleted` (what, who, when, why, how), history, restore (manager / MD, MFA); CMS `DELETE` document (unpublished first), media soft delete, `GET /v1/cms/deleted`, restore as a draft; deleted rows leave every list, the AI's lookups and deal edits. Never deleted: a deal with an order or payment, a contact with open deals, the MD, your own account | **done** (`45753fd`); gaps listed in OPEN_QUESTIONS #166 |
+| WP-F8 | (6) ERP import does not reach the CMS | only the product workbook sent content to the CMS | `catalogue.erp_packings_changed.v1` per linked website product (packings only; no price, cost or stock); the CMS saves the packing text (`qty`) as a draft; nothing created, no draft when unchanged; `cms_products_updated` in the import's answer | **done** (`59eb6e6`) |
+| WP-F9 | (5) Telegram from the website | a bot cannot message a phone number first; `/start <payload>` was turned into "Hello" and dropped | `offer_telegram_link` (website): a t.me link with a signed 24 h token (`kx.core.signed.link_token`, nothing stored); `/start <token>` joins the chat to the same contact and deal (`link_telegram`), the conversation continues there with the website chat as context; the payload is never stored | **done** (`40e19fe`) |
+| WP-F10 | (1) A visit opened new deals | every new website session is a new visitor (a mic tap after typing, an expired token, a new tab); after a D-4 merge the empty stub kept the visit, so the next message opened a new empty deal | `POST /v1/public/sessions/{id}/renew` (same session; voice consent; up to 24 h after expiry); the merge moves the visit to the matched buyer | **done** (`fa38562`); the widget change is in the hand-off |
+| WP-F11 | (4) Grammar: odd replies | the claims / spec guards glued lists into one line and each added its own "Our team will confirm" line; no clarity rule; "so the quotation can reach them there as well" contradicted one-channel quotes | one confirm line in all, before the closing question, line breaks kept (`guard/text.py`); the prompt asks for complete sentences, no internal words, at most three sentences and one question | **done** (`5a67b7e`) |
+
+The frontend changes these need are in `docs/handoff/BUGFIX1_FRONTEND_CHANGES.md` (CRM, CMS, website).
 
 ---
 

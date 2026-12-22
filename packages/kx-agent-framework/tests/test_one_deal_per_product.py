@@ -8,6 +8,7 @@ the deal the turn ended on, so the buyer's thread follows it.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Any
 
 from langchain_core.messages import HumanMessage, ToolMessage
@@ -16,9 +17,10 @@ from kx.agents.graphs.conversation import build_conversation_agent
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.middleware import deal_facts
 from kx.agents.runtime.service import Deliver, _follow_moves
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
-from kx.core.contracts import AiRole, DealStage, RequirementPatch
+from kx.core.contracts import AiRole, DealStage, OtherDeal, RequirementPatch, RequirementView
 
 REG = AgentRegistry()
 PROMPTS = DefaultPromptStore()
@@ -59,7 +61,52 @@ async def test_a_new_product_opens_a_new_deal_and_the_turn_moves_to_it() -> None
     assert (name, patch.product_text) == ("open_deal", "cling film")
     assert ctx.log.moved_to is not None and ctx.log.moved_to != first
     assert ctx.deal_id == ctx.log.moved_to and ctx.deal.number == "D-NEW-1"
-    assert results[0].startswith("opened deal D-NEW-1")
+    assert results[0].startswith("opened order D-NEW-1")  # 19 Dec: the buyer hears the reference
+    assert "order reference D-NEW-1" in results[0]
+
+
+async def test_the_first_product_on_an_order_tells_the_ai_to_give_the_buyer_its_reference() -> None:
+    """19 Dec (Hamthan): the buyer hears their order reference with its product once, when the order gets its
+    product; later saves say only "saved"."""
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))  # no line names a product yet
+    box = {"product_text": "8325 container", "units": 20}
+    _, results = await _turn(gw, tool_call("update_requirement", {"requirement": box}), "Noted.")
+    assert results == [
+        f"saved. This is the buyer's order {gw.deal.number}: tell them its order reference with the product in "
+        "one short phrase, once"
+    ]
+    line = RequirementView(
+        requirement_id=uuid.uuid4(),
+        product_sku=None,
+        product_text="8325 container",
+        spec={},
+        quantity=Decimal(20000),
+        unit="PCS",
+        application=None,
+        delivery_country=None,
+        delivery_city=None,
+        needed_by=None,
+    )
+    named = make_deal(DealStage.NEW).model_copy(update={"requirements": (line,)})  # already has its product
+    _, again = await _turn(
+        FakeCrmGateway(named), tool_call("update_requirement", {"requirement": box}), "Ok."
+    )
+    assert again == ["saved"]
+
+
+def test_the_prompt_keeps_every_other_product_apart_and_names_the_order_reference() -> None:
+    prompt = PROMPTS.system_prompt(REG.get(AiRole.LEAD_QUALIFICATION), "en").text
+    assert "even when the buyer asks to keep them together" in prompt
+    assert "only the matching lid" in prompt and "order reference" in prompt
+
+
+async def test_a_separate_order_of_the_same_product_opens_its_own_deal() -> None:
+    """#223 (16 Dec): the buyer says this is a separate order (another branch): the AI passes it, and the CRM
+    opens a new deal even though the product already has one."""
+    gw = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    args = {"requirement": {"product_text": "8325 container"}, "separate_order": True}
+    await _turn(gw, tool_call("open_new_deal", args), "Noted.")
+    assert [c[0] for c in gw.calls if c[0].startswith("open_deal")] == ["open_deal_separate"]
 
 
 async def test_a_second_product_the_crm_refused_tells_the_ai_what_to_do() -> None:
@@ -126,11 +173,12 @@ def _with_contact(gw: FakeCrmGateway, **contact: Any) -> None:
 
 async def test_the_quote_request_says_the_one_channel_the_quotation_goes_to() -> None:
     """Live Telegram test, 3 Dec: the AI promised the quotation by email; the CRM sent it to Telegram only
-    (one channel: the buyer's preferred one). The tool now names that channel and forbids a second one."""
+    (one channel: the buyer's preferred one). The tool now names that channel; #148 (16 Dec): an email copy
+    only through quote_by_email_too, never promised on the AI's own word."""
     gw = FakeCrmGateway(make_deal(DealStage.QUALIFIED))
     _with_contact(gw, quote_channel="whatsapp")  # the CRM's answer; this turn is on WhatsApp
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "sends it once, here in this chat" in results[0] and "second channel" in results[0]
+    assert "sends it once, here in this chat" in results[0] and "call quote_by_email_too" in results[0]
     _with_contact(gw, quote_channel="email", preferred_channel="phone")  # never the AI's own guess
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
     assert "sends it once, by email" in results[0]
@@ -157,3 +205,82 @@ async def test_unmatched_catalogue_items_are_ours_to_match_never_the_buyers() ->
     _, results = await _turn(gw, tool_call("try_qualify", {}), "Thank you.")
     assert "item code" in results[0] and "accept_basic=true" in results[0] and "request_quote" in results[0]
     assert "Never ask the buyer for a code, a photo or a link" in results[0]
+
+
+# ---------------------------------------------------------------- 4 Dec: the second product never replaces
+async def test_a_product_on_another_deal_tells_the_ai_to_switch_there() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    gw.refuse_update = "other_deal"
+    _, results = await _turn(
+        gw, tool_call("update_requirement", {"requirement": {"product_text": "8325 container"}}), "Sure."
+    )
+    assert results[0].startswith("not saved") and "switch_deal" in results[0]
+
+
+async def test_open_new_deal_for_a_product_already_on_this_deal_opens_nothing() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    first = gw.deal.deal_id
+
+    async def same_deal(
+        deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        return deal_id
+
+    gw.open_deal = same_deal  # type: ignore[method-assign]
+    ctx, results = await _turn(
+        gw, tool_call("open_new_deal", {"requirement": {"product_text": "8325 container"}}), "Noted."
+    )
+    assert results[0].startswith("not opened") and ctx.log.moved_to is None and ctx.deal_id == first
+
+
+async def test_open_new_deal_for_a_product_with_its_own_deal_moves_there() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    film = await gw.open_deal(gw.deal.deal_id, RequirementPatch(product_text="cling film"), AiRole.CONCIERGE)
+    number = gw.others[film].number
+    gw.deal = gw.deal.model_copy(
+        update={"other_open_deals": (OtherDeal(number=number, stage=DealStage.NEW, products="cling film"),)}
+    )
+
+    async def existing(
+        deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        return film
+
+    gw.open_deal = existing  # type: ignore[method-assign]
+    ctx, results = await _turn(
+        gw, tool_call("open_new_deal", {"requirement": {"product_text": "cling film"}}), "Noted."
+    )
+    assert results[0].startswith(f"this product already has its own deal {number}")
+    assert ctx.log.moved_to == film
+
+
+def test_every_turn_shows_the_line_ids_and_the_buyers_other_deals() -> None:
+    """4 Dec: the AI could only name a line (requirement_id) or see the other deals by calling
+    get_deal_context; now both are in every turn's deal facts."""
+    line = RequirementView(
+        requirement_id=uuid.uuid4(),
+        product_sku=None,
+        product_text="8325 container",
+        spec={},
+        quantity=Decimal(20000),
+        unit="PCS",
+        application=None,
+        delivery_country=None,
+        delivery_city=None,
+        needed_by=None,
+    )
+    other = OtherDeal(number="D-2026-00042", stage=DealStage.NEW, products="cling film x 50 rolls")
+    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"requirements": (line,)}))
+    gw.deal = gw.deal.model_copy(update={"other_open_deals": (other,)})
+    facts = deal_facts(ctx_for(gw))
+    assert f"Requirement line {line.requirement_id}: 8325 container, qty 20,000 PCS" in facts
+    assert "OTHER open deals" in facts and "D-2026-00042 (cling film x 50 rolls)" in facts
+
+
+async def test_here_and_by_email_goes_through_the_crm() -> None:
+    """#148 (16 Dec): "send it here and by email": the AI calls quote_by_email_too and may say what the CRM
+    answered (the fake gateway answers on_approval: the email copy follows the approval)."""
+    gw = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    _, results = await _turn(gw, tool_call("quote_by_email_too", {}), "It will come by email too.")
+    assert ("quote_by_email_too", None) in gw.calls
+    assert results[0].startswith("Noted: once our team approves the quotation")

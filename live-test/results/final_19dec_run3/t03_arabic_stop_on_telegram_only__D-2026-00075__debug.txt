@@ -1,0 +1,48 @@
+Deal D-2026-00075 (01a28be7-2e12-7493-8e62-7039e45abd79)  stage NEW
+Times in Asia/Dubai.
+
+19 Dec 05:25:11  crm         timeline message_in (buyer, in, telegram)                           | مرحبا، نحتاج صواني ألمنيوم 3180، الكمية 40000 قطعة، التوصيل إلى الرياض
+19 Dec 05:25:11  automation  buyer message in (telegram, text)                                   | مرحبا، نحتاج صواني ألمنيوم 3180، الكمية 40000 قطعة، التوصيل إلى الرياض
+19 Dec 05:25:13  crm         deal created                                                        | stage now NEW
+19 Dec 05:25:13  crm         timeline deal_created (system, internal, telegram)                  | Deal D-20*****75 opened via telegram
+19 Dec 05:25:13  crm         audit deal.created (system)                                         | trace d5b3eb79b7df513099bb0c7f06f1bd9f
+19 Dec 05:25:19  agents      telegram: buyer                                                     | مرحبا، نحتاج صواني ألمنيوم 3180، الكمية 40000 قطعة، التوصيل إلى الرياض
+19 Dec 05:25:19  agents      AI run factory_concierge/conversation: ok                           | 21303+623 tokens, 10812 ms
+19 Dec 05:25:20  crm         timeline contact (ai, internal)                                     | Contact details captured
+19 Dec 05:25:23  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, delivery_terms, product_sku, product_text, quantity, unit, units
+19 Dec 05:25:29  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | مرحبا بك، أنا المساعد الذكي لشركة عريفة للتغليف وسعيد بخدمتك. يمكننا تزويدك بصواني الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة) والتوصيل إلى الرياض، ورقم طلبك هو D-20*****75. هل تحتاج أيضاً إلى الأغطية المطابقة لها، وبحلول أي تاريخ تفضل استلام الطلب؟
+19 Dec 05:25:29  agents      telegram: ai (factory_concierge)                                    | مرحبا بك، أنا المساعد الذكي لشركة عريفة للتغليف وسعيد بخدمتك. يمكننا تزويدك بصواني الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة) والتوصيل إلى الرياض، ورقم طلبك هو D-20*****75. هل تحتاج أيضاً إلى الأغطية المطابقة لها، وبحلول أي تاريخ تفضل استلام الطلب؟
+19 Dec 05:25:29  crm         timeline message_out (ai, out, telegram)                            | مرحبا بك، أنا المساعد الذكي لشركة عريفة للتغليف وسعيد بخدمتك. يمكننا تزويدك بصواني الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة) والتوصيل إلى الرياض، ورقم طلبك هو D-20*****75. هل تحتاج أيضاً إلى الأغطية المطابقة لها، وبحلول أي تاريخ تفضل استلام الطلب؟
+19 Dec 05:25:29  crm         audit message.sent (ai)                                             | trace d5b3eb79b7df513099bb0c7f06f1bd9f
+19 Dec 05:25:33  crm         audit deal.ai_summary_updated (system)                              | trace 4466fc4ca30a9cb64e689f93f7910d5e
+19 Dec 05:25:40  crm         timeline message_in (buyer, in, telegram)                           | اسمي خالد العتيبي، شركة مطاعم الرياض. بريدي الإلكتروني b***@kairoxaitech.com
+19 Dec 05:25:40  automation  buyer message in (telegram, text)                                   | اسمي خالد العتيبي، شركة مطاعم الرياض. بريدي الإلكتروني b***@kairoxaitech.com
+19 Dec 05:25:43  crm         audit message.received (system)                                     | trace 6a9251ace4099dbccdce5af7d8551904
+19 Dec 05:25:47  crm         audit message.received (system)                                     | trace 441aabfe9e48d954641fe64f49c15489
+19 Dec 05:25:48  agents      telegram: buyer                                                     | اسمي خالد العتيبي، شركة مطاعم الرياض. بريدي الإلكتروني b***@kairoxaitech.com
+19 Dec 05:25:48  agents      AI run lead_qualification/conversation: ok                          | 22783+204 tokens, 8059 ms
+19 Dec 05:25:50  crm         timeline contact (ai, internal)                                     | Contact details captured
+19 Dec 05:25:52  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, delivery_terms, requirement_id
+19 Dec 05:25:56  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | تشرفت بمعرفتك سيد خالد، وتم حفظ بيانات التواصل الخاصة بك وبشركة مطاعم الرياض. للتأكد فقط، هذه بياناتك المسجلة لدينا: الاسم: خالد العتيبي البريد الإلكتروني: b***@kairoxaitech.com الدولة: السعودية كل شيء صحيح؟
+19 Dec 05:25:56  agents      telegram: ai (lead_qualification)                                   | تشرفت بمعرفتك سيد خالد، وتم حفظ بيانات التواصل الخاصة بك وبشركة مطاعم الرياض. [Contact check shown to the buyer: name, email, country. Their values are not shown here. We asked only whether these contact details are correct: a yes confirms them and nothing else.]
+19 Dec 05:25:56  crm         timeline message_out (ai, out, telegram)                            | تشرفت بمعرفتك سيد خالد، وتم حفظ بيانات التواصل الخاصة بك وبشركة مطاعم الرياض. للتأكد فقط، هذه بياناتك المسجلة لدينا: الاسم: خالد العتيبي البريد الإلكتروني: b***@kairoxaitech.com الدولة: السعودية كل شيء صحيح؟
+19 Dec 05:25:56  crm         audit message.sent (ai)                                             | trace 6a9251ace4099dbccdce5af7d8551904
+19 Dec 05:26:06  crm         timeline message_in (buyer, in, telegram)                           | STOP
+19 Dec 05:26:06  automation  buyer message in (telegram, text)                                   | STOP
+19 Dec 05:26:09  crm         audit message.received (system)                                     | trace 755b017760bc8e38856a4f07eb611e6a
+19 Dec 05:26:14  agents      telegram: buyer                                                     | STOP
+19 Dec 05:26:14  agents      telegram: ai (stop_confirm)                                         | هل تريد أن نتوقف عن مراسلتك هنا؟
+19 Dec 05:26:14  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | هل تريد أن نتوقف عن مراسلتك هنا؟
+19 Dec 05:26:14  crm         timeline message_out (ai, out, telegram)                            | هل تريد أن نتوقف عن مراسلتك هنا؟
+19 Dec 05:26:14  crm         audit message.sent (ai)                                             | trace 755b017760bc8e38856a4f07eb611e6a
+19 Dec 05:26:23  crm         timeline message_in (buyer, in, telegram)                           | نعم
+19 Dec 05:26:23  automation  buyer message in (telegram, text)                                   | نعم
+19 Dec 05:26:27  crm         audit message.received (system)                                     | trace 1cf174db03b555860c3b8168fdf7da08
+19 Dec 05:26:32  crm         timeline opt_out (ai, internal, telegram)                           | Buyer stopped Telegram messages (the other channels go on)
+19 Dec 05:26:32  crm         audit consent.channel_stopped (ai)                                  | trace 1cf174db03b555860c3b8168fdf7da08
+19 Dec 05:26:32  crm         audit consent.opted_out (ai)                                        | trace 1cf174db03b555860c3b8168fdf7da08
+19 Dec 05:26:32  agents      telegram: buyer                                                     | نعم
+
+Waiting for:
+  - The last 'reply' message was not sent: failed (HTTP 400 Bad Request: chat not found).
+  - The buyer's last message (19 Dec 05:26:23) has no AI run yet: check the jobs above and the worker-ai log.

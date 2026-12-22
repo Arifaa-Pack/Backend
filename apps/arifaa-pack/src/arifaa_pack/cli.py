@@ -1,7 +1,7 @@
-"""`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | map |
-content import-site | catalogue import-erp | channels list|add | templates import | telegram
-info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice, plus the one-off
-migrate job)."""
+"""`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | md | map |
+debug deal|recent | content import-site | catalogue import-erp | channels list|add | templates import |
+telegram info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice,
+plus the one-off migrate job)."""
 
 from __future__ import annotations
 
@@ -31,13 +31,23 @@ def _api(_: argparse.Namespace) -> None:
     )
 
 
+def _celery_loglevel() -> str:
+    """WP-G2: Celery's own records follow KX_LOG_LEVEL, but never below INFO (DEBUG means every step of OUR
+    code, not every message the broker client sends)."""
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    level = get_settings().log_level.upper()
+    return "INFO" if level == "DEBUG" else level
+
+
 def _worker(args: argparse.Namespace) -> None:
     """Celery worker (D25). One event loop + container per process, built on its first task."""
     from arifaa_pack.celery_app import app  # noqa: PLC0415
     from arifaa_pack.config import app_settings  # noqa: PLC0415
     from arifaa_pack.jobqueue import ALL_QUEUES  # noqa: PLC0415
 
-    argv = ["worker", "--loglevel=INFO", f"--concurrency={app_settings().worker_concurrency}"]
+    concurrency = app_settings().worker_concurrency
+    argv = ["worker", f"--loglevel={_celery_loglevel()}", f"--concurrency={concurrency}"]
     # every queue unless told otherwise (one worker serves all; production splits AI turns off, D-6)
     argv.append(f"--queues={','.join(args.queues or ALL_QUEUES)}")
     if args.pool:
@@ -50,7 +60,7 @@ def _beat(_: argparse.Namespace) -> None:
     waits are rows in automation.scheduled_jobs, so a Beat restart loses nothing."""
     from arifaa_pack.celery_app import app  # noqa: PLC0415
 
-    app.start(["beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"])
+    app.start(["beat", f"--loglevel={_celery_loglevel()}", "--schedule=/tmp/celerybeat-schedule"])
 
 
 def _voice(_: argparse.Namespace) -> None:
@@ -124,6 +134,34 @@ def _create_user(args: argparse.Namespace) -> None:
     aio.run(run())
 
 
+def _md(args: argparse.Namespace) -> None:
+    """#169 (16 Dec): the one MD, on the server only (no screen can do this; both are in the audit):
+    `transfer --to EMAIL` makes another active staff user the MD (the old MD becomes a manager; both sign in
+    again); `reset-mfa` clears the MD's lost authenticator (the MD signs in with an email code and sets up a
+    new one)."""
+    from arifaa_pack import aio  # noqa: PLC0415
+    from arifaa_pack.container import build  # noqa: PLC0415
+    from kx.crm import Actor, reset_mfa, the_md, transfer_md  # noqa: PLC0415
+
+    async def run() -> None:
+        async with build() as c, c.databases.transaction(LogicalDb.CRM) as s:
+            if args.action == "transfer":
+                if not args.to:
+                    raise SystemExit("kx md transfer needs --to <email of the new MD>")
+                new, old = await transfer_md(s, c.crm_deps, args.to, Actor.system("cli"))
+                print(f"the MD is now {new.email}" + (f"; {old.email} is a manager" if old else ""))
+                return
+            md = await the_md(s)
+            if md is None:
+                raise SystemExit("there is no MD yet: kx first-run or kx create-user --role md")
+            await reset_mfa(s, c.crm_deps, md.id, Actor.system("cli"))
+            print(
+                f"the authenticator of {md.email} is reset: sign in with an email code and set up a new one"
+            )
+
+    aio.run(run())
+
+
 def _first_run(args: argparse.Namespace) -> None:
     """18 Nov launch-day helper (docs/GO_LIVE_CHECKLIST.md C7): checks the databases are migrated, creates
     the MD and the admin if they do not exist yet (each one-time password printed once), shows the platform
@@ -164,6 +202,10 @@ def _first_run(args: argparse.Namespace) -> None:
                     if found is not None:
                         print(f"   {role:<6} {email}: exists ({found.role}), left as it is")
                         continue
+                    md_there = await s.scalar(select(User.id).where(User.role == "md"))
+                    if role == "md" and md_there is not None:
+                        print("   md     another MD exists already (exactly one MD): left as it is")
+                        continue
                     user, password = await create_user(
                         s, c.crm_deps, email=email, full_name=name, role=role, actor=Actor.system("first_run")
                     )
@@ -179,7 +221,8 @@ def _first_run(args: argparse.Namespace) -> None:
                     else ""
                 )
                 print(f"   {field:<8} {value or '-'}{flag}")
-            print(f"   logo {'yes' if lh.logo else 'no'}, bank details {'yes' if lh.iban else 'no'}")
+            bank = "mock: set the real ones in the CRM" if "REPLACE" in lh.iban.upper() else "yes"  # #219
+            print(f"   logo {'yes' if lh.logo else 'no'}, bank details {bank if lh.iban else 'no'}")
 
     aio.run(run())
     core = get_settings()
@@ -466,6 +509,121 @@ def _content(args: argparse.Namespace) -> None:
     aio.run(run())
 
 
+def _debug(args: argparse.Namespace) -> None:
+    """WP-G5 (8 Dec): `kx debug deal <id or number>` prints one deal's story from the CRM, automation and
+    agents databases in time order and ends with what it is waiting for; `kx debug recent` lists the deals
+    that changed last, to find the id. Read-only."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from arifaa_pack import aio, debugstory  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    core = get_settings()
+    debugstory.check_texts_allowed(core, getattr(args, "texts", False))
+
+    async def run() -> None:
+        dbs = Databases(core, only={LogicalDb.CRM, LogicalDb.AUTOMATION, LogicalDb.AGENTS})
+        try:
+            if args.action == "recent":
+                print(
+                    debugstory.render_recent(
+                        await debugstory.recent_deals(dbs, args.limit), core.company_timezone
+                    )
+                )
+                return
+            since = timedelta(hours=args.since_hours) if args.since_hours else None
+            story = await debugstory.deal_story(dbs, args.deal, texts=args.texts, since=since)
+            if story is None:
+                raise SystemExit(f"no deal with id or number {args.deal!r} (kx debug recent lists them)")
+            print(debugstory.render(story, core.company_timezone))
+        finally:
+            await dbs.dispose()
+
+    aio.run(run())
+
+
+def _debug_parser(sub: Any) -> None:
+    dbg = sub.add_parser("debug", help="WP-G5: one deal's story and what it waits for (read-only)")
+    actions = dbg.add_subparsers(dest="action", required=True)
+    deal = actions.add_parser("deal", help="the story of one deal, by id or number")
+    deal.add_argument("deal", help="the deal id (uuid) or number, as the CRM shows it")
+    deal.add_argument("--texts", action="store_true", help="message texts too (masked; local testing only)")
+    deal.add_argument("--since-hours", type=float, default=None, help="only the last N hours")
+    recent = actions.add_parser("recent", help="the deals that changed last")
+    recent.add_argument("--limit", type=int, default=10)
+    dbg.set_defaults(fn=_debug)
+
+
+def _log(args: argparse.Namespace) -> None:
+    """WP-G11 (9 Dec): `kx log debug` opens the DEBUG window for everything (`--all`) or one deal (`--deal`,
+    id or number), for at most 4 hours, closes it (`--off`) or shows it (`--status`). Every api, worker, beat
+    and voice process picks it up within 15 s; no restart."""
+    import getpass  # noqa: PLC0415
+    import uuid  # noqa: PLC0415
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    import redis  # noqa: PLC0415
+
+    from arifaa_pack import aio, logswitch  # noqa: PLC0415
+    from arifaa_pack.debugstory import find_deal  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.logging import configure_from_settings  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    if not (args.status or args.off or args.all or args.deal):
+        raise SystemExit("say what to open: --all, or --deal <id or number> (or --off / --status)")
+    if not 1 <= args.minutes <= logswitch.MAX_MINUTES:
+        raise SystemExit(f"--minutes must be between 1 and {logswitch.MAX_MINUTES} (4 hours)")
+    from arifaa_pack.secrets_scan import register_app_secrets  # noqa: PLC0415
+
+    core = get_settings()
+    register_app_secrets(core)
+    configure_from_settings(core)  # the change is announced as a log line, like the API's
+    client = redis.Redis.from_url(str(core.redis_url), socket_timeout=5)
+    current = logswitch.read(client, core.company_code)
+    who = f"{getpass.getuser()} (kx log debug)"
+
+    def deal_id(ref: str) -> uuid.UUID:
+        async def find() -> uuid.UUID | None:
+            dbs = Databases(core, only={LogicalDb.CRM})
+            try:
+                async with dbs.transaction(LogicalDb.CRM) as s:
+                    row = await find_deal(s, ref)
+                return uuid.UUID(str(row["id"])) if row is not None else None
+            finally:
+                await dbs.dispose()
+
+        found = aio.run(find())
+        if found is None:
+            raise SystemExit(f"no deal with id or number {ref!r} (kx debug recent lists them)")
+        return found
+
+    if args.status:
+        print(current.live(datetime.now(UTC)).describe())
+        return
+    deal = deal_id(args.deal) if args.deal else None
+    if args.off:
+        window = logswitch.closed(current, deal=deal, who=who)
+        scope = f"closed deal {deal}" if deal else "closed everything"
+    else:
+        window = logswitch.opened(current, deal=deal, minutes=args.minutes, who=who)
+        scope = f"deal {deal} for {args.minutes} min" if deal else f"everything for {args.minutes} min"
+    print(logswitch.write(client, core.company_code, window, scope=scope).describe())
+
+
+def _log_parser(sub: Any) -> None:
+    lg = sub.add_parser("log", help="WP-G11: the runtime DEBUG log window (no restart)")
+    actions = lg.add_subparsers(dest="action", required=True)
+    dbg = actions.add_parser("debug", help="open, close or show the DEBUG window (at most 4 hours)")
+    dbg.add_argument("--all", action="store_true", help="DEBUG for every line")
+    dbg.add_argument("--deal", default=None, help="DEBUG for one deal: its id or number (D-2026-00042)")
+    dbg.add_argument("--minutes", type=int, default=60, help="how long (1-240, default 60)")
+    dbg.add_argument("--off", action="store_true", help="close it (everything, or the --deal given)")
+    dbg.add_argument("--status", action="store_true", help="show what is open now")
+    lg.set_defaults(fn=_log)
+
+
 def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser per command
     p = argparse.ArgumentParser(prog="kx")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -504,6 +662,10 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     u.add_argument("--phone", default=None, help="E.164, for WhatsApp / call alerts")
     u.add_argument("--break-glass", action="store_true", help="emergency admin: every sign-in is alerted")
     u.set_defaults(fn=_create_user)
+    md = sub.add_parser("md", help="#169 the one MD: hand the role on, or reset its authenticator (audited)")
+    md.add_argument("action", choices=["transfer", "reset-mfa"])
+    md.add_argument("--to", default=None, help="transfer: the email of the staff user who becomes the MD")
+    md.set_defaults(fn=_md)
     cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9, WP-D12)")
     cg.add_argument("action", choices=["import-erp"])
     cg.add_argument(
@@ -560,6 +722,8 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     )
     out.add_argument("--check", metavar="FILE", help="exit 1 if the generated region of FILE is stale (CI)")
     mp.set_defaults(fn=_map)
+    _debug_parser(sub)
+    _log_parser(sub)
     args = p.parse_args(argv)
     args.fn(args)
 

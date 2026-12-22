@@ -1,0 +1,55 @@
+.....                                                                    [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+  /work/packages/kx-core-crm/src/kx/crm/deals/service.py:1520: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for deal_id, name, text in rows.tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:121: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:143: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:198: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:219: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.61s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+0.74s teardown packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_salesperson_lists_who_can_cover_them_without_the_users_list
+0.20s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+0.20s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_several_tasks_are_marked_done_in_one_call_each_by_its_own_rules
+0.19s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_salesperson_lists_who_can_cover_them_without_the_users_list
+0.19s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+0.18s call     packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+0.18s call     packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+0.13s call     packages/kx-core-crm/tests/test_frontend_requests_db.py::test_several_tasks_are_marked_done_in_one_call_each_by_its_own_rules
+0.12s call     packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+exit=0

@@ -1,0 +1,295 @@
+{
+ "key": "s08_md_takes_over",
+ "title": "The MD takes over, approves, hands back",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the deal is the MD's while taken over",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the salesperson can still view the deal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "approvals now come to the MD",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "handed back: the salesperson's again",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "§23 scenario 8 step 2: Sara is notified of the takeover (at night it waits for 08:00)",
+   "ok": true,
+   "detail": "[['kx.sales@kairoxaitech.com', 'sent', 'now'], ['kx.manager@kairoxaitech.com', 'sent', 'now']]"
+  }
+ ],
+ "steps": [
+  "11:34:43 UTC  buyer: Good morning, we are a hotel chain and need a large quantity of plastic containe",
+  "11:34:43 UTC  AI (22541 ms): Good morning! I am Arifa's AI sales assistant. We do have plastic microwave containers available in both black and clear, with sizes ranging from 500 cc to 1000",
+  "11:35:01 UTC  buyer: 650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, fir",
+  "11:35:01 UTC  AI (17928 ms): I have noted the 650 cc clear plastic container for your first lot of 200,000 pieces, which makes 400 units of 500 pieces each. I've also brought up the product",
+  "11:35:22 UTC  buyer: First lot by 15 February, delivered to Dubai Marina.",
+  "11:35:22 UTC  AI (21252 ms): I have noted the delivery to Dubai Marina by 15 February. \n\nTo get the quotation over to you, could you please share your name and your preferred WhatsApp numbe",
+  "11:35:44 UTC  buyer: Send the quotation to buyer.s08.171654@kairoxaitech.com. Sofia Marin, Marina Hot",
+  "11:35:44 UTC  AI (21231 ms): Thank you, Sofia. I have saved your details for Marina Hotels Group and asked our sales team to review and send the quotation to your email.\n\nJust to check the ",
+  "11:35:44 UTC  deal D-2026-00060 stage QUALIFIED",
+  "11:35:47 UTC  MD: Take over",
+  "11:35:49 UTC  md: approves 'Quote Q-2026-00047 v2 (revision)' (MD approves during the takeover)",
+  "11:35:51 UTC  buyer's mailbox: 'Quotation Q-2026-00047 from ARIFA PACKING & PACKAGING LLC' with ['v2-d7973b9b6b6c87c7.pdf']",
+  "11:35:51 UTC  MD: Hand back to the salesperson",
+  "11:35:52 UTC  takeover notices: kx.sales@kairoxaitech.com/sent/now; kx.manager@kairoxaitech.com/sent/now"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Good morning, we are a hotel chain and need a large quantity of plastic containers.",
+   "ai": "Good morning! I am Arifa's AI sales assistant. We do have plastic microwave containers available in both black and clear, with sizes ranging from 500 cc to 1000 cc. \n\nWhat capacity are you looking for, and roughly how many units would your hotel chain need?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up plastic containers…"
+   ],
+   "error": null,
+   "ms": 22541,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "650 ml clear rectangular plastic containers, 1,000,000 pieces over the year, first lot 200,000.",
+   "ai": "I have noted the 650 cc clear plastic container for your first lot of 200,000 pieces, which makes 400 units of 500 pieces each. I've also brought up the product page for you to see. \n\nWhere would you like us to send the quotation: WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear rectangular plastic contain…"
+   ],
+   "error": null,
+   "ms": 17928,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "First lot by 15 February, delivered to Dubai Marina.",
+   "ai": "I have noted the delivery to Dubai Marina by 15 February. \n\nTo get the quotation over to you, could you please share your name and your preferred WhatsApp number or email address?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 21252,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Send the quotation to buyer.s08.171654@kairoxaitech.com. Sofia Marin, Marina Hotels Group.",
+   "ai": "Thank you, Sofia. I have saved your details for Marina Hotels Group and asked our sales team to review and send the quotation to your email.\n\nJust to check the details we have for you:\nName: Sofia Marin\nEmail: buyer.s08.171654@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 21231,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00060"
+ ],
+ "notes": [],
+ "started": "2026-12-17T11:34:14+00:00",
+ "passed": true,
+ "finished": "2026-12-17T11:35:55+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the standby (out of credit on 17 Dec)",
+ "ai_runs": [
+  {
+   "at": "11:34:21",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 15556,
+   "tokens_in": 12123,
+   "tokens_out": 1112,
+   "cost_usd": "0.037590",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"plastic containers\"}",
+     "result": "mw-1000-black | Plastic Container Black | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-black | Plastic Container Black | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:34:43",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 17865,
+   "tokens_in": 20345,
+   "tokens_out": 1232,
+   "cost_usd": "0.055474",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"quantity\": \"200000\", \"application\": \"1,000,000 pieces over the year\", \"product_sku\": \"mw-650-clear\", \"product_text\": \"650 ml clear rectangular plastic container\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:35:01",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 13693,
+   "tokens_in": 13384,
+   "tokens_out": 994,
+   "cost_usd": "0.038696",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-15\", \"delivery_city\": \"Dubai Marina\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a283c8-a22a-73e1-b383-4925341034b5\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:35:23",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 21145,
+   "tokens_in": 29236,
+   "tokens_out": 1527,
+   "cost_usd": "0.076796",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Sofia Marin\", \"email\": \"buyer.s08.171654@kairoxaitech.com\", \"company\": \"Marina Hotels Group\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Sofia Marin\", \"email\": \"buyer.s08.171654@kairoxaitech.com\", \"company\": \"Marina Hotels Group\", \"email_opt_in\": true, \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "11:35:40",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 12271,
+   "tokens_in": 2376,
+   "tokens_out": 1006,
+   "cost_usd": "0.016824",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "11:35:48",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "11:35:50",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "11:35:50",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 5,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}
