@@ -13,7 +13,7 @@ Server stacks and runbooks: `infra/server/README.md`. Platforms, paid / free ver
 | `voice` | `compose.app.yml` | LiveKit agent worker (paid: Deepgram / ElevenLabs → free fallback; free: speech server) |
 | `redis` | `compose.app.yml` | Celery broker, rate limits, kill switches, spend counters (`noeviction`, AOF) |
 | `cms` | `compose.app.yml` | **Payload, to be removed: D54 was approved on 1 Dec** (OPEN_QUESTIONS #79; removal in WP-D16): since 19 Nov the CMS is the `kx.cms` package inside `api`, database `pack_cms`; the website reads `/v1/content/*` |
-| `web`, `crm-web` | `compose.app.yml` profile `selfhost-web` | only in the free hosting version (otherwise Vercel Pro) |
+| `web`, `crm-web`, `cms-web` | `compose.web.yml`, its own Coolify resource | the website and the CRM / CMS screens, self-hosted (Arifa's choice, 22 Dec; the paid version would be Vercel Pro); images from each frontend repo's image workflow |
 | `postgres`, `pgbouncer` | `compose.data.yml` | PostgreSQL 18 + pgvector, WAL-G to R2; PgBouncer (transaction mode) |
 | `phoenix-postgres` | `compose.obs.yml` | Phoenix's own database (Telemetry tier) |
 | `embeddings` | `compose.ai.yml` | TEI `cpu-1.8`: BGE-M3 (or Qwen3), private |
@@ -50,6 +50,10 @@ Outside the server (processors Arifa must approve): Anthropic (Claude), Meta (Wh
 - **Secrets / variables**: `COOLIFY_TOKEN` (Coolify API token with *write* + *deploy*, not root), `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` (Cloudflare Access service token), `COOLIFY_URL` (the Access-protected API hostname, never the dashboard), `COOLIFY_STAGING_UUID`, `COOLIFY_PRODUCTION_UUID`, and per environment `KX_HEALTH_URL` (`https://api.<domain>/healthz`). The Coolify API is reachable only through Cloudflare Tunnel + Access: `infra/server/README.md` §2 step 9.
 - **Branch protection on `main`**: PRs only, CI required. Actions: "Allow GitHub Actions to create and approve pull requests" off; workflow permissions default *read*.
 - Actions are pinned by commit SHA; Dependabot (`.github/dependabot.yml`) proposes updates weekly, `image-scan.yml` rebuilds and scans the images every Monday (M16).
+
+### Website, CRM and CMS screens (self-hosted, 22 Dec)
+
+Each frontend repo (`Arifaa-Pack/Website`, `/CRM`, `/CMS`) has its own `Dockerfile` (Next.js run with `next start`, Node 24, uid 10003) and `.github/workflows/image.yml`: a pull request to `main` only builds; a push to `main` builds `ghcr.io/<owner>/<website|crm|cms>:sha-<12>`, sets `KX_WEB_IMAGE` / `KX_CRM_WEB_IMAGE` / `KX_CMS_WEB_IMAGE` on the `compose.web.yml` Coolify resource (by digest) and redeploys **staging**; a `v*` tag does the same for **production** after the reviewers approve. Per repo, once: environments `staging` (deployment branch `main`) and `production` (tag rule `v*`, required reviewers); secrets `COOLIFY_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`; variables `COOLIFY_URL`, `COOLIFY_WEB_UUID`, `HEALTH_URL`, and the build-time addresses (Website: `NEXT_PUBLIC_ARIFA_API_URL`, `NEXT_PUBLIC_MEDIA_URL`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `NEXT_PUBLIC_WHATSAPP_NUMBER`; CRM / CMS: `API_URL` only if not `http://api:8000`). Next.js writes these into the image when it builds, so a changed address needs a new build. Until `COOLIFY_URL` is set the workflow pushes the image and says it did not deploy. The server pulls the private images with a read-only GitHub token (`read:packages`) entered once in Coolify; run each repo's workflow once before the first deploy of the resource (it needs all three images).
 
 ## Local development
 

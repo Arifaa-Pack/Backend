@@ -163,40 +163,6 @@ services:
       resources:
         limits: { memory: 6g, cpus: "4" }
 
-  # Free hosting version of the website and CRM screens (v2 §2 alternative to Vercel Pro):
-  #   docker compose --profile selfhost-web up -d web crm-web
-  # The image defaults are deliberately a tag that does not exist (M1): with the profile on, a missing
-  # KX_WEB_IMAGE / KX_CRM_WEB_IMAGE fails the pull instead of silently running `latest`.
-  web:
-    profiles: [selfhost-web]
-    image: ${KX_WEB_IMAGE:-ghcr.io/kairox/web:set-KX_WEB_IMAGE}
-    restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:?}
-    expose: ["3000"]
-    networks: [kx-proxy]
-    labels: { traefik.docker.network: kx-proxy }
-    security_opt: ["no-new-privileges:true"]
-    deploy:
-      resources:
-        limits: { memory: 512m, cpus: "1" }
-    logging: *logs
-
-  crm-web:
-    profiles: [selfhost-web]
-    image: ${KX_CRM_WEB_IMAGE:-ghcr.io/kairox/crm-web:set-KX_CRM_WEB_IMAGE}
-    restart: unless-stopped
-    environment:
-      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:?}
-    expose: ["3000"]
-    networks: [kx-proxy]
-    labels: { traefik.docker.network: kx-proxy }
-    security_opt: ["no-new-privileges:true"]
-    deploy:
-      resources:
-        limits: { memory: 512m, cpus: "1" }
-    logging: *logs
-
 volumes:
   redis-data:
 

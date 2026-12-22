@@ -52,7 +52,7 @@ Fields that are not in the code, only in the server stacks (`infra/server/`):
 | Field | Paid version | Free version | Where it is chosen |
 | --- | --- | --- | --- |
 | Live voice | LiveKit self-hosted | same | `compose.voice.yml` |
-| Website and CRM hosting | Vercel Pro | `web` / `crm-web` services on our server | `compose.app.yml` profile `selfhost-web`; DNS |
+| Website, CRM and CMS screens hosting | Vercel Pro | `web` / `crm-web` / `cms-web` on our server (Arifa's choice, 22 Dec) | `compose.web.yml` (its own Coolify resource); DNS |
 | Monitoring | SigNoz + UptimeRobot | same (Grafana stack is the documented alternative) | `compose.obs.yml` |
 | Firewall | SafeLine + CrowdSec + Turnstile | same | `compose.edge.yml` |
 

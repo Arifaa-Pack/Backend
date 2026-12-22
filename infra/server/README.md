@@ -16,7 +16,8 @@ infra/server/
     compose.mail.yml       stalwart v1.1.1 (MX + JMAP; relays out through SES)
     compose.obs.yml        phoenix + phoenix-postgres; SigNoz is installed from its own pinned compose (see §5)
     compose.edge.yml       crowdsec + Cloudflare bouncer (+ crowdsec-acquis.yaml); SafeLine from its own compose (§6)
-    compose.app.yml        migrate, api, worker, worker-ai, beat, voice, redis, cms (Payload; D54 approved 1 Dec, removed in WP-D16); web / crm-web (profile selfhost-web)
+    compose.app.yml        migrate, api, worker, worker-ai, beat, voice, redis, cms (Payload; D54 approved 1 Dec, removed in WP-D16)
+    compose.web.yml        web, crm-web, cms-web: the website and the CRM / CMS screens, self-hosted (22 Dec); images from the frontend repos
     env/pack.env.example   the app environment for company `pack`
     livekit.yaml           LiveKit server config (ports; keys come from LIVEKIT_KEYS)
   postgres/
@@ -49,7 +50,7 @@ Stacks meet on small external Docker networks, one per trust zone (H1, live-test
 | `kx-ai` | `--internal` | embeddings, speech; the app services | TEI and speech have no authentication |
 | `kx-obs` | `--internal` | phoenix, signoz-otel-collector; the app services | traces and logs (Phoenix also requires a login) |
 | `kx-mail` | `--internal` | stalwart; the app services | JMAP / admin :8080 |
-| `kx-proxy` | `--subnet 10.200.0.0/24 --ip-range 10.200.0.128/25` | coolify-proxy (fixed `10.200.0.2`), api, cms, web, crm-web, livekit | what the Coolify proxy routes to; the only peer the api trusts for `X-Forwarded-*` |
+| `kx-proxy` | `--subnet 10.200.0.0/24 --ip-range 10.200.0.128/25` | coolify-proxy (fixed `10.200.0.2`), api, cms, web, crm-web, cms-web, livekit | what the Coolify proxy routes to; the only peer the api trusts for `X-Forwarded-*` |
 | stack-local | by compose | redis (internal, app stack only); phoenix-postgres (internal); each stack's `default` | Redis is never on a shared network; `default` gives a stack egress (R2, SES, model downloads, vendors) and carries published ports |
 
 `internal` cannot be set from compose on an external network: create the networks with the flags above. If you change a subnet, change `postgres/pg_hba.conf` (kx-data) or `KX_APP_FORWARDED_ALLOW_IPS` (kx-proxy) with it.
@@ -229,7 +230,7 @@ Third-party images are pinned through overridable variables (`KX_IMG_*` in the c
 | --- | --- | --- | --- |
 | data | postgres / pgbouncer | 16 GB / 256 MB | — / 1 |
 | app | api / worker / worker-ai / beat / voice / migrate | 2 / 3 / 2 GB / 512 MB / 6 GB / 1 GB | 2 / 4 / 2 / 0.5 / 4 / 2 |
-| app | redis / cms / web / crm-web | 1.5 GB / 1 GB / 512 MB / 512 MB | 1 / 1 / 1 / 1 |
+| app / web | redis / cms / web / crm-web / cms-web | 1.5 GB / 1 GB / 512 MB / 512 MB / 512 MB | 1 / 1 / 1 / 1 / 1 |
 | ai | embeddings / speech | 6 GB / 4 GB | 6 / 4 |
 | voice, mail | livekit / stalwart | 2 GB / 2 GB | 2 / 2 |
 | obs | phoenix / phoenix-postgres | 2 GB / 1 GB | 2 / 1 |
@@ -242,4 +243,4 @@ The worker's ceiling assumes 3 prefork children, each with headless Chromium whi
 
 - **Not zero-downtime (M5).** Coolify deploys a Docker Compose resource with `docker compose up -d`: each changed container is stopped and recreated in place, not rolled. `migrate` runs first, then the api is down for the few seconds its container restarts (Cloudflare shows its error page; webhooks from Meta / Telnyx are retried by the senders). Deploy outside sales hours, and keep migrations expand / contract so the old code still runs against the new schema while it is being replaced. Two api replicas behind the Coolify proxy with health checks would remove the gap; not done for v1.
 - **Stopping (M5).** `stop_grace_period` per service: api 30 s, worker / worker-ai 120 s (Celery's warm shutdown finishes running jobs), voice 300 s (`KX_VOICE_STOP_GRACE`: calls longer than that are cut), Postgres 120 s (shutdown checkpoint), Stalwart 30 s. A job killed anyway stays `running` in `automation.scheduled_jobs` and is re-sent by Beat's sweep after 15 minutes (`STUCK_AFTER`), so a deploy delays it, it does not park it for the broker's 2-hour visibility timeout.
-- **Hardening (M15).** Every service: `no-new-privileges`, and `cap_drop: [ALL]` with only what the image needs added back (tested 18 Nov on each image): Postgres `CHOWN, DAC_OVERRIDE, DAC_READ_SEARCH, FOWNER, SETUID, SETGID` (entrypoint, root `exec` for WAL-G / `db_bootstrap.sh`), Redis `CHOWN, SETUID, SETGID`, Stalwart `NET_BIND_SERVICE` (file capability on its binary). Read-only root filesystem: the app services, Redis, PgBouncer, LiveKit. The CMS / web images come from other repos: only `no-new-privileges` until their users are known. The SigNoz collector no longer holds the Docker socket: container metrics go through a read-only Docker API proxy (§5); it still runs as root to read the container log files.
+- **Hardening (M15).** Every service: `no-new-privileges`, and `cap_drop: [ALL]` with only what the image needs added back (tested 18 Nov on each image): Postgres `CHOWN, DAC_OVERRIDE, DAC_READ_SEARCH, FOWNER, SETUID, SETGID` (entrypoint, root `exec` for WAL-G / `db_bootstrap.sh`), Redis `CHOWN, SETUID, SETGID`, Stalwart `NET_BIND_SERVICE` (file capability on its binary). Read-only root filesystem: the app services, Redis, PgBouncer, LiveKit. The website / CRM / CMS images (`compose.web.yml`, built in their own repos) run as uid 10003 with `cap_drop: [ALL]`; not read-only, because the website writes its page cache. The SigNoz collector no longer holds the Docker socket: container metrics go through a read-only Docker API proxy (§5); it still runs as root to read the container log files.
