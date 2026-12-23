@@ -13,6 +13,12 @@ from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts
 from kx.core.contracts import AllowedPrice
 
+# A message the system starts (the quote's cover note, a hand-over, the reply when an approval ends) has no
+# buyer words. Claude and Gemini refuse an empty user message (live Telegram test, 3 Dec: 400 "user messages
+# must have non-empty content"; every model failed and the buyer only got the hand-over line), so the turn
+# carries this plain prompt instead.
+NO_BUYER_TEXT = "(No new message from the buyer. Write the message the INSTRUCTION asks for.)"
+
 
 async def compose(  # noqa: PLR0917 - mirrors the prompt parts
     models: ModelSet,
@@ -32,7 +38,7 @@ async def compose(  # noqa: PLR0917 - mirrors the prompt parts
     runnable = models.runnable()
 
     async def generate(system: SystemMessage) -> str:
-        messages: list[BaseMessage] = [system, HumanMessage(buyer_text)]
+        messages: list[BaseMessage] = [system, HumanMessage(buyer_text.strip() or NO_BUYER_TEXT)]
         return (await runnable.ainvoke(messages, config)).text
 
     async def regenerate(note: str) -> str | None:

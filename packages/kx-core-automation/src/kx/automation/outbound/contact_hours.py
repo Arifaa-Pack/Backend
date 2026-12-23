@@ -1,7 +1,7 @@
 """When proactive messages may go out (pure functions, no I/O).
 
-Follow-ups go 09:00-18:00 buyer local time and at most `max_per_week` in ANY rolling 7 days
-(CONTRACTS §3). A follow-up that would break the cap is moved later, not dropped: day 2/5/10
+Follow-ups go 09:00-18:00 buyer local time and at most `kx.core.followups.MAX_PER_WEEK` in ANY rolling
+7 days (CONTRACTS §3, D62). A follow-up that would break the cap is moved later, not dropped: day 2/5/10/17/24
 reminders are part of the agreed sales flow, so the buyer still gets it, just not a third that week.
 """
 

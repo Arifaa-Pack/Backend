@@ -97,11 +97,11 @@ async def test_manager_approves_any_deal(databases: Databases, deps: CrmDeps) ->
         assert approved["kind"] == "commercial"
 
 
-async def test_md_approves_only_after_a_takeover(databases: Databases, deps: CrmDeps) -> None:
+async def test_during_an_md_takeover_the_owner_is_read_only(databases: Databases, deps: CrmDeps) -> None:
+    """#105 (1 Dec): the MD, the master user, approves any deal (tests/scenarios/test_roles_d8.py); while it
+    holds a deal the owner cannot approve and new approvals come to the MD."""
     deal_id = await sara_deal(databases, deps)
     a = await open_approval(databases, deal_id)
-    with pytest.raises(Forbidden, match="taken over"):
-        await _decide(databases, deps, a.id, MD)
     await take_over(databases, deal_id, MD_ID)
     try:
         with pytest.raises(Forbidden, match="taken over"):  # the owner is read-only meanwhile
@@ -152,6 +152,7 @@ async def test_final_quote_approved_by_the_salesperson_issues_a_single_use_grant
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     first = await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     a = await open_approval(databases, deal_id)
     assert (a.kind, a.assigned_user_id) == ("final", SALES_ID)
@@ -232,9 +233,8 @@ async def test_scenario_3_special_price_needs_the_manager_then_the_salesperson(
     )
     submitted = (await outbox(databases, ev.QUOTE_SUBMITTED, deal_id))[-1]
     assert (submitted["kind"], submitted["approver"]["name"]) == ("special_price", "The Manager")
-    for who in (SARA, MD):
-        with pytest.raises(Forbidden):
-            await _decide(databases, deps, special.id, who)
+    with pytest.raises(Forbidden):  # #14: the manager or the MD (the master user), never the salesperson
+        await _decide(databases, deps, special.id, SARA)
     await _decide(databases, deps, special.id, MGR)
     assert not await outbox(databases, ev.QUOTE_APPROVED, deal_id) or all(
         e["quote_version_ref"] != str(v2.id) for e in await outbox(databases, ev.QUOTE_APPROVED, deal_id)
@@ -321,10 +321,12 @@ async def test_final_approval_hands_the_deal_to_the_salesperson(databases: Datab
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
     assert (await gw.deal_context(deal_id)).ai_enabled
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     final = await approve_and_send(databases, deps, deal_id, SARA)
     assert (final["salesperson"]["name"], final["manager"]["name"]) == ("Sara", "The Manager")
     ctx = await gw.deal_context(deal_id)
-    assert (ctx.ai_enabled, ctx.ai_paused_reason, ctx.stage.value) == (False, "handover", "READY_TO_CLOSE")
+    # 19 Dec (Hamthan): no automatic takeover any more: the AI keeps answering; the deal is locked (M3)
+    assert (ctx.ai_enabled, ctx.quiet_channels, ctx.stage.value) == (True, (), "READY_TO_CLOSE")
     first = (await outbox(databases, ev.QUOTE_APPROVED, deal_id))[0]
     assert first["salesperson"] is None  # only the final quote alerts and notifies (§17)

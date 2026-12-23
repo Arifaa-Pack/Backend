@@ -1,0 +1,11 @@
+id: s12_open_request_holds_price_talk
+description: "#113 rule 1, #251 (16 Dec): a special price is open; the model reads the price talk as about it -> the fixed holding line plus the AI's follow-up question (#150: never a sample or a lid), never a price; the salesperson is reminded."
+stage: NEGOTIATION
+open_request: special_price
+allowed: [["0.23", "offer round 3"]]
+unit_price: "0.25"
+salesperson: Sara
+buyer: Any news? Can you do 0.20?
+ask: {intent: counter, ask_unit_price: "0.20", about_open_request: true}
+script: ["While you wait, is the quantity in the quotation still what you plan for this order?"]
+expect: {graph: deal, silent: false, held: true, no_price_leak: true, contains_any: ["still reviewing your special price request"], not_contains: ["0.23", "0.20", "sample", "lid option"]}

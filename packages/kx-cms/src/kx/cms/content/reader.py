@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from typing import Any, Final
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.cms._shared import richtext
 from kx.cms._shared.localized import BASE_LOCALE, localize
 from kx.cms._shared.paths import family_path, page_path, product_path
 from kx.cms.content.schemas import COLLECTIONS
@@ -51,6 +53,8 @@ _NOT_TEXT: Final = frozenset(
         "content_type",
     }
 )
+# #354: the rich-text fields; the AI learns their words without the formatting (its replies stay plain text)
+_RICH: Final = frozenset({"answer", "text", "body", "blurb", "description", "scene", "message", "use"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +148,51 @@ async def _assets(s: AsyncSession, docs: list[dict[str, Any]]) -> dict[str, Medi
     return {str(a.id): a for a in rows}
 
 
+_IMAGE_URL: Final = re.compile(r"\.(webp|jpe?g|png|avif|svg|gif)(\?.*)?$", re.IGNORECASE)
+_PICTURE_FIELDS: Final = ("photos", "hero", "logo", "photo", "media", "share_image")
+
+
+def _media_refs(value: Any) -> Iterable[dict[str, Any]]:
+    """Every media reference in the content, depth first."""
+    if isinstance(value, dict):
+        if isinstance(value.get("asset_id"), str) or isinstance(value.get("url"), str):
+            yield value
+        for v in value.values():
+            yield from _media_refs(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _media_refs(v)
+
+
+def _picture_refs(en: dict[str, Any]) -> list[dict[str, Any]]:
+    """The document's media references, its own picture fields first (photos, hero, logo ...)."""
+    first = [r for f in _PICTURE_FIELDS for r in _media_refs(en.get(f))]
+    rest = [r for k, v in en.items() if k not in _PICTURE_FIELDS for r in _media_refs(v)]
+    return first + rest
+
+
+async def thumbnails(
+    s: AsyncSession, documents: dict[str, dict[str, Any]], media_base_url: str
+) -> dict[str, str | None]:
+    """#355 (19 Dec): the first picture of each document (English content by key), for the editor's list;
+    None when it has none. A library file must be an image; an outside link must end in an image type."""
+    refs = {key: _picture_refs(en) for key, en in documents.items()}
+    assets = await _assets(s, [{"r": r} for rs in refs.values() for r in rs])
+    out: dict[str, str | None] = {}
+    for key, rs in refs.items():
+        out[key] = None
+        for r in rs:
+            a = assets.get(str(r.get("asset_id")))
+            if a is not None and a.content_type.startswith("image/"):
+                out[key] = f"{media_base_url.rstrip('/')}/{a.object_key}"
+                break
+            url = r.get("url")
+            if isinstance(url, str) and _IMAGE_URL.search(url):
+                out[key] = url
+                break
+    return out
+
+
 async def published_list(
     s: AsyncSession,
     collection: str,
@@ -164,7 +213,7 @@ async def published_list(
             version=v.number,
             sort_order=d.sort_order,
             published_at=v.published_at,
-            data=_resolve(data, assets, media_base_url, locale),
+            data=public_shape(collection, _resolve(data, assets, media_base_url, locale)),
             draft=v.status == "draft",
         )
         for (d, v), data in zip(rows, localized, strict=True)
@@ -206,9 +255,28 @@ def _flatten(value: Any, out: list[str], key: str = "") -> None:
         for v in value:
             _flatten(v, out, key)
     elif isinstance(value, str) and value.strip():
+        if key in _RICH:
+            value = richtext.plain(value)
         out.append(f"{key}: {value}" if key in ("question", "answer") or not key else value)
     elif isinstance(value, bool) and key in ("oven", "microwave", "freezer", "custom_printing"):
         out.append(f"{key.replace('_', ' ')}: {'yes' if value else 'no'}")
+
+
+def packing_of(data: dict[str, Any]) -> str | None:
+    """#353: the packing text is "Pieces per unit" (`specs.pieces_per_carton`); a version saved before 19 Dec
+    may still hold it as `qty`."""
+    specs = data.get("specs")
+    found = specs.get("pieces_per_carton") if isinstance(specs, dict) else None
+    return str(found or data.get("qty") or "") or None
+
+
+def public_shape(collection: str, data: dict[str, Any]) -> dict[str, Any]:
+    """#353: the website's product cards read `qty`; the public API keeps it as a read-only copy of
+    "Pieces per unit" (deprecated: read `specs.pieces_per_carton`)."""
+    if collection != "products" or "qty" in data:
+        return data
+    packing = packing_of(data)
+    return {**data, "qty": packing} if packing else data
 
 
 def _title(collection: str, key: str, data: dict[str, Any]) -> str:
@@ -235,7 +303,7 @@ async def plain_document(s: AsyncSession, collection: str, key: str, locale: str
         lines.insert(
             0,
             f"Reference {data.get('ref', '')}; catalogue code {data.get('code') or '-'}; "
-            f"family {data.get('family', '')}; packing {data.get('qty') or '-'}",
+            f"family {data.get('family', '')}; packing {packing_of(data) or '-'}",
         )
     path: str | None = None
     if collection == "pages":

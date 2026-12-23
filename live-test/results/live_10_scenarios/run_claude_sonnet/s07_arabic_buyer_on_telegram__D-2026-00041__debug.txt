@@ -1,0 +1,42 @@
+Deal D-2026-00041 (01a28050-4062-7522-9942-cca2a1f5e6c1)  stage NEW
+Times in Asia/Dubai.
+
+16 Dec 23:24:28  crm         timeline message_in (buyer, in, telegram)                           | مرحبا، نحتاج حاويات ألمنيوم لمطاعمنا في الرياض
+16 Dec 23:24:28  automation  buyer message in (telegram, text)                                   | مرحبا، نحتاج حاويات ألمنيوم لمطاعمنا في الرياض
+16 Dec 23:24:32  crm         deal created                                                        | stage now NEW
+16 Dec 23:24:32  crm         timeline deal_created (system, internal, telegram)                  | Deal D-20*****41 opened via telegram
+16 Dec 23:24:32  crm         audit deal.created (system)                                         | trace -
+16 Dec 23:24:36  agents      telegram: buyer                                                     | مرحبا، نحتاج حاويات ألمنيوم لمطاعمنا في الرياض
+16 Dec 23:24:36  agents      AI run factory_concierge/conversation: ok                           | 17247+309 tokens, 4700 ms
+16 Dec 23:24:38  crm         timeline requirement (ai, internal)                                 | Requirement updated: application, delivery_city, delivery_country, product_text
+16 Dec 23:24:40  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | أهلاً بك، أنا المساعد الذكي لشركة عريفة، ويسعدنا تزويد مطاعمكم في الرياض بحاويات الألمنيوم. هل لديكم حجم أو شكل محدد في بالكم، مثل حاويات الوجبات أو الصواني، وكم الكمية التي تحتاجونها؟
+16 Dec 23:24:40  agents      telegram: ai (factory_concierge)                                    | أهلاً بك، أنا المساعد الذكي لشركة عريفة، ويسعدنا تزويد مطاعمكم في الرياض بحاويات الألمنيوم. هل لديكم حجم أو شكل محدد في بالكم، مثل حاويات الوجبات أو الصواني، وكم الكمية التي تحتاجونها؟
+16 Dec 23:24:40  crm         timeline message_out (ai, out, telegram)                            | أهلاً بك، أنا المساعد الذكي لشركة عريفة، ويسعدنا تزويد مطاعمكم في الرياض بحاويات الألمنيوم. هل لديكم حجم أو شكل محدد في بالكم، مثل حاويات الوجبات أو الصواني، وكم الكمية التي تحتاجونها؟
+16 Dec 23:24:40  crm         audit message.sent (ai)                                             | trace -
+16 Dec 23:24:44  crm         audit deal.ai_summary_updated (system)                              | trace -
+16 Dec 23:24:56  crm         timeline message_in (buyer, in, telegram)                           | نريد الحاوية الألمنيوم الدائرية 3180، الكمية 40000 قطعة
+16 Dec 23:24:56  automation  buyer message in (telegram, text)                                   | نريد الحاوية الألمنيوم الدائرية 3180، الكمية 40000 قطعة
+16 Dec 23:24:56  crm         audit message.received (system)                                     | trace -
+16 Dec 23:24:58  crm         audit message.received (system)                                     | trace -
+16 Dec 23:25:04  agents      telegram: buyer                                                     | نريد الحاوية الألمنيوم الدائرية 3180، الكمية 40000 قطعة
+16 Dec 23:25:04  agents      AI run lead_qualification/conversation: ok                          | 38757+516 tokens, 7226 ms
+16 Dec 23:25:07  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, product_sku, product_text, requirement_id, units
+16 Dec 23:25:11  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | تمام، حاوية الألمنيوم الدائرية 3180 متوفرة لدينا، وسجّلت الكمية 80 وحدة (40,000 قطعة)، علماً أن الوحدة الواحدة 500 قطعة. الأسعار ستكون في عرض السعر الذي يراجعه مندوب المبيعات. هل تحتاجون أيضاً الغطاء الدائري المناسب لها؟
+16 Dec 23:25:11  agents      telegram: ai (lead_qualification)                                   | تمام، حاوية الألمنيوم الدائرية 3180 متوفرة لدينا، وسجّلت الكمية 80 وحدة (40,000 قطعة)، علماً أن الوحدة الواحدة 500 قطعة. الأسعار ستكون في عرض السعر الذي يراجعه مندوب المبيعات. هل تحتاجون أيضاً الغطاء الدائري المناسب لها؟
+16 Dec 23:25:11  crm         timeline message_out (ai, out, telegram)                            | تمام، حاوية الألمنيوم الدائرية 3180 متوفرة لدينا، وسجّلت الكمية 80 وحدة (40,000 قطعة)، علماً أن الوحدة الواحدة 500 قطعة. الأسعار ستكون في عرض السعر الذي يراجعه مندوب المبيعات. هل تحتاجون أيضاً الغطاء الدائري المناسب لها؟
+16 Dec 23:25:11  crm         audit message.sent (ai)                                             | trace -
+16 Dec 23:25:23  crm         timeline message_in (buyer, in, telegram)                           | اسمي خالد العتيبي، شركة مطاعم الرياض، ورقم هاتفي +966*****67
+16 Dec 23:25:23  automation  buyer message in (telegram, text)                                   | اسمي خالد العتيبي، شركة مطاعم الرياض، ورقم هاتفي +966*****67
+16 Dec 23:25:26  crm         audit message.received (system)                                     | trace -
+16 Dec 23:25:31  agents      telegram: buyer                                                     | اسمي خالد العتيبي، شركة مطاعم الرياض، ورقم هاتفي +966*****67
+16 Dec 23:25:31  agents      AI run lead_qualification/conversation: ok                          | 19753+340 tokens, 4393 ms
+16 Dec 23:25:32  crm         timeline contact (ai, internal)                                     | Contact details captured
+16 Dec 23:25:32  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, requirement_id
+16 Dec 23:25:35  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | شكراً لك أستاذ خالد، سجّلت بياناتكم ورقم هاتفكم، وسنرسل لكم ملخص الطلب على هذا الرقم. للتأكد فقط، هذه بياناتك المسجلة لدينا: الاسم: خالد العتيبي الهاتف: +966*****67 الدولة: السعودية كل شيء صحيح؟
+16 Dec 23:25:35  agents      telegram: ai (lead_qualification)                                   | شكراً لك أستاذ خالد، سجّلت بياناتكم ورقم هاتفكم، وسنرسل لكم ملخص الطلب على هذا الرقم. [Contact check shown to the buyer: name, phone, country. Their values are not shown here. We asked only whether these contact details are correct: a yes confirms them and nothing else.]
+16 Dec 23:25:35  crm         timeline message_out (ai, out, telegram)                            | شكراً لك أستاذ خالد، سجّلت بياناتكم ورقم هاتفكم، وسنرسل لكم ملخص الطلب على هذا الرقم. للتأكد فقط، هذه بياناتك المسجلة لدينا: الاسم: خالد العتيبي الهاتف: +966*****67 الدولة: السعودية كل شيء صحيح؟
+16 Dec 23:25:35  crm         audit message.sent (ai)                                             | trace -
+16 Dec 23:25:38  crm         audit deal.ai_summary_updated (system)                              | trace -
+
+Waiting for:
+  - The last 'reply' message was not sent: failed (HTTP 400 Bad Request: chat not found).

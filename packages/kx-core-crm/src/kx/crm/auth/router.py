@@ -1,5 +1,5 @@
-"""Staff login + MFA routes (11 Nov, D26). Public: login, second step, refresh, recovery. Authenticated: me,
-logout, TOTP enrolment, password change.
+"""Staff login + MFA routes (11 Nov, D26). Public: login, second step, refresh, recovery, logout (it always
+works, #359). Authenticated: me, TOTP enrolment, password change.
 
 The refresh token travels only in an HttpOnly, Secure, SameSite=Strict cookie scoped to `/v1/auth` (the CRM
 screens and the API share the company domain); the access token is returned in the body and sent as
@@ -19,16 +19,28 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.core.auth import JwtVerifier, Principal, bearer_principal, current_principal, token_verifier
+from kx.core.auth import JwtVerifier, Principal, current_principal, token_verifier
 from kx.core.clientip import client_ip
-from kx.core.errors import Forbidden, TooManyRequests, Unauthorized, Unavailable
+from kx.core.errors import (
+    DomainError,
+    Forbidden,
+    TooManyRequests,
+    Unauthorized,
+    Unavailable,
+    problem_response,
+)
+from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
+from kx.core.signed import staff_link_token
 from kx.crm._shared.api_context import ApiContext
 from kx.crm.auth import service as svc
+from kx.crm.auth.session_guard import signing_out
 from kx.crm.models import User
+
+log = get_logger(__name__)
 
 COOKIE = "kx_refresh"
 COOKIE_PATH = "/v1/auth"
@@ -69,13 +81,27 @@ class StaffUserOut(BaseModel):
     countries: list[str]
     category_codes: list[str]
     alert_channels: list[str]
+    telegram_chat_id: str | None = Field(default=None, exclude=True)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def telegram_linked(self) -> bool:
+        """#149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram."""
+        return self.telegram_chat_id is not None
+
+
+class TelegramLinkOut(BaseModel):
+    """#149: open this on the phone and press Start once; valid 24 hours."""
+
+    url: str
+    linked: bool
 
 
 class TokenOut(BaseModel):
     access_token: str
     token_type: Literal["Bearer"] = "Bearer"  # noqa: S105 - the OAuth token type name, not a secret
     expires_in: int
-    mfa: bool  # true only after the authenticator-app step: approvals need it
+    mfa: bool  # #333: true after the two-step sign-in (authenticator or email code): approvals need it
     amr: list[str]
     must_change_password: bool
     totp_enrolled: bool
@@ -115,8 +141,15 @@ def _client(request: Request, ip_header: str | None = None) -> tuple[str | None,
     return client_ip(request, ip_header), request.headers.get("user-agent")
 
 
-def _refuse(r: svc.Refused) -> Exception:
-    return TooManyRequests(r.detail) if r.status == 429 else Unauthorized(r.detail)
+def _refuse(r: svc.Refused) -> DomainError:
+    """The caller gets the refusal's text (#357: sign-in names the problem; a refused refresh mostly says
+    "session expired"); the log line gets the real cause (10 Dec). #274: a lock-out also says how long to wait
+    (`retry_after`, the Retry-After header)."""
+    if r.status == 429 and r.retry_after is not None:
+        return TooManyRequests(r.detail, cause=r.cause, retry_after=r.retry_after)
+    if r.status == 429:
+        return TooManyRequests(r.detail, cause=r.cause)
+    return Unauthorized(r.detail, cause=r.cause)
 
 
 def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per auth step
@@ -128,7 +161,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         origin = request.headers.get("origin")
         allowed = deps.auth.crm_origins
         if origin is not None and allowed is not None and origin not in allowed:
-            raise Forbidden("staff sign-in is only available from the CRM")
+            raise Forbidden(
+                "staff sign-in is only available from the CRM", cause=f"wrong_origin (Origin: {origin})"
+            )
 
     r = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(crm_origin_only)])
 
@@ -139,10 +174,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         return _client(request, deps.auth.client_ip_header)
 
     def token_out(t: svc.Tokens, response: Response) -> TokenOut:
+        # #358: the cookie lives as long as the session has left (the 12 h run from the sign-in, never from
+        # the latest refresh), so the browser never keeps a refresh token the server would only refuse
+        left = int((t.refresh_expires_at - deps.now()).total_seconds())
         response.set_cookie(
             COOKIE,
             t.refresh_token,
-            max_age=deps.auth.refresh_ttl_seconds,
+            max_age=max(left, 1),
             path=COOKIE_PATH,
             domain=deps.auth.cookie_domain,
             secure=deps.auth.cookie_secure,
@@ -187,21 +225,32 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/mfa/email/send", status_code=204)
     async def mfa_email_send(body: ChallengeIn, request: Request) -> None:
-        """Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes)."""
-        if deps.mailer is None:
+        """Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes).
+        Local stack only (`log_staff_codes`, KX_ENV=local): the code is also logged, and a mail failure is
+        not an error, so staff can sign in on a PC with no mail server."""
+        if deps.mailer is None and not deps.log_staff_codes:
             raise Unavailable("email codes are not available")
         async with tx() as s:
             result = await svc.send_email_code(s, deps, body.challenge_token, ip=who(request)[0])
         if isinstance(result, svc.Refused):
             raise _refuse(result)
         address, code = result
-        await deps.mailer.send_code(
-            address, "Your sign-in code", f"Your sign-in code is {code}. It expires in 10 minutes."
-        )
+        if deps.log_staff_codes:
+            log.warning("staff_sign_in_code_local_only", email=address, code=code, expires_in_minutes=10)
+        if deps.mailer is None:
+            return
+        try:
+            await deps.mailer.send_code(
+                address, "Your sign-in code", f"Your sign-in code is {code}. It expires in 10 minutes."
+            )
+        except Unavailable:
+            if not deps.log_staff_codes:
+                raise
 
     @r.post("/mfa/email/verify", response_model=TokenOut)
     async def mfa_email_verify(body: CodeIn, request: Request, response: Response) -> TokenOut:
-        """Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP is used)."""
+        """Step 2 with the email code: `mfa=true` like the authenticator (#333, 17 Dec), except the
+        break-glass admin; replacing a working authenticator still needs an authenticator sign-in."""
         ip, ua = who(request)
         async with tx() as s:
             result = await svc.verify_second_step(
@@ -217,17 +266,26 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         response: Response,
         body: RefreshIn | None = None,
         kx_refresh: Annotated[str | None, Cookie()] = None,
-    ) -> TokenOut:
-        """A new access token. The refresh token rotates; a reused old one ends all the user's sessions."""
+    ) -> TokenOut | Response:
+        """A new access token, at any time until the session's end (12 h after the sign-in; a refresh never
+        moves it). Send no `Authorization` header (an old one is ignored) and no body in a browser: the
+        `kx_refresh` cookie is sent by itself (`credentials: "include"`). The refresh token rotates and the
+        new cookie ends with the session. Only one refresh at a time: a reused old token ends every session
+        of the user (401 "you were signed out to keep your account safe ..."). Any 401 also clears the
+        cookie: go to sign-in."""
         token = (body.refresh_token if body else None) or kx_refresh
         if not token:
-            raise Unauthorized("no session")
+            raise Unauthorized("no session", cause="no_refresh_token")
         ip, ua = who(request)
         async with tx() as s:
             result = await svc.refresh(s, deps, token, ip=ip, user_agent=ua)
         if isinstance(result, svc.Refused):
-            response.delete_cookie(COOKIE, path=COOKIE_PATH, domain=deps.auth.cookie_domain)
-            raise _refuse(result)
+            # #359 review: returned, not raised. A raised refusal's answer is built anew without this
+            # Set-Cookie, so the browser kept a refresh token the server only refuses, and after a lost reply
+            # every CRM reload replayed it and signed the person out everywhere again.
+            refused = problem_response(request, _refuse(result))
+            refused.delete_cookie(COOKIE, path=COOKIE_PATH, domain=deps.auth.cookie_domain)
+            return refused
         return token_out(result, response)
 
     @r.post("/logout", status_code=204)
@@ -235,15 +293,23 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         request: Request,
         response: Response,
         verifier: Annotated[JwtVerifier, Depends(token_verifier)],
+        body: RefreshIn | None = None,
         kx_refresh: Annotated[str | None, Cookie()] = None,
     ) -> None:
-        """End this session: the refresh token (cookie) and the session the access token names are revoked
-        and the cookie cleared."""
-        p = bearer_principal(request.headers.get("authorization"), verifier)
+        """End this sign-in, always (#359, 22 Dec): `204`, and the `kx_refresh` cookie is cleared. Ended: the
+        session of the refresh token (the cookie: send `credentials: "include"`; a client without cookies may
+        send `{"refresh_token": ...}`), followed to the newest link of its chain, and the one a still-valid
+        access token names. An expired, broken or missing access token is ignored, never refused, so signing
+        out works after any idle time."""
+        p = signing_out(request.headers.get("authorization"), verifier)
         sid, uid = (p.session_id, p.user_id) if p is not None else (None, None)
-        if kx_refresh or sid is not None:
+        tokens = sorted({t for t in (body.refresh_token if body else None, kx_refresh) if t})
+        if tokens or sid is not None:
             async with tx() as s:
-                await svc.logout(s, deps, kx_refresh, session_id=sid, user_id=uid)
+                await svc.logout(s, deps, tokens, session_id=sid, user_id=uid)
+        # what named the ended session(s); a field ending in "cookie" or "token" would be hidden in the log
+        named = [what for what, ok in (("refresh token", tokens), ("access token", sid)) if ok]
+        log.info("auth.signed_out", sessions_named_by=named or ["nothing"])
         response.delete_cookie(COOKIE, path=COOKIE_PATH, domain=deps.auth.cookie_domain)
 
     @r.get("/me", response_model=StaffUserOut)
@@ -252,21 +318,42 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         async with tx() as s:
             user = await s.get(User, p.user_id) if p.user_id else None
             if user is None:
-                raise Unauthorized("unknown user")
+                raise Unauthorized("unknown user", cause="token_user_gone")
             return StaffUserOut.model_validate(user)
+
+    @r.get("/me/telegram-link", response_model=TelegramLinkOut)
+    async def telegram_link(p: Signed) -> TelegramLinkOut:
+        """#149 (16 Dec): the signed-in staff member's link to the company's Telegram bot (24 hours). Opening
+        it and pressing Start once makes CRM notices (approval waiting, special price, pricing needed ...)
+        reach their Telegram too. 503 when the bot is not set up."""
+        uid = _uid(p)
+        if not deps.telegram_bot or not deps.link_secret:
+            raise Unavailable(
+                "Telegram is not set up for this CRM",
+                cause="telegram_unset",
+                fix="set KX_AUTO_TELEGRAM__BOT_TOKEN, __BOT_USERNAME and __WEBHOOK_SECRET, then restart",
+            )
+        async with tx() as s:
+            user = await s.get(User, uid)
+            linked = user is not None and user.telegram_chat_id is not None
+        token = staff_link_token(deps.link_secret, uid, now=deps.now())
+        return TelegramLinkOut(
+            url=f"https://t.me/{deps.telegram_bot.lstrip('@')}?start={token}", linked=linked
+        )
 
     @r.post("/totp/enrol", response_model=TotpEnrolOut)
     async def totp_enrol(p: Signed) -> TotpEnrolOut:
         """A new authenticator seed for the signed-in user (active only after /totp/confirm). Replacing an
         active authenticator needs a TOTP sign-in (D4) and the user is told by email."""
         async with tx() as s:
-            secret, uri, warn = await svc.begin_totp(s, deps, _uid(p), mfa=p.mfa)
+            # D4 / #333: replacing an active authenticator needs an authenticator sign-in (not the email code)
+            secret, uri, warn = await svc.begin_totp(s, deps, _uid(p), mfa=p.authenticator)
         if warn is not None and deps.mailer is not None:
             await deps.mailer.send_code(
                 warn,
                 "Your authenticator app is being replaced",
                 "A new authenticator app is being set up for your CRM account. If this was not you, tell "
-                "your admin at once: approvals need the authenticator app.",
+                "your admin at once.",
             )
         return TotpEnrolOut(secret=secret, otpauth_uri=uri)
 
@@ -274,9 +361,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def totp_confirm(body: TotpConfirmIn, p: Signed) -> None:
         """The first code from the app switches TOTP on. Sign in again to get an MFA session."""
         async with tx() as s:
-            ok = await svc.confirm_totp(s, deps, _uid(p), body.code)
-        if not ok:
-            raise Unauthorized("the code is not correct")
+            refused = await svc.confirm_totp(s, deps, _uid(p), body.code)
+        if refused is not None:  # #270: says why (an older QR code, the phone's clock)
+            raise Unauthorized(svc.CODE_HINTS[refused], cause=refused)
 
     @r.post("/password", status_code=204)
     async def password_change(body: PasswordChangeIn, p: Signed, request: Request) -> None:
@@ -320,7 +407,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
 def _uid(p: Principal) -> uuid.UUID:
     if p.user_id is None:
-        raise Unauthorized("token has no CRM user id")
+        raise Unauthorized("token has no CRM user id", cause="token_no_user")
     return p.user_id
 
 

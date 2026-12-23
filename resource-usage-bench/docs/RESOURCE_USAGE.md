@@ -1,5 +1,7 @@
 # Arifa Pack platform: what uses RAM, disk, CPU, network and money — measured
 
+> **Decided 1 Dec (OPEN_QUESTIONS #73, #106):** nothing is deleted or anonymised for now and no audio is stored. The pruning and retention advice below stays here for when Arifa sets a time limit (for example 5 years); until then plan the disk for growth without pruning.
+
 Measured 14 Nov 2026 on branch `v1-11nov-work-and-architecture-guide`, with 10 fake users on a test PC. Every number
 marked **(M)** comes from a run whose raw data is in `resource-usage-bench/results/`; the round write-ups are next
 to this file (`R1_RESULTS.md`, `R2_R3_RESULTS.md`, `R4_RESULTS.md`, `R5_RESULTS.md`, `R6_R8_RESULTS.md`).

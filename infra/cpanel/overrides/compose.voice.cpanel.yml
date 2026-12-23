@@ -1,0 +1,11 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.voice.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone. Only when calls start (Part 9 of the guide).
+# LiveKit on the host's network: the media ports (TCP 7881, UDP 3478, UDP 50000-50100) straight on the server, opened
+# in CSF by the client; Apache proxies https://voice.<domain> (WebSocket) to 127.0.0.1:7880.
+services:
+  livekit:
+    network_mode: host
+    networks: !reset []
+    ports: !reset []
+    expose: !reset []
+    logging: !override { driver: journald }

@@ -1,0 +1,75 @@
+{
+ "before_engaged_dwell": {
+  "status": 200,
+  "body": {
+   "reply": null,
+   "actions": []
+  }
+ },
+ "turn1": {
+  "status": 200,
+  "reply": "Hello!I'm Arifa Pack's AI assistant.Let me know if you’d like to learn more about our AC‑8325 container or any other packaging needs you have.",
+  "actions": [],
+  "done_keys": [
+   "handed_over",
+   "language"
+  ]
+ },
+ "nudge_a_product_25s": {
+  "status": 200,
+  "body": {
+   "reply": "Would you like the sizes, packing and availability of the Aluminium Container & Lid? Just ask.",
+   "actions": []
+  }
+ },
+ "nudge_b_other_product_at_once": {
+  "status": 200,
+  "body": {
+   "reply": null,
+   "actions": []
+  }
+ },
+ "nudge_c_same_type_after_32s": {
+  "status": 200,
+  "body": {
+   "reply": "Would you like the sizes, packing and availability of the Aluminium Container & Lid? Just ask.",
+   "actions": []
+  }
+ },
+ "nudge_d_contact_idle": {
+  "status": 200,
+  "body": {
+   "reply": "Need a hand with the enquiry? Tell me what you need and I will fill it in for you.",
+   "actions": []
+  }
+ },
+ "nudge_e_fourth": {
+  "status": 200,
+  "body": {
+   "reply": null,
+   "actions": []
+  }
+ },
+ "stop_turn": {
+  "status": 200,
+  "reply": "Sure, I’ll stop here.If you have any questions later, feel free to reach out.Have a great day!",
+  "actions": [],
+  "done_keys": [
+   "handed_over",
+   "language"
+  ]
+ },
+ "after_stop_turn": {
+  "status": 200,
+  "reply": "The AC‑8325 aluminium container and its matching lid are offered in trade‑stock packs of 1 × 1000 pieces each.No other size or capacity options are listed for this model.Would you like to let me know the quantity you’re considering?This will help us prepare the right information for you.",
+  "actions": [
+   "show_product"
+  ],
+  "done_keys": [
+   "handed_over",
+   "language"
+  ]
+ },
+ "session_id": "8232e311-e227-4f69-b3f6-25b97178dcf6",
+ "suppressions_total": "5"
+}

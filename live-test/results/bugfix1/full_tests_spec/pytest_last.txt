@@ -1,0 +1,23 @@
+........................................................................ [ 24%]
+........................................................................ [ 49%]
+........................................................................ [ 73%]
+........................................................................ [ 98%]
+.....                                                                    [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+0.47s call     tests/spec/test_spec_price_list.py::test_no_offer_is_ever_below_the_minimum_or_more_than_one_step
+0.34s call     tests/spec/test_spec_price_list.py::test_ladder_properties
+0.19s call     tests/spec/test_spec_pricing.py::test_property_offer_never_below_floor_nor_above_current
+0.08s call     tests/spec/test_spec_platform_modes.py::test_order_invariants
+0.07s call     tests/spec/test_followups_spec.py::test_keys_one_per_reason_and_the_prefix_never_reaches_another_deal
+0.06s call     tests/spec/test_spec_negotiation_d5.py::test_never_a_jump_and_never_below_the_minimum
+0.05s call     tests/spec/test_spec_optout.py::test_the_matcher_never_crashes_and_is_deterministic
+0.05s call     tests/spec/test_spec_quote_money_d10.py::test_the_line_total_is_always_the_printed_unit_price_times_the_quantity
+0.04s call     tests/spec/test_spec_quote_money_d10.py::test_quantities_round_up_to_whole_cartons
+0.03s call     tests/spec/test_spec_telegram.py::test_every_positive_chat_id_round_trips
+exit=0

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, Protocol, cast
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import text
@@ -14,10 +17,13 @@ from sqlalchemy import text
 from kx.agents import KbSource, PublicScope, ReplyAddress, VoiceRoute
 from kx.automation import Bucket
 from kx.cms import plain_document
+from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.errors import Unavailable
+from kx.core.fallback import FallbackChain
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb, RateLimit
+from kx.core.webpush import TTL_SECONDS, public_key_of, vapid_header
 from kx.crm import MemoryThrottle
 
 log = get_logger(__name__)
@@ -25,7 +31,7 @@ log = get_logger(__name__)
 _ADDRESS_SQL = """
     SELECT ca.channel, t.external_key, t.contact_ref
     FROM automation.threads t JOIN automation.channel_accounts ca ON ca.id = t.channel_account_id
-    WHERE t.{column} = :ref AND ca.channel IN ('whatsapp', 'email')
+    WHERE t.{column} = :ref AND ca.channel IN ('whatsapp', 'email', 'telegram')
     ORDER BY t.last_inbound_at DESC NULLS LAST LIMIT 1
 """
 _THREAD_SQL = text(_ADDRESS_SQL.format(column="id"))
@@ -44,7 +50,8 @@ class ThreadAddressBook:
             row = (await s.execute(sql, {"ref": ref})).first()
         if row is None:
             return None
-        channel = cast("Literal['whatsapp', 'email']", row[0])
+        # #116: a Telegram chat is a buyer thread too (live test 2 Dec: every bot message was skipped)
+        channel = cast("Literal['whatsapp', 'email', 'telegram']", row[0])
         return ReplyAddress(channel=channel, address=row[1], contact_ref=row[2])
 
     async def for_thread(self, thread_ref: uuid.UUID) -> ReplyAddress | None:
@@ -182,17 +189,20 @@ class CmsContentSource:
         )
 
 
-class R2MediaStorage:
-    """kx.cms MediaStorage over Cloudflare R2's S3 API (D45): a 15-minute signed PUT URL for the editor's
-    browser, and a HEAD to confirm the file arrived. Keys are content-addressed by the CMS
-    (`cms/media/<sha256>.<ext>`)."""
+class S3UploadStorage:
+    """kx.cms MediaStorage over the file store's S3 API (#360: MinIO on the server in v1; Cloudflare R2,
+    D45, before v2): a 15-minute signed PUT URL for the editor's browser, and a HEAD to confirm the file
+    arrived. Keys are content-addressed by the CMS (`cms/media/<sha256>.<ext>`). `signer` is a client for the
+    address the browser can reach (KX_STORAGE__PUBLIC_ENDPOINT_URL), since a signature is valid for one host
+    only; the HEAD goes over the containers' own address."""
 
-    def __init__(self, s3: Any, bucket: str) -> None:
+    def __init__(self, s3: Any, bucket: str, *, signer: Any = None) -> None:
         self._s3 = s3
+        self._signer = signer if signer is not None else s3
         self._bucket = bucket
 
     async def presign_put(self, key: str, content_type: str, size: int) -> tuple[str, dict[str, str]]:
-        url = await self._s3.generate_presigned_url(
+        url = await self._signer.generate_presigned_url(
             "put_object",
             Params={"Bucket": self._bucket, "Key": key, "ContentType": content_type, "ContentLength": size},
             ExpiresIn=900,
@@ -250,11 +260,17 @@ class PlatformVoicePlugins:
         self._speech = (speech_url or "http://speech:8100").rstrip("/") + "/v1"
         self._on_switch = on_switch
 
-    def stt(self, route: VoiceRoute) -> Any:
+    def stt(self, route: VoiceRoute, vad: Any) -> Any:
+        """#227 (16 Dec): the fallback adapter gets the call's own voice detector (Silero, loaded once per
+        process): our faster-whisper backup is not a streaming engine, and LiveKit 1.8 refuses to build the
+        adapter without one, so a paid-version call (Deepgram -> faster-whisper) never started and the caller
+        got no answer. A single engine is wrapped by the session itself, with the same detector."""
         from livekit.agents import stt as lk_stt  # noqa: PLC0415 - voice process only
 
         engines = [self._stt(v, route.language) for v in route.stt]
-        return engines[0] if len(engines) == 1 else self._watch(lk_stt.FallbackAdapter(engines), "stt", route)
+        if len(engines) == 1:
+            return engines[0]
+        return self._watch(lk_stt.FallbackAdapter(engines, vad=vad), "stt", route)
 
     def tts(self, route: VoiceRoute) -> Any:
         from livekit.agents import tts as lk_tts  # noqa: PLC0415 - voice process only
@@ -306,6 +322,51 @@ class PlatformVoicePlugins:
         return adapter
 
 
+class VoiceNoteTranscriber:
+    """#106 (WP-D15): kx.core SpeechToText for recorded voice notes (a buyer's WhatsApp audio), the stt field
+    in the platform order (`kx.core.platform`): Deepgram's pre-recorded API (Nova-3, the paid version) -> our
+    speech server's OpenAI-compatible `/v1/audio/transcriptions` (faster-whisper, the free version, which
+    reads OGG / Opus). A switch is logged, counted and alerted by the `FallbackChain`; nothing is stored
+    here."""
+
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        chain: FallbackChain[str],
+        vendors: Sequence[str],
+        *,
+        speech_url: str | None,
+        deepgram_key: str | None,
+    ) -> None:
+        self._http = http
+        self._chain = chain
+        self._vendors = tuple(vendors)
+        self._speech = (speech_url or "http://speech:8100").rstrip("/") + "/v1/audio/transcriptions"
+        self._deepgram_key = deepgram_key
+
+    async def transcribe(self, audio: bytes, mime: str, language: str | None = None) -> str:
+        _, text = await self._chain.run(self._vendors, lambda v: self._one(v, audio, mime, language))
+        return text
+
+    async def _one(self, vendor: str, audio: bytes, mime: str, language: str | None) -> str:
+        if vendor == "deepgram":
+            r = await self._http.post(
+                "https://api.deepgram.com/v1/listen",
+                params={"model": "nova-3", "smart_format": "true", "language": language or "multi"},
+                content=audio,
+                headers={"Authorization": f"Token {self._deepgram_key}", "Content-Type": mime},
+                timeout=60.0,
+            )
+            r.raise_for_status()
+            return str(r.json()["results"]["channels"][0]["alternatives"][0]["transcript"])
+        form = {"model": "small", **({"language": language} if language else {})}
+        r = await self._http.post(
+            self._speech, files={"file": ("voice-note", audio, mime)}, data=form, timeout=120.0
+        )
+        r.raise_for_status()
+        return str(r.json()["text"])
+
+
 class PlainMailer(Protocol):
     async def send(self, *, to_address: str, subject: str, body: str) -> str: ...
 
@@ -323,9 +384,17 @@ class StaffCodeMailer:
     async def send_code(self, to_email: str, subject: str, body: str) -> None:
         for index, sender in enumerate(self._senders):
             try:
-                await sender.send(to_address=to_email, subject=subject, body=body)
+                # ARIFA-008: an unreachable mail server gives 503 in seconds, not after the client's 30 s
+                await asyncio.wait_for(
+                    sender.send(to_address=to_email, subject=subject, body=body), timeout=STAFF_CODE_TIMEOUT
+                )
             except Exception as exc:
-                log.warning("staff_code_mail_failed", vendor_index=index, error=type(exc).__name__)
+                log.warning(
+                    "staff_code_mail_failed",
+                    vendor_index=index,
+                    error=type(exc).__name__,
+                    **with_why({}, exc),
+                )
                 continue
             if index:
                 log.warning("vendor_switch", field="email", purpose="staff_code", vendor_index=index)
@@ -334,6 +403,7 @@ class StaffCodeMailer:
 
 
 TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+STAFF_CODE_TIMEOUT = 8.0  # seconds per mail vendor for a staff sign-in code (ARIFA-008)
 
 
 class TurnstileVerifier:
@@ -382,6 +452,7 @@ class RedisAuthThrottle:
         self._limiter = limiter
         self._redis = redis
         self._prefix = f"kx:{company}:auth"
+        self._rl = f"kx:{company}:rl"
         self._local = MemoryThrottle()
 
     async def take(self, scope: str, key: str, limit: RateLimit) -> bool:
@@ -418,6 +489,14 @@ class RedisAuthThrottle:
         except Exception:
             log.warning("auth_throttle.redis_unavailable", op="clear")
 
+    async def reset(self, scope: str, key: str) -> None:
+        """The token bucket lives under automation's limiter key (`kx:<company>:rl:auth_<scope>:<key>`)."""
+        await self._local.reset(scope, key)
+        try:
+            await self._redis.delete(f"{self._rl}:auth_{scope}:{key}")
+        except Exception:
+            log.warning("auth_throttle.redis_unavailable", op="reset")
+
     async def clear_prefix(self, prefix: str) -> None:
         await self._local.clear_prefix(prefix)
         try:
@@ -426,6 +505,30 @@ class RedisAuthThrottle:
                 await self._redis.delete(*keys)
         except Exception:
             log.warning("auth_throttle.redis_unavailable", op="clear_prefix")
+
+    async def seconds_left(self, key: str) -> int:
+        """#274: Redis' own time to live of the counter (-2 / -1: gone or no expiry -> 0)."""
+        try:
+            ttl = int(await self._redis.ttl(f"{self._prefix}:{key}"))
+        except Exception:
+            log.warning("auth_throttle.redis_unavailable", op="seconds_left")
+            return await self._local.seconds_left(key)
+        return max(0, ttl)
+
+    async def entries(self, prefix: str) -> list[tuple[str, int, int]]:
+        """#274: an account's per-PC counters for the Users screen (a SCAN: a few keys per account)."""
+        start = f"{self._prefix}:{prefix}"
+        found: list[tuple[str, int, int]] = []
+        try:
+            async for raw in self._redis.scan_iter(match=f"{start}*", count=500):
+                key = raw.decode() if isinstance(raw, bytes) else str(raw)
+                count, ttl = await self._redis.get(key), await self._redis.ttl(key)
+                if count is not None and int(ttl) > 0:
+                    found.append((key.removeprefix(start), int(count), int(ttl)))
+        except Exception:
+            log.warning("auth_throttle.redis_unavailable", op="entries")
+            return await self._local.entries(prefix)
+        return found
 
 
 class OpsNotifier:
@@ -503,3 +606,33 @@ class VoiceSlots:
                 await self._redis.set(self._key, 0)
         except Exception:
             log.warning("voice_slots.redis_unavailable")
+
+
+@dataclass(frozen=True, slots=True)
+class WebPushSender:
+    """D71 (#2): kx.core.contracts.PushSender over Web Push (VAPID, kx.core.webpush). Sends one empty push.
+    Returns the push service's HTTP status: 201 sent, 404 / 410 the subscription is gone (the caller deletes
+    it), anything else a temporary failure."""
+
+    http: httpx.AsyncClient
+    private_pem: str
+    subject: str  # mailto: or https: contact the push services can reach (RFC 8292 §2.1)
+
+    @property
+    def public_key(self) -> str:
+        return public_key_of(self.private_pem)
+
+    async def push(self, endpoint: str) -> int:
+        if urlsplit(endpoint).scheme != "https":
+            return 400  # a push endpoint is always HTTPS; anything else is not a real subscription
+        response = await self.http.post(
+            endpoint,
+            headers={
+                "Authorization": vapid_header(self.private_pem, endpoint, self.subject),
+                "TTL": str(TTL_SECONDS),
+                "Urgency": "high",
+                "Content-Length": "0",
+            },
+            timeout=10.0,
+        )
+        return response.status_code

@@ -26,7 +26,13 @@ from kx.core import events as ev
 from kx.core.auth import Principal, Role
 from kx.core.db import get_or_404
 from kx.core.errors import Conflict, RuleViolation
-from kx.core.event_payloads import ApprovalOverdue, QuoteCorrectionRequested, QuoteRejected, QuoteSubmitted
+from kx.core.event_payloads import (
+    ApprovalOverdue,
+    QuoteCorrectionRequested,
+    QuoteRejected,
+    QuoteSubmitted,
+    StaffNotice,
+)
 from kx.core.identity import new_id
 from kx.core.money import display
 from kx.crm._shared import access, staff
@@ -35,7 +41,7 @@ from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Approval, ApprovalEvent, Deal, Quote, QuoteVersion
+from kx.crm.models import Approval, ApprovalEvent, Deal, Quote, QuoteVersion, Task
 from kx.crm.quotes.api import GrantPolicy, issue_to_buyer
 
 ApprovalKind = Literal["initial", "revision", "counter", "final", "special_price"]
@@ -148,6 +154,28 @@ async def open_approval(
             ),
         ),
     )
+    if kind == "special_price":  # #14 (1 Dec): the manager AND the MD are alerted; the MD may approve too
+        md = await staff.md_user(session)
+        if md.id != approver.id:
+            await record(
+                session,
+                actor,
+                "approval.md_notified",
+                "approval",
+                approval.id,
+                emit=Emit(
+                    ev.STAFF_NOTICE,
+                    "approval",
+                    approval.id,
+                    StaffNotice(
+                        deal_ref=deal.id,
+                        notify=(staff.staff_contact(md),),
+                        text=f"Special price on quote {quote.number} ({total_display}) awaits approval; "
+                        "you or the manager can approve it in the CRM.",
+                        key=f"special-price-md:{approval.id}",
+                    ),
+                ),
+            )
     return approval
 
 
@@ -203,6 +231,11 @@ async def decide(
     )
     match decision:
         case "approve" if approval.kind == "special_price":
+            # #101 / #113: the manager decided the open below-minimum request; the AI pitches the result once
+            # the revised quote is approved and sent
+            await deal_svc.close_open_requests(
+                session, deal, actor, now, ("below_range_review",), outcome="approved"
+            )
             # D3: the price is unlocked for this version only; now the salesperson approves the quote
             await open_approval(
                 session,
@@ -231,7 +264,8 @@ async def decide(
                 policy=_POLICY.get(principal.role, "sales"),
             )
             await change_requests.resolve_for_version(session, version, actor, now)  # §13.4
-            if approval.kind == "final":  # D13: the AI steps back once the final quote is approved
+            if approval.kind == "final":  # #7: the final quote's channel is taken over
+                # #319 (16 Dec): READY_TO_CLOSE follows when the final quote is sent (grants.consume_grant)
                 await deal_svc.hand_over(session, deal, actor, now)
         case "reject":
             version.status = "rejected"
@@ -250,6 +284,8 @@ async def decide(
                     ),
                 ),
             )
+            if approval.kind == "special_price":
+                await _special_price_rejected(session, s, deal, note=note or "", actor=actor, now=now)
         case _:
             version.status = "correction_requested"
             await record(
@@ -269,6 +305,31 @@ async def decide(
             )
     await session.flush()
     return approval
+
+
+async def _special_price_rejected(
+    session: AsyncSession, s: BusinessSettings, deal: Deal, *, note: str, actor: Actor, now: datetime
+) -> None:
+    """WP-E28 (#101, §12.2 rule 4): a special price the manager rejects on the approval screen is a decline,
+    as with the "Decline special price" button: the buyer's open below-minimum request is closed (the AI no
+    longer holds it) and the deal's salesperson gets the task to tell the buyer, with the reason. Before, the
+    request stayed open, so the AI kept its holding line for ever and nobody was asked to tell the buyer."""
+    if not await deal_svc.close_open_requests(
+        session, deal, actor, now, ("below_range_review",), outcome="declined"
+    ):
+        return  # the salesperson proposed it unasked: the rejection on their screen is the answer
+    owner = await staff.approver_for(session, deal)
+    session.add(
+        Task(
+            deal_id=deal.id,
+            kind="tell_buyer_decline",
+            assigned_user_id=owner.id,
+            due_at=s.alert_window().add_open_minutes(now, s.below_range_reply_minutes),
+            payload={"reason": note.strip()[:1000]},
+        )
+    )
+    await session.flush()
+    await deal_svc.restart_if_waiting(session, s, deal, actor, now)
 
 
 async def reroute_open(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> int:

@@ -1,0 +1,25 @@
+........................................................................ [ 15%]
+........................................................................ [ 31%]
+........................................................................ [ 46%]
+........................................................................ [ 62%]
+........................................................................ [ 77%]
+........................................................................ [ 93%]
+...............................                                          [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+8.00s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_every_model_down_gives_the_safe_reply_and_hands_over
+4.38s setup    packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+1.67s call     packages/kx-agent-framework/tests/test_routing.py::test_the_voice_session_gets_an_llm_so_llm_node_runs
+1.06s call     packages/kx-agent-framework/tests/test_offer_said_db.py::test_the_offer_made_before_the_time_limit_is_said_in_fixed_words
+0.75s call     packages/kx-agent-framework/tests/test_db.py::test_one_run_per_trigger_event
+0.54s call     packages/kx-agent-framework/tests/test_routing.py::test_gemini_standby_builds_for_every_tier_and_effort[fast-low]
+0.33s setup    packages/kx-agent-framework/tests/test_website_site_db.py::test_the_sites_own_copy_never_writes_an_email_and_the_card_does
+0.32s teardown packages/kx-agent-framework/tests/test_written_lines.py::test_the_day_10_reason_is_one_line_and_none_while_a_person_runs_the_deal_or_at_the_cap
+0.23s call     packages/kx-agent-framework/tests/test_last_resort_and_privacy_db.py::test_quick_buyer_messages_get_one_answer[None-None]
+0.23s call     packages/kx-agent-framework/tests/test_last_resort_and_privacy_db.py::test_quick_buyer_messages_get_one_answer[burst1-Hi\n750 ml containers\n20,000 pcs to Dubai]
+exit=0

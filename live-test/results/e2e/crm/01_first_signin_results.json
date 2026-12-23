@@ -1,0 +1,78 @@
+{
+ "user": "e2esales2",
+ "steps": [
+  {
+   "name": "one-time password accepted; code choice shown",
+   "ok": true,
+   "buttons": [
+    "Send code to my email",
+    "Back"
+   ],
+   "hint": [
+    "Set up the authenticator app after signing in to approve quotes"
+   ]
+  },
+  {
+   "name": "no authenticator offered before enrolment",
+   "ok": true,
+   "buttons": [
+    "Send code to my email",
+    "Back"
+   ]
+  },
+  {
+   "name": "code sent; screen asks for it",
+   "ok": true,
+   "note": [
+    "We sent a code to e2esales2@kairoxaitech.com"
+   ]
+  },
+  {
+   "name": "code e-mail arrived",
+   "ok": true,
+   "subject": "Your sign-in code",
+   "receivedAt": "2026-12-02T13:19:58Z",
+   "seconds": -1
+  },
+  {
+   "name": "password change forced after first sign-in",
+   "ok": true,
+   "url": "http://localhost:3100/login"
+  },
+  {
+   "name": "new password saved (POST /v1/auth/password)",
+   "ok": true,
+   "status": 204
+  },
+  {
+   "name": "home opens after the password change; e-mail-code notice shown",
+   "ok": true,
+   "url": "http://localhost:3100/"
+  },
+  {
+   "name": "enrolment shows QR + key + otpauth link",
+   "ok": true,
+   "qrTitleCount": 1,
+   "keyLength": 32,
+   "otpLink": 1
+  },
+  {
+   "name": "authenticator confirmed (POST /v1/auth/totp/confirm)",
+   "ok": true,
+   "status": 204,
+   "toast": "Authenticator on: log in again to use it"
+  },
+  {
+   "name": "account screen after enrolment",
+   "ok": true,
+   "offersSetupAgain": true,
+   "mentionsAuthenticatorOn": false
+  }
+ ],
+ "mailboxAfter": [
+  {
+   "subject": "Your sign-in code",
+   "receivedAt": "2026-12-02T13:19:58Z"
+  }
+ ]
+}

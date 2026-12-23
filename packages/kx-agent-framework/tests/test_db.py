@@ -2,19 +2,20 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from sqlalchemy import text
 
-from kx.agents.knowledge.service import KbSource, KnowledgeBase, KnowledgeIndexer
+from kx.agents.knowledge.service import NO_VECTORS, KbSource, KnowledgeBase, KnowledgeIndexer
 from kx.agents.llm.service import ModelRouter
 from kx.agents.memory.service import open_checkpointer
 from kx.agents.orm import Base
 from kx.agents.runtime.service import AgentService, InboundTurn
-from kx.agents.testing import FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal
-from kx.core.contracts import DealStage
+from kx.agents.testing import INTRO, FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal, tool_call
+from kx.core.contracts import AiRole, DealStage
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -170,15 +171,60 @@ async def test_rrf_hybrid_search_ranks_and_flags_gaps(databases: Any) -> None:
     assert (await down.search("!!! :: &", "en")).weak  # no words: no query error
 
 
-async def test_quotation_waits_durably_and_resumes(databases: Any, pg_databases: dict[str, str]) -> None:
+async def test_content_published_while_embeddings_are_down_still_reaches_the_ai(databases: Any) -> None:
+    """WP-E3 (2 Dec e2e): with the embedding server down, a publish stores the chunks without vectors instead of
+    failing; full-text search finds them at once; `kx reindex` (or the next publish) adds the vectors."""
+    now = datetime.now(UTC)
+    tag = uuid.uuid7().hex[:8]
+    doc = KbSource(
+        "products", f"foil-{tag}", "1", "en", "Foil rolls", f"Aluminium foil rolls 45 cm {tag}.", now
+    )
+
+    class Down(HashEmbedder):
+        async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+            raise ConnectionError("embeddings container down")
+
+        async def embed_query(self, text: str) -> list[float]:
+            raise ConnectionError("embeddings container down")
+
+    assert await KnowledgeIndexer(databases, Down(), _Docs({doc.cms_id: doc})).reindex(
+        "products", doc.cms_id, "en"
+    )
+    async with databases.transaction(LogicalDb.AGENTS) as s:
+        stored = (
+            await s.execute(
+                text(
+                    "SELECT c.embedding IS NULL AS empty, c.embedding_model FROM kb_chunks c "
+                    "JOIN kb_documents d ON d.id = c.document_id WHERE d.cms_id = :id"
+                ),
+                {"id": doc.cms_id},
+            )
+        ).all()
+    assert stored and all(r.empty and r.embedding_model == NO_VECTORS for r in stored)
+    found = await KnowledgeBase(databases, Down(), query_timeout_seconds=0.05).search(
+        f"foil rolls {tag}", "en"
+    )
+    assert found.hits and found.hits[0].title == "Foil rolls"
+
+    # the server is back: the next publish of the same content embeds it (it is not skipped as unchanged)
+    up = KnowledgeIndexer(databases, HashEmbedder(), _Docs({doc.cms_id: doc}))
+    assert await up.reindex("products", doc.cms_id, "en") == len(stored)
+    assert await up.reindex("products", doc.cms_id, "en") == 0  # now really unchanged
+    result = await KnowledgeBase(databases, HashEmbedder()).search(f"aluminium foil rolls {tag}", "en")
+    assert result.hits[0].title == "Foil rolls" and result.hits[0].similarity > 0
+
+
+async def test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_waits(
+    databases: Any, pg_databases: dict[str, str]
+) -> None:
+    """#246 (16 Dec): the CRM drafts the first quote at full qualification (`jobs.on_deal_qualified`). The
+    buyer's turn on a qualified deal, with no price word, goes to the conversation agent as the quotation role
+    (its request_quote never drafts twice) and no graph waits for the approval: automation sends the approved
+    quote, as for a deal entered by hand. An approval outcome with nothing waiting says nothing."""
     deal = make_deal(DealStage.QUALIFIED)
     gw = FakeCrmGateway(deal)
     model = ScriptedChatModel(
-        script=[
-            "Happy to look at better pricing for bigger or repeat orders, just reply here.",
-            "Your quotation is being prepared.",
-            "Our team will contact you shortly.",
-        ]
+        script=[tool_call("request_quote"), "Your quotation is being prepared. Anything else I can note?"]
     )
     sent: list[str] = []
 
@@ -195,14 +241,17 @@ async def test_quotation_waits_durably_and_resumes(databases: Any, pg_databases:
         )
         turn = InboundTurn(
             channel="whatsapp",
-            text="please send the price",
+            text="That is all for now, thanks",
             deal_id=deal.deal_id,
             thread_key=f"whatsapp:{uuid.uuid7()}",
             trigger_event="message.received.v1",
             trigger_event_id=uuid.uuid7(),
         )
         first = await svc.handle_turn(turn, deliver)
-        assert first.route.graph and first.route.graph.value == "quotation"
+        assert first.route.graph and (first.route.graph.value, first.route.role) == (
+            "conversation",
+            AiRole.QUOTATION,
+        )
         assert ("request_quote", None) in gw.calls
     async with open_checkpointer(pg_databases["agents"], setup=False) as saver2:  # fresh process
         svc2 = AgentService(
@@ -215,24 +264,23 @@ async def test_quotation_waits_durably_and_resumes(databases: Any, pg_databases:
             trigger_event_id=uuid.uuid7(),
             deliver=deliver,
         )
-    assert done is not None and done.status == "handoff"
-    assert sent == ["Your quotation is being prepared.", "Our team will contact you shortly."]
+    assert done is not None and done.reply is None and done.status == "ok"
+    assert sent == [f"{INTRO} Your quotation is being prepared. Anything else I can note?"]  # #229
 
 
-# ---------------------------------------------------------------- WP7: handover (D13, §14.6)
-@pytest.mark.parametrize(
-    ("team_available", "expected"), [(True, None), (False, "Thanks — Sara will reply in the morning.")]
-)
-async def test_handed_over_deal_gets_no_ai_reply(
-    databases: Any, team_available: bool, expected: str | None
+# ---------------------------------------------------------------- D65 (#113, #7): READY_TO_CLOSE takeover
+# #150 (16 Dec): the fixed line no longer offers product details or samples
+FALLBACK = "Thank you for your message. Sara from our sales team will get back to you as soon as possible."
+
+
+@pytest.mark.parametrize(("taken", "expected"), [("quiet", None), ("fallback", FALLBACK)])
+async def test_taken_over_channel_is_quiet_then_holds_after_the_fallback_hours(
+    databases: Any, taken: str, expected: str | None
 ) -> None:
+    """The final quote's channel is taken over: the AI says nothing there; once 12 working hours passed
+    without a staff reply it sends the holding line only (never payment or bank details) and re-alerts."""
     deal = make_deal(DealStage.READY_TO_CLOSE).model_copy(
-        update={
-            "ai_enabled": False,
-            "ai_paused_reason": "handover",
-            "team_available": team_available,
-            "salesperson_name": "Sara",
-        }
+        update={f"{taken}_channels": ("whatsapp",), "salesperson_name": "Sara"}
     )
     model = ScriptedChatModel(script=[])  # any model call would fail the test
     gw = FakeCrmGateway(deal)
@@ -253,8 +301,8 @@ async def test_handed_over_deal_gets_no_ai_reply(
     result = await svc.handle_turn(turn, deliver)
     assert model.calls == [] and result.reply == expected
     assert sent == ([] if expected is None else [expected])
-    # D-3: the CRM records the WhatsApp message itself (message_in, which feeds the salesperson's inbox), so
-    # the agents no longer add a second copy; the acknowledgement is recorded as an outgoing message
+    # D-3: the CRM records the WhatsApp message itself (message_in, which feeds the salesperson's inbox)
     assert not [c for c in gw.calls if c[0] == "add_timeline" or c == ("record_message", "in")]
     assert (("record_message", "out") in gw.calls) == (expected is not None)
-    assert result.status == ("silent" if expected is None else "acknowledged")
+    assert (("realert", "takeover_fallback") in gw.calls) == (expected is not None)
+    assert result.status == ("silent" if expected is None else "held")

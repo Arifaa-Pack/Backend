@@ -1,0 +1,83 @@
+Deal D-2026-00065 (01a28bd7-e1fb-718a-b76e-ddcb916d85a3)  stage QUOTATION  next: followup at 21 Dec 09:00:00
+Times in Asia/Dubai.
+
+19 Dec 05:08:28  crm         timeline message_in (buyer, in, telegram)                           | Hi, I need the 650 ml clear rectangular plastic container, 20,000 pieces, delivered to Deira, Dubai by 30 January.
+19 Dec 05:08:28  automation  buyer message in (telegram, text)                                   | Hi, I need the 650 ml clear rectangular plastic container, 20,000 pieces, delivered to Deira, Dubai by 30 January.
+19 Dec 05:08:30  crm         deal created                                                        | stage now QUOTATION
+19 Dec 05:08:30  crm         timeline deal_created (system, internal, telegram)                  | Deal D-20*****65 opened via telegram
+19 Dec 05:08:30  crm         audit deal.created (system)                                         | trace 091769bdd2b1a9dcee98b72e2e9d6d36
+19 Dec 05:08:36  agents      telegram: buyer                                                     | Hi, I need the 650 ml clear rectangular plastic container, 20,000 pieces, delivered to Deira, Dubai by 30 January.
+19 Dec 05:08:36  agents      AI run factory_concierge/conversation: ok                           | 22135+770 tokens, 14973 ms
+19 Dec 05:08:42  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, product_sku, product_text, quantity, unit, units
+19 Dec 05:08:51  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****65 for 40 units (20,000 pcs) of our 650 ml clear rectangular plastic container for delivery to Deira, Dubai by 30 January 2027. Where would you prefer to receive the quotation and our messages: WhatsApp, email or Tele…
+19 Dec 05:08:51  agents      telegram: ai (factory_concierge)                                    | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****65 for 40 units (20,000 pcs) of our 650 ml clear rectangular plastic container for delivery to Deira, Dubai by 30 January 2027. Where would you prefer to receive the quotation and our messages: WhatsApp, email or Tele…
+19 Dec 05:08:51  crm         timeline message_out (ai, out, telegram)                            | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****65 for 40 units (20,000 pcs) of our 650 ml clear rectangular plastic container for delivery to Deira, Dubai by 30 January 2027. Where would you prefer to receive the quotation and our messages: WhatsApp, email or Tele…
+19 Dec 05:08:51  crm         audit message.sent (ai)                                             | trace 091769bdd2b1a9dcee98b72e2e9d6d36
+19 Dec 05:08:51  crm         audit message.received (system)                                     | trace 41dcf4d74dabcf2b6df86281b7fe6837
+19 Dec 05:08:54  crm         audit deal.ai_summary_updated (system)                              | trace 9f8e90a4c69ea600ccdcbf2695721e0a
+19 Dec 05:09:01  crm         timeline message_in (buyer, in, telegram)                           | I'm Omar Haddad from Haddad Catering. My email is b***@kairoxaitech.com
+19 Dec 05:09:01  automation  buyer message in (telegram, text)                                   | I'm Omar Haddad from Haddad Catering. My email is b***@kairoxaitech.com
+19 Dec 05:09:04  crm         audit message.received (system)                                     | trace 7e448be941cfbe7fc73fb26362ed68e0
+19 Dec 05:09:09  agents      telegram: buyer                                                     | I'm Omar Haddad from Haddad Catering. My email is b***@kairoxaitech.com
+19 Dec 05:09:09  agents      AI run contact_capture/conversation: ok                             | 21994+129 tokens, 6053 ms
+19 Dec 05:09:10  crm         timeline contact (ai, internal)                                     | Contact details captured
+19 Dec 05:09:11  crm         timeline assignment (system, internal)                              | Deal assigned to Sara Test Sales (round robin)
+19 Dec 05:09:11  crm         timeline stage (ai, internal)                                       | NEW → QUALIFIED (requirements complete (full))
+19 Dec 05:09:11  crm         audit deal.stage_changed (ai)                                       | trace 7e448be941cfbe7fc73fb26362ed68e0
+19 Dec 05:09:11  crm         audit deal.qualified (ai)                                           | trace 7e448be941cfbe7fc73fb26362ed68e0
+19 Dec 05:09:11  crm         audit deal.assigned (system)                                        | trace 7e448be941cfbe7fc73fb26362ed68e0
+19 Dec 05:09:12  crm         timeline summary (system, internal)                                 | Requirement Summary sent to the buyer's email (no prices)
+19 Dec 05:09:12  crm         audit deal.requirement_summary (system)                             | trace 308d050b7151797bfc39b0599819a1f4
+19 Dec 05:09:12  automation  message out 'md_notice': queued, held until 19 Dec 04:00:00 UTC     | New deal D-20*****65 assigned to you Open the CRM for the details.
+19 Dec 05:09:12  automation  message out 'md_notice': queued, held until 19 Dec 04:00:00 UTC     | Hello New deal D-20*****65 assigned to you, this is a test template staff_notice.
+19 Dec 05:09:13  crm         timeline approval (ai, internal)                                    | Quote Q-20*****52 v1 awaits Sara Test Sales's initial quote approval (AED 2,366.70)
+19 Dec 05:09:13  crm         timeline quote (ai, internal)                                       | Quote Q-20*****52 v1 (initial) drafted: AED 2,366.70
+19 Dec 05:09:13  crm         quote v1 initial                                                    | now superseded
+19 Dec 05:09:14  automation  message out 'summary_pdf': sent                                     | Hi Omar Haddad, here's the summary of what we discussed — 20,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Deira, Dubai. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZDctZTFmYi0…
+19 Dec 05:09:15  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering. Our team reviews the quotation and then sends it once, here in this chat. Just to check the details we have for you: Name: Omar Haddad Email: b***@kairoxaitech.com Country: United Arab Emirates Is everything correct?
+19 Dec 05:09:15  agents      telegram: ai (contact_capture)                                      | Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering. Our team reviews the quotation and then sends it once, here in this chat. [Contact check shown to the buyer: name, email, country. Their values are not shown here. We asked only whether these contact details are corr…
+19 Dec 05:09:15  crm         timeline message_out (ai, out, telegram)                            | Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering. Our team reviews the quotation and then sends it once, here in this chat. Just to check the details we have for you: Name: Omar Haddad Email: b***@kairoxaitech.com Country: United Arab Emirates Is everything correct?
+19 Dec 05:09:15  crm         audit message.sent (ai)                                             | trace 7e448be941cfbe7fc73fb26362ed68e0
+19 Dec 05:09:15  agents      AI run quotation/quotation: ok                                      | 2515+1219 tokens, 12226 ms
+19 Dec 05:09:24  crm         timeline message_in (buyer, in, telegram)                           | Yes, that email is correct.
+19 Dec 05:09:24  automation  buyer message in (telegram, text)                                   | Yes, that email is correct.
+19 Dec 05:09:26  crm         audit message.received (system)                                     | trace 5ac181f0cc216f947a4eaaa9e957b427
+19 Dec 05:09:32  agents      telegram: buyer                                                     | Yes, that email is correct.
+19 Dec 05:09:32  agents      AI run quotation/conversation: ok                                   | 35206+237 tokens, 9823 ms
+19 Dec 05:09:34  crm         timeline contact (ai, internal)                                     | Contact details captured
+19 Dec 05:09:34  crm         timeline contact (ai, internal)                                     | The buyer confirmed their contact details (✓✓)
+19 Dec 05:09:41  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | Thank you for confirming your email, Omar. Our team is preparing your quotation and will send it here in this chat shortly. Would you also need matching lids for these rectangular containers?
+19 Dec 05:09:41  agents      telegram: ai (quotation)                                            | Thank you for confirming your email, Omar. Our team is preparing your quotation and will send it here in this chat shortly. Would you also need matching lids for these rectangular containers?
+19 Dec 05:09:41  crm         timeline message_out (ai, out, telegram)                            | Thank you for confirming your email, Omar. Our team is preparing your quotation and will send it here in this chat shortly. Would you also need matching lids for these rectangular containers?
+19 Dec 05:09:41  crm         audit message.sent (ai)                                             | trace 5ac181f0cc216f947a4eaaa9e957b427
+19 Dec 05:09:44  crm         audit deal.ai_summary_updated (system)                              | trace 5c2b635c9ce628477ec1c08b524f6b52
+19 Dec 05:09:52  crm         timeline approval (user, internal)                                  | Quote Q-20*****52 v2 awaits Sara Test Sales's revision quote approval (AED 2,366.70)
+19 Dec 05:09:52  crm         timeline quote (user, internal)                                     | Quote Q-20*****52 v2 (revision) drafted: AED 2,366.70
+19 Dec 05:09:52  crm         quote v2 revision                                                   | now sent
+19 Dec 05:09:52  crm         timeline quote_email_copy (user, internal)                          | The buyer asked for the quotation by email as well: the same quotation goes to their email
+19 Dec 05:09:52  crm         timeline quote_approved (user, internal)                            | Commercial quote Q-20*****52 v2 approved (sales); ready to send
+19 Dec 05:09:52  crm         timeline approval (user, internal)                                  | Revision approval: approved — the quote for the buyer
+19 Dec 05:09:54  agents      AI run quotation/quotation: running                                 | 0+0 tokens, - ms
+19 Dec 05:09:56  agents      AI run quotation/quotation: ok                                      | 0+0 tokens, 2 ms
+19 Dec 05:09:56  automation  message out 'quote': sent                                           | Hi Omar Haddad, Here is your updated quotation Q-20*****52 for 20,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 2,366.70, at our prices of 2026-12-19. If you have upcoming projects or plan to order on a regular basis, do let us know so we can best tailor our offer t…
+19 Dec 05:09:56  automation  message out 'quote': failed (HTTP 400 Bad Request: chat not found)  | Hi Omar Haddad, Here is your updated quotation Q-20*****52 for 20,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 2,366.70, at our prices of 2026-12-19. If you have upcoming projects or plan to order on a regular basis, do let us know so we can best tailor our offer t…
+19 Dec 05:09:56  crm         timeline stage (system, internal)                                   | QUALIFIED → QUOTATION (quote sent)
+19 Dec 05:09:56  crm         timeline quote_sent (system, out)                                   | Quote version 2 sent
+19 Dec 05:09:56  crm         audit deal.next_action_set (system)                                 | trace 1a48f9d508092dd7b1e38f2484893430
+19 Dec 05:09:56  crm         audit deal.next_action_set (system)                                 | trace 1a48f9d508092dd7b1e38f2484893430
+19 Dec 05:09:56  crm         audit deal.next_action_set (system)                                 | trace 1a48f9d508092dd7b1e38f2484893430
+19 Dec 05:09:56  crm         audit deal.next_action_set (system)                                 | trace 1a48f9d508092dd7b1e38f2484893430
+19 Dec 05:09:56  crm         audit deal.next_action_set (system)                                 | trace 1a48f9d508092dd7b1e38f2484893430
+19 Dec 05:09:56  crm         audit deal.stage_changed (system)                                   | trace 1a48f9d508092dd7b1e38f2484893430
+
+Jobs still open or failed:
+  agents.handle_event          running  due 19 Dec 05:09:54 tries 1
+  automation.deliver_outbound  todo     due 19 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 19 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 19 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 19 Dec 08:00:00 tries 0
+
+Waiting for:
+  - A 'md_notice' message is held until 19 Dec 08:00:00 (contact hours / rate limit).
+  - A 'md_notice' message is held until 19 Dec 08:00:00 (contact hours / rate limit).
+  - The last 'quote' message was not sent: failed (HTTP 400 Bad Request: chat not found).

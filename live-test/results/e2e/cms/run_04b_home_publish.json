@@ -1,0 +1,422 @@
+{
+  "run": "04b_home_publish",
+  "screen": "restore-home",
+  "console": [
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "The resource http://kxsite.localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-home [preview]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/ar"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/ar"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/ar"
+    },
+    {
+      "screen": "publish-home [website]",
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/ar"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [],
+  "calls": [
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.785Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.815Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.894Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.952Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.975Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.975Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.975Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.980Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.982Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:17.995Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:18.008Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:18.012Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:18.012Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:18.015Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:53:18.015Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:19.786Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:19.813Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:19.906Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:19.928Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:20.112Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:23.477Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-home [editor]",
+      "t": "2026-12-02T13:53:23.554Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "preview-home [editor]",
+      "t": "2026-12-02T13:53:24.711Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/preview-token",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "publish-home [editor]",
+      "t": "2026-12-02T13:53:36.468Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home/publish",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "publish-home [editor]",
+      "t": "2026-12-02T13:53:36.519Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:56.697Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:57.918Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home/versions/3/restore",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:57.943Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:58.001Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:59.088Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home/publish",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:59.135Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-home [editor]",
+      "t": "2026-12-02T13:53:59.135Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/home/versions",
+      "status": 200,
+      "type": "fetch"
+    }
+  ],
+  "notes": [],
+  "checks": [
+    {
+      "id": "HOME-00",
+      "ok": true,
+      "detail": "baseline pages/home v3: block \"contact\" heading \"Request a quote\", Arabic \"اطلب عرض سعر\"; website \"/\" 239187 B shows \"Request a quote\": true; \"/ar\" 241121 B shows the Arabic: true",
+      "evidence": [],
+      "t": "2026-12-02T13:53:19.454Z"
+    },
+    {
+      "id": "HOME-01",
+      "ok": true,
+      "detail": "home \"contact\" heading -> \"Request a quote E2E-TEST\", Arabic -> \"اطلب عرض سعر E2E-TEST\"; Save 200 \"Draft saved\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04b_home_saved_draft.png"
+      ],
+      "t": "2026-12-02T13:53:24.641Z"
+    },
+    {
+      "id": "PREVIEW-04",
+      "ok": true,
+      "detail": "preview link opened http://kxsite.localhost:3000/; the page in draft mode shows \"Request a quote E2E-TEST\": true; the public \"/\" shows it: false",
+      "evidence": [
+        "live-test/results/e2e/cms/04b_preview_home_draft.png"
+      ],
+      "t": "2026-12-02T13:53:32.517Z"
+    },
+    {
+      "id": "PREVIEW-05",
+      "ok": true,
+      "detail": "after /api/draft?exit=1 the page shows the draft: false",
+      "evidence": [],
+      "t": "2026-12-02T13:53:36.219Z"
+    },
+    {
+      "id": "PUBLISH-03",
+      "ok": true,
+      "detail": "publish 200 \"Published: the website updates within about a minute\"; revalidate call received by the website after 1.264 s; \"/\" shows \"Request a quote E2E-TEST\" after 1.722 s; log: [revalidate] publish received: tags pages:home, pages, manifest, sitemap | paths /, /ar POST /api/revalidate 200 in 13ms (next.js: 1.5ms, application-code: 11ms)",
+      "evidence": [],
+      "t": "2026-12-02T13:53:41.574Z"
+    },
+    {
+      "id": "PUBLISH-04",
+      "ok": true,
+      "detail": "\"/ar\" shows \"اطلب عرض سعر E2E-TEST\": true",
+      "evidence": [],
+      "t": "2026-12-02T13:53:41.575Z"
+    },
+    {
+      "id": "MANIFEST-03",
+      "ok": true,
+      "detail": "manifest revision 134→135; home/contact title \"Request a quote E2E-TEST\"",
+      "evidence": [],
+      "t": "2026-12-02T13:53:41.575Z"
+    },
+    {
+      "id": "RESTORE-04",
+      "ok": true,
+      "detail": "restore v3 200 \"Version 3 copied into the draft: publish it to go live\"; published as v5; data identical to the baseline=true; \"/\" back to \"Request a quote\" after 10.032 s (revalidate after 9.597 s); \"/ar\" without E2E-TEST=true",
+      "evidence": [
+        "live-test/results/e2e/cms/04b_home_restored.png"
+      ],
+      "t": "2026-12-02T13:54:09.717Z"
+    }
+  ],
+  "diskEvents": []
+}

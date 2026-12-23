@@ -17,7 +17,7 @@ import hmac
 import secrets
 import struct
 from datetime import datetime
-from typing import Final
+from typing import Final, Literal
 from urllib.parse import quote
 
 from cryptography.exceptions import InvalidKey
@@ -106,6 +106,36 @@ def verify_totp(
         if hmac.compare_digest(totp_at(secret, step), code):
             return step
     return None
+
+
+# #270 (16 Dec): a code up to 5 minutes off is a phone clock that is off, not a typing slip
+DRIFT_STEPS: Final = 10
+CodeRefusal = Literal["code_reused", "clock_drift", "stale_enrolment", "wrong_code"]
+
+
+def _matches(secret: str, code: str, steps: range) -> list[int]:
+    return [step for step in steps if hmac.compare_digest(totp_at(secret, step), code)]
+
+
+def totp_refusal(
+    secret: str, code: str, at: datetime, *, last_step: int | None = None, previous: str | None = None
+) -> CodeRefusal:
+    """#270 (16 Dec): why `verify_totp` refused a code, so the person hears what to do: the code was already
+    used, the phone's clock is off, or it comes from the QR code a newer set-up replaced (`previous`). Only
+    explains a refusal: it never accepts a code (still 30 s of drift and no code twice)."""
+    code = code.strip().replace(" ", "")
+    if len(code) != TOTP_DIGITS or not code.isdigit():
+        return "wrong_code"
+    now = totp_step(at)
+    near = range(now - 1, now + 2)
+    if last_step is not None and any(step <= last_step for step in _matches(secret, code, near)):
+        return "code_reused"
+    wide = range(now - DRIFT_STEPS, now + DRIFT_STEPS + 1)
+    if _matches(secret, code, wide):
+        return "clock_drift"
+    if previous is not None and _matches(previous, code, wide):
+        return "stale_enrolment"
+    return "wrong_code"
 
 
 def otpauth_uri(secret: str, account: str, issuer: str) -> str:

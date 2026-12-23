@@ -303,7 +303,10 @@ async def _close(
 async def resolve(
     session: AsyncSession, deps: CrmDeps, cr_id: uuid.UUID, version_id: uuid.UUID, p: Principal
 ) -> ChangeRequest:
-    """Mark resolved with the version that answered it (that version must already be issued)."""
+    """Mark resolved with the version that answered it (that version must already be issued). §13.4
+    "Resolved (new version sent)": WP-E28, a version newer than the one the buyer asked to change (the quote
+    the card was raised on cannot answer it); an answer that needs no new quote is a decline with its
+    reason."""
     cr, deal = await _card(session, cr_id)
     await access.check_edit(session, p, deal)
     _ensure_open(cr)
@@ -311,6 +314,17 @@ async def resolve(
     quote = await session.get(Quote, version.quote_id) if version else None
     if version is None or quote is None or quote.deal_id != deal.id or version.status not in _ISSUED:
         raise RuleViolation("resolve with an approved and sent version of this deal")
+    raised_on = await session.get(QuoteVersion, cr.quote_version_id) if cr.quote_version_id else None
+    newer = (
+        version.version_no > raised_on.version_no
+        if raised_on is not None and raised_on.quote_id == version.quote_id
+        else version.created_at > cr.created_at
+    )
+    if not newer:
+        raise RuleViolation(
+            "resolve with the new version made for this request (revise the quote first)",
+            reason="no_new_version",
+        )
     cr.resolved_version_id = version.id
     await _close(session, cr, deal, status="resolved", actor=Actor.user(p), now=deps.now())
     return cr

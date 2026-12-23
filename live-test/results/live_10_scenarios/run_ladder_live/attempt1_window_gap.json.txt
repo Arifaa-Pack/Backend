@@ -1,0 +1,103 @@
+{
+ "key": "s06b_approval_ladder_live",
+ "title": "The §16 ladder happening: alert, reminder, the manager (minutes for the test)",
+ "channels": [
+  "web_chat",
+  "crm",
+  "email"
+ ],
+ "checks": [
+  {
+   "label": "step 1: the salesperson is alerted at once",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '23:52:53'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '23:55:01']]"
+  },
+  {
+   "label": "step 2: the reminder goes out (2 minutes here, 30 in production)",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '23:52:53'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '23:55:01']]"
+  },
+  {
+   "label": "step 3 runs (the alert call needs the salesperson's phone: none on the test staff)",
+   "ok": true,
+   "detail": "[['1', 'done', '23:52:53'], ['2', 'done', '23:54:52'], ['3', 'done', '23:56:52'], ['4', 'done', '23:58:52'], ['4', 'todo', '00:00:00']]"
+  },
+  {
+   "label": "step 4: the manager gets the escalation (6 minutes here, 120 in production)",
+   "ok": false,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '23:52:53'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '23:55:01']]"
+  },
+  {
+   "label": "the buyer gets the quote",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "19:52:44 UTC  manager: ladder 2 / 4 / 6 minutes and alert hours 00:00-23:59 for the test (was {'approval.alert_hours': {'tz': 'Asia/Dubai', 'end': '22:00', 'start': '08:00'}, 'approval.reminder_minutes': [30, 60, 120]})",
+  "19:52:50 UTC  sales: enters deal D-2026-00055 by hand (#103); the CRM drafts the quotation",
+  "19:52:52 UTC  sales: Revise - the delivery time; the revised quote now waits for approval and nobody acts",
+  "19:52:55 UTC  the quote waits for the salesperson's approval (Quote Q-2026-00043 v2 (revision)); nobody acts",
+  "19:59:14 UTC  ladder (§16): step 1 done at 23:52:53 Dubai; step 2 done at 23:54:52 Dubai; step 3 done at 23:56:52 Dubai; step 4 done at 23:58:52 Dubai; step 4 todo at 00:00:00 Dubai",
+  "19:59:14 UTC  ladder messages: alert/kx.sales@kairoxaitech.com/sent/23:52:53; remind/kx.sales@kairoxaitech.com/sent/23:55:01",
+  "19:59:16 UTC  manager: approves 'Quote Q-2026-00043 v2 (revision)' (the manager approves after the escalation (SRS scenario 6 step 3))",
+  "19:59:23 UTC  buyer's mailbox: 'Quotation Q-2026-00043 from ARIFA PACKING & PACKAGING LLC' with ['v2-758eda6f9ce7b20b.pdf']",
+  "19:59:25 UTC  manager: settings put back ({'approval.alert_hours': {'tz': 'Asia/Dubai', 'end': '22:00', 'start': '08:00'}, 'approval.reminder_minutes': [30, 60, 120]})"
+ ],
+ "conversation": [],
+ "deals": [
+  "D-2026-00055"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:52:44+00:00",
+ "passed": false,
+ "finished": "2026-12-16T19:59:27+00:00",
+ "models": "No AI needed: the salesperson enters the deal by hand; the ladder is the CRM's and automation's",
+ "ai_runs": [
+  {
+   "at": "19:52:55",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "failed",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "ResourceExhausted: 429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monito",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:52:55",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "failed",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "ResourceExhausted: 429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monito",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:59:19",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 3,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

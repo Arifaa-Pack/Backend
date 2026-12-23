@@ -8,21 +8,31 @@ the product variants, the specialists) contains it. Otherwise the model is asked
 if it still claims it, the unsupported sentences are removed (and the visitor is told the team will confirm).
 Recorded as the guard event `citation`.
 
-Deterministic and conservative: it only knows the certificate names below and capacity sentences with a
-number. Everything else stays with the prompt rule "only state facts found with the tools".
+Deterministic and conservative: it only knows the certificate names below, capacity sentences with a number
+and (live test 2 Dec: "it meets the standard hygiene certifications for packaging", "a food-grade container")
+a sentence saying the product or the company is certified or food grade without naming a certificate.
+Everything else stays with the prompt rule "only state facts found with the tools".
+
+# #117 (1 Dec): a model number or product reference is not a capacity ("we manufacture the AC-8325 ..." was
+# blocked live). A number written as a product code (AC-8325, APLS-22) never counts, nor one of the
+# catalogue's references (8325, 83120, 22: the website map) unless a quantity word follows it ("8325
+# containers a day" is still checked). A blocked claim replaces the sentence; it never pauses the deal (the
+# runtime hands over only for the price guard).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from typing import Any, Final
 
 from langchain.agents.middleware import AgentMiddleware, AgentState, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from kx.agents.guard.service import with_note
+from kx.agents.guard.text import CONFIRM_LINES, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
+from kx.core.contracts import SiteManifest
 
 CERTIFICATES: Final = re.compile(
     r"\b(ISO\s?\d{3,5}(?::\d{4})?|BRC(?:GS)?|HACCP|FSSC\s?22000|FDA|SGS|Intertek|GMP|halal|kosher|"
@@ -32,21 +42,56 @@ CERTIFICATES: Final = re.compile(
 )
 # a production figure: a production word, then a number in the same sentence. "20,000 pieces a month" alone
 # is the buyer's demand, not our capacity (live test 20 Nov: the guard cut a reply repeating the buyer's need)
-CAPACITY: Final = re.compile(
-    r"(?:capacity|capacities|produc(?:e|es|ed|ing|tion)|output|manufactur\w*|handle up to|طاقة|إنتاج)"
-    r"[^.!?؟\n]{0,80}?(\d[\d,.\s]*\d|\d)",
+PRODUCTION: Final = re.compile(
+    r"capacity|capacities|produc(?:e|es|ed|ing|tion)|output|manufactur\w*|handle up to|طاقة|إنتاج",
+    re.IGNORECASE,
+)
+_NUMBER: Final = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+_SENTENCE_END: Final = re.compile(r"[.!?؟\n](?!\d)")
+_CODE_BEFORE: Final = re.compile(r"[A-Za-z]{1,6}-\s?$")  # AC-8325, APLS-22, ARF-8342: a product code
+_QUANTITY_AFTER: Final = re.compile(
+    r"\s*(?:k\b|thousand|million|mn\b|lakh|pieces|pcs|pc\b|units|containers|trays|tons?\b|tonnes?|"
+    r"kgs?\b|kilos?|per\b|a\s+(?:day|week|month|year)|/\s*(?:day|week|month)|daily|monthly|"
+    r"قطعة|طن|يوميا|شهريا)",
     re.IGNORECASE,
 )
 _SENTENCE: Final = re.compile(r"(?<=[.!?؟。])\s+|\n+")
+# live test 2 Dec: a certification claimed without a name ("is certified", "meets ... certifications",
+# "food-grade"). A question, or a sentence that only offers to check or confirm, claims nothing.
+GENERIC_CERTIFICATION: Final = re.compile(
+    r"\b(?:is|are|it's|they're|we're|meets?|compl(?:y|ies|iant)|conforms?|holds?|has|have|carr(?:y|ies))\b"
+    r"[^.!?\n]{0,60}?\bcertif\w*|\bcertified\b|\bfood[- ]?(?:grade|safe)\b",
+    re.IGNORECASE,
+)
+_DEFERRAL: Final = re.compile(r"\b(?:confirm|check|verify|whether|let you know|get back)\w*", re.IGNORECASE)
+# live test 2 Dec: the model writes "food-grade" and "AC-8325" with a non-breaking hyphen (U+2011); en and em
+# dashes, the minus sign and the no-break spaces (U+00A0, U+2007, U+202F) are read as plain ones too
+_DASHES: Final = "".join(map(chr, (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212)))
+_NO_BREAK_SPACES: Final = "".join(map(chr, (0x00A0, 0x2007, 0x202F)))
+_TYPOGRAPHY: Final = str.maketrans(dict.fromkeys(_DASHES, "-") | dict.fromkeys(_NO_BREAK_SPACES, " "))
+
+
+def ascii_punctuation(text: str) -> str:
+    """Typographic dashes as "-" and no-break spaces as " ": the patterns see what a reader sees."""
+    return text.translate(_TYPOGRAPHY)
+
+
 NOTE: Final = (
-    "IMPORTANT: your last answer named certificates, standards or a production capacity that no tool result "
-    "in this conversation gave you. Answer again without naming any certificate, standard or capacity; say "
-    "our team will confirm them, and offer to send the documents."
+    "IMPORTANT: your last answer named certificates, standards, food-grade claims or a production capacity "
+    "that no tool result in this conversation gave you. Answer again without them. Only if the buyer asked "
+    "about them, say once that our team will confirm them."
+)
+# WP-H3: the buyer's question is about certificates, standards, food safety or capacity
+ASKED: Final = re.compile(
+    r"certif|standard|\biso\b|food[- ]?(?:grade|safe)|halal|haccp|brc|fda|capacity|production|produce|"
+    r"output|per (?:day|month)|شهاد|طاقة|إنتاج",
+    re.IGNORECASE,
 )
 CONFIRM: Final = {
     "en": "Our team will confirm the certificates and production details for you.",
     "ar": "سيؤكد فريقنا لك الشهادات وتفاصيل الإنتاج.",
 }
+CONFIRM_LINES.update(CONFIRM.values())  # 4 Dec: one confirm line per reply, whichever guard
 
 
 def facts_of(messages: Sequence[BaseMessage]) -> str:
@@ -55,24 +100,75 @@ def facts_of(messages: Sequence[BaseMessage]) -> str:
     return "\n".join(m.text for m in messages if isinstance(m, (ToolMessage, HumanMessage))).lower()
 
 
-def unsupported(text: str, facts: str) -> list[str]:
-    """The claims in `text` that `facts` does not contain (lower-cased, spaces ignored)."""
+def refs_of(manifest: SiteManifest | None) -> frozenset[str]:
+    """#117: the catalogue's model numbers and references (8325, 83120, 22 ...), from the website map."""
+    if manifest is None:
+        return frozenset()
+    return frozenset(
+        n
+        for p in manifest.products
+        for t in (p.ref, p.id, p.catalogue_code or "")
+        for n in re.findall(r"\d+", t)
+    )
+
+
+def _model_number(text: str, start: int, end: int, refs: Collection[str]) -> bool:
+    """A product code (AC-8325), or a catalogue reference with no quantity word after it (#117)."""
+    if _CODE_BEFORE.search(text[:start]):
+        return True
+    return text[start:end].replace(",", "") in refs and not _QUANTITY_AFTER.match(text, end)
+
+
+def unsupported(text: str, facts: str, *, refs: Collection[str] = ()) -> list[str]:
+    """The claims in `text` that `facts` does not contain (lower-cased, spaces ignored). `refs`: the
+    catalogue's model numbers, never read as a capacity (#117)."""
+    text, facts = ascii_punctuation(text), ascii_punctuation(facts)
     squash = facts.replace(" ", "")
+    plain = squash.replace(",", "")
     out = [
         m.group(0) for m in CERTIFICATES.finditer(text) if m.group(0).lower().replace(" ", "") not in squash
     ]
-    for m in CAPACITY.finditer(text):
-        number = (m.group(1) or m.group(2) or "").replace(",", "").replace(" ", "")
-        if number and number not in squash.replace(",", ""):
-            out.append(m.group(0).strip())
+    out += _generic_certification(text, squash.replace("-", ""))
+    done = 0
+    for m in PRODUCTION.finditer(text):
+        if m.start() < done:
+            continue  # "production capacity is 5,000,000": one claim, not two
+        stop = _SENTENCE_END.search(text, m.end())
+        window = min(m.end() + 80, stop.start() if stop else len(text))
+        for n in _NUMBER.finditer(text, m.end(), window):
+            if _model_number(text, n.start(), n.end(), refs):
+                continue
+            if n.group(0).replace(",", "") not in plain:
+                out.append(text[m.start() : n.end()].strip())
+                done = n.end()
+            break  # the first figure after the production word is the claim
     return out
 
 
-def without_claims(text: str, facts: str, language: str) -> str:
-    """The reply minus every sentence with an unsupported claim, then the team-will-confirm line."""
-    kept = [s for s in _SENTENCE.split(text) if s.strip() and not unsupported(s, facts)]
+def _generic_certification(text: str, bare_facts: str) -> list[str]:
+    """A sentence saying the product or the company is certified or food grade (naming no certificate) that
+    no tool result of the turn, nor the buyer, said (`bare_facts`: lower-case, no spaces or hyphens)."""
+    out = []
+    for sentence in _SENTENCE.split(text):
+        s = sentence.strip()
+        if not s or s.endswith(("?", "؟")) or _DEFERRAL.search(s):
+            continue
+        for m in GENERIC_CERTIFICATION.finditer(s):
+            word = m.group(0).lower()
+            key = "certif" if "certif" in word else re.sub(r"[\s-]", "", word[word.index("food") :])
+            if key not in bare_facts:
+                out.append(m.group(0))
+    return out
+
+
+def without_claims(
+    text: str, facts: str, language: str, *, refs: Collection[str] = (), question: str | None = None
+) -> str:
+    """The reply minus every sentence with an unsupported claim, then the team-will-confirm line when the
+    buyer asked about it (`question`: their message; None = always, as before)."""
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return " ".join([*kept, confirm]) if kept else confirm
+    asked = question is None or ASKED.search(question) is not None
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm, add_confirm=asked)
 
 
 class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
@@ -88,16 +184,18 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         if not isinstance(msg, AIMessage) or msg.tool_calls or not msg.text:
             return response
         facts = facts_of(request.messages)
-        claims = unsupported(msg.text, facts)
+        ctx = request.runtime.context
+        refs = refs_of(ctx.manifest)
+        claims = unsupported(msg.text, facts, refs=refs)
         if not claims:
             return response
-        ctx = request.runtime.context
         retry = await handler(request.override(system_message=with_note(request.system_message, NOTE)))
         again = retry.result[-1] if retry.result else None
         clean = isinstance(again, AIMessage) and not again.tool_calls and bool(again.text)
-        if clean and isinstance(again, AIMessage) and not unsupported(again.text, facts):
+        if clean and isinstance(again, AIMessage) and not unsupported(again.text, facts, refs=refs):
             ctx.log.guard_events.append(GuardEventRecord("citation", "rewritten", {"claims": claims[:10]}))
             return retry
-        text = without_claims(msg.text, facts, ctx.language)
+        question = next((m.text for m in reversed(request.messages) if isinstance(m, HumanMessage)), "")
+        text = without_claims(msg.text, facts, ctx.language, refs=refs, question=question)
         ctx.log.guard_events.append(GuardEventRecord("citation", "blocked", {"claims": claims[:10]}))
         return ModelResponse(result=[AIMessage(content=text, id=msg.id)])

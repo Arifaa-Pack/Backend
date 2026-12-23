@@ -1,0 +1,102 @@
+........................................................................ [ 54%]
+.......................................................F...              [100%]
+=================================== FAILURES ===================================
+____________ test_no_more_followups_from_ready_to_close_on[PAYMENT] ____________
+
+auto_db = <kx.core.db.Databases object at 0x7bf9f4742870>
+clock = <automation_fakes.Clock object at 0x7bf9f4747e80>, stage = 'PAYMENT'
+
+    @pytest.mark.parametrize("stage", ["READY_TO_CLOSE", "PAYMENT", "WON", "LOST"])
+    async def test_no_more_followups_from_ready_to_close_on(auto_db: Any, clock: Clock, stage: str) -> None:
+        """D63 (#98): READY_TO_CLOSE, PAYMENT, WON and LOST (D10) cancel every queued follow-up; a move that
+        still waits for the buyer (QUOTATION -> NEGOTIATION) does not."""
+        from kx.core.contracts import DealStage
+        from kx.core.event_payloads import DealStageChanged
+    
+        handlers, _, scheduler, _ = build(auto_db, clock, RecordingSender())
+        moved = DealStageChanged(deal_ref=DEAL, from_stage=DealStage.QUOTATION, to_stage=DealStage.NEGOTIATION)
+        assert await handlers.dispatch(make_event(ev.DEAL_STAGE_CHANGED, "deal", DEAL, moved))
+        assert not scheduler.named("cancel_followups")
+>       closed = moved.model_copy(update={"from_stage": DealStage.NEGOTIATION, "to_stage": DealStage(stage)})
+                                                                                           ^^^^^^^^^^^^^^^^
+
+packages/kx-core-automation/tests/test_notifications_matrix_db.py:325: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.14/enum.py:709: in __call__
+    return cls.__new__(cls, value)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <enum 'DealStage'>, value = 'PAYMENT'
+
+    def __new__(cls, value):
+        # all enum instances are actually created during class construction
+        # without calling this method; this method is called by the metaclass'
+        # __call__ (i.e. Color(3) ), and by pickle
+        if type(value) is cls:
+            # For lookups like Color(Color.RED)
+            return value
+        # by-value search for a matching enum member
+        # see if it's in the reverse mapping (for hashable values)
+        try:
+            return cls._value2member_map_[value]
+        except KeyError:
+            # Not found, no need to do long O(n) search
+            pass
+        except TypeError:
+            # not there, now do long search -- O(n) behavior
+            for name, unhashable_values in cls._unhashable_values_map_.items():
+                if value in unhashable_values:
+                    return cls[name]
+            for name, member in cls._member_map_.items():
+                if value == member._value_:
+                    return cls[name]
+        # still not found -- verify that members exist, in-case somebody got here mistakenly
+        # (such as via super when trying to override __new__)
+        if not cls._member_map_:
+            if getattr(cls, '_%s__in_progress' % cls.__name__, False):
+                raise TypeError('do not use `super().__new__; call the appropriate __new__ directly') from None
+            raise TypeError("%r has no members defined" % cls)
+        #
+        # still not found -- try _missing_ hook
+        try:
+            exc = None
+            result = cls._missing_(value)
+        except Exception as e:
+            exc = e
+            result = None
+        try:
+            if isinstance(result, cls):
+                return result
+            elif (
+                    Flag is not None and issubclass(cls, Flag)
+                    and cls._boundary_ is EJECT and isinstance(result, int)
+                ):
+                return result
+            else:
+                ve_exc = ValueError("%r is not a valid %s" % (value, cls.__qualname__))
+                if result is None and exc is None:
+>                   raise ve_exc
+E                   ValueError: 'PAYMENT' is not a valid DealStage
+
+/usr/local/lib/python3.14/enum.py:1194: ValueError
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.11s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+1.53s teardown packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_the_crm_stops_followups_by_event
+1.08s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.14s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_voice_note_becomes_text_and_its_audio_is_not_kept
+0.12s call     packages/kx-core-automation/tests/test_auto_jobs.py::test_retry_backs_off_then_fails
+0.08s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_a_reply_over_the_recipient_limit_is_held_then_refused_past_five_minutes
+0.05s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.05s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_a_quote_email_continues_the_buyers_thread_when_the_buyer_emailed
+0.05s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_admin_adds_channel_accounts_without_sql
+0.04s setup    packages/kx-core-automation/tests/test_auto_outbound_db.py::test_grant_consumed_with_hash_message_id_and_recipient
+=========================== short test summary info ============================
+FAILED packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_no_more_followups_from_ready_to_close_on[PAYMENT]
+exit=1

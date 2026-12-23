@@ -1,0 +1,17 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.mail.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone.
+# Mail path (decided 16-23 Dec): cPanel's Exim keeps port 25 and the domain's MX.
+#   in:  buyer -> Exim -> the route for sales@ (WHM, docs R10) -> 127.0.0.1:2525 -> Stalwart -> the app (JMAP)
+#   out: the app (JMAP) -> Stalwart -> relay route to mail.<domain>:465, logged in as the cPanel mailbox sales@
+#        -> Exim signs (DKIM) and sends
+# The relay's login is kept in Stalwart's own settings (live-test/scripts/stalwart_setup.py), so no SES password.
+services:
+  stalwart:
+    ports: !override
+      - "127.0.0.1:2525:25"     # Exim hands the app's mail (sales@) to Stalwart here; nothing public
+      # JMAP / admin API for stalwart_setup.py through an SSH tunnel (rootless Podman: the host cannot reach a
+      # container's own address, so it is published on loopback). Needs Stalwart's admin password.
+      - "127.0.0.1:18080:8080"
+    environment: !override
+      STALWART_RECOVERY_ADMIN: ${KX_STALWART_RECOVERY_ADMIN:-}   # ~/secrets/mail.env, first set-up only
+    logging: !override { driver: journald }

@@ -242,8 +242,15 @@ class MailboxPoller:
         self._jmap = client
         self._batch = batch
 
-    async def poll(self, handle: Handler) -> int:
-        inbox = await self._jmap.mailbox("inbox")
+    async def poll(self, handle: Handler, folder: str = "inbox") -> int:
+        """`folder` "junk" (#145, 16 Dec): the emails Stalwart's spam filter filed as junk are read too (the
+        caller makes sure the AI does not answer them and staff check them); no Junk folder = nothing."""
+        try:
+            inbox = await self._jmap.mailbox(folder)
+        except ChannelError:
+            if folder == "inbox":
+                raise
+            return 0
         _, got = await self._jmap.call(
             (
                 "Email/query",
@@ -275,5 +282,6 @@ class MailboxPoller:
 
 
 def raw_key(raw: bytes) -> str:
-    """Object key for the stored raw message (R2 `inbound-mail/`), content-addressed so retries overwrite."""
+    """Object key for the stored raw message (file store `inbound-mail/`), content-addressed so retries
+    overwrite."""
     return f"inbound-mail/{sha256_hex(raw)[:32]}.eml"

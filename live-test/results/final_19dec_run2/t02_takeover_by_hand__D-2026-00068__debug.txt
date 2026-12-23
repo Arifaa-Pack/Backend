@@ -1,0 +1,32 @@
+Deal D-2026-00068 (01a28bdb-d1dd-7697-a628-ba630ec0ce26)  stage NEW
+Times in Asia/Dubai.
+
+19 Dec 05:12:45  crm         timeline message_in (buyer, in, telegram)                           | Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for Abu Dhabi.
+19 Dec 05:12:45  automation  buyer message in (telegram, text)                                   | Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for Abu Dhabi.
+19 Dec 05:12:48  crm         deal created                                                        | stage now NEW
+19 Dec 05:12:48  crm         timeline deal_created (system, internal, telegram)                  | Deal D-20*****68 opened via telegram
+19 Dec 05:12:48  crm         audit deal.created (system)                                         | trace 32df3d596855202efab3fa2eaed93054
+19 Dec 05:12:53  agents      telegram: buyer                                                     | Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for Abu Dhabi.
+19 Dec 05:12:53  agents      AI run factory_concierge/conversation: ok                           | 63814+739 tokens, 24348 ms
+19 Dec 05:13:09  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, product_text, quantity, unit
+19 Dec 05:13:17  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****68 for 30,000 pieces of aluminium containers with lids for Abu Dhabi. Could you share the approximate dimensions or the reference number you usually use, or would our reference 8357 suit your requirement?
+19 Dec 05:13:17  agents      telegram: ai (factory_concierge)                                    | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****68 for 30,000 pieces of aluminium containers with lids for Abu Dhabi. Could you share the approximate dimensions or the reference number you usually use, or would our reference 8357 suit your requirement?
+19 Dec 05:13:17  crm         timeline message_out (ai, out, telegram)                            | Hello, I am Arifa's AI sales assistant. I have noted your order reference D-20*****68 for 30,000 pieces of aluminium containers with lids for Abu Dhabi. Could you share the approximate dimensions or the reference number you usually use, or would our reference 8357 suit your requirement?
+19 Dec 05:13:17  crm         audit message.sent (ai)                                             | trace 32df3d596855202efab3fa2eaed93054
+19 Dec 05:13:20  crm         audit deal.ai_summary_updated (system)                              | trace afcf82997f8e658a73d5be612ae57ad1
+19 Dec 05:13:21  crm         audit message.received (system)                                     | trace 3b60627040d45d3838646d92ac252f30
+19 Dec 05:13:27  crm         timeline message_in (buyer, in, telegram)                           | My name is Yusuf Rahman, Capital Kitchens. My phone is +971*****98.
+19 Dec 05:13:27  automation  buyer message in (telegram, text)                                   | My name is Yusuf Rahman, Capital Kitchens. My phone is +971*****98.
+19 Dec 05:13:30  crm         audit message.received (system)                                     | trace 6dd83e2a42325d82fab35895c28672bb
+19 Dec 05:13:35  agents      telegram: buyer                                                     | My name is Yusuf Rahman, Capital Kitchens. My phone is +971*****98.
+19 Dec 05:13:35  agents      AI run lead_qualification/conversation: ok                          | 38048+918 tokens, 19063 ms
+19 Dec 05:13:36  crm         timeline contact (ai, internal)                                     | Contact details captured
+19 Dec 05:13:40  crm         timeline requirement (ai, internal)                                 | Requirement updated: application, delivery_city, delivery_country, product_sku, product_text, quantity, requirement_id, unit, units
+19 Dec 05:13:42  crm         timeline requirement (ai, internal)                                 | Requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity, same_deal, unit, units
+19 Dec 05:13:54  automation  message out 'reply': failed (HTTP 400 Bad Request: chat not found)  | Thank you, Yusuf Rahman. I have saved your contact details and updated order reference D-20*****68 for 40 units (30,000 pcs) of the 8357 aluminium containers and 40 units (30,000 pcs) of the matching lids for Abu Dhabi. Just to check the details we have for you: Name: Yusuf Rahman Phone: +971*****98…
+19 Dec 05:13:54  agents      telegram: ai (lead_qualification)                                   | Thank you, Yusuf Rahman. I have saved your contact details and updated order reference D-20*****68 for 40 units (30,000 pcs) of the 8357 aluminium containers and 40 units (30,000 pcs) of the matching lids for Abu Dhabi. [Contact check shown to the buyer: name, phone, country. Their values are not sh…
+19 Dec 05:13:54  crm         timeline message_out (ai, out, telegram)                            | Thank you, Yusuf Rahman. I have saved your contact details and updated order reference D-20*****68 for 40 units (30,000 pcs) of the 8357 aluminium containers and 40 units (30,000 pcs) of the matching lids for Abu Dhabi. Just to check the details we have for you: Name: Yusuf Rahman Phone: +971*****98…
+19 Dec 05:13:54  crm         audit message.sent (ai)                                             | trace 6dd83e2a42325d82fab35895c28672bb
+
+Waiting for:
+  - The last 'reply' message was not sent: failed (HTTP 400 Bad Request: chat not found).

@@ -11,10 +11,20 @@ from sqlalchemy import CHAR, BigInteger, Boolean, Date, Integer, Numeric, SmallI
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from kx.crm.models.base import DB_DEFAULT, TOUCHED, TZ, Base, created_at, ref, updated_at, uuid_pk
+from kx.crm.models.base import (
+    DB_DEFAULT,
+    TOUCHED,
+    TZ,
+    Base,
+    SoftDeleted,
+    created_at,
+    ref,
+    updated_at,
+    uuid_pk,
+)
 
 
-class Deal(Base):
+class Deal(SoftDeleted, Base):
     """One sales opportunity. `version` is the optimistic lock: every UPDATE bumps it and a stale
     writer gets StaleDataError (mapped to 409 Conflict by kx.crm.deals.service)."""
 
@@ -34,6 +44,9 @@ class Deal(Base):
     concessions_used: Mapped[int] = mapped_column(SmallInteger, default=0)
     # §12.2 rule 4: asks below the minimum in the open negotiation (the 2nd one pauses the AI)
     low_ask_count: Mapped[int] = mapped_column(Integer, default=0)
+    # 19 Dec (crm_0045): the issued version whose agreed terms the AI read back; the buyer's yes drafts the
+    # final quote (nothing else may)
+    terms_read_back_version_id: Mapped[uuid.UUID | None] = mapped_column(ref("quote_versions.id"))
     # D5 / §3: MD takeover; the owner is read-only until hand-back
     taken_over_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     taken_over_at: Mapped[datetime | None] = mapped_column(TZ)
@@ -46,6 +59,14 @@ class Deal(Base):
     next_action_kind: Mapped[str | None] = mapped_column(Text)
     next_action_reason: Mapped[str | None] = mapped_column(Text)
     opted_out_at: Mapped[datetime | None] = mapped_column(TZ)  # §8.1 step 8: the Opted out badge
+    followups_paused_at: Mapped[datetime | None] = mapped_column(TZ)  # D63: manual pause (crm_0020)
+    followups_paused_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
+    followup_fresh_at: Mapped[datetime | None] = mapped_column(TZ)  # D63: the one fresh sequence's start
+    auto_refresh_quote: Mapped[bool] = mapped_column(Boolean, default=False)  # D64 (crm_0021)
+    # #148 (16 Dec): the buyer asked for the quotation "here and by email" (crm_0037)
+    quote_also_email: Mapped[bool] = mapped_column(Boolean, default=False)
+    expiry_requoted_at: Mapped[datetime | None] = mapped_column(TZ)  # D64: one re-quote on expiry
+    qualification: Mapped[str | None] = mapped_column(Text)  # D68 (#103): basic | full (crm_0023)
     ai_summary: Mapped[str | None] = mapped_column(Text)  # §7A.2: short AI summary on the deal page
     ai_summary_at: Mapped[datetime | None] = mapped_column(TZ)
     personal_contact_shared_at: Mapped[datetime | None] = mapped_column(TZ)  # §14 practical notes
@@ -57,7 +78,7 @@ class Deal(Base):
     __mapper_args__ = {**TOUCHED, "version_id_col": version}  # noqa: RUF012 - SQLAlchemy mapper config
 
 
-class DealRequirement(Base):
+class DealRequirement(SoftDeleted, Base):
     __tablename__ = "deal_requirements"
     __mapper_args__ = TOUCHED
 
@@ -74,6 +95,7 @@ class DealRequirement(Base):
     delivery_port: Mapped[str | None] = mapped_column(Text)
     needed_by: Mapped[date | None] = mapped_column(Date)
     incoterm: Mapped[str | None] = mapped_column(Text)
+    delivery_terms: Mapped[str | None] = mapped_column(Text)  # #322: 'collect' or 'deliver' (crm_0032)
     captured_by: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
@@ -102,6 +124,8 @@ class TimelineEvent(Base):
     channel: Mapped[str | None] = mapped_column(Text)
     direction: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str] = mapped_column(Text)
+    # #323 (crm_0041): the English of a message line not written in English, written once by the agents
+    summary_en: Mapped[str | None] = mapped_column(Text)
     ref_type: Mapped[str | None] = mapped_column(Text)
     ref_id: Mapped[str | None] = mapped_column(Text)
     actor_type: Mapped[str] = mapped_column(Text)
@@ -109,7 +133,21 @@ class TimelineEvent(Base):
     at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
 
 
-class Task(Base):
+class ChannelTakeover(Base):
+    """D65 (#113): a person took this buyer channel over; the AI is quiet on it only (crm_0022)."""
+
+    __tablename__ = "channel_takeovers"
+
+    deal_id: Mapped[uuid.UUID] = mapped_column(ref("deals.id", ondelete="CASCADE"), primary_key=True)
+    channel: Mapped[str] = mapped_column(Text, primary_key=True)  # whatsapp | email | phone | telegram
+    taken_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
+    taken_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
+    reason: Mapped[str] = mapped_column(
+        Text
+    )  # manual | ready_to_close | md_takeover | staff_reply | reopened
+
+
+class Task(SoftDeleted, Base):
     __tablename__ = "tasks"
 
     id: Mapped[uuid.UUID] = uuid_pk()

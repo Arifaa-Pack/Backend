@@ -40,6 +40,8 @@ class CompanyIn(BaseModel):
     address: str | None = Field(default=None, max_length=400)
     trn: str | None = Field(default=None, max_length=20)
     phone: str | None = Field(default=None, max_length=30)
+    # #125 (WP-E9, CRM-17): "check prices with our team on ..." printed under the validity line of quotes
+    team_mobile: str | None = Field(default=None, max_length=30)
     email: str | None = Field(default=None, max_length=200)
     bank: BankIn | None = None
 
@@ -61,7 +63,7 @@ async def _out(s: AsyncSession, ctx: ApiContext) -> CompanyOut:
 
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/company", tags=["company details"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
 
     @r.get("", response_model=CompanyOut)
     async def show(s: Session, _: Viewer) -> CompanyOut:
@@ -72,7 +74,7 @@ def router(ctx: ApiContext) -> APIRouter:
     async def edit(body: CompanyIn, s: Session, p: Editor) -> CompanyOut:
         """Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank
         details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15
-        digits, IBAN checksum, SWIFT, email, phone)."""
+        digits, IBAN checksum, SWIFT, email, phone, team mobile)."""
         changes = body.model_dump(exclude_unset=True)
         if "bank" in changes:
             changes["bank"] = {k: v for k, v in (changes["bank"] or {}).items() if v is not None}

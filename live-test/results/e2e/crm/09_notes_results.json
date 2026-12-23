@@ -1,0 +1,15 @@
+{
+ "steps": [
+  {
+   "name": "Companies list shows the buyer's company",
+   "ok": true
+  },
+  {
+   "name": "manager saves a note on the company (the only notes field in the CRM)",
+   "ok": true,
+   "status": 200
+  }
+ ],
+ "shot": "live-test/results/e2e/crm/09_company_notes.png",
+ "dealNoteBox": "no note box on the deal page (crm_08 button list) and no deal-notes endpoint in CRM_API.md"
+}

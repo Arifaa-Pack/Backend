@@ -15,8 +15,8 @@ import asyncio
 import pathlib
 import re
 import tempfile
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, fields
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
@@ -26,6 +26,7 @@ from typing import Any, Final, Protocol, runtime_checkable
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
+from kx.core.causes import with_why
 from kx.core.logging import get_logger
 from kx.core.metrics import emit_metric
 from kx.core.money import display
@@ -54,6 +55,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "Estimated delivery",
         "delivery_note": "estimated, confirmed by our team",
         "version": "Version",
+        "order_ref": "Order reference",  # 19 Dec: the deal number the AI tells the buyer
         "delivery_time": "Delivery time",
         "place": "Delivery place",
         "payment": "Payment terms",
@@ -62,6 +64,13 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "Bank",
         "fx": "Exchange rate",
         "contact": "Your contact",
+        "cartons": "units of",  # 4 Dec: an ERP pack is a "unit" (1 unit = 1*1000 PCS), not a carton
+        "per_carton": "per unit of",
+        "brand": "Brand",
+        "aed_ref": "For reference",
+        "valid_on": "Prices are valid on {date}. Reading this later? "
+        "Please check with our team before ordering",
+        "valid_on_mobile": "on {mobile}",
     },
     "ar": {
         "title": "عرض سعر",
@@ -81,6 +90,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "موعد التسليم التقديري",
         "delivery_note": "تقديري، يؤكده فريقنا",
         "version": "الإصدار",
+        "order_ref": "مرجع الطلب",
         "delivery_time": "مدة التسليم",
         "place": "مكان التسليم",
         "payment": "شروط الدفع",
@@ -89,6 +99,12 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "bank_name": "البنك",
         "fx": "سعر الصرف",
         "contact": "جهة الاتصال",
+        "cartons": "وحدة من",
+        "per_carton": "للوحدة من",
+        "brand": "العلامة التجارية",
+        "aed_ref": "للمرجع",
+        "valid_on": "الأسعار صالحة بتاريخ {date}. إذا قرأت هذا العرض لاحقاً، يرجى التأكد مع فريقنا قبل الطلب",
+        "valid_on_mobile": "على الرقم {mobile}",
     },
 }
 
@@ -126,6 +142,20 @@ class Letterhead:
     bank_name: str = ""
     iban: str = ""
     swift: str = ""
+    team_mobile: str = ""  # #125: printed on the quote to check prices with the team
+
+
+# D12(b): the letterhead fields every quote must print; empty or "REPLACE ..." is a placeholder
+_REQUIRED_LETTERHEAD: Final = ("name", "address", "trn", "phone", "email")
+
+
+def placeholder_fields(lh: Letterhead) -> list[str]:
+    """CRM-18: the printed fields that still hold a placeholder: a required field that is empty, or any field
+    that still says REPLACE (company.yaml ships with them until Arifa gives the real values). The bank details
+    and the team mobile are printed only when set, so an empty one is not a placeholder."""
+    text = {f.name: str(getattr(lh, f.name)) for f in fields(lh) if f.name != "logo"}
+    empty = {k for k in _REQUIRED_LETTERHEAD if not text[k].strip()}
+    return sorted(empty | {k for k, v in text.items() if "REPLACE" in v.upper()})
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +175,20 @@ class DocLine:
     unit: str
     unit_price: Decimal
     line_total: Decimal
+    carton_qty: int | None = None  # #114: pieces per carton (the quantity is in whole cartons)
+    brand: str | None = None  # #109: the item's brand (ARF is Arifa's own; NJM, NESTO ... other companies')
+
+
+def carton_figures(
+    quantity: Decimal, unit_price: Decimal, carton_qty: int | None, currency: str
+) -> tuple[Decimal | None, Decimal | None]:
+    """#114 (1 Dec) "50,000 pcs = 100 cartons of 500" and "AED 0.25 / pc (AED 125.00 per carton of 500)":
+    the number of cartons and the carton price exactly as quote.html.j2 prints them, so the CRM's approval
+    screen (CRM-03) and the buyer's PDF cannot disagree. (None, None) when the item has no pieces per
+    carton."""
+    if not carton_qty:
+        return None, None
+    return quantity / carton_qty, display(unit_price * carton_qty, currency)
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +198,7 @@ class QuoteDocument:
     number: str
     version_no: int
     issued_on: date
-    valid_until: date
+    valid_until: date | None  # None: a list-price quote, no end date (#129-#131, 3 Dec)
     currency: str
     language: str
     buyer_name: str
@@ -174,6 +218,7 @@ class QuoteDocument:
     delivery_place: str | None = None
     payment_terms_text: str | None = None
     fx_rate: Decimal | None = None  # AED per 1 unit of `currency`, printed when converted (§10)
+    aed_reference: Decimal | None = None  # #8: the total in AED at the printed rate, once, for reference
     fx_rate_date: date | None = None
     salesperson: SalesContact | None = None
     # message only, never printed on the PDF (D9, §13.3)
@@ -182,6 +227,8 @@ class QuoteDocument:
     buyer_email: str | None = None
     buyer_phone: str | None = None
     change_summary: str | None = None
+    # 19 Dec (Hamthan: "tell the buyer this deal is 003"): the order reference, the deal number
+    order_ref: str | None = None
 
     @property
     def lang(self) -> str:
@@ -249,18 +296,39 @@ def quote_message(doc: QuoteDocument) -> tuple[str, str]:
         "summary": _summary(doc),
         "currency": doc.currency,
         "total": fmt_money(doc.total, doc.currency),
-        "valid_until": doc.valid_until.isoformat(),
+        "valid_until": doc.valid_until.isoformat() if doc.valid_until else "",
+        "issued_on": doc.issued_on.isoformat(),
         "extra": extra,
         "signer": f"{doc.salesperson.name}, {seller}" if doc.salesperson else seller,
     }
-    body = TEXTS.get("buyer.quote_body", doc.lang, **values)
-    if not values["name"]:  # "Hi ," -> "Hi," / "مرحباً ،" -> "مرحباً،" (any language, also an edited text)
-        first, sep, rest = body.partition("\n")
-        body = _NAMELESS.sub(r"\1", first) + sep + rest
+    # #129-#131 (3 Dec): a list-price quote has no end date, so its message names the day of its prices
+    key = "buyer.quote_body" if doc.valid_until else "buyer.quote_body_open"
+    body = greeted(key, doc.lang, **values)
     return TEXTS.get("buyer.quote_subject", doc.lang, **values), body
 
 
 _NAMELESS: Final = re.compile(r"\s+([,،:!])")
+# the opening words up to the name: "Hi {name}," / "مرحباً {name}،" (a few words; no punctuation, no
+# placeholder)
+_GREETING: Final = re.compile(
+    r"^(?P<greet>[^\n{,،:;!.?—]*?)(?P<gap>\s*)\{name\}(?P<gap2>\s*)(?P<mark>[,،:!]?)"
+)
+
+
+def greeted(key: str, lang: str, **values: str) -> str:
+    """#133 (decided 3 Dec): when the buyer's name is not known the message opens with the plain greeting
+    (`buyer.greeting_nameless`: "Hello," / "مرحباً،") instead of "Hi ," (live test 18 Nov: "Hi Customer";
+    the summary caption said "Hi , here's"). Works on an edited text too; when the name is not in its
+    opening words it is simply left out."""
+    text = TEXTS.get(key, lang, **values)
+    if values.get("name", "").strip():
+        return text
+    m = _GREETING.match(TEXTS.raw(key, lang))
+    if m is None or len(m["greet"].split()) > 3:  # the name is not in a greeting: just leave it out
+        first, sep, rest = text.partition("\n")
+        return _NAMELESS.sub(r"\1", first) + sep + rest
+    opening = len(m["greet"]) + len(m["gap"]) + len(m["gap2"]) + len(m["mark"])
+    return TEXTS.raw("buyer.greeting_nameless", lang) + (m["mark"] or ",") + text[opening:]
 
 
 class PdfEngine(Protocol):
@@ -347,7 +415,7 @@ async def render_pdf(html: str, engines: Sequence[PdfEngine], company: str = "")
             data = await engine.render(html)
         except Exception as exc:
             last = exc
-            log.warning("pdf.engine_failed", engine=engine.name, error=str(exc)[:300])
+            log.warning("pdf.engine_failed", engine=engine.name, error=str(exc)[:300], **with_why({}, exc))
             continue
         if i > 0:
             emit_metric("VendorSwitch", 1, company=company or "unknown", field="pdf", vendor=engine.name)
@@ -408,6 +476,11 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "next": "Next steps",
         "next_text": "Our sales team is preparing your quotation. You'll receive it on WhatsApp shortly.",
         "no_prices": "This summary lists what you asked for. Prices follow in your quotation.",
+        # #286 (16 Dec): the quantity and the packing in plain words
+        "units": "units",
+        "packing": "Packing",
+        "cartons_of": "{cartons} cartons of {pcs} pcs",
+        "cartons_of_units": "{cartons} cartons of {units} units",  # #284: counted in units
     },
     "ar": {
         "title": "ملخص الطلب",
@@ -422,8 +495,37 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "next": "الخطوات التالية",
         "next_text": "يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك على واتساب قريباً.",
         "no_prices": "يعرض هذا الملخص ما طلبته. ستصلك الأسعار في عرض السعر.",
+        "units": "وحدة",
+        "packing": "التعبئة",
+        "cartons_of": "{cartons} كرتونة، في كل منها {pcs} قطعة",
+        "cartons_of_units": "{cartons} كرتونة، في كل منها {units} وحدة",
     },
 }
+
+# #286 (16 Dec): what the CRM keeps on a requirement line for itself (the units, the carton plan, the website
+# link): never printed as a specification on the buyer's summary
+INTERNAL_SPEC_KEYS: Final = frozenset(
+    {
+        "erp_units",
+        "units_pending",
+        "website_product",
+        "carton_pcs",
+        "carton_units",
+        "cartons",
+        "carton_plan",
+        "carton_source",
+    }
+)
+
+
+def plain_spec(spec: Mapping[str, object] | None) -> tuple[tuple[str, str], ...]:
+    """#286: the buyer's own specifications in plain words ("Printing: 2-colour logo"), internal keys left
+    out."""
+    return tuple(
+        (str(k).replace("_", " ").strip().capitalize(), str(v))
+        for k, v in (spec or {}).items()
+        if v not in (None, "") and str(k) not in INTERNAL_SPEC_KEYS and not str(k).startswith("_")
+    )
 
 
 def summary_labels(lang: str) -> dict[str, str]:
@@ -446,7 +548,11 @@ class SummaryLine:
     code: str | None
     quantity: Decimal | None
     unit: str
-    spec: tuple[tuple[str, str], ...] = ()
+    spec: tuple[tuple[str, str], ...] = ()  # plain words only (`plain_spec`)
+    units: Decimal | None = None  # #286: the item's units ("8 units (8,000 pcs)"), when sold in units
+    cartons: int | None = None  # #286: the shipping cartons ("Packing: 25 cartons of 320 pcs")
+    carton_pcs: int | None = None
+    carton_units: Decimal | None = None  # #284: "Packing: 25 cartons of 20 units"
 
 
 @dataclass(frozen=True, slots=True)
@@ -487,8 +593,8 @@ def summary_phrase(doc: SummaryDocument) -> str:
 
 def summary_caption(doc: SummaryDocument) -> str:
     """The WhatsApp / email words that carry the summary (never a code, never "verify", §8.2 step 5)."""
-    return TEXTS.get(
-        "buyer.summary_caption", doc.lang, name=doc.buyer_name or "", summary=summary_phrase(doc)
+    return greeted(
+        "buyer.summary_caption", doc.lang, name=(doc.buyer_name or "").strip(), summary=summary_phrase(doc)
     )
 
 
@@ -509,13 +615,30 @@ def weasyprint_available() -> bool:
 
 @runtime_checkable
 class PdfUploader(Protocol):
-    """Stores a rendered PDF under `key`. The app injects S3PdfUploader (R2); tests inject a fake."""
+    """Stores a rendered PDF under `key`. The app injects S3PdfUploader (MinIO in v1, R2 later); tests inject
+    a fake."""
 
     async def upload(self, key: str, data: bytes, *, content_type: str = "application/pdf") -> None: ...
 
 
+@runtime_checkable
+class PdfReader(Protocol):
+    """Reads a stored PDF back (CRM-16: staff open the exact quote PDF that was sent). A separate protocol so
+    an uploader that only writes (a test fake) still satisfies PdfUploader."""
+
+    async def fetch(self, key: str) -> bytes: ...
+
+
+@runtime_checkable
+class FileRemover(Protocol):
+    """Deletes a stored file (#132, decided 3 Dec: a buyer's deletion request removes their quote PDFs and
+    payment proofs too). Separate, like PdfReader, so a write-only fake still satisfies PdfUploader."""
+
+    async def remove(self, key: str) -> None: ...
+
+
 class S3PdfUploader:
-    """Upload over the S3 API (D45: Cloudflare R2; it encrypts at rest, so no SSE / KMS parameters) with
+    """Upload over the S3 API (#360: MinIO in v1, Cloudflare R2 before v2, D45; no SSE / KMS parameters) with
     jittered retries for transient errors. `s3` is the app's shared aioboto3 client."""
 
     def __init__(self, s3: Any, bucket: str, attempts: int = 4) -> None:
@@ -532,6 +655,33 @@ class S3PdfUploader:
         ):
             with attempt:
                 await self._s3.put_object(Bucket=self._bucket, Key=key, Body=data, ContentType=content_type)
+
+    async def fetch(self, key: str) -> bytes:
+        """The stored object's bytes (the bucket stays private: the CRM checks who may see the deal, then
+        streams it)."""
+        async for attempt in AsyncRetrying(
+            stop=stop_after_attempt(self._attempts),
+            wait=wait_exponential_jitter(initial=0.5, max=8),
+            retry=retry_if_exception_type((OSError, TimeoutError)),
+            reraise=True,
+        ):
+            with attempt:
+                response = await self._s3.get_object(Bucket=self._bucket, Key=key)
+                async with response["Body"] as stream:
+                    data: bytes = await stream.read()
+                return data
+        raise AssertionError("unreachable: AsyncRetrying re-raises the last error")  # pragma: no cover
+
+    async def remove(self, key: str) -> None:
+        """Delete the object (S3, MinIO and R2 answer success for a key that is already gone)."""
+        async for attempt in AsyncRetrying(
+            stop=stop_after_attempt(self._attempts),
+            wait=wait_exponential_jitter(initial=0.5, max=8),
+            retry=retry_if_exception_type((OSError, TimeoutError)),
+            reraise=True,
+        ):
+            with attempt:
+                await self._s3.delete_object(Bucket=self._bucket, Key=key)
 
 
 def pdf_key(company_code: str, quote_number: str, version_no: int, pdf_sha256: str) -> str:

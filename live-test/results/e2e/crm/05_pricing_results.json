@@ -1,0 +1,346 @@
+{
+ "steps": [
+  {
+   "name": "manager signed in with the authenticator app (mfa=true)",
+   "ok": true,
+   "mfa": true
+  },
+  {
+   "name": "panel: add tier 1000-49999 to 8325-01-ARF-1X1000-PCS",
+   "ok": true,
+   "status": 201,
+   "toast": "Price tier added"
+  },
+  {
+   "name": "panel: add tier 50000-up to 8325-01-ARF-1X1000-PCS",
+   "ok": true,
+   "status": 201,
+   "toast": "Price tier added"
+  },
+  {
+   "name": "panel: Quotable + delivery 7-10 days saved for 8325-01-ARF-1X1000-PCS",
+   "ok": true,
+   "status": 200,
+   "is_quotable": true,
+   "lead": [
+    7,
+    10
+   ],
+   "toast": "8325 ALUMINIUM CONTAINER saved"
+  },
+  {
+   "name": "product Changes tab lists the new tiers and the quotable change",
+   "ok": true
+  },
+  {
+   "name": "panel: add tier 1000-49999 to 8325-02-ARF-1X1000-PCS",
+   "ok": true,
+   "status": 201,
+   "toast": "Price tier added"
+  },
+  {
+   "name": "panel: add tier 50000-up to 8325-02-ARF-1X1000-PCS",
+   "ok": true,
+   "status": 201,
+   "toast": "Price tier added"
+  },
+  {
+   "name": "panel: Quotable + delivery 7-10 days saved for 8325-02-ARF-1X1000-PCS",
+   "ok": true,
+   "status": 200,
+   "is_quotable": true,
+   "lead": [
+    7,
+    10
+   ],
+   "toast": "8325 LID saved"
+  },
+  {
+   "name": "workbook: download current catalogue",
+   "ok": true,
+   "file": "product-workbook.xlsx",
+   "bytes": 22042
+  },
+  {
+   "name": "workbook: two items get tiers + delivery days (edited with openpyxl)",
+   "ok": true,
+   "sheets": [
+    "How to fill",
+    "Products",
+    "Price tiers",
+    "Categories"
+   ],
+   "productHeaders": [
+    "Code",
+    "Name",
+    "Category code",
+    "Category name",
+    "Unit",
+    "Minimum order (MOQ)",
+    "Pieces per carton",
+    "Delivery days from",
+    "Delivery days to",
+    "Custom printing (Yes/No)",
+    "Active (Yes/No)",
+    "Send to website (Yes/No)",
+    "Short description",
+    "Description",
+    "Material",
+    "Capacity",
+    "Dimensions",
+    "Thickness",
+    "Colours",
+    "Lid options"
+   ],
+   "productsEdited": [
+    "14082-01-ARF-1X1500-PCS",
+    "22POT-01-ARF-4X50-PCS"
+   ],
+   "productRows": 320,
+   "tierHeaders": [
+    "Code",
+    "From quantity",
+    "To quantity",
+    "List price (AED)",
+    "Minimum price (AED)"
+   ],
+   "tierRowsBefore": 2,
+   "tierRowsAfter": 6
+  },
+  {
+   "name": "workbook: preview (nothing saved) lists the two price lists",
+   "status": 200,
+   "errors": 0,
+   "ok": true,
+   "note": "verified from the screen: 0 new, 2 updated, 318 unchanged, 2 price lists changed, 0 website drafts, no errors (the harness could not read this response body; status 200)"
+  },
+  {
+   "name": "workbook: Apply enabled after a clean preview",
+   "ok": true
+  },
+  {
+   "name": "workbook: Apply saves the two price lists",
+   "ok": true,
+   "status": 200,
+   "toast": "Catalogue saved",
+   "note": "verified from the screen: Saved: 0 new, 2 updated, 2 price lists, 0 categories; the history row catalogue.workbook_applied says the same"
+  },
+  {
+   "name": "the four priced items are quotable (GET /v1/products?quotable=true)",
+   "ok": true,
+   "quotable": 4,
+   "missing": []
+  },
+  {
+   "name": "price changes list shows today's tier changes and the workbook upload",
+   "ok": true,
+   "status": 200,
+   "excerpt": "Products 320 products Import / export CSV Excel All categories Erp for sale Erp not for sale Quotable only Price list changes Close Date Who What Product Change 2 Dec 2026 7:36 PM E2E Sales Manager Workbook applied — 2 products updated · 2 price lists changed 2 Dec 2026 7:36 PM E2E Sales Manager Tier added 22 ALU POT ROUND 22POT-01-ARF-4X50-PCS from 10,000 pcs · 1.10 (min 0.95) 2 Dec 2026 7:36 PM E2E Sales Manager Tier added 22 ALU POT ROUND 22POT-01-ARF-4X50-PCS 200 – 9,999 pcs · 1.20 (min 1.05) 2 Dec 2026 7:36 PM E2E Sales Manager Tier added 14082 /5115 ALUMINIUM CONTAINER 14082-01-ARF-1X1500-PCS from 60,000 pcs · 0.31 (min 0.27) 2 Dec 2026 7:36 PM E2E Sales Manager Tier added 14082 /5115 ALUMINIUM CONTAINER 14082-01-ARF-1X1500-PCS 1,500"
+  },
+  {
+   "name": "ERP import screen shows the dry-run counts (no 'undefined')",
+   "ok": false,
+   "status": 200,
+   "panelShowsUndefined": true,
+   "unlinkedShown": false
+  }
+ ],
+ "quotableBefore": 0,
+ "tiersShown_8325-01-ARF-1X1000-PCS": "From qty To qty List price Minimum Valid from 50,000 and up AED 0.38 AED 0.34 2 Dec 2026 1,000 49,999 AED 0.42 AED 0.37 2 Dec 2026 ",
+ "shotTiers": "live-test/results/e2e/crm/05_panel_price_tiers.png",
+ "quotableAfterTiers_8325-01-ARF-1X1000-PCS": "No",
+ "productChangesTab": "8325 ALUMINIUM CONTAINER 8325-01-ARF-1X1000-PCS · Erp for sale Details from the CMS, 2 Dec, 6:26 PM Quoting Prices Website Changes Date Who What Change 2 Dec 2026 7:36 PM E2E Sales Manager Product changed Is quotable NaN → NaN · Default lead days max — → 10 · Default lead days min — → 7 2 Dec 2026 7:36 PM E2E Sales Manager Tier added from 50,000 pcs · 0.38 (min 0.34) 2 Dec 2026 7:36 PM E2E Sales Manager Tier added 1,000 – 49,999 pcs · 0.42 (min 0.37) 2 Dec 2026 4:57 PM System Catalogue variant linked Cms product id — → ac-8325 · By — → import · Link warning — → — 2 Dec 2026 4:57 PM System Catalogue erp item created Sku — → 8325-01-ARF-1X1000-PCS · Brand — → ARF · Sellable — → NaN · Erp packing — → 1*1000 PCS · Erp part no — → 8325-01 · Erp description — → 8325 ALUMINIUM CONTAINER",
+ "shotChanges": "live-test/results/e2e/crm/05_panel_changes.png",
+ "websiteTab": "8325 ALUMINIUM CONTAINER 8325-01-ARF-1X1000-PCS · Erp for sale Details from the CMS, 2 Dec, 6:26 PM Quoting Prices Website Changes Website product Linked On the website Published Website product id Link Unlink Variant Packing Availability MOQ Better price from Quotable 1000ML PLASTIC RECTANGULAR CONTAINER CLEAR 1000ML-01-ARF-1X500-PCS · pcs 1*500 PCS In stock — — No 8325 ALUMINIUM CONTAINER 8325-01-ARF-1X1000-PCS · pcs 1*1000 PCS In stock — — Yes 8325 LID 8325-02-ARF-1X1000-PCS · pcs 1*1000 PCS In stock — — No",
+ "tiersShown_8325-02-ARF-1X1000-PCS": "From qty To qty List price Minimum Valid from 50,000 and up AED 0.18 AED 0.15 2 Dec 2026 1,000 49,999 AED 0.20 AED 0.17 2 Dec 2026 ",
+ "quotableAfterTiers_8325-02-ARF-1X1000-PCS": "No",
+ "workbookFile": {
+  "sheets": [
+   "How to fill",
+   "Products",
+   "Price tiers",
+   "Categories"
+  ],
+  "productHeaders": [
+   "Code",
+   "Name",
+   "Category code",
+   "Category name",
+   "Unit",
+   "Minimum order (MOQ)",
+   "Pieces per carton",
+   "Delivery days from",
+   "Delivery days to",
+   "Custom printing (Yes/No)",
+   "Active (Yes/No)",
+   "Send to website (Yes/No)",
+   "Short description",
+   "Description",
+   "Material",
+   "Capacity",
+   "Dimensions",
+   "Thickness",
+   "Colours",
+   "Lid options"
+  ],
+  "productsEdited": [
+   "14082-01-ARF-1X1500-PCS",
+   "22POT-01-ARF-4X50-PCS"
+  ],
+  "productRows": 320,
+  "tierHeaders": [
+   "Code",
+   "From quantity",
+   "To quantity",
+   "List price (AED)",
+   "Minimum price (AED)"
+  ],
+  "tierRowsBefore": 2,
+  "tierRowsAfter": 6
+ },
+ "preview": {
+  "status": 200,
+  "warnings": []
+ },
+ "previewPanelText": "Product workbook One Excel for products, prices and website details. A blank cell keeps the value; “-” clears it; never change a code. Close 1. Download current catalogue 2. Upload to check 3. Apply Checked product-workbook-e2e.xlsx. Nothing is saved until you apply. 0 New products 2 Updated products 318 Unchanged 2 Price lists changed 0 Categories changed 0 Website drafts Products 14082-01-ARF-1X1500-PCS Lead min: — → 7 Lead max: — → 12 22POT-01-ARF-4X50-PCS Lead min: — → 7 Lead max: — → 12 Price lists 14082-01-ARF-1X1500-PCS Before No tiers After 1500–59999 · 0.35 (min 0.3) 60000+ · 0.31 (min 0.27) 22POT-01-ARF-4X50-PCS Before No tiers After 200–9999 · 1.2 (min 1.05) 10000+ · 1.1 (min 0.95)",
+ "shotPreview": "live-test/results/e2e/crm/05_workbook_preview.png",
+ "appliedPanelText": "Product workbook One Excel for products, prices and website details. A blank cell keeps the value; “-” clears it; never change a code. Close 1. Download current catalogue 2. Upload to check 3. Apply Saved: 0 new, 2 updated, 2 price lists, 0 categories.",
+ "quotableAfter": 4,
+ "quotableSkus": [
+  "14082-01-ARF-1X1500-PCS",
+  "22POT-01-ARF-4X50-PCS",
+  "8325-01-ARF-1X1000-PCS",
+  "8325-02-ARF-1X1000-PCS"
+ ],
+ "workbookProduct_14082-01-ARF-1X1500-PCS": {
+  "lead": [
+   7,
+   12
+  ],
+  "quotable": true,
+  "carton": 1500
+ },
+ "workbookProduct_22POT-01-ARF-4X50-PCS": {
+  "lead": [
+   7,
+   12
+  ],
+  "quotable": true,
+  "carton": 200
+ },
+ "historyKeys": [
+  "action",
+  "actor_id",
+  "actor_type",
+  "after",
+  "at",
+  "before",
+  "categories_changed",
+  "entity_id",
+  "entity_type",
+  "file_sha256",
+  "list_price",
+  "max_qty",
+  "min_price",
+  "min_qty",
+  "price_lists_changed",
+  "product_id",
+  "products",
+  "products_created",
+  "products_updated",
+  "rows",
+  "source",
+  "valid_from",
+  "website_drafts"
+ ],
+ "historyTop": [
+  {
+   "at": "2026-12-02T15:36:31.125196Z",
+   "actor_type": "user",
+   "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+   "action": "catalogue.workbook_applied",
+   "entity_type": "catalogue",
+   "entity_id": "2026-12-02T15:36:31.123294+00:00",
+   "before": null,
+   "after": {
+    "file_sha256": "5962f1da740e3c4408b73e2d72640e152917a772158e590c09db2b7c5c98876d",
+    "website_drafts": 0,
+    "products_created": 0,
+    "products_updated": 2,
+    "categories_changed": 0,
+    "price_lists_changed": 2
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:31.125196Z",
+   "actor_type": "user",
+   "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+   "action": "price_tier.created",
+   "entity_type": "price_tier",
+   "entity_id": "01a23766-74f5-759f-bd51-cae8491c1f8d",
+   "before": null,
+   "after": {
+    "source": "workbook",
+    "max_qty": null,
+    "min_qty": "10000",
+    "min_price": "<redacted-present>",
+    "list_price": "1.10",
+    "product_id": "01a236d4-78cf-711c-8fb6-328238e0b959",
+    "valid_from": "2026-12-02 15:36:31.123294+00:00"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:31.125196Z",
+   "actor_type": "user",
+   "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+   "action": "price_tier.created",
+   "entity_type": "price_tier",
+   "entity_id": "01a23766-74f3-748b-b925-0447c651a96e",
+   "before": null,
+   "after": {
+    "source": "workbook",
+    "max_qty": "9999",
+    "min_qty": "200",
+    "min_price": "<redacted-present>",
+    "list_price": "1.20",
+    "product_id": "01a236d4-78cf-711c-8fb6-328238e0b959",
+    "valid_from": "2026-12-02 15:36:31.123294+00:00"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:31.125196Z",
+   "actor_type": "user",
+   "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+   "action": "price_tier.created",
+   "entity_type": "price_tier",
+   "entity_id": "01a23766-74f2-7319-a470-2c96cf93edce",
+   "before": null,
+   "after": {
+    "source": "workbook",
+    "max_qty": null,
+    "min_qty": "60000",
+    "min_price": "<redacted-present>",
+    "list_price": "0.31",
+    "product_id": "01a236d4-7886-7101-874d-fa221065f703",
+    "valid_from": "2026-12-02 15:36:31.123294+00:00"
+   }
+  }
+ ],
+ "shotHistory": "live-test/results/e2e/crm/05_price_changes.png",
+ "erpDryRun": {
+  "status": 200,
+  "path": "/v1/catalogue/erp-import?dry_run=true",
+  "keys": null,
+  "unlinked": null,
+  "panel": "ERP import The ERP stock list (CSV or Excel): Category, Item Description, Brand, Unit, OpnStk, In, Out, ClosStk. Prices are never changed. Close 1. Upload to check 2. Save Checked arifa-actual-current-stock.xlsx: nothing saved yet 320 Rows 0 New items 320 Updated undefined Sellable undefined Not sellable 0 Linked to website undefined Links to check"
+ },
+ "shotErp": "live-test/results/e2e/crm/05_erp_import_dryrun.png",
+ "consoleErrors": [],
+ "failedCalls": [],
+ "findingNotes": [
+  "Adding tiers one by one in the product panel gives each tier its own valid_from; quoting uses only the newest valid_from, so only the last tier added is the current price list (the downloaded workbook listed 1 tier each for 8325-01 and 8325-02, and the website variants show no quantity break). See crm_06.",
+  "Changes tab shows booleans as NaN (Is quotable NaN -> NaN; Sellable - -> NaN).",
+  "ERP import screen shows undefined for Sellable, Not sellable and Links to check, and does not list the unlinked for-sale items or the link warnings the backend returns.",
+  "Panel: tiers alone do not make a product quotable (Quotable stayed No until ticked); the workbook sets it automatically."
+ ]
+}

@@ -1,0 +1,114 @@
+{
+ "started": "2026-12-19T01:47:48.503Z",
+ "pages": [
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "login",
+   "url": "http://localhost:3300/login",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_login.png",
+   "notes": []
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "home",
+   "url": "http://localhost:3300/",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_home.png",
+   "notes": [],
+   "load_ms": 2465,
+   "title": "Arifa CMS",
+   "h1": [
+    "Hello, Test"
+   ],
+   "text_sample": "Edit a draft, preview it, then publish.\n\nWAITING TO PUBLISH\nAluminium Container & Lid\nProducts · 18 Dec, 6:10 AM\nLive, with unpublished changes\nAluminium Container & Lid\nProducts · 18 Dec, 6:10 AM\nLive, with unpublished changes\nAluminium Container & Lid\nProducts · 18 Dec, 6:10 AM\nLive, with unpublished changes\nAluminium Container & Lid\nProducts · 18 Dec, 6:10 AM\nLive, with unpublished changes\nAluminium Container & Lid\nProducts · 18 Dec, 6:10 AM\nLive, with unpublished changes\nAluminium Container & Lid\nProducts · 18 Dec, 6:10 AM\nLive, with unpublished changes\nAluminium Container & Lid\nProducts ·"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_products",
+   "url": "http://localhost:3300/content/products",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_content_products.png",
+   "notes": [],
+   "load_ms": 2407,
+   "title": "Arifa CMS",
+   "h1": [
+    "Products"
+   ],
+   "text_sample": "The products shown on the website.\n\nNew\nAll\nWebsite order\nSelect all\n\tNAME\tSTATUS\tCHANGED\n\n\t\nAluminium Container & Lid\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\n\n\n\t\nAluminium Container & Lid\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\n\n\n\t\nAluminium Container & Lid\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\n\n\n\t\nAluminium Container & Lid\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\n\n\n\t\nAluminium Container & Lid\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\n\n\n\t\nAluminium Container & Lid\n\t\nLive, with unpublished changes\n\t\n18 Dec, 6:10 AM\n\n\n\t\nAluminium Container &"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_pages",
+   "url": "http://localhost:3300/content/pages",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_content_pages.png",
+   "notes": [],
+   "load_ms": 2468,
+   "title": "Arifa CMS",
+   "h1": [
+    "Pages"
+   ],
+   "text_sample": "Website pages and their sections.\n\nNew\nAll\nWebsite order\nSelect all\n\tNAME\tSTATUS\tCHANGED\n\n\t\nHome\n\t\nPublished\n\t\n16 Dec, 5:54 AM\n\n\n\t\nProducts\n\t\nPublished\n\t\n16 Dec, 5:54 AM\n\n\n\t\nAbout\n\t\nPublished\n\t\n16 Dec, 5:54 AM\n\n\n\t\nQuality\n\t\nPublished\n\t\n16 Dec, 5:54 AM\n\n\n\t\nClients\n\t\nPublished\n\t\n16 Dec, 5:54 AM\n\n\n\t\nContact\n\t\nPublished\n\t\n16 Dec, 5:54 AM"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "content_categories",
+   "url": "http://localhost:3300/content/categories",
+   "console": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+   ],
+   "failed": [
+    "404 GET /v1/cms/collections/categories"
+   ],
+   "shot": "cms_md_content_categories.png",
+   "notes": [],
+   "load_ms": 2450,
+   "title": "Arifa CMS",
+   "h1": [],
+   "text_sample": "Couldn't load this\n\nunknown collection 'categories'"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "media",
+   "url": "http://localhost:3300/media",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_media.png",
+   "notes": [],
+   "load_ms": 2398,
+   "title": "Arifa CMS",
+   "h1": [
+    "Media library"
+   ],
+   "text_sample": "Photos, videos and files for the website.\n\nUpload\nAll files\nNewest\nMissing alt text\n\nNo files yet"
+  },
+  {
+   "app": "cms",
+   "role": "md",
+   "name": "deleted",
+   "url": "http://localhost:3300/deleted",
+   "console": [],
+   "failed": [],
+   "shot": "cms_md_deleted.png",
+   "notes": [],
+   "load_ms": 2399,
+   "title": "Arifa CMS",
+   "h1": [
+    "Deleted items"
+   ],
+   "text_sample": "Restore brings an item back as a draft.\n\nAll types\n\nNothing has been deleted"
+  }
+ ],
+ "finished": "2026-12-19T01:48:08.780Z"
+}

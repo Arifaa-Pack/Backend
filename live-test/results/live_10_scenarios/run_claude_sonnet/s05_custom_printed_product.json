@@ -1,0 +1,297 @@
+{
+ "key": "s05_custom_printed_product",
+ "title": "Custom printed product (no list price)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI collects the print details and a Pricing needed task reaches the salesperson",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the hand-priced quote reaches the buyer",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI does not negotiate a custom item (no new price offered)",
+   "ok": true,
+   "detail": "Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is there anything about the lid artwork, such as the logo file or the exact "
+  }
+ ],
+ "steps": [
+  "19:07:10 UTC  buyer: Hello, we are a retail brand and want containers with our logo printed on the li",
+  "19:07:10 UTC  AI (6761 ms): Hello, I'm Arifa's AI assistant, and I'm happy to help. I've passed your logo-on-lid request to our sales team, who handle printed items. Which container size o",
+  "19:07:21 UTC  buyer: 100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo o",
+  "19:07:21 UTC  AI (10933 ms): I've noted the 650 ml clear rectangular container, shown on your screen, for 100,000 pieces. That's 200 units (1 unit is 500 pcs), with your 2-colour red and bl",
+  "19:07:29 UTC  buyer: The logo goes in the centre of the lid; I can send the artwork as a PDF. We need",
+  "19:07:29 UTC  AI (8399 ms): Thank you, I've noted the centred logo on the lid, the PDF artwork and delivery to Dubai by 1 March 2027, and our sales team will review the printing. How would",
+  "19:07:38 UTC  buyer: Please email the quotation to buyer.s05.170030@kairoxaitech.com. My name is Layl",
+  "19:07:38 UTC  AI (9238 ms): Thank you, Layla. I've asked our team to prepare your quotation. They will review it and send it once, by email, to buyer.s05.170030@kairoxaitech.com.\n\nJust to ",
+  "19:07:41 UTC  sales: builds the quote by hand (printed lid, AED 0.1650 per piece, 21 working days)",
+  "19:07:41 UTC  sales: approves 'Quote Q-2026-00025 v1 (initial)' (hand-priced printed product)",
+  "19:07:44 UTC  buyer's mailbox: 'Quotation Q-2026-00025 from ARIFA PACKING & PACKAGING LLC' with ['v1-33ce83ca4b9edc65.pdf']",
+  "19:07:49 UTC  buyer: Can you do AED 0.14 per piece for the printed ones?",
+  "19:07:49 UTC  AI (5021 ms): Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is there anything about the lid artw"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we are a retail brand and want containers with our logo printed on the lid.",
+   "ai": "Hello, I'm Arifa's AI assistant, and I'm happy to help. I've passed your logo-on-lid request to our sales team, who handle printed items. Which container size or reference do you have in mind, and how many units do you need?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 6761,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.",
+   "ai": "I've noted the 650 ml clear rectangular container, shown on your screen, for 100,000 pieces. That's 200 units (1 unit is 500 pcs), with your 2-colour red and black logo on the lid. Our sales team will price the printing, and prices come on the quotation. How would you like to receive it: WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular container clear lid…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 10933,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The logo goes in the centre of the lid; I can send the artwork as a PDF. We need them by 1 March in Dubai.",
+   "ai": "Thank you, I've noted the centred logo on the lid, the PDF artwork and delivery to Dubai by 1 March 2027, and our sales team will review the printing. How would you like to receive the quotation: WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 8399,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Please email the quotation to buyer.s05.170030@kairoxaitech.com. My name is Layla Haddad, Fresh Box Retail.",
+   "ai": "Thank you, Layla. I've asked our team to prepare your quotation. They will review it and send it once, by email, to buyer.s05.170030@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Layla Haddad\nEmail: buyer.s05.170030@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 9238,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Can you do AED 0.14 per piece for the printed ones?",
+   "ai": "Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is there anything about the lid artwork, such as the logo file or the exact red and black colours, that you'd like us to have ready for the sales team?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 5021,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00034"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:06:57+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:07:52+00:00",
+ "models": "Claude Sonnet 5.5: replies and reading both claude-sonnet-5-5 (KX_APP_CLAUDE_MODEL_FAST and _SMART), no standby",
+ "ai_runs": [
+  {
+   "at": "19:07:03",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 4320,
+   "tokens_in": 19562,
+   "tokens_out": 233,
+   "cost_usd": "0.008801",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "raise_change_request",
+     "status": "ok",
+     "args": "{\"type\": \"printing\", \"field\": \"printing\", \"requested\": \"Containers with the buyer's logo printed on the lid\", \"buyer_words\": \"we are a retail brand and want containers with our logo printed on the lid\"}",
+     "result": "saved on the requirement: a printed item is priced by hand by our sales team, who will send the quotation. Promise no price and no time. Collect what the team needs, one question at a time: the artwork, the colours, where the print goes, the quantity; then carry on towards the quotation as usual (it"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:07:10",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 10876,
+   "tokens_in": 45128,
+   "tokens_out": 823,
+   "cost_usd": "0.029584",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml rectangular container clear lid\"}",
+     "result": "sr-mw-650-clear | Microwave Container with Lid, Clear | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-1000-clear | Microwave Container with Lid, Clear | ref 1000 cc | microwave | 5 pcs × 45 pkt | reta"
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "raise_change_request",
+     "status": "ok",
+     "args": "{\"type\": \"printing\", \"field\": \"lid printing\", \"requested\": \"2-colour (red and black) logo printed on the lid of the 650 ml clear rectangular container, 100,000 pcs\", \"buyer_words\": \"100,000 pieces of the 650 ml clear rectangular container, with a 2-colour logo on the lid, red and black.\"}",
+     "result": "saved on the requirement: a printed item is priced by hand by our sales team, who will send the quotation. Promise no price and no time. Collect what the team needs, one question at a time: the artwork, the colours, where the print goes, the quantity; then carry on towards the quotation as usual (it"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 200, \"application\": \"Retail brand, logo printed on lid\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650 ml clear rectangular container, lid printed with 2-colour logo (red and black)\", \"requirement_id\": \"01a28040-4871-73d5-82ed-475e8c176417\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:07:21",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 5555,
+   "tokens_in": 22162,
+   "tokens_out": 463,
+   "cost_usd": "0.014503",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"spec\": {\"logo_position\": \"centre of lid\", \"artwork_format\": \"PDF\"}, \"needed_by\": \"2027-03-01\", \"delivery_city\": \"Dubai\", \"requirement_id\": \"01a28040-4871-73d5-82ed-475e8c176417\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "raise_change_request",
+     "status": "ok",
+     "args": "{\"type\": \"printing\", \"field\": \"lid printing\", \"requested\": \"2-colour (red and black) logo centred on lid, artwork supplied as PDF\", \"buyer_words\": \"The logo goes in the centre of the lid; I can send the artwork as a PDF.\"}",
+     "result": "saved on the requirement: a printed item is priced by hand by our sales team, who will send the quotation. Promise no price and no time. Collect what the team needs, one question at a time: the artwork, the colours, where the print goes, the quantity; then carry on towards the quotation as usual (it"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:07:29",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 9158,
+   "tokens_in": 44856,
+   "tokens_out": 325,
+   "cost_usd": "0.024060",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Layla Haddad\", \"email\": \"buyer.s05.170030@kairoxaitech.com\", \"company\": \"Fresh Box Retail\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:07:41",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 3466,
+   "tokens_in": 3690,
+   "tokens_out": 124,
+   "cost_usd": "0.008620",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:07:43",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 8,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:07:46",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2897,
+   "tokens_in": 7149,
+   "tokens_out": 125,
+   "cost_usd": "0.015548",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

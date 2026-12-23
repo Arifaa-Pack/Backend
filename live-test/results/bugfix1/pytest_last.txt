@@ -1,0 +1,49 @@
+........................................................................ [ 73%]
+..........................                                               [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 12 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 4 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 3 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:207: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 12 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 4 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 3 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:209: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 12 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 3 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 1 warning
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:466: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_erp_variants.py: 11 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:273: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cms_id, packing in rows.tuples():
+
+packages/kx-core-crm/tests/test_erp_variants.py::test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+3.16s call     packages/kx-core-crm/tests/test_erp_variants.py::test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
+1.53s setup    packages/kx-core-crm/tests/test_one_deal_per_product_db.py::test_the_ai_cannot_add_a_different_product_to_a_deal
+0.70s teardown packages/kx-core-crm/tests/test_erp_variants.py::test_the_erp_import_sends_each_website_products_packings_to_the_cms
+0.36s call     packages/kx-core-crm/tests/test_erp_variants.py::test_import_keys_items_and_saves_stock_and_cost
+0.21s call     packages/kx-core-crm/tests/test_erp_variants.py::test_links_rules_warnings_and_the_report
+0.16s call     packages/kx-core-crm/tests/test_erp_variants.py::test_the_ai_may_name_the_website_product_or_the_buyers_reference
+0.16s call     packages/kx-core-crm/tests/test_erp_variants.py::test_old_items_are_rekeyed_and_the_managers_switch_survives
+0.14s call     packages/kx-core-crm/tests/test_erp_variants.py::test_the_erp_import_sends_each_website_products_packings_to_the_cms
+0.11s call     packages/kx-core-crm/tests/test_erp_variants.py::test_arifas_own_brand_first_then_a_brand_with_stock
+0.10s call     packages/kx-core-crm/tests/test_units_and_cartons_db.py::test_the_units_field_a_pack_unit_and_a_repeated_number
+exit=0

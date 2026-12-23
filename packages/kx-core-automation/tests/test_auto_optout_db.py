@@ -1,4 +1,4 @@
-"""WP14 (§8.1, D18) on Postgres: person-level suppression, the 24-hour no-answer timer, the unsubscribe link."""
+"""WP14 (§8.1, D18) on Postgres: person-level suppression, no answer is not a stop (#302), the unsubscribe link."""
 
 from __future__ import annotations
 
@@ -91,24 +91,10 @@ async def test_queued_messages_are_cancelled_but_not_the_confirmation(env: Env) 
     assert await env.service.send(confirm)
 
 
-async def test_no_answer_within_24_hours_is_an_opt_out_and_any_reply_answers(
-    auto_db: Any, clock: Clock
-) -> None:
-    """Step 6: the AI asked "should we stop messaging you?"; no answer by `answer_by` = opt-out."""
+async def test_no_answer_is_not_a_stop(auto_db: Any, clock: Clock) -> None:
+    """#302 (16 Dec, Hamthan): the 24-hour timer no longer turns no answer to "should we stop messaging you?"
+    into an opt-out: only the buyer's yes stops a channel. A timer still queued from before stops nothing."""
     deal, contact = uuid.uuid4(), uuid.uuid4()
-    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
-        account = (
-            await s.execute(text("SELECT id FROM channel_accounts WHERE external_account_id = 'PNID1'"))
-        ).scalar_one()
-        thread = (
-            await s.execute(
-                text(
-                    "INSERT INTO threads (channel_account_id, external_key, contact_ref, deal_ref, last_inbound_at) "
-                    "VALUES (:a, :k, :c, :d, :t) RETURNING id"
-                ),
-                {"a": account, "k": BUYER, "c": contact, "d": deal, "t": clock.now},
-            )
-        ).scalar_one()
     unclear = StopUnclear(
         contact_ref=contact,
         deal_ref=deal,
@@ -117,24 +103,12 @@ async def test_no_answer_within_24_hours_is_an_opt_out_and_any_reply_answers(
         asked_at=clock.now,
         answer_by=clock.now + timedelta(hours=24),
     )
-    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:  # the buyer answered: nothing stops
-        await s.execute(
-            text(
-                "INSERT INTO inbound_messages (thread_id, provider, provider_message_id, kind, text, raw, received_at) "
-                "VALUES (:t, 'meta_cloud', 'wamid.ANS', 'text', 'no, carry on', '{}', :at)"
-            ),
-            {"t": thread, "at": clock.now + timedelta(minutes=3)},
-        )
-        assert await stop_after_no_answer(s, unclear, clock.now + timedelta(hours=24)) is None
-    silent = unclear.model_copy(update={"asked_at": clock.now + timedelta(hours=1)})
-    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:  # no message after this question
-        log_ref = await stop_after_no_answer(s, silent, clock.now + timedelta(hours=25))
-        row = (
-            await s.execute(
-                text("SELECT source, scope, decided_by FROM opt_out_log WHERE id = :i"), {"i": log_ref}
-            )
-        ).one()
-    assert tuple(row) == ("no_answer", "all", "rule:no_answer_24h")
+    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:  # nobody answered
+        assert await stop_after_no_answer(s, unclear, clock.now + timedelta(hours=25)) is None
+        stopped = (
+            await s.execute(text("SELECT count(*) FROM opt_out_log WHERE source = 'no_answer'"))
+        ).scalar_one()
+    assert stopped == 0
 
 
 def test_buyer_emails_carry_one_click_unsubscribe_headers() -> None:
@@ -154,7 +128,7 @@ def test_buyer_emails_carry_one_click_unsubscribe_headers() -> None:
     assert read_token("another-secret", token) is None
 
 
-async def test_unsubscribe_link_get_changes_nothing_post_stops_everywhere(auto_db: Any, clock: Clock) -> None:
+async def test_unsubscribe_link_get_changes_nothing_post_stops_email(auto_db: Any, clock: Clock) -> None:
     app = FastAPI()
     app.include_router(
         build_router(UnsubscribeDeps(auto_db, AutomationSettings(company_name="Arifaa Pack"), SECRET, clock))
@@ -171,13 +145,14 @@ async def test_unsubscribe_link_get_changes_nothing_post_stops_everywhere(auto_d
             content=b"reason=too+many+emails",
             headers={"content-type": "application/x-www-form-urlencoded"},
         )
-        assert done.status_code == 200 and "unsubscribed" in done.text
+        assert done.status_code == 200 and "unsubscribed" in done.text and "emails" in done.text
         assert (await client.post(f"{PATH}?t=forged.abc")).status_code == 400
     async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
         rows = (await s.execute(text("SELECT channel FROM suppressions"))).all()
         log = (await s.execute(text("SELECT source, volunteered_reason FROM opt_out_log"))).one()
         events = (await s.execute(text("SELECT event_type FROM outbox_events"))).all()
-    assert rows == [("all",)] and tuple(log) == ("unsubscribe_link", "too many emails")
+    # 3 Dec: the unsubscribe link stops e-mail only (a stop counts only on the channel it is said on)
+    assert rows == [("email",)] and tuple(log) == ("unsubscribe_link", "too many emails")
     assert [e[0] for e in events] == ["consent.opted_out.v1"]  # the CRM extends it to the person
 
 
@@ -229,3 +204,44 @@ async def test_requirement_summary_goes_as_a_whatsapp_template_with_the_pdf(
             )
         ).one()
     assert tuple(row) == ("failed", "summary_pdf", "undeliverable:template")
+
+
+def _wa_stop(env: Env, at: Any) -> optout.StopRecord:
+    return optout.StopRecord(
+        scope="whatsapp",
+        source="rule",
+        channel="whatsapp",
+        address_hashes=(recipient_hash("whatsapp", BUYER),),
+        contact_ref=None,
+        deal_ref=None,
+        thread_ref=None,
+        words="STOP",
+        reason=None,
+        decided_by="word:stop",
+        language="en",
+        at=at,
+    )
+
+
+async def test_the_buyer_writing_again_restarts_the_conversation_not_the_follow_ups(env: Env) -> None:
+    """§8.1 step 7 (4 Dec audit): "The buyer writes again later -> a normal conversation restarts, because the
+    buyer started it. Follow-ups resume only after the buyer agrees again." Before, every reply stayed blocked,
+    so a buyer who wrote after STOP heard nothing. A second STOP stops them again."""
+    await open_session(env)
+    async with env.db.transaction(LogicalDb.AUTOMATION) as s:
+        await optout.apply_stop(s, _wa_stop(env, env.clock.now), announce=False)
+    with pytest.raises(RuleViolation) as info:
+        await env.service.send(req(key="reply-after-stop"))
+    assert info.value.extra["reason"] == "opt_out"
+
+    await env.sql("UPDATE threads SET last_inbound_at = :t", t=env.clock.now + timedelta(minutes=5))
+    assert await env.service.send(req(key="reply-after-restart"))  # the buyer started it again
+    with pytest.raises(RuleViolation) as info:
+        await env.service.send(req(OutboundKind.FOLLOWUP, key="followup-after-restart"))
+    assert info.value.extra["reason"] == "opt_out"  # not until the buyer agrees again
+
+    async with env.db.transaction(LogicalDb.AUTOMATION) as s:  # STOP once more
+        await optout.apply_stop(s, _wa_stop(env, env.clock.now + timedelta(minutes=10)), announce=False)
+    with pytest.raises(RuleViolation) as info:
+        await env.service.send(req(key="reply-after-second-stop"))
+    assert info.value.extra["reason"] == "opt_out"

@@ -1,0 +1,36 @@
+== e03_late_change_and_email_stop: E-mail buyer: a change after the lock, then a stop on e-mail only
+  [e03_late_change_and_email_stop] buyer e-mails: Hello,
+
+Sharjah Catering Co. here. Please quote the 650 ml clear rectangular pla
+  [e03_late_change_and_email_stop] AI by e-mail 'Arifaa Pack Requirement Summary D-2026-00078' ['D-2026-00078-443c41c12132.pdf']: Hi Rania Saleh, here's the summary of what we discussed — 60,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Sharjah. Our team is preparing your quot
+  [e03_late_change_and_email_stop] quote v1 drafted by the CRM: AED 7100.1000
+  [e03_late_change_and_email_stop] sales: Revise - delivery '10-14 working days after order confirmation'
+  [e03_late_change_and_email_stop] sales: approves 'Quote Q-2026-00059 v2 (revision)' (the quote for the buyer)
+  [e03_late_change_and_email_stop] AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0706)' ['v2-d6f372e86ad25220.pdf']: Hi Rania Saleh,
+
+Here is your updated quotation Q-2026-00059 for 60,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 7,100.10, at
+  [e03_late_change_and_email_stop] buyer e-mails: We accept the quotation. Please proceed.
+  [e03_late_change_and_email_stop] AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0706)' : Here are the agreed terms for your order:
+
+- Product: 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS)
+- Quantity: 120 units (60,000 pcs)
+- Un
+  [e03_late_change_and_email_stop] buyer e-mails: Yes, I confirm those terms.
+  [e03_late_change_and_email_stop] AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0706)' : Thank you for confirming the terms. The final quotation now goes to our sales team for confirmation, and Sara Test Sales will send it shortly under your order r
+  [e03_late_change_and_email_stop] sales: approves 'Quote Q-2026-00059 v3 (final)' (final quote)
+  [e03_late_change_and_email_stop] AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0706)' ['v3-2255cdf0e776196d.pdf']: Hi Rania Saleh,
+
+Here is your final quotation Q-2026-00059 for 60,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 7,100.10, at o
+  [e03_late_change_and_email_stop] buyer e-mails: Sorry, one change: we need 80,000 pieces instead of 60,000, and delivery to Duba
+  [e03_late_change_and_email_stop] AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0706)' : Good question — I've passed this to Sara Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Would you like to keep the requ
+  [e03_late_change_and_email_stop] PASS  19 Dec: a change after the lock goes to the salesperson (card or alert), the order stays locked
+  [e03_late_change_and_email_stop] PASS  the buyer is answered (never silent), without a new price
+  [e03_late_change_and_email_stop] buyer e-mails: Please stop sending me emails.
+  [e03_late_change_and_email_stop] AI by e-mail 'Re: 650 ml containers for Sharjah Catering (0706)' : Do you want us to stop messaging you here?
+  [e03_late_change_and_email_stop] PASS  #302: the AI asks once before stopping e-mail
+  [e03_late_change_and_email_stop] PASS  the stop counts only on e-mail, where it was said
+  [e03_late_change_and_email_stop] buyer: stop
+  [e03_late_change_and_email_stop] AI (6471 ms): Hello, I am Arifa's AI sales assistant. In this website chat nothing is stopped automatically, but if you would like to stop messages on another channel, you ca
+  [e03_late_change_and_email_stop] PASS  #135: the website chat is never stopped (it answers)
+== e03_late_change_and_email_stop: PASSED (5/5 checks)
+AI spend this call: [['gemini-3.1-pro-preview + gemini-3.8-flash', '5', '0.0904'], ['gemini-3.8-flash', '3', '0.0203'], ['models/gemini-3.8-flash', '2', '0.0000']]

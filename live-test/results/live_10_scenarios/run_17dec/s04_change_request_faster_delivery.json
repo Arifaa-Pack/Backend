@@ -1,0 +1,111 @@
+{
+ "key": "s04_change_request_faster_delivery",
+ "title": "Change request: faster delivery",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 60 s for the visit's deal"
+  }
+ ],
+ "steps": [
+  "17:33:17 UTC  buyer: Hi, I need aluminium round containers for a bakery in Abu Dhabi.",
+  "17:33:17 UTC  AI (19467 ms): Hello, I am Arifa's AI sales assistant. We offer several round aluminium containers suitable for bakeries, such as the 73365, 83120, 83160, 83185, and 83190 mod",
+  "17:33:42 UTC  buyer: The 3180 round aluminium container, 40,000 pieces.",
+  "17:33:42 UTC  AI (25152 ms): Let me check that for you. How many units of the aluminium round containers do you need?",
+  "17:33:51 UTC  buyer: Needed by 10 February, delivered to Abu Dhabi.",
+  "17:33:51 UTC  AI (8936 ms): I have noted delivery to Abu Dhabi by 10 February 2027. Would you prefer to receive your quotation by WhatsApp, email, or Telegram?",
+  "17:34:02 UTC  buyer: Quotation by email to buyer.s04@kairoxaitech.com. I'm Omar Siddiqui, Capital Bak",
+  "17:34:02 UTC  AI (11640 ms): I have saved your details for Capital Bakery, and our team will review the quotation and send it to buyer.s04@kairoxaitech.com.\n\nJust to check the details we ha",
+  "17:34:13 UTC  buyer: Yes, that is all correct.",
+  "17:34:13 UTC  AI (10923 ms): Your quotation has been requested, and our team will review it and send it to your email. Would you also like matching lids for the 3180 containers?",
+  "17:34:21 UTC  buyer: That's everything, please prepare the quotation.",
+  "17:34:21 UTC  AI (7306 ms): Our sales team is preparing your quotation and will review and send it to your email shortly. Thank you, and please let me know if you need anything else in the"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, I need aluminium round containers for a bakery in Abu Dhabi.",
+   "ai": "Hello, I am Arifa's AI sales assistant. We offer several round aluminium containers suitable for bakeries, such as the 73365, 83120, 83160, 83185, and 83190 models. Do you have a specific size, diameter, or volume in mind for your baked goods? 😊",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up round…"
+   ],
+   "error": null,
+   "ms": 19467,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 3180 round aluminium container, 40,000 pieces.",
+   "ai": "Let me check that for you. How many units of the aluminium round containers do you need?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 3180…",
+    "Checking the Aluminium Tray packing…"
+   ],
+   "error": null,
+   "ms": 25152,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Needed by 10 February, delivered to Abu Dhabi.",
+   "ai": "I have noted delivery to Abu Dhabi by 10 February 2027. Would you prefer to receive your quotation by WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 8936,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Quotation by email to buyer.s04@kairoxaitech.com. I'm Omar Siddiqui, Capital Bakery.",
+   "ai": "I have saved your details for Capital Bakery, and our team will review the quotation and send it to buyer.s04@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Omar Siddiqui\nEmail: buyer.s04@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 11640,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Your quotation has been requested, and our team will review it and send it to your email. Would you also like matching lids for the 3180 containers?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 10923,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "That's everything, please prepare the quotation.",
+   "ai": "Our sales team is preparing your quotation and will review and send it to your email shortly. Thank you, and please let me know if you need anything else in the meantime!",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 7306,
+   "status": 200
+  }
+ ],
+ "deals": [],
+ "notes": [
+  "uminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 502, in main\n    if args.only and not any(key.startswith(o) for o in args.only):\n        ^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 281, in s04\n        sc.check(\"#156: the AI tells the buyer the approved special price\", \"0.099\" in reply or \"0.0990\" in reply, reply[:200])\n                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<4 lines>...\n    def s04(sc: Scenario, staff: dict[str, Staff]) -> None:\n    ^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 187, in quote_sent_on_website\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 115, in qualify_on_website\n    for extra in (\"Yes, that is all correct.\", \"That's everything, please prepare the quotation.\"):\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 69, in wait_for\n    raise TimeoutError(f\"waited {timeout:.0f} s for {what}\")\nTimeoutError: waited 60 s for the visit's deal\n"
+ ],
+ "started": "2026-12-16T17:32:51+00:00",
+ "passed": false,
+ "finished": "2026-12-16T17:35:21+00:00"
+}

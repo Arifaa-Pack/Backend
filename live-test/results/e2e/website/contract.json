@@ -1,0 +1,938 @@
+{
+  "when": "2026-12-02T17:51:13.381Z",
+  "website_calls_checked": 48,
+  "files": [
+    "chat_S1_1-13.json",
+    "chat_S2.json",
+    "voice_limits.json"
+  ],
+  "website": {
+    "invalid_requests": [],
+    "invalid_responses": [
+      {
+        "file": "voice_limits.json",
+        "call": "POST /v1/public/sessions/{id}/voice",
+        "status": 422,
+        "status_documented": true,
+        "response_valid": false,
+        "response_errors": [
+          ".detail should be array"
+        ]
+      }
+    ],
+    "sse_invalid_actions": [],
+    "undocumented_statuses": [],
+    "sse_schema_documented": false,
+    "shapes_seen": {
+      "/v1/public/sessions request": [
+        "cookie_consent",
+        "country_code",
+        "language",
+        "turnstile_token",
+        "voice_consent"
+      ],
+      "/v1/public/sessions 201 response": [
+        "expires_at",
+        "language",
+        "session_id",
+        "session_token",
+        "voice_available"
+      ],
+      "/v1/public/sessions/{id}/messages request": [
+        "context",
+        "language",
+        "text"
+      ],
+      "/v1/public/sessions/{id}/events request": [
+        "context",
+        "seconds",
+        "type"
+      ],
+      "/v1/public/sessions/{id}/events 200 response": [
+        "actions",
+        "reply"
+      ],
+      "/v1/public/sessions/{id}/contact request": [
+        "company",
+        "consent_wording",
+        "email",
+        "email_opt_in",
+        "name",
+        "phone",
+        "whatsapp_opt_in"
+      ],
+      "/v1/public/sessions/{id}/contact 200 response": [
+        "ok"
+      ],
+      "/v1/public/sessions/{id}/voice 422 response": [
+        "detail",
+        "instance",
+        "reason",
+        "status",
+        "title",
+        "type"
+      ]
+    },
+    "all": [
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions",
+        "status": 201,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "action",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "action",
+          "delta",
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": null,
+        "sse_order_ok": false
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": null,
+        "sse_order_ok": false
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "delta",
+          "done"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": [
+          "language",
+          "handed_over"
+        ],
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": null,
+        "sse_order_ok": false
+      },
+      {
+        "file": "chat_S1_1-13.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions",
+        "status": 201,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": null,
+        "sse_order_ok": false
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "action",
+          "action",
+          "action",
+          "error"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": null,
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/events",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/messages",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "sse_events": [
+          "error"
+        ],
+        "sse_schema_in_openapi": false,
+        "sse_actions_invalid": [],
+        "sse_done_fields": null,
+        "sse_order_ok": true
+      },
+      {
+        "file": "chat_S2.json",
+        "call": "POST /v1/public/sessions/{id}/contact",
+        "status": 200,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "voice_limits.json",
+        "call": "POST /v1/public/sessions",
+        "status": 201,
+        "request_valid": true,
+        "status_documented": true,
+        "response_valid": true
+      },
+      {
+        "file": "voice_limits.json",
+        "call": "POST /v1/public/sessions/{id}/voice",
+        "status": 422,
+        "status_documented": true,
+        "response_valid": false,
+        "response_errors": [
+          ".detail should be array"
+        ]
+      }
+    ]
+  },
+  "cms": {
+    "checked": 23,
+    "invalid": [],
+    "undocumented_statuses": [
+      "/v1/content/pages/no-such-page?locale=en -> 404",
+      "/v1/content/products/no-such?locale=en -> 404"
+    ],
+    "all": [
+      {
+        "url": "/v1/content/site?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"site:1:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/site?locale=ar",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"site:1:ar:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/pages/home?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"page:home:5:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/pages/products?locale=ar",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"page:products:1:ar:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/families?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"families:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/products?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"products:140:en:None:None:None:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/products?locale=en&range=self",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"products:140:en:None:None:self:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/products?locale=en&family=foil",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"products:140:en:foil:None:None:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/products/ac-8325?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"product:ac-8325:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/products/ac-8325?locale=ar",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"product:ac-8325:140:ar:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/industries?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"industries:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/clients?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"clients:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/stories?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"stories:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/leadership?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"leadership:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/tour_chapters?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"tour_chapters:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/stations?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"stations:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/certificates?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"certificates:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/collections/faqs?locale=en",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"faqs:140:en:0\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/manifest",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"manifest:140\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/sitemap",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"sitemap:140\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/redirects",
+        "status": 200,
+        "status_documented": true,
+        "cache_control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+        "etag": "W/\"redirects:140\"",
+        "valid": true
+      },
+      {
+        "url": "/v1/content/pages/no-such-page?locale=en",
+        "status": 404,
+        "status_documented": false,
+        "cache_control": null,
+        "etag": null
+      },
+      {
+        "url": "/v1/content/products/no-such?locale=en",
+        "status": 404,
+        "status_documented": false,
+        "cache_control": null,
+        "etag": null
+      }
+    ]
+  },
+  "site_types_vs_live": {
+    "SiteManifest (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "SiteManifest.pages[] (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": [
+        "names"
+      ]
+    },
+    "SiteManifest.pages[].sections[] (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": [
+        "design_id",
+        "purpose"
+      ]
+    },
+    "SiteManifest.families[] (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": [
+        "names"
+      ]
+    },
+    "SiteManifest.products[] (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": [
+        "specs"
+      ]
+    },
+    "SiteManifest.chapters[] (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "ProductDetail (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "ContentDoc (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "ContentList (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "SitemapEntry (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "Redirect (arifaContent.ts)": {
+      "site_expects_api_lacks": [],
+      "api_sends_site_ignores": []
+    },
+    "Block (arifaContent.ts)": {
+      "site_expects_api_lacks": [
+        "body",
+        "media",
+        "items",
+        "buttons",
+        "data",
+        "hidden"
+      ],
+      "api_sends_site_ignores": []
+    }
+  },
+  "request_fields_vs_schema": {
+    "SessionIn (startSession)": {
+      "api_accepts_site_never_sends": [
+        "context"
+      ],
+      "site_sends_api_unknown": []
+    },
+    "MessageIn (sendMessage)": {
+      "api_accepts_site_never_sends": [],
+      "site_sends_api_unknown": []
+    },
+    "ContactIn (sendContact)": {
+      "api_accepts_site_never_sends": [],
+      "site_sends_api_unknown": []
+    },
+    "EnquiryIn (enquiryDeskClient.toBackend)": {
+      "api_accepts_site_never_sends": [],
+      "site_sends_api_unknown": []
+    }
+  },
+  "enquiry_limits_in_openapi": {
+    "family": 8,
+    "products": 50,
+    "detail": 500,
+    "size": 100,
+    "quantity": 100,
+    "often": 100,
+    "region": 100,
+    "city": 100,
+    "name": 200,
+    "company": 200,
+    "trade": 100,
+    "email": 320,
+    "phone": 32,
+    "extra": 500,
+    "message": 2000,
+    "consent_wording": 2000,
+    "turnstile_token": 4096
+  }
+}

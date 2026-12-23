@@ -1,0 +1,371 @@
+{
+ "steps": [
+  {
+   "name": "sales inbox lists the buyer's unverified e-mail on D-2026-00009 (M8)",
+   "ok": true,
+   "api": [
+    "unverified_email D-2026-00009 Sender not verified: Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING L"
+   ],
+   "screenMentions": true
+  },
+  {
+   "name": "sales deal page: no follow-ups pause/resume and no per-channel takeover button (#98, #113)",
+   "ok": true,
+   "buttons": [
+    "Mark lost",
+    "Move to Quotation",
+    "Manual quote",
+    "Request quote",
+    "Send",
+    "Buyer asked to stop?",
+    "I shared my personal contact"
+   ]
+  },
+  {
+   "name": "backend: follow-ups pause works for the salesperson (no screen)",
+   "ok": true,
+   "status": 200,
+   "followups_paused_at": "2026-12-02T17:16:08.687284Z"
+  },
+  {
+   "name": "backend: follow-ups resume answers (422 'no sent quote' is the documented answer for this deal)",
+   "ok": true,
+   "status": 422,
+   "detail": "follow-ups run only while a sent quote waits for the buyer (QUOTATION, NEGOTIATION)"
+  },
+  {
+   "name": "backend: the salesperson takes the e-mail channel over (no screen)",
+   "ok": true,
+   "status": 200,
+   "taken_over_channels": [
+    "email"
+   ],
+   "ai_enabled": true
+  },
+  {
+   "name": "deal page shows that the e-mail channel is taken over",
+   "ok": false,
+   "aiCard": "AI |  | On",
+   "note": "Corrected after review (the regex matched other text): the AI card read \"AI | On\" while the timeline says \"AI quiet on email: taken over (manual)\". Same after the reopen: timeline \"AI quiet on WhatsApp, email, calls, Telegram: taken over (reopened)\" but the card shows \"AI On\" with a Take over button (08_manager_deal_after_reopen.png). The card reads deal.ai_enabled only (DealActions.tsx:288), never taken_over_channels."
+  },
+  {
+   "name": "backend: release gives the channel back to the AI (no screen)",
+   "ok": true,
+   "status": 200,
+   "taken_over_channels": []
+  },
+  {
+   "name": "backend: the salesperson has in-app notifications (no bell in the CRM)",
+   "ok": true,
+   "status": 200,
+   "count": 9,
+   "unread": 9
+  },
+  {
+   "name": "sales marks the probe deal LOST (reason duplicate + note) on the deal page",
+   "ok": true,
+   "status": 200,
+   "stage": "LOST",
+   "lost_reason": "duplicate",
+   "toast": "D-2026-00010 moved to Lost",
+   "reasons": [
+    "Reason",
+    "Price too high",
+    "Delivery not suitable",
+    "Bought from a competitor",
+    "Product unavailable",
+    "No response / postponed",
+    "Budget",
+    "Duplicate",
+    "Opted out",
+    "Other"
+   ]
+  },
+  {
+   "name": "a salesperson sees no Reopen on a LOST deal (manager / MD only)",
+   "ok": true
+  },
+  {
+   "name": "manager (authenticator) reopens the LOST deal from the deal page",
+   "ok": true,
+   "status": 200,
+   "stage": "QUALIFIED",
+   "ai_enabled": true,
+   "toast": "D-2026-00010 reopened"
+  },
+  {
+   "name": "manager reassigns the deal to E2E Salesperson Two and back (Owner select)",
+   "ok": true,
+   "first": 200,
+   "back": 200,
+   "toast": "D-2026-00010 reassigned to E2E Salesperson"
+  },
+  {
+   "name": "backend: the manager's 'quotes with outdated prices' list answers (no screen)",
+   "ok": true,
+   "status": 200
+  },
+  {
+   "name": "backend: 'keep refreshing this quote' switch on / off (no screen)",
+   "ok": true,
+   "on": 200,
+   "off": 200
+  },
+  {
+   "name": "backend: ERP items list for the manager (no screen; the Products screen shows ProductRow only)",
+   "ok": true,
+   "status": 200
+  },
+  {
+   "name": "Contacts: the buyer opens with company and deal(s)",
+   "ok": false,
+   "company": false,
+   "deal": false,
+   "note": "The contact opens as an edit form (name, designation, channels, language, time zone): no company and no deals on the contact. Deals on the contact are D6b (#115, still to come); the company is only on the Companies tab (crm_09 saved a note there)."
+  }
+ ],
+ "noScreen": [
+  {
+   "action": "Pause / Resume follow-ups (#98)",
+   "role": "sales",
+   "buttonOnDealPage": false
+  },
+  {
+   "action": "Take over / release a channel (#113)",
+   "role": "sales",
+   "buttonOnDealPage": false
+  },
+  {
+   "action": "Add a note",
+   "role": "sales",
+   "buttonOnDealPage": false
+  },
+  {
+   "action": "Decline special price (#101)",
+   "role": "sales",
+   "buttonOnDealPage": false
+  },
+  {
+   "action": "Delete this buyer's data (#124)",
+   "role": "sales",
+   "buttonOnDealPage": false
+  },
+  {
+   "action": "Keep refreshing this quote (#100)",
+   "role": "sales",
+   "buttonOnDealPage": false
+  }
+ ],
+ "salesInboxApi": [
+  "unverified_email D-2026-00009 Sender not verified: Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING L"
+ ],
+ "salesInboxScreen": "Inbox | 1 waiting | SN | Sender not verified: Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC Hello, Thank you. We accept your quotation Q-2026-00002: 75,000 pcs of the 8325 aluminium container at AED 0.30 per | D-2026-00009 · Unverified email | 15m ago",
+ "shotSalesInbox": "live-test/results/e2e/crm/08_sales_inbox_unverified.png",
+ "salesDealButtons": [
+  "Mark lost",
+  "Move to Quotation",
+  "Manual quote",
+  "Request quote",
+  "Send",
+  "Buyer asked to stop?",
+  "I shared my personal contact"
+ ],
+ "shotSalesButtons": "live-test/results/e2e/crm/08_sales_deal_buttons.png",
+ "api": [
+  {
+   "label": "follow-ups pause",
+   "call": "POST /v1/deals/{id}/followups/pause",
+   "status": 200,
+   "keys": [
+    "id",
+    "number",
+    "stage",
+    "ai_enabled",
+    "ai_paused_reason",
+    "currency",
+    "concessions_used",
+    "next_action_at",
+    "owner_user_id",
+    "taken_over_by",
+    "opted_out_at",
+    "version"
+   ]
+  },
+  {
+   "label": "follow-ups resume",
+   "call": "POST /v1/deals/{id}/followups/resume",
+   "status": 422,
+   "detail": "follow-ups run only while a sent quote waits for the buyer (QUOTATION, NEGOTIATION)",
+   "keys": [
+    "type",
+    "title",
+    "status",
+    "detail",
+    "instance"
+   ]
+  },
+  {
+   "label": "channel takeover email",
+   "call": "POST /v1/deals/{id}/channels/takeover",
+   "status": 200,
+   "keys": [
+    "id",
+    "number",
+    "stage",
+    "ai_enabled",
+    "ai_paused_reason",
+    "currency",
+    "concessions_used",
+    "next_action_at",
+    "owner_user_id",
+    "taken_over_by",
+    "opted_out_at",
+    "version"
+   ]
+  },
+  {
+   "label": "channel release",
+   "call": "POST /v1/deals/{id}/channels/release",
+   "status": 200,
+   "keys": [
+    "id",
+    "number",
+    "stage",
+    "ai_enabled",
+    "ai_paused_reason",
+    "currency",
+    "concessions_used",
+    "next_action_at",
+    "owner_user_id",
+    "taken_over_by",
+    "opted_out_at",
+    "version"
+   ]
+  },
+  {
+   "label": "notifications",
+   "call": "GET /v1/notifications",
+   "status": 200,
+   "keys": [
+    "items",
+    "unread"
+   ]
+  },
+  {
+   "label": "offer decline as sales (manager / MD only)",
+   "call": "POST /v1/deals/{id}/offer/decline",
+   "status": 403,
+   "detail": "requires role manager",
+   "keys": [
+    "type",
+    "title",
+    "status",
+    "detail",
+    "instance"
+   ]
+  },
+  {
+   "label": "push public key",
+   "call": "GET /v1/push/public-key",
+   "status": 503,
+   "detail": "browser notifications are not configured (VAPID key)",
+   "keys": [
+    "type",
+    "title",
+    "status",
+    "detail",
+    "instance"
+   ]
+  },
+  {
+   "label": "outdated quotes",
+   "call": "GET /v1/quotes/outdated",
+   "status": 200,
+   "size": 0
+  },
+  {
+   "label": "quote refresh on",
+   "call": "PUT /v1/deals/{id}/quote-refresh",
+   "status": 200
+  },
+  {
+   "label": "quote refresh off",
+   "call": "PUT /v1/deals/{id}/quote-refresh",
+   "status": 200
+  },
+  {
+   "label": "ERP items",
+   "call": "GET /v1/catalogue/erp-items",
+   "status": 200,
+   "size": 320
+  },
+  {
+   "label": "offer decline with no open special price",
+   "call": "POST /v1/deals/{id}/offer/decline",
+   "status": 422,
+   "detail": [
+    {
+     "type": "missing",
+     "loc": [
+      "body",
+      "note"
+     ],
+     "msg": "Field required",
+     "input": {
+      "reason": "e2e: nothing to decline"
+     }
+    }
+   ]
+  },
+  {
+   "label": "manager notifications",
+   "call": "GET /v1/notifications",
+   "status": 200,
+   "size": 7
+  }
+ ],
+ "salesNotifications": [
+  "17:01:32 notice Deal D-2026-00009: an email failed the sender checks (SPF/DKIM/DMARC) and may be forged. The AI did not answer it and nothing was changed automa",
+  "16:48:12 approval Commercial quote Q-2026-00002 (AED 23,625.00) waits for your approval",
+  "16:47:42 approval Commercial quote Q-2026-00002 (AED 29,925.00) waits for your approval",
+  "16:45:12 approval Commercial quote Q-2026-00002 (AED 23,940.00) waits for your approval",
+  "13:14:42 notice Deal D-2026-00004: buyer not reached (the Requirement Summary did not reach WhatsApp). Please check the number or call.",
+  "13:14:37 notice Deal D-2026-00002: buyer not reached (the Requirement Summary did not reach WhatsApp). Please check the number or call.",
+  "13:14:27 assigned Deal D-2026-00004 is now yours (round robin)",
+  "13:14:25 assigned Deal D-2026-00002 is now yours (hand back)"
+ ],
+ "lostReasonsOffered": [
+  "Reason",
+  "Price too high",
+  "Delivery not suitable",
+  "Bought from a competitor",
+  "Product unavailable",
+  "No response / postponed",
+  "Budget",
+  "Duplicate",
+  "Opted out",
+  "Other"
+ ],
+ "managerLostDealButtons": [
+  "Reopen",
+  "Send",
+  "Buyer asked to stop?",
+  "I shared my personal contact"
+ ],
+ "reassignOptions": [
+  "E2E Salesperson",
+  "E2E Salesperson Two"
+ ],
+ "shotManagerDeal": "live-test/results/e2e/crm/08_manager_deal_after_reopen.png",
+ "managerNotifications": [
+  "17:01:32 notice Deal D-2026-00009: an email failed the sender checks (SPF/DKIM/DMARC) and may be forged. The AI did not answer it and nothing was changed automa",
+  "16:47:42 approval Special price Q-2026-00002 (AED 23,625.00) waits for your approval",
+  "13:53:51 notice Deal D-2026-00007: the buyer opted out. LOST is proposed for you to confirm.",
+  "13:14:27 approval Special price Q-2026-00001 (AED 13,650.00) waits for your approval",
+  "13:14:25 notice Deal D-2026-00003: the buyer opted out (QA test: buyer asked by phone). LOST is proposed for you to confirm.",
+  "13:00:01 notice Daily summary 01 Dec 2026: 0 quotes sent, 0 deals won, 0 SLA breaches, 0 below-minimum requests, 0 change requests, 0 price-list changes, 0 opt-",
+  "12:57:06 notice ERP import: 75 for-sale items have no website link (1 fit two products: choose one); 2 links to confirm with Arifa. See the import report."
+ ],
+ "contactScreen": "Contacts | Contacts | Companies | CSV | Excel | E2E Buyer Two | Name | Designation | Prefers | Not set | WhatsApp | Email | Phone | Language | Time zone | Save | Cancel | Name\tPhone\tPrefers\tAdded | E2E Buyer Two | \t | — | Unknown · e2ebuyer2@kairoxaitech.com | \t | Email | en | \t | 2 Dec 2026 | manual",
+ "shotContact": "live-test/results/e2e/crm/08_contact_buyer_two.png"
+}

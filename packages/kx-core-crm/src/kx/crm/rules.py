@@ -12,21 +12,22 @@ from datetime import datetime, timedelta
 from typing import Final, Literal, get_args
 from zoneinfo import ZoneInfo
 
+from kx.core import followups
 from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage
 from kx.core.errors import RuleViolation
 
 S = DealStage
 
-# Allowed stage moves. LOST is reachable from every open stage; WON and LOST are terminal (a returning
-# buyer gets a new deal). Backward moves exist only where the business really goes back: a revised
-# quote (NEGOTIATION -> QUOTATION) or a buyer reopening talks before paying (READY_TO_CLOSE -> NEGOTIATION).
+# Allowed stage moves (#319, 16 Dec: the automatic flow). LOST is reachable from every open stage; WON and
+# LOST are terminal (a returning buyer gets a new deal). The one backward move: a buyer reopening talks
+# before closing (READY_TO_CLOSE -> NEGOTIATION). #327: a revised quote keeps the deal in NEGOTIATION (with
+# the "Quotation in progress" badge) instead of going back to QUOTATION. #321: no PAYMENT stage.
 TRANSITIONS: Final[Mapping[DealStage, frozenset[DealStage]]] = {
     S.NEW: frozenset({S.QUALIFIED, S.LOST}),
     S.QUALIFIED: frozenset({S.QUOTATION, S.LOST}),
     S.QUOTATION: frozenset({S.NEGOTIATION, S.READY_TO_CLOSE, S.LOST}),
-    S.NEGOTIATION: frozenset({S.QUOTATION, S.READY_TO_CLOSE, S.LOST}),
-    S.READY_TO_CLOSE: frozenset({S.NEGOTIATION, S.PAYMENT, S.LOST}),
-    S.PAYMENT: frozenset({S.WON, S.LOST}),
+    S.NEGOTIATION: frozenset({S.READY_TO_CLOSE, S.LOST}),
+    S.READY_TO_CLOSE: frozenset({S.NEGOTIATION, S.WON, S.LOST}),
     S.WON: frozenset(),
     S.LOST: frozenset(),
 }
@@ -49,46 +50,147 @@ LostReason = Literal[
 LOST_REASONS: Final[frozenset[str]] = frozenset(get_args(LostReason))
 
 
+@dataclass(frozen=True, slots=True)
+class StageFacts:
+    """What the deal can prove when it changes stage (§5 stage rules, §7A.1). Every fact starts False, so a
+    caller that forgets one is refused (fail closed): the stage button, the AI and the jobs all pass the same
+    check, and nobody moves a deal to a stage it has not earned (WP-E28, 4 Dec)."""
+
+    qualified: bool = False  # §8 (#103): at least the BASIC level (a product and one channel)
+    quote_sent: bool = False  # #319 / #198: a quote approved (Approval 1) AND sent to the buyer
+    final_quote: bool = False  # #104 / #319: the latest version is the final quote, approved and sent
+
+
+# What each stage needs (fact, refusal). Every stage a deal can move to has a gate here; LOST is gated by
+# its reason (below). A test pins that no stage is ever added to TRANSITIONS without one.
+STAGE_GATES: Final[Mapping[DealStage, tuple[str, str]]] = {
+    S.QUALIFIED: (
+        "qualified",
+        "QUALIFIED needs the product and one way to reach the buyer (WhatsApp, email or Telegram) (§8)",
+    ),
+    S.QUOTATION: (
+        "quote_sent",
+        "QUOTATION needs the quote approved and sent to the buyer: until then the deal shows 'Quotation in "
+        "progress' (#319, #320)",
+    ),
+    S.NEGOTIATION: ("quote_sent", "NEGOTIATION needs a quote approved and sent to the buyer first (#198)"),
+    S.READY_TO_CLOSE: (
+        "final_quote",
+        "READY_TO_CLOSE needs the final quote approved (Approval 2) and sent to the buyer (#319)",
+    ),
+    S.WON: ("final_quote", "WON needs the final quote approved and sent (READY_TO_CLOSE)"),
+}
+NOTHING_PROVEN: Final = StageFacts()
+# WON has its own action ("Mark WON" creates the order and may record the advance, #193), so the generic
+# stage move never offers or makes it: it would skip that record.
+OWN_ACTION_STAGES: Final = frozenset({S.WON})
+
+
 def check_transition(
-    current: DealStage, target: DealStage, *, lost_reason: str | None = None, has_payment: bool = False
+    current: DealStage,
+    target: DealStage,
+    facts: StageFacts = NOTHING_PROVEN,
+    *,
+    lost_reason: str | None = None,
 ) -> None:
-    """Raise RuleViolation unless `current -> target` is allowed with the given facts."""
+    """Raise RuleViolation unless `current -> target` is on the stage map AND the deal proves what the target
+    stage needs (`STAGE_GATES`). #104 (1 Dec): READY_TO_CLOSE only once Approval 2 approved the final quote;
+    WP-E28 (4 Dec): the same for QUALIFIED, QUOTATION and NEGOTIATION; #319 (16 Dec): a quote counts only
+    once it was sent."""
     if target not in TRANSITIONS[current]:
         raise RuleViolation(f"deal cannot move from {current} to {target}", current=current, target=target)
-    if target is S.LOST and lost_reason not in LOST_REASONS:
-        raise RuleViolation("LOST needs a lost_reason", allowed=sorted(LOST_REASONS))
-    if target is S.WON and not has_payment:
-        raise RuleViolation("WON needs a confirmed advance payment")
+    if target is S.LOST:
+        if lost_reason not in LOST_REASONS:
+            raise RuleViolation(  # #312: what is missing and where to choose it
+                "choose why the deal was lost (lost_reason) before moving it to LOST",
+                reason="needs_lost_reason",
+                allowed=sorted(LOST_REASONS),
+            )
+        return
+    fact, refusal = STAGE_GATES[target]
+    if not getattr(facts, fact):
+        raise RuleViolation(refusal, reason=f"needs_{fact}", current=current, target=target)
+
+
+def next_stages(current: DealStage, facts: StageFacts) -> list[DealStage]:
+    """The moves the deal page may offer now (WP-E28): on the stage map, earned, and not one of the stages
+    that have their own action. LOST is always offered on an open deal (the reason is asked on the move)."""
+    out: list[DealStage] = []
+    for target in sorted(TRANSITIONS[current], key=list(S).index):
+        if target in OWN_ACTION_STAGES:
+            continue
+        if target is S.LOST or getattr(facts, STAGE_GATES[target][0]):
+            out.append(target)
+    return out
 
 
 # ---------------------------------------------------------------- qualification
 @dataclass(frozen=True, slots=True)
 class QualificationFacts:
-    has_product: bool
-    has_quantity: bool
-    has_delivery_country: bool
+    """What the deal knows (D68; OPEN_QUESTIONS #103, decided 1 Dec, name rule 2 Dec). Every requirement line
+    counts, not only the first."""
+
+    has_product: bool  # some line names a product, even unclear
+    lines_matched: bool  # every line is a catalogue item (the automatic quotation needs it)
+    has_quantity: bool  # every line has a quantity
     has_contact_name: bool
     has_phone_or_email: bool
+    channel_verified: bool = False  # the buyer wrote from it, or the Requirement Summary reached it (§8.2)
+    has_needed_by: bool = False  # #319 (16 Dec): the delivery date, required for the FULL level
 
 
-QUALIFICATION_FIELDS: Final = (
-    ("product", "has_product"),
-    ("quantity", "has_quantity"),
-    ("delivery_country", "has_delivery_country"),
-    ("contact_name", "has_contact_name"),
-    ("contact_phone_or_email", "has_phone_or_email"),
-)
+QualificationLevel = Literal["basic", "full"]
 
 
 def missing_fields(facts: QualificationFacts) -> tuple[str, ...]:
-    """What the AI still has to ask for before the deal is QUALIFIED (in asking order)."""
-    return tuple(name for name, attr in QUALIFICATION_FIELDS if not getattr(facts, attr))
+    """What the AI still asks for, in asking order, to reach the FULL level (the automatic quotation).
+    Country, city and company are optional (the AI asks for them naturally); the name is asked but needed
+    only while no channel is verified (2 Dec)."""
+    out: list[str] = []
+    if not facts.has_product:
+        out.append("product")
+    elif not facts.lines_matched:
+        out.append("product_details")  # match each product to a catalogue item
+    if not facts.has_quantity:
+        out.append("quantity")
+    if not facts.has_phone_or_email:
+        out.append("contact_phone_or_email")
+    if not facts.has_contact_name and not facts.channel_verified:
+        out.append("contact_name")
+    if not facts.has_needed_by:
+        out.append("needed_by")  # #319: by when the buyer needs it (asked once, #238)
+    return tuple(out)
 
 
-def lost_proposal_due(sent_at: datetime, cadence_days: tuple[int, ...], lost_after_days: int) -> datetime:
-    """§16: "No reply 14 days after day 10: the system proposes LOST (no response)" (D15). The last
-    follow-up is the last cadence day after the quote was sent; the proposal is a task, never a move."""
-    return sent_at + timedelta(days=max(cadence_days, default=0) + lost_after_days)
+def missing_for_basic(facts: QualificationFacts) -> tuple[str, ...]:
+    """WP-E28: what still keeps the deal below the BASIC level (what a person must add before moving it to
+    QUALIFIED): the product, a channel, and the name while no channel is verified. Empty = BASIC reached."""
+    out: list[str] = []
+    if not facts.has_product:
+        out.append("product")
+    if not facts.has_phone_or_email:
+        out.append("contact_phone_or_email")
+    if not facts.has_contact_name and not facts.channel_verified:
+        out.append("contact_name")
+    return tuple(out)
+
+
+def qualification_level(facts: QualificationFacts) -> QualificationLevel | None:
+    """#103: BASIC = a product description and one channel (and the name while the channel is unverified):
+    QUALIFIED for a manual quotation, moved on by the salesperson. FULL = besides, every line a catalogue
+    item with its quantity, and (#319, 16 Dec) the delivery date: the automatic quotation. None = not yet."""
+    basic = (
+        facts.has_product and facts.has_phone_or_email and (facts.has_contact_name or facts.channel_verified)
+    )
+    if not basic:
+        return None
+    return "full" if facts.lines_matched and facts.has_quantity and facts.has_needed_by else "basic"
+
+
+def lost_proposal_due(sent_at: datetime) -> datetime:
+    """§16 / D62: no reply 14 days after the last follow-up (day 24) → LOST is proposed on day 38, a task for
+    the salesperson, never a move. The days are constants in `kx.core.followups` (#99)."""
+    return followups.lost_proposal_due(sent_at)
 
 
 def next_working_day(at: datetime, weekend: frozenset[int], tz: str) -> datetime:

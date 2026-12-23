@@ -1,0 +1,617 @@
+........................................................................ [ 25%]
+........................................................................ [ 51%]
+................................................FF...................... [ 76%]
+.................................................................        [100%]
+=================================== FAILURES ===================================
+_____ test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan _____
+
+api = (<httpx.AsyncClient object at 0x73ea38a2b110>, <test_api_db.Auth object at 0x73ea2b08fc00>)
+databases = <kx.core.db.Databases object at 0x73ea20790b90>
+deps = CrmDeps(uploader=<conftest.FakeUploader object at 0x73ea21526da0>, settings=<kx.crm._shared.settings.SettingsService o...20968230>, sender=None, caller=None, fx_source=None, kill_switch=None, continue_link=None, push=None, production=False)
+
+    async def test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: Any
+    ) -> None:
+        from conftest import new_phone
+    
+        from kx.core.contracts import AiRole, RequirementPatch
+        from kx.crm.gateway import CrmGatewayImpl
+    
+        client, auth = api
+        auth.as_(Role.MANAGER, MGR_ID)
+        code = f"T284-{uuid.uuid4().hex[:6]}".upper()
+        made = await client.post(
+            "/v1/products",
+            json={
+                "code": code,
+                "name": "Aluminium tray 284",
+                "category_code": "ALUMINIUM",
+                "category_name": "Aluminium",
+                "carton_qty": 1000,
+                "units_per_carton": 20,
+                "website": False,
+            },
+        )
+        assert made.status_code == 201, made.text
+        assert (made.json()["pieces_per_unit"], made.json()["units_per_carton"]) == (1000, 20)  # #282 names
+        edited = await client.patch(
+            f"/v1/products/{made.json()['id']}", json={"pieces_per_unit": 500, "units_per_carton": 25}
+        )
+        assert (
+            edited.json()["carton_qty"],
+            edited.json()["pieces_per_unit"],
+            edited.json()["units_per_carton"],
+        ) == (
+            500,
+            500,
+            25,
+        )
+        gw = CrmGatewayImpl(databases, deps)
+        deal = await gw.resolve_deal("whatsapp", new_phone(), None)
+        await gw.update_requirement(
+            deal, RequirementPatch(product_sku=code, quantity=Decimal(100), unit="pcs"), AiRole.LEAD_QUALIFICATION
+        )
+        line = (await gw.deal_context(deal)).requirements[0]
+        r = await client.patch(
+            f"/v1/deals/{deal}/requirements/{line.requirement_id}", json={"units_per_carton": 30}
+        )
+        assert r.status_code == 200, r.text
+        async with databases.transaction(CRM) as s:
+            req = await s.get(m.DealRequirement, line.requirement_id)
+            assert req is not None
+            spec = req.spec
+        # an item sold by the piece: a unit is one piece; 100 pieces at 30 a carton = 4 cartons, the salesperson's
+>       assert (spec["carton_units"], spec["cartons"], spec["carton_plan"], spec["carton_source"]) == (
+            "30",
+            4,
+            "confirmed",
+            "staff",
+        )
+E       AssertionError: assert ('3E+1', 4, '...med', 'staff') == ('30', 4, 'co...med', 'staff')
+E         
+E         At index 0 diff: '3E+1' != '30'
+E         Use -v to get more diff
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py:215: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 13:30:05 [info     ] state.changed                  action=product.created actor=user:00000000-0000-7000-8000-0000000000a2 changes='active: None -> True; source: None -> crm_screen; unit: None -> pcs' entity=product:01a27f0b-be6a-73ec-be93-535ed0a1daf3 timeline=None
+2026-12-16 13:30:05 [info     ] state.changed                  action=product.updated actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=product:01a27f0b-be6a-73ec-be93-535ed0a1daf3 timeline=None
+2026-12-16 13:30:05 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a27f0b-be80-7087-ac97-31a6ed4fa7a8 entity=deal:01a27f0b-be80-7087-ac97-31a6ed4fa7a8 timeline=deal_created
+2026-12-16 13:30:05 [debug    ] event.recorded                 recorded_id=01a27f0b-be82-7095-905b-10b263495f52 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 13:30:05 [info     ] deal.resolved                  deal_ref=01a27f0b-be80-7087-ac97-31a6ed4fa7a8 how=created
+2026-12-16 13:30:05 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 100' deal_ref=01a27f0b-be80-7087-ac97-31a6ed4fa7a8 entity=deal_requirement:01a27f0b-be8e-777e-8619-82337f44442d timeline=requirement
+2026-12-16 13:30:05 [info     ] state.changed                  action=deal.requirement_updated actor=user:00000000-0000-7000-8000-0000000000a2 changes='quantity: 100.00 -> 100.00' deal_ref=01a27f0b-be80-7087-ac97-31a6ed4fa7a8 entity=deal_requirement:01a27f0b-be8e-777e-8619-82337f44442d timeline=requirement
+2026-12-16 13:30:05 [info     ] state.changed                  action=deal.cartons_planned actor=user:00000000-0000-7000-8000-0000000000a2 changes='quantity: 100.00 -> None; source: None -> staff; status: None -> confirmed' deal_ref=01a27f0b-be80-7087-ac97-31a6ed4fa7a8 entity=deal_requirement:01a27f0b-be8e-777e-8619-82337f44442d timeline=requirement
+_ test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named _
+
+api = (<httpx.AsyncClient object at 0x73ea1bcaf410>, <test_api_db.Auth object at 0x73ea21f64500>)
+databases = <kx.core.db.Databases object at 0x73ea200393d0>
+deps = CrmDeps(uploader=<conftest.FakeUploader object at 0x73ea28a9b660>, settings=<kx.crm._shared.settings.SettingsService o...201a0d10>, sender=None, caller=None, fx_source=None, kill_switch=None, continue_link=None, push=None, production=False)
+
+    async def test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: Any
+    ) -> None:
+        from kx.core.event_payloads import ProductPublished
+        from kx.crm.catalogue.items import website_key
+        from kx.crm.catalogue.service import mirror_product
+    
+        client, auth = api
+        auth.as_(Role.MANAGER, MGR_ID)
+        key = f"ac-t173-{uuid.uuid4().hex[:6]}"
+        async with databases.transaction(CRM) as s:  # a website product no ERP item is
+            s.add(
+                m.WebsiteProduct(
+                    cms_id=key, ref="T173", name="Test tray 173", match_words=["zzqq"], published=True
+                )
+            )
+        body = (await client.post("/v1/catalogue/erp-import", content=SAMPLE)).json()
+        assert f"{key} (Test tray 173)" in body["website_not_in_erp"]  # the website and the ERP must match
+        async with databases.transaction(CRM) as s:
+            waiting = list(
+                (
+                    await s.execute(
+                        select(m.Product).where(
+                            m.Product.erp_part_no.is_not(None),
+                            m.Product.sellable.is_(True),
+                            m.Product.cms_product_id.is_(None),
+                            m.Product.link_manual.is_(False),
+                        )
+                    )
+                ).scalars()
+            )
+>       assert waiting and all((p.spec or {}).get("_cms_proposed") == website_key(p.sku) for p in waiting)
+E       assert ([<kx.crm.models.catalogue.Product object at 0x73ea3b12bb10>, <kx.crm.models.catalogue.Product object at 0x73ea3b129950...rm.models.catalogue.Product object at 0x73ea3b1296d0>, <kx.crm.models.catalogue.Product object at 0x73ea3b129310>, ...] and False)
+E        +  where False = all(<generator object test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named.<locals>.<genexpr> at 0x73ea222c0220>)
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py:255: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:ac-831120 timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c34d-76fa-a0ff-3f762195d170 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:ac-8325 timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c350-774b-a5d6-701b46cf5a6c recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:ac-8389-e timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c351-75b0-912f-f9314061e310 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:ac-8389-r timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c352-716c-af6b-bf5a385fd6ec recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:cut-black-fork timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c352-716c-af6b-bf5b0d4aefe1 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:cut-black-spoon timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c353-7517-b6f9-f154f3a4f5c4 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:foil-45 timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c354-72c1-a36a-3581ce7c456e recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:mw-500-clear timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c355-7512-904e-30c452784d88 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:sr-con-8342 timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c356-7010-b03e-85adedd08139 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:sr-mw-1000-black timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c357-768d-8fb7-96df0693a76a recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:sr-pot-25 timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c358-7307-a790-4e48807c5cc8 recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_packings_sent actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=website_product:tray-3180 timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c358-7307-a790-4e49fac2adfd recorded_type=catalogue.erp_packings_changed.v1 schema=crm
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_imported actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=catalogue:erp timeline=None
+2026-12-16 13:30:07 [info     ] state.changed                  action=catalogue.erp_links_reported actor=user:00000000-0000-7000-8000-0000000000a2 changes=None entity=catalogue:erp timeline=None
+2026-12-16 13:30:07 [debug    ] event.recorded                 recorded_id=01a27f0b-c35e-7308-a779-2af5a74b7923 recorded_type=staff.notice_requested.v1 schema=crm
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_api_db.py: 10 warnings
+packages/kx-core-crm/tests/test_approvals_db.py: 85 warnings
+packages/kx-core-crm/tests/test_arifa_tickets_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_assignment_db.py: 83 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 4 warnings
+packages/kx-core-crm/tests/test_auth_db.py: 113 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 44 warnings
+packages/kx-core-crm/tests/test_company_db.py: 8 warnings
+packages/kx-core-crm/tests/test_contact_identity_db.py: 9 warnings
+packages/kx-core-crm/tests/test_contact_outcome_db.py: 4 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 25 warnings
+packages/kx-core-crm/tests/test_delivery_terms_db.py: 3 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 62 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 71 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 17 warnings
+packages/kx-core-crm/tests/test_handover_db.py: 16 warnings
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 14 warnings
+packages/kx-core-crm/tests/test_phone_summary_db.py: 4 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 71 warnings
+packages/kx-core-crm/tests/test_pricing_needed_once_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 11 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 39 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_records_reports_db.py: 4 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 39 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+packages/kx-core-crm/tests/test_soft_delete_db.py: 2 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 13 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 27 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 4 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 24 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 107 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 7 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+packages/kx-core-crm/tests/test_web_enquiry_db.py: 2 warnings
+packages/kx-core-crm/tests/test_won_lost_db.py: 72 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:247: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py: 10 warnings
+packages/kx-core-crm/tests/test_approvals_db.py: 85 warnings
+packages/kx-core-crm/tests/test_arifa_tickets_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_assignment_db.py: 83 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 4 warnings
+packages/kx-core-crm/tests/test_auth_db.py: 113 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 44 warnings
+packages/kx-core-crm/tests/test_company_db.py: 8 warnings
+packages/kx-core-crm/tests/test_contact_identity_db.py: 9 warnings
+packages/kx-core-crm/tests/test_contact_outcome_db.py: 4 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 25 warnings
+packages/kx-core-crm/tests/test_delivery_terms_db.py: 3 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 62 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 71 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 17 warnings
+packages/kx-core-crm/tests/test_handover_db.py: 16 warnings
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 14 warnings
+packages/kx-core-crm/tests/test_phone_summary_db.py: 4 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 71 warnings
+packages/kx-core-crm/tests/test_pricing_needed_once_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 11 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 39 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_records_reports_db.py: 4 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 39 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+packages/kx-core-crm/tests/test_soft_delete_db.py: 2 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 13 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 27 warnings
+packages/kx-core-crm/tests/test_staff_lines_db.py: 4 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 24 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 107 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 7 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+packages/kx-core-crm/tests/test_web_enquiry_db.py: 2 warnings
+packages/kx-core-crm/tests/test_won_lost_db.py: 72 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:249: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 23 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 4 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 1 warning
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 13 warnings
+packages/kx-core-crm/tests/test_erp_api_db.py: 3 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 9 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 10 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 12 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 8 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 10 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 5 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 21 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 16 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:29: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {uid: name for uid, name in rows.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 21 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 4 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 33 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 2 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 18 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 21 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 4 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 33 warnings
+packages/kx-core-crm/tests/test_hand_priced_db.py: 2 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 18 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_approvals_db.py: 12 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 3 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 46 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 11 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_approvals_db.py: 12 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 3 warnings
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 1 warning
+packages/kx-core-crm/tests/test_change_requests_db.py: 8 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 9 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 11 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_audit_fixes_db.py::test_quote_version_needs_deal_access_and_admin_never_contacts_buyers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_quote_lines_carry_cartons_and_brand_and_no_payment_terms
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_quotes_page_shows_lines_the_approval_with_names_and_when_it_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:89: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    sent_by_version = {vid: (at, sorted(chs)) for vid, at, chs in sent.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/service.py:201: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return [r.tuple() for r in (await session.execute(stmt)).all()]
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/service.py:201: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return [r.tuple() for r in (await session.execute(stmt)).all()]
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:184: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await s.execute(select(Deal.stage, func.count()).group_by(Deal.stage))).tuples().all()
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:201: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_approvals_db.py: 11 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 6 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 10 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_approvals_db.py: 11 warnings
+packages/kx-core-crm/tests/test_change_requests_db.py: 6 warnings
+packages/kx-core-crm/tests/test_decisions_3dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 5 warnings
+packages/kx-core-crm/tests/test_order_status_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quote_fallback_db.py: 2 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 17 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_won_lost_db.py: 10 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_approvals_db.py: 4 warnings
+packages/kx-core-crm/tests/test_assignment_db.py: 1 warning
+packages/kx-core-crm/tests/test_contact_identity_db.py: 9 warnings
+packages/kx-core-crm/tests/test_contact_outcome_db.py: 4 warnings
+packages/kx-core-crm/tests/test_delivery_terms_db.py: 2 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 1 warning
+packages/kx-core-crm/tests/test_flow_db.py: 10 warnings
+packages/kx-core-crm/tests/test_one_deal_per_product_db.py: 23 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_soft_delete_db.py: 2 warnings
+packages/kx-core-crm/tests/test_srs_11nov_db.py: 1 warning
+packages/kx-core-crm/tests/test_staff_lines_db.py: 3 warnings
+packages/kx-core-crm/tests/test_stage_flow_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_stage_gates_api_db.py: 2 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 2 warnings
+packages/kx-core-crm/tests/test_telegram_crm_db.py: 1 warning
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:562: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_assignment_db.py: 27 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:348: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_audit_fixes_db.py: 8 warnings
+packages/kx-core-crm/tests/test_records_reports_db.py: 28 warnings
+  /work/packages/kx-core-crm/src/kx/crm/reports/dashboards.py:75: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {str(k): int(v) for k, v in (await s.execute(stmt)).tuples().all() if k is not None}
+
+packages/kx-core-crm/tests/test_audit_fixes_db.py::test_sales_export_holds_only_visible_contacts
+packages/kx-core-crm/tests/test_audit_fixes_db.py::test_sales_export_holds_only_visible_contacts
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l4_admin_views_deals_but_never_works_them
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_csv_and_xlsx
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_csv_and_xlsx
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_neutralise_formula_cells
+packages/kx-core-crm/tests/test_records_reports_db.py::test_exports_neutralise_formula_cells
+  /work/packages/kx-core-crm/src/kx/crm/reports/router.py:303: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    rows = (await s.execute(stmt.limit(50_000))).tuples().all()
+
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_the_board_by_buyer_holds_each_buyers_deals
+  /work/packages/kx-core-crm/src/kx/crm/deals/router.py:220: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    page, nxt = page_of(list((await s.execute(stmt)).tuples()), f.limit, lambda row: (row[1], row[0]))
+
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_a_returning_browser_gives_the_salesperson_probably_the_buyer_once
+packages/kx-core-crm/tests/test_contact_identity_db.py::test_a_returning_browser_gives_the_salesperson_probably_the_buyer_once
+  /work/packages/kx-core-crm/src/kx/crm/deals/identity.py:189: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    found = next(((d, c) for d, c in (await session.execute(stmt)).tuples() if identified(c)), None)
+
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_deal_waiting_at_ready_to_close_is_reminded
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_payment_closes_the_reminder
+packages/kx-core-crm/tests/test_decisions_3dec_db.py::test_a_payment_closes_the_reminder
+  /work/packages/kx-core-crm/src/kx/crm/deals/closing.py:77: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:111: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:133: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:154: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:188: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 5 warnings
+packages/kx-core-crm/tests/test_flow_db.py: 1 warning
+packages/kx-core-crm/tests/test_records_reports_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 7 warnings
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:206: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_the_contact_carries_its_company
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l3_a_salesperson_sees_only_their_customers_companies
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l3_a_salesperson_sees_only_their_customers_companies
+packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l4_admin_views_deals_but_never_works_them
+  /work/packages/kx-core-crm/src/kx/crm/records/router.py:90: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    names = {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
+
+packages/kx-core-crm/tests/test_erp_api_db.py: 4 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 11 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:368: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cms_id, packing in rows.tuples():
+
+packages/kx-core-crm/tests/test_erp_api_db.py: 4 warnings
+packages/kx-core-crm/tests/test_erp_variants.py: 11 warnings
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:354: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return [f"{cms_id} ({name})" for cms_id, name in rows.tuples()]
+
+packages/kx-core-crm/tests/test_flow_db.py::test_stale_prices_block_new_quotes
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:148: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_flow_db.py::test_stale_prices_block_new_quotes
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:194: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for version, deal in list((await session.execute(stmt)).tuples()):
+
+packages/kx-core-crm/tests/test_flow_db.py: 11 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 15 warnings
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py: 88 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:105: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+packages/kx-core-crm/tests/test_quotes_pricing_16dec_db.py::test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:303: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+packages/kx-core-crm/tests/test_soft_delete_db.py::test_a_deleted_deal_is_hidden_listed_and_restored
+  /work/packages/kx-core-crm/src/kx/crm/trash/service.py:122: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+  /work/packages/kx-core-crm/src/kx/crm/trash/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/imports.py:72: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_reports_db.py::test_fx_override_wins
+  /work/packages/kx-core-crm/src/kx/crm/records/router.py:602: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    stmt = select(FxRate).distinct(FxRate.currency).order_by(FxRate.currency, FxRate.as_of.desc())
+
+packages/kx-core-crm/tests/test_records_reports_db.py::test_dashboards_per_role
+  /work/packages/kx-core-crm/src/kx/crm/reports/router.py:209: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    pipeline = {str(k): Decimal(v) for k, v in (await s.execute(current)).tuples().all()}
+
+packages/kx-core-crm/tests/test_records_reports_db.py::test_dashboards_per_role
+  /work/packages/kx-core-crm/src/kx/crm/reports/router.py:242: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py::test_a_dismissed_lost_proposal_does_not_come_back
+packages/kx-core-crm/tests/test_srs_review_4dec_db.py::test_a_dismissed_lost_proposal_does_not_come_back
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost
+packages/kx-core-crm/tests/test_won_lost_db.py::test_a_reply_stops_the_lost_proposal
+  /work/packages/kx-core-crm/src/kx/crm/deals/lost_proposals.py:68: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+3.35s call     packages/kx-core-crm/tests/test_erp_variants.py::test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
+1.98s setup    packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+1.37s call     packages/kx-core-crm/tests/test_stage_gates_api_db.py::test_no_revision_after_the_final_quote_until_the_buyer_reopens_the_price
+1.04s call     packages/kx-core-crm/tests/test_telegram_crm_db.py::test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram
+1.01s call     packages/kx-core-crm/tests/test_srs_review_4dec_db.py::test_a_reply_in_the_website_chat_restarts_the_follow_ups
+0.97s call     packages/kx-core-crm/tests/test_records_reports_db.py::test_waiting_for_me_counts_what_the_inbox_shows
+0.91s setup    packages/kx-core-crm/tests/test_screens_db.py::test_new_settings_are_editable_by_the_manager_and_validated
+0.89s setup    packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named
+0.85s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+0.85s setup    packages/kx-core-crm/tests/test_record_scoping_api_db.py::test_l4_admin_views_deals_but_never_works_them
+=========================== short test summary info ============================
+FAILED packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan
+FAILED packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named
+exit=1

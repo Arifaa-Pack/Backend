@@ -1,5 +1,7 @@
-"""Object store for quote PDFs, inbound WhatsApp media and raw inbound email (D45: Cloudflare R2 through the
-S3 API; R2 encrypts at rest, so no SSE / KMS parameters are sent)."""
+"""Object store for quote PDFs, inbound WhatsApp media and raw inbound email, through the S3 API (#360: MinIO
+on the server in v1; Cloudflare R2, D45, before v2). No SSE / KMS parameters are sent: R2 encrypts at rest;
+the v1 MinIO files rest on the server's disk like the database (its backups are encrypted,
+compose.data.yml)."""
 
 from __future__ import annotations
 
@@ -7,7 +9,8 @@ from typing import Any, Protocol
 
 
 class S3Client(Protocol):
-    """The slice of an aioboto3 `s3` client we use (created once in the app lifespan, `endpoint_url` = R2)."""
+    """The slice of an aioboto3 `s3` client we use (created once in the app lifespan, `endpoint_url` = MinIO,
+    later R2)."""
 
     async def get_object(self, **kwargs: Any) -> dict[str, Any]: ...
     async def put_object(self, **kwargs: Any) -> dict[str, Any]: ...

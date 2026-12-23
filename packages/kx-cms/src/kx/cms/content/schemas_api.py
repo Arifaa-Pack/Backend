@@ -75,6 +75,8 @@ class VersionOut(_Out):
     published_at: datetime | None
     published_by: str | None
     note: str | None
+    author_name: str | None = None  # WP-E10: the person (or system writer) by name; null on older versions
+    published_by_name: str | None = None
 
 
 class VersionSummary(_Out):
@@ -85,6 +87,8 @@ class VersionSummary(_Out):
     published_at: datetime | None
     published_by: str | None
     note: str | None
+    author_name: str | None = None  # WP-E10: the person (or system writer) by name; null on older versions
+    published_by_name: str | None = None
 
 
 class DocumentOut(_Out):
@@ -104,6 +108,54 @@ class DocumentSummary(_Out):
     status: Literal["draft", "published", "changed"]  # changed = live, with an unpublished draft
     published_version: int | None
     draft_revision: int | None
+    # #355 (19 Dec, the editor's list): who made it, who changed it last, its first picture, and whether a
+    # text field still has no Arabic (the website then shows the English words)
+    created_by: str | None = None
+    updated_by: str | None = None
+    thumbnail: str | None = None
+    missing_arabic: bool = False
+
+
+class BulkIn(BaseModel):
+    """#355: one action on several documents of a collection (each one on its own: one refusal stops only
+    that document)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["publish", "unpublish", "delete"]
+    keys: list[str] = Field(min_length=1, max_length=200)
+    note: str | None = Field(default=None, max_length=500)  # publish note
+    reason: str | None = Field(default=None, max_length=500)  # delete reason
+
+
+class BulkRefusal(_Out):
+    key: str
+    reason: str  # the stable reason code (cms_no_draft, cms_family, not_found ...)
+    detail: str
+
+
+class BulkOut(_Out):
+    done: list[str]
+    refused: list[BulkRefusal]
+
+
+class OrderIn(BaseModel):
+    """#355: the new order (keys first to last); documents left out follow in their current order."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    keys: list[str] = Field(min_length=1, max_length=2000)
+
+
+class OrderOut(_Out):
+    keys: list[str]
+
+
+class SearchHitOut(_Out):
+    collection: str
+    key: str
+    title: str
+    status: Literal["draft", "published", "changed"]
 
 
 class CollectionInfo(_Out):
@@ -129,10 +181,22 @@ class PublishIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class PreviewIn(BaseModel):
+    """WP-E10: the document being previewed, so the link opens its page (`&path=`). Optional: without it the
+    link opens the home page, as before."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    collection: str | None = Field(default=None, max_length=64)
+    key: str | None = Field(default=None, max_length=128)
+    locale: Locale = "en"
+
+
 class PreviewOut(_Out):
     token: str
     expires_at: datetime
     url: str | None  # the website's draft-mode URL when the site address is configured
+    path: str | None = None  # WP-E10: the page the link opens (null: the home page)
 
 
 class UploadIn(BaseModel):
@@ -163,9 +227,13 @@ class ConfirmIn(BaseModel):
 
 
 class AltIn(BaseModel):
+    """Alt text per language and / or #355 (19 Dec) a new file name (the name shown in the library; the
+    stored file and every page that uses it stay the same)."""
+
     model_config = ConfigDict(extra="forbid")
 
-    alt: dict[str, str]
+    alt: dict[str, str] | None = None
+    filename: str | None = Field(default=None, min_length=1, max_length=300, pattern=r"^[^/\\]+$")
 
 
 class MediaOut(_Out):
@@ -178,3 +246,22 @@ class MediaOut(_Out):
     height: int | None
     alt: dict[str, str]
     created_at: datetime
+
+
+class DeletedMediaOut(MediaOut):
+    """#355: a deleted library file for the manager and the MD (who, when, why)."""
+
+    deleted_at: datetime
+    deleted_by: str | None
+    deleted_by_name: str | None
+    delete_reason: str | None
+
+
+class MediaUseOut(_Out):
+    """#355: one document that uses a library file, and where (`en.photos.0`)."""
+
+    collection: str
+    key: str
+    title: str
+    status: Literal["draft", "published", "changed"]
+    fields: list[str]

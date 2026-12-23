@@ -13,15 +13,22 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.inbox.service import inbox_for
+    from kx.crm.inbox.service import TASK_KINDS, inbox_for
+    from kx.crm.inbox.tasks import MANUAL_DONE_KINDS, mark_done
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
+    "MANUAL_DONE_KINDS": "kx.crm.inbox.tasks",  # CRM-04 (WP-E8): the "Done" button on an inbox task
+    "TASK_KINDS": "kx.crm.inbox.service",
     "inbox_for": "kx.crm.inbox.service",
+    "mark_done": "kx.crm.inbox.tasks",
 }
 
 __all__ = [
+    "MANUAL_DONE_KINDS",
+    "TASK_KINDS",
     "inbox_for",
+    "mark_done",
 ]
 
 

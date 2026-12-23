@@ -14,7 +14,7 @@ later") restarts a normal conversation; follow-ups resume only after a fresh, lo
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from sqlalchemy import select
@@ -23,25 +23,47 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.event_payloads import ConsentScope, OptedOut, StaffNotice, StopSource, StopUnclear
-from kx.crm._shared import staff
+from kx.crm._shared import staff, trash
+from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Consent, Contact, Deal, Task
 from kx.crm.rules import OPEN_STAGES
 
-# CRM consent channels per stop scope (crm.consents CHECK: whatsapp, email, call, marketing ...)
+# CRM consent channels per stop scope (crm.consents CHECK: whatsapp, email, call, marketing, telegram ...)
 _CONSENT_CHANNELS: Final[dict[str, tuple[str, ...]]] = {
-    "all": ("whatsapp", "email", "call", "marketing"),
+    "all": ("whatsapp", "email", "call", "marketing", "telegram"),
     "whatsapp": ("whatsapp",),
     "email": ("email",),
     "phone": ("call",),
+    "telegram": ("telegram",),  # #116: a stop said on Telegram stops Telegram (kx.core.optout.where_said)
 }
+# 3 Dec (#147): a stop counts only on the channel it is said on, so the timeline names that channel only
 _SCOPE_TEXT: Final = {
     "all": "Buyer opted out: no more messages or calls on any channel",
-    "whatsapp": "Buyer asked to stop WhatsApp (email only from now on)",
-    "email": "Buyer asked to stop email",
-    "phone": "Buyer asked not to be called",
+    "whatsapp": "Buyer stopped WhatsApp messages (the other channels go on)",
+    "email": "Buyer stopped our e-mails (the other channels go on)",
+    "phone": "Buyer asked not to be called (the other channels go on)",
+    "telegram": "Buyer stopped Telegram messages (the other channels go on)",
 }
+# step 6 ("use email instead"): after a channel stop the buyer is reached on the first of these they have
+_NEXT_CHANNEL: Final[dict[str, tuple[str, ...]]] = {
+    "whatsapp": ("email", "telegram"),
+    "telegram": ("email", "whatsapp"),
+    "email": ("whatsapp", "telegram"),
+}
+
+
+def switch_channel(contact: Contact, stopped: str) -> None:
+    """Step 6: a stop on one written channel moves the buyer's preferred channel to one that still reaches
+    them ("use email instead" on WhatsApp -> email). A preference for another written channel stays: a
+    Telegram buyer who stops email keeps Telegram (#116)."""
+    if contact.preferred_channel in _NEXT_CHANNEL and contact.preferred_channel != stopped:
+        return
+    for channel in _NEXT_CHANNEL.get(stopped, ()):
+        if address_on(contact, channel):
+            contact.preferred_channel = channel
+            return
 
 
 async def apply_opt_out(
@@ -70,10 +92,7 @@ async def apply_opt_out(
                 captured_via=channel,
             )
         )
-    if scope == "whatsapp" and contact.email:  # "use email instead": switch the channel (step 6)
-        contact.preferred_channel = "email"
-    elif scope == "email" and (contact.whatsapp_e164 or contact.phone_e164):
-        contact.preferred_channel = "whatsapp"
+    switch_channel(contact, scope)  # "use email instead": switch the channel (step 6)
     await session.flush()
     if deal is None:
         return
@@ -166,9 +185,15 @@ async def record_opt_out(
     decided_by: str,
     source: StopSource,
     actor: Actor,
+    deletion_request: bool = False,
+    channel: str = "crm",
 ) -> None:
     """A stop decided in the CRM (the AI read the meaning, step 6; or a salesperson after a conversation the
-    buyer started, step 4): apply it here and hand it to automation with every address of the person."""
+    buyer started, step 4): apply it here and hand it to automation with every address of the person.
+    #124 (2 Dec): a request to delete their data stops every channel and alerts the manager, who deletes it
+    ("Delete this buyer's data")."""
+    if deletion_request:
+        scope = "all"
     contact = await session.get(Contact, deal.primary_contact_id)
     assert contact is not None  # FK
     await apply_opt_out(
@@ -181,7 +206,7 @@ async def record_opt_out(
         words=words,
         reason=reason,
         decided_by=decided_by,
-        channel="crm",
+        channel=channel,
         actor=actor,
     )
     await record(
@@ -201,7 +226,7 @@ async def record_opt_out(
                 address_hashes=tuple(contact.recipient_hashes or ()),
                 scope=scope,
                 source=source,
-                channel="crm",
+                channel=channel,  # where the buyer said it: automation confirms there (step 3)
                 exact_words=words,
                 reason=reason,
                 language=contact.language,
@@ -211,6 +236,61 @@ async def record_opt_out(
             ),
         ),
     )
+    if deletion_request:
+        erase_at = await _hide_for_deletion(session, deps, contact, actor)
+        manager = await staff.manager_user(session)
+        await record(
+            session,
+            actor,
+            "contact.deletion_requested",
+            "contact",
+            contact.id,
+            after={"words": words[:500], "erase_after": erase_at.isoformat()},
+            timeline=Timeline(
+                "opt_out",
+                "The buyer asked for their data to be deleted and confirmed it: hidden now, erased for good "
+                f"on {erase_at:%d %b %Y}",
+                deal.id,
+                contact.id,
+            ),
+            emit=Emit(
+                ev.STAFF_NOTICE,
+                "deal",
+                deal.id,
+                StaffNotice(
+                    deal_ref=deal.id,
+                    notify=(staff.staff_contact(manager),),
+                    text=f"Deal {deal.number}: the buyer asked for their data to be deleted and confirmed "
+                    f"it. Every channel is stopped; their data is hidden now and erased for good on "
+                    f"{erase_at:%d %b %Y}. If this was a mistake, restore the buyer from Deleted items "
+                    "before then.",
+                    key=f"deletion-request:{contact.id}",
+                ),
+            ),
+        )
+
+
+ERASE_DAYS: Final = 30  # #303: a confirmed deletion request is erased for good after 30 days
+
+
+async def _hide_for_deletion(
+    session: AsyncSession, deps: CrmDeps, contact: Contact, actor: Actor
+) -> datetime:
+    """#303 (16 Dec, Hamthan): the buyer's data is hidden at once (the buyer and their deals, a soft delete
+    the manager can restore for 30 days) and erased for good after 30 days by the nightly job, which reminds
+    the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays."""
+    now = deps.now()
+    erase_at = now + timedelta(days=ERASE_DAYS)
+    deals = select(Deal).where(Deal.primary_contact_id == contact.id, Deal.deleted_at.is_(None))
+    for deal in (await session.execute(deals)).scalars().all():
+        await trash.soft_delete(session, "deal", deal, actor=actor, reason=trash.DELETION_REASON, now=now)
+    if contact.deleted_at is None:
+        await trash.soft_delete(
+            session, "contact", contact, actor=actor, reason=trash.DELETION_REASON, now=now
+        )
+    contact.erase_after, contact.erase_reminded_at = erase_at, None
+    await session.flush()
+    return erase_at
 
 
 async def flag_unclear_stop(

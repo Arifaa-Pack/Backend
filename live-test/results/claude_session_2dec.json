@@ -1,0 +1,68 @@
+{
+ "started": "2026-12-02 17:30:08",
+ "steps": [
+  {
+   "step": "enquiry",
+   "sent": "Hi, I need 20,000 pieces of the 8325 aluminium container with lids, delivery to Dubai.",
+   "reply": [
+    "Hello,  I'm the AI sales assistant here. I've noted your request for the 8325 aluminium container with lid, 20,000 pcs, delivered to Dubai.  The 8325 aluminium container and the 8325 lid are both available, in packs of 1,000 pcs. So 20,000 pcs is 20 packs.  Two quick questions so I can prepare the quotation: 1. Do you need 20,000 containers and 20,000 lids, or a different split? 2. When do you need the order by?  Once I have those, I'll put together the quotation for a salesperson to review."
+   ],
+   "kinds": [
+    "reply"
+   ],
+   "deal": "NEW|true|-",
+   "spent_usd": 0.0013
+  },
+  {
+   "step": "details",
+   "sent": "My name is Ahmed Test from QA Catering LLC, email qa.catering@example.com. Please send me your quotation.",
+   "reply": [
+    "Hello Ahmed Test, this is a live-test template requirement_summary."
+   ],
+   "kinds": [
+    "summary_pdf"
+   ],
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0013
+  },
+  {
+   "step": "answers",
+   "sent": "The container with the lid together as one set. It is for hot takeaway meals, no printing. Delivery to Al Quoz, Dubai, within the next two weeks.",
+   "reply": [
+    "Thank you, Ahmed. I have saved your contact details and updated your request for 20,000 pieces of the 8325 aluminium container and 20,000 matching lids for delivery to Dubai.  I have submitted your quotation request. A salesperson will review it and send the quotation to your email at qa.catering@example.com shortly."
+   ],
+   "kinds": [
+    "reply"
+   ],
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0017
+  },
+  {
+   "step": "quote please",
+   "sent": "That's all. Please prepare the quotation for the 20,000 sets.",
+   "reply": [
+    "Thank you, Ahmed. I've updated your request:  - 20,000 pcs of the 8325 aluminium container and 20,000 pcs of the 8325 lid, supplied together as one set - For hot takeaway meals, no printing - Delivery to Al Quoz, Dubai, needed within two weeks  I've also saved qa.catering@example.com as your email.  Your request is now complete on our side. A salesperson will review it and confirm the delivery timing and the quotation with you. I can't confirm a delivery date myself.",
+    "Let me check with our sales team."
+   ],
+   "kinds": [
+    "reply",
+    "reply"
+   ],
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0041
+  },
+  {
+   "step": "quote requested, no change request before the quote",
+   "change_requests": "0",
+   "quote_versions": "0",
+   "pricing_needed_tasks": "2",
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0041
+  }
+ ],
+ "buyer": "97150*******",
+ "deal_id": "01a236a0-7770-71f4-b7fb-0984cc70998d",
+ "stopped": "no quote version: the salesperson prices it (basic qualification, D68)",
+ "runs": "4 runs, $0.0041, models claude-haiku-5-5,claude-sonnet-5-5",
+ "spent_usd_today": 0.0041
+}

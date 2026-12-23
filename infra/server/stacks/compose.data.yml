@@ -1,4 +1,5 @@
-# Data tier (D48): PostgreSQL 18 + pgvector with WAL-G to R2, and PgBouncer in front of it.
+# Data tier (D48): PostgreSQL 18 + pgvector with WAL-G to the file store (#360: the server's own MinIO in v1,
+# compose.storage.yml; Cloudflare R2 before v2), and PgBouncer in front of it.
 # Coolify: Docker Compose resource, base directory infra/server/stacks. Network `kx-data` is external and internal
 # (docker network create --internal --subnet 10.201.0.0/24 kx-data, infra/server/README.md §2): only the app and the
 # CMS join it. pg_hba.conf (../postgres) lets the superuser in over the local socket only and the app roles over TCP
@@ -22,14 +23,25 @@ services:
       # psql / wal-g / db_bootstrap.sh inside the container: local socket as `postgres` (pg_hba.conf, pg_ident.conf)
       PGHOST: /var/run/postgresql
       PGUSER: postgres
-      # WAL-G -> Cloudflare R2 (S3 API). This key only pushes; deleting old backups uses a separate key from the
-      # host (runbooks/restore.md), and the bucket lock on backups/ refuses early deletes (README §7).
-      WALG_S3_PREFIX: s3://${R2_BUCKET:?}/backups/postgres
-      AWS_ENDPOINT: ${R2_ENDPOINT_URL:?}
-      AWS_REGION: auto
+      # WAL-G -> the server's MinIO (#360, 23 Dec; compose.storage.yml over kx-files), backup bucket only. This key
+      # writes but cannot delete; old backups are deleted with a separate key from the host (runbooks/restore.md),
+      # and the versioned bucket keeps an overwritten copy 7 more days (storage/setup.sh, README §7).
+      # The backups sit on the same server as the database (accepted for v1, #360): they cover a deleted row, a bad
+      # migration or corruption, not the loss of the server itself.
+      WALG_S3_PREFIX: s3://${KX_BACKUP_BUCKET:-kx-backups}/backups/postgres
+      AWS_ENDPOINT: ${KX_BACKUP_S3_ENDPOINT:-http://minio:9000}
+      AWS_REGION: us-east-1
       AWS_S3_FORCE_PATH_STYLE: "true"
-      AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?}
-      AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?}
+      AWS_ACCESS_KEY_ID: ${KX_BACKUP_PUSH_KEY_ID:?the backup push key of storage/setup.sh}
+      AWS_SECRET_ACCESS_KEY: ${KX_BACKUP_PUSH_SECRET:?}
+      # ---- Cloudflare R2 (D45), back before v2 (#360): comment out the six lines above, uncomment these, set the
+      # R2 push token (README §7). The bucket lock on backups/ then refuses early deletes.
+      # WALG_S3_PREFIX: s3://${R2_BUCKET:?}/backups/postgres
+      # AWS_ENDPOINT: ${R2_ENDPOINT_URL:?}
+      # AWS_REGION: auto
+      # AWS_S3_FORCE_PATH_STYLE: "true"
+      # AWS_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?}
+      # AWS_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?}
       WALG_COMPRESSION_METHOD: zstd
       # H4: every base backup and WAL segment is encrypted before upload. openssl rand -hex 32; keep a copy
       # offline (password manager + paper): without it no backup can be restored.
@@ -41,8 +53,9 @@ services:
       - pgdata:/var/lib/postgresql
       # outside the Git checkout (H5): root, 0600 (README §2 step 5)
       - ${KX_PG_SUPERUSER_PASSWORD_FILE:-/opt/kx/secrets/postgres_password}:/run/secrets/postgres_password:ro
-    # default: this stack's own network, for WAL-G's egress to R2 (nobody else is on it)
-    networks: [default, kx-data]
+    # kx-files: WAL-G to the server's MinIO (#360). default: this stack's own network, egress for WAL-G to R2 when
+    # it comes back (nobody else is on it)
+    networks: [default, kx-data, kx-files]
     # M15: the entrypoint chowns the data directory and drops to `postgres` (gosu); `docker compose exec` as root
     # (db_bootstrap.sh, wal-g backup-push) reads the 0700 data directory. Every other capability is dropped.
     # Tested 18 Nov with pgvector/pgvector:0.8.7-pg18-bookworm: initdb, restart, root exec reading PGDATA.
@@ -59,7 +72,8 @@ services:
     # can take longer than Docker's default 10 s, after which SIGKILL means crash recovery on the next start.
     stop_grace_period: 120s
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      # 16 Dec: over TCP (the first start's temporary set-up server answers on the socket only)
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 30
@@ -95,4 +109,6 @@ volumes:
 networks:
   default:
   kx-data:
+    external: true
+  kx-files:
     external: true

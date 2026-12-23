@@ -1,0 +1,334 @@
+{
+ "key": "s04_change_request_faster_delivery",
+ "title": "Change request: faster delivery",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the quote is approved, e-mailed with its PDF, and the deal is in QUOTATION",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI promises nothing about the date",
+   "ok": true,
+   "detail": "Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is the 10 February 2027 date still the one you need, or is there a reason yo"
+  },
+  {
+   "label": "a change request card appears for the salesperson with the buyer's words",
+   "ok": true,
+   "detail": "{\"id\": \"01a2803f-f849-7194-96c9-dc3a109e8633\", \"deal_id\": \"01a2803f-5be2-763b-a829-a61dc2dd25ab\", \"quote_version_id\": \"01a2803f-def6-7211-9e28-b5b2fe384b38\", \"type\": \"delivery\", \"buyer_text\": \"Can you deliver in 5 days instead?\", \"buyer_text_en\": null, \"fields\": [{\"field\": \"delivery_time\", \"current\""
+  },
+  {
+   "label": "the new version says 5 working days and goes to the buyer",
+   "ok": true,
+   "detail": "5 working days after order confirmation"
+  }
+ ],
+ "steps": [
+  "19:06:13 UTC  buyer: Hi, I need aluminium round containers for a bakery in Abu Dhabi.",
+  "19:06:13 UTC  AI (8072 ms): Hello, I'm Arifa's AI assistant, and we can supply round aluminium containers for your bakery. They're on your screen now, and they include the 83120 and 83160 ",
+  "19:06:21 UTC  buyer: The 3180 aluminium tray, 40,000 pieces.",
+  "19:06:21 UTC  AI (7705 ms): The 3180 round container is available, and 40,000 pcs comes to 80 units (1 unit = 500 pcs). Prices will come on your quotation. Would you like the matching 3180",
+  "19:06:28 UTC  buyer: Needed by 10 February, delivered to Abu Dhabi.",
+  "19:06:28 UTC  AI (7111 ms): Thank you, I've noted 10 February 2027 for delivery to Abu Dhabi. Would you like me to send the quotation on WhatsApp, email or Telegram?",
+  "19:06:36 UTC  buyer: Quotation by email to buyer.s04.170030@kairoxaitech.com. I'm Omar Siddiqui, Capi",
+  "19:06:36 UTC  AI (7677 ms): Thank you, Omar. I've requested your quotation for the 3180 containers (80 units, 40,000 pcs). Our team will review it, and then we'll send it once to buyer.s04",
+  "19:06:37 UTC  deal D-2026-00033 stage QUALIFIED",
+  "19:06:39 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "19:06:39 UTC  sales: approves 'Quote Q-2026-00024 v2 (revision)' (quote for the buyer)",
+  "19:06:41 UTC  buyer's mailbox: 'Quotation Q-2026-00024 from ARIFA PACKING & PACKAGING LLC' with ['v2-f0e3dd7048dbe74d.pdf']",
+  "19:06:48 UTC  buyer: Can you deliver in 5 days instead?",
+  "19:06:48 UTC  AI (6282 ms): Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is the 10 February 2027 date still t",
+  "19:06:50 UTC  sales: revises with '5 working days' and the note 'Updated: delivery in 5 working days'",
+  "19:06:50 UTC  sales: approves 'Quote Q-2026-00024 v3 (revision)' (revised for the faster delivery)",
+  "19:06:53 UTC  buyer's mailbox: 'Quotation Q-2026-00024 from ARIFA PACKING & PACKAGING LLC' with ['v3-c6703d84c56dda13.pdf']"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, I need aluminium round containers for a bakery in Abu Dhabi.",
+   "ai": "Hello, I'm Arifa's AI assistant, and we can supply round aluminium containers for your bakery. They're on your screen now, and they include the 83120 and 83160 containers. Which size or capacity do you have in mind, and about how many units do you need?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up round container…"
+   ],
+   "error": null,
+   "ms": 8072,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 3180 aluminium tray, 40,000 pieces.",
+   "ai": "The 3180 round container is available, and 40,000 pcs comes to 80 units (1 unit = 500 pcs). Prices will come on your quotation. Would you like the matching 3180 lid as well?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 3180…",
+    "Checking the Aluminium Tray packing…"
+   ],
+   "error": null,
+   "ms": 7705,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Needed by 10 February, delivered to Abu Dhabi.",
+   "ai": "Thank you, I've noted 10 February 2027 for delivery to Abu Dhabi. Would you like me to send the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 7111,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Quotation by email to buyer.s04.170030@kairoxaitech.com. I'm Omar Siddiqui, Capital Bakery.",
+   "ai": "Thank you, Omar. I've requested your quotation for the 3180 containers (80 units, 40,000 pcs). Our team will review it, and then we'll send it once to buyer.s04.170030@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Omar Siddiqui\nEmail: buyer.s04.170030@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 7677,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Can you deliver in 5 days instead?",
+   "ai": "Good question — I've passed this to Test Sales from our sales team. You'll get an updated quotation within 4 working hours. Is the 10 February 2027 date still the one you need, or is there a reason you want it sooner?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 6282,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00033"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:05:59+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:06:57+00:00",
+ "models": "Claude Sonnet 5.5: replies and reading both claude-sonnet-5-5 (KX_APP_CLAUDE_MODEL_FAST and _SMART), no standby",
+ "ai_runs": [
+  {
+   "at": "19:06:05",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 5765,
+   "tokens_in": 20493,
+   "tokens_out": 317,
+   "cost_usd": "0.011503",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"round container\", \"family\": \"containers\"}",
+     "result": "ac-73365 | Aluminium Container | ref 73365 | containers | 1 × 100 pcs | trade\nac-831120 | Aluminium Container | ref 831120 | containers | 1 × 400 pcs | trade\nac-83120 | Aluminium Container | ref 83120 | containers | 1 × 400 pcs | trade\nac-83160 | Aluminium Container | ref 83160 | containers | 1 × 80"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"bakery\", \"product_text\": \"aluminium round containers\", \"delivery_city\": \"Abu Dhabi\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:06:13",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 7589,
+   "tokens_in": 43443,
+   "tokens_out": 417,
+   "cost_usd": "0.022154",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"3180\"}",
+     "result": "tray-3180 | Aluminium Tray | ref 3180 | cups-trays | 1 × 500 pcs | trade"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"tray-3180\"}",
+     "result": "- 3180 ALUMINIUM CONTAINER ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-01-ARF-1X500-PCS\n- 3180 LID ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-03-ARF-1X500-PCS\nTalk about q"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 80, \"application\": \"bakery\", \"product_sku\": \"3180-01-ARF-1X500-PCS\", \"delivery_city\": \"Abu Dhabi\", \"requirement_id\": \"01a2803f-6332-76ef-b95c-bbe9969fa542\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:06:21",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 5010,
+   "tokens_in": 21607,
+   "tokens_out": 255,
+   "cost_usd": "0.011313",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-10\", \"delivery_city\": \"Abu Dhabi\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a2803f-6332-76ef-b95c-bbe9969fa542\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:06:28",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 7591,
+   "tokens_in": 42888,
+   "tokens_out": 328,
+   "cost_usd": "0.021971",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Omar Siddiqui\", \"email\": \"buyer.s04.170030@kairoxaitech.com\", \"company\": \"Capital Bakery\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:06:33",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2622,
+   "tokens_in": 3681,
+   "tokens_out": 93,
+   "cost_usd": "0.008292",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:06:39",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2782,
+   "tokens_in": 3695,
+   "tokens_out": 109,
+   "cost_usd": "0.008480",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:06:39",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:06:44",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 3833,
+   "tokens_in": 7666,
+   "tokens_out": 164,
+   "cost_usd": "0.016972",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:06:51",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:06:52",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 22,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

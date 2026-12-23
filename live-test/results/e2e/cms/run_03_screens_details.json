@@ -1,0 +1,454 @@
+{
+  "lists": [
+    {
+      "name": "site",
+      "title": "Site settings",
+      "single": true,
+      "url": "http://localhost:3300/content/site/site",
+      "h1": "Site settings",
+      "shown": 0,
+      "api": 1,
+      "ms": 2288,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "pages",
+      "title": "Pages",
+      "single": false,
+      "url": "http://localhost:3300/content/pages",
+      "h1": "Pages",
+      "shown": 6,
+      "api": 6,
+      "ms": 2014,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "families",
+      "title": "Product families",
+      "single": false,
+      "url": "http://localhost:3300/content/families",
+      "h1": "Product families",
+      "shown": 8,
+      "api": 8,
+      "ms": 1965,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "single": false,
+      "url": "http://localhost:3300/content/products",
+      "h1": "Products",
+      "shown": 78,
+      "api": 78,
+      "ms": 1983,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "tour_chapters",
+      "title": "Factory tour chapters",
+      "single": false,
+      "url": "http://localhost:3300/content/tour_chapters",
+      "h1": "Factory tour chapters",
+      "shown": 7,
+      "api": 7,
+      "ms": 2059,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "stations",
+      "title": "Quality line stations",
+      "single": false,
+      "url": "http://localhost:3300/content/stations",
+      "h1": "Quality line stations",
+      "shown": 7,
+      "api": 7,
+      "ms": 1966,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "faqs",
+      "title": "FAQs",
+      "single": false,
+      "url": "http://localhost:3300/content/faqs",
+      "h1": "FAQs",
+      "shown": 0,
+      "api": 0,
+      "ms": 2035,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "certificates",
+      "title": "Certificates",
+      "single": false,
+      "url": "http://localhost:3300/content/certificates",
+      "h1": "Certificates",
+      "shown": 0,
+      "api": 0,
+      "ms": 2057,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "clients",
+      "title": "Client logos",
+      "single": false,
+      "url": "http://localhost:3300/content/clients",
+      "h1": "Client logos",
+      "shown": 12,
+      "api": 12,
+      "ms": 2096,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "industries",
+      "title": "Industries",
+      "single": false,
+      "url": "http://localhost:3300/content/industries",
+      "h1": "Industries",
+      "shown": 6,
+      "api": 6,
+      "ms": 2020,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "stories",
+      "title": "Customer stories",
+      "single": false,
+      "url": "http://localhost:3300/content/stories",
+      "h1": "Customer stories",
+      "shown": 3,
+      "api": 3,
+      "ms": 2058,
+      "bad": 0,
+      "consoleErrors": 0
+    },
+    {
+      "name": "leadership",
+      "title": "Leadership",
+      "single": false,
+      "url": "http://localhost:3300/content/leadership",
+      "h1": "Leadership",
+      "shown": 0,
+      "api": 0,
+      "ms": 1994,
+      "bad": 0,
+      "consoleErrors": 0
+    }
+  ],
+  "docs": [
+    {
+      "col": "pages",
+      "key": "about",
+      "h1": "about",
+      "h2": "About",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2290,
+      "inputsEn": 74,
+      "rtlInputs": 66,
+      "shared": 19,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [
+        "title"
+      ],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "path",
+        "title",
+        "blocks"
+      ],
+      "arKeys": [
+        "title",
+        "blocks"
+      ]
+    },
+    {
+      "col": "products",
+      "key": "ac-8325",
+      "h1": "ac-8325",
+      "h2": "Aluminium Container & Lid",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2062,
+      "inputsEn": 19,
+      "rtlInputs": 18,
+      "shared": 12,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [
+        "name"
+      ],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "qty",
+        "ref",
+        "code",
+        "name",
+        "range",
+        "family",
+        "photos",
+        "legacy_paths"
+      ],
+      "arKeys": [
+        "name"
+      ]
+    },
+    {
+      "col": "families",
+      "key": "containers",
+      "h1": "containers",
+      "h2": "Aluminium Containers",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2055,
+      "inputsEn": 8,
+      "rtlInputs": 8,
+      "shared": 4,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [
+        "name",
+        "blurb",
+        "short"
+      ],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "clip",
+        "name",
+        "blurb",
+        "short",
+        "synonyms"
+      ],
+      "arKeys": [
+        "name",
+        "blurb",
+        "short"
+      ]
+    },
+    {
+      "col": "stories",
+      "key": "restaurant",
+      "h1": "restaurant",
+      "h2": "Made for the takeaway rhythm.",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2086,
+      "inputsEn": 8,
+      "rtlInputs": 6,
+      "shared": 2,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "quote",
+        "scene",
+        "title",
+        "trade",
+        "author",
+        "sample",
+        "families"
+      ],
+      "arKeys": []
+    },
+    {
+      "col": "clients",
+      "key": "client-01",
+      "h1": "client-01",
+      "h2": "Sample Kitchen",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2014,
+      "inputsEn": 2,
+      "rtlInputs": 2,
+      "shared": 2,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "name",
+        "sample",
+        "industry"
+      ],
+      "arKeys": []
+    },
+    {
+      "col": "tour_chapters",
+      "key": "arrival",
+      "h1": "arrival",
+      "h2": "Arrival",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2080,
+      "inputsEn": 3,
+      "rtlInputs": 3,
+      "shared": 2,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [
+        "title"
+      ],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "title",
+        "seconds"
+      ],
+      "arKeys": [
+        "title"
+      ]
+    },
+    {
+      "col": "stations",
+      "key": "material-in",
+      "h1": "material-in",
+      "h2": "Material in",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2664,
+      "inputsEn": 2,
+      "rtlInputs": 2,
+      "shared": 1,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [
+        "title"
+      ],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "title"
+      ],
+      "arKeys": [
+        "title"
+      ]
+    },
+    {
+      "col": "industries",
+      "key": "bakeries",
+      "h1": "bakeries",
+      "h2": "Bakeries & sweet shops",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 3419,
+      "inputsEn": 8,
+      "rtlInputs": 5,
+      "shared": 1,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "kit",
+        "use",
+        "name",
+        "label",
+        "short",
+        "trade"
+      ],
+      "arKeys": []
+    },
+    {
+      "col": "site",
+      "key": "site",
+      "h1": "Site settings",
+      "h2": "Arifa Packing & Packaging LLC",
+      "statusLine": "Published\nLive version 1 · published 2 Dec, 6:26 PM",
+      "ms": 2826,
+      "inputsEn": 31,
+      "rtlInputs": 23,
+      "shared": 9,
+      "arHint": true,
+      "missingTop": [],
+      "arTopKeys": [
+        "company_name"
+      ],
+      "arMissing": [],
+      "versionsText": "Versions\nVersion 1 Published\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+      "bad": [],
+      "consoleErrors": [],
+      "pageErrors": [],
+      "enKeys": [
+        "hours",
+        "emails",
+        "phones",
+        "tagline",
+        "site_url",
+        "addresses",
+        "assistant",
+        "company_name",
+        "product_pages"
+      ],
+      "arKeys": [
+        "hours",
+        "addresses",
+        "company_name"
+      ]
+    }
+  ],
+  "media": {
+    "mediaCount": 0,
+    "kinds": "All Images Videos PDFs and files",
+    "empty": true,
+    "bad": [],
+    "errs": []
+  },
+  "synonyms": {
+    "stored": {
+      "ar": [
+        "حاويات ألمنيوم",
+        "علب ألمنيوم",
+        "حاويات طعام",
+        "علب سفري"
+      ],
+      "en": [
+        "aluminium containers",
+        "foil containers",
+        "takeaway containers",
+        "food containers",
+        "containers with lids",
+        "trays with lids"
+      ]
+    },
+    "inputs": 0
+  },
+  "theme": {
+    "inputs": 0,
+    "text": "Theme\nColors\nFonts"
+  },
+  "unknownCollection": "Couldn't load this\n\nunknown collection 'e2e-test-nothing'"
+}

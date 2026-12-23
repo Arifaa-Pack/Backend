@@ -107,6 +107,7 @@ def summary_text(kind: Kind, start: date, end: date, b: ManagerBoard) -> str:
     return (
         f"{title} {period}: {sent} quotes sent, {won} deals won, {b.sla_breaches} SLA breaches, "
         f"{b.below_minimum_requests} below-minimum requests, {changes} change requests, "
-        f"{b.price_list_changes} price-list changes, {b.opted_out} opt-outs; "
+        f"{b.price_list_changes} price-list changes, {b.opted_out} opt-outs, "
+        f"{b.minimum_reach.deals_at_minimum if b.minimum_reach else 0} negotiations at the lowest price; "
         f"{waiting} items waiting for the sales team now. Details on the CRM dashboards."
     )

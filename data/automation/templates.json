@@ -1,0 +1,373 @@
+{
+  "_note": "TEST placeholder templates (Meta has approved none yet): the same 16 names and texts as live-test/scripts/e2e_seed_channels.sql, for WhatsApp and e-mail. Loaded with `kx templates import` (the `templates` list only). Replace with the approved texts at go-live.",
+  "templates": [
+    {
+      "channel": "whatsapp",
+      "name": "approval_request",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template approval_request.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "approval_reminder",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template approval_reminder.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "change_request",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template change_request.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "approval_escalation",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template approval_escalation.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "negotiation_paused",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template negotiation_paused.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "staff_notice",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template staff_notice.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "final_quote_alert",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template final_quote_alert.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "thank_you",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template thank_you.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "order_update",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template order_update.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "requirement_summary",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template requirement_summary.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "followup_1",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template followup_1.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "followup_2",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template followup_2.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "followup_3",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template followup_3.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "reorder_reminder",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template reorder_reminder.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "quote_ready",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template quote_ready.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "whatsapp",
+      "name": "reopen_24h",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template reopen_24h.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved"
+    },
+    {
+      "channel": "email",
+      "name": "approval_request",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template approval_request.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "approval_reminder",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template approval_reminder.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "change_request",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template change_request.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "approval_escalation",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template approval_escalation.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "negotiation_paused",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template negotiation_paused.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "staff_notice",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template staff_notice.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "final_quote_alert",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template final_quote_alert.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "thank_you",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template thank_you.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "order_update",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template order_update.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "requirement_summary",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template requirement_summary.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "followup_1",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template followup_1.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "followup_2",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template followup_2.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "followup_3",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template followup_3.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "reorder_reminder",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template reorder_reminder.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "quote_ready",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template quote_ready.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    },
+    {
+      "channel": "email",
+      "name": "reopen_24h",
+      "language": "en",
+      "category": "utility",
+      "body": "Hello {{1}}, this is a test template reopen_24h.",
+      "variables": [
+        "1"
+      ],
+      "provider_status": "approved",
+      "subject": "Arifa Pack"
+    }
+  ]
+}

@@ -40,6 +40,7 @@ def effective(base: Letterhead, profile: CompanyProfile) -> Letterhead:
         "address": profile.address,
         "trn": profile.trn,
         "phone": profile.phone,
+        "team_mobile": profile.team_mobile,
         "email": profile.email,
         "logo": profile.logo,
         "bank_account_name": b.account_name,

@@ -42,9 +42,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.errors import Conflict, RuleViolation
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import PriceListChanged, ProductContentChanged
 from kx.core.price_guard import extract_prices
 from kx.crm._shared.journal import Actor, Emit, record
+from kx.crm.catalogue.items import website_key
 from kx.crm.models import Product, ProductCategory, ProductPriceTier
 from kx.crm.pricing.api import RowError, check_xlsx, current_tiers, current_tiers_many, parse_rows
 
@@ -83,7 +84,16 @@ PRODUCT_COLUMNS: Final = (
     Column("category_name", "Category name", "text", "category", "Only to create a new category on the fly."),
     Column("unit", "Unit", "text", "crm", "pcs, kg, roll ... (blank for a new product = pcs)."),
     Column("moq", "Minimum order (MOQ)", "int", "crm", "Whole number of units."),
-    Column("carton_qty", "Pieces per carton", "int", "crm", "Whole number."),
+    # #282 (16 Dec): "Pieces per unit" (the old header "Pieces per carton" is still read); #284: units per
+    # shipping carton
+    Column("carton_qty", "Pieces per unit", "int", "crm", "Pieces in one of the item's units. Whole number."),
+    Column(
+        "units_per_carton",
+        "Units per shipping carton",
+        "int",
+        "crm",
+        "How many units fit in one shipping carton (20: 500 units = 25 cartons).",
+    ),
     Column("lead_min", "Delivery days from", "int", "crm", "Working days after advance payment."),
     Column("lead_max", "Delivery days to", "int", "crm", "Not below 'Delivery days from'."),
     Column(
@@ -126,9 +136,11 @@ CATEGORY_COLUMNS: Final = (
         "min_discount_pct", "Minimum discount %", "pct", "crm", "Optional: minimum = list price less this %."
     ),
 )
-CMS_FIELDS: Final = frozenset({"name", "category_code", "unit", "moq", "custom_printing"}) | {
-    c.key for c in PRODUCT_COLUMNS if c.target == "spec"
-}
+# headers of older downloads still read (#282: "Pieces per carton" is now "Pieces per unit")
+_OLD_HEADERS: Final = {"pieces per carton": "carton_qty"}
+CMS_FIELDS: Final = frozenset(
+    {"name", "category_code", "unit", "moq", "custom_printing", "units_per_carton"}  # #284: units per carton
+) | {c.key for c in PRODUCT_COLUMNS if c.target == "spec"}
 _YES: Final = frozenset({"yes", "y", "true", "1", "نعم"})
 _NO: Final = frozenset({"no", "n", "false", "0", "لا"})
 
@@ -226,7 +238,7 @@ def read_sheets(data: bytes) -> dict[str, list[tuple[int, dict[str, Any]]]]:
             continue
         rows = sheet.iter_rows(values_only=True)
         header = next(rows, ())
-        by_header = {_norm_header(c.header): c.key for c in columns}
+        by_header = {_norm_header(c.header): c.key for c in columns} | _OLD_HEADERS
         keys = [by_header.get(_norm_header(h)) for h in header]
         parsed: list[tuple[int, dict[str, Any]]] = []
         for n, raw in enumerate(rows, start=2):
@@ -358,7 +370,7 @@ def plan(sheets: Mapping[str, list[tuple[int, dict[str, Any]]]], now: Snapshot) 
         hi = _resolved(values, current, "lead_max")
         if {"lead_min", "lead_max"} & changed and isinstance(lo, int) and isinstance(hi, int) and hi < lo:
             p.errors.append(Issue(PRODUCTS, n, "Delivery days to", "below 'Delivery days from'"))
-        for key in ("moq", "carton_qty"):
+        for key in ("moq", "carton_qty", "units_per_carton"):
             if key in changed and values.get(key) == 0:
                 p.errors.append(Issue(PRODUCTS, n, _header(key), "must be at least 1"))
         for col in PRODUCT_COLUMNS:
@@ -509,6 +521,7 @@ def _product_fields(prod: Product) -> dict[str, Any]:
         "unit": prod.unit,
         "moq": prod.moq,
         "carton_qty": prod.carton_qty,
+        "units_per_carton": prod.units_per_carton,
         "lead_min": prod.default_lead_days_min,
         "lead_max": prod.default_lead_days_max,
         "custom_printing": prod.custom_printing,
@@ -571,7 +584,15 @@ class Applied:
     website_drafts: int
 
 
-async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor, now: datetime) -> Applied:
+async def apply(
+    session: AsyncSession,
+    data: bytes,
+    token: str,
+    *,
+    actor: Actor,
+    now: datetime,
+    file_name: str | None = None,
+) -> Applied:
     """Apply a previewed workbook in the caller's transaction: everything or nothing."""
     # serialise uploads: one apply at a time per company (the stamp check below then sees the latest state)
     await session.execute(select(func.pg_advisory_xact_lock(0x6B78776B62)))
@@ -581,66 +602,9 @@ async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor,
     result = plan(sheets, await snapshot(session, now))
     if not result.ok:
         raise RuleViolation(f"the workbook has {len(result.errors)} error(s): preview it to see them")
-
-    for cat in result.categories:
-        values = result.category_values.get(cat.code, {})
-        row = await session.get(ProductCategory, cat.code)
-        before = None if row is None else {"name": row.name, "min_discount_pct": row.min_discount_pct}
-        if row is None:
-            row = ProductCategory(code=cat.code, name=str(values.get("name") or cat.code))
-            session.add(row)
-        for c in cat.changes:
-            setattr(row, c.field, c.after)
-        await session.flush()
-        await record(
-            session,
-            actor,
-            "catalogue.category_created" if before is None else "catalogue.category_updated",
-            "product_category",
-            cat.code,
-            before=before,
-            after={"name": row.name, "min_discount_pct": row.min_discount_pct},
-        )
-
-    existing = {
-        p.sku.upper(): p for p in (await session.execute(select(Product).with_for_update())).scalars()
-    }
-    pushed = created = updated = 0
-    for prod_plan in result.products:
-        values = result.product_values[prod_plan.code]
-        prod = existing.get(prod_plan.code)
-        before = None if prod is None else _audit(prod)
-        if prod is None:
-            prod = Product(
-                sku=prod_plan.code,
-                name=str(values["name"]),
-                category_code=str(values["category_code"]),
-                is_quotable=False,
-                spec={},
-            )
-            session.add(prod)
-            existing[prod_plan.code] = prod
-            created += 1
-        else:
-            updated += 1
-        _set_fields(prod, values)
-        if prod_plan.website and prod.cms_product_id is None:
-            prod.spec = {**(prod.spec or {}), "_website": True}  # remembered until the CMS id comes back
-        await session.flush()
-        emit: tuple[Emit, ...] = ()
-        if prod_plan.push:
-            emit = (Emit(ev.CATALOGUE_PRODUCT_CONTENT, "product", prod.id, _content(prod, values, result)),)
-            pushed += 1
-        await record(
-            session,
-            actor,
-            "product.created" if before is None else "product.updated",
-            "product",
-            prod.id,
-            before=before,
-            after={**_audit(prod), "source": "workbook"},
-            emit=emit,
-        )
+    created, updated, pushed, existing = await _write_products(
+        session, result, actor=actor, source="workbook"
+    )
 
     for tier_plan in result.tiers:
         prod = existing[tier_plan.code]
@@ -693,12 +657,114 @@ async def apply(session: AsyncSession, data: bytes, token: str, *, actor: Actor,
             "categories_changed": len(result.categories),
             "website_drafts": pushed,
             "file_sha256": hashlib.sha256(data).hexdigest(),
+            "file_name": file_name,  # #288: the import history
         },
+        # #131: new prices outdate the sent list-price quotes (the CRM expires and re-quotes them)
+        emit=(Emit(ev.PRICE_LIST_CHANGED, "catalogue", now.isoformat(), PriceListChanged()),)
+        if result.tiers
+        else (),
     )
     return summary
 
 
+async def _write_products(
+    session: AsyncSession, result: Plan, *, actor: Actor, source: str
+) -> tuple[int, int, int, dict[str, Product]]:
+    """Write a checked plan's categories and products (the workbook, and one product added on the CRM screen,
+    #205): (created, updated, website drafts, the products by code)."""
+    for cat in result.categories:
+        values = result.category_values.get(cat.code, {})
+        row = await session.get(ProductCategory, cat.code)
+        before = None if row is None else {"name": row.name, "min_discount_pct": row.min_discount_pct}
+        if row is None:
+            row = ProductCategory(code=cat.code, name=str(values.get("name") or cat.code))
+            session.add(row)
+        for c in cat.changes:
+            setattr(row, c.field, c.after)
+        await session.flush()
+        await record(
+            session,
+            actor,
+            "catalogue.category_created" if before is None else "catalogue.category_updated",
+            "product_category",
+            cat.code,
+            before=before,
+            after={"name": row.name, "min_discount_pct": row.min_discount_pct},
+        )
+
+    existing = {
+        p.sku.upper(): p for p in (await session.execute(select(Product).with_for_update())).scalars()
+    }
+    pushed = created = updated = 0
+    for prod_plan in result.products:
+        values = result.product_values[prod_plan.code]
+        prod = existing.get(prod_plan.code)
+        before = None if prod is None else _audit(prod)
+        if prod is None:
+            prod = Product(
+                sku=prod_plan.code,
+                name=str(values["name"]),
+                category_code=str(values["category_code"]),
+                is_quotable=False,
+                spec={},
+            )
+            session.add(prod)
+            existing[prod_plan.code] = prod
+            created += 1
+        else:
+            updated += 1
+        _set_fields(prod, values)
+        if prod_plan.website and prod.cms_product_id is None:
+            # remembered until the CMS id comes back; #173 / #205 (16 Dec): the website product proposed
+            prod.spec = {**(prod.spec or {}), "_website": True, "_cms_proposed": website_key(prod.sku)}
+        await session.flush()
+        emit: tuple[Emit, ...] = ()
+        if prod_plan.push:
+            emit = (Emit(ev.CATALOGUE_PRODUCT_CONTENT, "product", prod.id, _content(prod, values, result)),)
+            pushed += 1
+        await record(
+            session,
+            actor,
+            "product.created" if before is None else "product.updated",
+            "product",
+            prod.id,
+            before=before,
+            after={**_audit(prod), "source": source},
+            emit=emit,
+        )
+
+    return created, updated, pushed, existing
+
+
+async def add_product(
+    session: AsyncSession, row: Mapping[str, Any], *, actor: Actor, now: datetime
+) -> Product:
+    """#205 / #213 (16 Dec): one product added on the CRM screen, checked exactly like a row of the product
+    workbook (the same columns and rules); its text goes to the CMS as a draft for the manager to publish
+    ("Send to website", on unless set to No). A code that exists already (an ERP item or any product) is
+    refused: the workbook and the ERP import change existing products. It is quotable once it has a price."""
+    snap = await snapshot(session, now)
+    code = str(row.get("code") or "").strip().upper()
+    if code in snap.products:
+        raise Conflict(
+            f"a product with the code {code} exists already: edit that product instead",
+            reason="product_exists",
+            code=code,
+        )
+    result = plan({PRODUCTS: [(1, dict(row))]}, snap)
+    if not result.ok:
+        problems = "; ".join(f"{e.column or 'Code'}: {e.message}" for e in result.errors)
+        raise RuleViolation(
+            f"the product cannot be added: {problems}",
+            reason="product_invalid",
+            errors=[{"field": e.column, "error": e.message} for e in result.errors],
+        )
+    _, _, _, existing = await _write_products(session, result, actor=actor, source="crm_screen")
+    return existing[code]
+
+
 _CRM_ATTR: Final = {
+    "units_per_carton": "units_per_carton",
     "name": "name",
     "category_code": "category_code",
     "unit": "unit",
@@ -749,7 +815,9 @@ def _content(prod: Product, values: Mapping[str, Cell], result: Plan) -> Product
         category_name=str(category.get("name")) if isinstance(category.get("name"), str) else None,
         fields=fields,
         cleared=sorted(cleared),
-        cms_product_id=prod.cms_product_id,  # D61: the website product this variant belongs to
+        # D61: the website product this variant belongs to; #173 / #205: else the one proposed for it, which
+        # the CMS creates as a draft for the manager to publish
+        cms_product_id=prod.cms_product_id or (prod.spec or {}).get("_cms_proposed"),
     )
 
 

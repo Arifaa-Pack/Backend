@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="3.095" timestamp="2026-12-16T18:19:33.057986+00:00" hostname="239b46163898"><testcase classname="packages.kx-core-automation.tests.test_auto_db" name="test_every_ladder_step_comes_through_the_job_store" time="1.969"><failure message="ValueError: not enough values to unpack (expected 1, got 0)">auto_db = &lt;kx.core.db.Databases object at 0x773717188440&gt;
+clock = &lt;automation_fakes.Clock object at 0x7737171882f0&gt;
+
+    async def test_every_ladder_step_comes_through_the_job_store(auto_db: Any, clock: Clock) -&gt; None:
+        """Live test 17 Dec: each step queued the next under the approval's one key while its own row was still
+        `running`; the store keeps one live job per key, so no reminder, call or escalation ever came."""
+        ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+        start = clock.now
+        await ladder.start(ticket(clock))
+        ran = []
+        for _ in range(4):
+&gt;           [(job_id, step, run_at)] = await waiting_steps(auto_db)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+E           ValueError: not enough values to unpack (expected 1, got 0)
+
+packages/kx-core-automation/tests/test_auto_db.py:378: ValueError</failure></testcase><testcase classname="packages.kx-core-automation.tests.test_auto_db" name="test_a_step_due_at_night_waits_for_the_morning_through_the_job_store" time="0.719"><failure message="ValueError: not enough values to unpack (expected 1, got 0)">auto_db = &lt;kx.core.db.Databases object at 0x773716184f50&gt;
+clock = &lt;automation_fakes.Clock object at 0x773716186850&gt;
+
+    async def test_a_step_due_at_night_waits_for_the_morning_through_the_job_store(
+        auto_db: Any, clock: Clock
+    ) -&gt; None:
+        """A step that falls after 22:00 Dubai re-queues itself for 08:00 while it is running (same bug)."""
+        ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+        clock.now = clock.now.replace(hour=17, minute=45)  # 21:45 Dubai: the reminder falls at 22:15
+        await ladder.start(ticket(clock))
+        [(first, _, _)] = await waiting_steps(auto_db)
+        assert await runner.run(first) == "done"
+&gt;       [(second, step, run_at)] = await waiting_steps(auto_db)
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+E       ValueError: not enough values to unpack (expected 1, got 0)
+
+packages/kx-core-automation/tests/test_auto_db.py:405: ValueError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,29 @@
+Deal D-2026-00066 (01a28bd9-e66e-77fc-b366-f99ae95501c0)  stage NEW
+Times in Asia/Dubai.
+
+19 Dec 05:10:43  crm         deal created                                        | stage now NEW
+19 Dec 05:10:43  crm         timeline deal_created (system, internal, web_chat)  | Deal D-20*****66 opened via web_chat
+19 Dec 05:10:43  crm         audit deal.created (system)                         | trace a703dcf27a7aab043a3b797303f05444
+19 Dec 05:10:43  agents      AI run factory_concierge/conversation: ok           | 5781+44 tokens, 2305 ms
+19 Dec 05:10:43  crm         timeline message_in (buyer, in, web_chat)           | Hello, we are a catering company in Sharjah.
+19 Dec 05:10:43  crm         audit message.received (ai)                         | trace a703dcf27a7aab043a3b797303f05444
+19 Dec 05:10:45  crm         timeline message_out (ai, out, web_chat)            | Hello, I am the AI sales assistant for Arifa packaging. We supply a full range of aluminium containers, platters, pots, and cling film tailored for catering. What kind of packaging are you looking for today?
+19 Dec 05:10:45  crm         audit message.sent (ai)                             | trace a703dcf27a7aab043a3b797303f05444
+19 Dec 05:10:47  agents      AI run lead_qualification/conversation: ok          | 76242+358 tokens, 25041 ms
+19 Dec 05:10:47  crm         timeline message_in (buyer, in, web_chat)           | We need the 650 ml clear rectangular plastic container with its matching lid, 40,000 pieces each.
+19 Dec 05:10:47  crm         audit message.received (ai)                         | trace c16ee5a54ad9173f27e3b7ba8e7acb8e
+19 Dec 05:10:48  crm         audit deal.ai_summary_updated (system)              | trace e14e721351fbee8e16f4b9630d8e11e6
+19 Dec 05:11:06  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_country, product_sku, product_text, units
+19 Dec 05:11:11  crm         timeline requirement (ai, internal)                 | Requirement updated: product_text, quantity, same_deal, unit, units
+19 Dec 05:11:12  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Which of our products are you looking for?
+19 Dec 05:11:12  crm         audit message.sent (ai)                             | trace c16ee5a54ad9173f27e3b7ba8e7acb8e
+19 Dec 05:11:12  agents      AI run lead_qualification/conversation: ok          | 27054+577 tokens, 15328 ms
+19 Dec 05:11:12  crm         timeline message_in (buyer, in, web_chat)           | We also need the 3180 aluminium tray, 25,000 pieces.
+19 Dec 05:11:12  crm         audit message.received (ai)                         | trace 6ca437099ac5b631e21910b11aae9287
+19 Dec 05:11:20  crm         timeline deal_created (ai, internal)                | New deal D-20*****67 opened for 3180 Aluminium Tray (one deal per product)
+19 Dec 05:11:20  crm         audit deal.opened_for_product (ai)                  | trace 6ca437099ac5b631e21910b11aae9287
+19 Dec 05:11:49  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, requirement_id
+19 Dec 05:11:51  crm         timeline requirement (ai, internal)                 | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, requirement_id
+
+Waiting for:
+  nothing: no rule matched (read the last steps above)

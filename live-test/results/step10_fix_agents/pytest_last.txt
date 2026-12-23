@@ -1,0 +1,19 @@
+.......................................                                  [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+8.06s setup    packages/kx-agent-framework/tests/test_stop_reading.py::test_an_exact_stop_asks_once_and_a_yes_stops_this_channel_only
+0.51s teardown packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_the_downgrade_keeps_telegram_conversations_and_refuses_new_ones
+0.25s setup    packages/kx-agent-framework/tests/test_website_site_db.py::test_nudges_wait_for_the_visitor_and_stay_rare
+0.20s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_a_correction_and_an_unclear_answer
+0.17s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_a_mistyped_email_is_asked_once_and_saved_on_yes
+0.16s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_the_website_chat_is_never_stopped_and_a_deletion_request_is_confirmed_there[env0]
+0.14s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_the_website_keeps_nudging_unless_the_buyer_opted_out
+0.12s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_nudges_wait_for_the_visitor_and_stay_rare
+0.12s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_a_number_from_another_country_is_asked_and_saved_on_yes
+0.11s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_no_to_did_you_mean_keeps_what_they_wrote
+exit=0

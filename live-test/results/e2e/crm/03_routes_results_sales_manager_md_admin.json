@@ -1,0 +1,1566 @@
+{
+ "sales": {
+  "role": "sales",
+  "user": "e2esales",
+  "screens": {
+   "/": {
+    "url": "/",
+    "headings": [
+     "Good evening",
+     "Follow-up timeline",
+     "Waiting for you",
+     "New deals",
+     "Other follow-ups"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Good evening\nYou're all caught up.\nWaiting for you\n0\nOverdue\n0\nNew deals\n0\nAI paused\n0\nFollow-up timeline\nNo follow-ups today between 9 AM and 9 PM\n9 AM\n11 AM\n1 PM\n3 PM\n5 PM\n7 PM\n9 PM\nWaiting for you\n0\nNothing waiting\nOpen deals\n2\nNew\n—\nQualified\n1\nQuotation\n1\nNegotiation\n—\nReady to close\n—\nPayment\n—\nNew deals\n0\nNo new deals\nOther follow-ups\nAll caught up",
+    "loadMs": 2574,
+    "calls": [
+     "POST /v1/auth/refresh 200 34ms",
+     "GET /v1/deals?limit=100 200 36ms",
+     "GET /v1/auth/me 200 43ms",
+     "GET /v1/inbox 200 58ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_today.png"
+   },
+   "/inbox": {
+    "url": "/inbox",
+    "headings": [
+     "Inbox"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Inbox\n0 waiting\nNothing waiting",
+    "loadMs": 3168,
+    "calls": [
+     "POST /v1/auth/refresh 200 22ms",
+     "GET /v1/auth/me 200 26ms",
+     "GET /v1/inbox 200 34ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_inbox.png"
+   },
+   "/pipeline": {
+    "url": "/pipeline",
+    "headings": [
+     "Pipeline",
+     "New",
+     "Qualified",
+     "Quotation",
+     "Negotiation",
+     "Ready to close",
+     "Payment",
+     "Won",
+     "Lost"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\n2 open deals\nCSV\nExcel\nBoard\nTable\nOpen deals\n2\nWon\n0\nSort: Default\nSort: Due soonest\nSort: Recently updated\nAll products\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML PLASTIC RECT CON/LID BLACK\n14082 /5115 ALUMINIUM CONTAINER\n22 ALU POT ROUND\n22 ALU POT ROUND GOLD\n25 ALU POT ROUND RETAIL\n25 ALU POT ROUND\n25 ALU POT ROUND GOLD\n29 ALU POT ROUND RETAIL\n29 ALU POT ROUND\n8389 LID\n30 CM CLING FILM\n30 CM ALUMINIUM FOIL\n3180 ALUMINIUM CONTAINER ROUND\n3180 LID ROUND\n34 ALU POT ROUND RETAIL\n34 ALU POT ROUND\n34 ALU POT ROUND GOLD\n37.5 SQ FT ALUMINIUM FOIL\n39 ALU POT ROUND\n45 CM ALUMINIUM FOIL\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM ALUMINIUM FOIL\n45 CM ALUMINIUM FOIL\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\n500ML PLASTIC RECT CON/LID CLEAR\n500ML PLASTIC RECT CON/LID BLACK\n5186 ALU ROUND PLATTER\n6175 ALU PLATTER\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR\n650ML PLASTIC RECTANGULAR CONTAINER BLACK\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID BLACK\n650ML PLASTIC RECT CON/LID BLACK\n65180 ALUMINIUM PLATTER\n65220 ALUMINIUM PLATTERS\n6550 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER RETAIL\n7148 ALU ROUND CONTAINER\n73365 ALUMINIUM CONTAINER\n73365 LID\n73365 ALU CONTAINER / LID\n750ML PLASTIC RECTANGULAR CONTAINER CLEAR\n750ML PLASTIC RECTANGULAR CONTAINER BLACK\n750ML PLASTIC RECT CON/LID BLACK\n831120 LID\n83120 ALUMINIUM CONTAINER\n83120 LID\n83120 ALUMINIUM CONTAINER / LID\n83120 L - ALU CONTAINER\n83120 L - LID\n83160 ALUMINIUM CONTAINER\n83160 LID\n83185 ALUMINIUM CONTAINER\n83185 LID\n83185 ALUMINIUM CONTAINER / LID\n83185 ALUMINIUM CONTAINER / LID\n83190 ALUMINIUM CONTAINER\n83190 LID\n83190 ALU CONTAINER / LID\n83190 ALU CONTAINER / LID\n83241 ALUMINIUM CONTAINER\n83241 LID\n83241 ALU CONTAINER / LID\n83241 ALU CONTAINER / LID\n8325 ALUMINIUM CONTAINER\n8325 LID\n8342 R ALUMINUM CONTAINER\n8342 LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALU CONTAINER\n8357 ALUMINIUM CONTAINER\n8357 LID\n8367 ALUMINIUM CONTAINER\n8367 LID\n8368 ALUMINIUM CONTAINER\n8368 LID\n8389 ALUMINIUM CONTAINER / LID\n8389 ALUMINIUM CONTAINER / LID\n8389 E ALUMINIUM CON / LID\n8389 E ALUMINIUM CONTAINER\n8389 ALUMINIUM CONTAINER\n8389 LS ALU CONTAINER\n8390 /1077 ALUMINIUM CONTAINER\n8390 /1077 LID\n8576 3COM ALUMINIUM CONTAINER\n8576/8582 LID\n8582 ALUMINIUM CONTAINER\nDISPOSABLE COMBO -FOAM/PLASTIC/PAPER\nCRYSTAL PLATE 24 CM\nPLASTIC FO",
+    "loadMs": 2826,
+    "calls": [
+     "POST /v1/auth/refresh 200 31ms",
+     "GET /v1/deals?limit=100 200 52ms",
+     "GET /v1/change-requests?status=closed 200 86ms",
+     "GET /v1/products 200 91ms",
+     "GET /v1/auth/me 200 92ms",
+     "GET /v1/change-requests?status=open 200 93ms",
+     "GET /v1/inbox 200 93ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_pipeline.png"
+   },
+   "/requests": {
+    "url": "/requests",
+    "headings": [
+     "Requests"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Requests\n0 open\nOpen\nClosed\nNo open requests",
+    "loadMs": 3240,
+    "calls": [
+     "POST /v1/auth/refresh 200 41ms",
+     "GET /v1/deals?limit=100 200 73ms",
+     "GET /v1/auth/me 200 79ms",
+     "GET /v1/change-requests?status=open 200 104ms",
+     "GET /v1/inbox 200 108ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_requests.png"
+   },
+   "/contacts": {
+    "url": "/contacts",
+    "headings": [
+     "Contacts"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Contacts\nContacts\nCompanies\nCSV\nExcel\nName\tPhone\tPrefers\tAdded\nQA Custom Buyer\n+971502221231\nNot reached\n—\nen\n2 Dec 2026\nmanual\nQA Buyer\nPurchasing Manager\n+971508770693\nNot reached\nWhatsApp\nen\n2 Dec 2026\nmanual",
+    "loadMs": 2572,
+    "calls": [
+     "POST /v1/auth/refresh 200 26ms",
+     "GET /v1/contacts?limit=100 200 38ms",
+     "GET /v1/auth/me 200 48ms",
+     "GET /v1/inbox 200 54ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_contacts.png"
+   },
+   "/orders": {
+    "url": "/orders",
+    "headings": [
+     "Orders"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Orders\nCSV\nExcel\nAll\nIn production\nReady\nShipped\nDelivered\nNo orders yet\nOrders appear when a deal is marked Won.",
+    "loadMs": 2828,
+    "calls": [
+     "POST /v1/auth/refresh 200 23ms",
+     "GET /v1/deals?limit=100 200 34ms",
+     "GET /v1/orders?limit=100 200 43ms",
+     "GET /v1/inbox 200 46ms",
+     "GET /v1/auth/me 200 46ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_orders.png"
+   },
+   "/products": {
+    "url": "/products",
+    "headings": [
+     "Products"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Products\n320 products\nImport / export\nCSV\nExcel\nAll categories\nErp for sale\nErp not for sale\nQuotable only\nProduct\tCategory\tMOQ\tDelivery\tIn stock\tQuoting\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n34 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML-02-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n75 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECT CON/LID BLACK\n1000-ML-RETAIL-02-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n3 1*5 PCS\navailable\nNot quotable\n14082 /5115 ALUMINIUM CONTAINER\n14082-01-ARF-1X1500-PCS\nErp for sale\n—\nCarton 1500\n—\n100 1*1500 PCS\navailable\nNot quotable\n22 ALU POT ROUND\n22POT-01-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n2 4*50 PCS\navailable\nNot quotable\n22 ALU POT ROUND GOLD\n22POT-02-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n1 4*50 PCS\navailable\nNot quotable\n25 ALU POT ROUND RETAIL\n25-ALU-POT-ROUND-RET-5-PC-ARF-PACKET\nErp for sale\n—\n—\n16 PACKET\navailable\nNot quotable\n25 ALU POT ROUND\n25POT-01-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n2 6*25 PCS\navailable\nNot quotable\n25 ALU POT ROUND GOLD\n25POT-02-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n1 6*25 PCS\navailable\nNot quotable\n29 ALU POT ROUND RETAIL\n29-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n2 1*5 PCS\navailable\nNot quotable\n29 ALU POT ROUND\n29POT-02-ARF-2X50-PCS\nErp for sale\n—\nCarton 100\n—\n80 2*50 PCS\navailable\nNot quotable\n8389 LID\n2-ARF-1X1000-PCS · hidden on website\nErp for sale\n—\nCarton 1000\n—\n3,314.1 1*1000 PCS\navailable\nNot quotable\n30 CM CLING FILM\n30CMFILM-01-NJM-1X1.000-KG\nErp for sale\n—\n—\n2 1*1.000 KG\navailable\nNot quotable\n30 CM ALUMINIUM FOIL\n30CM-NJM-1X1.500-KG\nErp for sale\n—\n—\n2 1*1.500 KG\navailable\nNot quotable\n3180 ALUMINIUM CONTAINER ROUND\n3180-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n278 1*500 PCS\navailable\nNot quotable\n3180 LID ROUND\n3180-03-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n316 1*500 PCS\navailable\nNot quotable\n34 ALU POT ROUND RETAIL\n34-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n1 1*5 PCS\navailable\nNot quotable\n34 ALU POT ROUND\n34POT-01-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n34 ALU POT ROUND GOLD\n34POT-02-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n37.5 SQ FT ALUMINIUM FOIL\n37.5-SQFT-01-NJM-CARTON · hidden on website\nErp for sale\n—\n—\n1.25 CARTON\navailable\nNot quotable\n39 ALU POT ROUND\n39POT-02-ARF-1X50-PCS\nErp for sale\n—\nCarton 50\n—\n5 1*50 PCS\navailable\nNot quotable\n45 CM ALUMINIU",
+    "loadMs": 3593,
+    "calls": [
+     "POST /v1/auth/refresh 200 35ms",
+     "GET /v1/auth/me 200 114ms",
+     "GET /v1/inbox 200 127ms",
+     "GET /v1/stock 200 138ms",
+     "GET /v1/products 200 148ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_products.png"
+   },
+   "/stock": {
+    "url": "/stock",
+    "headings": [
+     "Stock"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Stock\n320 items\nItem\tUnit\tReserved\tOn hand\n1000ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n3\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n34\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n75\nOUTER CTN 1000ML PLA CON 605L* 265W* 350H\nFinished\nPIECES\n0\n1,501\n100 SQFT FOIL INNER 41CM*24.8CM\nFinished\nPIECES\n0\n522\n14082 /5115 ALUMINIUM CONTAINER\nFinished\n1*1500 PCS\n0\n100\nOUTER CTN 14082 CON 450L*360W*185H\nFinished\nPIECES\n0\n246\nOUTER CTN 14082 CON PLAIN 450L*365W*370H\nFinished\nPIECES\n0\n636\n8389 LID\nFinished\n1*1000 PCS\n0\n3,314.1\nOUTER CTN 200 SQFT FOIL 235 L* 180W * 340H\nFinished\nPIECES\n0\n607\n30CM 200 SQFT FOIL INNER 316L * 58W * 58H\nFinished\nPIECES\n0\n783\n200 SQFT FOIL INNER 43.8CM*28.8CM\nFinished\nPIECES\n0\n423\n200 SQFT FOIL INNER 44.5CM*30CM\nFinished\nPIECES\n0\n504\n22 ALU POT ROUND\nFinished\n4*50 PCS\n0\n2\n22 ALU POT ROUND GOLD\nFinished\n4*50 PCS\n0\n1\n25 ALU POT ROUND RETAIL\nFinished\nPACKET\n0\n16\n25 ALU POT ROUND\nFinished\n6*25 PCS\n0\n2\n25 ALU POT ROUND GOLD\nFinished\n6*25 PCS\n0\n1\n29 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n2\n29 ALU POT ROUND\nFinished\n2*50 PCS\n0\n80\n30CM FOIL INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n53,597\n30CM FILM INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n8\nOUTER CTN 30*150 CM FOIL / FILM 350L *285W *193H\nFinished\nPIECES\n0\n2,268\n3180 ALUMINIUM CONTAINER ROUND\nFinished\n1*500 PCS\n0\n278\n3180 LID ROUND\nFinished\n1*500 PCS\n0\n316\nOUTER CTN 3180 CON 400L*400W*235H\nFinished\nPIECES\n0\n289\n34 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n1\n34 ALU POT ROUND\nFinished\n2*38 PCS\n0\n1\n34 ALU POT ROUND GOLD\nFinished\n2*38 PCS\n0\n1\nOUTER CTN 37.5 SQFT FOIL 340L * 230W * 482H\nFinished\nPIECES\n0\n157\n39 ALU POT ROUND\nFinished\n1*50 PCS\n0\n5\n45 CM ALUMINIUM FOIL\nFinished\n1*1.500 KG\n0\n122\n45 CM CLING FILM\nFinished\n1*1.000 KG\n0\n1\n45CM FOIL INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n30,198\n45CM FILM INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n5,444\nOUTER CTN 45 FOIL / FILM ARIFA 489*285*193 (3PLY)\nFinished\nPIECES\n0\n1,274\n500ML PLASTIC RECT CON/LID CLEAR\nFinished\n1*5 PCS\n0\n31\n500ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n84\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n115\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n29\nOUTER CTN 500ML PLA CON 605L* 235W* 350H\nFinished\nPIECES\n0\n628\n5186 ALU ROUND PLATTER\nFinished\n1*400 PCS\n0\n100\nOUTER CTN 5186 R PLATTER 520L*520W*340H\nFinished\nPIECES\n0\n401\nOUTER CTN 5186 PLATTER PLAIN 520L*520W*265H\nFinished\nPIECES\n0\n671\n6175 ALU PLATTER\nFinished\n1*50 PCS\n0\n254\nOUTER CTN 6175 PLATTER 320L",
+    "loadMs": 3093,
+    "calls": [
+     "POST /v1/auth/refresh 200 41ms",
+     "GET /v1/auth/me 200 49ms",
+     "GET /v1/products 200 61ms",
+     "GET /v1/stock 200 66ms",
+     "GET /v1/inbox 200 208ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_stock.png"
+   },
+   "/dashboards": {
+    "url": "/dashboards",
+    "headings": [
+     "Dashboards",
+     "My open deals"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Dashboards\nFrom\nTo\nWaiting for me\n3\nAverage response\n—\nQuotes sent\n0\nDeals won\n0\nMy open deals\nQualified\n1\nQuotation\n1",
+    "loadMs": 3114,
+    "calls": [
+     "POST /v1/auth/refresh 200 40ms",
+     "GET /v1/auth/me 200 61ms",
+     "GET /v1/inbox 200 86ms",
+     "GET /v1/dashboards/salesperson?period_from=2026-11-02&period_to=2026-12-02 200 121ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_dashboards.png"
+   },
+   "/settings": {
+    "url": "/settings",
+    "headings": [],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Not available\nSettings are not available for your role.",
+    "loadMs": 3233,
+    "calls": [
+     "POST /v1/auth/refresh 200 106ms",
+     "GET /v1/auth/me 200 24ms",
+     "GET /v1/inbox 200 33ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_settings.png"
+   },
+   "/account": {
+    "url": "/account",
+    "headings": [
+     "E2E Salesperson",
+     "Sign-in",
+     "Availability"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "E2E Salesperson\nSales · e2esales@kairoxaitech.com\nSign-in\nChange password\nSet up authenticator app\nAvailability\nI'm away",
+    "loadMs": 2604,
+    "calls": [
+     "POST /v1/auth/refresh 200 35ms",
+     "GET /v1/auth/me 200 32ms",
+     "GET /v1/inbox 200 47ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_account.png"
+   },
+   "/deals/[id]": {
+    "url": "/deals/01a236e3-a439-7336-ab9d-68ec06e017cf",
+    "headings": [
+     "QA Custom Buyer",
+     "Quote",
+     "Requirement",
+     "Contact",
+     "Buyer",
+     "Activity"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\nQC\nQA Custom Buyer\nQuotation\nD-2026-00004 · Printed aluminium container 750 ml (QA custom quote)\nMark lost\nMove to Negotiation\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nPayment\nWon\nMissing: Product details, Quantity\nNext action\n—\nQuantity\n—\nNeeded by\n—\nSalesperson\nES\nE2E Salesperson\nQuote\nVersion 1 · Initial\nPending approval\nSubtotal\nAED 13,000.00\nVAT\nAED 650.00 · 5%\nTotal\nAED 13,650.00\nIncoterm\nEXW\nDelivery\n20 working days after artwork approval\nQuote PDF\nNot made yet\nConcessions used\n0\nClauses\nPrices are valid for 7 days from the quotation date.\nDelivery dates are estimates and are confirmed by our team when the order is placed.\nEx works (EXW) factory; freight can be quoted separately.\nPrice includes printing plates.\nRevise\nManual quote\nRequirement\nProduct\nPrinted aluminium container 750 ml (QA custom quote)\nContact\nName\nQA Custom Buyer\nPhone\n+971502221231\nPhone status\nNot reached · 2 Dec 2026\nLanguage\nen\nAI\nOn\nBuyer\nBuyer asked to stop?\nI shared my personal contact\nActivity\nToday\nUser · Manual\nDeal D-2026-00004 opened via manual\n5:13 PM\nUser contact details captured · 5:13 PM\nUser requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity · 5:13 PM\nUser nEW → QUALIFIED (requirements complete (basic)) · 5:13 PM\nUser deal assigned to E2E Salesperson (round robin) · 5:13 PM\nUser quote Q-2026-00001 v1 (initial) drafted: AED 13,650.00 · 5:13 PM\nUser qUALIFIED → QUOTATION (quote requested) · 5:13 PM\nUser quote Q-2026-00001 v1 awaits E2E Sales Manager's special price approval (AED 13,650.00) · 5:13 PM\nSystem requirement Summary sent to the buyer's WhatsApp (no prices) · 5:14 PM\nSystem buyer not reached: the Requirement Summary did not reach WhatsApp · 5:14 PM",
+    "loadMs": 3300,
+    "calls": [
+     "POST /v1/auth/refresh 200 53ms",
+     "GET /v1/auth/me 200 48ms",
+     "GET /v1/inbox 200 49ms",
+     "GET /v1/deals/01a236e3-a439-7336-ab9d-68ec06e017cf 200 75ms",
+     "GET /v1/change-requests?status=open&deal_id=01a236e3-a439-7336-ab9d-68ec06e017cf 200 47ms",
+     "GET /v1/deals/01a236e3-a439-7336-ab9d-68ec06e017cf/quotes 200 64ms",
+     "GET /v1/deals/01a236e3-a439-7336-ab9d-68ec06e017cf/timeline 200 71ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_sales_deal.png"
+   },
+   "/deals/unknown": {
+    "url": "/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "headings": [],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "This deal doesn't exist or isn't assigned to you.\nBack to pipeline",
+    "failedCalls": [
+     {
+      "call": "GET /v1/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "status": 404
+     }
+    ],
+    "shot": "live-test/results/e2e/crm/03_sales_deal_unknown.png"
+   }
+  },
+  "sessionReused": false,
+  "settingsTabs": [],
+  "pageErrors": []
+ },
+ "manager": {
+  "role": "manager",
+  "user": "e2emanager",
+  "screens": {
+   "/": {
+    "url": "/",
+    "headings": [
+     "Good evening",
+     "Follow-up timeline",
+     "Waiting for you",
+     "New deals",
+     "Other follow-ups"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Good evening\nYou have 2 things waiting.\nWaiting for you\n2\nOverdue\n1\nNew deals\n2\nAI paused\n1\nFollow-up timeline\nNo follow-ups today between 9 AM and 9 PM\n9 AM\n11 AM\n1 PM\n3 PM\n5 PM\n7 PM\n9 PM\nWaiting for you\n2\nlost proposal\nD-2026-00003 · Lost proposal\nOverdue\nQuote Q-2026-00001 v1 (special_price)\nD-2026-00004 · Special price\nin 2h\nOpen deals\n5\nNew\n2\nQualified\n2\nQuotation\n1\nNegotiation\n—\nReady to close\n—\nPayment\n—\nNew deals\n2\nD\nD-2026-00005\nAI is talking to the buyer\n11m ago\nQualify\nD\nD-2026-00001\nAI is talking to the buyer\n16m ago\nQualify\nOther follow-ups\nAll caught up",
+    "loadMs": 2796,
+    "calls": [
+     "POST /v1/auth/refresh 200 51ms",
+     "GET /v1/deals?limit=100 200 35ms",
+     "GET /v1/auth/me 200 40ms",
+     "GET /v1/inbox 200 54ms",
+     "GET /v1/users 200 36ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_today.png"
+   },
+   "/inbox": {
+    "url": "/inbox",
+    "headings": [
+     "Inbox"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Inbox\n2 waiting · 1 overdue\nAll\nLost proposal\nSpecial price\nlost proposal\nD-2026-00003 · Lost proposal\nOverdue\nQuote Q-2026-00001 v1 (special_price)\nD-2026-00004 · Special price\nin 2h",
+    "loadMs": 2724,
+    "calls": [
+     "POST /v1/auth/refresh 200 25ms",
+     "GET /v1/auth/me 200 21ms",
+     "GET /v1/inbox 200 32ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_inbox.png"
+   },
+   "/pipeline": {
+    "url": "/pipeline",
+    "headings": [
+     "Pipeline",
+     "New",
+     "Qualified",
+     "Quotation",
+     "Negotiation",
+     "Ready to close",
+     "Payment",
+     "Won",
+     "Lost"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\n5 open deals\nCSV\nExcel\nBoard\nTable\nOpen deals\n5\nWon\n0\nAll owners\nE2E Salesperson\nE2E Salesperson Two\nQA Test Salesperson\nSort: Default\nSort: Due soonest\nSort: Recently updated\nAll products\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML PLASTIC RECT CON/LID BLACK\n14082 /5115 ALUMINIUM CONTAINER\n22 ALU POT ROUND\n22 ALU POT ROUND GOLD\n25 ALU POT ROUND RETAIL\n25 ALU POT ROUND\n25 ALU POT ROUND GOLD\n29 ALU POT ROUND RETAIL\n29 ALU POT ROUND\n8389 LID\n30 CM CLING FILM\n30 CM ALUMINIUM FOIL\n3180 ALUMINIUM CONTAINER ROUND\n3180 LID ROUND\n34 ALU POT ROUND RETAIL\n34 ALU POT ROUND\n34 ALU POT ROUND GOLD\n37.5 SQ FT ALUMINIUM FOIL\n39 ALU POT ROUND\n45 CM ALUMINIUM FOIL\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM ALUMINIUM FOIL\n45 CM ALUMINIUM FOIL\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\n500ML PLASTIC RECT CON/LID CLEAR\n500ML PLASTIC RECT CON/LID BLACK\n5186 ALU ROUND PLATTER\n6175 ALU PLATTER\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR\n650ML PLASTIC RECTANGULAR CONTAINER BLACK\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID BLACK\n650ML PLASTIC RECT CON/LID BLACK\n65180 ALUMINIUM PLATTER\n65220 ALUMINIUM PLATTERS\n6550 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER RETAIL\n7148 ALU ROUND CONTAINER\n73365 ALUMINIUM CONTAINER\n73365 LID\n73365 ALU CONTAINER / LID\n750ML PLASTIC RECTANGULAR CONTAINER CLEAR\n750ML PLASTIC RECTANGULAR CONTAINER BLACK\n750ML PLASTIC RECT CON/LID BLACK\n831120 LID\n83120 ALUMINIUM CONTAINER\n83120 LID\n83120 ALUMINIUM CONTAINER / LID\n83120 L - ALU CONTAINER\n83120 L - LID\n83160 ALUMINIUM CONTAINER\n83160 LID\n83185 ALUMINIUM CONTAINER\n83185 LID\n83185 ALUMINIUM CONTAINER / LID\n83185 ALUMINIUM CONTAINER / LID\n83190 ALUMINIUM CONTAINER\n83190 LID\n83190 ALU CONTAINER / LID\n83190 ALU CONTAINER / LID\n83241 ALUMINIUM CONTAINER\n83241 LID\n83241 ALU CONTAINER / LID\n83241 ALU CONTAINER / LID\n8325 ALUMINIUM CONTAINER\n8325 LID\n8342 R ALUMINUM CONTAINER\n8342 LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALU CONTAINER\n8357 ALUMINIUM CONTAINER\n8357 LID\n8367 ALUMINIUM CONTAINER\n8367 LID\n8368 ALUMINIUM CONTAINER\n8368 LID\n8389 ALUMINIUM CONTAINER / LID\n8389 ALUMINIUM CONTAINER / LID\n8389 E ALUMINIUM CON / LID\n8389 E ALUMINIUM CONTAINER\n8389 ALUMINIUM CONTAINER\n8389 LS ALU CONTAINER\n8390 /1077 ALUMINIUM CONTAINER\n8390 /1077 LID\n8576 3COM ALUMINIUM CONTAINER\n8576/8582 LID\n8582 ALUMINIUM CONTAINER\n",
+    "loadMs": 2814,
+    "calls": [
+     "POST /v1/auth/refresh 200 31ms",
+     "GET /v1/products 200 74ms",
+     "GET /v1/deals?limit=100 200 76ms",
+     "GET /v1/change-requests?status=open 200 161ms",
+     "GET /v1/change-requests?status=closed 200 162ms",
+     "GET /v1/inbox 200 162ms",
+     "GET /v1/auth/me 200 162ms",
+     "GET /v1/users 200 36ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_pipeline.png"
+   },
+   "/requests": {
+    "url": "/requests",
+    "headings": [
+     "Requests"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Requests\n0 open\nOpen\nClosed\nNo open requests",
+    "loadMs": 2889,
+    "calls": [
+     "POST /v1/auth/refresh 200 37ms",
+     "GET /v1/auth/me 200 53ms",
+     "GET /v1/deals?limit=100 200 64ms",
+     "GET /v1/change-requests?status=open 200 67ms",
+     "GET /v1/inbox 200 73ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_requests.png"
+   },
+   "/contacts": {
+    "url": "/contacts",
+    "headings": [
+     "Contacts"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Contacts\nContacts\nCompanies\nCSV\nExcel\nName\tPhone\tPrefers\tAdded\nQA Website Visitor\n+971500000124\nUnknown · qa.visitor@example.com\nWhatsApp\nen\n2 Dec 2026\nweb_chat\nQA Custom Buyer\n+971502221231\nNot reached\n—\nen\n2 Dec 2026\nmanual\nQA Buyer\nPurchasing Manager\n+971508770693\nNot reached\nWhatsApp\nen\n2 Dec 2026\nmanual\n—\n—\nUnknown\n—\nen\n2 Dec 2026\nweb_chat",
+    "loadMs": 2567,
+    "calls": [
+     "POST /v1/auth/refresh 200 23ms",
+     "GET /v1/auth/me 200 35ms",
+     "GET /v1/contacts?limit=100 200 45ms",
+     "GET /v1/inbox 200 45ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_contacts.png"
+   },
+   "/orders": {
+    "url": "/orders",
+    "headings": [
+     "Orders"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Orders\nCSV\nExcel\nAll\nIn production\nReady\nShipped\nDelivered\nNo orders yet\nOrders appear when a deal is marked Won.",
+    "loadMs": 2582,
+    "calls": [
+     "POST /v1/auth/refresh 200 27ms",
+     "GET /v1/orders?limit=100 200 41ms",
+     "GET /v1/auth/me 200 44ms",
+     "GET /v1/inbox 200 45ms",
+     "GET /v1/deals?limit=100 200 46ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_orders.png"
+   },
+   "/products": {
+    "url": "/products",
+    "headings": [
+     "Products"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Products\n320 products\nImport / export\nCSV\nExcel\nAll categories\nErp for sale\nErp not for sale\nQuotable only\nProduct\tCategory\tMOQ\tDelivery\tIn stock\tQuoting\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n34 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML-02-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n75 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECT CON/LID BLACK\n1000-ML-RETAIL-02-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n3 1*5 PCS\navailable\nNot quotable\n14082 /5115 ALUMINIUM CONTAINER\n14082-01-ARF-1X1500-PCS\nErp for sale\n—\nCarton 1500\n—\n100 1*1500 PCS\navailable\nNot quotable\n22 ALU POT ROUND\n22POT-01-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n2 4*50 PCS\navailable\nNot quotable\n22 ALU POT ROUND GOLD\n22POT-02-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n1 4*50 PCS\navailable\nNot quotable\n25 ALU POT ROUND RETAIL\n25-ALU-POT-ROUND-RET-5-PC-ARF-PACKET\nErp for sale\n—\n—\n16 PACKET\navailable\nNot quotable\n25 ALU POT ROUND\n25POT-01-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n2 6*25 PCS\navailable\nNot quotable\n25 ALU POT ROUND GOLD\n25POT-02-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n1 6*25 PCS\navailable\nNot quotable\n29 ALU POT ROUND RETAIL\n29-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n2 1*5 PCS\navailable\nNot quotable\n29 ALU POT ROUND\n29POT-02-ARF-2X50-PCS\nErp for sale\n—\nCarton 100\n—\n80 2*50 PCS\navailable\nNot quotable\n8389 LID\n2-ARF-1X1000-PCS · hidden on website\nErp for sale\n—\nCarton 1000\n—\n3,314.1 1*1000 PCS\navailable\nNot quotable\n30 CM CLING FILM\n30CMFILM-01-NJM-1X1.000-KG\nErp for sale\n—\n—\n2 1*1.000 KG\navailable\nNot quotable\n30 CM ALUMINIUM FOIL\n30CM-NJM-1X1.500-KG\nErp for sale\n—\n—\n2 1*1.500 KG\navailable\nNot quotable\n3180 ALUMINIUM CONTAINER ROUND\n3180-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n278 1*500 PCS\navailable\nNot quotable\n3180 LID ROUND\n3180-03-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n316 1*500 PCS\navailable\nNot quotable\n34 ALU POT ROUND RETAIL\n34-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n1 1*5 PCS\navailable\nNot quotable\n34 ALU POT ROUND\n34POT-01-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n34 ALU POT ROUND GOLD\n34POT-02-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n37.5 SQ FT ALUMINIUM FOIL\n37.5-SQFT-01-NJM-CARTON · hidden on website\nErp for sale\n—\n—\n1.25 CARTON\navailable\nNot quotable\n39 ALU POT ROUND\n39POT-02-ARF-1X50-PCS\nErp for sale\n—\nCarton 50\n—\n5 1*50 PCS\navailable\nNot quotable\n45 CM ALUMINIU",
+    "loadMs": 3241,
+    "calls": [
+     "POST /v1/auth/refresh 200 53ms",
+     "GET /v1/auth/me 200 79ms",
+     "GET /v1/products 200 91ms",
+     "GET /v1/stock 200 92ms",
+     "GET /v1/inbox 200 471ms",
+     "GET /v1/users 200 380ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_products.png"
+   },
+   "/stock": {
+    "url": "/stock",
+    "headings": [
+     "Stock"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Stock\n320 items\nItem\tUnit\tReserved\tOn hand\n1000ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n3\nEdit\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n34\nEdit\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n75\nEdit\nOUTER CTN 1000ML PLA CON 605L* 265W* 350H\nFinished\nPIECES\n0\n1,501\nEdit\n100 SQFT FOIL INNER 41CM*24.8CM\nFinished\nPIECES\n0\n522\nEdit\n14082 /5115 ALUMINIUM CONTAINER\nFinished\n1*1500 PCS\n0\n100\nEdit\nOUTER CTN 14082 CON 450L*360W*185H\nFinished\nPIECES\n0\n246\nEdit\nOUTER CTN 14082 CON PLAIN 450L*365W*370H\nFinished\nPIECES\n0\n636\nEdit\n8389 LID\nFinished\n1*1000 PCS\n0\n3,314.1\nEdit\nOUTER CTN 200 SQFT FOIL 235 L* 180W * 340H\nFinished\nPIECES\n0\n607\nEdit\n30CM 200 SQFT FOIL INNER 316L * 58W * 58H\nFinished\nPIECES\n0\n783\nEdit\n200 SQFT FOIL INNER 43.8CM*28.8CM\nFinished\nPIECES\n0\n423\nEdit\n200 SQFT FOIL INNER 44.5CM*30CM\nFinished\nPIECES\n0\n504\nEdit\n22 ALU POT ROUND\nFinished\n4*50 PCS\n0\n2\nEdit\n22 ALU POT ROUND GOLD\nFinished\n4*50 PCS\n0\n1\nEdit\n25 ALU POT ROUND RETAIL\nFinished\nPACKET\n0\n16\nEdit\n25 ALU POT ROUND\nFinished\n6*25 PCS\n0\n2\nEdit\n25 ALU POT ROUND GOLD\nFinished\n6*25 PCS\n0\n1\nEdit\n29 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n2\nEdit\n29 ALU POT ROUND\nFinished\n2*50 PCS\n0\n80\nEdit\n30CM FOIL INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n53,597\nEdit\n30CM FILM INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n8\nEdit\nOUTER CTN 30*150 CM FOIL / FILM 350L *285W *193H\nFinished\nPIECES\n0\n2,268\nEdit\n3180 ALUMINIUM CONTAINER ROUND\nFinished\n1*500 PCS\n0\n278\nEdit\n3180 LID ROUND\nFinished\n1*500 PCS\n0\n316\nEdit\nOUTER CTN 3180 CON 400L*400W*235H\nFinished\nPIECES\n0\n289\nEdit\n34 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n1\nEdit\n34 ALU POT ROUND\nFinished\n2*38 PCS\n0\n1\nEdit\n34 ALU POT ROUND GOLD\nFinished\n2*38 PCS\n0\n1\nEdit\nOUTER CTN 37.5 SQFT FOIL 340L * 230W * 482H\nFinished\nPIECES\n0\n157\nEdit\n39 ALU POT ROUND\nFinished\n1*50 PCS\n0\n5\nEdit\n45 CM ALUMINIUM FOIL\nFinished\n1*1.500 KG\n0\n122\nEdit\n45 CM CLING FILM\nFinished\n1*1.000 KG\n0\n1\nEdit\n45CM FOIL INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n30,198\nEdit\n45CM FILM INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n5,444\nEdit\nOUTER CTN 45 FOIL / FILM ARIFA 489*285*193 (3PLY)\nFinished\nPIECES\n0\n1,274\nEdit\n500ML PLASTIC RECT CON/LID CLEAR\nFinished\n1*5 PCS\n0\n31\nEdit\n500ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n84\nEdit\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n115\nEdit\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n29\nEdit\nOUTER CTN 500ML PLA CON 605L* 235W* 350H\nFinished\nPIECES\n0\n628\nEdit\n5186 ALU ROUND PLATTER\nFinished\n1*400 P",
+    "loadMs": 2843,
+    "calls": [
+     "POST /v1/auth/refresh 200 23ms",
+     "GET /v1/products 200 44ms",
+     "GET /v1/stock 200 52ms",
+     "GET /v1/auth/me 200 180ms",
+     "GET /v1/inbox 200 219ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_stock.png"
+   },
+   "/dashboards": {
+    "url": "/dashboards",
+    "headings": [
+     "Dashboards",
+     "My open deals",
+     "Team",
+     "Deals by stage (team)",
+     "Change requests",
+     "Why buyers opted out",
+     "Material rates (days old)"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Dashboards\nFrom\nTo\nWaiting for me\n0\nAverage response\n—\nQuotes sent\n0\nDeals won\n0\nMy open deals\nNo data for this period\nTeam\nMy open deals\n0\nOpen pipeline\nAED 13,650.00\nApprovals waiting\n1\nApprovals overdue\n0\nAI paused\n2\nOpen tasks\n4\nBelow-minimum requests\n0\nSLA breaches\n0\nPrice list changes\n4\nOpted out\n1\nSalesperson\tOpen deals\tWaiting\tResponse\tQuotes sent\tWon\nE2E Salesperson\n2\n3\n—\n0\n0\nE2E Salesperson Two\n2\n2\n—\n0\n0\nDeals by stage (team)\nNew\n2\nQualified\n2\nQuotation\n1\nChange requests\nNo data for this period\nWhy buyers opted out\nQa test: buyer asked by phone\n1\nMaterial rates (days old)\nNo data for this period",
+    "loadMs": 2816,
+    "calls": [
+     "POST /v1/auth/refresh 200 37ms",
+     "GET /v1/inbox 200 35ms",
+     "GET /v1/auth/me 200 36ms",
+     "GET /v1/dashboards/salesperson?period_from=2026-11-02&period_to=2026-12-02 200 66ms",
+     "GET /v1/dashboards/manager?period_from=2026-11-02&period_to=2026-12-02 200 129ms",
+     "GET /v1/dashboard/summary 200 38ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_dashboards.png"
+   },
+   "/settings": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nAI assistant name\nName the AI introduces itself with\nAI max concessions default\nFallback when a margin rule does not set it\nApproval alert hours\nManager alert/call hours; timer waits outside\nTz\nEnd\nStart\nApproval call attempts\nScripted calls to the approver before MD escalation\nApproval call gap minutes\nGap between approver calls\nApproval md value limit aed\nOff (null) in v1. When set, quotes above this AED total also need the MD\nApproval reminder minutes\nWhatsApp reminder, alert call, escalation to the manager (§16)\n30\n60\n120\nApproval window minutes\nEscalate a pending approval to the manager after N alert-hour minutes (§16)\nAssignment rules\nOptional rules in order: language, country, category (§9)\nChange request SLA working hours\nPromise to the buyer: updated quotation within N working hours (§13)\nCompany profile\nLetterhead, logo and bank details on quotes; empty fields come from company.yaml (18 Nov)\nTrn\nBank\nLogo\nName\nEmail\nPhone\nAddress\nTeam mobile\nContact hours\nBuyer contact hours in buyer local time\nEnd\nStart\nDelivery calc\nv2: delivery-time calculation\nOff\nNews digest\nv2: shipping-risk news digest\nOff\nPrice scraper\nv2: raw-material price scraping\nOff\nFollowup weekend days by country\nISO weekdays off per buyer country; follow-ups move to the next working day (§16)\nSa\nGrant ttl hours\nSend grant lifetime (separate from quote validity)\nNegotiation below range reply minutes\nPromise made to the buyer when the AI pauses\nNegotiation free samples allowed\nMay the AI promise free samples or freebies (§12.2 rule 6)\nOff\nNegotiation max steps\nEqual concession steps from list price to minimum (§12.1)\nNotifications order status to buyer\nSend the buyer a WhatsApp update for each order status (§15.3, client choice)\nOff\nOptout ask reason\n§8.1 step 4: a \"reply to tell us why\" line in the STOP confirmation. Off until a lawyer confirms it is not marketing (UAE, GCC, EU, India)\nOff\nOptout live minutes\n§8.1 step 6: a buyer who replied within this many minutes is in a live conversation (the AI may ask one question)\nOptout unclear answer hours\n§8.1 step 6: no answer to the \"should we stop?\" question within this many hours is an opt-out\nPricing digest time\nDaily price-proposal digest to the manager (UAE)\nPricing mode\nv1: price list (list + minimum per tier). \"cost\" = v2 cost build-up\nPricing stale block days\nBlock new quotes after this many days\nPricing stale warn days\nWarn when material rates are not rev",
+    "loadMs": 2804,
+    "calls": [
+     "POST /v1/auth/refresh 200 31ms",
+     "GET /v1/auth/me 200 22ms",
+     "GET /v1/inbox 200 61ms",
+     "GET /v1/settings 200 34ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings.png"
+   },
+   "/settings#Business": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nAI assistant name\nName the AI introduces itself with\nAI max concessions default\nFallback when a margin rule does not set it\nApproval alert hours\nManager alert/call hours; timer waits outside\nTz\nEnd\nStart\nApproval call attempts\nScripted calls to the approver before MD escalation\nApproval call gap minutes\nGap between approver calls\nApproval md value limit aed\nOff (null) in v1. When set, quotes above this AED total also need the MD\nApproval reminder minutes\nWhatsApp reminder, alert call, escalation to the manager (§16)\n30\n60\n120\nApproval window minutes\nEscalate a pending approval to the manager after N alert-hour minutes (§16)\nAssignment rules\nOptional rules in order: language, country, category (§9)\nChange request SLA working hours\nPromise to the buyer: updated quotation within N working hours (§13)\nCompany profile\nLetterhead, logo and bank details on quotes; empty fields come from company.yaml (18 Nov)\nTrn\nBank\nLogo\nName\nEmail\nPhone\nAddress\nTeam mobile\nContact hours\nBuyer contact hours in buyer local time\nEnd\nStart\nDelivery calc\nv2: delivery-time calculation\nOff\nNews digest\nv2: shipping-risk news digest\nOff\nPrice scraper\nv2: raw-material price scraping\nOff\nFollowup weekend days by country\nISO weekdays off per buyer country; follow-ups move to the next working day (§16)\nSa\nGrant ttl hours\nSend grant lifetime (separate from quote validity)\nNegotiation below range reply minutes\nPromise made to the buyer when the AI pauses\nNegotiation free samples allowed\nMay the AI promise free samples or freebies (§12.2 rule 6)\nOff\nNegotiation max steps\nEqual concession steps from list price to minimum (§12.1)\nNotifications order status to buyer\nSend the buyer a WhatsApp update for each order status (§15.3, client choice)\nOff\nOptout ask reason\n§8.1 step 4: a \"reply to tell us why\" line in the STOP confirmation. Off until a lawyer confirms it is not marketing (UAE, GCC, EU, India)\nOff\nOptout live minutes\n§8.1 step 6: a buyer who replied within this many minutes is in a live conversation (the AI may ask one question)\nOptout unclear answer hours\n§8.1 step 6: no answer to the \"should we stop?\" question within this many hours is an opt-out\nPricing digest time\nDaily price-proposal digest to the manager (UAE)\nPricing mode\nv1: price list (list + minimum per tier). \"cost\" = v2 cost build-up\nPricing stale block days\nBlock new quotes after this many days\nPricing stale warn days\nWarn when material rates are not rev",
+    "calls": [],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_business.png"
+   },
+   "/settings#Users": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nName\tRole\tStatus\tGets deals in\tAlerts\tCovers\nE2E Admin\ne2eadmin@kairoxaitech.com\nAdmin\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Content Editor\ne2eeditor@kairoxaitech.com\nContent editor\nActive\nNo authenticator\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Sales Manager\ne2emanager@kairoxaitech.com\nManager\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Managing Director\ne2emd@kairoxaitech.com\nMD\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Salesperson\ne2esales@kairoxaitech.com\nSales\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Salesperson Two\ne2esales2@kairoxaitech.com\nSales\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nQA Test Salesperson\nqa.user.1796217183@example.com\nSales\n+971500000101\nInactive\nNo authenticator\nen, ar · AE, SA\nEmail, In the CRM\n—",
+    "calls": [
+     "GET /v1/users 200 30ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_users.png"
+   },
+   "/settings#Prices": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Proposed material rates",
+     "Approved rates",
+     "Currency rates"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nProposed material rates\nNothing waiting\nApproved rates\nCurrency rates\nSet a rate\nCurrency\t1 unit in AED\tDay\tSource\nSAR\n0.97900000\n1 Jan 2026\nEntered by manager",
+    "calls": [
+     "GET /v1/price-proposals?status=proposed&limit=100 200 40ms",
+     "GET /v1/fx-rates 200 45ms",
+     "GET /v1/materials/freshness 200 46ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_prices.png"
+   },
+   "/settings#Channels": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Numbers and addresses",
+     "Message templates"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nNumbers and addresses\nNothing here\nMessage templates\nTemplate\nTemplate\tChannel\tVersion\tMeta approval\nqa_quote_followup\nHello {{1}}, your quote {{2}} is ready. Reply here with any question.\nWhatsApp\nUtility · en\nv1\nNot live yet\nDraft\nSubmitted\nApproved\nRejected\nPaused",
+    "calls": [
+     "GET /v1/admin/message-templates 200 68ms",
+     "GET /v1/admin/channel-accounts 200 69ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_channels.png"
+   },
+   "/settings#Message texts": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nAI\nBuyer\nStaff\nTranslate missing\nWhat the AI says in fixed situations. Write in English; the AI translates.\nChange request\nA buyer asks for a change the AI may not decide (an open request, #113: ends with a follow-up question). {name} = the salesperson, {hours} = the SLA.\nGood question — I've passed this to {name}. You'll get an updated quotation within {hours} working hours. Meanwhile, would you like a sample or the lid option?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHandoff\nThe AI hands the chat to a person.\nA member of our team will reply to you shortly.\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHandover ack\nOutside working hours on a handed-over deal (§14.6). {name} = the salesperson.\nThanks — {name} will reply in the morning.\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold again\nD65 (#113): the same open request asked about again: a shorter line (never word for word). {name} = the salesperson.\n{name} is still on it — you'll hear back soon. Anything else I can help with in the meantime?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold again 2\nD65 (#113): the second variant of the shorter holding line.\nThanks for your patience — our team is still on it. Is there anything else you'd like to know meanwhile?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold change request\nD65 (#113): the buyer asks about an open change request (delivery, quantity, print ...) on any channel.\nOur sales team is reviewing your request and will get back to you as soon as possible. Meanwhile, would you like a sample or the lid option?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold review\nD65 (#113): the buyer asks about something the AI handed to the team (a review request).\nOur sales team is looking into this and will get back to you as soon as possible. Meanwhile, can I help you with product details or samples?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold special price\nD65 (#113): the buyer asks about an open sp",
+    "calls": [
+     "GET /v1/texts 200 37ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_message-texts.png"
+   },
+   "/settings#Company": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Letterhead",
+     "Bank details on quotes"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nLetterhead\nCompany name\nAddress\nTRN (15 digits)\nPhone\nEmail\nUpload logo\nBank details on quotes\nAccount name\nBank\nIBAN\nSWIFT (8 or 11 characters)\nPrinted on quotes now · empty fields use the default\nARIFA PACKING & PACKAGING LLC\nAl Jurf Industrial Area 2, Ajman, United Arab Emirates\nNo logo\nTRN REPLACE — UAE VAT TRN (not on the website; Arifa to provide) · +971 6 748 5384 · info@arifapack.com",
+    "calls": [
+     "GET /v1/company 200 15ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_company.png"
+   },
+   "/settings#Kill switch": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nStopped now: nothing, everything runs normally\nOff\nEverything runs normally\nMarketing\nStops marketing messages\nCalls\nStops AI calls\nText only\nStops calls and voice; text still goes out\nHold\nHolds every outgoing message",
+    "calls": [
+     "GET /v1/admin/kill-switch 200 15ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_settings_kill-switch.png"
+   },
+   "/account": {
+    "url": "/account",
+    "headings": [
+     "E2E Sales Manager",
+     "Sign-in",
+     "Availability"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "E2E Sales Manager\nManager · e2emanager@kairoxaitech.com\nSign-in\nChange password\nSet up authenticator app\nAvailability\nWho covers\nChoose later\nE2E Admin\nE2E Content Editor\nE2E Managing Director\nE2E Salesperson\nE2E Salesperson Two\nI'm away",
+    "loadMs": 3049,
+    "calls": [
+     "POST /v1/auth/refresh 200 26ms",
+     "GET /v1/inbox 200 41ms",
+     "GET /v1/auth/me 200 41ms",
+     "GET /v1/users 200 27ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_account.png"
+   },
+   "/deals/[id]": {
+    "url": "/deals/01a236e4-1809-756c-8c01-764268df4198",
+    "headings": [
+     "QA Website Visitor",
+     "Quote",
+     "Requirement",
+     "Contact",
+     "Buyer",
+     "Activity"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\nQW\nQA Website Visitor\nNew\nD-2026-00005 · Aluminium Container & Lid (8325)\nSpecial price\nMark lost\nMove to Qualified\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nPayment\nWon\nMissing: Product details\nNext action\n—\nQuantity\n20,000\nNeeded by\n—\nSalesperson\nES\nE2E Salesperson\nE2E Salesperson Two\nQuote\nNo quote yet.\nManual quote\nRequest quote\nRequirement\nProduct\nAluminium Container & Lid (8325)\nQuantity\n20,000 pcs\nDeliver to\nDubai\nContact\nName\nQA Website Visitor\nPhone\n+971500000124\nPhone status\nUnknown\nEmail\nqa.visitor@example.com\nPrefers\nWhatsApp\nLanguage\nen\nAI\nOn\nTake over\nPause (exception)\n- Buyer asks whether Arifa Pack makes aluminium food containers with lids; we confirmed yes. - Products offered so far: 83120 (packed 1 × 400 pcs) and 73365 (packed 1 × 100 pcs). - Open: buyer has not stated quantity, destination, food type, or container size yet. - Buyer is waiting for us to ask what food or size they need and which product fits.\n11m ago\nBuyer\nSend\nCall\nBuyer asked to stop?\nI shared my personal contact\nActivity\nToday\nSystem · Web chat\nDeal D-2026-00005 opened via web_chat\n5:14 PM\nQA Website Visitor · Web chat\nHello, do you make aluminium food containers with lids?\n5:14 PM\nAI · Web chat\nHello, I am the AI assistant for Arifa Pack. Yes, we make aluminium food containers with matching lids, such as our 83120 container shown on your screen, packed 1 × 400 pcs, and our 73365 container packed 1 × 100 pcs. What kind of food or size do you have in mind?\n5:14 PM\nAI contact details captured · 5:14 PM\nAI contact details captured · 5:14 PM\nSystem contact details captured · 5:14 PM\nSystem requirement updated: application, delivery_city, product_text, quantity, unit · 5:14 PM\nSystem website enquiry (Contact page) Products: Aluminium Container & Lid (8325) Families: Aluminium Containers Quantity: 20,000 a month Delivery: Dubai Reply by: WhatsApp Message: Weekly deliveries please · 5:14 PM\nSystem deal assigned to E2E Salesperson Two (round robin) · 5:14 PM",
+    "loadMs": 3845,
+    "calls": [
+     "POST /v1/auth/refresh 200 60ms",
+     "GET /v1/auth/me 200 48ms",
+     "GET /v1/inbox 200 88ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198 200 76ms",
+     "GET /v1/users 200 105ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198/quotes 200 55ms",
+     "GET /v1/change-requests?status=open&deal_id=01a236e4-1809-756c-8c01-764268df4198 200 55ms",
+     "GET /v1/approvals?status=open&limit=100 200 106ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198/timeline 200 106ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_manager_deal.png"
+   },
+   "/deals/unknown": {
+    "url": "/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "headings": [],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "This deal doesn't exist or isn't assigned to you.\nBack to pipeline",
+    "failedCalls": [
+     {
+      "call": "GET /v1/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "status": 404
+     }
+    ],
+    "shot": "live-test/results/e2e/crm/03_manager_deal_unknown.png"
+   }
+  },
+  "sessionReused": false,
+  "settingsTabs": [
+   "Business",
+   "Users",
+   "Prices",
+   "Channels",
+   "Message texts",
+   "Company",
+   "Kill switch"
+  ],
+  "pageErrors": []
+ },
+ "md": {
+  "role": "md",
+  "user": "e2emd",
+  "screens": {
+   "/": {
+    "url": "/",
+    "headings": [
+     "Good evening",
+     "Follow-up timeline",
+     "Waiting for you",
+     "New deals",
+     "Other follow-ups"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Good evening\nYou have 2 things waiting.\nWaiting for you\n2\nOverdue\n1\nNew deals\n2\nAI paused\n1\nFollow-up timeline\nNo follow-ups today between 9 AM and 9 PM\n9 AM\n11 AM\n1 PM\n3 PM\n5 PM\n7 PM\n9 PM\nWaiting for you\n2\nlost proposal\nD-2026-00003 · Lost proposal\nOverdue\nQuote Q-2026-00001 v1 (special_price)\nD-2026-00004 · Special price\nin 2h\nOpen deals\n5\nNew\n2\nQualified\n2\nQuotation\n1\nNegotiation\n—\nReady to close\n—\nPayment\n—\nNew deals\n2\nD\nD-2026-00005\nAI is talking to the buyer\n12m ago\nQualify\nD\nD-2026-00001\nAI is talking to the buyer\n17m ago\nQualify\nOther follow-ups\nAll caught up",
+    "loadMs": 4034,
+    "calls": [
+     "POST /v1/auth/refresh 200 51ms",
+     "GET /v1/inbox 200 65ms",
+     "GET /v1/auth/me 200 94ms",
+     "GET /v1/deals?limit=100 200 91ms",
+     "GET /v1/users 200 97ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_today.png"
+   },
+   "/inbox": {
+    "url": "/inbox",
+    "headings": [
+     "Inbox"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Inbox\n2 waiting · 1 overdue\nAll\nLost proposal\nSpecial price\nlost proposal\nD-2026-00003 · Lost proposal\nOverdue\nQuote Q-2026-00001 v1 (special_price)\nD-2026-00004 · Special price\nin 2h",
+    "loadMs": 3132,
+    "calls": [
+     "POST /v1/auth/refresh 200 31ms",
+     "GET /v1/auth/me 200 10ms",
+     "GET /v1/inbox 200 27ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_inbox.png"
+   },
+   "/pipeline": {
+    "url": "/pipeline",
+    "headings": [
+     "Pipeline",
+     "New",
+     "Qualified",
+     "Quotation",
+     "Negotiation",
+     "Ready to close",
+     "Payment",
+     "Won",
+     "Lost"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\n5 open deals\nCSV\nExcel\nBoard\nTable\nOpen deals\n5\nWon\n0\nAll owners\nE2E Salesperson\nE2E Salesperson Two\nQA Test Salesperson\nSort: Default\nSort: Due soonest\nSort: Recently updated\nAll products\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML PLASTIC RECT CON/LID BLACK\n14082 /5115 ALUMINIUM CONTAINER\n22 ALU POT ROUND\n22 ALU POT ROUND GOLD\n25 ALU POT ROUND RETAIL\n25 ALU POT ROUND\n25 ALU POT ROUND GOLD\n29 ALU POT ROUND RETAIL\n29 ALU POT ROUND\n8389 LID\n30 CM CLING FILM\n30 CM ALUMINIUM FOIL\n3180 ALUMINIUM CONTAINER ROUND\n3180 LID ROUND\n34 ALU POT ROUND RETAIL\n34 ALU POT ROUND\n34 ALU POT ROUND GOLD\n37.5 SQ FT ALUMINIUM FOIL\n39 ALU POT ROUND\n45 CM ALUMINIUM FOIL\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM ALUMINIUM FOIL\n45 CM ALUMINIUM FOIL\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\n500ML PLASTIC RECT CON/LID CLEAR\n500ML PLASTIC RECT CON/LID BLACK\n5186 ALU ROUND PLATTER\n6175 ALU PLATTER\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR\n650ML PLASTIC RECTANGULAR CONTAINER BLACK\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID BLACK\n650ML PLASTIC RECT CON/LID BLACK\n65180 ALUMINIUM PLATTER\n65220 ALUMINIUM PLATTERS\n6550 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER RETAIL\n7148 ALU ROUND CONTAINER\n73365 ALUMINIUM CONTAINER\n73365 LID\n73365 ALU CONTAINER / LID\n750ML PLASTIC RECTANGULAR CONTAINER CLEAR\n750ML PLASTIC RECTANGULAR CONTAINER BLACK\n750ML PLASTIC RECT CON/LID BLACK\n831120 LID\n83120 ALUMINIUM CONTAINER\n83120 LID\n83120 ALUMINIUM CONTAINER / LID\n83120 L - ALU CONTAINER\n83120 L - LID\n83160 ALUMINIUM CONTAINER\n83160 LID\n83185 ALUMINIUM CONTAINER\n83185 LID\n83185 ALUMINIUM CONTAINER / LID\n83185 ALUMINIUM CONTAINER / LID\n83190 ALUMINIUM CONTAINER\n83190 LID\n83190 ALU CONTAINER / LID\n83190 ALU CONTAINER / LID\n83241 ALUMINIUM CONTAINER\n83241 LID\n83241 ALU CONTAINER / LID\n83241 ALU CONTAINER / LID\n8325 ALUMINIUM CONTAINER\n8325 LID\n8342 R ALUMINUM CONTAINER\n8342 LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALU CONTAINER\n8357 ALUMINIUM CONTAINER\n8357 LID\n8367 ALUMINIUM CONTAINER\n8367 LID\n8368 ALUMINIUM CONTAINER\n8368 LID\n8389 ALUMINIUM CONTAINER / LID\n8389 ALUMINIUM CONTAINER / LID\n8389 E ALUMINIUM CON / LID\n8389 E ALUMINIUM CONTAINER\n8389 ALUMINIUM CONTAINER\n8389 LS ALU CONTAINER\n8390 /1077 ALUMINIUM CONTAINER\n8390 /1077 LID\n8576 3COM ALUMINIUM CONTAINER\n8576/8582 LID\n8582 ALUMINIUM CONTAINER\n",
+    "loadMs": 3719,
+    "calls": [
+     "POST /v1/auth/refresh 200 83ms",
+     "GET /v1/inbox 200 116ms",
+     "GET /v1/change-requests?status=open 200 215ms",
+     "GET /v1/products 200 139ms",
+     "GET /v1/change-requests?status=closed 200 215ms",
+     "GET /v1/deals?limit=100 200 216ms",
+     "GET /v1/auth/me 200 216ms",
+     "GET /v1/users 200 95ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_pipeline.png"
+   },
+   "/requests": {
+    "url": "/requests",
+    "headings": [
+     "Requests"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Requests\n0 open\nOpen\nClosed\nNo open requests",
+    "loadMs": 3959,
+    "calls": [
+     "POST /v1/auth/refresh 200 66ms",
+     "GET /v1/inbox 200 38ms",
+     "GET /v1/auth/me 200 16ms",
+     "GET /v1/change-requests?status=open 200 49ms",
+     "GET /v1/deals?limit=100 200 73ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_requests.png"
+   },
+   "/contacts": {
+    "url": "/contacts",
+    "headings": [
+     "Contacts"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Contacts\nContacts\nCompanies\nCSV\nExcel\nName\tPhone\tPrefers\tAdded\nQA Website Visitor\n+971500000124\nUnknown · qa.visitor@example.com\nWhatsApp\nen\n2 Dec 2026\nweb_chat\nQA Custom Buyer\n+971502221231\nNot reached\n—\nen\n2 Dec 2026\nmanual\nQA Buyer\nPurchasing Manager\n+971508770693\nNot reached\nWhatsApp\nen\n2 Dec 2026\nmanual\n—\n—\nUnknown\n—\nen\n2 Dec 2026\nweb_chat",
+    "loadMs": 3276,
+    "calls": [
+     "POST /v1/auth/refresh 200 13ms",
+     "GET /v1/inbox 200 56ms",
+     "GET /v1/contacts?limit=100 200 55ms",
+     "GET /v1/auth/me 200 87ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_contacts.png"
+   },
+   "/orders": {
+    "url": "/orders",
+    "headings": [
+     "Orders"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Orders\nCSV\nExcel\nAll\nIn production\nReady\nShipped\nDelivered\nNo orders yet\nOrders appear when a deal is marked Won.",
+    "loadMs": 3357,
+    "calls": [
+     "POST /v1/auth/refresh 200 49ms",
+     "GET /v1/inbox 200 63ms",
+     "GET /v1/orders?limit=100 200 74ms",
+     "GET /v1/deals?limit=100 200 91ms",
+     "GET /v1/auth/me 200 110ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_orders.png"
+   },
+   "/products": {
+    "url": "/products",
+    "headings": [
+     "Products"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Products\n320 products\nImport / export\nCSV\nExcel\nAll categories\nErp for sale\nErp not for sale\nQuotable only\nProduct\tCategory\tMOQ\tDelivery\tIn stock\tQuoting\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n34 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML-02-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n75 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECT CON/LID BLACK\n1000-ML-RETAIL-02-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n3 1*5 PCS\navailable\nNot quotable\n14082 /5115 ALUMINIUM CONTAINER\n14082-01-ARF-1X1500-PCS\nErp for sale\n—\nCarton 1500\n—\n100 1*1500 PCS\navailable\nNot quotable\n22 ALU POT ROUND\n22POT-01-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n2 4*50 PCS\navailable\nNot quotable\n22 ALU POT ROUND GOLD\n22POT-02-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n1 4*50 PCS\navailable\nNot quotable\n25 ALU POT ROUND RETAIL\n25-ALU-POT-ROUND-RET-5-PC-ARF-PACKET\nErp for sale\n—\n—\n16 PACKET\navailable\nNot quotable\n25 ALU POT ROUND\n25POT-01-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n2 6*25 PCS\navailable\nNot quotable\n25 ALU POT ROUND GOLD\n25POT-02-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n1 6*25 PCS\navailable\nNot quotable\n29 ALU POT ROUND RETAIL\n29-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n2 1*5 PCS\navailable\nNot quotable\n29 ALU POT ROUND\n29POT-02-ARF-2X50-PCS\nErp for sale\n—\nCarton 100\n—\n80 2*50 PCS\navailable\nNot quotable\n8389 LID\n2-ARF-1X1000-PCS · hidden on website\nErp for sale\n—\nCarton 1000\n—\n3,314.1 1*1000 PCS\navailable\nNot quotable\n30 CM CLING FILM\n30CMFILM-01-NJM-1X1.000-KG\nErp for sale\n—\n—\n2 1*1.000 KG\navailable\nNot quotable\n30 CM ALUMINIUM FOIL\n30CM-NJM-1X1.500-KG\nErp for sale\n—\n—\n2 1*1.500 KG\navailable\nNot quotable\n3180 ALUMINIUM CONTAINER ROUND\n3180-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n278 1*500 PCS\navailable\nNot quotable\n3180 LID ROUND\n3180-03-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n316 1*500 PCS\navailable\nNot quotable\n34 ALU POT ROUND RETAIL\n34-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n1 1*5 PCS\navailable\nNot quotable\n34 ALU POT ROUND\n34POT-01-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n34 ALU POT ROUND GOLD\n34POT-02-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n37.5 SQ FT ALUMINIUM FOIL\n37.5-SQFT-01-NJM-CARTON · hidden on website\nErp for sale\n—\n—\n1.25 CARTON\navailable\nNot quotable\n39 ALU POT ROUND\n39POT-02-ARF-1X50-PCS\nErp for sale\n—\nCarton 50\n—\n5 1*50 PCS\navailable\nNot quotable\n45 CM ALUMINIU",
+    "loadMs": 3502,
+    "calls": [
+     "POST /v1/auth/refresh 200 17ms",
+     "GET /v1/inbox 200 61ms",
+     "GET /v1/auth/me 200 67ms",
+     "GET /v1/stock 200 82ms",
+     "GET /v1/products 200 82ms",
+     "GET /v1/users 200 425ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_products.png"
+   },
+   "/stock": {
+    "url": "/stock",
+    "headings": [
+     "Stock"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Stock\n320 items\nItem\tUnit\tReserved\tOn hand\n1000ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n3\nEdit\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n34\nEdit\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n75\nEdit\nOUTER CTN 1000ML PLA CON 605L* 265W* 350H\nFinished\nPIECES\n0\n1,501\nEdit\n100 SQFT FOIL INNER 41CM*24.8CM\nFinished\nPIECES\n0\n522\nEdit\n14082 /5115 ALUMINIUM CONTAINER\nFinished\n1*1500 PCS\n0\n100\nEdit\nOUTER CTN 14082 CON 450L*360W*185H\nFinished\nPIECES\n0\n246\nEdit\nOUTER CTN 14082 CON PLAIN 450L*365W*370H\nFinished\nPIECES\n0\n636\nEdit\n8389 LID\nFinished\n1*1000 PCS\n0\n3,314.1\nEdit\nOUTER CTN 200 SQFT FOIL 235 L* 180W * 340H\nFinished\nPIECES\n0\n607\nEdit\n30CM 200 SQFT FOIL INNER 316L * 58W * 58H\nFinished\nPIECES\n0\n783\nEdit\n200 SQFT FOIL INNER 43.8CM*28.8CM\nFinished\nPIECES\n0\n423\nEdit\n200 SQFT FOIL INNER 44.5CM*30CM\nFinished\nPIECES\n0\n504\nEdit\n22 ALU POT ROUND\nFinished\n4*50 PCS\n0\n2\nEdit\n22 ALU POT ROUND GOLD\nFinished\n4*50 PCS\n0\n1\nEdit\n25 ALU POT ROUND RETAIL\nFinished\nPACKET\n0\n16\nEdit\n25 ALU POT ROUND\nFinished\n6*25 PCS\n0\n2\nEdit\n25 ALU POT ROUND GOLD\nFinished\n6*25 PCS\n0\n1\nEdit\n29 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n2\nEdit\n29 ALU POT ROUND\nFinished\n2*50 PCS\n0\n80\nEdit\n30CM FOIL INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n53,597\nEdit\n30CM FILM INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n8\nEdit\nOUTER CTN 30*150 CM FOIL / FILM 350L *285W *193H\nFinished\nPIECES\n0\n2,268\nEdit\n3180 ALUMINIUM CONTAINER ROUND\nFinished\n1*500 PCS\n0\n278\nEdit\n3180 LID ROUND\nFinished\n1*500 PCS\n0\n316\nEdit\nOUTER CTN 3180 CON 400L*400W*235H\nFinished\nPIECES\n0\n289\nEdit\n34 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n1\nEdit\n34 ALU POT ROUND\nFinished\n2*38 PCS\n0\n1\nEdit\n34 ALU POT ROUND GOLD\nFinished\n2*38 PCS\n0\n1\nEdit\nOUTER CTN 37.5 SQFT FOIL 340L * 230W * 482H\nFinished\nPIECES\n0\n157\nEdit\n39 ALU POT ROUND\nFinished\n1*50 PCS\n0\n5\nEdit\n45 CM ALUMINIUM FOIL\nFinished\n1*1.500 KG\n0\n122\nEdit\n45 CM CLING FILM\nFinished\n1*1.000 KG\n0\n1\nEdit\n45CM FOIL INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n30,198\nEdit\n45CM FILM INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n5,444\nEdit\nOUTER CTN 45 FOIL / FILM ARIFA 489*285*193 (3PLY)\nFinished\nPIECES\n0\n1,274\nEdit\n500ML PLASTIC RECT CON/LID CLEAR\nFinished\n1*5 PCS\n0\n31\nEdit\n500ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n84\nEdit\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n115\nEdit\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n29\nEdit\nOUTER CTN 500ML PLA CON 605L* 235W* 350H\nFinished\nPIECES\n0\n628\nEdit\n5186 ALU ROUND PLATTER\nFinished\n1*400 P",
+    "loadMs": 2633,
+    "calls": [
+     "POST /v1/auth/refresh 200 20ms",
+     "GET /v1/auth/me 200 39ms",
+     "GET /v1/stock 200 46ms",
+     "GET /v1/products 200 47ms",
+     "GET /v1/inbox 200 48ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_stock.png"
+   },
+   "/dashboards": {
+    "url": "/dashboards",
+    "headings": [
+     "Dashboards",
+     "My open deals",
+     "Team",
+     "Deals by stage (team)",
+     "Change requests",
+     "Why buyers opted out",
+     "Material rates (days old)",
+     "Business",
+     "Pipeline by stage",
+     "Top buyers",
+     "Deals by country",
+     "Deals by category"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Dashboards\nFrom\nTo\nWaiting for me\n0\nAverage response\n—\nQuotes sent\n0\nDeals won\n0\nMy open deals\nNo data for this period\nTeam\nOpen pipeline\nAED 13,650.00\nApprovals waiting\n1\nApprovals overdue\n0\nAI paused\n2\nOpen tasks\n4\nBelow-minimum requests\n0\nSLA breaches\n0\nPrice list changes\n4\nOpted out\n1\nSalesperson\tOpen deals\tWaiting\tResponse\tQuotes sent\tWon\nE2E Salesperson\n2\n3\n—\n0\n0\nE2E Salesperson Two\n2\n2\n—\n0\n0\nDeals by stage (team)\nNew\n2\nQualified\n2\nQuotation\n1\nChange requests\nNo data for this period\nWhy buyers opted out\nQa test: buyer asked by phone\n1\nMaterial rates (days old)\nNo data for this period\nBusiness\nWin rate\n—\nAverage discount from list\n—\nPipeline\nAED 13,650.00\nWaiting for takeover\n0\nPipeline by stage\nQuotation\nAED 13,650.00\nTop buyers\nNo data for this period\nDeals by country\nAE\n1\nDeals by category\nNo data for this period\nDeals by channel\nManual\n3\nWeb chat\n2",
+    "loadMs": 2977,
+    "calls": [
+     "POST /v1/auth/refresh 200 43ms",
+     "GET /v1/auth/me 200 33ms",
+     "GET /v1/inbox 200 42ms",
+     "GET /v1/dashboards/salesperson?period_from=2026-11-02&period_to=2026-12-02 200 47ms",
+     "GET /v1/dashboards/md?period_from=2026-11-02&period_to=2026-12-02 200 210ms",
+     "GET /v1/dashboards/manager?period_from=2026-11-02&period_to=2026-12-02 200 241ms",
+     "GET /v1/dashboard/summary 200 27ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_dashboards.png"
+   },
+   "/settings": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nAI assistant name\nName the AI introduces itself with\nAI max concessions default\nFallback when a margin rule does not set it\nApproval alert hours\nManager alert/call hours; timer waits outside\nTz\nEnd\nStart\nApproval call attempts\nScripted calls to the approver before MD escalation\nApproval call gap minutes\nGap between approver calls\nApproval md value limit aed\nOff (null) in v1. When set, quotes above this AED total also need the MD\nApproval reminder minutes\nWhatsApp reminder, alert call, escalation to the manager (§16)\n30\n60\n120\nApproval window minutes\nEscalate a pending approval to the manager after N alert-hour minutes (§16)\nAssignment rules\nOptional rules in order: language, country, category (§9)\nChange request SLA working hours\nPromise to the buyer: updated quotation within N working hours (§13)\nCompany profile\nLetterhead, logo and bank details on quotes; empty fields come from company.yaml (18 Nov)\nTrn\nBank\nLogo\nName\nEmail\nPhone\nAddress\nTeam mobile\nContact hours\nBuyer contact hours in buyer local time\nEnd\nStart\nDelivery calc\nv2: delivery-time calculation\nOff\nNews digest\nv2: shipping-risk news digest\nOff\nPrice scraper\nv2: raw-material price scraping\nOff\nFollowup weekend days by country\nISO weekdays off per buyer country; follow-ups move to the next working day (§16)\nSa\nGrant ttl hours\nSend grant lifetime (separate from quote validity)\nNegotiation below range reply minutes\nPromise made to the buyer when the AI pauses\nNegotiation free samples allowed\nMay the AI promise free samples or freebies (§12.2 rule 6)\nOff\nNegotiation max steps\nEqual concession steps from list price to minimum (§12.1)\nNotifications order status to buyer\nSend the buyer a WhatsApp update for each order status (§15.3, client choice)\nOff\nOptout ask reason\n§8.1 step 4: a \"reply to tell us why\" line in the STOP confirmation. Off until a lawyer confirms it is not marketing (UAE, GCC, EU, India)\nOff\nOptout live minutes\n§8.1 step 6: a buyer who replied within this many minutes is in a live conversation (the AI may ask one question)\nOptout unclear answer hours\n§8.1 step 6: no answer to the \"should we stop?\" question within this many hours is an opt-out\nPricing digest time\nDaily price-proposal digest to the manager (UAE)\nPricing mode\nv1: price list (list + minimum per tier). \"cost\" = v2 cost build-up\nPricing stale block days\nBlock new quotes after this many days\nPricing stale warn days\nWarn when material rates are not rev",
+    "loadMs": 2570,
+    "calls": [
+     "POST /v1/auth/refresh 200 55ms",
+     "GET /v1/auth/me 200 29ms",
+     "GET /v1/inbox 200 42ms",
+     "GET /v1/settings 200 13ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings.png"
+   },
+   "/settings#Business": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nAI assistant name\nName the AI introduces itself with\nAI max concessions default\nFallback when a margin rule does not set it\nApproval alert hours\nManager alert/call hours; timer waits outside\nTz\nEnd\nStart\nApproval call attempts\nScripted calls to the approver before MD escalation\nApproval call gap minutes\nGap between approver calls\nApproval md value limit aed\nOff (null) in v1. When set, quotes above this AED total also need the MD\nApproval reminder minutes\nWhatsApp reminder, alert call, escalation to the manager (§16)\n30\n60\n120\nApproval window minutes\nEscalate a pending approval to the manager after N alert-hour minutes (§16)\nAssignment rules\nOptional rules in order: language, country, category (§9)\nChange request SLA working hours\nPromise to the buyer: updated quotation within N working hours (§13)\nCompany profile\nLetterhead, logo and bank details on quotes; empty fields come from company.yaml (18 Nov)\nTrn\nBank\nLogo\nName\nEmail\nPhone\nAddress\nTeam mobile\nContact hours\nBuyer contact hours in buyer local time\nEnd\nStart\nDelivery calc\nv2: delivery-time calculation\nOff\nNews digest\nv2: shipping-risk news digest\nOff\nPrice scraper\nv2: raw-material price scraping\nOff\nFollowup weekend days by country\nISO weekdays off per buyer country; follow-ups move to the next working day (§16)\nSa\nGrant ttl hours\nSend grant lifetime (separate from quote validity)\nNegotiation below range reply minutes\nPromise made to the buyer when the AI pauses\nNegotiation free samples allowed\nMay the AI promise free samples or freebies (§12.2 rule 6)\nOff\nNegotiation max steps\nEqual concession steps from list price to minimum (§12.1)\nNotifications order status to buyer\nSend the buyer a WhatsApp update for each order status (§15.3, client choice)\nOff\nOptout ask reason\n§8.1 step 4: a \"reply to tell us why\" line in the STOP confirmation. Off until a lawyer confirms it is not marketing (UAE, GCC, EU, India)\nOff\nOptout live minutes\n§8.1 step 6: a buyer who replied within this many minutes is in a live conversation (the AI may ask one question)\nOptout unclear answer hours\n§8.1 step 6: no answer to the \"should we stop?\" question within this many hours is an opt-out\nPricing digest time\nDaily price-proposal digest to the manager (UAE)\nPricing mode\nv1: price list (list + minimum per tier). \"cost\" = v2 cost build-up\nPricing stale block days\nBlock new quotes after this many days\nPricing stale warn days\nWarn when material rates are not rev",
+    "calls": [],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_business.png"
+   },
+   "/settings#Users": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nUser\nName\tRole\tStatus\tGets deals in\tAlerts\tCovers\nE2E Admin\ne2eadmin@kairoxaitech.com\nAdmin\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Content Editor\ne2eeditor@kairoxaitech.com\nContent editor\nActive\nNo authenticator\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Sales Manager\ne2emanager@kairoxaitech.com\nManager\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Managing Director\ne2emd@kairoxaitech.com\nMD\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Salesperson\ne2esales@kairoxaitech.com\nSales\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Salesperson Two\ne2esales2@kairoxaitech.com\nSales\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nQA Test Salesperson\nqa.user.1796217183@example.com\nSales\n+971500000101\nInactive\nNo authenticator\nen, ar · AE, SA\nEmail, In the CRM\n—",
+    "calls": [
+     "GET /v1/users 200 24ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_users.png"
+   },
+   "/settings#Prices": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Proposed material rates",
+     "Approved rates",
+     "Currency rates"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nProposed material rates\nNothing waiting\nApproved rates\nCurrency rates\nSet a rate\nCurrency\t1 unit in AED\tDay\tSource\nSAR\n0.97900000\n1 Jan 2026\nEntered by manager",
+    "calls": [
+     "GET /v1/price-proposals?status=proposed&limit=100 200 20ms",
+     "GET /v1/materials/freshness 200 23ms",
+     "GET /v1/fx-rates 200 24ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_prices.png"
+   },
+   "/settings#Channels": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Numbers and addresses",
+     "Message templates"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nNumbers and addresses\nNothing here\nMessage templates\nTemplate\nTemplate\tChannel\tVersion\tMeta approval\nqa_quote_followup\nHello {{1}}, your quote {{2}} is ready. Reply here with any question.\nWhatsApp\nUtility · en\nv1\nNot live yet\nDraft\nSubmitted\nApproved\nRejected\nPaused",
+    "calls": [
+     "GET /v1/admin/message-templates 200 18ms",
+     "GET /v1/admin/channel-accounts 200 19ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_channels.png"
+   },
+   "/settings#Message texts": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nAI\nBuyer\nStaff\nTranslate missing\nWhat the AI says in fixed situations. Write in English; the AI translates.\nChange request\nA buyer asks for a change the AI may not decide (an open request, #113: ends with a follow-up question). {name} = the salesperson, {hours} = the SLA.\nGood question — I've passed this to {name}. You'll get an updated quotation within {hours} working hours. Meanwhile, would you like a sample or the lid option?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHandoff\nThe AI hands the chat to a person.\nA member of our team will reply to you shortly.\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHandover ack\nOutside working hours on a handed-over deal (§14.6). {name} = the salesperson.\nThanks — {name} will reply in the morning.\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold again\nD65 (#113): the same open request asked about again: a shorter line (never word for word). {name} = the salesperson.\n{name} is still on it — you'll hear back soon. Anything else I can help with in the meantime?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold again 2\nD65 (#113): the second variant of the shorter holding line.\nThanks for your patience — our team is still on it. Is there anything else you'd like to know meanwhile?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold change request\nD65 (#113): the buyer asks about an open change request (delivery, quantity, print ...) on any channel.\nOur sales team is reviewing your request and will get back to you as soon as possible. Meanwhile, would you like a sample or the lid option?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold review\nD65 (#113): the buyer asks about something the AI handed to the team (a review request).\nOur sales team is looking into this and will get back to you as soon as possible. Meanwhile, can I help you with product details or samples?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold special price\nD65 (#113): the buyer asks about an open sp",
+    "calls": [
+     "GET /v1/texts 200 17ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_message-texts.png"
+   },
+   "/settings#Company": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Letterhead",
+     "Bank details on quotes"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nLetterhead\nCompany name\nAddress\nTRN (15 digits)\nPhone\nEmail\nUpload logo\nBank details on quotes\nAccount name\nBank\nIBAN\nSWIFT (8 or 11 characters)\nPrinted on quotes now · empty fields use the default\nARIFA PACKING & PACKAGING LLC\nAl Jurf Industrial Area 2, Ajman, United Arab Emirates\nNo logo\nTRN REPLACE — UAE VAT TRN (not on the website; Arifa to provide) · +971 6 748 5384 · info@arifapack.com",
+    "calls": [
+     "GET /v1/company 200 8ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_company.png"
+   },
+   "/settings#Kill switch": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nPrices\nChannels\nMessage texts\nCompany\nKill switch\nStopped now: nothing, everything runs normally\nOff\nEverything runs normally\nMarketing\nStops marketing messages\nCalls\nStops AI calls\nText only\nStops calls and voice; text still goes out\nHold\nHolds every outgoing message",
+    "calls": [
+     "GET /v1/admin/kill-switch 200 8ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_settings_kill-switch.png"
+   },
+   "/account": {
+    "url": "/account",
+    "headings": [
+     "E2E Managing Director",
+     "Sign-in",
+     "Availability"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "E2E Managing Director\nMD · e2emd@kairoxaitech.com\nSign-in\nChange password\nSet up authenticator app\nAvailability\nWho covers\nChoose later\nE2E Admin\nE2E Content Editor\nE2E Sales Manager\nE2E Salesperson\nE2E Salesperson Two\nI'm away",
+    "loadMs": 2602,
+    "calls": [
+     "POST /v1/auth/refresh 200 27ms",
+     "GET /v1/auth/me 200 23ms",
+     "GET /v1/inbox 200 36ms",
+     "GET /v1/users 200 18ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_account.png"
+   },
+   "/deals/[id]": {
+    "url": "/deals/01a236e4-1809-756c-8c01-764268df4198",
+    "headings": [
+     "QA Website Visitor",
+     "Quote",
+     "Requirement",
+     "Contact",
+     "Buyer",
+     "Activity"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\nQW\nQA Website Visitor\nNew\nD-2026-00005 · Aluminium Container & Lid (8325)\nTake over deal\nSpecial price\nMark lost\nMove to Qualified\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nPayment\nWon\nMissing: Product details\nNext action\n—\nQuantity\n20,000\nNeeded by\n—\nSalesperson\nES\nE2E Salesperson\nE2E Salesperson Two\nQuote\nNo quote yet.\nManual quote\nRequest quote\nRequirement\nProduct\nAluminium Container & Lid (8325)\nQuantity\n20,000 pcs\nDeliver to\nDubai\nContact\nName\nQA Website Visitor\nPhone\n+971500000124\nPhone status\nUnknown\nEmail\nqa.visitor@example.com\nPrefers\nWhatsApp\nLanguage\nen\nAI\nOn\nTake over\nPause (exception)\n- Buyer asks whether Arifa Pack makes aluminium food containers with lids; we confirmed yes. - Products offered so far: 83120 (packed 1 × 400 pcs) and 73365 (packed 1 × 100 pcs). - Open: buyer has not stated quantity, destination, food type, or container size yet. - Buyer is waiting for us to ask what food or size they need and which product fits.\n13m ago\nBuyer\nSend\nCall\nBuyer asked to stop?\nI shared my personal contact\nActivity\nToday\nSystem · Web chat\nDeal D-2026-00005 opened via web_chat\n5:14 PM\nQA Website Visitor · Web chat\nHello, do you make aluminium food containers with lids?\n5:14 PM\nAI · Web chat\nHello, I am the AI assistant for Arifa Pack. Yes, we make aluminium food containers with matching lids, such as our 83120 container shown on your screen, packed 1 × 400 pcs, and our 73365 container packed 1 × 100 pcs. What kind of food or size do you have in mind?\n5:14 PM\nAI contact details captured · 5:14 PM\nAI contact details captured · 5:14 PM\nSystem contact details captured · 5:14 PM\nSystem requirement updated: application, delivery_city, product_text, quantity, unit · 5:14 PM\nSystem website enquiry (Contact page) Products: Aluminium Container & Lid (8325) Families: Aluminium Containers Quantity: 20,000 a month Delivery: Dubai Reply by: WhatsApp Message: Weekly deliveries please · 5:14 PM\nSystem deal assigned to E2E Salesperson Two (round robin) · 5:14 PM",
+    "loadMs": 3063,
+    "calls": [
+     "POST /v1/auth/refresh 200 24ms",
+     "GET /v1/auth/me 200 32ms",
+     "GET /v1/inbox 200 42ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198 200 53ms",
+     "GET /v1/users 200 45ms",
+     "GET /v1/change-requests?status=open&deal_id=01a236e4-1809-756c-8c01-764268df4198 200 37ms",
+     "GET /v1/approvals?status=open&limit=100 200 38ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198/quotes 200 43ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198/timeline 200 45ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_md_deal.png"
+   },
+   "/deals/unknown": {
+    "url": "/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "headings": [],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "This deal doesn't exist or isn't assigned to you.\nBack to pipeline",
+    "failedCalls": [
+     {
+      "call": "GET /v1/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "status": 404
+     }
+    ],
+    "shot": "live-test/results/e2e/crm/03_md_deal_unknown.png"
+   }
+  },
+  "sessionReused": false,
+  "settingsTabs": [
+   "Business",
+   "Users",
+   "Prices",
+   "Channels",
+   "Message texts",
+   "Company",
+   "Kill switch"
+  ],
+  "pageErrors": []
+ },
+ "admin": {
+  "role": "admin",
+  "user": "e2eadmin",
+  "screens": {
+   "/": {
+    "url": "/",
+    "headings": [
+     "Good evening",
+     "Follow-up timeline",
+     "Waiting for you",
+     "New deals",
+     "Other follow-ups"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Good evening\nYou're all caught up.\nWaiting for you\n0\nOverdue\n0\nNew deals\n2\nAI paused\n1\nFollow-up timeline\nNo follow-ups today between 9 AM and 9 PM\n9 AM\n11 AM\n1 PM\n3 PM\n5 PM\n7 PM\n9 PM\nWaiting for you\n0\nNothing waiting\nOpen deals\n5\nNew\n2\nQualified\n2\nQuotation\n1\nNegotiation\n—\nReady to close\n—\nPayment\n—\nNew deals\n2\nD\nD-2026-00005\nAI is talking to the buyer\n13m ago\nQualify\nD\nD-2026-00001\nAI is talking to the buyer\n18m ago\nQualify\nOther follow-ups\nAll caught up",
+    "loadMs": 2544,
+    "calls": [
+     "POST /v1/auth/refresh 200 53ms",
+     "GET /v1/deals?limit=100 200 24ms",
+     "GET /v1/auth/me 200 29ms",
+     "GET /v1/inbox 200 43ms",
+     "GET /v1/users 200 37ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_today.png"
+   },
+   "/inbox": {
+    "url": "/inbox",
+    "headings": [
+     "Inbox"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Inbox\n0 waiting\nNothing waiting",
+    "loadMs": 2560,
+    "calls": [
+     "POST /v1/auth/refresh 200 24ms",
+     "GET /v1/auth/me 200 20ms",
+     "GET /v1/inbox 200 28ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_inbox.png"
+   },
+   "/pipeline": {
+    "url": "/pipeline",
+    "headings": [
+     "Pipeline",
+     "New",
+     "Qualified",
+     "Quotation",
+     "Negotiation",
+     "Ready to close",
+     "Payment",
+     "Won",
+     "Lost"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\n5 open deals\nCSV\nExcel\nBoard\nTable\nOpen deals\n5\nWon\n0\nAll owners\nE2E Salesperson\nE2E Salesperson Two\nQA Test Salesperson\nSort: Default\nSort: Due soonest\nSort: Recently updated\nAll products\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML PLASTIC RECT CON/LID BLACK\n14082 /5115 ALUMINIUM CONTAINER\n22 ALU POT ROUND\n22 ALU POT ROUND GOLD\n25 ALU POT ROUND RETAIL\n25 ALU POT ROUND\n25 ALU POT ROUND GOLD\n29 ALU POT ROUND RETAIL\n29 ALU POT ROUND\n8389 LID\n30 CM CLING FILM\n30 CM ALUMINIUM FOIL\n3180 ALUMINIUM CONTAINER ROUND\n3180 LID ROUND\n34 ALU POT ROUND RETAIL\n34 ALU POT ROUND\n34 ALU POT ROUND GOLD\n37.5 SQ FT ALUMINIUM FOIL\n39 ALU POT ROUND\n45 CM ALUMINIUM FOIL\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM CLING FILM\n45 CM ALUMINIUM FOIL\n45 CM ALUMINIUM FOIL\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\n500ML PLASTIC RECT CON/LID CLEAR\n500ML PLASTIC RECT CON/LID BLACK\n5186 ALU ROUND PLATTER\n6175 ALU PLATTER\n650ML PLASTIC RECTANGULAR CONTAINER CLEAR\n650ML PLASTIC RECTANGULAR CONTAINER BLACK\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID CLEAR\n650ML PLASTIC RECT CON/LID BLACK\n650ML PLASTIC RECT CON/LID BLACK\n65180 ALUMINIUM PLATTER\n65220 ALUMINIUM PLATTERS\n6550 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER\n6586 ALUMINIUM PLATTER RETAIL\n7148 ALU ROUND CONTAINER\n73365 ALUMINIUM CONTAINER\n73365 LID\n73365 ALU CONTAINER / LID\n750ML PLASTIC RECTANGULAR CONTAINER CLEAR\n750ML PLASTIC RECTANGULAR CONTAINER BLACK\n750ML PLASTIC RECT CON/LID BLACK\n831120 LID\n83120 ALUMINIUM CONTAINER\n83120 LID\n83120 ALUMINIUM CONTAINER / LID\n83120 L - ALU CONTAINER\n83120 L - LID\n83160 ALUMINIUM CONTAINER\n83160 LID\n83185 ALUMINIUM CONTAINER\n83185 LID\n83185 ALUMINIUM CONTAINER / LID\n83185 ALUMINIUM CONTAINER / LID\n83190 ALUMINIUM CONTAINER\n83190 LID\n83190 ALU CONTAINER / LID\n83190 ALU CONTAINER / LID\n83241 ALUMINIUM CONTAINER\n83241 LID\n83241 ALU CONTAINER / LID\n83241 ALU CONTAINER / LID\n8325 ALUMINIUM CONTAINER\n8325 LID\n8342 R ALUMINUM CONTAINER\n8342 LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALUMINIUM CONTAINER / LID\n8342 ALU CONTAINER\n8357 ALUMINIUM CONTAINER\n8357 LID\n8367 ALUMINIUM CONTAINER\n8367 LID\n8368 ALUMINIUM CONTAINER\n8368 LID\n8389 ALUMINIUM CONTAINER / LID\n8389 ALUMINIUM CONTAINER / LID\n8389 E ALUMINIUM CON / LID\n8389 E ALUMINIUM CONTAINER\n8389 ALUMINIUM CONTAINER\n8389 LS ALU CONTAINER\n8390 /1077 ALUMINIUM CONTAINER\n8390 /1077 LID\n8576 3COM ALUMINIUM CONTAINER\n8576/8582 LID\n8582 ALUMINIUM CONTAINER\n",
+    "loadMs": 2750,
+    "calls": [
+     "POST /v1/auth/refresh 200 24ms",
+     "GET /v1/change-requests?status=open 200 62ms",
+     "GET /v1/deals?limit=100 200 63ms",
+     "GET /v1/products 200 93ms",
+     "GET /v1/change-requests?status=closed 200 93ms",
+     "GET /v1/inbox 200 93ms",
+     "GET /v1/auth/me 200 163ms",
+     "GET /v1/users 200 22ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_pipeline.png"
+   },
+   "/requests": {
+    "url": "/requests",
+    "headings": [
+     "Requests"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Requests\n0 open\nOpen\nClosed\nNo open requests",
+    "loadMs": 2551,
+    "calls": [
+     "POST /v1/auth/refresh 200 38ms",
+     "GET /v1/change-requests?status=open 200 36ms",
+     "GET /v1/deals?limit=100 200 37ms",
+     "GET /v1/auth/me 200 41ms",
+     "GET /v1/inbox 200 50ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_requests.png"
+   },
+   "/contacts": {
+    "url": "/contacts",
+    "headings": [
+     "Contacts"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Contacts\nContacts\nCompanies\nCSV\nExcel\nName\tPhone\tPrefers\tAdded\nQA Website Visitor\n+971500000124\nUnknown · qa.visitor@example.com\nWhatsApp\nen\n2 Dec 2026\nweb_chat\nQA Custom Buyer\n+971502221231\nNot reached\n—\nen\n2 Dec 2026\nmanual\nQA Buyer\nPurchasing Manager\n+971508770693\nNot reached\nWhatsApp\nen\n2 Dec 2026\nmanual\n—\n—\nUnknown\n—\nen\n2 Dec 2026\nweb_chat",
+    "loadMs": 2558,
+    "calls": [
+     "POST /v1/auth/refresh 200 22ms",
+     "GET /v1/contacts?limit=100 200 22ms",
+     "GET /v1/auth/me 200 28ms",
+     "GET /v1/inbox 200 29ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_contacts.png"
+   },
+   "/orders": {
+    "url": "/orders",
+    "headings": [
+     "Orders"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Orders\nCSV\nExcel\nAll\nIn production\nReady\nShipped\nDelivered\nNo orders yet\nOrders appear when a deal is marked Won.",
+    "loadMs": 2573,
+    "calls": [
+     "POST /v1/auth/refresh 200 21ms",
+     "GET /v1/auth/me 200 28ms",
+     "GET /v1/orders?limit=100 200 36ms",
+     "GET /v1/deals?limit=100 200 37ms",
+     "GET /v1/inbox 200 38ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_orders.png"
+   },
+   "/products": {
+    "url": "/products",
+    "headings": [
+     "Products"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Products\n320 products\nImport / export\nCSV\nExcel\nAll categories\nErp for sale\nErp not for sale\nQuotable only\nProduct\tCategory\tMOQ\tDelivery\tIn stock\tQuoting\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\n1000ML-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n34 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\n1000ML-02-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n75 1*500 PCS\navailable\nNot quotable\n1000ML PLASTIC RECT CON/LID BLACK\n1000-ML-RETAIL-02-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n3 1*5 PCS\navailable\nNot quotable\n14082 /5115 ALUMINIUM CONTAINER\n14082-01-ARF-1X1500-PCS\nErp for sale\n—\nCarton 1500\n—\n100 1*1500 PCS\navailable\nNot quotable\n22 ALU POT ROUND\n22POT-01-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n2 4*50 PCS\navailable\nNot quotable\n22 ALU POT ROUND GOLD\n22POT-02-ARF-4X50-PCS\nErp for sale\n—\nCarton 200\n—\n1 4*50 PCS\navailable\nNot quotable\n25 ALU POT ROUND RETAIL\n25-ALU-POT-ROUND-RET-5-PC-ARF-PACKET\nErp for sale\n—\n—\n16 PACKET\navailable\nNot quotable\n25 ALU POT ROUND\n25POT-01-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n2 6*25 PCS\navailable\nNot quotable\n25 ALU POT ROUND GOLD\n25POT-02-ARF-6X25-PCS\nErp for sale\n—\nCarton 150\n—\n1 6*25 PCS\navailable\nNot quotable\n29 ALU POT ROUND RETAIL\n29-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n2 1*5 PCS\navailable\nNot quotable\n29 ALU POT ROUND\n29POT-02-ARF-2X50-PCS\nErp for sale\n—\nCarton 100\n—\n80 2*50 PCS\navailable\nNot quotable\n8389 LID\n2-ARF-1X1000-PCS · hidden on website\nErp for sale\n—\nCarton 1000\n—\n3,314.1 1*1000 PCS\navailable\nNot quotable\n30 CM CLING FILM\n30CMFILM-01-NJM-1X1.000-KG\nErp for sale\n—\n—\n2 1*1.000 KG\navailable\nNot quotable\n30 CM ALUMINIUM FOIL\n30CM-NJM-1X1.500-KG\nErp for sale\n—\n—\n2 1*1.500 KG\navailable\nNot quotable\n3180 ALUMINIUM CONTAINER ROUND\n3180-01-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n278 1*500 PCS\navailable\nNot quotable\n3180 LID ROUND\n3180-03-ARF-1X500-PCS\nErp for sale\n—\nCarton 500\n—\n316 1*500 PCS\navailable\nNot quotable\n34 ALU POT ROUND RETAIL\n34-ALU-POT-ROUND-RET-5-PC-ARF-1X5-PCS\nErp for sale\n—\nCarton 5\n—\n1 1*5 PCS\navailable\nNot quotable\n34 ALU POT ROUND\n34POT-01-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n34 ALU POT ROUND GOLD\n34POT-02-ARF-2X38-PCS\nErp for sale\n—\nCarton 76\n—\n1 2*38 PCS\navailable\nNot quotable\n37.5 SQ FT ALUMINIUM FOIL\n37.5-SQFT-01-NJM-CARTON · hidden on website\nErp for sale\n—\n—\n1.25 CARTON\navailable\nNot quotable\n39 ALU POT ROUND\n39POT-02-ARF-1X50-PCS\nErp for sale\n—\nCarton 50\n—\n5 1*50 PCS\navailable\nNot quotable\n45 CM ALUMINIU",
+    "loadMs": 3015,
+    "calls": [
+     "POST /v1/auth/refresh 200 23ms",
+     "GET /v1/stock 200 35ms",
+     "GET /v1/products 200 40ms",
+     "GET /v1/auth/me 200 259ms",
+     "GET /v1/inbox 200 259ms",
+     "GET /v1/users 200 33ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_products.png"
+   },
+   "/stock": {
+    "url": "/stock",
+    "headings": [
+     "Stock"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Stock\n320 items\nItem\tUnit\tReserved\tOn hand\n1000ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n3\nEdit\n1000ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n34\nEdit\n1000ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n75\nEdit\nOUTER CTN 1000ML PLA CON 605L* 265W* 350H\nFinished\nPIECES\n0\n1,501\nEdit\n100 SQFT FOIL INNER 41CM*24.8CM\nFinished\nPIECES\n0\n522\nEdit\n14082 /5115 ALUMINIUM CONTAINER\nFinished\n1*1500 PCS\n0\n100\nEdit\nOUTER CTN 14082 CON 450L*360W*185H\nFinished\nPIECES\n0\n246\nEdit\nOUTER CTN 14082 CON PLAIN 450L*365W*370H\nFinished\nPIECES\n0\n636\nEdit\n8389 LID\nFinished\n1*1000 PCS\n0\n3,314.1\nEdit\nOUTER CTN 200 SQFT FOIL 235 L* 180W * 340H\nFinished\nPIECES\n0\n607\nEdit\n30CM 200 SQFT FOIL INNER 316L * 58W * 58H\nFinished\nPIECES\n0\n783\nEdit\n200 SQFT FOIL INNER 43.8CM*28.8CM\nFinished\nPIECES\n0\n423\nEdit\n200 SQFT FOIL INNER 44.5CM*30CM\nFinished\nPIECES\n0\n504\nEdit\n22 ALU POT ROUND\nFinished\n4*50 PCS\n0\n2\nEdit\n22 ALU POT ROUND GOLD\nFinished\n4*50 PCS\n0\n1\nEdit\n25 ALU POT ROUND RETAIL\nFinished\nPACKET\n0\n16\nEdit\n25 ALU POT ROUND\nFinished\n6*25 PCS\n0\n2\nEdit\n25 ALU POT ROUND GOLD\nFinished\n6*25 PCS\n0\n1\nEdit\n29 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n2\nEdit\n29 ALU POT ROUND\nFinished\n2*50 PCS\n0\n80\nEdit\n30CM FOIL INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n53,597\nEdit\n30CM FILM INNER 335L * 90W * 90H\nFinished\nPIECES\n0\n8\nEdit\nOUTER CTN 30*150 CM FOIL / FILM 350L *285W *193H\nFinished\nPIECES\n0\n2,268\nEdit\n3180 ALUMINIUM CONTAINER ROUND\nFinished\n1*500 PCS\n0\n278\nEdit\n3180 LID ROUND\nFinished\n1*500 PCS\n0\n316\nEdit\nOUTER CTN 3180 CON 400L*400W*235H\nFinished\nPIECES\n0\n289\nEdit\n34 ALU POT ROUND RETAIL\nFinished\n1*5 PCS\n0\n1\nEdit\n34 ALU POT ROUND\nFinished\n2*38 PCS\n0\n1\nEdit\n34 ALU POT ROUND GOLD\nFinished\n2*38 PCS\n0\n1\nEdit\nOUTER CTN 37.5 SQFT FOIL 340L * 230W * 482H\nFinished\nPIECES\n0\n157\nEdit\n39 ALU POT ROUND\nFinished\n1*50 PCS\n0\n5\nEdit\n45 CM ALUMINIUM FOIL\nFinished\n1*1.500 KG\n0\n122\nEdit\n45 CM CLING FILM\nFinished\n1*1.000 KG\n0\n1\nEdit\n45CM FOIL INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n30,198\nEdit\n45CM FILM INNER 475L * 90W * 90H\nFinished\nPIECES\n0\n5,444\nEdit\nOUTER CTN 45 FOIL / FILM ARIFA 489*285*193 (3PLY)\nFinished\nPIECES\n0\n1,274\nEdit\n500ML PLASTIC RECT CON/LID CLEAR\nFinished\n1*5 PCS\n0\n31\nEdit\n500ML PLASTIC RECT CON/LID BLACK\nFinished\n1*5 PCS\n0\n84\nEdit\n500ML PLASTIC RECTANGULAR CONTAINER CLEAR\nFinished\n1*500 PCS\n0\n115\nEdit\n500ML PLASTIC RECTANGULAR CONTAINER BLACK\nFinished\n1*500 PCS\n0\n29\nEdit\nOUTER CTN 500ML PLA CON 605L* 235W* 350H\nFinished\nPIECES\n0\n628\nEdit\n5186 ALU ROUND PLATTER\nFinished\n1*400 P",
+    "loadMs": 2595,
+    "calls": [
+     "POST /v1/auth/refresh 200 25ms",
+     "GET /v1/auth/me 200 39ms",
+     "GET /v1/stock 200 47ms",
+     "GET /v1/products 200 47ms",
+     "GET /v1/inbox 200 47ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_stock.png"
+   },
+   "/dashboards": {
+    "url": "/dashboards",
+    "headings": [
+     "Dashboards",
+     "My open deals"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Dashboards\nFrom\nTo\nWaiting for me\n0\nAverage response\n—\nQuotes sent\n0\nDeals won\n0\nMy open deals\nNo data for this period",
+    "loadMs": 2550,
+    "calls": [
+     "POST /v1/auth/refresh 200 31ms",
+     "GET /v1/auth/me 200 36ms",
+     "GET /v1/inbox 200 47ms",
+     "GET /v1/dashboards/salesperson?period_from=2026-11-02&period_to=2026-12-02 200 54ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_dashboards.png"
+   },
+   "/settings": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nAI assistant name\nName the AI introduces itself with\nAI max concessions default\nFallback when a margin rule does not set it\nApproval alert hours\nManager alert/call hours; timer waits outside\nTz\nEnd\nStart\nApproval call attempts\nScripted calls to the approver before MD escalation\nApproval call gap minutes\nGap between approver calls\nApproval md value limit aed\nOff (null) in v1. When set, quotes above this AED total also need the MD\nApproval reminder minutes\nWhatsApp reminder, alert call, escalation to the manager (§16)\n30\n60\n120\nApproval window minutes\nEscalate a pending approval to the manager after N alert-hour minutes (§16)\nAssignment rules\nOptional rules in order: language, country, category (§9)\nChange request SLA working hours\nPromise to the buyer: updated quotation within N working hours (§13)\nCompany profile\nLetterhead, logo and bank details on quotes; empty fields come from company.yaml (18 Nov)\nTrn\nBank\nLogo\nName\nEmail\nPhone\nAddress\nTeam mobile\nContact hours\nBuyer contact hours in buyer local time\nEnd\nStart\nDelivery calc\nv2: delivery-time calculation\nOff\nNews digest\nv2: shipping-risk news digest\nOff\nPrice scraper\nv2: raw-material price scraping\nOff\nFollowup weekend days by country\nISO weekdays off per buyer country; follow-ups move to the next working day (§16)\nSa\nGrant ttl hours\nSend grant lifetime (separate from quote validity)\nNegotiation below range reply minutes\nPromise made to the buyer when the AI pauses\nNegotiation free samples allowed\nMay the AI promise free samples or freebies (§12.2 rule 6)\nOff\nNegotiation max steps\nEqual concession steps from list price to minimum (§12.1)\nNotifications order status to buyer\nSend the buyer a WhatsApp update for each order status (§15.3, client choice)\nOff\nOptout ask reason\n§8.1 step 4: a \"reply to tell us why\" line in the STOP confirmation. Off until a lawyer confirms it is not marketing (UAE, GCC, EU, India)\nOff\nOptout live minutes\n§8.1 step 6: a buyer who replied within this many minutes is in a live conversation (the AI may ask one question)\nOptout unclear answer hours\n§8.1 step 6: no answer to the \"should we stop?\" question within this many hours is an opt-out\nPricing digest time\nDaily price-proposal digest to the manager (UAE)\nPricing mode\nv1: price list (list + minimum per tier). \"cost\" = v2 cost build-up\nPricing stale block days\nBlock new quotes after this many days\nPricing stale warn days\nWarn when material rates are not reviewed\nQ",
+    "loadMs": 2583,
+    "calls": [
+     "POST /v1/auth/refresh 200 24ms",
+     "GET /v1/auth/me 200 20ms",
+     "GET /v1/inbox 200 30ms",
+     "GET /v1/settings 200 11ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings.png"
+   },
+   "/settings#Business": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nAI assistant name\nName the AI introduces itself with\nAI max concessions default\nFallback when a margin rule does not set it\nApproval alert hours\nManager alert/call hours; timer waits outside\nTz\nEnd\nStart\nApproval call attempts\nScripted calls to the approver before MD escalation\nApproval call gap minutes\nGap between approver calls\nApproval md value limit aed\nOff (null) in v1. When set, quotes above this AED total also need the MD\nApproval reminder minutes\nWhatsApp reminder, alert call, escalation to the manager (§16)\n30\n60\n120\nApproval window minutes\nEscalate a pending approval to the manager after N alert-hour minutes (§16)\nAssignment rules\nOptional rules in order: language, country, category (§9)\nChange request SLA working hours\nPromise to the buyer: updated quotation within N working hours (§13)\nCompany profile\nLetterhead, logo and bank details on quotes; empty fields come from company.yaml (18 Nov)\nTrn\nBank\nLogo\nName\nEmail\nPhone\nAddress\nTeam mobile\nContact hours\nBuyer contact hours in buyer local time\nEnd\nStart\nDelivery calc\nv2: delivery-time calculation\nOff\nNews digest\nv2: shipping-risk news digest\nOff\nPrice scraper\nv2: raw-material price scraping\nOff\nFollowup weekend days by country\nISO weekdays off per buyer country; follow-ups move to the next working day (§16)\nSa\nGrant ttl hours\nSend grant lifetime (separate from quote validity)\nNegotiation below range reply minutes\nPromise made to the buyer when the AI pauses\nNegotiation free samples allowed\nMay the AI promise free samples or freebies (§12.2 rule 6)\nOff\nNegotiation max steps\nEqual concession steps from list price to minimum (§12.1)\nNotifications order status to buyer\nSend the buyer a WhatsApp update for each order status (§15.3, client choice)\nOff\nOptout ask reason\n§8.1 step 4: a \"reply to tell us why\" line in the STOP confirmation. Off until a lawyer confirms it is not marketing (UAE, GCC, EU, India)\nOff\nOptout live minutes\n§8.1 step 6: a buyer who replied within this many minutes is in a live conversation (the AI may ask one question)\nOptout unclear answer hours\n§8.1 step 6: no answer to the \"should we stop?\" question within this many hours is an opt-out\nPricing digest time\nDaily price-proposal digest to the manager (UAE)\nPricing mode\nv1: price list (list + minimum per tier). \"cost\" = v2 cost build-up\nPricing stale block days\nBlock new quotes after this many days\nPricing stale warn days\nWarn when material rates are not reviewed\nQ",
+    "calls": [],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings_business.png"
+   },
+   "/settings#Users": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nUser\nName\tRole\tStatus\tGets deals in\tAlerts\tCovers\nE2E Admin\ne2eadmin@kairoxaitech.com\nAdmin\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Content Editor\ne2eeditor@kairoxaitech.com\nContent editor\nActive\nNo authenticator\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Sales Manager\ne2emanager@kairoxaitech.com\nManager\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Managing Director\ne2emd@kairoxaitech.com\nMD\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Salesperson\ne2esales@kairoxaitech.com\nSales\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nE2E Salesperson Two\ne2esales2@kairoxaitech.com\nSales\nActive\nAuthenticator set up\n—\nIn the CRM, browser, WhatsApp\n—\nQA Test Salesperson\nqa.user.1796217183@example.com\nSales\n+971500000101\nInactive\nNo authenticator\nen, ar · AE, SA\nEmail, In the CRM\n—",
+    "calls": [
+     "GET /v1/users 200 28ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings_users.png"
+   },
+   "/settings#Channels": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Numbers and addresses",
+     "Message templates"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nNumbers and addresses\nNothing here\nMessage templates\nTemplate\nTemplate\tChannel\tVersion\tMeta approval\nqa_quote_followup\nHello {{1}}, your quote {{2}} is ready. Reply here with any question.\nWhatsApp\nUtility · en\nv1\nNot live yet\nDraft\nSubmitted\nApproved\nRejected\nPaused",
+    "calls": [
+     "GET /v1/admin/channel-accounts 200 20ms",
+     "GET /v1/admin/message-templates 200 24ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings_channels.png"
+   },
+   "/settings#Message texts": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nAI\nBuyer\nStaff\nWhat the AI says in fixed situations. Write in English; the AI translates.\nChange request\nA buyer asks for a change the AI may not decide (an open request, #113: ends with a follow-up question). {name} = the salesperson, {hours} = the SLA.\nGood question — I've passed this to {name}. You'll get an updated quotation within {hours} working hours. Meanwhile, would you like a sample or the lid option?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHandoff\nThe AI hands the chat to a person.\nA member of our team will reply to you shortly.\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHandover ack\nOutside working hours on a handed-over deal (§14.6). {name} = the salesperson.\nThanks — {name} will reply in the morning.\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold again\nD65 (#113): the same open request asked about again: a shorter line (never word for word). {name} = the salesperson.\n{name} is still on it — you'll hear back soon. Anything else I can help with in the meantime?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold again 2\nD65 (#113): the second variant of the shorter holding line.\nThanks for your patience — our team is still on it. Is there anything else you'd like to know meanwhile?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold change request\nD65 (#113): the buyer asks about an open change request (delivery, quantity, print ...) on any channel.\nOur sales team is reviewing your request and will get back to you as soon as possible. Meanwhile, would you like a sample or the lid option?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold review\nD65 (#113): the buyer asks about something the AI handed to the team (a review request).\nOur sales team is looking into this and will get back to you as soon as possible. Meanwhile, can I help you with product details or samples?\nEN · Built-in\nArabic · Translated\nHindi · Translated\nTamil · Translated\nChinese · Translated\nSinhala · Translated\nHold special price\nD65 (#113): the buyer asks about an open special-price request on an",
+    "calls": [
+     "GET /v1/texts 200 15ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings_message-texts.png"
+   },
+   "/settings#Company": {
+    "url": "/settings",
+    "headings": [
+     "Settings",
+     "Letterhead",
+     "Bank details on quotes"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nLetterhead\nCompany name\nAddress\nTRN (15 digits)\nPhone\nEmail\nUpload logo\nBank details on quotes\nAccount name\nBank\nIBAN\nSWIFT (8 or 11 characters)\nPrinted on quotes now · empty fields use the default\nARIFA PACKING & PACKAGING LLC\nAl Jurf Industrial Area 2, Ajman, United Arab Emirates\nNo logo\nTRN REPLACE — UAE VAT TRN (not on the website; Arifa to provide) · +971 6 748 5384 · info@arifapack.com",
+    "calls": [
+     "GET /v1/company 200 13ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings_company.png"
+   },
+   "/settings#Kill switch": {
+    "url": "/settings",
+    "headings": [
+     "Settings"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Settings\nBusiness\nUsers\nChannels\nMessage texts\nCompany\nKill switch\nStopped now: nothing, everything runs normally\nOff\nEverything runs normally\nMarketing\nStops marketing messages\nCalls\nStops AI calls\nText only\nStops calls and voice; text still goes out\nHold\nHolds every outgoing message",
+    "calls": [
+     "GET /v1/admin/kill-switch 200 7ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_settings_kill-switch.png"
+   },
+   "/account": {
+    "url": "/account",
+    "headings": [
+     "E2E Admin",
+     "Sign-in",
+     "Availability"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "E2E Admin\nAdmin · e2eadmin@kairoxaitech.com\nSign-in\nChange password\nSet up authenticator app\nAvailability\nWho covers\nChoose later\nE2E Content Editor\nE2E Sales Manager\nE2E Managing Director\nE2E Salesperson\nE2E Salesperson Two\nI'm away",
+    "loadMs": 2570,
+    "calls": [
+     "POST /v1/auth/refresh 200 51ms",
+     "GET /v1/auth/me 200 17ms",
+     "GET /v1/inbox 200 37ms",
+     "GET /v1/users 200 16ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_account.png"
+   },
+   "/deals/[id]": {
+    "url": "/deals/01a236e4-1809-756c-8c01-764268df4198",
+    "headings": [
+     "QA Website Visitor",
+     "Quote",
+     "Requirement",
+     "Contact",
+     "Buyer",
+     "Activity"
+    ],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "Pipeline\nQW\nQA Website Visitor\nNew\nD-2026-00005 · Aluminium Container & Lid (8325)\nMark lost\nMove to Qualified\nNew\nQualified\nQuotation\nNegotiation\nReady to close\nPayment\nWon\nMissing: Product details\nNext action\n—\nQuantity\n20,000\nNeeded by\n—\nSalesperson\nES\nE2E Salesperson Two\nQuote\nNo quote yet.\nManual quote\nRequest quote\nRequirement\nProduct\nAluminium Container & Lid (8325)\nQuantity\n20,000 pcs\nDeliver to\nDubai\nContact\nName\nQA Website Visitor\nPhone\n+971500000124\nPhone status\nUnknown\nEmail\nqa.visitor@example.com\nPrefers\nWhatsApp\nLanguage\nen\nAI\nOn\n- Buyer asks whether Arifa Pack makes aluminium food containers with lids; we confirmed yes. - Products offered so far: 83120 (packed 1 × 400 pcs) and 73365 (packed 1 × 100 pcs). - Open: buyer has not stated quantity, destination, food type, or container size yet. - Buyer is waiting for us to ask what food or size they need and which product fits.\n14m ago\nBuyer\nSend\nCall\nBuyer asked to stop?\nI shared my personal contact\nActivity\nToday\nSystem · Web chat\nDeal D-2026-00005 opened via web_chat\n5:14 PM\nQA Website Visitor · Web chat\nHello, do you make aluminium food containers with lids?\n5:14 PM\nAI · Web chat\nHello, I am the AI assistant for Arifa Pack. Yes, we make aluminium food containers with matching lids, such as our 83120 container shown on your screen, packed 1 × 400 pcs, and our 73365 container packed 1 × 100 pcs. What kind of food or size do you have in mind?\n5:14 PM\nAI contact details captured · 5:14 PM\nAI contact details captured · 5:14 PM\nSystem contact details captured · 5:14 PM\nSystem requirement updated: application, delivery_city, product_text, quantity, unit · 5:14 PM\nSystem website enquiry (Contact page) Products: Aluminium Container & Lid (8325) Families: Aluminium Containers Quantity: 20,000 a month Delivery: Dubai Reply by: WhatsApp Message: Weekly deliveries please · 5:14 PM\nSystem deal assigned to E2E Salesperson Two (round robin) · 5:14 PM",
+    "loadMs": 3070,
+    "calls": [
+     "POST /v1/auth/refresh 200 80ms",
+     "GET /v1/inbox 200 25ms",
+     "GET /v1/auth/me 200 28ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198 200 39ms",
+     "GET /v1/users 200 29ms",
+     "GET /v1/change-requests?status=open&deal_id=01a236e4-1809-756c-8c01-764268df4198 200 24ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198/quotes 200 27ms",
+     "GET /v1/deals/01a236e4-1809-756c-8c01-764268df4198/timeline 200 32ms"
+    ],
+    "failedCalls": [],
+    "consoleErrors": [],
+    "shot": "live-test/results/e2e/crm/03_admin_deal.png"
+   },
+   "/deals/unknown": {
+    "url": "/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "headings": [],
+    "errLines": [],
+    "demoBadge": false,
+    "nextPortal": 1,
+    "text": "This deal doesn't exist or isn't assigned to you.\nBack to pipeline",
+    "failedCalls": [
+     {
+      "call": "GET /v1/deals/0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "status": 404
+     }
+    ],
+    "shot": "live-test/results/e2e/crm/03_admin_deal_unknown.png"
+   }
+  },
+  "sessionReused": false,
+  "settingsTabs": [
+   "Business",
+   "Users",
+   "Channels",
+   "Message texts",
+   "Company",
+   "Kill switch"
+  ],
+  "pageErrors": []
+ }
+}

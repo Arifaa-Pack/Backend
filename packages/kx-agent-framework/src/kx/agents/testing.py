@@ -13,8 +13,8 @@ import re
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
-from decimal import Decimal
-from typing import Any, Literal
+from decimal import ROUND_CEILING, Decimal
+from typing import Any, Final, Literal
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
@@ -26,9 +26,14 @@ from pydantic import BaseModel, PrivateAttr
 from kx.core.contracts import (
     AiRole,
     AllowedPrice,
+    CartonPlan,
     ChangeField,
     ChangeType,
     Channel,
+    ChannelLink,
+    CheckKind,
+    ContactCheckView,
+    ContactOutcome,
     ContactPatch,
     ContactView,
     CounterVerdict,
@@ -36,15 +41,25 @@ from kx.core.contracts import (
     DealContext,
     DealStage,
     DeliveryEstimateView,
+    LinkOutcome,
     OptOutScope,
     OutboundRequest,
     QualifyResult,
+    QuoteEmailCopy,
     QuoteLineView,
     QuoteView,
     RequirementPatch,
+    RequirementView,
     VariantView,
     WebEnquiry,
 )
+from kx.core.errors import NotFound, RuleViolation
+from kx.core.identity import recipient_hash
+
+# #229 (16 Dec): the line the first reply of a conversation gets when it does not say it is the AI assistant
+# (AgentService's default company name; the app passes the real one)
+INTRO: Final = "I'm the company's AI assistant."
+INTRO_AR: Final = "أنا المساعد الذكي لشركة the company."
 
 
 class ScriptedChatModel(BaseChatModel):
@@ -175,6 +190,16 @@ def make_deal(
     )
 
 
+def _ref(kind: Literal["email", "phone"], address: str | None) -> str | None:
+    """As the CRM's ContactView.email_ref / phone_ref (WP-H7): the stored address as a hash."""
+    if not address:
+        return None
+    try:
+        return recipient_hash(kind, address)
+    except ValueError:
+        return None
+
+
 class FakeCrmGateway:
     """In-memory CrmGateway. `secret_unit_cost` exists only to prove nothing exposes it."""
 
@@ -183,33 +208,186 @@ class FakeCrmGateway:
         self.verdicts = list(verdicts)
         self.secret_unit_cost = Decimal("0.1234")  # never part of any DTO
         self.calls: list[tuple[str, Any]] = []
+        self.english: dict[int, str] = {}  # #323: the English saved per timeline line
+        self.bases: list[str | None] = []  # D67: what each counter was tied to
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
+        # #115 (D6b): the buyer's other deals, opened during a test (`deal` stays the live primary deal: tests
+        # replace it to change what the AI sees)
+        self.others: dict[uuid.UUID, DealContext] = {}
+        self.refuse_update: str | None = None  # a RuleViolation reason update_requirement answers with
+        self.resolved_current: uuid.UUID | None = None  # the `current` deal the last resolve_deal was given
+        self.outcome: ContactOutcome | None = None  # #175 / #297: what set_contact answers (None = saved)
+        # #179: what the contact check shows next (once: as the CRM, the same details are never shown twice)
+        self.check: ContactCheckView = ContactCheckView()
+        self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_telegram / link_whatsapp answer
 
     async def resolve_deal(
-        self, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None
+        self,
+        channel: Channel,
+        address: str | None,
+        visitor_ref: uuid.UUID | None,
+        current: uuid.UUID | None = None,
     ) -> uuid.UUID:
+        self.resolved_current = current
+        if current is not None and current in self.others:  # the conversation stays on the deal it moved to
+            return current
         return self.deal.deal_id
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:
-        return self.deal
+        return self.others.get(deal_id, self.deal)
 
     async def update_requirement(self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
         self.calls.append(("update_requirement", patch))
+        if self.refuse_update is not None:
+            raise RuleViolation("refused by the CRM", reason=self.refuse_update)
 
-    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> None:
+    async def open_deal(
+        self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
+    ) -> uuid.UUID:
+        """#115 (D6b): a NEW deal for the same buyer, its first line the new product (#223: or a separate
+        order)."""
+        self.calls.append(
+            ("open_deal", first_line) if not separate_order else ("open_deal_separate", first_line)
+        )
+        line = RequirementView(
+            requirement_id=uuid.uuid4(),
+            product_sku=first_line.product_sku,
+            product_text=first_line.product_text,
+            spec={},
+            quantity=first_line.quantity,
+            unit=first_line.unit or "pcs",
+            application=None,
+            delivery_country=None,
+            delivery_city=None,
+            needed_by=None,
+        )
+        new = (await self.deal_context(deal_id)).model_copy(
+            update={
+                "deal_id": uuid.uuid4(),
+                "number": f"D-NEW-{len(self.others) + 1}",
+                "stage": DealStage.NEW,
+                "requirements": (line,),
+                "latest_quote": None,
+                "allowed_prices": (),
+            }
+        )
+        self.others[new.deal_id] = new
+        return new.deal_id
+
+    async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
+        self.calls.append(("other_deal", number))
+        for d in (self.deal, *self.others.values()):
+            if d.number == number and d.deal_id != deal_id:
+                return d.deal_id
+        raise NotFound(f"no other open deal {number!r}")
+
+    async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
+        """4 Dec: the chat joins the deal's buyer; the conversation continues on that deal. 19 Dec:
+        `link_outcome` plays a second account (`link_used`) or another buyer's chat (`chat_taken`)."""
+        self.calls.append(("link_telegram", (deal_id, chat_id)))
+        if self.link_outcome != "linked":
+            return ChannelLink(outcome=self.link_outcome)
+        return ChannelLink(deal_id=deal_id)
+
+    async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
+        """#165: the number joins the deal's buyer; the conversation continues on that deal."""
+        self.calls.append(("link_whatsapp", (deal_id, phone)))
+        if self.link_outcome != "linked":
+            return ChannelLink(outcome=self.link_outcome)
+        return ChannelLink(deal_id=deal_id)
+
+    async def plan_cartons(
+        self,
+        deal_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        units_per_carton: Decimal | None,
+        *,
+        confirmed: bool,
+        source: str,
+        actor: AiRole,
+    ) -> CartonPlan | None:
+        """4 Dec / #284: 20 units of 1,000 pieces on every line; cartons in units, rounded up (the CRM's
+        way)."""
+        self.calls.append(("plan_cartons", (units_per_carton, confirmed, source)))
+        if units_per_carton is None:
+            return None
+        cartons = int((Decimal(20) / units_per_carton).to_integral_value(rounding=ROUND_CEILING))
+        return CartonPlan(
+            pieces=Decimal(20_000),
+            pieces_per_carton=int(units_per_carton * 1000),
+            cartons=cartons,
+            source="buyer" if source == "buyer" else "ai_suggestion",
+            status="confirmed" if confirmed else "suggested",
+            units=Decimal(20),
+            units_per_carton=units_per_carton,
+        )
+
+    async def set_contact(self, deal_id: uuid.UUID, patch: ContactPatch, actor: AiRole) -> ContactOutcome:
+        """As the CRM: the details land on the deal's contact (a tool reads them back). A test sets `outcome`
+        to play a detail that belongs to another saved buyer (#175, #297)."""
         self.calls.append(("set_contact", patch))
+        if self.outcome is not None:
+            return self.outcome
+        c = self.deal.contact
+        update = {
+            "name": patch.name or c.name,
+            "has_phone": c.has_phone or patch.phone is not None,
+            "has_email": c.has_email or patch.email is not None,
+            "preferred_channel": patch.preferred_channel or c.preferred_channel,
+            "email_ref": _ref("email", patch.email) or c.email_ref,
+            "phone_ref": _ref("phone", patch.phone) or c.phone_ref,
+        }
+        self.deal = self.deal.model_copy(update={"contact": c.model_copy(update=update)})
+        return ContactOutcome(
+            phone="saved" if patch.phone else "none", email="saved" if patch.email else "none"
+        )
 
-    async def try_qualify(self, deal_id: uuid.UUID, actor: AiRole) -> QualifyResult:
+    async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
+        """#179: the details a test set in `check`, shown once."""
+        shown, self.check = self.check, ContactCheckView()
+        if shown.details:
+            self.calls.append(("contact_check", tuple(kind for kind, _ in shown.details)))
+        return shown
+
+    async def note_probable_buyer(
+        self, deal_id: uuid.UUID, earlier_deals: tuple[uuid.UUID, ...], actor: AiRole
+    ) -> None:
+        self.calls.append(("note_probable_buyer", earlier_deals))
+
+    async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
+        self.calls.append(("confirm_contact", wrong))
+        ticked = not wrong
+        if ticked:
+            c = self.deal.contact
+            self.deal = self.deal.model_copy(update={"contact": c.model_copy(update={"confirmed": True})})
+        return ticked
+
+    async def try_qualify(
+        self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
+    ) -> QualifyResult:
         self.calls.append(("try_qualify", None))
-        return QualifyResult(qualified=not self.deal.missing_fields, missing_fields=self.deal.missing_fields)
+        qualified = not self.deal.missing_fields
+        if qualified and self.deal.stage is DealStage.NEW:  # as the CRM does: NEW -> QUALIFIED
+            self.deal = self.deal.model_copy(update={"stage": DealStage.QUALIFIED})
+        return QualifyResult(qualified=qualified, missing_fields=self.deal.missing_fields)
 
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("request_quote", None))
 
+    async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
+        self.calls.append(("quote_by_email_too", None))
+        return "on_approval"
+
     async def evaluate_counter(
-        self, deal_id: uuid.UUID, ask_unit_price: Decimal, ask_quantity: Decimal | None, channel: Channel
+        self,
+        deal_id: uuid.UUID,
+        ask_unit_price: Decimal,
+        ask_quantity: Decimal | None,
+        channel: Channel,
+        basis: str | None = None,
     ) -> CounterVerdict:
         self.calls.append(("evaluate_counter", ask_unit_price))
+        self.bases.append(basis)
         verdict = (
             self.verdicts.pop(0)
             if self.verdicts
@@ -220,13 +398,21 @@ class FakeCrmGateway:
                 concessions_left=0,
             )
         )
-        if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:
-            self.deal = self.deal.model_copy(update={"ai_enabled": False})  # as kx.crm does
+        if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:  # as kx.crm does: an open request (D65)
+            self.deal = self.deal.model_copy(update={"open_request": "special_price"})
         return verdict
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
+        """D65: an open request on the deal; the AI is never turned off here (only an opt-out does that)."""
         self.calls.append(("pause_ai", reason))
-        self.deal = self.deal.model_copy(update={"ai_enabled": False})
+        kind = "special_price" if reason == "below_range" else "review"
+        self.deal = self.deal.model_copy(update={"open_request": self.deal.open_request or kind})
+
+    async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
+        self.calls.append(("realert", why))
+
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        self.calls.append(("read_back_terms", None))
 
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("mark_agreed", None))
@@ -238,7 +424,9 @@ class FakeCrmGateway:
         self.calls.append(("website_enquiry", enquiry))
         return self.deal.deal_id
 
-    async def product_variants(self, website_product_id: str) -> tuple[VariantView, ...]:
+    async def product_variants(
+        self, website_product_id: str, *, deal_id: uuid.UUID | None = None
+    ) -> tuple[VariantView, ...]:
         return self.variants.get(website_product_id, ())
 
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None:
@@ -256,6 +444,15 @@ class FakeCrmGateway:
         actor: AiRole,
     ) -> None:
         self.calls.append(("record_message", direction))
+
+    async def save_english(self, line_id: int, original: str, english: str) -> bool:
+        self.calls.append(("save_english", line_id))
+        self.english[line_id] = english
+        return True
+
+    async def save_winback(self, deal_id: uuid.UUID, task_ref: uuid.UUID, text: str | None) -> bool:
+        self.calls.append(("save_winback", text))
+        return True
 
     async def raise_change_request(
         self,
@@ -280,8 +477,12 @@ class FakeCrmGateway:
         reason: str | None,
         decided_by: str,
         actor: AiRole,
+        deletion_request: bool = False,
+        channel: str = "crm",
     ) -> None:
-        self.calls.append(("record_opt_out", {"scope": scope, "words": exact_words, "reason": reason}))
+        self.calls.append(
+            ("record_opt_out", {"scope": scope, "words": exact_words, "reason": reason, "channel": channel})
+        )
 
     async def flag_unclear_stop(
         self, deal_id: uuid.UUID, *, exact_words: str, live: bool, actor: AiRole

@@ -61,6 +61,27 @@ def test_gemini_standby_only_when_switched_on() -> None:
     )
 
 
+def test_gemini_first_puts_claude_behind_it() -> None:
+    """#315 (16 Dec): a test stack runs on Gemini; Claude answers only when Gemini fails, and only when its
+    key is set (an unconfigured Claude is left out, never called)."""
+    gemini_first = resolve_modes("paid", {}, llm_primary="gemini")
+    assert order(Field.LLM, gemini_first, ALL_VENDORS) == ("gemini", "claude")
+    assert order(Field.LLM, gemini_first, ALL_VENDORS - {"claude"}) == ("gemini",)
+    assert order(Field.LLM, resolve_modes("paid", {}), ALL_VENDORS) == ("claude",)  # default unchanged
+
+
+def test_an_unknown_llm_primary_is_refused() -> None:
+    with pytest.raises(PlatformConfigError, match="LLM_PRIMARY"):
+        resolve_modes("paid", {}, llm_primary="openai")
+
+
+def test_llm_primary_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("KX_PLATFORM__LLM_PRIMARY", "gemini")
+    modes = CoreSettings().modes()
+    assert modes.llm_primary == "gemini"
+    assert order(Field.LLM, modes, ALL_VENDORS)[0] == "gemini"
+
+
 @pytest.mark.parametrize("field", sorted(f.value for f in PAID_ONLY))
 def test_an_explicit_free_for_a_paid_only_field_is_refused(field: str) -> None:
     with pytest.raises(PlatformConfigError):

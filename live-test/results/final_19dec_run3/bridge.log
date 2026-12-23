@@ -1,0 +1,20 @@
+{"event": "bridge.started", "at": "06:55:00", "sender": "buyer.f193.", "minutes": 180.0, "mode": "idle"}
+{"event": "bridge.copied", "at": "06:57:33", "uid": "365", "bytes": 5220, "mode": "import", "s": 2.133}
+{"event": "bridge.copied", "at": "06:58:23", "uid": "366", "bytes": 5412, "mode": "import", "s": 2.076}
+{"event": "bridge.copied", "at": "06:58:57", "uid": "367", "bytes": 5556, "mode": "import", "s": 2.083}
+{"event": "bridge.copied", "at": "06:59:36", "uid": "368", "bytes": 5807, "mode": "import", "s": 2.076}
+{"event": "bridge.copied", "at": "07:00:07", "uid": "369", "bytes": 5699, "mode": "import", "s": 2.073}
+{"event": "bridge.copied", "at": "07:00:34", "uid": "370", "bytes": 5682, "mode": "import", "s": 2.047}
+{"event": "bridge.started", "at": "07:06:58", "sender": "buyer.f193.", "minutes": 180.0, "mode": "idle"}
+{"event": "bridge.copied", "at": "07:07:01", "uid": "365", "bytes": 5220, "mode": "import", "s": 2.178}
+{"event": "bridge.copied", "at": "07:07:04", "uid": "366", "bytes": 5412, "mode": "import", "s": 2.1}
+{"event": "bridge.copied", "at": "07:07:06", "uid": "367", "bytes": 5556, "mode": "import", "s": 2.082}
+{"event": "bridge.copied", "at": "07:07:09", "uid": "368", "bytes": 5807, "mode": "import", "s": 2.058}
+{"event": "bridge.copied", "at": "07:07:11", "uid": "369", "bytes": 5699, "mode": "import", "s": 2.063}
+{"event": "bridge.copied", "at": "07:07:13", "uid": "370", "bytes": 5682, "mode": "import", "s": 2.051}
+{"event": "bridge.copied", "at": "07:07:16", "uid": "372", "bytes": 5217, "mode": "import", "s": 2.043}
+{"event": "bridge.copied", "at": "07:08:24", "uid": "373", "bytes": 5473, "mode": "import", "s": 2.124}
+{"event": "bridge.copied", "at": "07:08:58", "uid": "374", "bytes": 5610, "mode": "import", "s": 2.077}
+{"event": "bridge.copied", "at": "07:09:37", "uid": "375", "bytes": 5802, "mode": "import", "s": 2.06}
+{"event": "bridge.copied", "at": "07:10:08", "uid": "376", "bytes": 5700, "mode": "import", "s": 2.039}
+{"event": "bridge.copied", "at": "07:10:30", "uid": "377", "bytes": 5686, "mode": "import", "s": 2.048}

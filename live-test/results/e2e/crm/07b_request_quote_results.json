@@ -1,0 +1,109 @@
+{
+ "steps": [
+  {
+   "name": "main: Request quote -> the backend builds the draft",
+   "ok": true
+  },
+  {
+   "name": "main: 60,000 x 0.38 = 22,800.00; VAT 5% 1,140.00; total 23,940.00 AED (§11.1, 50,000+ tier)",
+   "ok": true,
+   "line": "60000.00 pcs x 0.380000 = 22800.0000: 8325 ALUMINIUM CONTAINER (8325-01-ARF-1X1000-PCS)",
+   "subtotal": "22800.0000",
+   "vat": "1140.0000",
+   "total": "23940.0000"
+  },
+  {
+   "name": "main: quote line has pcs + cartons data (#114)",
+   "ok": false,
+   "lineKeys": [
+    "line_no",
+    "description",
+    "quantity",
+    "unit",
+    "unit_price",
+    "line_total"
+   ]
+  },
+  {
+   "name": "main: quote box on the deal page shows the cartons (#114 '60,000 pcs = 60 cartons of 1,000')",
+   "ok": false,
+   "quoteBox": " | Version 1 · Initial | Pending approval | Subtotal | AED 22,800.00 | VAT | AED 1,140.00 · 5% | Total | AED 23,940.00 | Incoterm | EXW | Delivery | 7–10 working days after order confirmation | Quote PDF | Not made yet | Concessions used | 0 | Clauses | Prices are valid for 7 days from the quotation date. | Delivery dates are estimates and are confirmed by our team when the order is placed. | Ex w"
+  },
+  {
+   "name": "main: delivery time from the product (7-10 days), no payment terms (#7)",
+   "ok": true,
+   "delivery": "7–10 working days after order confirmation",
+   "payment_terms": null
+  },
+  {
+   "name": "main: the deal page lists the quote lines (item, qty, unit price, total)",
+   "ok": false,
+   "listLines": 0,
+   "versionLines": 1,
+   "note": "GET /v1/deals/{id}/quotes answers lines: [] (as CRM_API.md shows); the lines are only in GET /v1/quote-versions/{id}, which the deal page does not call"
+  },
+  {
+   "name": "main: Approve / Ask for correction / Reject shown to the salesperson",
+   "ok": true
+  },
+  {
+   "name": "probe: 20,000 pcs priced from the 1,000-49,999 tier (0.42) the manager entered in the panel",
+   "ok": false,
+   "status": 422,
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"20,000 pcs is outside the price tiers of 8325-01-ARF-1X1000-PCS\",\"instance\":\"/v1/deals/01a237a2-8aa9-7207-ae72-d90e171c839e/quotes\"}",
+   "screen": ""
+  }
+ ],
+ "mainAlreadyHadQuote": 1,
+ "mainListLines": {
+  "listLines": 0,
+  "versionLines": 1
+ },
+ "main": {
+  "post": null,
+  "quote": {
+   "id": "01a237a5-5458-70c0-8799-a77cbf0d9a68",
+   "version": 1,
+   "status": "pending_approval",
+   "kind": "initial",
+   "currency": "AED",
+   "subtotal": "22800.0000",
+   "vat_rate": "5.00",
+   "vat": "1140.0000",
+   "total": "23940.0000",
+   "delivery": "7–10 working days after order confirmation",
+   "incoterm": "EXW",
+   "valid_until": null,
+   "payment_terms": null,
+   "lines": [
+    "60000.00 pcs x 0.380000 = 22800.0000: 8325 ALUMINIUM CONTAINER (8325-01-ARF-1X1000-PCS)"
+   ],
+   "line0": {
+    "line_no": 1,
+    "description": "8325 ALUMINIUM CONTAINER (8325-01-ARF-1X1000-PCS)",
+    "quantity": "60000.00",
+    "unit": "pcs",
+    "unit_price": "0.380000",
+    "line_total": "22800.0000"
+   }
+  },
+  "quoteBoxText": " | Version 1 · Initial | Pending approval | Subtotal | AED 22,800.00 | VAT | AED 1,140.00 · 5% | Total | AED 23,940.00 | Incoterm | EXW | Delivery | 7–10 working days after order confirmation | Quote PDF | Not made yet | Concessions used | 0 | Clauses | Prices are valid for 7 days from the quotation date. | Delivery dates are estimates and are confirmed by our team when the order is placed. | Ex works (EXW) factory; freight can be quoted separately. | 60,000 x 8325-01-ARF-1X1000-PCS @ AED 0.380000 (list price; minimum AED 0.340000) Total AED 23,940.00 | Approve in 12h | Approve | Ask for correction | Reject | Revise | Manual quote | "
+ },
+ "shotMainQuote": "live-test/results/e2e/crm/07b_main_quote_draft.png",
+ "probe": {
+  "post": {
+   "status": 422,
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"20,000 pcs is outside the price tiers of 8325-01-ARF-1X1000-PCS\",\"instance\":\"/v1/deals/01a237a2-8aa9-7207-ae72-d90e171c839e/quotes\"}"
+  },
+  "quote": null,
+  "quoteBoxText": " | No quote yet. | Manual quote | Request quote | The quote couldn't be built | Close | 20,000 pcs is outside the price tiers of 8325-01-ARF-1X1000-PCS | Error 422 | "
+ },
+ "probeError": "",
+ "shotProbe": "live-test/results/e2e/crm/07b_probe_quote_refused.png",
+ "inboxApi": [
+  "approval D-2026-00009 Quote Q-2026-00002 v1 (initial)"
+ ],
+ "failedCalls": [
+  "deal-probe POST /v1/deals/01a237a2-8aa9-7207-ae72-d90e171c839e/quotes 422 {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"20,000 pcs is outside the price tiers of 8325-01-ARF-1X1000-PCS\",\"instance\":\"/v1/deals/01a237a2-8aa9-7207-ae72-d90e171c839e/quotes\"}"
+ ]
+}

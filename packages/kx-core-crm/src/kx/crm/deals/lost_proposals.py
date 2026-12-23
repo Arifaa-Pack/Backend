@@ -20,10 +20,26 @@ from kx.crm.rules import lost_proposal_due
 AWAITING = ("QUOTATION", "NEGOTIATION")
 
 
+async def _dismissed(session: AsyncSession, deal: Deal, sent_at: datetime) -> bool:
+    """4 Dec SRS review (§16): the salesperson dismissed the proposal for this silence ("the deal stays
+    open"); before, the next morning's run proposed LOST again, every day. A new quote or a buyer reply starts
+    a new silence (another `quote_sent_at`), which may be proposed again."""
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(
+                    Task.deal_id == deal.id,
+                    Task.kind == "lost_proposal",
+                    Task.payload["quote_sent_at"].astext == sent_at.isoformat(),
+                )
+            )
+        )
+    )
+
+
 async def propose_lost(session: AsyncSession, deps: CrmDeps, now: datetime | None = None) -> int:
     """Daily: one open `lost_proposal` task per silent deal (idempotent)."""
     now = now or deps.now()
-    s = await deps.settings.get(session)
     last_sent = (
         select(Quote.deal_id, func.max(QuoteSendGrant.consumed_at).label("sent_at"))
         .join(QuoteVersion, QuoteVersion.quote_id == Quote.id)
@@ -32,17 +48,19 @@ async def propose_lost(session: AsyncSession, deps: CrmDeps, now: datetime | Non
         .group_by(Quote.deal_id)
         .subquery()
     )
+    # D63: the sequence runs from the quote or, after a reply, from the buyer's last message (the fresh one)
+    start = func.greatest(last_sent.c.sent_at, func.coalesce(Deal.followup_fresh_at, last_sent.c.sent_at))
     replied = exists().where(
         TimelineEvent.deal_id == Deal.id,
         TimelineEvent.kind == "message_in",
-        TimelineEvent.at > last_sent.c.sent_at,
+        TimelineEvent.at > start,
     )
     proposed = exists().where(
         and_(Task.deal_id == Deal.id, Task.kind == "lost_proposal", Task.status == "open")
     )
     rows = (
         await session.execute(
-            select(Deal, last_sent.c.sent_at)
+            select(Deal, start)
             .join(last_sent, last_sent.c.deal_id == Deal.id)
             .where(Deal.stage.in_(AWAITING), ~replied, ~proposed)
             .with_for_update(of=Deal, skip_locked=True)
@@ -50,8 +68,8 @@ async def propose_lost(session: AsyncSession, deps: CrmDeps, now: datetime | Non
     ).tuples()
     made = 0
     for deal, sent_at in list(rows):
-        due = lost_proposal_due(sent_at, s.followup_cadence_days, s.followup_lost_after_days)
-        if due > now:
+        due = lost_proposal_due(sent_at)
+        if due > now or await _dismissed(session, deal, sent_at):
             continue
         owner = await staff.approver_for(session, deal)
         session.add(

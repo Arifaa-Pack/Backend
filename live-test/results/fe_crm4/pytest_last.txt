@@ -1,0 +1,138 @@
+.................                                                        [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_the_deal_list_finds_a_deal_by_buyer_company_or_number_and_shows_the_company
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_manual_deal_with_a_full_requirement_gets_its_first_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_manual_deal_without_a_catalogue_item_asks_a_person_to_price_it
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_the_contact_carries_its_company
+  /work/packages/kx-core-crm/src/kx/crm/deals/service.py:1520: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for deal_id, name, text in rows.tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 62 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py: 1 warning
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 62 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:121: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:143: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:198: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:219: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_production_refuses_to_send_a_quote_with_a_placeholder_letterhead
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_production_refuses_to_send_a_quote_with_a_placeholder_letterhead
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_production_refuses_to_send_a_quote_with_a_placeholder_letterhead
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_quote_lines_carry_cartons_and_brand_and_no_payment_terms
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_production_refuses_to_send_a_quote_with_a_placeholder_letterhead
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_quote_lines_carry_cartons_and_brand_and_no_payment_terms
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:89: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    sent_by_version = {vid: (at, sorted(chs)) for vid, at, chs in sent.tuples()}
+
+packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_the_contact_carries_its_company
+  /work/packages/kx-core-crm/src/kx/crm/records/router.py:90: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    names = {cid: CompanyRef(id=cid, name=name) for cid, name in found.tuples()}
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.80s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+1.49s teardown packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_production_refuses_to_send_a_quote_with_a_placeholder_letterhead
+1.39s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_manual_deal_with_a_full_requirement_gets_its_first_quote
+0.62s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_make_the_final_quote_only_after_a_sent_quote
+0.57s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_a_buyer_the_ai_does_not_answer_after_a_sent_quote_alerts_the_salesperson
+0.46s setup    packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+0.40s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+0.36s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_several_tasks_are_marked_done_in_one_call_each_by_its_own_rules
+0.34s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+0.28s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_the_contact_carries_its_company
+exit=0

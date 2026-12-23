@@ -4,9 +4,12 @@ the stage machine (allowed moves in kx.crm.rules.TRANSITIONS, optimistic locking
 
 from __future__ import annotations
 
+import re
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Final, Literal, get_args
+from decimal import ROUND_CEILING, Decimal
+from typing import Any, Final, Literal
 
 from sqlalchemy import ColumnElement, Text, cast, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -14,11 +17,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
-from kx.core.contracts import Channel, ContactPatch, DealStage, QualifyResult, RequirementPatch
+from kx.core.causes import FIXES
+from kx.core.contact_text import BAD_DETAIL, name_from_email_address
+from kx.core.contracts import (
+    Channel,
+    ChannelLink,
+    ContactOutcome,
+    ContactPatch,
+    DealStage,
+    OtherDeal,
+    QualifyResult,
+    RequirementPatch,
+)
 from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import DealNextActionSet, DealQualified, DealStageChanged
-from kx.core.identity import new_id, normalise_email, normalise_phone
+from kx.core.followups import as_reason
+from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram, phone_region
+from kx.core.logging import get_logger
+from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
+from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm.catalogue import api as catalogue
 from kx.crm.models import (
     Approval,
     ChangeRequest,
@@ -27,24 +46,39 @@ from kx.crm.models import (
     Contact,
     Deal,
     DealRequirement,
-    Payment,
     Product,
     Quote,
     QuoteSendGrant,
     QuoteVersion,
     StageHistory,
+    TimelineEvent,
+    User,
     WebsiteProduct,
 )
-from kx.crm.rules import OPEN_STAGES, QualificationFacts, check_transition, missing_fields
+from kx.crm.rules import (
+    OPEN_STAGES,
+    STAGE_GATES,
+    TRANSITIONS,
+    QualificationFacts,
+    StageFacts,
+    check_transition,
+    missing_fields,
+    qualification_level,
+)
+from kx.crm.rules import missing_for_basic as _missing_for_basic
+from kx.crm.rules import next_stages as allowed_next_stages
 
-IdentityKind = Literal["phone", "email"]
-NextActionReason = Literal["followup_d2", "followup_d5", "followup_d10", "reorder", "custom"]
+log = get_logger(__name__)
+
+# "telegram" = the buyer's private chat id with the bot (#116): its own identity, never a phone number
+IdentityKind = Literal["phone", "email", "telegram"]
 _CONTACT_SOURCE: dict[str, str] = {
     "web_voice": "web_voice",
     "web_chat": "web_chat",
     "whatsapp": "whatsapp",
     "email": "email",
     "phone": "manual",
+    "telegram": "telegram",
 }  # DDL has no 'phone' source
 
 
@@ -65,10 +99,22 @@ async def contact_of(session: AsyncSession, deal: Deal) -> Contact:
     return contact
 
 
+def settle_zone(contact: Contact, delivery_country: str | None = None) -> None:
+    """SRS §23 scenario 9 (17 Dec live test): a buyer's follow-ups go in their own hours, a Saudi buyer's
+    within 09:00-18:00 Riyadh time. A contact still on the default zone takes the zone of the country they
+    are known by: their phone's, else where the goods go (a Jeddah buyer who gave only an email kept Dubai
+    hours, an hour early for Riyadh). A zone set otherwise (the buyer's own, staff's) is never changed."""
+    if contact.timezone not in (None, DEFAULT_ZONE):
+        return
+    zone = zone_for_country(phone_region(contact.phone_e164 or contact.whatsapp_e164) or delivery_country)
+    if zone is not None and zone != contact.timezone:
+        contact.timezone = zone
+
+
 async def requirements_of(session: AsyncSession, deal_id: uuid.UUID) -> list[DealRequirement]:
     stmt = (
         select(DealRequirement)
-        .where(DealRequirement.deal_id == deal_id)
+        .where(DealRequirement.deal_id == deal_id, DealRequirement.deleted_at.is_(None))  # 4 Dec: soft delete
         .order_by(DealRequirement.created_at, DealRequirement.id)
     )
     return list((await session.execute(stmt)).scalars())
@@ -76,13 +122,17 @@ async def requirements_of(session: AsyncSession, deal_id: uuid.UUID) -> list[Dea
 
 # ---------------------------------------------------------------- identity -> contact -> deal
 def parse_identity(channel: Channel, address: str) -> tuple[IdentityKind, str]:
-    """Normalise a buyer address the same way kx.core.identity.recipient_hash does."""
+    """Normalise a buyer address the same way kx.core.identity.recipient_hash does. On Telegram the address is
+    the buyer's private chat id (#116): digits that are not a phone number, so they never match one."""
+    kind: IdentityKind = (
+        "telegram" if channel == "telegram" else "email" if channel == "email" or "@" in address else "phone"
+    )
     try:
-        if channel == "email" or "@" in address:
-            return "email", normalise_email(address)
-        return "phone", normalise_phone(address)
-    except ValueError as exc:
-        raise RuleViolation(str(exc)) from exc
+        if kind == "telegram":
+            return kind, normalise_telegram(address)
+        return kind, normalise_email(address) if kind == "email" else normalise_phone(address)
+    except ValueError as exc:  # #231: says what is wrong and how to write it
+        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
 
 
 def _hash_of(namespace: str, column: Any) -> ColumnElement[str]:
@@ -91,7 +141,8 @@ def _hash_of(namespace: str, column: Any) -> ColumnElement[str]:
 
 
 async def contact_by_recipient_hash(session: AsyncSession, recipient_hash: str) -> Contact | None:
-    """Automation only shares hashes; match them against phone, WhatsApp and email of live contacts."""
+    """Automation only shares hashes; match them against phone, WhatsApp, email and Telegram chat of live
+    contacts."""
     stmt = (
         select(Contact)
         .where(
@@ -100,6 +151,7 @@ async def contact_by_recipient_hash(session: AsyncSession, recipient_hash: str) 
                 _hash_of("phone", Contact.phone_e164) == recipient_hash,
                 _hash_of("phone", Contact.whatsapp_e164) == recipient_hash,
                 _hash_of("email", cast(Contact.email, Text)) == recipient_hash,
+                _hash_of("telegram", Contact.telegram_chat_id) == recipient_hash,
             ),
         )
         .limit(1)
@@ -114,11 +166,18 @@ async def find_contact(
         cond = or_(Contact.phone_e164 == value, Contact.whatsapp_e164 == value)
     elif kind == "email" and value:
         cond = Contact.email == value
+    elif kind == "telegram" and value:
+        cond = Contact.telegram_chat_id == value
     elif visitor_ref is not None:
         cond = Contact.visitor_ref == visitor_ref
     else:
         return None
-    stmt = select(Contact).where(cond, Contact.anonymised_at.is_(None)).order_by(Contact.created_at).limit(1)
+    stmt = (
+        select(Contact)
+        .where(cond, Contact.anonymised_at.is_(None), Contact.deleted_at.is_(None))  # 4 Dec: soft delete
+        .order_by(Contact.created_at)
+        .limit(1)
+    )
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
@@ -129,7 +188,8 @@ async def _insert_contact(
     value: str | None,
     visitor_ref: uuid.UUID | None,
 ) -> Contact:
-    """Insert-or-get: the partial unique indexes on phone/email make concurrent first messages safe."""
+    """Insert-or-get: the partial unique indexes on phone / email / Telegram chat make concurrent first
+    messages safe."""
     phone = value if kind == "phone" else None
     values = {
         "id": new_id(),
@@ -137,10 +197,16 @@ async def _insert_contact(
         "visitor_ref": visitor_ref,
         "phone_e164": phone,
         "email": value if kind == "email" else None,
+        # #185 (15 Dec): the name an email address spells (never a role address); the buyer confirms it (#179)
+        "full_name": name_from_email_address(value) if kind == "email" and value else None,
+        "telegram_chat_id": value if kind == "telegram" else None,
         "whatsapp_e164": phone if channel == "whatsapp" else None,
-        "preferred_channel": "whatsapp" if channel == "whatsapp" else "email" if kind == "email" else None,
+        # 19 Dec (Hamthan): the preferred channel is only what the buyer SAYS (the AI asks when they have
+        # not); writing first on a channel, or tapping a link, chooses nothing. Quotes still go to the
+        # channel we can reach (grants.recipient)
+        "preferred_channel": None,
         "language": "en",
-        "timezone": "Asia/Dubai",
+        "timezone": zone_for_country(phone_region(phone)) or DEFAULT_ZONE,  # §23 scenario 9: a +966 buyer
         # §8.2: "The buyer replies from that number -> Verified": a WhatsApp first message is such a reply
         "phone_status": "verified" if channel == "whatsapp" and phone else "unknown",
         "phone_status_at": func.now() if channel == "whatsapp" and phone else None,
@@ -154,9 +220,21 @@ async def _insert_contact(
 
 
 async def resolve_deal(
-    session: AsyncSession, channel: Channel, address: str | None, visitor_ref: uuid.UUID | None, actor: Actor
+    session: AsyncSession,
+    channel: Channel,
+    address: str | None,
+    visitor_ref: uuid.UUID | None,
+    actor: Actor,
+    *,
+    current: uuid.UUID | None = None,
 ) -> Deal:
-    """The open deal for this buyer, creating contact and deal on first contact (one person = one record)."""
+    """The open deal for this buyer, creating contact and deal on first contact (one person = one record).
+
+    `current` (4 Dec, #115): the deal the conversation is on. One deal per product means a buyer can have
+    several open deals; the AI moves the conversation between them (`open_new_deal`, `switch_deal`). The
+    written channels keep that move in their thread; the website chat did not, so every website message went
+    back to the NEWEST deal, and a buyer who talked about their first product again had its quantity saved
+    on the second product's deal. The current deal is kept while it is still an open deal of this buyer."""
     kind, value = parse_identity(channel, address) if address else (None, None)
     contact = await find_contact(session, kind, value, visitor_ref)
     if contact is None and visitor_ref is not None and kind is not None:
@@ -165,15 +243,33 @@ async def resolve_deal(
         contact = await _insert_contact(session, channel, kind, value, visitor_ref)
     elif visitor_ref is not None and contact.visitor_ref is None:
         contact.visitor_ref = visitor_ref
+    if current is not None:
+        kept = await session.get(Deal, current)
+        if (
+            kept is not None
+            and kept.primary_contact_id == contact.id
+            and DealStage(kept.stage) in OPEN_STAGES
+            and kept.deleted_at is None
+        ):
+            log.info("deal.resolved", how="current", deal_ref=str(kept.id))
+            return kept
     stmt = (
         select(Deal)
-        .where(Deal.primary_contact_id == contact.id, Deal.stage.in_([s.value for s in OPEN_STAGES]))
+        .where(
+            Deal.primary_contact_id == contact.id,
+            Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            Deal.deleted_at.is_(None),
+        )
         .order_by(Deal.created_at.desc())
         .limit(1)
     )
     if (deal := (await session.execute(stmt)).scalar_one_or_none()) is not None:
+        # WP-G4c: which deal a buyer joins (kept, the newest open one, or a new one)
+        log.info("deal.resolved", how="newest_open", deal_ref=str(deal.id))
         return deal
-    return await create_deal(session, contact, source=channel, actor=actor)
+    created = await create_deal(session, contact, source=channel, actor=actor)
+    log.info("deal.resolved", how="created", deal_ref=str(created.id))
+    return created
 
 
 WEB_FORM: Final = "web_form"  # the deal source of the website's enquiry desk (CT-01)
@@ -187,7 +283,11 @@ async def open_web_enquiry(session: AsyncSession, visitor_ref: uuid.UUID, actor:
     if contact is not None:
         stmt = (
             select(Deal)
-            .where(Deal.primary_contact_id == contact.id, Deal.stage.in_([s.value for s in OPEN_STAGES]))
+            .where(
+                Deal.primary_contact_id == contact.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
+            )
             .order_by(Deal.created_at.desc())
             .limit(1)
             .with_for_update()
@@ -240,17 +340,363 @@ async def create_deal(session: AsyncSession, contact: Contact, *, source: str, a
     return deal
 
 
+async def open_deal_for_product(
+    session: AsyncSession,
+    from_deal: Deal,
+    first_line: RequirementPatch,
+    actor: Actor,
+    *,
+    separate_order: bool = False,
+) -> Deal:
+    """#115 (D6b, decided 1 Dec): one deal per product, so each keeps its own quote, ladder and approvals. A
+    new deal for the same buyer, with the same salesperson and the channel it came from, the new product as
+    its first line; the first deal's timeline says where the product went.
+
+    4 Dec: never a second deal for a product the buyer already has: a product already on this deal stays on
+    it, and a product on another of the buyer's open deals returns that deal (the AI moves there). #223 (16
+    Dec): unless the buyer said it is a separate order (another branch or project): then a new deal."""
+    data = first_line.model_dump(exclude_unset=True, exclude_none=True)
+    if not separate_order and (data.get("product_sku") is not None or data.get("product_text") is not None):
+        key = await _patch_key(session, data)
+        for r in await requirements_of(session, from_deal.id):
+            if key.same(await _line_key(session, r)):
+                return from_deal
+        if (existing := await _deal_with_product(session, from_deal, key)) is not None:
+            return existing
+    contact = await contact_of(session, from_deal)
+    deal = await create_deal(session, contact, source=from_deal.source, actor=actor)
+    deal.owner_user_id, deal.currency = from_deal.owner_user_id, from_deal.currency
+    line = await patch_requirement(
+        session, deal, first_line.model_copy(update={"same_deal": True}), actor, separate_order=separate_order
+    )
+    what = line.product_text or "another product"
+    why = "a separate order" if separate_order else "one deal per product"
+    await record(
+        session,
+        actor,
+        "deal.opened_for_product",
+        "deal",
+        from_deal.id,
+        after={"new_deal": str(deal.id), "product": what, "separate_order": separate_order},
+        timeline=Timeline(
+            "deal_created",
+            f"New deal {deal.number} opened for {what} ({why})",
+            from_deal.id,
+            contact.id,
+        ),
+    )
+    return deal
+
+
+async def other_open_deal(session: AsyncSession, from_deal: Deal, number: str) -> Deal:
+    """#115 (D6b): another open deal of the same buyer, by its number. Only the buyer's own deals: the AI can
+    never reach another buyer's deal by naming its number."""
+    found = (
+        await session.execute(
+            select(Deal).where(
+                Deal.primary_contact_id == from_deal.primary_contact_id,
+                Deal.number == number.strip(),
+                Deal.id != from_deal.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if found is None:
+        raise NotFound(f"no other open deal {number!r} for this buyer")
+    return found
+
+
+async def other_open_deals(session: AsyncSession, deal: Deal) -> tuple[OtherDeal, ...]:
+    """The buyer's other open deals as the AI may see them (#115, D6b): number, stage and products, no
+    prices."""
+    rows = (
+        await session.execute(
+            select(Deal)
+            .where(
+                Deal.primary_contact_id == deal.primary_contact_id,
+                Deal.id != deal.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
+            )
+            .order_by(Deal.created_at)
+        )
+    ).scalars()
+    out: list[OtherDeal] = []
+    for other in rows:
+        lines = "; ".join(_line_text(r) for r in await requirements_of(session, other.id))
+        out.append(
+            OtherDeal(number=other.number, stage=DealStage(other.stage), products=lines or "no product yet")
+        )
+    return tuple(out)
+
+
+def _line_text(r: DealRequirement) -> str:
+    what = r.product_text or "a product"
+    if r.quantity is None:
+        return what
+    qty = r.quantity.to_integral_value() if r.quantity == r.quantity.to_integral_value() else r.quantity
+    return f"{what} x {qty:,} {r.unit or ''}".rstrip()
+
+
 # ---------------------------------------------------------------- requirements & contact capture
 async def patch_requirement(
+    session: AsyncSession,
+    deal: Deal,
+    patch: RequirementPatch,
+    actor: Actor,
+    *,
+    separate_order: bool = False,
+) -> DealRequirement:
+    """Merge what the buyer said into the line it is about (#115, decided 1 Dec): the line named by
+    `requirement_id`, else the line of the same product, else a new line: a different product never
+    overwrites another one. Without a product, a single line takes the patch; with several lines the
+    delivery details (country, city, port, date, Incoterm) go to every line, and anything else (a quantity,
+    a spec) must name its line, so the AI asks the buyer which product it is for instead of guessing. D6b:
+    the AI adds a second product only with `same_deal` (19 Dec: only the matching lid, never because the buyer
+    asked); otherwise a different product is its own deal (`open_deal_for_product`)."""
+    reqs = await requirements_of(session, deal.id)
+    data = patch.model_dump(exclude_unset=True, exclude_none=True)
+    line_id = data.pop("requirement_id", None)
+    same_deal = bool(data.pop("same_deal", False))
+    req = await _line_for(
+        session,
+        deal,
+        reqs,
+        data,
+        line_id=line_id,
+        actor=actor,
+        same_deal=same_deal,
+        separate_order=separate_order,
+    )
+    if patch.delivery_country:
+        settle_zone(await contact_of(session, deal), patch.delivery_country)
+    if req is None:  # delivery details for every line of a multi-product deal
+        for line in reqs:
+            await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
+        return reqs[0]
+    return await _apply(session, deal, req, data, patch=patch, actor=actor)
+
+
+async def add_line(
     session: AsyncSession, deal: Deal, patch: RequirementPatch, actor: Actor
 ) -> DealRequirement:
-    """Merge what the buyer said into the deal's primary requirement (created on first patch)."""
-    reqs = await requirements_of(session, deal.id)
-    req = reqs[0] if reqs else DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
-    if not reqs:
-        session.add(req)
-    before = _req_snapshot(req)
+    """4 Dec (CRUD): a staff member adds a product line; it never merges into a line of another product."""
+    line = DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
+    session.add(line)
+    await session.flush()
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
+    data.pop("requirement_id", None)
+    data.pop("same_deal", None)
+    return await _apply(session, deal, line, data, patch=patch, actor=actor)
+
+
+_DELIVERY: Final = frozenset(
+    {"delivery_country", "delivery_city", "delivery_port", "needed_by", "incoterm", "delivery_terms"}
+)
+
+
+_MODEL_NO: Final = re.compile(r"\d{3,}")  # a model / reference number: 8325, 83120, 750 (ml)
+
+
+@dataclass(frozen=True, slots=True)
+class ProductKey:
+    """What identifies a product on a requirement line or in a patch, strongest first: the CRM item, the
+    website product, the model numbers in its words (4 Dec: "8325 container" and "8345 container" are two
+    products even when the AI calls both "aluminium container")."""
+
+    product_id: uuid.UUID | None = None
+    website: str | None = None
+    numbers: frozenset[str] = frozenset()
+    text: str | None = None
+    words: frozenset[str] = frozenset()  # the product words without numbers: {"aluminium", "container"}
+
+    @property
+    def empty(self) -> bool:
+        return self.product_id is None and self.website is None and not self.text
+
+    def conflicts(self, other: ProductKey) -> bool:
+        """True when the two keys name different products for sure."""
+        if self.product_id is not None and other.product_id is not None:
+            return self.product_id != other.product_id
+        if self.website is not None and other.website is not None:
+            return self.website != other.website
+        return bool(self.numbers and other.numbers and not self.numbers & other.numbers)
+
+    def same(self, other: ProductKey) -> bool:
+        """True when the two keys name the same product: never on a conflict, never on model numbers alone
+        (the 8325 lid shares 8325 with the 8325 container and is a separate line)."""
+        if self.empty or other.empty or self.conflicts(other):
+            return False
+        if self.product_id is not None and self.product_id == other.product_id:
+            return True
+        if self.website is not None and self.website == other.website:
+            return True
+        if self.text is not None and self.text == other.text:
+            return True
+        # live test 5 Dec: "Aluminium Container 83120" and "83120 aluminium container" are one product (the
+        # same model number, the same kind of item); "8325 lid" and "8325 container" are two
+        both = self.words and other.words and (self.words <= other.words or other.words <= self.words)
+        return bool(self.numbers and self.numbers == other.numbers and both)
+
+
+_NOT_PRODUCT_WORDS: Final = frozenset({"the", "and", "with", "for", "pcs", "pieces", "unit", "units", "only"})
+
+
+def _words(*texts: str | None) -> frozenset[str]:
+    return frozenset(
+        w for t in texts if t for w in re.findall(r"[a-z]{3,}", t.casefold()) if w not in _NOT_PRODUCT_WORDS
+    )
+
+
+def _numbers(*texts: str | None) -> frozenset[str]:
+    return frozenset(n for t in texts if t for n in _MODEL_NO.findall(t))
+
+
+def _fold(text: str | None) -> str | None:
+    return text.strip().casefold() if text and text.strip() else None
+
+
+async def _line_key(session: AsyncSession, r: DealRequirement) -> ProductKey:
+    product = await session.get(Product, r.product_id) if r.product_id else None
+    website = (r.spec or {}).get("website_product") or (product.cms_product_id if product else None)
+    return ProductKey(
+        product_id=r.product_id,
+        website=str(website).lower() if website else None,
+        numbers=_numbers(r.product_text, product.name if product else None),
+        text=_fold(r.product_text),
+        words=_words(r.product_text),
+    )
+
+
+async def _patch_key(session: AsyncSession, data: dict[str, Any]) -> ProductKey:
+    sku, text = data.get("product_sku"), data.get("product_text")
+    product, web = await _product_for(session, sku) if sku is not None else (None, None)
+    website = web.cms_id if web is not None else (product.cms_product_id if product else None)
+    return ProductKey(
+        product_id=product.id if product else None,
+        website=website.lower() if website else None,
+        numbers=_numbers(text, product.name if product else None, web.ref if web else None, sku),
+        text=_fold(text),
+        words=_words(text),
+    )
+
+
+async def _deal_with_product(session: AsyncSession, deal: Deal, key: ProductKey) -> Deal | None:
+    """Another open deal of the same buyer that already has this product on one of its lines."""
+    others = (
+        await session.execute(
+            select(Deal)
+            .where(
+                Deal.primary_contact_id == deal.primary_contact_id,
+                Deal.id != deal.id,
+                Deal.stage.in_([s.value for s in OPEN_STAGES]),
+                Deal.deleted_at.is_(None),
+            )
+            .order_by(Deal.created_at)
+        )
+    ).scalars()
+    for other in others:
+        for r in await requirements_of(session, other.id):
+            if key.same(await _line_key(session, r)):
+                return other
+    return None
+
+
+async def _has_other_open_deals(session: AsyncSession, deal: Deal) -> bool:
+    found = await session.scalar(
+        select(Deal.id)
+        .where(
+            Deal.primary_contact_id == deal.primary_contact_id,
+            Deal.id != deal.id,
+            Deal.stage.in_([s.value for s in OPEN_STAGES]),
+            Deal.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+_NEW_PRODUCT: Final = (
+    "a different product is its own deal: open a new deal for it (also when the buyer asks to keep it here); "
+    "only the matching lid of a product on this deal stays on it"
+)
+
+
+async def _line_for(
+    session: AsyncSession,
+    deal: Deal,
+    reqs: list[DealRequirement],
+    data: dict[str, Any],
+    *,
+    line_id: uuid.UUID | None,
+    actor: Actor,
+    same_deal: bool = False,
+    separate_order: bool = False,
+) -> DealRequirement | None:
+    """The line a patch is about (#115). For the AI, a product never replaces another one (4 Dec, the owner:
+    "the second product must not replace the first deal's product"): a line keeps its product, a different
+    product goes to its own deal, and a product already on another of the buyer's deals goes there."""
+    ai = actor.type == "ai"
+    names_product = data.get("product_sku") is not None or data.get("product_text") is not None
+    key = await _patch_key(session, data) if names_product else ProductKey()
+    if line_id is not None:
+        for r in reqs:
+            if r.id == line_id:
+                if ai and names_product and key.conflicts(await _line_key(session, r)):
+                    raise RuleViolation(_NEW_PRODUCT, reason="new_product")
+                return r
+        raise NotFound(f"requirement {line_id} is not on this deal")
+    if names_product:
+        for r in reqs:
+            if key.same(await _line_key(session, r)):
+                return r
+        empty = [r for r in reqs if r.product_id is None and not r.product_text]
+        if empty:
+            return empty[0]
+        # #223: a separate order of a product the buyer has on another deal is this new deal's own line
+        if ai and not separate_order and (other := await _deal_with_product(session, deal, key)) is not None:
+            raise RuleViolation(
+                f"this product is already on the buyer's deal {other.number}: switch to it first",
+                reason="other_deal",
+                deal_number=other.number,
+            )
+        if ai and not same_deal and any(r.product_id or r.product_text for r in reqs):
+            raise RuleViolation(_NEW_PRODUCT, reason="new_product")  # #115 (D6b): one deal per product
+    elif len(reqs) > 1:
+        if set(data) <= _DELIVERY:
+            return None
+        raise RuleViolation(
+            "this deal has several products: say which product this is for (requirement_id)",
+            reason="which_line",
+        )
+    elif reqs:
+        if ai and not set(data) <= _DELIVERY and await _has_other_open_deals(session, deal):
+            # 4 Dec: a buyer with several open deals said "make it 3,000" about their FIRST product while
+            # the chat was on the second one; the quantity replaced the second product's. With several
+            # deals the AI names the line, so a quantity can only land on the product it is about.
+            raise RuleViolation(
+                "this buyer has several open deals: save it with this line's requirement_id if it is about "
+                f"{_line_text(reqs[0])}, or switch_deal first if it is about another deal's product",
+                reason="which_line",
+                requirement_id=str(reqs[0].id),
+            )
+        return reqs[0]
+    line = DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
+    session.add(line)
+    return line
+
+
+async def _apply(
+    session: AsyncSession,
+    deal: Deal,
+    req: DealRequirement,
+    data: dict[str, Any],
+    *,
+    patch: RequirementPatch,
+    actor: Actor,
+) -> DealRequirement:
+    before = _req_snapshot(req)
     if (sku := data.pop("product_sku", None)) is not None:
         product, website = await _product_for(session, sku)
         if product is not None:
@@ -271,6 +717,11 @@ async def patch_requirement(
         req.spec = {**req.spec, **spec}
     if (country := data.pop("delivery_country", None)) is not None:
         req.delivery_country = country.upper()
+    if "quantity" not in data and req.product_id and (pending := req.spec.get("units_pending")) is not None:
+        data["units"] = Decimal(str(pending))  # the item is matched now
+        req.spec = {k: v for k, v in req.spec.items() if k != "units_pending"}
+    if "quantity" in data or "unit" in data or "units" in data:
+        await _in_units(session, req, data)
     for key, value in data.items():
         setattr(req, key, value)
     req.captured_by = actor.id
@@ -291,6 +742,138 @@ async def patch_requirement(
         ),
     )
     return req
+
+
+async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str, Any]) -> None:
+    """4 Dec (the owner): the buyer orders in the item's ERP unit (column D of the stock list: `1*1000 PCS`
+    means one unit = 1,000 pieces). The line keeps the pieces (or kg) that pricing and the quote work in, plus
+    the units the buyer asked for in `spec.erp_units`. Before, "8 units" of the 8325 was saved as 8 with the
+    unit "units", which the quote read as 8 pieces instead of 8,000.
+
+    * `units` (the AI's field): that many of the item's units, multiplied out (kept pending until the item is
+      matched);
+    * `quantity` with a pack as the unit ("3", "1 x 1000 pcs"): 3 units of that pack;
+    * `quantity` in pcs / kg: as written, except the number the line already holds in units written again
+      with "pcs" (live test 5 Dec: the AI re-saved "6" after 6 units = 6,000 pcs), which changes nothing;
+    * `quantity` with "units" or no unit word, on an item sold in units: units."""
+    product = await session.get(Product, req.product_id) if req.product_id else None
+    size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
+    units = data.pop("units", None)
+    written = data.pop("unit", None)
+    base = catalogue.unit_of(written) if written else None
+    if units is None and written and (pack := catalogue.pack_size(written)) > 1 and "quantity" in data:
+        units, size = Decimal(data["quantity"]), pack  # "3" of "1 x 1000 pcs"
+        product_unit = base or "pcs"
+        data["quantity"], data["unit"] = units * size, product_unit
+        req.spec = {**req.spec, "erp_units": format(units.normalize(), "f")}
+        return
+    if units is None and data.get("quantity") is not None and base in ("pcs", "kg"):
+        held = req.spec.get("erp_units")
+        same = held is not None and Decimal(str(held)) == Decimal(data["quantity"])
+        if same and req.quantity is not None and req.quantity == Decimal(str(held)) * size and size > 1:
+            data.pop("quantity")  # the units number written again as pieces: nothing changes
+            return
+    if units is None and data.get("quantity") is not None and base not in ("pcs", "kg"):
+        units = Decimal(data["quantity"])  # "units" or no unit word: the item's units
+    if units is not None:
+        units = Decimal(units)
+        if product is None:  # converted once the item is matched
+            req.spec = {**req.spec, "units_pending": format(units.normalize(), "f")}
+            data["quantity"], data["unit"] = units, written or "units"
+            return
+        data["quantity"], data["unit"] = units * size, product.unit
+        req.spec = {**req.spec, "erp_units": format(units.normalize(), "f")} if size > 1 else req.spec
+        return
+    if written is not None:  # pieces or kg as written (the buyer's own word on an unmatched line)
+        data["unit"] = (base or written) if product is not None else written
+    if product is not None and data.get("quantity") is not None:
+        req.spec = {k: v for k, v in req.spec.items() if k != "erp_units"}
+
+
+async def plan_cartons(
+    session: AsyncSession,
+    deal: Deal,
+    requirement_id: uuid.UUID,
+    units_per_carton: Decimal | None,
+    *,
+    confirmed: bool,
+    source: Literal["ai_suggestion", "buyer", "staff"],
+    actor: Actor,
+) -> dict[str, Any] | None:
+    """4 Dec (the owner) and #284 (16 Dec, Hamthan): once the units are agreed, the goods are packed in
+    shipping cartons. The carton size is how many of the item's units fit in one carton (20 units a carton:
+    500 units = 25 cartons; for an item sold by the piece a unit is one piece): the buyer's or the
+    salesperson's choice, else the product's own (`units_per_carton`, from the product workbook or the
+    product screen), else the AI's suggestion. The backend counts whole cartons (rounded up) and keeps the
+    plan on the line for the salesperson. None when no carton size is known yet (the AI then suggests one)."""
+    reqs = await requirements_of(session, deal.id)
+    req = next((r for r in reqs if r.id == requirement_id), None)
+    if req is None:
+        raise NotFound(f"requirement {requirement_id} is not on this deal")
+    if req.quantity is None:
+        raise RuleViolation("the quantity is not known yet: agree the units first", reason="no_quantity")
+    product = await session.get(Product, req.product_id) if req.product_id else None
+    size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
+    held = (req.spec or {}).get("erp_units")
+    units = Decimal(str(held)) if held not in (None, "") else req.quantity / size
+    per: Decimal | None = Decimal(units_per_carton) if units_per_carton else _product_carton(product, size)
+    src: str = source if units_per_carton else "product"
+    if not per:
+        return None
+    if per <= 0:
+        raise RuleViolation("units per carton must be more than 0", reason="carton_size")
+    cartons = int((units / per).to_integral_value(rounding=ROUND_CEILING))
+    pieces_per_carton = int(per * size)
+    status = "confirmed" if confirmed else "suggested"
+    before = _req_snapshot(req)
+    req.spec = {
+        **req.spec,
+        "carton_units": format(per.normalize(), "f"),  # "30", never "3E+1"
+        "carton_pcs": pieces_per_carton,
+        "cartons": cartons,
+        "carton_plan": status,
+        "carton_source": src,
+    }
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "deal.cartons_planned",
+        "deal_requirement",
+        req.id,
+        before=before,
+        after={"carton_units": per, "cartons": cartons, "status": status, "source": src},
+        timeline=Timeline(
+            "requirement",
+            f"Shipping cartons {status}: {cartons:,} cartons of {per.normalize():,f} units for "
+            f"{_line_text(req)}",
+            deal.id,
+            deal.primary_contact_id,
+        ),
+    )
+    return {
+        "pieces": req.quantity,
+        "pieces_per_carton": pieces_per_carton,
+        "cartons": cartons,
+        "source": src,
+        "status": status,
+        "units": units,
+        "units_per_carton": per,
+    }
+
+
+def _product_carton(product: Product | None, size: Decimal) -> Decimal | None:
+    """#284: the product's own carton size in units: `units_per_carton`, else the older pieces-per-carton
+    figure of its specification when it is a whole number of units."""
+    if product is None:
+        return None
+    if product.units_per_carton:
+        return Decimal(product.units_per_carton)
+    pcs = (product.spec or {}).get("shipping_carton_pcs")
+    if not pcs:
+        return None
+    per = Decimal(str(pcs)) / size
+    return per if per == per.to_integral_value() and per > 0 else None
 
 
 async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None, WebsiteProduct | None]:
@@ -327,7 +910,11 @@ async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None
         .scalars()
         .all()
     )
-    return (variants[0], web) if len(variants) == 1 else (None, web)
+    if len(variants) == 1:
+        return variants[0], web
+    # #109: one item in several brands (ARF and NJM of the same PartNo and Unit) is still one item: Arifa's
+    # own stands for it and the quote picks the brand by stock
+    return await catalogue.one_item(session, variants), web
 
 
 def _req_snapshot(r: DealRequirement) -> dict[str, object]:
@@ -337,6 +924,7 @@ def _req_snapshot(r: DealRequirement) -> dict[str, object]:
         "quantity": r.quantity,
         "delivery_country": r.delivery_country,
         "needed_by": r.needed_by,
+        "delivery_terms": r.delivery_terms,
     }
 
 
@@ -349,11 +937,7 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
     missing one). The existing contact is never overwritten: only its empty fields are filled. A partial
     match is not linked; the salesperson gets a note to check and merge by hand."""
     contact = await contact_of(session, deal)
-    try:
-        phone = normalise_phone(patch.phone) if patch.phone else None
-        email = normalise_email(patch.email) if patch.email else None
-    except ValueError as exc:
-        raise RuleViolation(str(exc)) from exc
+    phone, email = _typed(patch.phone, "phone"), _typed(patch.email, "email")
     taken: dict[str, Contact] = {}
     for kind, value in (("phone", phone), ("email", email)):
         other = await find_contact(session, kind, value) if value else None  # type: ignore[arg-type]
@@ -370,13 +954,15 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
             await _note_possible_match(session, deal, stub=contact, existing=target, taken=taken, actor=actor)
             phone = None if "phone" in taken else phone  # never copied onto a second contact
             email = None if "email" in taken else email
-    before = {"name": contact.full_name, "phone": contact.phone_e164, "email": contact.email}
+    before = _contact_facts(contact)
     if phone and not (known_only and contact.phone_e164):
         contact.phone_e164 = phone
         if contact.source == "whatsapp" and contact.whatsapp_e164 is None:
             contact.whatsapp_e164 = phone
     if email and not (known_only and contact.email):
         contact.email = email
+    if phone and patch.timezone is None:
+        settle_zone(contact)  # SRS §23 scenario 9: a +966 number means Riyadh hours
     if patch.name is not None and not (known_only and contact.full_name):
         contact.full_name = patch.name
     for attr, key in (
@@ -392,6 +978,12 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         deal.company_id = deal.company_id or contact.company_id
     await session.flush()
     _record_opt_ins(session, contact, patch)
+    after = _contact_facts(contact)
+    if after == before and not (patch.whatsapp_opt_in or patch.email_opt_in or patch.company):
+        # WP-H2 (15 Dec): the AI saves every detail together each time; nothing new is no state change, and
+        # one chat left nine "Contact details captured" lines on the deal
+        log.debug("contact.unchanged", deal_ref=str(deal.id))
+        return contact
     await record(
         session,
         actor,
@@ -399,10 +991,32 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         "contact",
         contact.id,
         before=before,
-        after={"name": contact.full_name, "phone": contact.phone_e164, "email": contact.email},
+        after=after,
         timeline=Timeline("contact", "Contact details captured", deal.id, contact.id),
     )
     return contact
+
+
+def _typed(value: str | None, kind: Literal["phone", "email"]) -> str | None:
+    """#231 (16 Dec): a typed phone or email as stored; a bad one is refused with reason `invalid` and a
+    plain message saying how to write it (it used to be the normaliser's own words, with no reason)."""
+    if not value:
+        return None
+    try:
+        return normalise_phone(value) if kind == "phone" else normalise_email(value)
+    except ValueError as exc:
+        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
+
+
+def _contact_facts(contact: Contact) -> dict[str, str | None]:
+    return {
+        "name": contact.full_name,
+        "phone": contact.phone_e164,
+        "email": contact.email,
+        "preferred_channel": contact.preferred_channel,
+        "language": contact.language,
+        "timezone": contact.timezone,
+    }
 
 
 DEFAULT_CONSENT_WORDING: Final = {
@@ -436,6 +1050,73 @@ def _has_identity(contact: Contact, phone: str, email: str) -> bool:
     return same_email and phone in (contact.phone_e164, contact.whatsapp_e164)
 
 
+async def contact_outcome(
+    session: AsyncSession, deal: Deal, contact: Contact, patch: ContactPatch, *, moved: bool, actor: Actor
+) -> ContactOutcome:
+    """#175 / #181 / #188 / #297 (15-16 Dec): what became of the phone and email the buyer typed, so the AI
+    says the right thing, never whose they are. A detail that stays another buyer's leaves the other one as
+    this buyer's main channel (#181); both other buyers': the deal's salesperson's work phone and email for
+    the AI to give (#300). #241: a saved buyer matched by phone AND email keeps their record; a different
+    name typed in the chat goes to the salesperson as a note."""
+    try:
+        phone = normalise_phone(patch.phone) if patch.phone else None
+        email = normalise_email(patch.email) if patch.email else None
+    except ValueError:
+        return ContactOutcome()
+    held = {contact.phone_e164, contact.whatsapp_e164}
+    p_state: Literal["saved", "registered", "none"] = (
+        "none" if phone is None else ("saved" if phone in held else "registered")
+    )
+    e_state: Literal["saved", "registered", "none"] = (
+        "none" if email is None else ("saved" if email == contact.email else "registered")
+    )
+    if moved:
+        await _note_typed_name(session, deal, contact, patch.name, actor)
+        return ContactOutcome(phone=p_state, email=e_state, known_buyer=True)
+    if (
+        p_state == "registered"
+        and e_state == "saved"
+        and contact.preferred_channel in (None, "whatsapp", "phone")
+    ):
+        contact.preferred_channel = "email"  # #181: the detail that is not registered is the main channel
+    elif e_state == "registered" and p_state == "saved" and contact.preferred_channel in (None, "email"):
+        contact.preferred_channel = "whatsapp"
+    if p_state == e_state == "registered":  # #297 / #300
+        owner = await session.get(User, deal.owner_user_id) if deal.owner_user_id else None
+        return ContactOutcome(
+            phone=p_state,
+            email=e_state,
+            salesperson_phone=owner.phone_e164 if owner else None,
+            salesperson_email=owner.email if owner else None,
+        )
+    await session.flush()
+    return ContactOutcome(phone=p_state, email=e_state)
+
+
+async def _note_typed_name(
+    session: AsyncSession, deal: Deal, contact: Contact, typed: str | None, actor: Actor
+) -> None:
+    """#241 (16 Dec): the saved buyer stays (phone and email proved it); the name typed in this chat, when it
+    differs, is a note for the salesperson (the contact check confirms it with the buyer, #179)."""
+    if not typed or not contact.full_name or typed.strip().casefold() == contact.full_name.strip().casefold():
+        return
+    await record(
+        session,
+        actor,
+        "contact.typed_name",
+        "contact",
+        contact.id,
+        after={"typed_name": typed.strip()[:200]},
+        timeline=Timeline(
+            "note",
+            f"The visitor said their name is {typed.strip()[:200]}; the saved buyer is {contact.full_name} "
+            "(their phone and email matched)",
+            deal.id,
+            contact.id,
+        ),
+    )
+
+
 async def _note_possible_match(
     session: AsyncSession,
     deal: Deal,
@@ -445,23 +1126,45 @@ async def _note_possible_match(
     taken: dict[str, Contact],
     actor: Actor,
 ) -> None:
-    """A partial match is never linked automatically; the salesperson decides (the buyer is not told)."""
+    """A partial match is never linked automatically; the salesperson decides (the buyer is not told).
+    WP-H2 (live website test, 15 Dec): the note said "gave the email and phone of an existing contact
+    (Zaab), but not both" when the phone was Zaab's and the email another contact's, and it was written
+    again on every save of the same details (ten times in one chat). It now says which detail belongs to
+    whom, that those details are not on this deal, and it is written once per deal."""
+    owners = " and ".join(
+        f"the {kind} belongs to {other.full_name or 'a contact with no name'}"
+        for kind, other in sorted(taken.items())
+    )
     which = " and ".join(sorted(taken))
+    summary = (
+        f"NOT linked: {owners}. A website buyer joins an existing contact only when their phone AND email "
+        f"both belong to that one contact, so the {which} is not saved on this deal and the quotation cannot "
+        "go there yet. Check with the buyer and merge by hand if it is the same person."
+    )
+    already = await session.scalar(
+        select(
+            exists().where(
+                TimelineEvent.deal_id == deal.id,
+                TimelineEvent.kind == "contact_match",
+                TimelineEvent.summary == summary,
+            )
+        )
+    )
+    if already:
+        log.info("contact.possible_match_known", deal_ref=str(deal.id), matched=which)
+        return
     await record(
         session,
         actor,
         "contact.possible_match",
         "contact",
         stub.id,
-        after={"existing_contact_id": existing.id, "matched": sorted(taken)},
-        timeline=Timeline(
-            "contact_match",
-            f"The buyer gave the {which} of an existing contact ({existing.full_name or 'no name'}), but not "
-            "both their phone and email, so the deal was NOT linked to them. Check with the buyer and merge "
-            "by hand if it is the same person.",
-            deal.id,
-            stub.id,
-        ),
+        after={
+            "existing_contact_id": existing.id,
+            "matched": sorted(taken),
+            "owners": {kind: str(other.id) for kind, other in taken.items()},
+        },
+        timeline=Timeline("contact_match", summary, deal.id, stub.id),
     )
 
 
@@ -469,8 +1172,13 @@ async def _merge_into(
     session: AsyncSession, deal: Deal, stub: Contact, existing: Contact, actor: Actor
 ) -> Contact:
     existing.full_name = existing.full_name or stub.full_name
-    existing.visitor_ref = existing.visitor_ref or stub.visitor_ref
+    # 4 Dec: the visit goes with the buyer. Before, a returning buyer whose contact already had an (old)
+    # visit kept the stub on THIS visit, so their next website message found the empty stub and opened a new
+    # empty deal. The latest visit wins (an older visit's session has ended).
+    if stub.visitor_ref is not None:
+        existing.visitor_ref, stub.visitor_ref = stub.visitor_ref, None
     existing.company_id = existing.company_id or stub.company_id
+    await _move_telegram_chat(session, stub, existing)
     deal.primary_contact_id = existing.id
     deal.company_id = deal.company_id or existing.company_id
     await record(
@@ -486,6 +1194,160 @@ async def _merge_into(
     return existing
 
 
+async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Actor) -> ChannelLink:
+    """#165 (16 Dec): the website buyer tapped the wa.me link and sent its message (a signed reference only
+    the website chat gave) from this number, which proves it is theirs. The number joins the deal's buyer as a
+    verified WhatsApp; when it is already a saved buyer's, the website buyer IS that buyer, so the deal moves
+    to them (the same move as a phone AND an email matching, D-4).
+
+    19 Dec (Hamthan: "one phone, one chat"): a website buyer who already has another WhatsApp number keeps
+    it. The link was opened from a second number (forwarded, or another person on the same website chat), so
+    that number goes on as its own buyer, and the deal gets a note for staff (`link_used`)."""
+    number = normalise_phone(phone)
+    contact = await contact_of(session, deal)
+    if contact.whatsapp_e164 is not None and contact.whatsapp_e164 != number:
+        log.info("deal.whatsapp_link_refused", cause="whatsapp_link_used", fix=FIXES["whatsapp_link_used"])
+        await add_note(session, deal, "channel", _LINK_USED_NOTE.format(channel="WhatsApp number"), actor)
+        return ChannelLink(outcome="link_used")
+    other = await find_contact(session, "phone", number)
+    if other is not None and other.id != contact.id:
+        contact = await _merge_into(session, deal, contact, other, actor)
+    contact.whatsapp_e164 = number
+    contact.phone_e164 = contact.phone_e164 or number
+    contact.phone_status = "verified"  # §8.2: the buyer wrote from it
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "contact.channel_linked",
+        "contact",
+        contact.id,
+        after={"channel": "whatsapp", "merged": other is not None and other.id == contact.id},
+        timeline=Timeline(
+            "channel", "WhatsApp joined from the website chat (wa.me link)", deal.id, contact.id
+        ),
+    )
+    return ChannelLink(deal_id=deal.id)
+
+
+# 19 Dec (Hamthan: "one phone, one chat"): the staff notes when a website link is opened from another account
+_LINK_USED_NOTE: Final = (
+    "Another {channel} opened this buyer's website link: it was started as a separate buyer (each link works "
+    "for one account only). If it is the same buyer on a new phone, change the contact's details by hand."
+)
+_CHAT_TAKEN_NOTE: Final = (
+    "The Telegram chat of another buyer ({number}) opened this buyer's website link: the chat stays with "
+    "that buyer. If they are the same person, merge them by hand."
+)
+_CHAT_KEPT_NOTE: Final = (
+    "This buyer's Telegram chat opened the website link of deal {number}: the chat stays here. If they are "
+    "the same person, merge them by hand."
+)
+
+
+async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: Actor) -> ChannelLink:
+    """4 Dec (the owner: "connect Telegram from the website; the context is one across channels"): the buyer
+    tapped the website's t.me link, a signed token only that chat could send, so the chat now belongs to the
+    deal's contact. The Telegram conversation continues on this deal (or, once it is closed, the contact's
+    newest open deal).
+
+    19 Dec (Hamthan: "each phone number gets its own session"): one Telegram account per link. Before, every
+    account that opened the link (forwarded, or a second phone on the same website chat) replaced the
+    buyer's chat, and a chat that belonged to another buyer was taken from them: two phones ended up in one
+    conversation and the quotation went to whichever opened the link last. Now:
+
+    * the buyer already has another chat -> `link_used`: nothing changes; the new account is its own buyer;
+    * the chat is another real buyer's (a phone, WhatsApp, email, or a deal past NEW) -> `chat_taken`: it
+      stays theirs; both deals get a note;
+    * the chat is only an empty record (a first "Hello" to the bot) -> it moves here, as before."""
+    chat = normalise_telegram(chat_id)
+    contact = await contact_of(session, deal)
+    if contact.telegram_chat_id is not None and contact.telegram_chat_id != chat:
+        log.info("deal.telegram_link_refused", cause="telegram_link_used", fix=FIXES["telegram_link_used"])
+        await add_note(session, deal, "channel", _LINK_USED_NOTE.format(channel="Telegram account"), actor)
+        return ChannelLink(outcome="link_used")
+    if contact.telegram_chat_id != chat:
+        other = (
+            await session.execute(
+                select(Contact)
+                .where(Contact.telegram_chat_id == chat, Contact.id != contact.id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if other is not None and await _real_buyer(session, other):
+            return await _chat_kept(session, deal, other, actor)
+        if other is not None:
+            other.telegram_chat_id = None
+            await session.flush()  # the chat id is unique: free it before it moves
+            await add_note(
+                session,
+                deal,
+                "channel",
+                "This Telegram chat moved here from an empty contact (the buyer had only greeted the bot)",
+                actor,
+            )
+        contact.telegram_chat_id = chat
+        await record(
+            session,
+            actor,
+            "contact.channel_linked",
+            "contact",
+            contact.id,
+            after={"channel": "telegram", "moved_from": str(other.id) if other else None},
+            timeline=Timeline(
+                "channel_linked", "Buyer joined on Telegram from the website", deal.id, contact.id
+            ),
+        )
+    if DealStage(deal.stage) in OPEN_STAGES:
+        return ChannelLink(deal_id=deal.id)
+    return ChannelLink(deal_id=(await resolve_deal(session, "telegram", chat, None, actor)).id)
+
+
+async def _real_buyer(session: AsyncSession, contact: Contact) -> bool:
+    """19 Dec: a contact with something of its own (a phone, WhatsApp, email, or a deal that went past NEW)
+    is a real buyer whose Telegram chat never moves to another buyer. A record left by a first "Hello" to the
+    bot has none of these and may give its chat up."""
+    if contact.phone_e164 or contact.whatsapp_e164 or contact.email:
+        return True
+    past_new = exists().where(
+        Deal.primary_contact_id == contact.id,
+        Deal.stage != DealStage.NEW.value,
+        Deal.deleted_at.is_(None),
+    )
+    return bool(await session.scalar(select(past_new)))
+
+
+async def _chat_kept(session: AsyncSession, deal: Deal, other: Contact, actor: Actor) -> ChannelLink:
+    """19 Dec: the chat stays with its own buyer; staff read on both deals that it may be one person."""
+    log.info("deal.telegram_link_refused", cause="telegram_chat_taken", fix=FIXES["telegram_chat_taken"])
+    theirs = (
+        await session.execute(
+            select(Deal)
+            .where(Deal.primary_contact_id == other.id, Deal.deleted_at.is_(None))
+            .order_by(Deal.stage.in_([s.value for s in OPEN_STAGES]).desc(), Deal.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    await add_note(
+        session, deal, "channel", _CHAT_TAKEN_NOTE.format(number=theirs.number if theirs else "-"), actor
+    )
+    if theirs is not None:
+        await add_note(session, theirs, "channel", _CHAT_KEPT_NOTE.format(number=deal.number), actor)
+    return ChannelLink(deal_id=theirs.id if theirs else None, outcome="chat_taken")
+
+
+async def _move_telegram_chat(session: AsyncSession, stub: Contact, existing: Contact) -> None:
+    """#116: a Telegram buyer who proves to be a known buyer (phone AND email match, D-4) brings the chat
+    along, so their next Telegram message and their quote reach the existing contact. A chat id the existing
+    contact already has is never replaced. The stub lets go first: one chat belongs to one contact."""
+    chat = stub.telegram_chat_id
+    if chat is None or existing.telegram_chat_id is not None:
+        return
+    stub.telegram_chat_id = None
+    await session.flush()
+    existing.telegram_chat_id = chat
+
+
 async def _set_company(session: AsyncSession, deal: Deal, contact: Contact, name: str) -> None:
     if contact.company_id is None:
         company = Company(id=new_id(), name=name)
@@ -498,34 +1360,66 @@ async def _set_company(session: AsyncSession, deal: Deal, contact: Contact, name
 
 
 # ---------------------------------------------------------------- qualification
-async def missing_for(session: AsyncSession, deal: Deal) -> tuple[str, ...]:
+async def qualification_facts(session: AsyncSession, deal: Deal) -> QualificationFacts:
     contact = await contact_of(session, deal)
     reqs = await requirements_of(session, deal.id)
-    req = reqs[0] if reqs else None
-    return missing_fields(
-        QualificationFacts(
-            has_product=req is not None and (req.product_id is not None or bool(req.product_text)),
-            has_quantity=req is not None and req.quantity is not None,
-            has_delivery_country=req is not None and req.delivery_country is not None,
-            has_contact_name=bool(contact.full_name and contact.full_name.strip()),
-            has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
+    verified = (
+        contact.phone_status == "verified"
+        or contact.phone_verified_at is not None
+        or (
+            contact.source == "email"
+            and bool(contact.email)  # they wrote to us from it (M8: only verified senders)
         )
+        # #103 / #116: the Telegram chat is a verified channel (the id comes only from the buyer's own message
+        # to the bot); a quote still needs a phone or an email (#116, 2 Dec)
+        or contact.telegram_chat_id is not None
+    )
+    return QualificationFacts(
+        has_product=any(r.product_id is not None or bool(r.product_text) for r in reqs),
+        lines_matched=bool(reqs) and all(r.product_id is not None for r in reqs),
+        has_quantity=bool(reqs) and all(r.quantity is not None for r in reqs),
+        has_contact_name=bool(contact.full_name and contact.full_name.strip()),
+        has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
+        channel_verified=verified,
+        has_needed_by=any(r.needed_by is not None for r in reqs),  # #319: required for the FULL level
     )
 
 
-async def try_qualify(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) -> QualifyResult:
-    """NEW -> QUALIFIED once product, quantity, country, name and (phone or email) are known."""
-    missing = await missing_for(session, deal)
-    if missing:
-        return QualifyResult(qualified=False, missing_fields=missing)
+async def missing_for(session: AsyncSession, deal: Deal) -> tuple[str, ...]:
+    """What is still missing for the automatic quotation (shown to the AI and on the deal page)."""
+    return missing_fields(await qualification_facts(session, deal))
+
+
+async def missing_for_basic(session: AsyncSession, deal: Deal) -> list[str]:
+    """WP-E28: what a person must still add before the deal may be QUALIFIED (the BASIC level)."""
+    return list(_missing_for_basic(await qualification_facts(session, deal)))
+
+
+async def try_qualify(
+    session: AsyncSession, deal: Deal, actor: Actor, now: datetime, *, accept_basic: bool = False
+) -> QualifyResult:
+    """D68 (#103): NEW -> QUALIFIED. FULL (every line a catalogue item with a quantity, and a channel) gives
+    the automatic quotation. BASIC (a product description and a channel) qualifies only when accepted: a
+    deal a salesperson enters by hand, or the AI judging the buyer will not give more; its quote request
+    becomes a "Pricing needed" task (the manual quotation). The level is kept on the deal."""
+    facts = await qualification_facts(session, deal)
+    level = qualification_level(facts)
+    if level is None or (level == "basic" and not accept_basic and deal.qualification != "basic"):
+        return QualifyResult(qualified=False, missing_fields=missing_fields(facts))
+    if deal.qualification != level and not (deal.qualification == "full" and level == "basic"):
+        deal.qualification = level
+        await session.flush()
     if DealStage(deal.stage) is DealStage.NEW:
-        await move_stage(session, deal, DealStage.QUALIFIED, actor, now=now, reason="requirements complete")
+        await move_stage(
+            session, deal, DealStage.QUALIFIED, actor, now=now, reason=f"requirements complete ({level})"
+        )
         await record(
             session,
             actor,
             "deal.qualified",
             "deal",
             deal.id,
+            after={"level": level},
             emit=Emit(
                 ev.DEAL_QUALIFIED,
                 "deal",
@@ -533,10 +1427,134 @@ async def try_qualify(session: AsyncSession, deal: Deal, actor: Actor, now: date
                 DealQualified(deal_ref=deal.id, contact_ref=deal.primary_contact_id),
             ),
         )
-    return QualifyResult(qualified=True, missing_fields=())
+    return QualifyResult(qualified=True, missing_fields=missing_fields(facts), level=level)
+
+
+async def create_manual_deal(
+    session: AsyncSession,
+    *,
+    product_text: str,
+    phone: str | None,
+    email: str | None,
+    name: str | None,
+    company: str | None,
+    product_sku: str | None,
+    quantity: Decimal | None,
+    delivery_country: str | None,
+    delivery_city: str | None,
+    actor: Actor,
+    now: datetime,
+) -> tuple[Deal, QualifyResult]:
+    """#103: a deal a salesperson enters by hand (a walk-in, a phone call, an exhibition) needs only a product
+    description and one way to reach the buyer: it qualifies at once, BASIC (the salesperson prices it) or
+    FULL when the product is a catalogue item with its quantity. A known phone or email finds the existing
+    contact; the deal is always a new one (a buyer may have several deals, #115)."""
+    if not (phone or email):
+        raise RuleViolation("give the buyer's phone or email", reason="channel")
+    channel: Channel = "phone"  # contacts.source 'manual' (the person typed it, so it is not verified)
+    kind, value = parse_identity("email" if phone is None else "phone", phone or email or "")
+    contact = await find_contact(session, kind, value)
+    if contact is None:
+        contact = await _insert_contact(session, channel, kind, value, None)
+    deal = await create_deal(session, contact, source="manual", actor=actor)
+    await patch_contact(
+        session, deal, ContactPatch(name=name, phone=phone, email=email, company=company), actor
+    )
+    await patch_requirement(
+        session,
+        deal,
+        RequirementPatch(
+            product_sku=product_sku,
+            product_text=product_text,
+            quantity=quantity,
+            delivery_country=delivery_country,
+            delivery_city=delivery_city,
+        ),
+        actor,
+    )
+    return deal, await try_qualify(session, deal, actor, now, accept_basic=True)
 
 
 # ---------------------------------------------------------------- stage machine
+_WAITING_APPROVAL_1: Final = ("draft", "pending_approval", "overdue")  # drafted, Approval 1 not given yet
+_ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (the quotes slice imports this one)
+
+
+# #321 (16 Dec): the PAYMENT stage is gone; an old history row that names it means READY_TO_CLOSE
+_LEGACY_STAGES: Final = {"PAYMENT": DealStage.READY_TO_CLOSE.value}
+
+
+async def quotation_in_progress(session: AsyncSession, deal_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """#320 / #327 (16 Dec): the deals whose quote (or revised quote) is drafted and waits for Approval 1 and
+    has not reached the buyer yet: the "Quotation in progress" badge on QUALIFIED and NEGOTIATION deals."""
+    if not deal_ids:
+        return set()
+    rows = await session.scalars(
+        select(Quote.deal_id)
+        .join(QuoteVersion, QuoteVersion.quote_id == Quote.id)
+        .join(Deal, Deal.id == Quote.deal_id)
+        .where(
+            Quote.deal_id.in_(deal_ids),
+            QuoteVersion.kind != "final",
+            QuoteVersion.status.in_(_WAITING_APPROVAL_1),
+            Deal.stage.in_((DealStage.QUALIFIED.value, DealStage.NEGOTIATION.value)),
+        )
+        .distinct()
+    )
+    return set(rows)
+
+
+async def products_of(session: AsyncSession, deal_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
+    """#180 (17 Dec): what each deal is for, so a card on the board by buyer reads at a glance: each live
+    line's product name, else the buyer's own words, in line order (one deal per product, #115). One query a
+    page."""
+    if not deal_ids:
+        return {}
+    rows = await session.execute(
+        select(DealRequirement.deal_id, Product.name, DealRequirement.product_text)
+        .outerjoin(Product, Product.id == DealRequirement.product_id)
+        .where(DealRequirement.deal_id.in_(deal_ids), DealRequirement.deleted_at.is_(None))
+        .order_by(DealRequirement.deal_id, DealRequirement.created_at, DealRequirement.id)
+    )
+    out: dict[uuid.UUID, list[str]] = {}
+    for deal_id, name, text in rows.tuples():
+        if label := (name or text or "").strip():
+            out.setdefault(deal_id, []).append(label)
+    return out
+
+
+async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStage, ...]) -> StageFacts:
+    """WP-E28: what the deal can prove for the given target stages (`rules.STAGE_GATES`), read from the
+    database. Only the facts those stages need are looked up (one small query each)."""
+    needed = {STAGE_GATES[t][0] for t in targets if t in STAGE_GATES}
+    of_deal = (QuoteVersion.quote_id == Quote.id, Quote.deal_id == deal.id)
+    found: dict[str, bool] = {}
+    if "qualified" in needed:
+        found["qualified"] = qualification_level(await qualification_facts(session, deal)) is not None
+    if "quote_sent" in needed:  # #319 / #198: only a quote that really reached the buyer counts
+        found["quote_sent"] = bool(
+            await session.scalar(select(exists().where(*of_deal, QuoteVersion.status == "sent")))
+        )
+    if "final_quote" in needed:  # #104: the LATEST version is the final, approved (a newer one replaces it)
+        latest = await session.scalar(
+            select(QuoteVersion)
+            .join(Quote, Quote.id == QuoteVersion.quote_id)
+            .where(Quote.deal_id == deal.id)
+            .order_by(QuoteVersion.version_no.desc())
+            .limit(1)
+        )
+        # #319: approved (Approval 2) AND sent
+        found["final_quote"] = latest is not None and latest.kind == "final" and latest.status == "sent"
+    return StageFacts(**found)
+
+
+async def next_stages_of(session: AsyncSession, deal: Deal) -> list[DealStage]:
+    """WP-E28: the stage moves the deal page may offer right now (the same check `move_stage` makes)."""
+    current = DealStage(deal.stage)
+    targets = tuple(TRANSITIONS[current])
+    return allowed_next_stages(current, await stage_facts(session, deal, targets))
+
+
 async def move_stage(
     session: AsyncSession,
     deal: Deal,
@@ -549,14 +1567,18 @@ async def move_stage(
     lost_note: str | None = None,
     expected_version: int | None = None,
 ) -> Deal:
-    """The only way a deal changes stage: rule check, optimistic lock, history, timeline, event."""
+    """The only way a deal changes stage: rule check (the stage map and what the target stage needs, from the
+    database, never from the caller), optimistic lock, history, timeline, event."""
     if expected_version is not None and deal.version != expected_version:
         raise Conflict("deal was changed by someone else; reload", current_version=deal.version)
     current = DealStage(deal.stage)
-    has_payment = target is DealStage.WON and bool(
-        await session.scalar(select(exists().where(Payment.deal_id == deal.id)))
-    )
-    check_transition(current, target, lost_reason=lost_reason, has_payment=has_payment)
+    facts = await stage_facts(session, deal, (target,))
+    try:
+        check_transition(current, target, facts, lost_reason=lost_reason)
+    except RuleViolation as exc:
+        if exc.extra.get("reason") == "needs_qualified":  # the screen shows what is still missing
+            exc.extra["fields"] = await missing_for_basic(session, deal)
+        raise
     deal.stage = target.value
     closed: dict[str, int] | None = None
     match target:
@@ -581,6 +1603,7 @@ async def move_stage(
             actor_type=actor.type,
             actor_id=actor.id,
             reason=reason or lost_reason,
+            at=now,  # the same clock as the rest of the move (16 Dec: #198 compares a reply with it)
         )
     )
     await record(
@@ -657,8 +1680,14 @@ async def _close_open_work(session: AsyncSession, deal: Deal, now: datetime) -> 
 
 
 async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: datetime, reason: str) -> Deal:
-    """§7A.1 "LOST: ... reopen (manager)" (D24): back to the stage the deal was lost from. The AI stays
-    paused until a person resumes it (OPEN_QUESTIONS #47): a reopened deal needs a human first."""
+    """§7A.1 "LOST: ... reopen (manager)" (D24): back to the stage the deal was lost from.
+
+    A reopened deal needs a person first (OPEN_QUESTIONS #47, #113, never silent): the follow-ups are
+    paused (the same pause as "Pause follow-ups"), so no automatic chaser goes out until a salesperson
+    resumes them, while the AI keeps answering the buyer on every channel. No channel is taken over.
+    "Resume follow-ups" works only from QUOTATION / NEGOTIATION with a sent quote (it starts a new
+    sequence); a deal reopened to an earlier stage keeps the pause until a quote is sent and a person
+    presses Resume."""
     if DealStage(deal.stage) is not DealStage.LOST:
         raise RuleViolation("only a LOST deal can be reopened", stage=deal.stage)
     if not reason.strip():
@@ -669,12 +1698,10 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
         .order_by(StageHistory.id.desc())
         .limit(1)
     )
-    target = DealStage(back) if back else DealStage.QUALIFIED
+    target = DealStage(_LEGACY_STAGES.get(back, back)) if back else DealStage.QUALIFIED
     lost = {"lost_reason": deal.lost_reason, "lost_note": deal.lost_note}
     deal.stage = target.value
     deal.lost_reason = deal.lost_note = deal.lost_at = None
-    if deal.ai_enabled:
-        deal.ai_enabled, deal.ai_paused_reason, deal.ai_paused_at = False, "human_takeover", now
     try:
         await session.flush()
     except StaleDataError as exc:
@@ -689,6 +1716,10 @@ async def reopen(session: AsyncSession, deal: Deal, actor: Actor, *, now: dateti
             reason=f"reopened: {reason}"[:500],
         )
     )
+    from kx.crm.deals import followups, winback  # noqa: PLC0415 - import cycle; a reopened deal needs a person (#47)
+
+    await followups.pause(session, deal, actor, now)
+    await winback.close_on_reopen(session, deal, now)  # #232: no win-back to a buyer the team talks to again
     await record(
         session,
         actor,
@@ -736,22 +1767,31 @@ async def personal_contact_shared(session: AsyncSession, deal: Deal, actor: Acto
 
 # ---------------------------------------------------------------- handover (D13, §14.6)
 async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) -> None:
-    """The final quote is approved: the AI stops replying on this deal; buyer messages go to the
-    salesperson's inbox; payment, PO and banking are discussed by people only (§14.6-7)."""
-    if not deal.ai_enabled and deal.ai_paused_reason == "handover":
+    """The final quote is approved (READY_TO_CLOSE, §14.6, #7): the salesperson takes the deal from here
+    (payment, PO, banking: people only, §14.7).
+
+    19 Dec (Hamthan, after his live Telegram test: "the chat must not freeze; take over should not be
+    automatic"): no channel is taken over any more. Before, the AI went quiet on the final quote's channel for
+    12 working hours, so a buyer asking "how do I track my order?" or about another product got no answer.
+    Now the deal is locked instead: the AI keeps answering, tells the buyer that this order is with the
+    salesperson (with their work phone) and never changes or negotiates it; a new product opens a new deal.
+    Only a person's own "take over" makes the AI quiet on a channel. Idempotent: one line per deal."""
+    seen = await session.scalar(
+        select(exists().where(TimelineEvent.deal_id == deal.id, TimelineEvent.kind == "handover"))
+    )
+    if seen:
         return
-    deal.ai_enabled, deal.ai_paused_reason, deal.ai_paused_at = False, "handover", now
-    await session.flush()
     await record(
         session,
         actor,
         "deal.handed_over",
         "deal",
         deal.id,
-        after={"ai_paused_reason": "handover"},
+        after={"locked": True},
         timeline=Timeline(
             "handover",
-            "Final quote approved: the AI stepped back, the salesperson takes over",
+            "Final quote approved: the salesperson takes the deal from here; the AI keeps answering the "
+            "buyer and treats this order as locked",
             deal.id,
             deal.primary_contact_id,
         ),
@@ -759,20 +1799,42 @@ async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: dateti
 
 
 # ---------------------------------------------------------------- next action (follow-ups)
+_FOLLOWUP_ORDER: Final[tuple[Literal["telegram", "whatsapp", "email"], ...]] = (
+    "telegram",
+    "whatsapp",
+    "email",
+)
+
+
+def followup_channel(contact: Contact) -> Literal["whatsapp", "email", "telegram"]:
+    """§16 (1 Dec): follow-ups go on the buyer's channel (WhatsApp, email or Telegram), chosen like the
+    quote's (`quotes.grants.recipient`): the buyer's preference when the record has an address for it, else
+    Telegram, WhatsApp, email (#116, #127 Telegram first). Before (4 Dec SRS review) only WhatsApp or email:
+    a Telegram buyer got no follow-up at all."""
+    preferred = next((c for c in _FOLLOWUP_ORDER if c == contact.preferred_channel), None)
+    for channel in ((preferred,) if preferred else ()) + _FOLLOWUP_ORDER:
+        if address_on(contact, channel):
+            return channel
+    return "whatsapp"
+
+
 async def set_next_action(
-    session: AsyncSession, deal: Deal, due_at: datetime, reason: str, actor: Actor, *, primary: bool = True
+    session: AsyncSession,
+    deal: Deal,
+    due_at: datetime,
+    reason: str,
+    actor: Actor,
+    *,
+    primary: bool = True,
+    theme: Literal["quote_expiry"] | None = None,
 ) -> None:
-    """Tell automation about a follow-up (it enforces 2/week and buyer contact hours). `primary` also
-    records it as the deal's next action shown to the team."""
+    """Tell automation about a follow-up (it enforces the 2-in-7-days cap and buyer contact hours; one job
+    per reason, D62). `primary` also records it as the deal's next action shown to the team."""
     contact = await contact_of(session, deal)
-    kind: NextActionReason = reason if reason in get_args(NextActionReason) else "custom"  # type: ignore[assignment]
+    kind = as_reason(reason)
     if primary:
         deal.next_action_at, deal.next_action_kind, deal.next_action_reason = due_at, "followup", reason
-    channel: Literal["whatsapp", "email"] = (
-        "email"
-        if contact.preferred_channel == "email" or not (contact.whatsapp_e164 or contact.phone_e164)
-        else "whatsapp"
-    )
+    channel = followup_channel(contact)
     await session.flush()
     await record(
         session,
@@ -792,6 +1854,7 @@ async def set_next_action(
                 reason=kind,
                 buyer_timezone=contact.timezone,
                 preferred_channel=channel,
+                theme=theme,
             ),
         ),
     )

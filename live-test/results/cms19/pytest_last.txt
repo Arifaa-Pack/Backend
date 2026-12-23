@@ -1,0 +1,457 @@
+..F.................................                                     [100%]
+=================================== FAILURES ===================================
+_____________ test_the_editors_list_bulk_order_search_and_versions _____________
+
+self = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_cursor object at 0x76981b64bd80>
+operation = "SELECT cms.documents.id, cms.documents.collection, cms.documents.key, cms.documents.sort_order, cms.documents.publish...HAR ESCAPE '\\'))) ORDER BY cms.documents.collection, cms.documents.sort_order, cms.documents.key \n LIMIT $4::INTEGER"
+parameters = ('%8342%', 'string', '%8342%', 50)
+
+    async def _prepare_and_execute(self, operation, parameters):
+        adapt_connection = self._adapt_connection
+    
+        async with adapt_connection._execute_mutex:
+            if adapt_connection._transaction is None:
+                await adapt_connection._start_transaction()
+    
+            if parameters is None:
+                parameters = ()
+    
+            try:
+>               prepared_stmt, attributes = await adapt_connection._prepare(
+                    operation, self._invalidate_schema_cache_asof
+                )
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:581: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:819: in _prepare
+    prepared_stmt = await self._connection.prepare(
+/venv/lib/python3.14/site-packages/asyncpg/connection.py:661: in prepare
+    return await self._prepare(
+/venv/lib/python3.14/site-packages/asyncpg/connection.py:680: in _prepare
+    stmt = await self._get_statement(
+/venv/lib/python3.14/site-packages/asyncpg/connection.py:466: in _get_statement
+    statement = await self._protocol.prepare(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   return await waiter
+E   asyncpg.exceptions.UndefinedColumnError: column anon_1.value does not exist
+
+asyncpg/protocol/protocol.pyx:161: UndefinedColumnError
+
+The above exception was the direct cause of the following exception:
+
+self = <sqlalchemy.engine.base.Connection object at 0x76981b664140>
+dialect = <sqlalchemy.dialects.postgresql.asyncpg.PGDialect_asyncpg object at 0x769820316b10>
+context = <sqlalchemy.dialects.postgresql.asyncpg.PGExecutionContext_asyncpg object at 0x76981bfc9260>
+statement = <sqlalchemy.dialects.postgresql.asyncpg.PGCompiler_asyncpg object at 0x76981bf6da90>
+parameters = [('%8342%', 'string', '%8342%', 50)]
+
+    def _exec_single_context(
+        self,
+        dialect: Dialect,
+        context: ExecutionContext,
+        statement: Union[str, Compiled],
+        parameters: Optional[_AnyMultiExecuteParams],
+    ) -> CursorResult[Unpack[TupleAny]]:
+        """continue the _execute_context() method for a single DBAPI
+        cursor.execute() or cursor.executemany() call.
+    
+        """
+        if dialect.bind_typing is BindTyping.SETINPUTSIZES:
+            generic_setinputsizes = context._prepare_set_input_sizes()
+    
+            if generic_setinputsizes:
+                try:
+                    dialect.do_set_input_sizes(
+                        context.cursor, generic_setinputsizes, context
+                    )
+                except BaseException as e:
+                    self._handle_dbapi_exception(
+                        e, str(statement), parameters, None, context
+                    )
+    
+        cursor, str_statement, parameters = (
+            context.cursor,
+            context.statement,
+            context.parameters,
+        )
+    
+        effective_parameters: Optional[_AnyExecuteParams]
+    
+        if not context.executemany:
+            effective_parameters = parameters[0]
+        else:
+            effective_parameters = parameters
+    
+        evt_handled: bool = False
+        try:
+            if self._has_events or self.engine._has_events:
+                for fn in self.dispatch.before_cursor_execute:
+                    str_statement, effective_parameters = fn(
+                        self,
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                        context.executemany,
+                    )
+    
+            if self._echo:
+                self._log_info(str_statement)
+    
+                stats = context._get_cache_stats()
+    
+                if not self.engine.hide_parameters:
+                    self._log_info(
+                        "[%s] %r",
+                        stats,
+                        sql_util._repr_params(
+                            effective_parameters,
+                            batches=10,
+                            ismulti=context.executemany,
+                        ),
+                    )
+                else:
+                    self._log_info(
+                        "[%s] [SQL parameters hidden due to "
+                        "hide_parameters=True]",
+                        stats,
+                    )
+            if context.execute_style is ExecuteStyle.EXECUTEMANY:
+                effective_parameters = cast(
+                    "_CoreMultiExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_executemany:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_executemany(
+                        cursor,
+                        str_statement,
+                        effective_parameters,
+                        context,
+                    )
+            elif not effective_parameters and context.no_parameters:
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute_no_params:
+                        if fn(cursor, str_statement, context):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+                    self.dialect.do_execute_no_params(
+                        cursor, str_statement, context
+                    )
+            else:
+                effective_parameters = cast(
+                    "_CoreSingleExecuteParams", effective_parameters
+                )
+                if self.dialect._has_events:
+                    for fn in self.dialect.dispatch.do_execute:
+                        if fn(
+                            cursor,
+                            str_statement,
+                            effective_parameters,
+                            context,
+                        ):
+                            evt_handled = True
+                            break
+                if not evt_handled:
+>                   self.dialect.do_execute(
+                        cursor, str_statement, effective_parameters, context
+                    )
+
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1958: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:656: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:167: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:205: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:618: in _prepare_and_execute
+    self._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:568: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:847: in _handle_exception
+    super()._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/connectors/asyncio.py:412: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x7698215d4e60>
+error = UndefinedColumnError('column anon_1.value does not exist')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+    
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi.ProgrammingError: column anon_1.value does not exist
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:840: ProgrammingError
+
+The above exception was the direct cause of the following exception:
+
+dbs = <kx.core.db.Databases object at 0x76982019cf50>
+
+    async def test_the_editors_list_bulk_order_search_and_versions(dbs: Databases) -> None:
+        """#355: the list says who made and changed each document, shows its first picture and a missing
+        Arabic; bulk actions go one by one; the order changes without a draft; search reads the text only."""
+        await publish(dbs, "families", "containers", FAMILY)
+        photo = [{"url": "https://media.test/ac-8325.webp"}]
+        async with client(dbs) as c:
+            first = {"en": {**product("8325")["en"], "photos": photo, "specs": {"capacity": "500 ml"}}}
+            first["ar"] = {"name": "حاوية ألمنيوم"}
+            assert (await c.put("/v1/cms/collections/products/ac-8325", json={"data": first})).status_code == 200
+            assert (
+                await c.put("/v1/cms/collections/products/ac-8342", json={"data": product("8342")})
+            ).is_success
+            assert (await c.post("/v1/cms/collections/products/ac-8342/publish", json={})).is_success
+            listed = {d["key"]: d for d in (await c.get("/v1/cms/collections/products")).json()}
+            one, two = listed["ac-8325"], listed["ac-8342"]
+            assert one["title"] == "Aluminium Container & Lid (8325, 500 ml)"
+            assert (one["created_by"], one["updated_by"]) == ("Edna Editor", "Edna Editor")
+            assert one["thumbnail"] == "https://media.test/ac-8325.webp" and two["thumbnail"] is None
+            assert one["missing_arabic"] is False and two["missing_arabic"] is True
+    
+            bulk = await c.post(
+                "/v1/cms/collections/products/bulk",
+                json={"action": "publish", "keys": ["ac-8325", "ac-8342", "nope"], "note": "launch"},
+            )
+            assert bulk.status_code == 200
+            body = bulk.json()
+            assert body["done"] == ["ac-8325"]
+            assert {r["key"]: r["reason"] for r in body["refused"]} == {
+                "ac-8342": "cms_no_draft",
+                "nope": "not_found",
+            }
+    
+            before = len(await outbox(dbs))
+            order = await c.put("/v1/cms/order/products", json={"keys": ["ac-8342"]})
+            assert order.json()["keys"] == ["ac-8342", "ac-8325"]
+            assert [d["key"] for d in (await c.get("/v1/cms/collections/products")).json()] == [
+                "ac-8342",
+                "ac-8325",
+            ]
+            (moved,) = [e for t, e in (await outbox(dbs))[before:] if t == ev.CONTENT_PUBLISHED]
+            assert "products" in moved["tags"] and "family:containers" in moved["tags"]
+            assert (await c.get("/v1/cms/collections/products/ac-8342")).json()["draft"] is None  # no draft
+            unknown = await c.put("/v1/cms/order/products", json={"keys": ["ghost"]})
+            assert unknown.status_code == 422 and unknown.json()["reason"] == "cms_order_unknown"
+    
+>           hits = (await c.get("/v1/cms/search", params={"q": "8342"})).json()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-cms/tests/test_cms_19dec_db.py:176: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/venv/lib/python3.14/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/venv/lib/python3.14/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_client.py:1730: in _send_single_request
+    response = await transport.handle_async_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/httpx/_transports/asgi.py:170: in handle_async_request
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/applications.py:1194: in __call__
+    await super().__call__(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/applications.py:96: in __call__
+    await self.middleware_stack(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/middleware/errors.py:186: in __call__
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/middleware/errors.py:164: in __call__
+    await self.app(scope, receive, _send)
+/venv/lib/python3.14/site-packages/fastapi/telemetry/_asgi.py:151: in __call__
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/middleware/exceptions.py:63: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/venv/lib/python3.14/site-packages/fastapi/middleware/asyncexitstack.py:18: in __call__
+    await self.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/routing.py:683: in __call__
+    await self.middleware_stack(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2811: in app
+    await route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1839: in handle
+    await self.original_router.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:2894: in handle
+    await included_router._handle_selected(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1865: in _handle_selected
+    await original_route.handle(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:1328: in handle
+    await effective_context.app(scope, receive, send)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:166: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+/venv/lib/python3.14/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+/venv/lib/python3.14/site-packages/fastapi/routing.py:152: in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/fastapi/routing.py:745: in app
+    raw_response = await run_endpoint_function(
+/venv/lib/python3.14/site-packages/fastapi/routing.py:372: in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-cms/src/kx/cms/content/admin_router.py:255: in search
+    for h in await svc.search(s, q.strip())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+packages/kx-cms/src/kx/cms/content/service.py:270: in search
+    rows = await s.execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/ext/asyncio/session.py:651: in execute
+    result = await greenlet_spawn(
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:210: in greenlet_spawn
+    result = context.throw(*sys.exc_info())
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:2473: in execute
+    return self._execute_internal(
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/session.py:2363: in _execute_internal
+    compile_state_cls.orm_execute_statement(
+/venv/lib/python3.14/site-packages/sqlalchemy/orm/context.py:320: in orm_execute_statement
+    result = conn.execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1463: in execute
+    return meth(
+/venv/lib/python3.14/site-packages/sqlalchemy/sql/elements.py:533: in _execute_on_connection
+    return connection._execute_clauseelement(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1683: in _execute_clauseelement
+    ret = self._execute_context(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1837: in _execute_context
+    return self._exec_single_context(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1977: in _exec_single_context
+    self._handle_dbapi_exception(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:2347: in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/base.py:1958: in _exec_single_context
+    self.dialect.do_execute(
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/default.py:1192: in do_execute
+    cursor.execute(statement, parameters)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:656: in execute
+    await_(self._prepare_and_execute(operation, parameters))
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:167: in await_
+    return current.parent.switch(awaitable)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/util/concurrency.py:205: in greenlet_spawn
+    value = await result
+            ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:618: in _prepare_and_execute
+    self._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:568: in _handle_exception
+    self._adapt_connection._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:847: in _handle_exception
+    super()._handle_exception(error)
+/venv/lib/python3.14/site-packages/sqlalchemy/connectors/asyncio.py:412: in _handle_exception
+    self._handle_exception_no_connection(self.dbapi, error)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cls = <class 'sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_connection'>
+dbapi = <sqlalchemy.dialects.postgresql.asyncpg.AsyncAdapt_asyncpg_dbapi object at 0x7698215d4e60>
+error = UndefinedColumnError('column anon_1.value does not exist')
+
+    @classmethod
+    def _handle_exception_no_connection(
+        cls, dbapi: Any, error: Exception
+    ) -> NoReturn:
+        if not isinstance(error, AsyncAdapt_asyncpg_dbapi.Error):
+            exception_mapping = dbapi._asyncpg_error_translate
+    
+            for super_ in type(error).__mro__:
+                if super_ in exception_mapping:
+                    message = error.args[0]
+                    translated_error = exception_mapping[super_](
+                        message, error
+                    )
+>                   raise translated_error from error
+E                   sqlalchemy.exc.ProgrammingError: (sqlalchemy.dialects.postgresql.asyncpg.ProgrammingError) column anon_1.value does not exist
+E                   [SQL: SELECT cms.documents.id, cms.documents.collection, cms.documents.key, cms.documents.sort_order, cms.documents.published_version, cms.documents.draft_version, cms.documents.published_at, cms.documents.created_at, cms.documents.updated_at, cms.documents.deleted_at, cms.documents.deleted_by, cms.documents.deleted_by_name, cms.documents.delete_reason, cms.versions.data 
+E                   FROM cms.documents JOIN cms.versions ON cms.versions.document_id = cms.documents.id AND cms.versions.number = coalesce(cms.documents.draft_version, cms.documents.published_version) 
+E                   WHERE cms.documents.deleted_at IS NULL AND (cms.documents.key ILIKE $1::VARCHAR ESCAPE '\' OR (EXISTS (SELECT 1 
+E                   FROM jsonb_path_query(cms.versions.data, 'strict $.**'::jsonpath) AS anon_1 
+E                   WHERE jsonb_typeof(anon_1.value) = $2::VARCHAR AND (anon_1.value #>> '{}') ILIKE $3::VARCHAR ESCAPE '\'))) ORDER BY cms.documents.collection, cms.documents.sort_order, cms.documents.key 
+E                    LIMIT $4::INTEGER]
+E                   [parameters: ('%8342%', 'string', '%8342%', 50)]
+E                   (Background on this error at: https://sqlalche.me/e/21/f405)
+
+/venv/lib/python3.14/site-packages/sqlalchemy/dialects/postgresql/asyncpg.py:840: ProgrammingError
+----------------------------- Captured stdout call -----------------------------
+2026-12-19 10:03:43 [info     ] cms.changed                    action=draft_saved actor=user:test collection=families key=containers version=1
+2026-12-19 10:03:43 [info     ] cms.changed                    action=published actor=user:test collection=families key=containers version=1
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e301-74ec-9a05-198f08ea2154 recorded_type=content.published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e302-70ce-bd5a-3f2148fa9807 recorded_type=kb.content_published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e303-7721-a8cc-c84115f951df recorded_type=kb.content_published.v1 schema=cms
+2026-12-19 10:03:43 [info     ] cms.changed                    action=draft_saved actor=user:9e8eeee7-6114-440f-b196-a3085ac55d2b collection=products key=ac-8325 version=1
+2026-12-19 10:03:43 [info     ] cms.changed                    action=draft_saved actor=user:9e8eeee7-6114-440f-b196-a3085ac55d2b collection=products key=ac-8342 version=1
+2026-12-19 10:03:43 [info     ] cms.changed                    action=published actor=user:9e8eeee7-6114-440f-b196-a3085ac55d2b collection=products key=ac-8342 version=1
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e35d-7330-9688-9be2757d15d1 recorded_type=content.published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e35e-705e-958d-f9c8974f87fe recorded_type=kb.content_published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e35f-779a-9e1a-5b59202e9da6 recorded_type=catalogue.product_published.v1 schema=cms
+2026-12-19 10:03:43 [info     ] cms.changed                    action=published actor=user:9e8eeee7-6114-440f-b196-a3085ac55d2b collection=products key=ac-8325 version=1
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e370-7021-814b-7747085a5025 recorded_type=content.published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e371-7602-a396-9acfccaed296 recorded_type=kb.content_published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e372-7324-a32e-79c31b4a3498 recorded_type=kb.content_published.v1 schema=cms
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e372-7324-a32e-79c42a50f01d recorded_type=catalogue.product_published.v1 schema=cms
+2026-12-19 10:03:43 [info     ] cms.changed                    action=reordered actor=user:9e8eeee7-6114-440f-b196-a3085ac55d2b collection=products key=None version=None
+2026-12-19 10:03:43 [debug    ] event.recorded                 recorded_id=01a28dc1-e380-7610-8d13-02b2b38d6d40 recorded_type=content.published.v1 schema=cms
+2026-12-19 10:03:43 [warning  ] http.refused                   cause='cms_order_unknown: not in products: ghost' code=rule_violation detail='not in products: ghost' fix='a business rule refused it: the detail text says which rule; do what it asks first' raised_at=kx.cms.content.service:reorder:311 reason=cms_order_unknown route=/v1/cms/order/{collection} status=422
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+packages/kx-cms/tests/test_cms_19dec_db.py::test_media_deleted_list_usage_and_rename
+  /work/packages/kx-cms/src/kx/cms/content/service.py:227: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(Version.document_id)
+
+packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+  /work/packages/kx-cms/src/kx/cms/content/service.py:247: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(Version.document_id)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.47s setup    packages/kx-cms/tests/test_cms_19dec_db.py::test_one_packing_field_and_the_same_words_for_the_ai
+0.78s teardown packages/kx-cms/tests/test_cms_rules.py::test_product_path_until_pg03_is_live
+0.22s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_one_packing_field_and_the_same_words_for_the_ai
+0.21s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_media_deleted_list_usage_and_rename
+0.17s call     packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+0.13s call     packages/kx-cms/tests/test_cms_db.py::test_public_api_published_only_with_etag_and_preview
+0.10s call     packages/kx-cms/tests/test_cms_db.py::test_import_site_is_idempotent
+0.07s call     packages/kx-cms/tests/test_cms_db.py::test_manifest_follows_publishes
+0.06s call     packages/kx-cms/tests/test_cms_db.py::test_a_delete_is_soft_listed_and_restored_as_a_draft
+0.05s call     packages/kx-cms/tests/test_cms_db.py::test_knowledge_text_has_codes_and_no_links
+=========================== short test summary info ============================
+FAILED packages/kx-cms/tests/test_cms_19dec_db.py::test_the_editors_list_bulk_order_search_and_versions
+exit=1

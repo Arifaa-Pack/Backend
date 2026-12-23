@@ -1,0 +1,72 @@
+{
+ "started": "2026-12-02 15:58:29",
+ "steps": [
+  {
+   "step": "no or wrong secret token refused, nothing written",
+   "ok": true,
+   "statuses": [
+    401,
+    401
+   ]
+  },
+  {
+   "step": "/start answered in the chat",
+   "ok": true,
+   "status": 200,
+   "reply": [
+    "Hello,\n\nI’m Arifa’s AI assistant. I can help gather the details we need to prepare a quotation.\n\nCould you let me know the product you’re interested in, the required quantity, and the best phone number or email to reach you? Also, if you have a target delivery date or destination, please share that as well."
+   ]
+  },
+  {
+   "step": "enquiry answered: plain text, no unbuilt price, no cost or stock words",
+   "ok": true,
+   "reply": [
+    "Thank you, Omar. Could you let me know the required size or capacity for the 8325 aluminium container (for example, the volume in ml or any specific dimensions) and if you have a target delivery date? This will help us complete the quotation."
+   ],
+   "amounts": [],
+   "forbidden_words": [],
+   "markdown": false
+  },
+  {
+   "step": "CRM knows the buyer by chat id; deal opened; replies stored as sent",
+   "ok": true,
+   "deal": "D-2026-03385|NEW",
+   "outbound_total_sent": "2|2"
+  },
+  {
+   "step": "a replayed update is recorded and answered once",
+   "ok": true,
+   "inbound_added": 1
+  },
+  {
+   "step": "a group chat is ignored",
+   "ok": true,
+   "status": 200
+  },
+  {
+   "step": "a voice note is fetched through getFile and kept (transcript or file)",
+   "ok": true,
+   "fetched": [
+    "download",
+    "getFile"
+   ],
+   "stored": "audio|false|true"
+  },
+  {
+   "step": "/stop: one confirmation in the chat, the stop logged on Telegram",
+   "ok": true,
+   "confirmation": [
+    "You're unsubscribed from Arifaa Pack messages. You won't hear from us again. To restart, message us any time."
+   ],
+   "logged": "all|telegram"
+  },
+  {
+   "step": "after the stop: no reply",
+   "ok": true
+  }
+ ],
+ "chat": "798******",
+ "passed": 9,
+ "total": 9,
+ "finished": "2026-12-02 16:00:39"
+}

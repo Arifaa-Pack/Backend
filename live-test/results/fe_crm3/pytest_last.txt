@@ -1,0 +1,168 @@
+.............                                                            [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py: 5 warnings
+packages/kx-core-crm/tests/test_api_db.py: 8 warnings
+  /work/packages/kx-core-crm/src/kx/crm/deals/service.py:1520: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for deal_id, name, text in rows.tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py: 1 warning
+packages/kx-core-crm/tests/test_api_db.py: 10 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 40 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py: 1 warning
+packages/kx-core-crm/tests/test_api_db.py: 10 warnings
+packages/kx-core-crm/tests/test_screens_db.py: 40 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:121: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:143: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:198: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_frontend_requests_db.py::test_requests_and_the_inbox_name_the_buyer_and_company
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:219: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_api_db.py: 1 warning
+packages/kx-core-crm/tests/test_screens_db.py: 10 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:29: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {uid: name for uid, name in rows.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+  /work/packages/kx-core-crm/src/kx/crm/quotes/views.py:89: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    sent_by_version = {vid: (at, sorted(chs)) for vid, at, chs in sent.tuples()}
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+  /work/packages/kx-core-crm/src/kx/crm/quotes/service.py:201: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return [r.tuple() for r in (await session.execute(stmt)).all()]
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+  /work/packages/kx-core-crm/src/kx/crm/quotes/service.py:201: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return [r.tuple() for r in (await session.execute(stmt)).all()]
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:184: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await s.execute(select(Deal.stage, func.count()).group_by(Deal.stage))).tuples().all()
+
+packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:201: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.69s call     packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+1.45s setup    packages/kx-core-crm/tests/test_frontend_requests_db.py::test_a_companys_deals_and_when_each_deal_started
+0.83s call     packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+0.67s teardown packages/kx-core-crm/tests/test_screens_db.py::test_tiers_added_one_by_one_make_one_price_list
+0.60s call     packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+0.49s setup    packages/kx-core-crm/tests/test_screens_db.py::test_new_settings_are_editable_by_the_manager_and_validated
+0.40s call     packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+0.36s setup    packages/kx-core-crm/tests/test_api_db.py::test_staff_api_flow
+0.36s call     packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+0.24s setup    packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+exit=0

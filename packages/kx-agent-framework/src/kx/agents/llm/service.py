@@ -11,11 +11,15 @@ sent. Depth and cost are steered with `output_config.effort` per tier; thinking 
 disabled on Sonnet 5.5) and `max_tokens` leaves room for it so replies are not cut short.
 
 Live agents (`create_agent`) get fallbacks through `ModelFallbackMiddleware` (a `.with_fallbacks()`
-runnable is not a chat model and cannot bind tools); plain node calls use `.with_fallbacks()`.
+runnable is not a chat model and cannot bind tools); plain node calls use `.with_fallbacks()`. On both paths
+a standby model that answers is a vendor switch: logged, counted and alerted like every other field's
+(`StandbyAnswered`, API-05).
 """
 
 from __future__ import annotations
 
+import time
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -24,12 +28,19 @@ from typing import Any, Final, Literal, Protocol, runtime_checkable
 import anthropic
 from langchain.agents.middleware import AgentMiddleware, ModelFallbackMiddleware
 from langchain_anthropic import ChatAnthropic
+from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import BaseMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, SecretStr
 
 from kx.agents.roles.registry import ModelTier
+from kx.core.causes import with_why
+from kx.core.fallback import Alert, FallbackChain
+from kx.core.logging import content, get_logger
+
+log = get_logger(__name__)
 
 ANTHROPIC_MODEL_IDS: Final[dict[ModelTier, str]] = {
     ModelTier.FAST: "claude-haiku-5-5",
@@ -90,6 +101,19 @@ class OwnClientChatAnthropic(ChatAnthropic):
         return anthropic.AsyncClient(**self._client_params)
 
 
+# A thinking block is signed against the conversation it was made in. Within one turn the role prompt changes
+# between model calls (the site actions already shown, the deal facts a tool just updated), so the next call
+# sent the earlier thinking block back with a different prefix and Claude refused it (400 "Invalid signature
+# in thinking block ... bound to a different conversation"). Every later call then went to the standby model,
+# which looped on tools until the step limit: the website's enquiry turns answered "the assistant is busy"
+# (2 Dec e2e test, WEB-05, WP-E2). "drop_block" tells the API to drop such a block instead of refusing.
+THINKING_BINDING_BETA: Final = "thinking-binding-controls-2026-08-01"
+THINKING: Final[dict[str, Any]] = {
+    "type": "adaptive",
+    "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+}
+
+
 class AnthropicApiProvider:
     name = "anthropic"
 
@@ -109,7 +133,8 @@ class AnthropicApiProvider:
             stop=None,
             # effort via output_config, not `reasoning_effort`: that field would also switch the thinking
             # display to "summarized" (more output tokens for nothing a buyer sees).
-            thinking={"type": "adaptive"},
+            thinking=dict(THINKING),
+            betas=[THINKING_BINDING_BETA],
             output_config={"effort": options.effort},
             **kwargs,
         )
@@ -193,18 +218,96 @@ class ModelSet:
         return [ModelFallbackMiddleware(*self.fallbacks)] if self.fallbacks else []
 
 
+class StandbyAnswered(AsyncCallbackHandler):
+    """API-05 (2 Dec end-to-end test, WP-E12): "a switch must be logged and alerted" (CLAUDE.md, D41). Set
+    on the standby models only, so it runs only after the primary failed and a standby answered, on both
+    paths (`ModelFallbackMiddleware` for the live agents, `.with_fallbacks()` for node calls). It goes through
+    the same switch hook as the other fields: the `VendorSwitch` metric, a warning, and the ops e-mail
+    (`OpsNotifier`, at most once per field every 15 minutes)."""
+
+    def __init__(self, switches: FallbackChain[None], tier: ModelTier, primary: str, standby: str) -> None:
+        self._switches = switches
+        self._tier = tier
+        self._primary = primary
+        self._standby = standby
+
+    async def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        log.warning(
+            "llm.standby_answered", tier=self._tier.value, primary=self._primary, standby=self._standby
+        )
+        await self._switches.switched(self._primary, self._standby)
+
+
+class LogCalls(AsyncCallbackHandler):
+    """WP-G4b (8 Dec): one `llm.done` line per model call (model, time, tokens), on every model of every
+    tier, so calls outside a run (stop reading, summaries, the price second opinion) show too. The last
+    message sent and the answer only with KX_LOG_CONTENT."""
+
+    def __init__(self, tier: ModelTier, provider: str) -> None:
+        self._tier = tier.value
+        self._provider = provider
+        self._started: dict[uuid.UUID, float] = {}
+
+    async def on_chat_model_start(
+        self, serialized: dict[str, Any], messages: list[list[BaseMessage]], *, run_id: uuid.UUID, **_: Any
+    ) -> None:
+        self._started[run_id] = time.perf_counter()
+        last = messages[-1][-1].text if messages and messages[-1] else None
+        log.debug("llm.start", tier=self._tier, provider=self._provider, **content(last_message=last))
+
+    async def on_llm_end(self, response: LLMResult, *, run_id: uuid.UUID, **_: Any) -> None:
+        started = self._started.pop(run_id, None)
+        gen = response.generations[0][0] if response.generations and response.generations[0] else None
+        msg = gen.message if isinstance(gen, ChatGeneration) else None
+        usage = getattr(msg, "usage_metadata", None) or {}
+        meta = getattr(msg, "response_metadata", None) or {}
+        log.info(
+            "llm.done",
+            tier=self._tier,
+            provider=self._provider,
+            model=str(meta.get("model_name") or meta.get("model") or ""),
+            ms=round((time.perf_counter() - started) * 1000) if started else None,
+            tokens_in=usage.get("input_tokens"),
+            tokens_out=usage.get("output_tokens"),
+            stop=str(meta.get("stop_reason") or meta.get("finish_reason") or ""),
+            **content(answer=msg.text if msg is not None else None),
+        )
+
+    async def on_llm_error(self, error: BaseException, *, run_id: uuid.UUID, **_: Any) -> None:
+        self._started.pop(run_id, None)
+        log.warning(  # the vendor's own message (rate limit, overloaded, bad request ...), never the key
+            "llm.error",
+            tier=self._tier,
+            provider=self._provider,
+            error_type=type(error).__name__,
+            error=str(error)[:1000],
+            **with_why({}, error),
+        )
+
+
 @dataclass
 class ModelRouter:
-    """Tier -> ModelSet. The first provider is primary (the Claude API), the rest fall back."""
+    """Tier -> ModelSet. The first provider is primary (the Claude API), the rest fall back. `alert` is the
+    app's vendor-switch hook (`OpsNotifier`), told when a standby model answers."""
 
     providers: Sequence[ModelProvider]
     options: Mapping[ModelTier, ModelOptions] = field(default_factory=dict)
+    alert: Alert | None = None
+    company: str = ""
     _cache: dict[ModelTier, ModelSet] = field(default_factory=dict, init=False)
 
     def for_tier(self, tier: ModelTier) -> ModelSet:
         if tier not in self._cache:
             opts = self.options.get(tier) or DEFAULT_OPTIONS.get(tier, ModelOptions())
             models = [p.chat_model(tier, opts) for p in self.providers]
+            switches = FallbackChain[None]("llm", self.company, alert=self.alert)
+            primary = self.providers[0].name
+            models[0].callbacks = [LogCalls(tier, primary)]
+            for provider, standby in zip(self.providers[1:], models[1:], strict=True):
+                standby.callbacks = [
+                    StandbyAnswered(switches, tier, primary, provider.name),
+                    LogCalls(tier, provider.name),
+                ]
             self._cache[tier] = ModelSet(models[0], tuple(models[1:]))
         return self._cache[tier]
 

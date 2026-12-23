@@ -44,7 +44,7 @@
         "timezone": "Asia/Dubai"
       },
       "site_url": "https://www.arifapack.com",
-      "product_pages": false,
+      "product_pages": true,
       "assistant": {
         "handover": "Our sales team is preparing your quotation; you'll receive it on WhatsApp shortly."
       }

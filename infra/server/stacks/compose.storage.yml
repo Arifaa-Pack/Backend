@@ -1,0 +1,64 @@
+# File store (#360, 23 Dec): MinIO on this server for the app's files (quote PDFs, inbound mail, WhatsApp / Telegram
+# media, archives, the CMS library) and for the backups (WAL-G, the volume tarballs). Cloudflare R2 (D45) comes back
+# before v2, once the server runs smoothly and Arifa's Cloudflare account exists: then only settings change
+# (pack.env KX_STORAGE__*, compose.data.yml's WAL-G block, backup.env; infra/server/README.md §7).
+#
+# Image: Silo, the maintained build of MinIO (pgsty/silo). MinIO's own community edition stopped publishing images in
+# Oct 2025 and was archived in Feb 2026 (no security fixes); Silo keeps the MINIO_* settings and the S3 API.
+# Pinned (never `latest`): check its release notes monthly (README §8).
+#
+# Coolify: Docker Compose resource, base directory infra/server/stacks, deployed before compose.data.yml (WAL-G needs
+# it). Variables (encrypted): MINIO_ROOT_USER, MINIO_ROOT_PASSWORD (openssl rand -hex 32), KX_STORAGE_CORS_ORIGINS.
+# After the first start: storage/setup.sh makes the buckets, keys and rules (README §2 step 10).
+#
+# Reach (H1):
+#   kx-files (external, --internal): the app services and postgres (WAL-G) reach minio:9000; nobody else.
+#   kx-proxy: the Coolify proxy routes https://files.<domain> -> minio:9000 (the domain set on this service in
+#     Coolify). SafeLine lets through only /<bucket>/cms/media/ (README §4): the website reads the CMS library there
+#     and the editors' browsers upload to it with a signed URL. Nothing else of the S3 API is public.
+#   127.0.0.1:9000 / :9001 on the host: the backup scripts, storage/setup.sh and the console (ssh -L 9001:...).
+name: kx-storage
+
+services:
+  minio:
+    image: ${KX_IMG_MINIO:-pgsty/silo:RELEASE.2026-12-16T00-00-00Z}
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?root user of the file store (only storage/setup.sh uses it)}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?openssl rand -hex 32}
+      # browsers may upload from the CMS screens and read 3D models / videos from the website (comma-separated)
+      MINIO_API_CORS_ALLOW_ORIGIN: ${KX_STORAGE_CORS_ORIGINS:?e.g. https://cms.arifapack.com,https://www.arifapack.com}
+    volumes:
+      # a host directory, so the files can sit on their own disk or partition later (KX_STORAGE_DATA_DIR)
+      - ${KX_STORAGE_DATA_DIR:-/srv/kx-storage}:/data
+    # default: this stack's own network, carries the loopback ports (kx-files is internal)
+    networks: [default, kx-files, kx-proxy]
+    labels: { traefik.docker.network: kx-proxy }
+    expose: ["9000"]
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    # M15: runs as root inside the container on its own data directory; every capability dropped (tested 22 Dec
+    # with RELEASE.2026-12-16T00-00-00Z: start, buckets, uploads, versioning, WAL-G push / fetch / delete)
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "live"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 2g, cpus: "2" }
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: "50m", max-file: "3", labels: "com.docker.compose.service,com.docker.compose.project" }
+
+networks:
+  default:
+  kx-files:
+    external: true
+  kx-proxy:
+    external: true

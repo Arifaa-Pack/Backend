@@ -1,0 +1,30 @@
+# Full step-by-step logs for a local end-to-end test (8 Dec, WP-G6). An add-on like claude.yml: add it to the
+# usual command and recreate the app containers, e.g. (PowerShell, your $dc from RUN_FROM_SCRATCH.md):
+#   docker @dc -f live-test/compose/debug.yml up -d --force-recreate api worker worker-ai beat
+# Switch back by recreating without this file. How to read the logs: live-test/DEBUGGING.md.
+#
+#   KX_LOG_LEVEL=DEBUG     every step of our own code (libraries stay at INFO)
+#   KX_LOG_JSON=false      readable lines in `docker logs` (SigNoz gets the same fields either way)
+#   KX_LOG_CONTENT=true    the buyer's text, the AI's answer and every field of a state change (figures too),
+#                          cut at 2,000 characters
+#   KX_LOG_MASK=false      phones and e-mails as written (no *****)
+#   KX_LOG_LOCALS=true     every variable of each function under a stack trace (where exactly it broke)
+#   Since 9 Dec (WP-G10) the server uses these three too. Secrets (API keys, tokens, passwords, codes, DSN
+#   passwords) are always replaced by [secret], in stack-trace variables too (WP-G9). The files still hold the
+#   test buyer's texts: never send a debug log file to anyone outside the team.
+#   KX_APP_OTLP_LIBRARY_LOG_LEVEL=INFO   uvicorn / Celery / SQLAlchemy INFO lines to SigNoz too
+#   KX_LOG_SQL is left off: every SQL statement with its parameters is very noisy (set it here by hand if needed)
+x-debug: &debug
+  KX_LOG_LEVEL: DEBUG
+  KX_LOG_JSON: "false"
+  KX_LOG_CONTENT: "true"
+  KX_LOG_MASK: "false"
+  KX_LOG_LOCALS: "true"
+  KX_APP_OTLP_LIBRARY_LOG_LEVEL: INFO
+
+services:
+  api: { environment: *debug }
+  worker: { environment: *debug }
+  worker-ai: { environment: *debug }
+  beat: { environment: *debug }
+  migrate: { environment: *debug }

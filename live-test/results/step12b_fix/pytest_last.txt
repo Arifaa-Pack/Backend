@@ -1,0 +1,78 @@
+................                                                         [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:247: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 4 warnings
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:249: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:184: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await s.execute(select(Deal.stage, func.count()).group_by(Deal.stage))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+  /work/packages/kx-core-crm/src/kx/crm/admin/router.py:201: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+  /work/packages/kx-core-crm/src/kx/crm/trash/service.py:122: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+  /work/packages/kx-core-crm/src/kx/crm/trash/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_import_reports_on_the_appsoft_layout
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_import_reports_on_the_appsoft_layout
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_erp_cost_is_for_the_manager_and_the_md_only
+packages/kx-core-crm/tests/test_erp_api_db.py::test_erp_items_the_for_sale_switch_and_links
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:368: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cms_id, packing in rows.tuples():
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_import_reports_on_the_appsoft_layout
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_import_reports_on_the_appsoft_layout
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_erp_cost_is_for_the_manager_and_the_md_only
+packages/kx-core-crm/tests/test_erp_api_db.py::test_erp_items_the_for_sale_switch_and_links
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/erp_import.py:354: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return [f"{cms_id} ({name})" for cms_id, name in rows.tuples()]
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/imports.py:72: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    (await session.execute(select(User.id, User.full_name).where(User.id.in_(ids)))).tuples().all()
+
+packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py: 1 warning
+packages/kx-core-crm/tests/test_units_and_cartons_db.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:562: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_erp_cost_is_for_the_manager_and_the_md_only
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_erp_cost_is_for_the_manager_and_the_md_only
+packages/kx-core-crm/tests/test_erp_api_db.py::test_the_erp_cost_is_for_the_manager_and_the_md_only
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.90s setup    packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_the_v2_material_rate_routes_are_hidden_in_v1
+1.21s teardown packages/kx-core-crm/tests/test_erp_api_db.py::test_erp_items_the_for_sale_switch_and_links
+0.59s call     packages/kx-core-crm/tests/test_units_and_cartons_db.py::test_the_units_field_a_pack_unit_and_a_repeated_number
+0.33s call     packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_add_one_product_like_a_workbook_row
+0.32s call     packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_erp_items_keep_the_files_own_names_and_the_import_history_lists_it
+0.29s call     packages/kx-core-crm/tests/test_erp_api_db.py::test_the_import_reports_on_the_appsoft_layout
+0.25s call     packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_unlinked_for_sale_items_become_cms_drafts_and_website_only_products_are_named
+0.24s call     packages/kx-core-crm/tests/test_erp_api_db.py::test_erp_items_the_for_sale_switch_and_links
+0.22s call     packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan
+0.22s call     packages/kx-core-crm/tests/test_records_catalogue_16dec_db.py::test_a_deleted_record_shows_its_details_and_whole_history
+exit=0

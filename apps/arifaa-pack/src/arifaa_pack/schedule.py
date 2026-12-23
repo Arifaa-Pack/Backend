@@ -30,12 +30,14 @@ def beat_schedule() -> dict[str, dict[str, Any]]:
         # D46: Redis heartbeat behind /healthz/beat (UptimeRobot) + QueueLagSeconds
         "app.heartbeat": timedelta(seconds=30),
         # D44: buyer replies and bounce / complaint reports in the Stalwart mailbox
-        "automation.mail_poll": timedelta(seconds=30),
+        "automation.mail_poll": timedelta(seconds=s.mail_poll_seconds),  # WP-H6: 10 s by default
         "crm.approval_sweep": crontab(minute="*/5"),
         "automation.requeue_outbound": crontab(minute="*/5"),
         "crm.lost_proposals": crontab(minute=7, hour=4),  # 08:07 Dubai, start of staff hours
+        "crm.closing_reminders": crontab(minute=9, hour=4),  # 08:09 Dubai: READY_TO_CLOSE reminders (#128)
+        "crm.winback": crontab(minute=13, hour=5),  # 09:13 Dubai: win-back drafts 3 days after LOST (#232)
         "crm.price_staleness": crontab(minute=23, hour=5),  # 09:23 Dubai: quote expiry (v1), staleness (v2)
-        # D48: prune plumbing rows, month partitions, archive to R2 (Interactions tier)
+        # D48: prune plumbing rows, month partitions, archive to the file store (Interactions tier)
         "app.retention": crontab(minute=11, hour=23),  # 03:11 Dubai
         "crm.retention": crontab(minute=41, hour=23),  # 03:41 Dubai
         # §21 daily summary / weekly report: the times are settings, so Beat only asks every 15 min

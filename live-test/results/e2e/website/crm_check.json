@@ -1,0 +1,175 @@
+{
+  "since": "2026-12-02T17:42:24Z",
+  "signed_in_as": "e2esales (sales)",
+  "buyer": "e2ebuyer1@kairoxaitech.com",
+  "me": {
+    "id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+    "role": "sales",
+    "email": "e2esales@kairoxaitech.com"
+  },
+  "deals_visible_to_e2esales": 5,
+  "deals_updated_since": [
+    {
+      "id": "01a237dd-a3f4-7124-89b7-c2663fce6beb",
+      "number": "D-2026-00013",
+      "stage": "QUALIFIED",
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "opted_out_at": null,
+      "qualification": "basic",
+      "open_request": null,
+      "contact": {
+        "full_name": "E",
+        "email": "e2ebuyer1@kairoxaitech.com",
+        "phone_e164": "+971501234567",
+        "preferred_channel": null,
+        "language": "en",
+        "phone_status": "unknown"
+      },
+      "requirements": [
+        {
+          "product_text": "8325 Aluminium Container & Lid",
+          "quantity": "20000.00",
+          "unit": "pcs",
+          "delivery_country": "AE",
+          "delivery_city": "Dubai"
+        },
+        {
+          "product_text": "8325 Aluminium Container",
+          "quantity": "20000.00",
+          "unit": "pcs",
+          "delivery_country": "AE",
+          "delivery_city": "Dubai"
+        },
+        {
+          "product_text": "8325 Aluminium Lid",
+          "quantity": "20000.00",
+          "unit": "pcs",
+          "delivery_country": "AE",
+          "delivery_city": "Dubai"
+        }
+      ],
+      "missing_fields": [
+        "product_details"
+      ],
+      "ai_summary": "",
+      "timeline": [
+        {
+          "kind": "summary",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "system",
+          "at": "2026-12-02T17:49:32.683138Z",
+          "summary": "Requirement Summary sent to the buyer's WhatsApp (no prices)"
+        },
+        {
+          "kind": "contact",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:30.286668Z",
+          "summary": "Contact details captured"
+        },
+        {
+          "kind": "assignment",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "system",
+          "at": "2026-12-02T17:49:29.748465Z",
+          "summary": "Deal assigned to E2E Salesperson (round robin)"
+        },
+        {
+          "kind": "stage",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:29.748465Z",
+          "summary": "NEW → QUALIFIED (requirements complete (basic))"
+        },
+        {
+          "kind": "requirement",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:28.800962Z",
+          "summary": "Requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity, same_deal, unit"
+        },
+        {
+          "kind": "requirement",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:28.801192Z",
+          "summary": "Requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity, same_deal, unit"
+        },
+        {
+          "kind": "requirement",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:23.730522Z",
+          "summary": "Requirement updated: delivery_city, delivery_country, product_text, quantity, unit"
+        },
+        {
+          "kind": "contact",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:23.730266Z",
+          "summary": "Contact details captured"
+        },
+        {
+          "kind": "message_in",
+          "channel": "web_chat",
+          "direction": "in",
+          "actor_type": "buyer",
+          "at": "2026-12-02T17:49:19.655402Z",
+          "summary": "Sure. My name is E2E Buyer One from E2E Kitchens LLC, email e2ebuyer1@kairoxaitech.com and phone +971 50 123 4567."
+        },
+        {
+          "kind": "message_out",
+          "channel": "web_chat",
+          "direction": "out",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:49:07.011147Z",
+          "summary": "Added to your list. When it is ready, I can pass it to our sales team for a quotation."
+        },
+        {
+          "kind": "requirement",
+          "channel": null,
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:46:42.031155Z",
+          "summary": "Requirement updated: delivery_city, delivery_country, product_sku, product_text, quantity, same_deal, unit"
+        },
+        {
+          "kind": "deal_created",
+          "channel": "web_chat",
+          "direction": "internal",
+          "actor_type": "ai",
+          "at": "2026-12-02T17:46:42.031155Z",
+          "summary": "Deal D-2026-00013 opened via web_chat"
+        }
+      ],
+      "price_in_timeline_out": []
+    }
+  ],
+  "contacts_matching_buyer": [
+    {
+      "id": "01a237da-0088-7078-8ea8-2c1cff7b7deb",
+      "full_name": "E",
+      "designation": null,
+      "company_id": "01a237e0-1cb0-72fd-bd94-d595ff32340b",
+      "phone_e164": "+971501234567",
+      "whatsapp_e164": null,
+      "email": "e2ebuyer1@kairoxaitech.com",
+      "preferred_channel": null,
+      "language": "en",
+      "timezone": "Asia/Dubai",
+      "phone_status": "unknown",
+      "source": "web_chat",
+      "created_at": "2026-12-02T17:42:43.587631Z",
+      "telegram_chat_id": null
+    }
+  ],
+  "buyer_mailbox": []
+}

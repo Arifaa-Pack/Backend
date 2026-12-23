@@ -11,6 +11,8 @@ dependencies = [
     "aioboto3==15.5.0",
     "tenacity==9.2.1",
     "selectolax==1.0.2",
+    # #144 (16 Dec, approved by Hamthan): MX lookup of a new email address's domain before sending
+    "dnspython==2.9.2",
 ]
 
 [build-system]

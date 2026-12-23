@@ -78,9 +78,13 @@ def wav_to_16k(src: Any) -> np.ndarray:
 
 
 def _transcribe(data: bytes, language: str | None) -> str:
-    segments, _ = app.state.stt.transcribe(
-        wav_to_16k(io.BytesIO(data)), language=language or None, beam_size=1, vad_filter=False
-    )
+    """16-bit PCM WAV (the live voice path) is resampled here; any other container (a WhatsApp voice note is
+    OGG / Opus, #106) is decoded by faster-whisper itself (PyAV)."""
+    try:
+        audio: Any = wav_to_16k(io.BytesIO(data))
+    except wave.Error, EOFError:
+        audio = io.BytesIO(data)
+    segments, _ = app.state.stt.transcribe(audio, language=language or None, beam_size=1, vad_filter=False)
     return " ".join(s.text.strip() for s in segments)
 
 
@@ -96,8 +100,8 @@ async def transcriptions(
         raise HTTPException(413, "audio too long")
     try:
         text = await asyncio.to_thread(_transcribe, data, (language or "")[:2] or None)
-    except (wave.Error, EOFError) as exc:
-        raise HTTPException(400, "send 16-bit PCM WAV") from exc
+    except Exception as exc:  # an audio file nobody can decode
+        raise HTTPException(400, "send audio (16-bit PCM WAV, OGG / Opus, MP3 ...)") from exc
     return JSONResponse({"text": text})
 
 

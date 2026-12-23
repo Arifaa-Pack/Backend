@@ -1,0 +1,2740 @@
+{
+  "when": "2026-12-02T17:51:17.109Z",
+  "site": "http://localhost:3000",
+  "pages": [
+    {
+      "name": "en_home",
+      "path": "/",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 719,
+      "final_url": "http://localhost:3000/",
+      "title": "Home",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Arifa Pack — aluminium and food packaging from Ajman, UAE"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/",
+      "hreflang": [
+        "en:https://www.arifapack.com",
+        "ar:https://www.arifapack.com/ar",
+        "x-default:https://www.arifapack.com"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 29,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 24
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_home.png",
+        "live-test/results/e2e/website/web_page_en_home_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 5,
+        "published_at": "2026-12-02T13:53:59.072557Z",
+        "blocks": 7,
+        "checked": 7,
+        "found": 7,
+        "missing": [],
+        "seo_title": "Home"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233878545,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796233878570,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796233880790,
+          "type": "warning",
+          "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796233882588,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/"
+        },
+        {
+          "t": 1796233890429,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products",
+      "path": "/products",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 564,
+      "final_url": "http://localhost:3000/products",
+      "title": "Products",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Arifa Pack products: every code, every carton"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 15
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products.png",
+        "live-test/results/e2e/website/web_page_en_products_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "Products"
+      },
+      "catalogue": {
+        "cards": 78,
+        "cms_products": 78,
+        "ok": true
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233894463,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products"
+        },
+        {
+          "t": 1796233899393,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products_foil",
+      "path": "/products?family=foil",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 880,
+      "final_url": "http://localhost:3000/products?family=foil",
+      "title": "Products",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Arifa Pack products: every code, every carton"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 54
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products_foil.png",
+        "live-test/results/e2e/website/web_page_en_products_foil_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "Products"
+      },
+      "family_filter": {
+        "family": "foil",
+        "cms_count": 4,
+        "cards_visible": 4,
+        "active_chip": "foil",
+        "ok": true
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233903868,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products?family=foil"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products_containers",
+      "path": "/products?family=containers",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 812,
+      "final_url": "http://localhost:3000/products?family=containers",
+      "title": "Products",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Arifa Pack products: every code, every carton"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 53
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products_containers.png",
+        "live-test/results/e2e/website/web_page_en_products_containers_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "Products"
+      },
+      "family_filter": {
+        "family": "containers",
+        "cms_count": 25,
+        "cards_visible": 19,
+        "active_chip": "containers",
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233911525,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products?family=containers"
+        },
+        {
+          "t": 1796233915094,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products?family=containers"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_products_microwave",
+      "path": "/products?family=microwave",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 780,
+      "final_url": "http://localhost:3000/products?family=microwave",
+      "title": "Products",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Arifa Pack products: every code, every carton"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 50
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_products_microwave.png",
+        "live-test/results/e2e/website/web_page_en_products_microwave_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "Products"
+      },
+      "family_filter": {
+        "family": "microwave",
+        "cms_count": 16,
+        "cards_visible": 8,
+        "active_chip": "microwave",
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233919635,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products?family=microwave"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_ac-8325",
+      "path": "/products/ac-8325",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 567,
+      "final_url": "http://localhost:3000/products/ac-8325",
+      "title": "8325 Aluminium Container & Lid — Aluminium Containers | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Aluminium Container & Lid"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/ac-8325",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/ac-8325",
+        "ar:https://www.arifapack.com/ar/products/ac-8325",
+        "x-default:https://www.arifapack.com/products/ac-8325"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_ac-8325.png",
+        "live-test/results/e2e/website/web_page_en_product_ac-8325_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Container & Lid",
+          "ref": "8325",
+          "qty": "1 × 1000 pcs",
+          "code": "AC-1"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": true,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233927106,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/ac-8325"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_mw-500-black",
+      "path": "/products/mw-500-black",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 434,
+      "final_url": "http://localhost:3000/products/mw-500-black",
+      "title": "500 cc Plastic Container Black — Microwave Products | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Plastic Container Black"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/mw-500-black",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/mw-500-black",
+        "ar:https://www.arifapack.com/ar/products/mw-500-black",
+        "x-default:https://www.arifapack.com/products/mw-500-black"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_mw-500-black.png",
+        "live-test/results/e2e/website/web_page_en_product_mw-500-black_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Plastic Container Black",
+          "ref": "500 cc",
+          "qty": "1 × 500 pcs",
+          "code": "ARF-PLA CONTAINER"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": true,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233934323,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/mw-500-black"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_about",
+      "path": "/about",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 1625,
+      "final_url": "http://localhost:3000/about",
+      "title": "About",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Packaging that protects, presents and performs."
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/about",
+      "hreflang": [
+        "en:https://www.arifapack.com/about",
+        "ar:https://www.arifapack.com/ar/about",
+        "x-default:https://www.arifapack.com/about"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 5,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_about.png",
+        "live-test/results/e2e/website/web_page_en_about_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 5,
+        "published_at": "2026-12-02T14:35:15.779198Z",
+        "blocks": 8,
+        "checked": 7,
+        "found": 7,
+        "missing": [],
+        "seo_title": "About"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233939823,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/about"
+        },
+        {
+          "t": 1796233939904,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/about"
+        },
+        {
+          "t": 1796233943068,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/about"
+        },
+        {
+          "t": 1796233944005,
+          "type": "warning",
+          "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+          "url": "http://localhost:3000/about"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_quality",
+      "path": "/quality",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 1428,
+      "final_url": "http://localhost:3000/quality",
+      "title": "Quality",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Shown, not claimed."
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/quality",
+      "hreflang": [
+        "en:https://www.arifapack.com/quality",
+        "ar:https://www.arifapack.com/ar/quality",
+        "x-default:https://www.arifapack.com/quality"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 4,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_quality.png",
+        "live-test/results/e2e/website/web_page_en_quality_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.011601Z",
+        "blocks": 6,
+        "checked": 6,
+        "found": 6,
+        "missing": [],
+        "seo_title": "Quality"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233954249,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/quality"
+        },
+        {
+          "t": 1796233958999,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/quality"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_clients",
+      "path": "/clients",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 1641,
+      "final_url": "http://localhost:3000/clients",
+      "title": "Clients",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Delivery route"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/clients",
+      "hreflang": [
+        "en:https://www.arifapack.com/clients",
+        "ar:https://www.arifapack.com/ar/clients",
+        "x-default:https://www.arifapack.com/clients"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 45,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 6
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_clients.png",
+        "live-test/results/e2e/website/web_page_en_clients_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.020599Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "Clients"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961486,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961487,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961487,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233961487,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/clients"
+        }
+      ],
+      "console_warnings": [
+        {
+          "t": 1796233961690,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233965224,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/clients"
+        },
+        {
+          "t": 1796233970900,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/clients"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_contact",
+      "path": "/contact",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 1534,
+      "final_url": "http://localhost:3000/contact",
+      "title": "Contact",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Enquiry desk"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/contact",
+      "hreflang": [
+        "en:https://www.arifapack.com/contact",
+        "ar:https://www.arifapack.com/ar/contact",
+        "x-default:https://www.arifapack.com/contact"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 5,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_contact.png",
+        "live-test/results/e2e/website/web_page_en_contact_scrolled.png"
+      ],
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.029175Z",
+        "blocks": 3,
+        "checked": 3,
+        "found": 3,
+        "missing": [],
+        "seo_title": "Contact"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233976269,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/contact"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_404",
+      "path": "/no-such-page-e2e",
+      "loc": "en",
+      "status": 404,
+      "err": null,
+      "ms_load": 4725,
+      "final_url": "http://localhost:3000/no-such-page-e2e",
+      "title": "Arifa Pack — Aluminium & food packaging made in Ajman, UAE",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "This page is not on the line."
+      ],
+      "robots": "noindex",
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 1,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_404.png",
+        "live-test/results/e2e/website/web_page_en_404_scrolled.png"
+      ],
+      "price_in_page": null,
+      "not_found": {
+        "status_404": true,
+        "robots_noindex": true,
+        "links": [
+          "/",
+          "/products",
+          "/contact",
+          "/products?family=containers",
+          "/products?family=foil",
+          "/products?family=platters",
+          "/products?family=cups-trays",
+          "/products?family=pots",
+          "/products?family=microwave",
+          "/products?family=cutlery",
+          "/products?family=cling-film"
+        ]
+      },
+      "console_errors": [
+        {
+          "t": 1796233984670,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "url": "http://localhost:3000/no-such-page-e2e"
+        },
+        {
+          "t": 1796233985110,
+          "type": "error",
+          "text": "Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client. Consider using template tag instead (https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template).",
+          "url": "http://localhost:3000/no-such-page-e2e"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_home",
+      "path": "/ar",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 1294,
+      "final_url": "http://localhost:3000/ar",
+      "title": "الرئيسية",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "عارفة باك — عبوات الألمنيوم وتغليف الأغذية من عجمان، الإمارات"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar",
+      "hreflang": [
+        "en:https://www.arifapack.com",
+        "ar:https://www.arifapack.com/ar",
+        "x-default:https://www.arifapack.com"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 29,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 22
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_home.png",
+        "live-test/results/e2e/website/web_page_ar_home_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.906,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 5,
+        "published_at": "2026-12-02T13:53:59.072557Z",
+        "blocks": 7,
+        "checked": 7,
+        "found": 7,
+        "missing": [],
+        "seo_title": "الرئيسية"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796233993152,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796233993152,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796233996277,
+          "type": "warning",
+          "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796233998224,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar"
+        },
+        {
+          "t": 1796234006950,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products",
+      "path": "/ar/products",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 2093,
+      "final_url": "http://localhost:3000/ar/products",
+      "title": "المنتجات",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "منتجات عارفة باك: كل رمز، كل كرتونة"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 15
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products.png",
+        "live-test/results/e2e/website/web_page_ar_products_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.411,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 1,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "catalogue": {
+        "cards": 78,
+        "cms_products": 78,
+        "ok": true
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234013373,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products"
+        },
+        {
+          "t": 1796234018403,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products_foil",
+      "path": "/ar/products?family=foil",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 1311,
+      "final_url": "http://localhost:3000/ar/products?family=foil",
+      "title": "المنتجات",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "منتجات عارفة باك: كل رمز، كل كرتونة"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 54
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products_foil.png",
+        "live-test/results/e2e/website/web_page_ar_products_foil_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.412,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 1,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "family_filter": {
+        "family": "foil",
+        "cms_count": 4,
+        "cards_visible": 4,
+        "active_chip": "foil",
+        "ok": true
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234023878,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products?family=foil"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products_containers",
+      "path": "/ar/products?family=containers",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 1792,
+      "final_url": "http://localhost:3000/ar/products?family=containers",
+      "title": "المنتجات",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "منتجات عارفة باك: كل رمز، كل كرتونة"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 53
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products_containers.png",
+        "live-test/results/e2e/website/web_page_ar_products_containers_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.412,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 1,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "family_filter": {
+        "family": "containers",
+        "cms_count": 25,
+        "cards_visible": 19,
+        "active_chip": "containers",
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234032604,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products?family=containers"
+        },
+        {
+          "t": 1796234036321,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products?family=containers"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_products_microwave",
+      "path": "/ar/products?family=microwave",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 1980,
+      "final_url": "http://localhost:3000/ar/products?family=microwave",
+      "title": "المنتجات",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "منتجات عارفة باك: كل رمز، كل كرتونة"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/products",
+      "hreflang": [
+        "en:https://www.arifapack.com/products",
+        "ar:https://www.arifapack.com/ar/products",
+        "x-default:https://www.arifapack.com/products"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 76,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 50
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_products_microwave.png",
+        "live-test/results/e2e/website/web_page_ar_products_microwave_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.412,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:58.994585Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 1,
+        "missing": [
+          {
+            "section": "top",
+            "field": "heading",
+            "cms": "Every code, every carton.",
+            "found": false
+          },
+          {
+            "section": "families",
+            "field": "heading",
+            "cms": "تصفح حسب الفئة",
+            "found": false
+          },
+          {
+            "section": "catalogue",
+            "field": "heading",
+            "cms": "الكتالوج",
+            "found": false
+          }
+        ],
+        "seo_title": "المنتجات"
+      },
+      "family_filter": {
+        "family": "microwave",
+        "cms_count": 16,
+        "cards_visible": 8,
+        "active_chip": "microwave",
+        "ok": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234042643,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products?family=microwave"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_product_ac-8325",
+      "path": "/ar/products/ac-8325",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 3651,
+      "final_url": "http://localhost:3000/ar/products/ac-8325",
+      "title": "8325 حاوية ألمنيوم مع غطاء — حاويات الألمنيوم | عارفة باك",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "حاوية ألمنيوم مع غطاء"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/products/ac-8325",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/ac-8325",
+        "ar:https://www.arifapack.com/ar/products/ac-8325",
+        "x-default:https://www.arifapack.com/products/ac-8325"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_product_ac-8325.png",
+        "live-test/results/e2e/website/web_page_ar_product_ac-8325_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.534,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms_product": {
+        "want": {
+          "name": "حاوية ألمنيوم مع غطاء",
+          "ref": "8325",
+          "qty": "1 × 1000 pcs",
+          "code": "AC-1"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": false,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234053133,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products/ac-8325"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_product_mw-500-black",
+      "path": "/ar/products/mw-500-black",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 1257,
+      "final_url": "http://localhost:3000/ar/products/mw-500-black",
+      "title": "500 cc حاوية بلاستيكية سوداء — منتجات المايكرويف | عارفة باك",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "حاوية بلاستيكية سوداء"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/products/mw-500-black",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/mw-500-black",
+        "ar:https://www.arifapack.com/ar/products/mw-500-black",
+        "x-default:https://www.arifapack.com/products/mw-500-black"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_product_mw-500-black.png",
+        "live-test/results/e2e/website/web_page_ar_product_mw-500-black_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.51,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms_product": {
+        "want": {
+          "name": "حاوية بلاستيكية سوداء",
+          "ref": "500 cc",
+          "qty": "1 × 500 pcs",
+          "code": "ARF-PLA CONTAINER"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": false,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234061436,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/products/mw-500-black"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_about",
+      "path": "/ar/about",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 1074,
+      "final_url": "http://localhost:3000/ar/about",
+      "title": "من نحن",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "Packaging that protects, presents and performs."
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/about",
+      "hreflang": [
+        "en:https://www.arifapack.com/about",
+        "ar:https://www.arifapack.com/ar/about",
+        "x-default:https://www.arifapack.com/about"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 5,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_about.png",
+        "live-test/results/e2e/website/web_page_ar_about_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.86,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": [
+          "Packaging that protects, presents and performs"
+        ]
+      },
+      "cms": {
+        "page_version": 5,
+        "published_at": "2026-12-02T14:35:15.779198Z",
+        "blocks": 8,
+        "checked": 7,
+        "found": 6,
+        "missing": [
+          {
+            "section": "chairman",
+            "field": "heading",
+            "cms": "كلمة الرئيس / الرئيس التنفيذي",
+            "found": false
+          }
+        ],
+        "seo_title": "من نحن"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234066589,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar/about"
+        },
+        {
+          "t": 1796234066640,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar/about"
+        },
+        {
+          "t": 1796234069880,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/about"
+        },
+        {
+          "t": 1796234070822,
+          "type": "warning",
+          "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+          "url": "http://localhost:3000/ar/about"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_quality",
+      "path": "/ar/quality",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 2445,
+      "final_url": "http://localhost:3000/ar/quality",
+      "title": "الجودة",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "Shown, not claimed."
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/quality",
+      "hreflang": [
+        "en:https://www.arifapack.com/quality",
+        "ar:https://www.arifapack.com/ar/quality",
+        "x-default:https://www.arifapack.com/quality"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 4,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_quality.png",
+        "live-test/results/e2e/website/web_page_ar_quality_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.98,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.011601Z",
+        "blocks": 6,
+        "checked": 6,
+        "found": 6,
+        "missing": [],
+        "seo_title": "الجودة"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234082645,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/quality"
+        },
+        {
+          "t": 1796234087206,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/quality"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_clients",
+      "path": "/ar/clients",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 2418,
+      "final_url": "http://localhost:3000/ar/clients",
+      "title": "العملاء",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "مسار التوصيل"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/clients",
+      "hreflang": [
+        "en:https://www.arifapack.com/clients",
+        "ar:https://www.arifapack.com/ar/clients",
+        "x-default:https://www.arifapack.com/clients"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 45,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 6
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_clients.png",
+        "live-test/results/e2e/website/web_page_ar_clients_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.998,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": [
+          "range retail packs of containers, platters, pots and microwave containers"
+        ]
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.020599Z",
+        "blocks": 4,
+        "checked": 4,
+        "found": 4,
+        "missing": [],
+        "seo_title": "العملاء"
+      },
+      "price_in_page": null,
+      "console_errors": [
+        {
+          "t": 1796234090691,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090694,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090694,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090695,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090696,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090697,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090697,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090698,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090701,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090701,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090702,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234090702,
+          "type": "error",
+          "text": "An empty string (\"\") was passed to the %s attribute. This may cause the browser to download the whole page again over the network. To fix this, either do not render the element at all or pass null to %s instead of an empty string. src src",
+          "url": "http://localhost:3000/ar/clients"
+        }
+      ],
+      "console_warnings": [
+        {
+          "t": 1796234091019,
+          "type": "warning",
+          "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234094428,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/clients"
+        },
+        {
+          "t": 1796234099962,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/clients"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_contact",
+      "path": "/ar/contact",
+      "loc": "ar",
+      "status": 200,
+      "err": null,
+      "ms_load": 2557,
+      "final_url": "http://localhost:3000/ar/contact",
+      "title": "تواصل معنا",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "مكتب الاستفسارات"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/ar/contact",
+      "hreflang": [
+        "en:https://www.arifapack.com/contact",
+        "ar:https://www.arifapack.com/ar/contact",
+        "x-default:https://www.arifapack.com/contact"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 5,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_contact.png",
+        "live-test/results/e2e/website/web_page_ar_contact_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 0.719,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "cms": {
+        "page_version": 1,
+        "published_at": "2026-12-02T12:56:59.029175Z",
+        "blocks": 3,
+        "checked": 3,
+        "found": 3,
+        "missing": [],
+        "seo_title": "تواصل معنا"
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234106523,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/ar/contact"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "ar_404",
+      "path": "/ar/no-such-page-e2e",
+      "loc": "ar",
+      "status": 404,
+      "err": null,
+      "ms_load": 2401,
+      "final_url": "http://localhost:3000/ar/no-such-page-e2e",
+      "title": "عارفة باك — عبوات الألمنيوم وتغليف الأغذية، صُنعت في عجمان، الإمارات",
+      "lang": "ar",
+      "dir": "rtl",
+      "bodyDirection": "rtl",
+      "h1": [
+        "هذه الصفحة ليست على خط الإنتاج."
+      ],
+      "robots": "noindex",
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 1,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_ar_404.png",
+        "live-test/results/e2e/website/web_page_ar_404_scrolled.png"
+      ],
+      "rtl": {
+        "dir_ok": true,
+        "arabic_share_of_letters": 1.021,
+        "nav_first_right_of_last": true,
+        "english_runs_sample": []
+      },
+      "price_in_page": null,
+      "not_found": {
+        "status_404": true,
+        "robots_noindex": true,
+        "links": [
+          "/ar",
+          "/ar/products",
+          "/ar/contact",
+          "/ar/products?family=containers",
+          "/ar/products?family=foil",
+          "/ar/products?family=platters",
+          "/ar/products?family=cups-trays",
+          "/ar/products?family=pots",
+          "/ar/products?family=microwave",
+          "/ar/products?family=cutlery",
+          "/ar/products?family=cling-film"
+        ]
+      },
+      "console_errors": [
+        {
+          "t": 1796234112616,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "url": "http://localhost:3000/ar/no-such-page-e2e"
+        },
+        {
+          "t": 1796234112949,
+          "type": "error",
+          "text": "Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client. Consider using template tag instead (https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template).",
+          "url": "http://localhost:3000/ar/no-such-page-e2e"
+        }
+      ],
+      "console_warnings": [],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_foil-30",
+      "path": "/products/foil-30",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 589,
+      "final_url": "http://localhost:3000/products/foil-30",
+      "title": "30 cm Aluminium Foil — Aluminium Foil | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Aluminium Foil"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/foil-30",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/foil-30",
+        "ar:https://www.arifapack.com/ar/products/foil-30",
+        "x-default:https://www.arifapack.com/products/foil-30"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 5,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_foil-30.png",
+        "live-test/results/e2e/website/web_page_en_product_foil-30_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Foil",
+          "ref": "30 cm",
+          "qty": ""
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": null,
+          "code": null
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234123166,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/foil-30"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_sr-pla-6550",
+      "path": "/products/sr-pla-6550",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 359,
+      "final_url": "http://localhost:3000/products/sr-pla-6550",
+      "title": "6550 Aluminium Platter Pack — Aluminium Platters | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Aluminium Platter Pack"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/sr-pla-6550",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/sr-pla-6550",
+        "ar:https://www.arifapack.com/ar/products/sr-pla-6550",
+        "x-default:https://www.arifapack.com/products/sr-pla-6550"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_sr-pla-6550.png",
+        "live-test/results/e2e/website/web_page_en_product_sr-pla-6550_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Platter Pack",
+          "ref": "6550",
+          "qty": "10 pcs × 15 pkt",
+          "code": "ARF-6550"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": true,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234130498,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/sr-pla-6550"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_cup-14082",
+      "path": "/products/cup-14082",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 293,
+      "final_url": "http://localhost:3000/products/cup-14082",
+      "title": "14082 Aluminium Cup — Cups & Trays | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Aluminium Cup"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/cup-14082",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/cup-14082",
+        "ar:https://www.arifapack.com/ar/products/cup-14082",
+        "x-default:https://www.arifapack.com/products/cup-14082"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_cup-14082.png",
+        "live-test/results/e2e/website/web_page_en_product_cup-14082_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Cup",
+          "ref": "14082",
+          "qty": "1 × 1500 pcs",
+          "code": "AP-19"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": true,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234137651,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/cup-14082"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_pot-22",
+      "path": "/products/pot-22",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 332,
+      "final_url": "http://localhost:3000/products/pot-22",
+      "title": "XS Aluminium Pot & Lid — Aluminium Pots | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Aluminium Pot & Lid"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/pot-22",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/pot-22",
+        "ar:https://www.arifapack.com/ar/products/pot-22",
+        "x-default:https://www.arifapack.com/products/pot-22"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_pot-22.png",
+        "live-test/results/e2e/website/web_page_en_product_pot-22_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Aluminium Pot & Lid",
+          "ref": "XS",
+          "qty": "50 pcs × 4 pkt",
+          "code": "APLS-22"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": true,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234144726,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/pot-22"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_cut-black-spoon",
+      "path": "/products/cut-black-spoon",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 1084,
+      "final_url": "http://localhost:3000/products/cut-black-spoon",
+      "title": "Spoon Black Spoon-HD — Cutlery | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Black Spoon-HD"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/cut-black-spoon",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/cut-black-spoon",
+        "ar:https://www.arifapack.com/ar/products/cut-black-spoon",
+        "x-default:https://www.arifapack.com/products/cut-black-spoon"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 6,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_cut-black-spoon.png",
+        "live-test/results/e2e/website/web_page_en_product_cut-black-spoon_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Black Spoon-HD",
+          "ref": "Spoon",
+          "qty": "",
+          "code": "ARF-PLA HD SPOON"
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": null,
+          "code": true
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234152890,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/cut-black-spoon"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_product_cling-30",
+      "path": "/products/cling-30",
+      "loc": "en",
+      "status": 200,
+      "err": null,
+      "ms_load": 433,
+      "final_url": "http://localhost:3000/products/cling-30",
+      "title": "30 cm Cling Film — Cling Film | Arifa Pack",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "Cling Film"
+      ],
+      "robots": null,
+      "canonical": "https://www.arifapack.com/products/cling-30",
+      "hreflang": [
+        "en:https://www.arifapack.com/products/cling-30",
+        "ar:https://www.arifapack.com/ar/products/cling-30",
+        "x-default:https://www.arifapack.com/products/cling-30"
+      ],
+      "overflowX": 0,
+      "images": {
+        "total": 2,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_product_cling-30.png",
+        "live-test/results/e2e/website/web_page_en_product_cling-30_scrolled.png"
+      ],
+      "cms_product": {
+        "want": {
+          "name": "Cling Film",
+          "ref": "30 cm",
+          "qty": ""
+        },
+        "found": {
+          "name": true,
+          "ref": true,
+          "qty": null,
+          "code": null
+        }
+      },
+      "jsonld_product": {
+        "has_offers": false,
+        "has_price": false
+      },
+      "price_in_page": null,
+      "console_errors": [],
+      "console_warnings": [
+        {
+          "t": 1796234160247,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/cling-30"
+        }
+      ],
+      "page_errors": [],
+      "failed_requests": [],
+      "public_api_calls": []
+    },
+    {
+      "name": "en_404_product",
+      "path": "/products/no-such-product",
+      "loc": "en",
+      "status": 404,
+      "err": null,
+      "ms_load": 291,
+      "final_url": "http://localhost:3000/products/no-such-product",
+      "title": "Arifa Pack — Aluminium & food packaging made in Ajman, UAE",
+      "lang": "en",
+      "dir": "ltr",
+      "bodyDirection": "ltr",
+      "h1": [
+        "This page is not on the line."
+      ],
+      "robots": "noindex",
+      "canonical": null,
+      "hreflang": [],
+      "overflowX": 0,
+      "images": {
+        "total": 1,
+        "broken": 0,
+        "brokenList": [],
+        "notComplete": 0
+      },
+      "screenshots": [
+        "live-test/results/e2e/website/web_page_en_404_product.png",
+        "live-test/results/e2e/website/web_page_en_404_product_scrolled.png"
+      ],
+      "price_in_page": null,
+      "not_found": {
+        "status_404": true,
+        "robots_noindex": true,
+        "links": [
+          "/",
+          "/products",
+          "/contact",
+          "/products?family=containers",
+          "/products?family=foil",
+          "/products?family=platters",
+          "/products?family=cups-trays",
+          "/products?family=pots",
+          "/products?family=microwave",
+          "/products?family=cutlery",
+          "/products?family=cling-film"
+        ]
+      },
+      "console_errors": [
+        {
+          "t": 1796234163667,
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "url": "http://localhost:3000/products/no-such-product"
+        },
+        {
+          "t": 1796234163859,
+          "type": "error",
+          "text": "Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client. Consider using template tag instead (https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template).",
+          "url": "http://localhost:3000/products/no-such-product"
+        }
+      ],
+      "console_warnings": [
+        {
+          "t": 1796234167072,
+          "type": "warning",
+          "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_0853patqgx-xp._.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+          "url": "http://localhost:3000/products/no-such-product"
+        }
+      ],
+      "page_errors": [
+        {
+          "t": 1796234163963,
+          "text": "TypeError: Failed to execute 'measure' on 'Performance': '​Page' cannot have a negative time stamp.",
+          "url": "http://localhost:3000/products/no-such-product"
+        }
+      ],
+      "failed_requests": [],
+      "public_api_calls": []
+    }
+  ],
+  "mobile": [
+    {
+      "path": "/",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "article.chapter right=644",
+        "div.chapter__media right=644",
+        "video. right=663",
+        "h3. right=644",
+        "p. right=644"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__.png"
+    },
+    {
+      "path": "/products",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "button.cat-chip right=473",
+        "sup. right=459",
+        "button.cat-chip right=543",
+        "sup. right=529",
+        "button.cat-chip right=652"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__products.png"
+    },
+    {
+      "path": "/contact",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__contact.png"
+    },
+    {
+      "path": "/ar",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "p.eyebrow right=394",
+        "p.eyebrow right=394",
+        "p.eyebrow right=394",
+        "video. right=392",
+        "p.eyebrow right=394"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__ar.png"
+    },
+    {
+      "path": "/ar/products",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "p.eyebrow right=394"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__ar_products.png"
+    },
+    {
+      "path": "/ar/contact",
+      "status": 200,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "wide": [
+        "p.eyebrow right=394",
+        "p.eyebrow right=394"
+      ],
+      "overflowX": 0,
+      "console_errors": [],
+      "screenshot": "live-test/results/e2e/website/web_phone__ar_contact.png"
+    }
+  ],
+  "redirects": [
+    {
+      "from": "/products.php",
+      "expected": "/products",
+      "status": 308,
+      "location": "/products",
+      "ok": true
+    },
+    {
+      "from": "/8325.php",
+      "expected": "/products/ac-8325",
+      "status": 308,
+      "location": "/products/ac-8325",
+      "ok": true
+    },
+    {
+      "from": "/foil.php",
+      "expected": "/products?family=foil",
+      "status": 308,
+      "location": "/products?family=foil",
+      "ok": true
+    },
+    {
+      "from": "/sr-alu-con.php",
+      "expected": "/products?family=containers",
+      "status": 308,
+      "location": "/products?family=containers",
+      "ok": true
+    },
+    {
+      "from": "/pot.php",
+      "expected": "/products?family=pots",
+      "status": 308,
+      "location": "/products?family=pots",
+      "ok": true
+    },
+    {
+      "from": "/index.html",
+      "expected": "/",
+      "status": 308,
+      "location": "/",
+      "ok": true
+    },
+    {
+      "from": "/about.html",
+      "expected": "/about",
+      "status": 308,
+      "location": "/about",
+      "ok": true
+    },
+    {
+      "from": "/index.php",
+      "expected": "/",
+      "status": 308,
+      "location": "/",
+      "ok": true
+    },
+    {
+      "from": "/8342.php",
+      "expected": "/products/ac-8342",
+      "status": 308,
+      "location": "/products/ac-8342",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8357.php",
+      "expected": "/products/ac-8357",
+      "status": 308,
+      "location": "/products/ac-8357",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8367.php",
+      "expected": "/products/ac-8367",
+      "status": 308,
+      "location": "/products/ac-8367",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8368.php",
+      "expected": "/products/ac-8368",
+      "status": 308,
+      "location": "/products/ac-8368",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8389e.php",
+      "expected": "/products/ac-8389-e",
+      "status": 308,
+      "location": "/products/ac-8389-e",
+      "ok": true,
+      "source": "cms"
+    },
+    {
+      "from": "/8389ls.php",
+      "expected": "/products/ac-8389-ls",
+      "status": 308,
+      "location": "/products/ac-8389-ls",
+      "ok": true,
+      "source": "cms"
+    }
+  ],
+  "redirect_followed_8325": "http://localhost:3000/products/ac-8325",
+  "cms_redirects_total": 78,
+  "sitemap": {
+    "status": 200,
+    "content_type": "application/xml",
+    "urls": 184,
+    "sample": [
+      "https://www.arifapack.com",
+      "https://www.arifapack.com/ar",
+      "https://www.arifapack.com/products",
+      "https://www.arifapack.com/ar/products",
+      "https://www.arifapack.com/about",
+      "https://www.arifapack.com/ar/about"
+    ],
+    "ar_urls": 92,
+    "product_urls": 156,
+    "hosts": [
+      "www.arifapack.com"
+    ],
+    "cms_entries": 92,
+    "has_alternates": true
+  },
+  "robots": {
+    "status": 200,
+    "text": "User-Agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: https://www.arifapack.com/sitemap.xml\n"
+  },
+  "dev_log": {
+    "lines": 583,
+    "content_reads": 463,
+    "by_path": {
+      "/v1/content/site": {
+        "n": 50,
+        "statuses": {
+          "200": 50
+        },
+        "cache_hits": 50
+      },
+      "/v1/content/pages/{slug}": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 31
+      },
+      "/v1/content/families": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/products": {
+        "n": 50,
+        "statuses": {
+          "200": 50
+        },
+        "cache_hits": 50
+      },
+      "/v1/content/collections/industries": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/clients": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/stories": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/leadership": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/tour_chapters": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/stations": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/certificates": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/collections/faqs": {
+        "n": 36,
+        "statuses": {
+          "200": 36
+        },
+        "cache_hits": 36
+      },
+      "/v1/content/redirects": {
+        "n": 2,
+        "statuses": {
+          "200": 2
+        },
+        "cache_hits": 1
+      },
+      "/v1/content/sitemap": {
+        "n": 1,
+        "statuses": {
+          "200": 1
+        },
+        "cache_hits": 1
+      }
+    },
+    "warnings": [
+      "[browser] Uncaught TypeError: Failed to execute 'measure' on 'Performance': '​Page' cannot have a negative time stamp."
+    ],
+    "page_requests": [
+      " GET / 200 in 304ms (next.js: 3ms, application-code: 300ms)",
+      " GET /products 200 in 303ms (next.js: 3ms, application-code: 300ms)",
+      " GET /products?family=foil 200 in 645ms (next.js: 4ms, application-code: 640ms)",
+      " GET /products?family=containers 200 in 609ms (next.js: 4ms, application-code: 605ms)",
+      " GET /products?family=microwave 200 in 573ms (next.js: 5ms, application-code: 568ms)",
+      " GET /products/ac-8325 200 in 277ms (next.js: 3ms, generate-params: 19ms, application-code: 255ms)",
+      " GET /products/mw-500-black 200 in 232ms (next.js: 3ms, generate-params: 10ms, application-code: 219ms)",
+      " GET /about 200 in 627ms (next.js: 3ms, application-code: 625ms)",
+      " GET /quality 200 in 703ms (next.js: 7ms, application-code: 697ms)",
+      " GET /clients 200 in 885ms (next.js: 10ms, application-code: 875ms)",
+      " GET /contact 200 in 722ms (next.js: 12ms, application-code: 710ms)",
+      " GET /no-such-page-e2e 404 in 1341ms (next.js: 1029ms, application-code: 312ms)",
+      " GET /ar 200 in 591ms (next.js: 5ms, application-code: 586ms)",
+      " GET /ar/products 200 in 1319ms (next.js: 9ms, application-code: 1310ms)",
+      " GET /ar/products?family=foil 200 in 1005ms (next.js: 11ms, application-code: 994ms)",
+      " GET /ar/products?family=containers 200 in 1486ms (next.js: 5ms, application-code: 1481ms)",
+      " GET /ar/products?family=microwave 200 in 1437ms (next.js: 4ms, application-code: 1433ms)",
+      " GET /ar/products/ac-8325 200 in 1857ms (next.js: 38ms, generate-params: 1352ms, application-code: 467ms)",
+      " GET /ar/products/mw-500-black 200 in 634ms (next.js: 3ms, generate-params: 11ms, application-code: 621ms)",
+      " GET /ar/about 200 in 522ms (next.js: 3ms, application-code: 519ms)",
+      " GET /ar/quality 200 in 901ms (next.js: 39ms, application-code: 862ms)",
+      " GET /ar/clients 200 in 943ms (next.js: 26ms, application-code: 917ms)",
+      " GET /ar/contact 200 in 777ms (next.js: 34ms, application-code: 743ms)",
+      " GET /ar/no-such-page-e2e 404 in 856ms (next.js: 667ms, application-code: 189ms)",
+      " GET /products/foil-30 200 in 219ms (next.js: 2ms, generate-params: 10ms, application-code: 208ms)",
+      " GET /products/sr-pla-6550 200 in 147ms (next.js: 2ms, generate-params: 5ms, application-code: 140ms)",
+      " GET /products/cup-14082 200 in 116ms (next.js: 2ms, generate-params: 5ms, application-code: 109ms)",
+      " GET /products/pot-22 200 in 120ms (next.js: 1.7ms, generate-params: 5ms, application-code: 114ms)",
+      " GET /products/cut-black-spoon 200 in 585ms (next.js: 8ms, generate-params: 21ms, application-code: 556ms)",
+      " GET /products/cling-30 200 in 160ms (next.js: 2ms, generate-params: 7ms, application-code: 151ms)",
+      " GET /products/no-such-product 404 in 112ms (next.js: 2ms, generate-params: 6ms, application-code: 104ms)",
+      " GET / 200 in 183ms (next.js: 6ms, application-code: 177ms)",
+      " GET /products 200 in 280ms (next.js: 3ms, application-code: 277ms)",
+      " GET /contact 200 in 147ms (next.js: 2.0ms, application-code: 145ms)",
+      " GET /ar 200 in 196ms (next.js: 3ms, application-code: 193ms)",
+      " GET /ar/products 200 in 341ms (next.js: 1.8ms, application-code: 339ms)",
+      " GET /ar/contact 200 in 144ms (next.js: 1.7ms, application-code: 142ms)",
+      " GET /products/ac-8325 200 in 150ms (next.js: 1.5ms, generate-params: 5ms, application-code: 144ms)",
+      " GET /sitemap.xml 200 in 70ms (next.js: 37ms, application-code: 33ms)",
+      " GET /robots.txt 200 in 38ms (next.js: 31ms, application-code: 7ms)"
+    ]
+  }
+}

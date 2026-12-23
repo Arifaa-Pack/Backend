@@ -15,7 +15,18 @@ the endpoint reference at the end is always the server's real contract.
 npx @stoplight/prism-cli mock docs/handoff/openapi/openapi-cms.json --port 4012
 ```
 
+* Realistic content on a real stack (#259): `powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project
+  kxlocal` (macOS / Linux: `pwsh data/load_data.ps1 -Project kxlocal`) publishes the website's whole content (8
+  families, 78 products, the pages, the tour chapters, the clients, the Arabic) on the local stack of
+  `live-test/RUN_FROM_SCRATCH.md` (API `http://localhost:38000`); see `data/README.md`.
+
 ---
+
+> **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the screens: Nishath):** clear preview and media
+> errors, the ERP items as draft products the manager publishes (with a warning for products not in the ERP), the
+> deleted items shown to the manager and the MD only: see `FRONTEND_CHANGES_16DEC.md` §3.
+>
+> **4 Dec fixes (branch `Bug_Fix_1`):** soft delete of documents and media, the deleted documents page and restore (manager / MD), `cms_deleted`, ERP packing drafts: see `BUGFIX1_FRONTEND_CHANGES.md` §2.
 
 ## 1. How a change reaches the website (and the AI, and the CRM)
 
@@ -31,7 +42,7 @@ website ──GET /v1/content/... (tags)──► fresh content          AI: sit
 1. The editor saves a **draft** (`PUT /v1/cms/collections/{collection}/{key}`), previews it on the website
    (§5), and **publishes** it (`POST .../publish`).
 2. In the same transaction the CMS records the events above. Every published version is kept and can be
-   restored.
+   restored. Show who changed what and when (each version records its `actor`; #105).
 3. Within seconds the platform calls the website: **`POST {KX_APP_WEBSITE_URL}/api/revalidate`** (§4). The site
    re-renders the affected pages. **The change is live in about a minute** (SRS §7).
 4. Fallback: give every content fetch `next: { revalidate: 60, tags: [...] }`, so a missed call still heals
@@ -42,8 +53,8 @@ website ──GET /v1/content/... (tags)──► fresh content          AI: sit
 
 **Prices never appear in content** (SRS §7, D22): a field named like a price, or a text stating an amount of
 money (`AED 1.20`, `3.5 dirhams`, `$2`), is refused on save with `422 rule_violation` (`reason: cms_price`).
-Percentages ("80 % recycled aluminium") are fine. Prices live only in the CRM and reach a buyer only inside a
-manager-approved quotation.
+Percentages ("80 % recycled aluminium") are fine. Prices live only in the CRM and reach a buyer only inside an
+approved quotation.
 
 ---
 
@@ -65,14 +76,14 @@ for each type without a code change):
 
 | Collection | Key | What it holds |
 |---|---|---|
-| `site` | `site` (one document) | Company name, phones, emails, addresses, hours, social links, announcement bar, **theme colours and fonts**, the assistant's fixed texts (greeting, recording notice, hand-over, busy, offline), `product_pages` (PG-03 live?) |
+| `site` | `site` (one document) | Company name, phones, emails, addresses, hours, social links, announcement bar, **theme colours and fonts**, the assistant's fixed texts (greeting, recording notice, hand-over, busy, offline), `product_pages` (on: the AI opens the full product page `/products/<id>`; off: the quick view `/products?p=<id>`; Arifa's will be **on**, 1 Dec #90) |
 | `pages` | `home`, `products`, `about`, `quality`, `clients`, `contact`, `privacy`, … | Title, path, SEO / AEO / GEO, FAQs, and an ordered list of **blocks**: one per section, keyed by `section_id` |
 | `families` | `containers`, `foil`, `platters`, `cups-trays`, `pots`, `microwave`, `cutlery`, `cling-film` | Name, short name, blurb, clip, hero media, accent colour, **synonyms per language** (what visitors call it; the AI uses them), SEO |
-| `products` | the site's id (`ac-8325`, `sr-con-8342`, `foil-45-blue` …) | `family`, `ref` (8325), `code` (AC-1), `name`, `qty` (packing), `range` (trade / self), descriptions, specs, oven / microwave / freezer, applications, photos, video, datasheet, 3D model, FAQs, `legacy_paths` (old-site addresses), SEO |
+| `products` | the site's id (`ac-8325`, `sr-con-8342`, `foil-45-blue` …) | `family`, `ref` (8325), `code` (AC-1), `name`, `qty` (packing), `range` (trade / self), descriptions, specs, oven / microwave / freezer, applications, photos, video, datasheet, 3D model, FAQs, `legacy_paths` (old-site addresses), `erp_match` (ERP description words that link its variants, D61), SEO |
 | `tour_chapters` | `arrival`, `forming`, `lids`, `foil`, `packing`, `moulding`, `warehouse` | HM-05 chapter title, the film time in `seconds`, linked family |
 | `stations` | `material-in` … `dispatch` | QA-02 the seven checked stations |
 | `faqs`, `certificates` | free keys | Questions and answers; certificate title, issuer, file, validity |
-| `clients`, `industries`, `stories` | free keys | CL-02 logos, CL-01 the six delivery stops (trade, use, product kit), CL-03 stories. All have `sample: true` until Arifa approves |
+| `clients`, `industries`, `stories` | free keys | CL-02 logos, CL-01 the six delivery stops (trade, use, product kit), CL-03 stories. Client logos and stories have `sample: true` until Arifa approves |
 | `leadership` | free keys | AB-05 / AB-06 the CEO and the directors (role, quote, message, photo) |
 
 **`section_id` is a contract with the website and the AI (D55):** it is the DOM `id` the page renders and the id
@@ -110,20 +121,34 @@ holds anything else a section needs. `keywords` are the words that lead the AI t
 A website product (`ac-8325`) is the **marketing record**. What Arifa actually sells, prices and stocks are its
 **variants** in the CRM: the ERP items (8325 container 1*1000, 1*400; 45 cm foil in about 20 roll weights; retail
 packs). Each variant is linked to its website product by the product's id. The website shows the product; the
-assistant explains the variants (packing, availability as "in stock" / "limited" / "made to order", quantity
+assistant explains the variants (packing, availability as "we can supply it" / "made to order" (never stock, a stock level or "limited", #91), quantity
 breaks) and the quotation carries the exact variant. **No variant data and no price is in this API.**
+
+### Product pages and specifications (1 Dec)
+
+**`site.product_pages`** (OPEN_QUESTIONS #90) decides where the assistant opens a product: **on** → the full
+product page `/products/<id>` (PG-03) or another dedicated page; **off** → the quick view `/products?p=<id>`.
+Arifa's site has product pages, so the switch is **on** in Arifa's seed (go-live checklist E). The assistant
+takes the view from the switch (WP-D14, built 2 Dec).
+
+**Each product's approved `specs`** (OPEN_QUESTIONS #87, #88): `material`, `capacity`, `dimensions`,
+`thickness`, `colours`, `lid_options`, `pieces_per_carton`. Editors fill them in for every product, from
+Arifa's approved figures. The assistant states only the specifications returned from these fields (the site map
+carries them), and a spec guard replaces any other size, dimension or capacity in a reply with "Our team will
+confirm." and logs a knowledge gap (WP-D13, built 2 Dec). An empty field means the assistant says that line.
 
 ### Media
 
 Every media field is a `MediaRef`: `{"asset_id": "<uuid>"}` from the media library, or `{"url": "https://…"}`
 for an outside link (e.g. a YouTube film). The public API completes each one with `src` (absolute URL),
-`alt` (in the requested language), `width`, `height` and `content_type`. Files live in Cloudflare R2 under
-**content-addressed** URLs: a new file is a new URL, so cache them for ever (`Cache-Control: immutable`) and use
+`alt` (in the requested language), `width`, `height` and `content_type`. Files live in the file store (#360: MinIO on the
+server in v1, `https://files.<domain>/<bucket>/cms/media/...`; Cloudflare R2 before v2) under **content-addressed** URLs: a new file is a new URL, so cache them for ever (`Cache-Control: immutable`) and use
 a `next/image` loader for resizing.
 
 Upload (admin screens): `POST /v1/cms/media/uploads` with name, type, size and SHA-256. Then `PUT` the file to
-the returned `upload_url` with the returned `headers`, straight from the browser to R2. Then
-`POST /v1/cms/media/{id}/confirm`. Images are up to 15 MB, videos 300 MB, PDFs 30 MB and GLB 3D models 50 MB.
+the returned `upload_url` with the returned `headers`, straight from the browser to the file store (the URL names its public address). Then
+`POST /v1/cms/media/{id}/confirm`. Images are up to 15 MB, videos 95 MB (#360: Cloudflare's proxy refuses bodies over
+100 MB; 300 MB again with R2), PDFs 30 MB and GLB 3D models 50 MB.
 
 ---
 
@@ -147,7 +172,7 @@ X-Kx-Signature: sha256=<hex HMAC-SHA256(KX_APP_WEBSITE_REVALIDATE_SECRET, "<time
   404 or drops the item).
 
 Tag your fetches with the same names: `site`, `pages:<slug>`, `families`, `products`, `products:<id>`,
-`family:<id>`, `manifest`, `sitemap`, `<collection>`. A Next.js route handler sketch is in FRONTEND_GUIDE.md.
+`family:<id>`, `manifest`, `sitemap`, and for any other collection `<collection>` / `<collection>:<key>`. A Next.js route handler sketch is in FRONTEND_GUIDE.md.
 
 ---
 
@@ -177,6 +202,6 @@ grows on every publish anywhere.
 |---|---|
 | 404 | The document is unknown or not published |
 | 409 | A colleague saved the draft meanwhile: reload, then save again with the new `revision` |
-| 422 `rule_violation` | `reason` is `cms_price` (a price in content), `cms_invalid` (a field breaks its schema; the message names it, e.g. `ar.blocks.2.heading`), `cms_family` (publish the family first), `cms_no_draft`, `cms_media_type` / `cms_media_size` |
+| 422 `rule_violation` | `reason` is `cms_price` (a price in content), `cms_invalid` (a field breaks its schema; the message names it, e.g. `ar.blocks.2.heading`), `cms_locale` (`en` missing, or a language other than `en` / `ar`), `cms_key` (the site document is `site/site`), `cms_family` (publish the family first), `cms_no_draft`, `cms_not_published` (unpublish of a document that is not live), `cms_media_type` / `cms_media_size` / `cms_media_hash`, `cms_media_missing` (confirm before the file reached storage) |
 | 401 / 403 | Admin routes without a staff token, or with a role that may not edit content |
 | 503 | Media storage is not configured |

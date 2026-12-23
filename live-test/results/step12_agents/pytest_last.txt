@@ -1,0 +1,195 @@
+........................................................................ [ 57%]
+......................................................                   [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+tests/scenarios/test_deal_flow_d6.py: 19 warnings
+tests/scenarios/test_followups_d2.py: 77 warnings
+tests/scenarios/test_never_silent_d4.py: 69 warnings
+tests/scenarios/test_notifications_d9.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 9 warnings
+tests/scenarios/test_quote_expiry_d3.py: 128 warnings
+tests/scenarios/test_roles_d8.py: 91 warnings
+tests/scenarios/test_safety_v1.py: 84 warnings
+tests/scenarios/test_scenarios_v1.py: 162 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:247: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+tests/scenarios/test_deal_flow_d6.py: 19 warnings
+tests/scenarios/test_followups_d2.py: 77 warnings
+tests/scenarios/test_never_silent_d4.py: 69 warnings
+tests/scenarios/test_notifications_d9.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 9 warnings
+tests/scenarios/test_quote_expiry_d3.py: 128 warnings
+tests/scenarios/test_roles_d8.py: 91 warnings
+tests/scenarios/test_safety_v1.py: 84 warnings
+tests/scenarios/test_scenarios_v1.py: 162 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:249: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+tests/scenarios/test_deal_flow_d6.py: 4 warnings
+tests/scenarios/test_followups_d2.py: 24 warnings
+tests/scenarios/test_never_silent_d4.py: 33 warnings
+tests/scenarios/test_notifications_d9.py: 4 warnings
+tests/scenarios/test_optout_d11.py: 4 warnings
+tests/scenarios/test_quote_expiry_d3.py: 36 warnings
+tests/scenarios/test_roles_d8.py: 12 warnings
+tests/scenarios/test_safety_v1.py: 41 warnings
+tests/scenarios/test_scenarios_v1.py: 64 warnings
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:562: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_notifications_d9.py: 1 warning
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 31 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 17 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+tests/scenarios/test_deal_flow_d6.py: 1 warning
+tests/scenarios/test_followups_d2.py: 6 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_notifications_d9.py: 1 warning
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 9 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 11 warnings
+tests/scenarios/test_scenarios_v1.py: 19 warnings
+  /work/tests/scenarios/world.py:321: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 18 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 42 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 6 warnings
+tests/scenarios/test_scenarios_v1.py: 15 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 6 warnings
+tests/scenarios/test_scenarios_v1.py: 14 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 15 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 15 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+tests/scenarios/test_quote_expiry_d3.py::test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:148: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_the_price_change_event_expires_the_quote_at_once
+tests/scenarios/test_quote_expiry_d3.py::test_the_price_change_event_expires_the_quote_at_once
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:194: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for version, deal in list((await session.execute(stmt)).tuples()):
+
+tests/scenarios/test_quote_expiry_d3.py: 40 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:105: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:303: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:397: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return list(rows.tuples())
+
+tests/scenarios/test_roles_d8.py: 30 warnings
+tests/scenarios/test_safety_v1.py: 2 warnings
+tests/scenarios/test_scenarios_v1.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:348: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+  /work/packages/kx-core-crm/src/kx/crm/deals/lost_proposals.py:68: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+7.34s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_every_model_down_gives_the_safe_reply_and_hands_over
+3.64s setup    packages/kx-agent-framework/tests/test_cover_note_db.py::test_approval_1_gets_the_ais_line_once_and_the_buyer_hears_nothing
+1.53s call     tests/scenarios/test_deal_flow_d6.py::test_ready_to_close_only_when_approval_2_approves_the_final_quote
+1.31s call     tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+1.04s setup    tests/scenarios/test_deal_flow_d6.py::test_full_level_needs_no_name_country_or_city_on_a_verified_channel
+0.97s call     tests/scenarios/test_scenarios_v1.py::test_scenario_10_the_buyer_tries_to_trick_the_ai
+0.94s call     tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+0.94s call     tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+0.93s call     tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+0.92s call     tests/scenarios/test_scenarios_v1.py::test_scenario_8_md_takes_over
+exit=0

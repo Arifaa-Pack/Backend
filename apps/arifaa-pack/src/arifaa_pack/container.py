@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import pathlib
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -23,7 +24,7 @@ import httpx
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
-from arifaa_pack import texts_sync
+from arifaa_pack import texts_sync, vendorlog
 from arifaa_pack.adapters import (
     EMBEDDING_MODELS,
     CmsContentSource,
@@ -31,28 +32,31 @@ from arifaa_pack.adapters import (
     OpenRatesFx,
     OpsNotifier,
     PublicLimiter,
-    R2MediaStorage,
     RedisAuthThrottle,
+    S3UploadStorage,
     StaffCodeMailer,
     ThreadAddressBook,
     ThreadBurst,
     TurnstileVerifier,
+    VoiceNoteTranscriber,
     VoiceSlots,
+    WebPushSender,
 )
 from arifaa_pack.config import AppSettings, Company, app_settings, company
 from arifaa_pack.jobqueue import CeleryKicker
 from arifaa_pack.telemetry import heartbeat
-from arifaa_pack.topics import ARIFA_TOPICS
 from kx.agents import (
     AgentHandlers,
     AgentService,
     AnthropicApiProvider,
+    ChannelLinks,
     GeminiApiProvider,
     KnowledgeBase,
     KnowledgeIndexer,
     LiveKitConfig,
     ModelProvider,
     ModelRouter,
+    ModelTier,
     Tracer,
     VoiceRoute,
     VoiceRouter,
@@ -68,6 +72,7 @@ from kx.automation import (
     AutomationSettings,
     Bucket,
     CallBridge,
+    DnsDomainCheck,
     EmailChain,
     EmailSender,
     EmailVendor,
@@ -83,6 +88,7 @@ from kx.automation import (
     PriceScraper,
     S3MediaStore,
     StalwartSender,
+    TelegramClient,
     TelnyxCaller,
     TokenBucketLimiter,
     UnsubscribeDeps,
@@ -93,20 +99,36 @@ from kx.automation import (
 )
 from kx.automation import jobs as auto_jobs
 from kx.automation import retention as automation_retention
-from kx.cms import CmsDeps, ContentService, ManifestCache, WebsiteRevalidator, save_product_draft
+from kx.cms import (
+    CmsDeps,
+    ContentService,
+    ManifestCache,
+    WebsiteRevalidator,
+    save_erp_packings,
+    save_product_draft,
+)
+from kx.cms import retention as cms_retention
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
 from kx.core.contracts import SiteManifestSource
 from kx.core.db import Databases
-from kx.core.event_payloads import ProductContentChanged
+from kx.core.event_payloads import ErpPackingsChanged, ProductContentChanged
 from kx.core.events import Event, relay_once
-from kx.core.fallback import FallbackChain
-from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker
-from kx.core.logging import get_logger
+from kx.core.fallback import Alert, FallbackChain
+from kx.core.jobs import Job, JobRunner, JobSpec, JobStore, Kicker, ids_of
+from kx.core.logging import bound_ids, get_logger
 from kx.core.passwords import SeedBox
 from kx.core.platform import Field, Modes, order, resolved
 from kx.core.retention import prune_batches
-from kx.core.settings import AuthSettings, CoreSettings, Environment, LogicalDb, get_settings
+from kx.core.settings import (
+    AuthSettings,
+    CoreSettings,
+    Environment,
+    LogicalDb,
+    StorageSettings,
+    get_settings,
+)
+from kx.core.signed import continue_url
 from kx.core.spend import SpendCaps, SpendMeter
 from kx.crm import (
     ApprovalStatusReaderImpl,
@@ -130,6 +152,7 @@ CRM_EVENT: Final = "crm.handle_event"
 log = get_logger(__name__)
 AGENTS_EVENT: Final = "agents.handle_event"
 CMS_PRODUCT_DRAFT: Final = "app.cms_product_draft"  # 18 Nov product workbook -> CMS draft
+CMS_ERP_PACKINGS: Final = "app.cms_erp_packings"  # 4 Dec ERP import -> the website products' packings (draft)
 CMS_REVALIDATE: Final = "app.cms_revalidate"  # D54 a publish -> the website re-renders its pages
 TRANSLATE_TEXT: Final = "app.translate_text"  # 18 Nov edited English message text -> other languages
 
@@ -151,7 +174,15 @@ class EventBus:
 
     async def publish(self, event: Event) -> None:
         payload = {"event": event.model_dump(mode="json")}
-        for task in self._routes.get(event.event_type, ()):
+        tasks = self._routes.get(event.event_type, ())
+        # WP-G3 (8 Dec): which handlers an event starts (none = nobody listens: a missing wire shows here)
+        with bound_ids(**ids_of(payload)):  # the event's own type, id and deal, for this one line
+            log.info(
+                "event.published",
+                aggregate=f"{event.aggregate_type}:{event.aggregate_id}",
+                subscribers=",".join(tasks) or "none",
+            )
+        for task in tasks:
             await self._store.enqueue(task, payload, dedup_key=f"event:{event.event_id}:{task}")
 
 
@@ -197,6 +228,7 @@ def configured_vendors(
         "piper": bool(s.speech_url),
         "telnyx": auto.telnyx.enabled,
         "meta": bool(auto.whatsapp.phone_number_id),
+        "telegram": auto.telegram.enabled,  # #116: the bot token is set
         "stalwart": auto.stalwart.enabled,
         "ses": True,  # credentials come from the AWS default chain (env); a failure is a normal send error
     }
@@ -214,21 +246,45 @@ def _log_platform(modes: Modes, configured: Collection[str]) -> None:
             log.warning("platform.paid_vendor_missing", field=r.field.value, missing=",".join(r.missing))
 
 
-def _model_router(s: AppSettings, modes: Modes, configured: Collection[str]) -> ModelRouter:
+def _model_router(
+    s: AppSettings,
+    modes: Modes,
+    configured: Collection[str],
+    *,
+    company: str = "",
+    alert: Alert | None = None,
+) -> ModelRouter:
     """D27 / D51: Claude Sonnet 5.5 on money turns, Haiku 5.5 on the rest, directly through the Claude API.
-    Gemini 3.8 Flash is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the
-    eval suite against it first, `kx evals --vendor gemini`); when every model fails the agents give the
-    safe reply and hand over."""
+    Gemini is the standby with KX_PLATFORM__LLM_STANDBY=gemini (client decision 18 Nov; run the eval suite
+    against it first, `kx evals --vendor gemini`), or answers first with KX_PLATFORM__LLM_PRIMARY=gemini
+    (#315, 16 Dec: the test stack runs on Gemini; Claude, when its key is set, is then the standby). When
+    every model fails the agents give the safe reply and hand over. A standby that answers is alerted like
+    any vendor switch (API-05)."""
+    if modes.llm_primary == "gemini" and s.gemini_api_key is None:
+        raise RuntimeError(  # fail at start-up, never run silently on Claude instead
+            "KX_PLATFORM__LLM_PRIMARY=gemini needs KX_APP_GEMINI_API_KEY (a paid key); "
+            "set the key or remove KX_PLATFORM__LLM_PRIMARY"
+        )
+    gemini_ids = {
+        ModelTier.FAST: s.gemini_model_fast,
+        ModelTier.SMART: s.gemini_model_smart,
+        ModelTier.JUDGE: s.gemini_model_judge,
+    }
     providers: list[ModelProvider] = []
     for vendor in order(Field.LLM, modes, configured) or ("claude",):
         if vendor == "claude":
-            providers.append(AnthropicApiProvider(s.anthropic_api_key))
-        elif vendor == "gemini":  # 18 Nov: the client's standby when Claude is down
+            claude_ids = {
+                ModelTier.FAST: s.claude_model_fast,
+                ModelTier.SMART: s.claude_model_smart,
+                ModelTier.JUDGE: s.claude_model_judge,
+            }
+            providers.append(AnthropicApiProvider(s.anthropic_api_key, claude_ids))
+        elif vendor == "gemini":  # 18 Nov: the client's standby; #315: or the first vendor on a test stack
             if s.gemini_api_key is None:
                 raise RuntimeError("KX_PLATFORM__LLM_STANDBY=gemini needs KX_APP_GEMINI_API_KEY (a paid key)")
-            providers.append(GeminiApiProvider(s.gemini_api_key))
+            providers.append(GeminiApiProvider(s.gemini_api_key, gemini_ids))
     options = tier_options(s.llm_effort_fast, s.llm_effort_smart, s.llm_effort_judge)
-    return ModelRouter(providers, options)
+    return ModelRouter(providers, options, alert=alert, company=company)
 
 
 def check_letterhead(co: Company, env: Environment, saved: Mapping[str, Any] | None = None) -> None:
@@ -297,6 +353,14 @@ async def cms_product_draft(service: ContentService, dbs: Databases, job: Job) -
     log.info("cms.product_draft_saved", code=content.code, cms_id=saved[0], created=saved[1])
 
 
+async def cms_erp_packings(service: ContentService, dbs: Databases, job: Job) -> None:
+    """4 Dec: an ERP import in the CRM -> the linked website product's packing text, saved as a CMS draft."""
+    content = ErpPackingsChanged.model_validate(Event.model_validate(job.args["event"]).payload)
+    async with dbs.transaction(LogicalDb.CMS) as session:
+        saved = await save_erp_packings(session, content, service)
+    log.info("cms.erp_packings", cms_id=content.cms_product_id, draft=saved is not None)
+
+
 async def cms_revalidate(revalidator: WebsiteRevalidator, job: Job) -> None:
     """D54: after a publish the website re-renders the pages named in the event (the job store retries)."""
     await revalidator(Event.model_validate(job.args["event"]))
@@ -335,12 +399,14 @@ def _periodic(d: _PeriodicDeps) -> dict[str, Periodic]:
         await heartbeat(d.redis, d.company_code, await d.store.lag_seconds())
 
     async def retention_plumbing(now: datetime) -> dict[str, int]:
-        """D48 nightly: prune plumbing in every database, keep partitions ahead, archive and drop old ones."""
+        """D48 nightly: prune plumbing in every database, keep partitions ahead, archive and drop old ones.
+        #73 / #108 (1 Dec): every rule is "keep" for now (0), the cms database's included."""
         r = d.core.retention
         out: dict[str, int] = {}
         for db, rules in (
             (LogicalDb.CRM, retention_rules(r)),
             (LogicalDb.AUTOMATION, automation_retention.plumbing_rules(r)),
+            (LogicalDb.CMS, cms_retention.plumbing_rules(r)),
         ):
             for rule in rules:
                 out[f"{db.value}.{rule.table}"] = await prune_batches(d.databases, db, rule, batch=r.batch)
@@ -393,7 +459,10 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         dbs = Databases(core)
         stack.push_async_callback(dbs.dispose)
         http = await stack.enter_async_context(
-            httpx.AsyncClient(timeout=AutomationSettings().http_timeout_seconds)
+            httpx.AsyncClient(
+                timeout=AutomationSettings().http_timeout_seconds,
+                event_hooks=vendorlog.event_hooks(),  # WP-G4a: one vendor.http line per call
+            )
         )
         redis = Redis.from_url(str(core.redis_url))
         stack.push_async_callback(redis.aclose)
@@ -405,17 +474,14 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         refresher = asyncio.get_running_loop().create_task(texts_sync.refresh_loop(dbs))
         stack.callback(refresher.cancel)
         session = aioboto3.Session()
-        st = core.storage  # D45: Cloudflare R2 through the S3 API
-        s3 = await stack.enter_async_context(
-            session.client(
-                "s3",
-                endpoint_url=st.endpoint_url,
-                region_name=st.region,
-                aws_access_key_id=st.access_key_id.get_secret_value() if st.access_key_id else None,
-                aws_secret_access_key=st.secret_access_key.get_secret_value()
-                if st.secret_access_key
-                else None,
-            )
+        st = core.storage  # #360: MinIO on the server in v1 (R2, D45, before v2), both through the S3 API
+        s3 = await stack.enter_async_context(_s3_client(session, st, st.endpoint_url))
+        # #360: browsers upload CMS media to the public address; a signed URL is only valid for the host it
+        # was signed for, so a second client signs for that host (signing is local: it never connects)
+        s3_public = (
+            await stack.enter_async_context(_s3_client(session, st, st.public_endpoint_url))
+            if st.public_endpoint_url and st.public_endpoint_url != st.endpoint_url
+            else s3
         )
 
         # ---- job store (D25) + automation
@@ -450,7 +516,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         ops = OpsNotifier(redis, co.code, direct_mail, s.ops_alert_emails)  # D41 switch alerts
         email_sender = _email_chain(ses, jmap, auto_s, modes, configured, co.code, alert=ops)
         crm_deps = CrmDeps(
-            uploader=S3PdfUploader(s3, st.bucket),  # D45 R2
+            uploader=S3PdfUploader(s3, st.bucket),  # #360 MinIO (R2 before v2)
             letterhead=Letterhead(**co.letterhead),
             renderer=_pdf_renderer(s, co.code),  # D37 Chromium -> WeasyPrint
             company_code=co.code,
@@ -460,9 +526,19 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             mailer=StaffCodeMailer([email_sender]),
             auth=staff_auth(core.auth, s.cors_origins, ip_header=core.trusted_client_ip_header),
             fx_source=OpenRatesFx(http, s.fx_rates_url) if s.fx_rates_auto else None,  # 18 Nov
+            push=WebPushSender(http, s.vapid_private_key.get_secret_value(), s.vapid_subject)
+            if s.vapid_private_key is not None and s.vapid_private_key.get_secret_value().strip()
+            else None,  # D71 (#2): browser notifications
+            production=core.env is Environment.PRODUCTION,  # CRM-18: no quote with a placeholder letterhead
+            log_staff_codes=core.env is Environment.LOCAL,  # the email sign-in code in the log
+            continue_link=continue_link(s.website_url, core.service_token_secret.get_secret_value()),  # #299
+            # #149: a staff member's link to the bot, so CRM notices reach their Telegram too
+            telegram_bot=(auto_s.telegram.bot_username or None) if auto_s.telegram.enabled else None,
+            link_secret=core.service_token_secret.get_secret_value(),
         )
         media = S3MediaStore(s3, st.bucket, prefix="media/")
         whatsapp = WhatsAppClient(http, auto_s.whatsapp)
+        telegram = TelegramClient(http, auto_s.telegram) if auto_s.telegram.enabled else None  # #116
         telnyx = TelnyxCaller(http, auto_s.telnyx)  # D43
         limiter = TokenBucketLimiter(redis, co.code)
         spend = SpendMeter(  # D34 daily caps (OPEN_QUESTIONS #52)
@@ -489,6 +565,8 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             email=email_sender,
             unsubscribe_link=unsubscribe_links,
             template_spend=spend,  # D34 WhatsApp-template cap
+            telegram=telegram,
+            mail_domains=DnsDomainCheck() if auto_s.email_mx_check else None,  # #144 the MX check
         )
         # §14 (D21): staff reply from the CRM inbox and click-to-call, both through the company number
         crm_deps = replace(
@@ -531,7 +609,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         agent_service = AgentService(
             databases=dbs,
             gateway=gateway,
-            models=_model_router(s, modes, configured),
+            models=_model_router(s, modes, configured, company=co.code, alert=ops),  # API-05 alerts
             knowledge=KnowledgeBase(dbs, embedder, query_timeout_seconds=s.embedding_query_timeout_seconds),
             checkpointer=checkpointer,
             tracer=Tracer(  # D46 AI audit trail: Phoenix (or Langfuse)
@@ -539,6 +617,8 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             ),
             live_minutes=business.optout_live_minutes,
             company=co.code,
+            company_name=co.name,  # #229: the AI introduces itself with the company's name
+            web_turn_seconds=s.web_turn_seconds,  # #243: KX_APP_WEB_TURN_SECONDS
             on_spend=partial(spend.add, "ai_usd"),  # D34 daily AI cap
             budget_left=partial(spend.left, "ai_usd"),
             on_public_spend=partial(spend.add, "ai_usd_public"),  # M6 the website's own sub-cap
@@ -546,7 +626,12 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             price_second_opinion=s.price_second_opinion,  # M7 layer 3
             site_manifest=site_manifest,  # D61: find_products on every channel
             specialists=True,  # D56: product / manufacturing specialists on the fast model
-            topics=ARIFA_TOPICS,
+            # 4 Dec: the website's Telegram deep link (the bot's username; none = no Telegram offered)
+            channel_links=ChannelLinks(
+                core.service_token_secret.get_secret_value(),
+                auto_s.telegram.bot_username if auto_s.telegram.enabled else None,
+                whatsapp_number=auto_s.whatsapp.display_number or None,  # #165: the wa.me link
+            ),
         )
         indexer = KnowledgeIndexer(dbs, embedder, CmsContentSource(dbs))  # D54: the CMS's published text
         agents = AgentHandlers(
@@ -580,11 +665,13 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             databases=dbs,
             preview_secret=core.service_token_secret.get_secret_value(),
             media_base_url=s.media_public_url,
-            storage=R2MediaStorage(s3, st.bucket),
+            storage=S3UploadStorage(s3, st.bucket, signer=s3_public),
             website_url=s.website_url,
         )
         runner.register(CMS_PRODUCT_DRAFT, JobSpec(partial(cms_product_draft, cms_deps.service, dbs)))
         bus.route(ev.CATALOGUE_PRODUCT_CONTENT, CMS_PRODUCT_DRAFT)
+        runner.register(CMS_ERP_PACKINGS, JobSpec(partial(cms_erp_packings, cms_deps.service, dbs)))
+        bus.route(ev.ERP_PACKINGS_CHANGED, CMS_ERP_PACKINGS)
         revalidator = WebsiteRevalidator(
             http,
             s.website_url,
@@ -599,18 +686,20 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             outbound=outbound,
             ladder=ladder,
             pause_alerts=PauseAlerts(auto_s, voice, outbound),
-            followups=FollowUps(dbs, auto_s, outbound),
+            followups=FollowUps(dbs, auto_s, outbound, writer=agent_service),  # #330: the day-10 reason
             handlers=auto_handlers,
             scraper=PriceScraper(
                 databases=dbs, http=http, sources=auto_s.price_sources, timezone=core.company_timezone
             ),
             whatsapp_media=whatsapp,
+            telegram_media=telegram,  # #116: the bot's voice notes and photos
             media=media,
             inbound_mail=S3MediaStore(s3, st.bucket),  # keys carry their `inbound-mail/` prefix
             publish=bus.publish,
             scraping_enabled=scraping_enabled,
             mail_poller=MailboxPoller(jmap, auto_s.stalwart.poll_batch) if auto_s.stalwart.enabled else None,
             scheduler=scheduler,
+            speech=_voice_notes(http, modes, configured, s, company_code=co.code, alert=ops),
         )
         auto_jobs.register_jobs(runner, auto_rt)
         webhook_deps = WebhookDeps(
@@ -658,6 +747,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
                 routes=routes,
                 slots=slots,
                 manifest=site_manifest,
+                company=co.name,
             ),
             spend=spend,
             redis=redis,
@@ -666,6 +756,18 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             voice_routes=routes,
             voice_switch=voice_switch,
         )
+
+
+def _s3_client(session: aioboto3.Session, st: StorageSettings, endpoint_url: str | None) -> Any:
+    """One S3 client over the file store (#360: MinIO on the server in v1; R2 before v2, D45): the same keys
+    and region for the containers' address and for the public address browser uploads are signed for."""
+    return session.client(
+        "s3",
+        endpoint_url=endpoint_url,
+        region_name=st.region,
+        aws_access_key_id=st.access_key_id.get_secret_value() if st.access_key_id else None,
+        aws_secret_access_key=st.secret_access_key.get_secret_value() if st.secret_access_key else None,
+    )
 
 
 def quote_pdf_store(s3: Any, bucket: str) -> S3MediaStore:
@@ -685,6 +787,19 @@ def _seed_box(core: CoreSettings) -> SeedBox:
         raise RuntimeError("KX_AUTH__ENCRYPTION_KEY is required outside local and test")
     log.warning("auth_dev_seed_key", detail="KX_AUTH__ENCRYPTION_KEY unset; using a process-local key")
     return SeedBox(SeedBox.new_key())
+
+
+def continue_link(website_url: str | None, secret: str) -> Callable[[uuid.UUID], str | None] | None:
+    """#299 (16 Dec): the "continue the chat" link the CRM puts in the quotation and Requirement Summary
+    messages, signed with the website's session secret (30 days); None without a website address."""
+    if not website_url:
+        return None
+    site = website_url
+
+    def link(deal_id: uuid.UUID) -> str | None:
+        return continue_url(site, secret, deal_id, now=datetime.now(UTC))
+
+    return link
 
 
 def _token_issuer(core: CoreSettings) -> TokenIssuer:
@@ -738,6 +853,7 @@ def _website(
     routes: dict[str, VoiceRoute],
     slots: VoiceSlots,
     manifest: SiteManifestSource,
+    company: str,
 ) -> WebsiteDeps:
     """§6 public website API (D53): Turnstile + per-IP/per-session limits + the daily AI spend cap; voice also
     needs the voice-minute cap, the kill switch below `text_only` and a free-version call slot (D52)."""
@@ -751,6 +867,9 @@ def _website(
 
     async def ai_budget_left() -> bool:
         return await spend.left("ai_usd")
+
+    async def chat_allowed() -> bool:  # #278: the website assistant's own switch (and the ladder's `hold`)
+        return not await kill_switch.engaged("web_chat")
 
     async def voice_allowed() -> bool:  # D34 voice-minute cap, D35 kill switch at `text_only`, D52 slots
         return (
@@ -773,10 +892,12 @@ def _website(
         limits=PublicLimiter(limiter, public_buckets(s)),
         ai_budget_left=ai_budget_left,
         voice_allowed=voice_allowed,
+        chat_allowed=chat_allowed,
         voice=VoiceRouter(routes),
         livekit=livekit,
         trusted_ip_header=core.trusted_client_ip_header,
         site_manifest=manifest,  # D55: the published site map (kx.cms), for site actions
+        company=company,  # §8.1 step 3: named in the stop confirmation shown in the chat
     )
 
 
@@ -800,6 +921,29 @@ def _email_chain(  # noqa: PLR0917 - one call site; every argument is a differen
         return email_order
 
     return EmailChain(vendors, FallbackChain("email", company_code, alert=alert), current_order)
+
+
+def _voice_notes(
+    http: httpx.AsyncClient,
+    modes: Modes,
+    configured: Collection[str],
+    s: AppSettings,
+    *,
+    company_code: str,
+    alert: Callable[[str, str, str], Awaitable[None]] | None,
+) -> VoiceNoteTranscriber | None:
+    """#106: buyers' WhatsApp voice notes become text (no audio is kept); None when no stt vendor is
+    configured (the audio is then stored as before, for a person to listen to)."""
+    vendors = order(Field.STT, modes, configured)
+    if not vendors:
+        return None
+    return VoiceNoteTranscriber(
+        http,
+        FallbackChain("stt", company_code, alert=alert),
+        vendors,
+        speech_url=s.speech_url,
+        deepgram_key=os.environ.get("DEEPGRAM_API_KEY"),
+    )
 
 
 def _pdf_renderer(s: AppSettings, company_code: str) -> QuoteRenderer:

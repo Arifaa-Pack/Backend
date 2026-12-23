@@ -28,3 +28,6 @@ docker-compose*.yml
 Makefile
 *.md
 !README.md
+
+# the cloned frontend repos (git-ignored, local end-to-end test only)
+frontend

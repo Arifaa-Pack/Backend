@@ -6,6 +6,7 @@ from __future__ import annotations
 import uuid
 from typing import Final
 
+from kx.core.causes import with_why
 from kx.core.contracts import MessageSender, OutboundRequest
 from kx.core.errors import RuleViolation
 from kx.core.logging import get_logger
@@ -24,5 +25,10 @@ async def _send_or_skip(sender: MessageSender, request: OutboundRequest) -> uuid
     except RuleViolation as exc:
         if exc.extra.get("reason") in TRANSIENT_REASONS:
             raise
-        log.warning("handler.send_refused", reason=exc.extra.get("reason"), key=request.idempotency_key)
+        log.warning(
+            "handler.send_refused",
+            reason=exc.extra.get("reason"),
+            key=request.idempotency_key,
+            **with_why({}, exc),
+        )
         return None

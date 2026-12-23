@@ -12,4 +12,11 @@ letterhead:
   trn: "REPLACE — UAE VAT TRN (not on the website; Arifa to provide)"
   phone: "+971 6 748 5384"
   email: "info@arifapack.com"
+  # #219 (16 Dec): MOCK bank details until Arifa sends the real ones, so the quotation shows where they go. The
+  # manager types the real ones in the CRM (Settings > Company); production refuses to issue a quote while one
+  # of them still says REPLACE (GO_LIVE_CHECKLIST).
+  bank_account_name: "ARIFA PACKING & PACKAGING LLC"
+  bank_name: "REPLACE: Arifa's bank (mock until Arifa sends it)"
+  iban: "REPLACE: IBAN (mock until Arifa sends it)"
+  swift: "REPLACE"
 languages: [en, ar, hi, ta, zh, si]

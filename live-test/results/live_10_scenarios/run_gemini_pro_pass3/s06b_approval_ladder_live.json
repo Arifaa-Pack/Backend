@@ -1,0 +1,103 @@
+{
+ "key": "s06b_approval_ladder_live",
+ "title": "The §16 ladder happening: alert, reminder, the manager (minutes for the test)",
+ "channels": [
+  "web_chat",
+  "crm",
+  "email"
+ ],
+ "checks": [
+  {
+   "label": "step 1: the salesperson is alerted at once",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '15:27:32'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '15:29:52'], ['escalate', 'kx.manager@kairoxaitech.com', 'sent', '15:33:52']]"
+  },
+  {
+   "label": "step 2: the reminder goes out (2 minutes here, 30 in production)",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '15:27:32'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '15:29:52'], ['escalate', 'kx.manager@kairoxaitech.com', 'sent', '15:33:52']]"
+  },
+  {
+   "label": "step 3 runs (the alert call needs the salesperson's phone: none on the test staff)",
+   "ok": true,
+   "detail": "[['1', 'done', '15:27:32'], ['2', 'done', '15:29:30'], ['3', 'done', '15:31:30'], ['4', 'done', '15:33:30']]"
+  },
+  {
+   "label": "step 4: the manager gets the escalation (6 minutes here, 120 in production)",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '15:27:32'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '15:29:52'], ['escalate', 'kx.manager@kairoxaitech.com', 'sent', '15:33:52']]"
+  },
+  {
+   "label": "the buyer gets the quote",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "11:27:20 UTC  manager: ladder 2 / 4 / 6 minutes and alert hours 00:00-23:59 for the test (was {'approval.alert_hours': {'tz': 'Asia/Dubai', 'end': '22:00', 'start': '08:00'}, 'approval.reminder_minutes': [30, 60, 120]})",
+  "11:27:26 UTC  sales: enters deal D-2026-00059 by hand (#103); the CRM drafts the quotation",
+  "11:27:30 UTC  sales: Revise - the delivery time; the revised quote now waits for approval and nobody acts",
+  "11:27:33 UTC  the quote waits for the salesperson's approval (Quote Q-2026-00046 v2 (revision)); nobody acts",
+  "11:34:07 UTC  ladder (§16): step 1 done at 15:27:32 Dubai; step 2 done at 15:29:30 Dubai; step 3 done at 15:31:30 Dubai; step 4 done at 15:33:30 Dubai",
+  "11:34:07 UTC  ladder messages: alert/kx.sales@kairoxaitech.com/sent/15:27:32; remind/kx.sales@kairoxaitech.com/sent/15:29:52; escalate/kx.manager@kairoxaitech.com/sent/15:33:52",
+  "11:34:10 UTC  manager: approves 'Quote Q-2026-00046 v2 (revision)' (the manager approves after the escalation (SRS scenario 6 step 3))",
+  "11:34:12 UTC  buyer's mailbox: 'Quotation Q-2026-00046 from ARIFA PACKING & PACKAGING LLC' with ['v2-eb37ae8b55fe418b.pdf']",
+  "11:34:12 UTC  manager: settings put back ({'approval.alert_hours': {'tz': 'Asia/Dubai', 'end': '22:00', 'start': '08:00'}, 'approval.reminder_minutes': [30, 60, 120]})"
+ ],
+ "conversation": [],
+ "deals": [
+  "D-2026-00059"
+ ],
+ "notes": [],
+ "started": "2026-12-17T11:27:18+00:00",
+ "passed": true,
+ "finished": "2026-12-17T11:34:14+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the standby (out of credit on 17 Dec)",
+ "ai_runs": [
+  {
+   "at": "11:27:30",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 10432,
+   "tokens_in": 2378,
+   "tokens_out": 760,
+   "cost_usd": "0.013876",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "11:27:32",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.1-pro-preview",
+   "status": "ok",
+   "ms": 12157,
+   "tokens_in": 2376,
+   "tokens_out": 1126,
+   "cost_usd": "0.018264",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "11:34:12",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 4,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

@@ -9,6 +9,7 @@ change shows within about a minute anyway (D54). `If-None-Match` answers 304.
 
 # No `from __future__ import annotations` here: FastAPI resolves the dependencies' annotations at runtime.
 
+import hashlib
 import re
 from typing import Annotated, Any, Final
 
@@ -63,6 +64,12 @@ def _answer(request: Request, body: Any, etag: str, *, drafts: bool) -> Response
         return Response(status_code=304, headers=headers)
     content = body.model_dump_json() if hasattr(body, "model_dump_json") else body
     return Response(content=content, media_type="application/json", headers=headers)
+
+
+def _key(*parts: str | None) -> str:
+    """ARIFA-001 (2 Dec Postman run): HTTP headers carry Latin-1 only, so an Arabic or emoji search put into
+    the ETag answered 500. The visitor's text goes in as a short hash: the same filters give the same tag."""
+    return hashlib.sha256("".join(p or "" for p in parts).encode()).hexdigest()[:16]
 
 
 def build_public_router(deps: CmsDeps, manifest: ManifestCache) -> APIRouter:  # noqa: PLR0915 - one small handler per route
@@ -144,7 +151,7 @@ def build_public_router(deps: CmsDeps, manifest: ManifestCache) -> APIRouter:  #
             )
         ]
         body = out.model_copy(update={"items": items})
-        etag = f"products:{out.revision}:{locale}:{family}:{q}:{range_}:{int(drafts)}"
+        etag = f"products:{out.revision}:{locale}:{_key(family, q, range_)}:{int(drafts)}"
         return _answer(request, body, etag, drafts=drafts)
 
     @r.get("/products/{product_id}", response_model=ProductDetail)
@@ -174,7 +181,7 @@ def build_public_router(deps: CmsDeps, manifest: ManifestCache) -> APIRouter:  #
             next=link(all_products.items[i + 1]) if i + 1 < len(ids) else None,
             more_from_family=same[:4],
         )
-        etag = f"product:{product_id}:{all_products.revision}:{locale}:{int(drafts)}"
+        etag = f"product:{_key(product_id)}:{all_products.revision}:{locale}:{int(drafts)}"
         return _answer(request, body, etag, drafts=drafts)
 
     @r.get("/collections/{collection}", response_model=ContentList)

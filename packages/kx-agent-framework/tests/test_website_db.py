@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Visitor
 from kx.agents.runtime.service import AgentService
-from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
+from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.agents.website.router import LiveKitConfig, WebsiteDeps, build_router
 from kx.core.contracts import ContactPatch
 from kx.core.errors import install_problem_handlers
@@ -106,7 +106,7 @@ async def test_a_chat_turn_goes_through_the_same_agents(env: Env) -> None:
         headers=auth(session),
     )
     assert r.status_code == 200, r.text
-    assert r.json()["reply"] == "Welcome to Arifa Pack! What are you looking for?"
+    assert r.json()["reply"] == f"Welcome to Arifa Pack! {INTRO} What are you looking for?"  # #229
     async with env.databases.transaction(LogicalDb.AGENTS) as s:
         visitor = await s.get(Visitor, uuid.UUID(session["session_id"]))
     assert visitor is not None and visitor.voice_consent_at is not None and visitor.language == "en"
@@ -190,3 +190,30 @@ async def test_sessions_per_ip_and_global_turns_are_limited(env: Env) -> None:
     env.limits.refuse = {"ip_sessions"}
     r = await env.client.post("/v1/public/sessions", json={"turnstile_token": "tok"})
     assert r.status_code == 429
+
+
+async def test_renew_keeps_the_same_visit(env: Env) -> None:
+    """4 Dec: a new session is a new visitor (new contact, new deals, empty chat). Turning voice on after typing,
+    or an expired token, renews the SAME session instead; another session's or a forged token cannot."""
+    session = await start(env, language="en")
+    sid = session["session_id"]
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/renew", json={"voice_consent": True}, headers=auth(session)
+    )
+    assert r.status_code == 200, r.text
+    renewed = r.json()
+    assert renewed["session_id"] == sid and renewed["session_token"] != session["session_token"]
+    async with env.databases.transaction(LogicalDb.AGENTS) as s:
+        visitor = await s.get(Visitor, uuid.UUID(sid))
+    assert visitor is not None and visitor.voice_consent_at is not None
+    ok = await env.client.post(
+        f"/v1/public/sessions/{sid}/messages", json={"text": "hello"}, headers=auth(renewed)
+    )
+    assert ok.status_code == 200
+    other = await start(env)
+    r = await env.client.post(f"/v1/public/sessions/{sid}/renew", json={}, headers=auth(other))
+    assert r.status_code == 401
+    r = await env.client.post(
+        f"/v1/public/sessions/{sid}/renew", json={}, headers={"Authorization": "Bearer x.y"}
+    )
+    assert r.status_code == 401

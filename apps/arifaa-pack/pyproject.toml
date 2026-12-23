@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.scripts]
-kx = "arifaa_pack.cli:main"
+kx = "arifaa_pack.cli:entrypoint"
 
 [build-system]
 requires = ["hatchling==1.33.0"]

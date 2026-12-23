@@ -1,0 +1,239 @@
+{
+ "calls": [
+  {
+   "at": "2026-12-02T18:28:56.175Z",
+   "screen": "",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 55,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": true,
+    "amr": [
+     "pwd",
+     "otp"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+     "email": "e2esales@kairoxaitech.com",
+     "full_name": "E2E Salesperson",
+     "role": "sales",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T18:28:56.231Z",
+   "screen": "",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 33,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+    "email": "e2esales@kairoxaitech.com",
+    "full_name": "E2E Salesperson",
+    "role": "sales",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "at": "2026-12-02T18:28:56.231Z",
+   "screen": "",
+   "method": "GET",
+   "path": "/v1/deals?limit=100",
+   "status": 200,
+   "ms": 41,
+   "type": "application/json",
+   "keys": [
+    "ai_enabled",
+    "ai_paused_reason",
+    "concessions_used",
+    "currency",
+    "id",
+    "items",
+    "next_action_at",
+    "next_cursor",
+    "number",
+    "opted_out_at",
+    "owner_user_id",
+    "stage",
+    "taken_over_by",
+    "updated_at",
+    "version"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a237e5-ec6b-7412-890c-f0b9390413d7",
+      "number": "D-2026-00017",
+      "stage": "QUOTATION",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 5,
+      "updated_at": "2026-12-02T17:55:44.988433Z"
+     },
+     {
+      "id": "01a237e5-7dcc-72fb-94b7-80e28074b8e3",
+      "number": "D-2026-00015",
+      "stage": "QUALIFIED",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 9,
+      "updated_at": "2026-12-02T17:55:23.534580Z"
+     },
+     {
+      "id": "01a237dd-a3f4-7124-89b7-c2663fce6beb",
+      "number": "D-2026-00013",
+      "stage": "QUALIFIED",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 6,
+      "updated_at": "2026-12-02T17:49:29.748465Z"
+     },
+     {
+      "id": "01a237a2-89c2-7357-8205-f898845c9d5c",
+      "number": "D-2026-00009",
+      "stage": "NEGOTIATION",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": "2026-12-05T05:00:00Z",
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 10,
+      "updated_at": "2026-12-02T17:16:48.246034Z"
+     },
+     "<+3 more>"
+    ],
+    "next_cursor": null
+   }
+  },
+  {
+   "at": "2026-12-02T18:28:56.231Z",
+   "screen": "",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 51,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "unverified_email",
+     "ref_id": "109",
+     "deal_id": "01a237a2-89c2-7357-8205-f898845c9d5c",
+     "deal_number": "D-2026-00009",
+     "title": "Sender not verified: Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC\n\nHello,\n\nThank you. We accept your quotation Q-2026-00002: 75,000 pcs of the 8325 aluminium container at AED 0.30 per",
+     "due_at": null,
+     "created_at": "2026-12-02T17:01:26Z",
+     "overdue": false
+    },
+    {
+     "kind": "buyer_message",
+     "ref_id": "193",
+     "deal_id": "01a237e5-7dcc-72fb-94b7-80e28074b8e3",
+     "deal_number": "D-2026-00015",
+     "title": "Hi, I need 50,000 aluminium containers 750 ml with lids, delivery to Dubai.",
+     "due_at": null,
+     "created_at": "2026-12-02T17:56:59Z",
+     "overdue": false
+    }
+   ]
+  }
+ ],
+ "console": [],
+ "pageErrors": [],
+ "failed": [],
+ "bodies": []
+}

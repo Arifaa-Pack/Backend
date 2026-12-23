@@ -20,7 +20,7 @@ from kx.core.errors import RuleViolation
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
 from kx.crm._shared.journal import Actor
-from kx.crm.deals import lost_proposals
+from kx.crm.deals import lost_proposals, takeover
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
@@ -35,6 +35,7 @@ async def agreed_deal(dbs: Databases, deps: CrmDeps) -> uuid.UUID:
     gw = CrmGatewayImpl(dbs, deps)
     deal_id = await sara_deal(dbs, deps)
     await approve_and_send(dbs, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     await approve_and_send(dbs, deps, deal_id, SARA)
     return deal_id
@@ -58,7 +59,7 @@ async def test_scenario_1_advance_then_won_with_the_reorder_date(databases: Data
             proof_s3_key="pack/payments/tt-1001.pdf",
         )
         assert (pay.currency, pay.proof_s3_key) == ("AED", "pack/payments/tt-1001.pdf")
-        assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"  # the advance moves it to PAYMENT
+        assert (await deals.get_deal(s, deal_id)).stage == "READY_TO_CLOSE"  # #321: no PAYMENT stage
     reorder = deps.now().date() + timedelta(days=30)  # "about a month later"
     async with databases.transaction(CRM) as s:
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=reorder)
@@ -75,11 +76,16 @@ async def test_scenario_1_advance_then_won_with_the_reorder_date(databases: Data
     ]
 
 
-async def test_won_needs_the_advance(databases: Databases, deps: CrmDeps) -> None:
+async def test_won_straight_from_ready_to_close_and_never_before(databases: Databases, deps: CrmDeps) -> None:
+    """#321 (16 Dec): no PAYMENT stage; WON once the final quote is out, the advance optional (#7)."""
+    deal_id = await sara_deal(databases, deps)
+    async with databases.transaction(CRM) as s:  # the quote not even sent: refused
+        with pytest.raises(RuleViolation):
+            await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
     deal_id = await agreed_deal(databases, deps)
     async with databases.transaction(CRM) as s:
-        with pytest.raises(RuleViolation):
-            await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=date(2027, 1, 1))
+        await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=date(2027, 1, 1))
+        assert (await deals.get_deal(s, deal_id)).stage == "WON"
 
 
 async def test_advance_confirmed_without_details_then_won_without_a_reorder_date(
@@ -91,7 +97,7 @@ async def test_advance_confirmed_without_details_then_won_without_a_reorder_date
     async with databases.transaction(CRM) as s:
         pay = await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
         assert (pay.amount, pay.currency, pay.method) == (None, None, None)
-        assert (await deals.get_deal(s, deal_id)).stage == "PAYMENT"
+        assert (await deals.get_deal(s, deal_id)).stage == "READY_TO_CLOSE"  # #321: no PAYMENT stage
     async with databases.transaction(CRM) as s:
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
         assert order.expected_reorder_date is None
@@ -108,7 +114,8 @@ async def test_advance_confirmed_without_details_then_won_without_a_reorder_date
 async def test_manager_reopens_a_lost_deal_to_the_stage_it_was_lost_from(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """§7A.1 / D24: LOST -> back to its previous stage; the AI stays paused for a person."""
+    """§7A.1 / D24: LOST -> back to its previous stage. #47 / #113 (WP-E11, CRM-07b): the follow-ups wait for
+    a person; the AI keeps answering on every channel (never silent), so no channel is taken over."""
     deal_id = await sara_deal(databases, deps)
     async with databases.transaction(CRM) as s:
         before = (await deals.get_deal(s, deal_id)).stage
@@ -123,7 +130,9 @@ async def test_manager_reopens_a_lost_deal_to_the_stage_it_was_lost_from(
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         await deals.reopen(s, deal, Actor.user(SARA), now=deps.now(), reason="buyer came back")
-        assert (deal.stage, deal.lost_reason, deal.ai_enabled) == (before, None, False)
+        assert (deal.stage, deal.lost_reason, deal.ai_enabled) == (before, None, True)
+        assert await takeover.taken_over(s, deal) == []
+        assert deal.followups_paused_at is not None  # no automatic chaser until a person resumes
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         with pytest.raises(RuleViolation, match="only a LOST deal"):
@@ -228,9 +237,9 @@ async def test_lost_with_a_new_reason_and_a_note(databases: Databases, deps: Crm
         assert (deal.lost_reason, deal.lost_note) == ("budget", "next year")
 
 
-def test_scenario_9_lost_is_proposed_14_days_after_day_10() -> None:
+def test_scenario_9_lost_is_proposed_14_days_after_the_last_follow_up() -> None:
     monday = datetime(2026, 11, 9, 8, 0, tzinfo=UTC)
-    assert lost_proposal_due(monday, (2, 5, 10), 14) == monday + timedelta(days=24)
+    assert lost_proposal_due(monday) == monday + timedelta(days=38)  # D62: day 24 + 14
 
 
 async def test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost(
@@ -238,9 +247,11 @@ async def test_silent_buyer_gets_a_lost_proposal_task_never_an_automatic_lost(
 ) -> None:
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
-    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=25))
+    day_37 = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=37))
+    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=39))  # D62: day 24 + 14
     async with databases.transaction(CRM) as s:
         await lost_proposals.propose_lost(s, deps)  # not due yet for this deal
+        await lost_proposals.propose_lost(s, day_37)
         assert not await _proposals(s, deal_id)
         await lost_proposals.propose_lost(s, later)
         (task,) = await _proposals(s, deal_id)
@@ -263,7 +274,7 @@ async def test_a_reply_stops_the_lost_proposal(databases: Databases, deps: CrmDe
                 at=datetime.now(UTC) + timedelta(minutes=1),
             )
         )
-    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=30))
+    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=40))
     async with databases.transaction(CRM) as s:
         await lost_proposals.propose_lost(s, later)
         assert not await _proposals(s, deal_id)

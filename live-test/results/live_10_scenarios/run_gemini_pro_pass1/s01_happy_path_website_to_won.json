@@ -1,0 +1,388 @@
+{
+ "key": "s01_happy_path_website_to_won",
+ "title": "Happy path, website to WON (Dubai restaurant group)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the deal is qualified from the chat alone (#246)",
+   "ok": true,
+   "detail": "QUALIFIED"
+  },
+  {
+   "label": "the approved quote reaches the buyer by e-mail with its PDF",
+   "ok": true,
+   "detail": "{\"at\": \"2026-12-16T18:29:02Z\", \"subject\": \"Quotation Q-2026-00015 from ARIFA PACKING & PACKAGING LLC\", \"preview\": \"Hi Ahmed Khan,\\n\\nHere is your updated quotation Q-2026-00015 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): AED 5,916.75, at our prices of 2026-12-1"
+  },
+  {
+   "label": "#319: QUOTATION once the approved quote was sent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the buyer's agreement drafts the FINAL quote for Approval 2",
+   "ok": true,
+   "detail": "[{\"kind\": \"approval\", \"ref_id\": \"01a2801d-90b7-7149-8cd5-f37fc015c64f\", \"deal_id\": \"01a2801b-ef2c-76e9-a0fa-ae6fd4037041\", \"deal_number\": \"D-2026-00023\", \"title\": \"Quote Q-2026-00015 v3 (final)\", \"due_at\": \"2026-12-17T06:00:00Z\", \"created_at\": \"2026-12-16T18:29:10.949405Z\", \"overdue\": false, \"title_"
+  },
+  {
+   "label": "#335: the final version keeps the delivery the salesperson set",
+   "ok": true,
+   "detail": "10-14 working days after order confirmation"
+  },
+  {
+   "label": "the final quote sent: READY_TO_CLOSE, the salesperson's",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "WON (#321: straight from READY_TO_CLOSE with the advance)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "an order record is created",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the order is delivered",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "18:27:42 UTC  buyer: Hello, we run a restaurant group in Dubai and need plastic containers for delive",
+  "18:27:42 UTC  AI (18124 ms): Hello! I am Arifa's AI sales assistant. We actually specialize in premium aluminium packaging rather than plastic, but our microwave-safe aluminium containers a",
+  "18:28:02 UTC  buyer: The 650 ml clear rectangular plastic container, 50,000 pieces every month.",
+  "18:28:02 UTC  AI (20278 ms): We have exactly what you need! The 650 cc clear plastic container comes in cartons of 500 pieces, so that will be 100 cartons for your 50,000 pieces. \n\nBy when ",
+  "18:28:23 UTC  buyer: We need the first 50,000 pieces by 20 January, delivered to our kitchen in Al Qu",
+  "18:28:23 UTC  AI (21131 ms): I have noted the delivery for 20 January to your kitchen in Al Quoz. \n\nTo send you the quotation for these containers, would you prefer to receive it via WhatsA",
+  "18:28:38 UTC  buyer: Please send the quotation by email to buyer.s01.162357@kairoxaitech.com. My name",
+  "18:28:38 UTC  AI (14728 ms): Thank you, Ahmed. I have saved your details for Gulf Bites Restaurants and noted that you would like the quotation by email. \n\nOur sales team will prepare this ",
+  "18:28:57 UTC  buyer: Yes, that is all correct.",
+  "18:28:57 UTC  AI (18415 ms): Thank you, Ahmed. I have requested your quotation; our team will review it and send it directly to your email. \n\nJust in case they need to reach you quickly, is",
+  "18:28:57 UTC  deal D-2026-00023 stage QUALIFIED",
+  "18:29:00 UTC  quote v1 drafted by the CRM: AED 5916.7500, delivery ''",
+  "18:29:00 UTC  sales: Revise - delivery 10-14 working days, delivered (DAP) to Al Quoz, Dubai",
+  "18:29:00 UTC  sales: approves 'Quote Q-2026-00015 v2 (revision)' (SRS scenario 1 step 4)",
+  "18:29:03 UTC  buyer's mailbox: 'Quotation Q-2026-00015 from ARIFA PACKING & PACKAGING LLC' with ['v2-583f67dad6a93372.pdf']",
+  "18:29:31 UTC  buyer: OK, confirmed. We accept the quotation, please go ahead with the order.",
+  "18:29:31 UTC  AI (28114 ms): That is great news, thank you. I am confirming your terms: 50,000 pcs of the 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) at AED 56.35 per",
+  "18:29:33 UTC  sales: approves 'Quote Q-2026-00015 v3 (final)' (final quote)",
+  "18:29:40 UTC  buyer's mailbox: 'Quotation Q-2026-00015 from ARIFA PACKING & PACKAGING LLC' with ['v3-a85e0e93e12d3110.pdf']",
+  "18:29:40 UTC  sales: Mark WON with the 50% advance AED 2958.38 and a re-order date in a month",
+  "18:29:43 UTC  sales: order O-2026-00005 -> ready",
+  "18:29:43 UTC  sales: order O-2026-00005 -> shipped",
+  "18:29:43 UTC  sales: order O-2026-00005 -> delivered"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we run a restaurant group in Dubai and need plastic containers for delivery meals.",
+   "ai": "Hello! I am Arifa's AI sales assistant. We actually specialize in premium aluminium packaging rather than plastic, but our microwave-safe aluminium containers are very popular for restaurant deliveries in Dubai because they keep meals hot and fresh. \n\nWould you be open to exploring our microwave-safe aluminium range for your delivery meals?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 18124,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "The 650 ml clear rectangular plastic container, 50,000 pieces every month.",
+   "ai": "We have exactly what you need! The 650 cc clear plastic container comes in cartons of 500 pieces, so that will be 100 cartons for your 50,000 pieces. \n\nBy when would you need this first delivery to Dubai?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular…"
+   ],
+   "error": null,
+   "ms": 20278,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We need the first 50,000 pieces by 20 January, delivered to our kitchen in Al Quoz, Dubai.",
+   "ai": "I have noted the delivery for 20 January to your kitchen in Al Quoz. \n\nTo send you the quotation for these containers, would you prefer to receive it via WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 21131,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Please send the quotation by email to buyer.s01.162357@kairoxaitech.com. My name is Ahmed Khan, Gulf Bites Restaurants.",
+   "ai": "Thank you, Ahmed. I have saved your details for Gulf Bites Restaurants and noted that you would like the quotation by email. \n\nOur sales team will prepare this for you.\n\nJust to check the details we have for you:\nName: Ahmed Khan\nEmail: buyer.s01.162357@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 14728,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Yes, that is all correct.",
+   "ai": "Thank you, Ahmed. I have requested your quotation; our team will review it and send it directly to your email. \n\nJust in case they need to reach you quickly, is there a mobile number we can add to your details?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 18415,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "OK, confirmed. We accept the quotation, please go ahead with the order.",
+   "ai": "That is great news, thank you. I am confirming your terms: 50,000 pcs of the 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) at AED 56.35 per unit of 500 pcs, making a total before VAT of AED 5635.00. Delivery will be 10-14 working days after order confirmation, on DAP Al Quoz, Dubai terms. Our sales team will confirm the final quotation and send it to your email shortly. Is there anything else you need to add to this order before they send it over?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 28114,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00023"
+ ],
+ "notes": [],
+ "started": "2026-12-16T18:27:17+00:00",
+ "passed": true,
+ "finished": "2026-12-16T18:29:47+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART)",
+ "ai_runs": [
+  {
+   "at": "18:27:24",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 11387,
+   "tokens_in": 12060,
+   "tokens_out": 879,
+   "cost_usd": "0.034668",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"delivery meals\", \"delivery_city\": \"Dubai\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:27:42",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 20194,
+   "tokens_in": 20156,
+   "tokens_out": 1572,
+   "cost_usd": "0.059176",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml rectangular\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-black | Microwave Container with Lid, Black | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nsr-mw-650-clear | "
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pieces\", \"quantity\": \"50000\", \"product_sku\": \"mw-650-clear\", \"product_text\": \"650 ml clear rectangular plastic container\", \"delivery_city\": \"Dubai\", \"requirement_id\": \"01a2801c-0e1c-7472-b102-2df7c0a6c45d\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:28:02",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 13385,
+   "tokens_in": 13183,
+   "tokens_out": 975,
+   "cost_usd": "0.038066",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-01-20\", \"delivery_city\": \"Al Quoz, Dubai\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a2801c-0e1c-7472-b102-2df7c0a6c45d\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:28:23",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 14640,
+   "tokens_in": 13553,
+   "tokens_out": 1259,
+   "cost_usd": "0.042214",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not possible at stage NEW."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Ahmed Khan\", \"email\": \"buyer.s01.162357@kairoxaitech.com\", \"company\": \"Gulf Bites Restaurants\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:28:38",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 18338,
+   "tokens_in": 21435,
+   "tokens_out": 1675,
+   "cost_usd": "0.062970",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Ahmed Khan\", \"email\": \"buyer.s01.162357@kairoxaitech.com\", \"company\": \"Gulf Bites Restaurants\", \"confirmed\": true, \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "18:28:50",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 11976,
+   "tokens_in": 2378,
+   "tokens_out": 890,
+   "cost_usd": "0.015436",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:29:02",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 12230,
+   "tokens_in": 2380,
+   "tokens_out": 1018,
+   "cost_usd": "0.016976",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:29:02",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 4,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:29:05",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 18393,
+   "tokens_in": 4368,
+   "tokens_out": 1659,
+   "cost_usd": "0.028644",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "18:29:36",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

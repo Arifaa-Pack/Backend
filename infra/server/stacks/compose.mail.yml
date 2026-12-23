@@ -32,10 +32,12 @@ services:
       - "25:25"
     environment:
       STALWART_RECOVERY_ADMIN: ${KX_STALWART_RECOVERY_ADMIN:-}   # admin:<password> for the first setup only
-      SES_SMTP_PASSWORD: ${KX_SES_SMTP_PASSWORD:?SES SMTP password (from the SES SMTP credentials)}
+      # only when Stalwart relays through SES (a server without cPanel, this file's header); the Arifa cPanel server
+      # relays through cPanel's Exim and keeps that login in Stalwart's own settings (#361, infra/cpanel/)
+      SES_SMTP_PASSWORD: ${KX_SES_SMTP_PASSWORD:-}
     volumes:
       # v1: config.json (written by the wizard) in /etc/stalwart; RocksDB (mail, accounts, settings, DKIM keys)
-      # in /var/lib/stalwart. Both are backed up nightly (backup/volumes-to-r2.sh).
+      # in /var/lib/stalwart. Both are backed up nightly (backup/volumes-backup.sh).
       - stalwart-etc:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
     networks: [default, kx-mail]

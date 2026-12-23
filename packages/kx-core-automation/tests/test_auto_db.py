@@ -39,6 +39,7 @@ from kx.core.event_payloads import (
 )
 from kx.core.events import Event
 from kx.core.identity import recipient_hash
+from kx.core.jobs import Job, JobRunner, JobSpec, JobStore
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -334,6 +335,81 @@ async def test_press_2_escalates_to_the_manager_now(auto_db: Any, clock: Clock) 
     assert sender.requests[-1].template_name == "approval_escalation"
 
 
+class NoKicks:
+    async def kick(self, queued: Any, *, resend: bool = False) -> list[uuid.UUID]:
+        return [k.job_id for k in queued]
+
+
+def ladder_through_the_store(
+    db: Any, clock: Clock
+) -> tuple[ApprovalLadder, JobStore, JobRunner, RecordingSender]:
+    """The real ladder on the real job store and runner (the fake scheduler above hid the 17 Dec bug)."""
+    store, sender = JobStore(db, kicker=NoKicks(), clock=clock), RecordingSender()
+    ladder = ApprovalLadder(
+        databases=db,
+        settings=SETTINGS,
+        approvals=Approvals(),
+        voice=VoiceAlerts(db, SETTINGS, Caller(), clock),
+        sender=sender,
+        scheduler=jobs.JobScheduler(store),
+        clock=clock,
+    )
+    runner = JobRunner(store)
+
+    async def step(job: Job) -> None:  # the app's handler (kx.automation.jobs.register_jobs)
+        await ladder.step(LadderTicket.model_validate(job.args["ticket"]), int(job.args["step"]))
+
+    runner.register(jobs.LADDER, JobSpec(step))
+    return ladder, store, runner, sender
+
+
+async def waiting_steps(db: Any) -> list[Any]:
+    return await sql(db, "SELECT id, (args->>'step')::int, run_at FROM scheduled_jobs WHERE status = 'todo'")
+
+
+async def test_every_ladder_step_comes_through_the_job_store(auto_db: Any, clock: Clock) -> None:
+    """Live test 17 Dec: each step queued the next under the approval's one key while its own row was still
+    `running`; the store keeps one live job per key, so no reminder, call or escalation ever came."""
+    ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+    start = clock.now
+    await ladder.start(ticket(clock))
+    ran = []
+    for _ in range(4):
+        [(job_id, step, run_at)] = await waiting_steps(auto_db)
+        clock.now = max(clock.now, run_at)
+        assert await runner.run(job_id) == "done"
+        ran.append((step, run_at - start))
+    assert ran == [
+        (1, timedelta(0)),
+        (2, timedelta(minutes=30)),
+        (3, timedelta(minutes=60)),
+        (4, timedelta(hours=2)),
+    ]
+    assert await waiting_steps(auto_db) == []
+    assert [r.template_name for r in sender.requests] == [
+        "approval_request",
+        "approval_reminder",
+        "approval_escalation",
+    ]
+
+
+async def test_a_step_due_at_night_waits_for_the_morning_through_the_job_store(
+    auto_db: Any, clock: Clock
+) -> None:
+    """A step that falls after 22:00 Dubai re-queues itself for 08:00 while it is running (same bug)."""
+    ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+    clock.now = clock.now.replace(hour=17, minute=45)  # 21:45 Dubai: the reminder falls at 22:15
+    await ladder.start(ticket(clock))
+    [(first, _, _)] = await waiting_steps(auto_db)
+    assert await runner.run(first) == "done"
+    [(second, step, run_at)] = await waiting_steps(auto_db)
+    clock.now = run_at
+    assert await runner.run(second) == "done"  # 22:15 Dubai: outside the alert hours
+    [(_, step_after, morning)] = await waiting_steps(auto_db)
+    assert (step, step_after) == (2, 2) and morning.isoformat() == "2026-11-04T04:00:00+00:00"
+    assert [r.template_name for r in sender.requests] == ["approval_request"]
+
+
 async def test_change_request_runs_the_same_ladder_with_its_own_script(auto_db: Any, clock: Clock) -> None:
     """§13.5: immediate alert, the §16 reminders, then the manager; calls use the change-request script."""
     sender = RecordingSender()
@@ -382,6 +458,61 @@ async def test_pause_alerts_message_and_call_everyone(auto_db: Any, clock: Clock
     assert [r.to_address for r in sender.requests] == [SALES.whatsapp, MANAGER.whatsapp]
     assert sender.requests[0].template_params == ("11:00",)
     assert [c[0] for c in caller.calls] == [SALES.phone, MANAGER.phone]
+
+
+async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
+    auto_db: Any, clock: Clock
+) -> None:
+    """D66 (#101): 0 min the salesperson and the manager (WhatsApp), 30 min a reminder on the salesperson's
+    preferred channel (email here), 60 min a call, 120 min the manager. No call at once any more."""
+    sender = RecordingSender()
+    handlers, ladder, scheduler, caller = build(auto_db, clock, sender)
+    sara = SALES.model_copy(update={"email": "sara@arifa.example", "preferred": "email"})
+    paused = NegotiationPaused(
+        deal_ref=uuid.uuid4(),
+        deal_number="D-2026-0042",
+        reason="below_range",
+        alert=(sara,),
+        notify=(MANAGER,),
+        respond_by=clock.now + timedelta(minutes=60),
+        request_ref=uuid.uuid4(),
+        remind_at=(clock.now + timedelta(minutes=30), clock.now + timedelta(minutes=60)),
+        escalate_at=clock.now + timedelta(minutes=120),
+        escalate_to=MANAGER,
+    )
+    assert await handlers.dispatch(make_event(ev.NEGOTIATION_PAUSED, "deal", paused.deal_ref, paused))
+    assert [r.to_address for r in sender.requests] == [MANAGER.whatsapp]  # the manager, at once
+    assert scheduler.named("cancel_followups") == [{"deal_ref": paused.deal_ref, "cadence_only": True}]
+    (start,) = scheduler.named("ladder")
+    t = start["ticket"]
+    assert (t.kind, t.ref, t.purpose) == ("below_range", paused.request_ref, "below_range_alert")
+    await ladder.step(t, 1)
+    await ladder.step(t, 2)
+    assert caller.calls == []
+    assert [(r.channel, r.to_address) for r in sender.requests[1:]] == [
+        ("whatsapp", sara.whatsapp),  # 0 min: the negotiation_paused alert with the reply time
+        ("email", "sara@arifa.example"),  # 30 min: the preferred channel
+    ]
+    assert sender.requests[1].template_params == ("11:00",)
+    await ladder.step(t, 3)
+    assert [c[0] for c in caller.calls] == [sara.phone] and "below the approved range" in caller.calls[0][1]
+    await ladder.step(t, 4)
+    assert caller.calls[-1][0] == MANAGER.phone
+
+
+async def test_a_review_request_messages_without_calling(auto_db: Any, clock: Clock) -> None:
+    """#113: an `ai_review` (a guard block, the buyer asking for a person) alerts by message only."""
+    sender, caller = RecordingSender(), Caller()
+    alerts = PauseAlerts(SETTINGS, VoiceAlerts(auto_db, SETTINGS, caller, clock), sender)
+    await alerts.alert(
+        NegotiationPaused(
+            deal_ref=uuid.uuid4(),
+            reason="exception",
+            alert=(SALES,),
+            respond_by=clock.now + timedelta(hours=1),
+        )
+    )
+    assert [r.to_address for r in sender.requests] == [SALES.whatsapp] and caller.calls == []
 
 
 # ---------------------------------------------------------------- scraper
@@ -521,6 +652,70 @@ async def test_media_ingest_then_relay_in_order(auto_db: Any) -> None:
     assert published[0].payload["media_s3_keys"] == [f"whatsapp/{inbound[0]}.ogg"]
 
 
+class Speech:
+    """The app's stt adapter (#106): a transcript, or every vendor down (None)."""
+
+    def __init__(self, transcript: str | None) -> None:
+        self.transcript = transcript
+        self.calls: list[tuple[bytes, str]] = []
+
+    async def transcribe(self, audio: bytes, mime: str, language: str | None = None) -> str:
+        self.calls.append((audio, mime))
+        if self.transcript is None:
+            raise RuntimeError("every stt vendor failed")
+        return self.transcript
+
+
+async def _voice_note(auto_db: Any, wamid: str) -> uuid.UUID:
+    (thread,) = await sql(
+        auto_db,
+        "INSERT INTO threads (channel_account_id, external_key) SELECT id, :k "
+        "FROM channel_accounts WHERE external_account_id = 'PNID1' RETURNING id",
+        k=f"+97150{uuid.uuid4().int % 10**7:07d}",  # always a valid UAE mobile (50 prefix)
+    )
+    (inbound,) = await sql(
+        auto_db,
+        "INSERT INTO inbound_messages (thread_id, provider, provider_message_id, kind, raw) "
+        'VALUES (:t, \'meta_cloud\', :w, \'audio\', \'{"audio": {"id": "M3", "mime_type": "audio/ogg"}}\') '
+        "RETURNING id",
+        t=thread[0],
+        w=wamid,
+    )
+    inbound_id: uuid.UUID = inbound[0]
+    return inbound_id
+
+
+async def test_a_voice_note_becomes_text_and_its_audio_is_not_kept(auto_db: Any) -> None:
+    """#106 (1 Dec): no audio is stored; a buyer's WhatsApp voice note is transcribed (the stt field) and arrives
+    as a text message marked as a voice note. With every speech vendor down the audio is kept as before, so a
+    person can listen: the buyer's message is never lost."""
+    from dataclasses import replace
+
+    published: list[Event] = []
+    media = FakeMedia()
+    speech = Speech("I need 50,000 containers next month")
+    rt = replace(runtime(auto_db, published, media, FakeMedia()), speech=speech)
+    note = await _voice_note(auto_db, f"wamid.V{uuid.uuid4().hex[:8]}")
+    await jobs._ingest_media(rt, note)
+    await jobs._ingest_media(rt, note)  # a retried job: announced once
+    assert media.objects == {} and speech.calls[0] == (b"OGG", "audio/ogg")
+    assert await sql(auto_db, "SELECT text, media_s3_key FROM inbound_messages WHERE id = :i", i=note) == [
+        ("I need 50,000 containers next month", None)
+    ]
+    await jobs.relay_all(rt)
+    (event,) = [e for e in published if e.payload.get("message_ref") == str(note)]
+    assert event.payload["text"] == "I need 50,000 containers next month"
+    assert event.payload["voice_note"] is True and event.payload["media_s3_keys"] == []
+
+    down = replace(rt, speech=Speech(None))
+    kept = await _voice_note(auto_db, f"wamid.V{uuid.uuid4().hex[:8]}")
+    await jobs._ingest_media(down, kept)
+    assert media.objects == {f"whatsapp/{kept}.ogg": b"OGG"}  # the audio stays for a person
+    await jobs.relay_all(down)
+    (event,) = [e for e in published if e.payload.get("message_ref") == str(kept)]
+    assert event.payload["media_s3_keys"] == [f"whatsapp/{kept}.ogg"] and event.payload["voice_note"] is False
+
+
 async def test_email_ingest_stores_attachments_and_announces(auto_db: Any) -> None:
     published: list[Event] = []
     media, mail = FakeMedia(), FakeMedia({"inbound/1": RAW_REPLY})
@@ -553,8 +748,10 @@ _STOP_MAIL = (
 async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
     auto_db: Any, auth: bytes, verified: bool
 ) -> None:
-    """M8: "STOP" from a forged From address must not opt the real buyer out. The mail is still stored and
-    announced, flagged, without the buyer's contact or deal (never linked by the address alone)."""
+    """M8: "STOP" from a forged From address must not reach the stop flow. The mail is still stored and
+    announced, flagged, without the buyer's contact or deal (never linked by the address alone). #302 (16
+    Dec): a verified STOP stops nothing at once either: it is passed on as a stop word, and the AI asks the
+    buyer to confirm."""
     mid = uuid.uuid4().hex
     raw = auth + _STOP_MAIL.replace(b"{mid}", mid.encode())
     published: list[Event] = []
@@ -572,7 +769,7 @@ async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
         "SELECT count(*) FROM suppressions WHERE address_hash = :h",
         h=recipient_hash("email", "ahmed@buyer.ae"),
     )
-    assert (stops[0][0] > 0) is verified
+    assert stops[0][0] == 0  # nothing stops before the buyer confirms (#302)
     stored = await sql(
         auto_db,
         "SELECT raw->>'sender_verified' FROM inbound_messages WHERE provider_message_id = :m",
@@ -584,7 +781,8 @@ async def test_an_unverified_email_never_stops_messages_and_is_not_linked(
     assert received.payload["sender_verified"] is verified
     assert (received.payload["deal_ref"] is not None) is verified
     assert (received.payload["contact_ref"] is not None) is verified
-    assert received.payload["opted_out"] is verified
+    assert received.payload["opted_out"] is False
+    assert received.payload["stop_word"] is verified  # only a verified sender's STOP reaches the stop flow
 
 
 # ---------------------------------------------------------------- WP7: final quote (§14.5, §17)
@@ -616,3 +814,29 @@ async def test_final_quote_is_sent_then_the_salesperson_alerted_and_the_manager_
     assert (alert.template_name, alert.to_address) == ("final_quote_alert", SALES.whatsapp)
     assert (notice.template_name, notice.to_address) == ("staff_notice", MANAGER.whatsapp)
     assert "Q-2026-00012" in alert.template_params[0] and alert.not_before is not None
+
+
+async def test_a_junk_email_is_kept_flagged_and_never_stops_or_moves_the_thread(auto_db: Any) -> None:
+    """#145 (16 Dec): an email the spam filter filed as junk is read too: stored and announced flagged `junk`
+    (the CRM alerts staff, the AI never answers it), never a stop by rule, and the buyer's thread is not moved
+    ("last heard from" picks the reply channel)."""
+    mid = uuid.uuid4().hex
+    raw = (
+        b"Authentication-Results: mail.arifapack.com; spf=pass; dkim=pass; dmarc=pass\n"
+        + _STOP_MAIL.replace(b"{mid}", mid.encode())
+    )
+    published: list[Event] = []
+    rt = runtime(auto_db, published, FakeMedia(), FakeMedia({"inbound/junk": raw}))
+    await sql(
+        auto_db,
+        "INSERT INTO threads (channel_account_id, external_key, contact_ref, deal_ref) "
+        "SELECT id, 'ahmed@buyer.ae', :c, :d FROM channel_accounts WHERE channel = 'email'",
+        c=uuid.uuid4(),
+        d=uuid.uuid4(),
+    )
+    await jobs._ingest_email(rt, "inbound/junk", junk=True)
+    await jobs.relay_all(rt)
+    (received,) = [e for e in published if e.event_type == ev.MESSAGE_RECEIVED]
+    assert received.payload["junk"] is True and received.payload["stop_word"] is False
+    moved = await sql(auto_db, "SELECT last_inbound_at FROM threads WHERE external_key = 'ahmed@buyer.ae'")
+    assert moved == [(None,)]

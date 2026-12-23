@@ -75,9 +75,9 @@ async def apply_stop(s: AsyncSession, stop: StopRecord, *, announce: bool = True
     knows) announce it. Returns the log id. Idempotent in effect: suppressions do nothing twice."""
     reason = f"{stop.source}:{stop.scope}"
     for address_hash in stop.address_hashes:
-        await suppress(s, stop.scope, address_hash, reason)
+        await suppress(s, stop.scope, address_hash, reason, at=stop.at)
     if stop.contact_ref is not None:
-        await suppress_contact(s, stop.contact_ref, stop.scope, reason)
+        await suppress_contact(s, stop.contact_ref, stop.scope, reason, at=stop.at)
     cancelled = 0
     if stop.scope != "phone":
         result = await s.execute(

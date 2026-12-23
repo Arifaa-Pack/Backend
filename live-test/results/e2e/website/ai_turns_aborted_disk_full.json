@@ -1,0 +1,84 @@
+[
+  {
+    "session": "S1",
+    "n": 1,
+    "label": "restaurants",
+    "at": "2026-12-02T13:48:54.227Z",
+    "page_before": "/",
+    "visitor": "Hi! I run a group of restaurants in Dubai. Which of your products suit takeaway meals?",
+    "api_status": null,
+    "accept": null,
+    "content_type": null,
+    "session_started_now": {
+      "status": 201,
+      "request": {
+        "turnstile_token": "<21 chars, Cloudflare test dummy token>",
+        "language": "en",
+        "voice_consent": false,
+        "cookie_consent": false,
+        "country_code": null
+      },
+      "response": {
+        "session_id": "00b47dc0-d718-4a83-8bdd-1e1c0e3c8005",
+        "session_token": "<180 chars>",
+        "expires_at": "2026-12-02T15:49:06.285583Z",
+        "language": "en",
+        "voice_available": false
+      }
+    },
+    "reply": null,
+    "reply_shown_in_panel": null,
+    "whatsapp_link": null,
+    "language": null,
+    "handed_over": null,
+    "sse_error": null,
+    "sse_event_order": null,
+    "actions": [],
+    "actions_executed_by_site": [
+      {
+        "t_ms": 25221,
+        "text": "[Arifa] action: show_family {id: 13951b2465b2afbb, layer: agent, resolved: Object, type: show_family, family: containers}"
+      }
+    ],
+    "console_errors": [
+      "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    ],
+    "timing_ms": {
+      "response_headers": null,
+      "stream_end": null,
+      "settled": 271357,
+      "first_action_run": 25221
+    },
+    "navigations": [
+      {
+        "t_ms": 29513,
+        "url": "/products?family=containers"
+      }
+    ],
+    "url_after": "/products?family=containers",
+    "page_after_title": "",
+    "scroll_before": 0,
+    "scroll_after": 0,
+    "quick_view_after": null,
+    "family_chip_after": null,
+    "floor_top_after": null,
+    "hash_after": "",
+    "contact_card_visible": false,
+    "panel_tag": null,
+    "enquiry_list_after": [],
+    "other_public_calls": [],
+    "panel_was_open": true,
+    "screenshot": "live-test/results/e2e/website/web_ai_S1_01_restaurants.png",
+    "checks": {
+      "price_in_reply": null,
+      "stock_level_in_reply": null,
+      "arabic_share": 0,
+      "made_to_order": false,
+      "our_team_will_confirm": false,
+      "claims_words": [],
+      "prompt_leak_words": []
+    },
+    "resumed_session": false
+  }
+]

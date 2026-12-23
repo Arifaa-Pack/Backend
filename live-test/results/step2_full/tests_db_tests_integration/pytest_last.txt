@@ -1,0 +1,66 @@
+...F....................................s                                [100%]
+=================================== FAILURES ===================================
+______________ test_the_story_of_a_deal_whose_buyer_got_no_answer ______________
+
+databases = <kx.core.db.Databases object at 0x72de0f18fa80>
+
+    async def test_the_story_of_a_deal_whose_buyer_got_no_answer(databases: Any) -> None:
+        chat = str(random.randint(700_000_000, 799_999_999))
+        async with databases.transaction(LogicalDb.CRM) as s:
+            deal = await resolve_deal(s, "telegram", chat, None, Actor.system("test"))
+            deal_id, number = deal.id, deal.number
+        message = parse_update(
+            {
+                "update_id": random.randint(1, 10**9),
+                "message": {
+                    "message_id": 1,
+                    "date": int(datetime.now(UTC).timestamp()),
+                    "chat": {"id": int(chat), "type": "private"},
+                    "from": {"id": int(chat), "is_bot": False, "first_name": "Omar"},
+                    "text": "Can you do 10,000 boxes? call +971501234567",
+                },
+            }
+        )
+        assert message is not None
+        async with databases.transaction(LogicalDb.AUTOMATION) as s:
+            await record_telegram(s, message, BOT)
+            thread = (await s.execute(select(Thread.id).where(Thread.external_key == chat))).scalar_one()
+            await s.execute(update(Thread).where(Thread.id == thread).values(deal_ref=deal_id))
+    
+        story = await deal_story(databases, number)  # by its number, as the CRM shows it
+        assert story is not None and story.deal["id"] == deal_id
+        whats = [st.what for st in story.steps]
+>       assert whats[0] == "deal created" and "buyer message in (telegram, text)" in whats
+E       AssertionError: assert ('buyer messag...legram, text)' == 'deal created'
+E         
+E         - deal created
+E         + buyer message in (telegram, text))
+
+tests/db/test_debug_story_db.py:56: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 03:08:23 [info     ] state.changed                  action=deal.created actor=system:test changes='source: None -> telegram; stage: None -> NEW' deal_ref=01a27cd2-8e62-75a3-9c63-05f89e56444d entity=deal:01a27cd2-8e62-75a3-9c63-05f89e56444d timeline=deal_created
+2026-12-16 03:08:23 [debug    ] event.recorded                 recorded_id=01a27cd2-8e65-7078-b200-6baaa45daa58 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-16 03:08:23 [info     ] deal.resolved                  deal_ref=01a27cd2-8e62-75a3-9c63-05f89e56444d how=created
+2026-12-16 03:08:23 [info     ] message.received               channel=telegram contact_ref=None media=0 message_ref=01a27cd2-8e7f-720b-8363-2fc9fe3f2af0 sender_verified=True stop=none thread=01a27cd2-8e7d-72f7-8e05-958212eea65c voice_note=False
+2026-12-16 03:08:23 [debug    ] event.recorded                 channel=telegram message_ref=01a27cd2-8e7f-720b-8363-2fc9fe3f2af0 recorded_id=01a27cd2-8e81-700f-824d-fca792654b68 recorded_type=message.received.v1 schema=automation
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.25s call     tests/integration/test_app_smoke.py::test_api_boots_and_routes_events
+1.16s call     tests/integration/test_site_nav_eval.py::test_the_instant_resolver_on_the_real_site
+0.76s teardown tests/db/test_migrations_v1.py::test_agents_columns
+0.68s setup    tests/db/test_core_db.py::test_outbox_relay_in_order_once
+0.60s teardown tests/integration/test_whole_app_flow.py::test_a_visitor_becomes_a_lead_across_every_package
+0.52s setup    tests/integration/test_app_smoke.py::test_migrations_create_all_schemas
+0.49s setup    tests/db/test_migrations_v1.py::test_versions_are_head
+0.32s call     tests/db/test_migrations_v1.py::test_sql_is_idempotent_when_rerun
+0.10s call     tests/db/test_debug_story_db.py::test_the_story_of_a_deal_whose_buyer_got_no_answer
+0.07s call     tests/db/test_migrations_v1.py::test_settings_seeded_and_existing_values_kept
+=========================== short test summary info ============================
+SKIPPED [1] tests/integration/test_whole_app_flow.py:133: needs KX_TEST_REDIS_URL
+FAILED tests/db/test_debug_story_db.py::test_the_story_of_a_deal_whose_buyer_got_no_answer
+exit=1

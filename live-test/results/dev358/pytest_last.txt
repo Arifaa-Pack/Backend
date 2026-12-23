@@ -1,0 +1,29 @@
+..............................................                           [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_auth_db.py: 133 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_auth_db.py: 133 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.46s setup    packages/kx-core-crm/tests/test_auth_db.py::test_the_email_code_or_the_authenticator_is_the_two_step_sign_in
+1.47s call     packages/kx-core-crm/tests/test_auth_db.py::test_each_refused_sign_in_says_what_is_wrong
+0.89s call     packages/kx-core-crm/tests/test_auth_db.py::test_exactly_one_md_who_is_never_removed
+0.66s teardown tests/unit/test_causes.py::test_a_failed_job_keeps_the_fix_in_its_stored_error
+0.64s call     packages/kx-core-crm/tests/test_auth_db.py::test_mfa_email_send_is_rate_limited
+0.59s setup    packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_a_one_time_password_works_24_hours_and_who_may_issue_a_new_one
+0.58s call     packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_a_one_time_password_works_24_hours_and_who_may_issue_a_new_one
+0.53s setup    packages/kx-core-crm/tests/test_auth_db.py::test_wrong_passwords_lock_out_the_attacker_ip_not_the_staff_member
+0.48s call     packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_lockout_numbers_are_settings_and_the_answer_says_how_long
+0.47s call     packages/kx-core-crm/tests/test_auth_db.py::test_l1_deactivation_and_a_role_change_end_the_token
+exit=0

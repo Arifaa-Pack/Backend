@@ -1,0 +1,624 @@
+{
+  "run": "04_edit_publish",
+  "screen": "restore-v1",
+  "console": [
+    {
+      "screen": "preview [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview [preview]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview [preview]",
+      "type": "warning",
+      "text": "The resource http://kxsite.localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://kxsite.localhost:3000/"
+    },
+    {
+      "screen": "preview-about [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/about"
+    },
+    {
+      "screen": "preview-about [preview]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://kxsite.localhost:3000/about"
+    },
+    {
+      "screen": "preview-about [preview]",
+      "type": "warning",
+      "text": "The resource http://kxsite.localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://kxsite.localhost:3000/about"
+    },
+    {
+      "screen": "preview-about [preview]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://kxsite.localhost:3000/about"
+    },
+    {
+      "screen": "publish [preview]",
+      "type": "warning",
+      "text": "The resource http://kxsite.localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://kxsite.localhost:3000/about"
+    },
+    {
+      "screen": "publish [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/about"
+    },
+    {
+      "screen": "publish [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/about"
+    },
+    {
+      "screen": "publish [preview]",
+      "type": "warning",
+      "text": "The resource http://kxsite.localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://kxsite.localhost:3000/about"
+    },
+    {
+      "screen": "publish [website]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/about"
+    },
+    {
+      "screen": "publish [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/ar/about"
+    },
+    {
+      "screen": "publish [website]",
+      "type": "warning",
+      "text": "THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.",
+      "url": "http://localhost:3000/ar/about"
+    },
+    {
+      "screen": "publish [website]",
+      "type": "warning",
+      "text": "THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.",
+      "url": "http://localhost:3000/ar/about"
+    },
+    {
+      "screen": "stale-tab-publish [editor-tab2]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+      "url": "http://localhost:3300/content/pages/about"
+    },
+    {
+      "screen": "versions-after-publish [website]",
+      "type": "warning",
+      "text": "The resource http://localhost:3000/_next/static/chunks/src_styles_notfound_1hxbihu5dc-if.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally.",
+      "url": "http://localhost:3000/ar/about"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [],
+  "calls": [
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.427Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.445Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.500Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.609Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.615Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.619Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.623Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.635Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.647Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.655Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.656Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.663Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.665Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.668Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T14:30:30.673Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-about-ar [editor]",
+      "t": "2026-12-02T14:30:31.855Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-about-ar [editor]",
+      "t": "2026-12-02T14:30:31.869Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-about-ar [editor]",
+      "t": "2026-12-02T14:30:31.922Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-about-ar [editor]",
+      "t": "2026-12-02T14:30:31.934Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "edit-about-ar [editor]",
+      "t": "2026-12-02T14:30:32.051Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "save-draft-1 [editor]",
+      "t": "2026-12-02T14:30:35.343Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "save-draft-1 [editor]",
+      "t": "2026-12-02T14:30:35.400Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "save-draft-2 [editor]",
+      "t": "2026-12-02T14:30:37.000Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "save-draft-2 [editor]",
+      "t": "2026-12-02T14:30:37.069Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "save-draft-2 [editor]",
+      "t": "2026-12-02T14:30:38.526Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "save-draft-2 [editor]",
+      "t": "2026-12-02T14:30:38.569Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "versions-after-saves [editor]",
+      "t": "2026-12-02T14:30:39.658Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor]",
+      "t": "2026-12-02T14:30:41.437Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor]",
+      "t": "2026-12-02T14:30:41.448Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor]",
+      "t": "2026-12-02T14:30:41.491Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor]",
+      "t": "2026-12-02T14:30:41.502Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor]",
+      "t": "2026-12-02T14:30:41.589Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor-tab2]",
+      "t": "2026-12-02T14:30:44.334Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor-tab2]",
+      "t": "2026-12-02T14:30:44.354Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor-tab2]",
+      "t": "2026-12-02T14:30:44.461Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor-tab2]",
+      "t": "2026-12-02T14:30:44.480Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "reload-roundtrip [editor-tab2]",
+      "t": "2026-12-02T14:30:44.650Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "preview [editor]",
+      "t": "2026-12-02T14:30:47.871Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/preview-token",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "publish [editor]",
+      "t": "2026-12-02T14:30:58.183Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/publish",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "publish [editor]",
+      "t": "2026-12-02T14:30:58.228Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "stale-tab-publish [editor-tab2]",
+      "t": "2026-12-02T14:35:12.866Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/publish",
+      "status": 422,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"nothing to publish: save a draft first\",\"instance\":\"/v1/cms/collections/pages/about/publish\",\"reason\":\"cms_no_draft\"}"
+    },
+    {
+      "screen": "versions-after-publish [editor]",
+      "t": "2026-12-02T14:35:13.179Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-v1 [editor]",
+      "t": "2026-12-02T14:35:14.520Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/versions/1/restore",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-v1 [editor]",
+      "t": "2026-12-02T14:35:14.547Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-v1 [editor]",
+      "t": "2026-12-02T14:35:14.694Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-v1 [editor]",
+      "t": "2026-12-02T14:35:15.797Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/publish",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-v1 [editor]",
+      "t": "2026-12-02T14:35:15.860Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "restore-v1 [editor]",
+      "t": "2026-12-02T14:35:15.860Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    }
+  ],
+  "notes": [],
+  "checks": [
+    {
+      "id": "EDIT-00",
+      "ok": true,
+      "detail": "baseline: pages/about v3, values heading \"Core values\", stored Arabic heading \"القيم الأساسية\", no open draft=true, website /about without E2E-TEST=true",
+      "evidence": [],
+      "t": "2026-12-02T14:30:31.663Z"
+    },
+    {
+      "id": "EDIT-01",
+      "ok": true,
+      "detail": "EN heading -> \"Core values E2E-TEST\", AR heading \"القيم الأساسية\" -> \"قيمنا الأساسية E2E-TEST\" (Unsaved changes shown=true); Save draft -> PUT 200, toast \"Draft saved\", header \"Live, with unpublished changes Live version 3 · published 2 Dec, 7:18 PM · draft saved 2 Dec, 8:00 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_about_ar_edit.png",
+        "live-test/results/e2e/cms/04_about_saved_draft.png"
+      ],
+      "t": "2026-12-02T14:30:36.485Z"
+    },
+    {
+      "id": "EDIT-02",
+      "ok": true,
+      "detail": "three saves of the draft (revisions now 3); versions list: v4 draft by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea; v3 published by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea; v2 archived by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea; v1 archived by system:import-site; panel text \"Versions Version 4 Draft Saved 2 Dec, 8:00 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea Version 3 Published Published 2 Dec, 7:18 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST restore original” Restore into draft Version 2 \"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_versions_after_three_saves.png"
+      ],
+      "t": "2026-12-02T14:30:41.271Z"
+    },
+    {
+      "id": "EDIT-03",
+      "ok": true,
+      "detail": "after reload: EN draft value back=true; AR field \"قيمنا الأساسية E2E-TEST\" (dir=rtl); stored AR \"قيمنا الأساسية E2E-TEST\"; exact round trip=true",
+      "evidence": [
+        "live-test/results/e2e/cms/04_reload_arabic_roundtrip.png"
+      ],
+      "t": "2026-12-02T14:30:43.871Z"
+    },
+    {
+      "id": "PREVIEW-01",
+      "ok": true,
+      "detail": "preview-token 200: kxsite.localhost:3000/api/draft?token (no page path in the link); popup landed on http://kxsite.localhost:3000/; cookies [{\"name\":\"__prerender_bypass\",\"secure\":false,\"sameSite\":\"Lax\",\"httpOnly\":true},{\"name\":\"arifa-preview\",\"secure\":true,\"sameSite\":\"None\",\"httpOnly\":true}]; /about in draft mode shows \"Core values E2E-TEST\": true",
+      "evidence": [
+        "live-test/results/e2e/cms/04_preview_about_draft.png"
+      ],
+      "t": "2026-12-02T14:30:57.665Z"
+    },
+    {
+      "id": "PREVIEW-02",
+      "ok": false,
+      "detail": "preview opens the edited page itself: landed on http://kxsite.localhost:3000/ (edited: /about)",
+      "evidence": [],
+      "t": "2026-12-02T14:30:57.665Z"
+    },
+    {
+      "id": "PREVIEW-03",
+      "ok": true,
+      "detail": "public /about before publishing contains E2E-TEST: false",
+      "evidence": [],
+      "t": "2026-12-02T14:30:58.010Z"
+    },
+    {
+      "id": "PUBLISH-01",
+      "ok": true,
+      "detail": "publish 200, toast \"Published: the website updates within about a minute\"; revalidate call reached the website after null s; http://localhost:3000/about shows \"Core values E2E-TEST\" after 0.357 s; header \"Published Live version 4 · published 2 Dec, 8:00 PM\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_after_publish.png"
+      ],
+      "t": "2026-12-02T14:35:01.300Z"
+    },
+    {
+      "id": "PUBLISH-02",
+      "ok": true,
+      "detail": "public API ?locale=ar values heading \"قيمنا الأساسية E2E-TEST\"; /ar/about shows it: true",
+      "evidence": [],
+      "t": "2026-12-02T14:35:02.554Z"
+    },
+    {
+      "id": "MANIFEST-01",
+      "ok": true,
+      "detail": "manifest revision 138 -> 139; about/values title \"Core values E2E-TEST\"",
+      "evidence": [],
+      "t": "2026-12-02T14:35:12.735Z"
+    },
+    {
+      "id": "GUARD-no-draft",
+      "ok": true,
+      "detail": "stale tab Publish -> 422 {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"nothing to publish: save a draft first\",\"instance\":\"/v1/cms/collections/pages/about/publish\",\"; toast \"There is no draft to publish\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_stale_tab_no_draft.png"
+      ],
+      "t": "2026-12-02T14:35:13.046Z"
+    },
+    {
+      "id": "VERSIONS-01",
+      "ok": true,
+      "detail": "versions panel after publish: \"Versions Version 4 Published Published 2 Dec, 8:00 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST publish” Restore into draft Version 3 archived Published 2 Dec, 7:18 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST restore original” Restore into draft Version 2 archived Publ\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_versions_after_publish.png"
+      ],
+      "t": "2026-12-02T14:35:14.474Z"
+    },
+    {
+      "id": "RESTORE-01",
+      "ok": true,
+      "detail": "Restore version 1 -> 200, toast \"Version 1 copied into the draft: publish it to go live\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_restored_into_draft.png"
+      ],
+      "t": "2026-12-02T14:35:15.637Z"
+    },
+    {
+      "id": "RESTORE-02",
+      "ok": true,
+      "detail": "restored original published as v5: data identical to the baseline (en, ar, stored)=true, no open draft=true; website /about without E2E-TEST after 0.44 s (revalidate after null s); manifest values title \"Core values\"",
+      "evidence": [
+        "live-test/results/e2e/cms/04_after_restore_publish.png"
+      ],
+      "t": "2026-12-02T14:39:19.274Z"
+    }
+  ],
+  "diskEvents": []
+}

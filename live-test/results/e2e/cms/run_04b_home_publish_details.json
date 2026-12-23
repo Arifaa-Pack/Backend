@@ -1,0 +1,26 @@
+{
+  "preview": {
+    "status": 200,
+    "landed": "http://kxsite.localhost:3000/",
+    "showsDraft": true,
+    "publicShowsDraft": false
+  },
+  "publish": {
+    "publishStatus": 200,
+    "body": "{\"number\":4,\"status\":\"published\",\"revision\":1,\"data\":{\"ar\":{\"title\":\"الرئيسية\",\"blocks\":[{\"keywords\":[\"الرئيسية\",\"البداية\"]},{\"heading\":\"الشركة\",\"keywords\":[\"من أنتم\",\"ماذا تصنعون\"]},{\"heading\":\"خط الإنتاج\",\"keywords\":[\"كيف تصنع\",\"خط الإنتاج\",\"التصنيع\"]},{\"heading\":\"المنتجات\",\"keywords\":[\"الفئات\",\"ا",
+    "toast": "Published: the website updates within about a minute",
+    "revalidateAfterS": 1.264,
+    "liveAfterS": 1.722,
+    "revalidateLog": "[revalidate] publish received: tags pages:home, pages, manifest, sitemap | paths /, /ar\n POST /api/revalidate 200 in 13ms (next.js: 1.5ms, application-code: 11ms)"
+  },
+  "webShot": "live-test/results/e2e/cms/04b_website_home_published.png",
+  "webArShot": "live-test/results/e2e/cms/04b_website_ar_home_published.png",
+  "restore": {
+    "publishStatus": 200,
+    "body": "{\"number\":5,\"status\":\"published\",\"revision\":1,\"data\":{\"ar\":{\"title\":\"الرئيسية\",\"blocks\":[{\"keywords\":[\"الرئيسية\",\"البداية\"]},{\"heading\":\"الشركة\",\"keywords\":[\"من أنتم\",\"ماذا تصنعون\"]},{\"heading\":\"خط الإنتاج\",\"keywords\":[\"كيف تصنع\",\"خط الإنتاج\",\"التصنيع\"]},{\"heading\":\"المنتجات\",\"keywords\":[\"الفئات\",\"ا",
+    "toast": "Published: the website updates within about a minute",
+    "revalidateAfterS": 9.597,
+    "liveAfterS": 10.032,
+    "revalidateLog": "[revalidate] publish received: tags pages:home, pages, manifest, sitemap | paths /, /ar\n POST /api/revalidate 200 in 10ms (next.js: 1.8ms, application-code: 8ms)"
+  }
+}

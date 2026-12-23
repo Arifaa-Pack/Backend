@@ -68,6 +68,18 @@ class Visitor(Base):
     proactive_count: Mapped[int] = mapped_column(SmallInteger, server_default=sql("0"))
     last_proactive_at: Mapped[datetime | None] = mapped_column(TS)
     recording_notice_at: Mapped[datetime | None] = mapped_column(TS)  # voice notice: once per visit
+    # agents_0007 (#86): the nudge kinds used this visit, the latest message or reply, an open voice session
+    nudge_kinds: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=sql("'{}'"))
+    last_turn_at: Mapped[datetime | None] = mapped_column(TS)
+    voice_until: Mapped[datetime | None] = mapped_column(TS)
+    # agents_0010 (WP-H7): the email or number the assistant asked the visitor to confirm, until answered
+    pending_contact: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # agents_0011 (16 Dec): a returning visitor (#182: the browser key's hash; #299: came by a "continue the
+    # chat" link) and the one greeting before a new visitor writes (#233, #308), kept here until they write
+    visitor_key_hash: Mapped[str | None] = mapped_column(Text)
+    via_link: Mapped[bool] = mapped_column(Boolean, server_default=sql("false"))
+    greeting: Mapped[str | None] = mapped_column(Text)
+    greeted_at: Mapped[datetime | None] = mapped_column(TS)
 
 
 class Conversation(Base):
@@ -127,7 +139,8 @@ class AgentRun(Base):
 
 class ToolCall(Base):
     __tablename__ = "tool_calls"
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # the database's sequence fills it (D48: the key is (id, at)); said here so a bulk insert does not warn
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"))
     tool: Mapped[str] = mapped_column(Text)
     args: Mapped[dict[str, Any]] = mapped_column(JSONB)
@@ -140,7 +153,7 @@ class ToolCall(Base):
 
 class GuardEvent(Base):
     __tablename__ = "guard_events"
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)  # as ToolCall.id
     run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"))
     guard: Mapped[str] = mapped_column(Text)
     action: Mapped[str] = mapped_column(Text)
@@ -179,7 +192,9 @@ class KbChunk(Base):
     chunk_no: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, server_default=sql("'{}'::jsonb"))
-    embedding: Mapped[list[float]] = mapped_column(Vector(1024))
+    # None while the embedding server was unreachable at indexing (embedding_model 'none', WP-E3): full-text
+    # search finds the chunk; `kx reindex` adds the vector later
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), nullable=True)
     embedding_model: Mapped[str] = mapped_column(Text)
     tsv: Mapped[Any] = mapped_column(
         TSVECTOR, Computed("to_tsvector('simple', text)", persisted=True), nullable=True

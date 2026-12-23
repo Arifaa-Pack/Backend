@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from kx.crm._shared.journal import Actor
     from kx.crm._shared.settings import SettingsService
     from kx.crm.api import build_router
-    from kx.crm.auth.service import create_user
+    from kx.crm.auth.service import create_user, reset_mfa, the_md, transfer_md
     from kx.crm.auth.session_guard import SessionGuard
     from kx.crm.auth.throttle import MemoryThrottle
     from kx.crm.catalogue.erp_import import import_erp
@@ -60,6 +60,9 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     # CLI and the texts sync
     "Actor": ("kx.crm._shared.journal", "Actor"),
     "create_user": ("kx.crm.auth.service", "create_user"),
+    "reset_mfa": ("kx.crm.auth.service", "reset_mfa"),
+    "the_md": ("kx.crm.auth.service", "the_md"),
+    "transfer_md": ("kx.crm.auth.service", "transfer_md"),
     "company_letterhead": ("kx.crm.company.service", "letterhead"),
     "load_text_edits": ("kx.crm.texts.service", "load_edits"),
     "save_text_translation": ("kx.crm.texts.service", "save_translation"),
@@ -89,8 +92,11 @@ __all__ = [
     "import_erp",
     "jobs",
     "load_text_edits",
+    "reset_mfa",
     "retention_rules",
     "save_text_translation",
+    "the_md",
+    "transfer_md",
 ]
 
 

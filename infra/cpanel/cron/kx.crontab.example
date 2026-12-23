@@ -1,0 +1,27 @@
+# crontab of the user kx on the Arifa cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md Part 8).
+# Install: cp ~/kairox/infra/cpanel/cron/kx.crontab.example ~/secrets/kx.crontab, put kx's uid (id -u) in
+# XDG_RUNTIME_DIR, then: crontab ~/secrets/kx.crontab && crontab -l
+# Times are the server's clock (check with: date). The env files are in ~/secrets (0600), never in the checkout.
+SHELL=/bin/bash
+PATH=/home/kx/bin:/usr/local/bin:/usr/bin:/bin
+# rootless Podman needs the same runtime folder as kx's systemd (otherwise it does not see the running containers)
+XDG_RUNTIME_DIR=/run/user/UID
+MAILTO=""
+
+# 02:00 nightly full database backup to MinIO (WAL-G with the push key, inside the postgres container)
+0 2 * * *  bash /home/kx/kairox/infra/cpanel/kx-stack.sh dc data exec -T postgres sh -c 'wal-g backup-push "$PGDATA"' >>/home/kx/logs/walg-backup.log 2>&1
+
+# 02:45 keep 7 full backups: the prune key (walg-prune.env, runbooks/restore.md), in a one-off container
+45 2 * * *  podman run --rm --network kx-files --env-file /home/kx/secrets/walg-prune.env localhost/kairox/postgres:18 wal-g delete retain FULL 7 --confirm >>/home/kx/logs/walg-prune.log 2>&1
+
+# 03:30 encrypted copy of Stalwart's volumes to MinIO (stops Stalwart for the seconds the copy takes)
+30 3 * * *  set -a; . /home/kx/secrets/backup.env; set +a; bash /home/kx/kairox/infra/server/backup/volumes-backup.sh >>/home/kx/logs/volumes-backup.log 2>&1
+
+# every 10 minutes: WAL archiving works, the newest base backup is < 26 h old, the disk is < 80 % full
+*/10 * * * *  set -a; . /home/kx/secrets/pg-health.env; set +a; bash /home/kx/kairox/infra/server/backup/pg-health-check.sh >>/home/kx/logs/pg-health.log 2>&1
+
+# 04:00 on the first Monday of the month: restore test of the newest mail copy (cron ORs day and weekday, hence the test)
+0 4 1-7 * *  [ "$(date +\%u)" = 1 ] && { set -a; . /home/kx/secrets/backup.env; set +a; bash /home/kx/kairox/infra/server/backup/volumes-restore-test.sh >>/home/kx/logs/volumes-restore-test.log 2>&1; }
+
+# 05:00 on the 1st: keep the log files small
+0 5 1 * *  find /home/kx/logs -name '*.log' -size +50M -exec truncate -s 0 {} +

@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Final, Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
@@ -28,6 +29,11 @@ from kx.crm.models import Contact, Deal, Task
 
 PhoneStatus = Literal["unknown", "not_reached", "reachable", "likely", "verified"]
 Signal = Literal["delivered", "read", "reply", "failed"]
+# CRM-04 (WP-E8): how much a "buyer not reached" reason needs the salesperson. "held": the buyer got nothing
+# (no address, the summary or the quote did not arrive, a quote held for an unclear number); "warning": it
+# went out, to a number not confirmed yet. One open task per deal keeps the strongest reason.
+Severity = Literal["warning", "held"]
+_SEVERITY: Final[dict[str, int]] = {"warning": 1, "held": 2}
 REACHABLE: Final[frozenset[str]] = frozenset({"reachable", "likely", "verified"})
 _RANK: Final[dict[str, int]] = {"unknown": 0, "not_reached": 1, "reachable": 2, "likely": 3, "verified": 4}
 _TARGET: Final[dict[Signal, PhoneStatus]] = {
@@ -73,10 +79,54 @@ async def apply_signal(
             before={"phone_status": before},
             after={"phone_status": new, "signal": signal},
         )
+        if new in REACHABLE and (before not in REACHABLE or new == "verified"):
+            await _close_unreached(session, contact, new, at)
         return True
     if changed:
         await session.flush()
     return changed
+
+
+async def _close_unreached(session: AsyncSession, contact: Contact, status: str, at: datetime) -> None:
+    """§8.2 step 6 / #46 "until it is clear": the "buyer not reached" tasks of this buyer's deals leave the
+    salesperson's inbox (CRM-04, WP-E8). A number that starts to work clears "the quote was not sent"; "sent
+    to a number not confirmed yet" stays until the buyer answers from it (`verified`), because a number that
+    only takes deliveries may still be someone else's."""
+    rows = (
+        await session.execute(
+            select(Task)
+            .join(Deal, Deal.id == Task.deal_id)
+            .where(
+                Deal.primary_contact_id == contact.id,
+                Task.kind == "phone_unreached",
+                Task.status == "open",
+            )
+            .with_for_update(of=Task)
+        )
+    ).scalars()
+    tasks = [t for t in rows if status == "verified" or (t.payload or {}).get("severity") != "warning"]
+    for task in tasks:
+        task.status, task.done_at = "done", at
+        task.payload = {**(task.payload or {}), "outcome": f"number {status}"}
+    if not tasks:
+        return
+    await session.flush()
+    for task in tasks:
+        await record(
+            session,
+            Actor.system("phone_status"),
+            "task.done",
+            "task",
+            task.id,
+            before={"status": "open"},
+            after={"status": "done", "kind": task.kind, "deal_id": task.deal_id, "phone_status": status},
+            timeline=Timeline(
+                "phone",
+                f"The buyer's number is now {status}: no longer 'not reached'",
+                task.deal_id,
+                contact.id,
+            ),
+        )
 
 
 async def delivery_unknown(session: AsyncSession, deal: Deal, kind: str, channel: str) -> None:
@@ -107,12 +157,33 @@ async def delivery_unknown(session: AsyncSession, deal: Deal, kind: str, channel
     )
 
 
-async def tell_salesperson(session: AsyncSession, deal: Deal, why: str) -> None:
-    """§8.2 step 4 "Otherwise the salesperson is told": a task on the deal and a notice (alert hours)."""
+async def tell_salesperson(
+    session: AsyncSession, deal: Deal, why: str, *, severity: Severity = "held"
+) -> None:
+    """§8.2 step 4 "Otherwise the salesperson is told": a task on the deal and a notice (alert hours).
+
+    CRM-04 (WP-E8): one open "buyer not reached" task per deal, so the inbox shows one line, not one per
+    attempt. A new reason replaces the task's reason only when it is at least as strong: "the quote was NOT
+    sent" must not be overwritten by a later "sent to a number not confirmed yet". Every call is still on the
+    timeline and notified, because each is a real event."""
     owner = await staff.approver_for(session, deal)
-    session.add(
-        Task(deal_id=deal.id, kind="phone_unreached", assigned_user_id=owner.id, payload={"why": why})
-    )
+    # the deal row lock serialises two reports for the same deal (two workers could otherwise add two tasks)
+    await session.execute(select(Deal.id).where(Deal.id == deal.id).with_for_update())
+    task = (
+        await session.execute(
+            select(Task).where(Task.deal_id == deal.id, Task.kind == "phone_unreached", Task.status == "open")
+        )
+    ).scalar()
+    if task is None:
+        task = Task(
+            deal_id=deal.id,
+            kind="phone_unreached",
+            assigned_user_id=owner.id,
+            payload={"why": why, "severity": severity},
+        )
+        session.add(task)
+    elif _SEVERITY[severity] >= _SEVERITY.get(str((task.payload or {}).get("severity")), _SEVERITY["held"]):
+        task.payload = {**(task.payload or {}), "why": why, "severity": severity}
     await session.flush()
     await record(
         session,
@@ -120,6 +191,7 @@ async def tell_salesperson(session: AsyncSession, deal: Deal, why: str) -> None:
         "deal.phone_unreached",
         "deal",
         deal.id,
+        after={"task_id": task.id, "reason": why, "severity": severity, "task_reason": task.payload["why"]},
         timeline=Timeline("phone", f"Buyer not reached: {why}", deal.id, deal.primary_contact_id),
         emit=Emit(
             ev.STAFF_NOTICE,

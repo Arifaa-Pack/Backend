@@ -1,0 +1,184 @@
+{
+ "key": "e02_email_target_total",
+ "title": "E-mail buyer negotiates with a target total for the whole order (J6)",
+ "channels": [
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "J6: the target total reaches the CRM's rules as a price per piece",
+   "ok": true,
+   "detail": "[['0.0921', 'concession']] expected ~0.0921"
+  },
+  {
+   "label": "the AI never offers below the minimum",
+   "ok": true,
+   "detail": "[55.65]"
+  },
+  {
+   "label": "the AI names no quantity of its own (J6)",
+   "ok": true,
+   "detail": "We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. \n\nCould you increase your order quantity to help us explore a better price for you?"
+  }
+ ],
+ "steps": [
+  "01:15:22 UTC  buyer e-mails: Hello,\n\nWe are Najd Packaging Trading, a distributor in Riyadh. Please quote the",
+  "01:15:57 UTC  AI by e-mail 'Arifaa Pack Requirement Summary D-2026-00071' ['D-2026-00071-1b577a2f089f.pdf']: Hi Faisal Al-Harbi, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Riyadh. Our team is preparing your q",
+  "01:15:59 UTC  quote v1 drafted by the CRM: SAR 5753.9000",
+  "01:16:00 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "01:16:00 UTC  sales: approves 'Quote Q-2026-00054 v2 (revision)' (the quote for the buyer)",
+  "01:16:10 UTC  AI by e-mail 'Re: Quotation request 650 ml containers (0640)' ['v2-a442390e7819cab0.pdf']: Hi Faisal Al-Harbi,\n\nHere is your updated quotation Q-2026-00054 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): SAR 5,753.90",
+  "01:16:10 UTC  buyer e-mails: Thank you. Our budget is SAR 4,603 in total for the 50,000 pieces. Can you do th",
+  "01:16:44 UTC  AI by e-mail 'Re: Quotation request 650 ml containers (0640)' : We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. \n\nCould you increase your order quantity to help us explore a bet",
+  "01:16:44 UTC  CRM round: [['0.0921', 'concession']]"
+ ],
+ "conversation": [
+  {
+   "channel": "email",
+   "buyer": "Hello,\n\nWe are Najd Packaging Trading, a distributor in Riyadh. Please quote the 650 ml clear rectangular plastic container, 50,000 pieces, delivered to our warehouse in Riyadh by 31 January. Please answer by email.\n\nFaisal Al-Harbi",
+   "ai": "Hi Faisal Al-Harbi, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Riyadh. Our team is preparing your quotation.\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZGUtNjlhZi03MTUwLWFiNDItZWRjMTA2ZTIxNmI2IiwiZXhwIjoxODAwMjM0OTQ3fQ.645f47d7c2ad40fcf409006ece4d13d6f1e970f44c9d0131e7113d0616c7e0e6",
+   "subject": "Arifaa Pack Requirement Summary D-2026-00071",
+   "attachments": [
+    "D-2026-00071-1b577a2f089f.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": null,
+   "ai": "Hi Faisal Al-Harbi,\n\nHere is your updated quotation Q-2026-00054 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): SAR 5,753.90, at our prices of 2026-12-19.\n\nIf you have recurring orders or larger quantities planned for your packaging, please let us know so we can best support your needs.\n\n— Sara Test Sales, ARIFA PACKING & PACKAGING LLC\n\nContinue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZGUtNjlhZi03MTUwLWFiNDItZWRjMTA2ZTIxNmI2IiwiZXhwIjoxODAwMjM0OTYxfQ.d82bfdf5ef3b9cf00e03c715f9cf69c6418d9054b84ddb9c9450ace6be4fa75b",
+   "subject": "Re: Quotation request 650 ml containers (0640)",
+   "attachments": [
+    "v2-a442390e7819cab0.pdf"
+   ]
+  },
+  {
+   "channel": "email",
+   "buyer": "Thank you. Our budget is SAR 4,603 in total for the 50,000 pieces. Can you do that?",
+   "ai": "We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. \n\nCould you increase your order quantity to help us explore a better price for you?",
+   "subject": "Re: Quotation request 650 ml containers (0640)",
+   "attachments": []
+  }
+ ],
+ "deals": [
+  "D-2026-00071"
+ ],
+ "notes": [],
+ "started": "2026-12-19T01:15:18+00:00",
+ "passed": true,
+ "finished": "2026-12-19T01:16:47+00:00",
+ "ai_runs": [
+  {
+   "at": "01:15:38",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 13153,
+   "tokens_in": 28878,
+   "tokens_out": 518,
+   "cost_usd": "0.034023",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | Plastic Container Clear | ref 500 cc | microwave | 1 × 500 pcs | trade\nmw-650-black | Plastic Container Black |"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Faisal Al-Harbi\", \"company\": \"Najd Packaging Trading\", \"consent_via\": \"email\", \"preferred_channel\": \"email\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****71\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":\"Faisal Al-Harbi\",\"company\":\"Najd Packaging Trading\",\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":\"email\",\"has_phone\":false,\"has_email\":true,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phon"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"100\", \"quantity\": \"50000\", \"needed_by\": \"2027-01-31\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650ML PLASTIC RECTANGULAR CONTAINER CLEAR\", \"delivery_city\": \"Riyadh\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"SA\"}}",
+     "result": "saved. This is the buyer's order D-20*****71: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:15:48",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 3035,
+   "tokens_in": 2274,
+   "tokens_out": 25,
+   "cost_usd": "0.003599",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:16:00",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2969,
+   "tokens_in": 2274,
+   "tokens_out": 27,
+   "cost_usd": "0.003614",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:16:02",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 30,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:16:22",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 9880,
+   "tokens_in": 3741,
+   "tokens_out": 383,
+   "cost_usd": "0.010511",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

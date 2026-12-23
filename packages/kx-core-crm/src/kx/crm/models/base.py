@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 
-from sqlalchemy import DateTime, FetchedValue, ForeignKey, Numeric
+from sqlalchemy import DateTime, FetchedValue, ForeignKey, Numeric, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from kx.core.db import make_base
@@ -72,3 +72,12 @@ __all__ = [
     "updated_at",
     "uuid_pk",
 ]
+
+
+class SoftDeleted:
+    """4 Dec (crm_0031): a deleted row stays, hidden from every list and from the AI, until a manager or the
+    MD restores it (`kx.crm._shared.trash`)."""
+
+    deleted_at: Mapped[datetime | None] = mapped_column(TZ, default=None)
+    deleted_by: Mapped[str | None] = mapped_column(Text, default=None)
+    delete_reason: Mapped[str | None] = mapped_column(Text, default=None)

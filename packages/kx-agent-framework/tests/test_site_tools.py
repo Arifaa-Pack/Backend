@@ -15,7 +15,7 @@ from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import available_tools, deal_facts
 from kx.agents.site.models import ShowFamily, ShowProduct, SiteAction, SiteContext
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
-from kx.agents.tools.site import _ask, _show, describe_variants, find_in_manifest
+from kx.agents.tools.site import _ask, _show, describe_variants, find_in_manifest, no_match
 from kx.core.contracts import (
     AiRole,
     Channel,
@@ -120,7 +120,7 @@ async def test_the_instant_layer_and_the_agent_do_not_both_move_the_page() -> No
 
 def test_site_tools_only_on_the_website_with_a_map() -> None:
     web = available_tools(ctx("web_chat"))
-    assert {"show_product", "ask_for_contact", "find_products"} <= web
+    assert {"show_product", "find_products"} <= web and "ask_for_contact" not in web  # #176: no card
     assert "ask_product_specialist" not in web  # no fast model wired
     whatsapp = available_tools(ctx("whatsapp", fast=True))
     assert (
@@ -137,12 +137,86 @@ def test_the_prompt_knows_the_page_and_how_to_move_it() -> None:
     assert "find_products" not in deal_facts(ctx("whatsapp"))
 
 
+def test_the_website_prompt_names_only_tools_the_assistant_has() -> None:
+    """Step 15 (17 Dec): the website guide still told the model to "call ask_for_contact once" and spoke of
+    "the ticks on the card", a tool and a card retired on 16 Dec (#176). Every tool it names must be one
+    the website assistant really has."""
+    import re
+
+    from kx.agents.runtime.middleware import WEBSITE_GUIDE
+
+    named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", WEBSITE_GUIDE))
+    assert {"show_product", "find_products", "set_contact"} <= named
+    assert named <= available_tools(ctx("web_chat", fast=True))
+    assert "ticks" not in WEBSITE_GUIDE
+
+
+def test_every_channel_knows_the_range_from_the_site_map() -> None:
+    """Live Telegram test, 3 Dec: "list the products" got no list; the fast model knew nothing of the range."""
+    for channel in ("telegram", "whatsapp", "web_chat"):
+        facts = deal_facts(ctx(channel))
+        assert "ARIFA'S PRODUCT RANGE" in facts and "Aluminium Containers, Aluminium Foil." in facts
+    assert "PRODUCT RANGE" not in deal_facts(ctx("telegram", manifest=None))  # never invented
+
+
+def test_the_range_is_families_and_a_product_is_searched_before_it_is_denied() -> None:
+    """Live test 17 Dec: asked for plastic containers, both models answered that Arifa makes only aluminium
+    (the families' names say "Aluminium"; the plastic ones are "Microwave Products") without searching."""
+    for channel in ("telegram", "whatsapp", "web_chat"):
+        assert "before telling a buyer we do not make or sell something, search for it first" in deal_facts(
+            ctx(channel)
+        )
+
+
+def test_a_later_reply_is_told_not_to_greet_again() -> None:
+    """Live Telegram test, 3 Dec: the fast model began its third reply with "Hello again"."""
+    c = ctx("telegram")
+    assert "already greeted" not in deal_facts(c)
+    c.replied_before = True
+    assert "You have already greeted this buyer" in deal_facts(c)
+
+
 def test_find_products_by_reference_family_words_and_family() -> None:
     first = find_in_manifest(MANIFEST, "do you have 8325?")
     assert [p.id for p, _ in first][:2] == ["ac-8325", "sr-con-8325"]  # trade first, then the retail pack
     assert find_in_manifest(MANIFEST, "takeaway boxes")[0][0].family == "containers"
     assert [p.id for p, _ in find_in_manifest(MANIFEST, "anything", family="foil")] == ["foil-30"]
     assert find_in_manifest(MANIFEST, "bottles") == []
+
+
+def test_a_word_in_the_product_name_beats_a_family_synonym() -> None:
+    """Live Telegram test, 3 Dec: the containers' synonyms include "foil container", so every container tied
+    with the foil rolls (retail packs, sorted last) and a buyer asking for foil was shown only containers."""
+    containers = ManifestFamily(
+        id="containers",
+        name="Aluminium Containers",
+        synonyms={"en": ("foil container", "takeaway boxes")},
+        path_en="/products?family=containers",
+    )
+    boxes = tuple(
+        ManifestProduct(
+            id=f"ac-{n}", ref=str(n), family="containers", name="Aluminium Container", path_en=f"/p?{n}"
+        )
+        for n in range(8300, 8320)
+    )
+    roll = ManifestProduct(
+        id="foil-45", ref="45 cm", family="foil", name="Aluminium Foil", range="self", path_en="/p?f"
+    )
+    manifest = MANIFEST.model_copy(
+        update={"families": (containers, MANIFEST.families[1]), "products": (*boxes, roll)}
+    )
+    for query in ("foil", "aluminium foil", "foil roll"):
+        assert find_in_manifest(manifest, query)[0][0].id == "foil-45", query
+    assert find_in_manifest(manifest, "Aluminium Container 8305")[0][0].id == "ac-8305"
+    assert find_in_manifest(manifest, "foil container")[0][0].family == "containers"
+
+
+def test_a_general_word_gets_the_range_not_a_failed_search() -> None:
+    """Live Telegram test, 3 Dec: "list the products" became a search for "packaging" and the buyer read
+    "I couldn't find a match for the general word 'packaging'"."""
+    text = no_match(MANIFEST)
+    assert "Aluminium Containers, Aluminium Foil" in text
+    assert "Never say that you searched or that nothing matched" in text
 
 
 def test_variants_are_described_without_any_amount() -> None:
@@ -153,7 +227,7 @@ def test_variants_are_described_without_any_amount() -> None:
                 description="8325 ALUMINIUM CONTAINER",
                 packing="1*1000 PCS",
                 unit="pcs",
-                availability="limited",
+                availability="in_stock",
                 moq=5000,
                 quantity_breaks=(Decimal(10_000),),
             ),
@@ -167,8 +241,24 @@ def test_variants_are_described_without_any_amount() -> None:
             ),
         )
     )
-    assert "limited stock" in text and "better pricing from 10,000" in text and "minimum order 5,000" in text
+    assert "available" in text and "better pricing from 10,000" in text and "minimum order 5,000" in text
     assert "made to order" in text and "the sales team prices it" in text and "AED" not in text
+    assert "limited" not in text and "stock" not in text.replace("stock level", "")  # #91: never a level
+
+
+def test_an_item_the_erp_never_listed_is_described_without_a_stock_word() -> None:
+    """#91: "unknown" says nothing about stock (it used to raise KeyError and break the tool)."""
+    text = describe_variants(
+        (
+            VariantView(
+                sku="C", description="8342 LID", packing="1*1000 PCS", unit="pcs", availability="unknown"
+            ),
+        )
+    )
+    assert text.startswith("- 8342 LID; sold by the unit: 1 unit = 1*1000 PCS (1,000 pcs); item code C\n")
+    assert "made to order" not in text.split("\n")[0]
+    # live test 2 Dec: the AI saves the exact item by its code (D68 full qualification), never says the code
+    assert "product_sku = its item code" in text and "never say it to the buyer" in text
 
 
 async def test_a_specialist_answers_the_assistant_from_approved_facts_only() -> None:
@@ -181,33 +271,22 @@ async def test_a_specialist_answers_the_assistant_from_approved_facts_only() -> 
 
 
 @pytest.mark.parametrize(
-    ("text", "role"),
+    "text",
     [
-        ("what is the capacity of the 8325 container?", AiRole.PRODUCT),
-        ("is your foil safe in the oven?", AiRole.PRODUCT),
-        ("هل عندكم حاويات ألمنيوم مع غطاء؟", AiRole.PRODUCT),
-        ("what is your monthly production capacity?", AiRole.MANUFACTURING),
-        ("do you have ISO or halal certificates?", AiRole.MANUFACTURING),
+        "what is the capacity of the 8325 container?",
+        "هل عندكم حاويات ألمنيوم مع غطاء؟",
+        "what is your monthly production capacity?",
+        "كم السعر؟",
     ],
 )
-def test_arifas_words_pick_the_role(text: str, role: AiRole) -> None:
-    from arifaa_pack.topics import ARIFA_TOPICS
-
+def test_no_word_list_picks_the_role_before_a_quote(text: str) -> None:
+    """#301 (16 Dec): Arifa's router words are gone (they picked the product or manufacturing role). Before a
+    quote the qualifying role answers every message; it reads the question itself and asks the product or
+    manufacturing specialist when it needs one (D56)."""
     deal = make_deal(missing=["quantity"])
-    assert route(text, deal, topics=ARIFA_TOPICS).role is role
-
-
-@pytest.mark.parametrize(
-    ("text", "price"),
-    [
-        ("هل عندكم حاويات ألمنيوم؟", False),  # "do you have": the كم inside عندكم is no price ask
-        ("شكرا لكم", False),
-        ("كم السعر؟", True),
-        ("بكم الكرتون؟", True),
-        ("how much for 10,000?", True),
-    ],
-)
-def test_arabic_how_much_is_a_word_of_its_own(text: str, price: bool) -> None:
-    from kx.agents.router.service import asks_price
-
-    assert asks_price(text) is price
+    rt = route(deal)
+    assert (
+        rt.role is AiRole.LEAD_QUALIFICATION
+        and "ask_product_specialist" in AgentRegistry().get(rt.role).tools
+    )
+    assert text  # the buyer's words play no part in the route

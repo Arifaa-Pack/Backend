@@ -1,0 +1,59 @@
+{
+  "scenario": "quote_and_approve",
+  "failures": [],
+  "passed": [
+    "a deal for the 8342 container",
+    "the AI drafted a quotation",
+    "the quotation is approved",
+    "no glued sentences: \"Hello, thank you for reaching out. I've noted 6 units of the\"",
+    "no price before a quote: \"Hello, thank you for reaching out. I've noted 6 units of the\"",
+    "answered: 'Hello, I need the 8342 aluminium contain'",
+    "no glued sentences: 'Thank you, Claude. Your request for 6 units of the 8342 alum'",
+    "no price before a quote: 'Thank you, Claude. Your request for 6 units of the 8342 alum'",
+    "answered: 'My name is Claude Tester, company Kairox'",
+    "no glued sentences: \"Noted, Claude: it's the 8342 aluminium container only, with \"",
+    "no price before a quote: \"Noted, Claude: it's the 8342 aluminium container only, with \"",
+    "answered: 'Yes, only the container, no lid. Please '"
+  ],
+  "turns": [
+    {
+      "buyer": "Hello, I need the 8342 aluminium container, 6 units, delivered to Ajman, UAE",
+      "ai": "Hello, thank you for reaching out. I've noted 6 units of the 8342 aluminium container for delivery to Ajman, UAE, and Arifa can supply it. Each unit is 1,000 pieces, so 6 units is 6,000 pieces in total. Could I have your name and a phone number or email so our team can send you the quotation?",
+      "error": null
+    },
+    {
+      "buyer": "My name is Claude Tester, company Kairox Test Kitchen, email claude.buyer+1796414170@example.com",
+      "ai": "Thank you, Claude. Your request for 6 units of the 8342 aluminium container for delivery to Ajman, UAE is with our team now. A salesperson reviews every quotation, and it will be sent to you once by email at claude.buyer+1796414170@example.com. Would you also like a mobile number on file so our team can reach you there too?",
+      "error": null
+    },
+    {
+      "buyer": "Yes, only the container, no lid. Please prepare the quotation now.",
+      "ai": "Noted, Claude: it's the 8342 aluminium container only, with no lid, 6 units (6,000 pieces), delivered to Ajman. Your quotation is already with our sales team. A salesperson will review it and email it to you, and the prices will be on the quotation itself. If you'd like our team to be able to reach you by phone as well, what mobile number should we use?",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00044",
+      "stage": "QUOTATION",
+      "lines": [
+        {
+          "product": "Aluminium Container (8342), container only, no lid",
+          "sku": "8342AC-ARF-1X1000-PCS",
+          "qty": "6000.00",
+          "unit": "pcs"
+        }
+      ]
+    }
+  ],
+  "stage": "QUOTATION",
+  "owner": "e2esales@kairoxaitech.com",
+  "quotes": "1",
+  "tasks": "",
+  "approve": [
+    [
+      200,
+      "{\"id\":\"01a242a1-0a22-7215-9623-d0ff3c59b154\",\"quote_version_id\":\"01a242a1-0a0c-73e4-a1b0-0ff1548b6303\",\"kind\":\"initial\",\"required_role\":\"sales\",\"assigned_user_id\":\"01a236d4-45ad-70a4-9a58-c550b0119eca\",\"approver_user_id\":\"01a236d4-45ad-70a4-9a58-c550b0119eca\",\"status\":\"approved\",\"submitted_at\":\"2026-12-04T19:56:19.829451Z\",\"deadline_at\":\"2026-12-05T06:00:00Z\",\"decided_by\":\"01a236d4-45ad-70a4-9a58-c550b0119eca\",\"decided_at\":\"2026-12-04T19:56:41.097268Z\",\"decision_note\":\"live test\"}"
+    ]
+  ]
+}

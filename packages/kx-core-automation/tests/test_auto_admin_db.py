@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import select
 
 from kx.automation.admin.router import build_router
 from kx.core.auth import Principal, Role, current_principal
@@ -113,3 +114,118 @@ async def test_regional_numbers_and_admin_only(client: tuple[httpx.AsyncClient, 
     assert (
         await c.patch(f"/v1/admin/channel-accounts/{accounts[0]['id']}", json={"is_default": True})
     ).status_code == 403
+
+
+# ---------------------------------------------------------------- WP-E7 (API-01): set-up on a fresh install
+BOT = {
+    "channel": "telegram",
+    "provider": "telegram_bot",
+    "external_account_id": "7000001",
+    "display_name": "Arifa bot",
+    "address": "@ArifaPackbot",
+    "secret_ref": "env:KX_AUTO_TELEGRAM__BOT_TOKEN",
+    "purpose": "customer",
+    "is_default": True,
+}
+
+
+async def test_admin_adds_channel_accounts_without_sql(
+    client: tuple[httpx.AsyncClient, list[Principal]],
+) -> None:
+    c, who = client
+    r = await c.post("/v1/admin/channel-accounts", json=BOT)
+    assert r.status_code == 201, r.text
+    bot = r.json()
+    assert bot["channel"] == "telegram" and bot["is_default"] and "secret_ref" not in bot
+    assert bot["id"] in {a["id"] for a in (await c.get("/v1/admin/channel-accounts")).json()}
+
+    # the same provider account twice, and a second default for telegram / customer, are refused
+    assert (await c.post("/v1/admin/channel-accounts", json=BOT)).status_code == 409
+    second = BOT | {"external_account_id": "7000002", "address": "@ArifaPack2bot"}
+    assert (await c.post("/v1/admin/channel-accounts", json=second)).status_code == 409
+    r = await c.post("/v1/admin/channel-accounts", json=second | {"is_default": False})
+    assert r.status_code == 201
+    # making the second one default by an edit is refused too (unset the first one first)
+    assert (
+        await c.patch(f"/v1/admin/channel-accounts/{r.json()['id']}", json={"is_default": True})
+    ).status_code == 409
+
+    # a regional WhatsApp number: the number and the countries are stored the way routing matches them
+    ksa = {
+        "channel": "whatsapp",
+        "provider": "meta_cloud",
+        "external_account_id": "100000000000009",
+        "display_name": "Arifa Pack KSA",
+        "address": "+966 50 123 4567",
+        "secret_ref": "env:KX_AUTO_WHATSAPP__ACCESS_TOKEN",
+        "region": "ksa",
+        "countries": ["sa"],
+    }
+    r = await c.post("/v1/admin/channel-accounts", json=ksa)
+    assert r.status_code == 201 and r.json()["address"] == "+966501234567" and r.json()["countries"] == ["SA"]
+    assert (
+        await c.post("/v1/admin/channel-accounts", json=ksa | {"provider": "stalwart"})
+    ).status_code == 422
+
+    # #168 (16 Dec): the manager manages the channel accounts too (with the authenticator); a salesperson
+    # never; nobody without the authenticator
+    who[0] = Principal("manager", uuid.uuid4(), Role.MANAGER, mfa=True, is_human=True)
+    assert (await c.get("/v1/admin/channel-accounts")).status_code == 200
+    third = BOT | {"external_account_id": "7000003", "is_default": False}
+    assert (await c.post("/v1/admin/channel-accounts", json=third)).status_code == 201
+    who[0] = Principal("sales", uuid.uuid4(), Role.SALES, mfa=True, is_human=True)
+    fourth = BOT | {"external_account_id": "7000004", "is_default": False}
+    assert (await c.post("/v1/admin/channel-accounts", json=fourth)).status_code == 403
+    who[0] = Principal("admin", uuid.uuid4(), Role.ADMIN, mfa=False, is_human=True)
+    assert (await c.post("/v1/admin/channel-accounts", json=fourth)).status_code == 403
+
+
+async def test_launch_day_template_import_is_safe_to_run_again(auto_db: Any) -> None:
+    from kx.automation.admin.service import import_templates, parse_templates
+    from kx.automation.models import MessageTemplate
+    from kx.core.settings import LogicalDb
+
+    entries = parse_templates(
+        [
+            # the same text as the seeded, approved quote_ready: left alone
+            {"channel": "whatsapp", "name": "quote_ready", "body": "Your quote {{1}} total {{2}}"},
+            {"channel": "email", "name": "quote_sent", "subject": "Your quote", "body": "Dear {{1}}"},
+            {"channel": "whatsapp", "name": "welcome", "body": "Hello {{1}}", "provider_status": "approved"},
+            {
+                "channel": "whatsapp",
+                "name": "draft_one",
+                "body": "not approved",
+                "provider_status": "approved",
+            },
+        ]
+    )
+    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
+        first = await import_templates(s, entries, by="system:test")
+    assert first.unchanged == ["whatsapp/quote_ready/en v1"]
+    assert first.created == ["email/quote_sent/en v1 approved", "whatsapp/welcome/en v1 approved"]
+    assert first.approved == ["whatsapp/draft_one/en v1"]  # Meta's approval recorded on the same text
+
+    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
+        again = await import_templates(s, entries, by="system:test")
+    assert again.created == again.updated == again.approved == [] and len(again.unchanged) == 4
+
+    # a changed text of a live WhatsApp template is a new version waiting for Meta; v1 keeps sending
+    changed = parse_templates([{"channel": "whatsapp", "name": "quote_ready", "body": "Quote {{1}}: {{2}}"}])
+    async with auto_db.transaction(LogicalDb.AUTOMATION) as s:
+        report = await import_templates(s, changed, by="system:test")
+        rows = (
+            (
+                await s.execute(
+                    select(MessageTemplate)
+                    .where(MessageTemplate.name == "quote_ready")
+                    .order_by(MessageTemplate.version)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert report.updated == ["whatsapp/quote_ready/en v2 submitted"]
+    assert [(t.version, t.provider_status, t.provider_name) for t in rows] == [
+        (1, "approved", None),
+        (2, "submitted", "quote_ready_v2"),
+    ]

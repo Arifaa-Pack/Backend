@@ -13,6 +13,15 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
+    from kx.crm.deals.followups import on_quote_sent, restart_if_waiting, stop_followups
+    from kx.crm.deals.identity import (
+        buyers_by_deal,
+        claim_details,
+        edit_identity,
+        email_trusted,
+        expired_details,
+        is_confirmed,
+    )
     from kx.crm.deals.service import (
         add_note,
         contact_of,
@@ -23,32 +32,76 @@ if TYPE_CHECKING:
         requirements_of,
         set_next_action,
     )
+    from kx.crm.deals.takeover import (
+        BUYER_CHANNELS,
+        channel_state,
+        close_open_requests,
+        open_request,
+        release,
+        take_over,
+        taken_over,
+    )
     from kx.crm.deals.views import deal_detail, visible_to
+    from kx.crm.deals.winback import stopped_channels
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
+    "BUYER_CHANNELS": "kx.crm.deals.takeover",
+    "buyers_by_deal": "kx.crm.deals.identity",
     "add_note": "kx.crm.deals.service",
+    "channel_state": "kx.crm.deals.takeover",
+    "claim_details": "kx.crm.deals.identity",
+    "close_open_requests": "kx.crm.deals.takeover",
     "contact_of": "kx.crm.deals.service",
     "deal_detail": "kx.crm.deals.views",
+    "edit_identity": "kx.crm.deals.identity",
+    "email_trusted": "kx.crm.deals.identity",
+    "expired_details": "kx.crm.deals.identity",
     "get_deal": "kx.crm.deals.service",
     "hand_over": "kx.crm.deals.service",
+    "is_confirmed": "kx.crm.deals.identity",
     "move_stage": "kx.crm.deals.service",
+    "on_quote_sent": "kx.crm.deals.followups",
+    "open_request": "kx.crm.deals.takeover",
+    "release": "kx.crm.deals.takeover",
+    "restart_if_waiting": "kx.crm.deals.followups",
     "patch_requirement": "kx.crm.deals.service",
     "requirements_of": "kx.crm.deals.service",
     "set_next_action": "kx.crm.deals.service",
+    "stop_followups": "kx.crm.deals.followups",
+    "stopped_channels": "kx.crm.deals.winback",
+    "take_over": "kx.crm.deals.takeover",
+    "taken_over": "kx.crm.deals.takeover",
     "visible_to": "kx.crm.deals.views",
 }
 
 __all__ = [
+    "BUYER_CHANNELS",
     "add_note",
+    "buyers_by_deal",
+    "channel_state",
+    "claim_details",
+    "close_open_requests",
     "contact_of",
     "deal_detail",
+    "edit_identity",
+    "email_trusted",
+    "expired_details",
     "get_deal",
     "hand_over",
+    "is_confirmed",
     "move_stage",
+    "on_quote_sent",
+    "open_request",
     "patch_requirement",
+    "release",
     "requirements_of",
+    "restart_if_waiting",
     "set_next_action",
+    "stop_followups",
+    "stopped_channels",
+    "take_over",
+    "taken_over",
     "visible_to",
 ]
 

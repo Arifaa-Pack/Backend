@@ -1,0 +1,62 @@
+Deal D-2026-00019 (01a27ff6-e021-7361-acdb-6f942b7cf31b)  stage NEW
+Times in Asia/Dubai.
+
+16 Dec 21:46:55  crm         deal created                                        | stage now NEW
+16 Dec 21:46:55  crm         timeline deal_created (system, internal, web_chat)  | Deal D-20*****19 opened via web_chat
+16 Dec 21:46:55  crm         audit deal.created (system)                         | trace -
+16 Dec 21:46:55  agents      web_chat: buyer                                     | Hi, I am a packaging distributor in Riyadh, Saudi Arabia.
+16 Dec 21:46:55  agents      AI run factory_concierge/conversation: handoff      | 0+0 tokens, 18 ms
+16 Dec 21:46:55  crm         timeline message_in (buyer, in, web_chat)           | Hi, I am a packaging distributor in Riyadh, Saudi Arabia.
+16 Dec 21:46:55  crm         audit message.received (ai)                         | trace -
+16 Dec 21:46:55  crm         timeline open_request (ai, internal)                | Open request (review, exception): the AI keeps the buyer engaged; team to reply by 17 Dec 08:46
+16 Dec 21:46:55  crm         audit deal.open_request (ai)                        | trace -
+16 Dec 21:46:55  agents      web_chat: ai (factory_concierge)                    | I'm Arifaa Pack's AI assistant. Let me check that for you. Which of our products are you looking for?
+16 Dec 21:46:55  crm         timeline message_out (ai, out, web_chat)            | I'm Arifaa Pack's AI assistant. Let me check that for you. Which of our products are you looking for?
+16 Dec 21:46:55  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:46:55  automation  message out 'md_notice': sent                       | 08:46 Open the CRM for the details.
+16 Dec 21:47:00  agents      web_chat: buyer                                     | We want the 650 ml clear rectangular plastic container, 50,000 pieces.
+16 Dec 21:47:00  agents      AI run lead_qualification/conversation: handoff     | 0+0 tokens, 18 ms
+16 Dec 21:47:00  crm         timeline message_in (buyer, in, web_chat)           | We want the 650 ml clear rectangular plastic container, 50,000 pieces.
+16 Dec 21:47:00  crm         audit message.received (ai)                         | trace -
+16 Dec 21:47:00  agents      web_chat: ai (lead_qualification)                   | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:00  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:00  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:47:01  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:47:02  agents      web_chat: buyer                                     | Delivery to our warehouse in Riyadh by 31 January please.
+16 Dec 21:47:02  agents      AI run lead_qualification/conversation: handoff     | 0+0 tokens, 13 ms
+16 Dec 21:47:02  crm         timeline message_in (buyer, in, web_chat)           | Delivery to our warehouse in Riyadh by 31 January please.
+16 Dec 21:47:02  crm         audit message.received (ai)                         | trace -
+16 Dec 21:47:02  agents      web_chat: ai (lead_qualification)                   | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:02  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:02  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:47:03  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:47:05  crm         timeline contact (ai, internal)                     | Contact details captured
+16 Dec 21:47:05  agents      web_chat: buyer                                     | Send the quotation by email to b***@kairoxaitech.com. I am Faisal Al-Harbi, Najd Packaging Trading.
+16 Dec 21:47:05  agents      AI run lead_qualification/conversation: handoff     | 0+0 tokens, 13 ms
+16 Dec 21:47:05  crm         timeline message_in (buyer, in, web_chat)           | Send the quotation by email to b***@kairoxaitech.com. I am Faisal Al-Harbi, Najd Packaging Trading.
+16 Dec 21:47:05  crm         audit message.received (ai)                         | trace -
+16 Dec 21:47:05  agents      web_chat: ai (lead_qualification)                   | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:05  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:05  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:47:07  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:47:09  agents      web_chat: buyer                                     | Yes, that is all correct.
+16 Dec 21:47:09  agents      AI run lead_qualification/conversation: handoff     | 0+0 tokens, 18 ms
+16 Dec 21:47:09  crm         timeline message_in (buyer, in, web_chat)           | Yes, that is all correct.
+16 Dec 21:47:09  crm         audit message.received (ai)                         | trace -
+16 Dec 21:47:09  agents      web_chat: ai (lead_qualification)                   | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:09  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:09  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:47:09  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:47:13  agents      web_chat: buyer                                     | That's everything, please prepare the quotation.
+16 Dec 21:47:13  agents      AI run lead_qualification/conversation: handoff     | 0+0 tokens, 15 ms
+16 Dec 21:47:13  crm         timeline message_in (buyer, in, web_chat)           | That's everything, please prepare the quotation.
+16 Dec 21:47:13  crm         audit message.received (ai)                         | trace -
+16 Dec 21:47:13  agents      web_chat: ai (lead_qualification)                   | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:13  crm         timeline message_out (ai, out, web_chat)            | Let me check that for you. Which of our products are you looking for?
+16 Dec 21:47:13  crm         audit message.sent (ai)                             | trace -
+16 Dec 21:47:13  crm         audit deal.ai_summary_updated (system)              | trace -
+16 Dec 21:47:19  crm         audit deal.ai_summary_updated (system)              | trace -
+
+Waiting for:
+  - Open task 'ai_review' since 16 Dec 21:46:55 (the AI holds the buyer).
+  - The last AI run ended 'handoff': see turn.finished.

@@ -1,0 +1,81 @@
+Deal D-2026-00071 (01a28bde-69af-7150-ab42-edc106e216b6)  stage NEGOTIATION  next: followup at 21 Dec 10:00:00
+Times in Asia/Dubai.
+
+19 Dec 05:15:22  crm         timeline message_in (buyer, in, email)                           | Quotation request 650 ml containers (0640) Hello, We are Najd Packaging Trading, a distributor in Riyadh. Please quote the 650 ml clear rectangular plastic container, 50,000 pieces, delivered to our warehouse in Riyadh by 31 January. Please answer by email. Faisal Al-Harbi
+19 Dec 05:15:22  automation  buyer message in (email, email)                                  | Hello, We are Najd Packaging Trading, a distributor in Riyadh. Please quote the 650 ml clear rectangular plastic container, 50,000 pieces, delivered to our warehouse in Riyadh by 31 January. Please answer by email. Faisal Al-Harbi
+19 Dec 05:15:38  crm         deal created                                                     | stage now NEGOTIATION
+19 Dec 05:15:38  crm         timeline deal_created (system, internal, email)                  | Deal D-20*****71 opened via email
+19 Dec 05:15:38  crm         audit deal.created (system)                                      | trace ad9fce5dd0f79fdb4e53b5ee9e0d0aee
+19 Dec 05:15:38  agents      email: buyer                                                     | Hello, We are Najd Packaging Trading, a distributor in Riyadh. Please quote the 650 ml clear rectangular plastic container, 50,000 pieces, delivered to our warehouse in Riyadh by 31 January. Please answer by email. Faisal Al-Harbi
+19 Dec 05:15:38  agents      AI run factory_concierge/conversation: ok                        | 28878+518 tokens, 13153 ms
+19 Dec 05:15:40  crm         timeline contact (ai, internal)                                  | Contact details captured
+19 Dec 05:15:44  crm         timeline requirement (ai, internal)                              | Requirement updated: delivery_city, delivery_country, delivery_terms, needed_by, product_sku, product_text, quantity, unit, units
+19 Dec 05:15:46  crm         timeline assignment (system, internal)                           | Deal assigned to Sara Test Sales (round robin)
+19 Dec 05:15:46  crm         timeline stage (ai, internal)                                    | NEW → QUALIFIED (requirements complete (full))
+19 Dec 05:15:46  crm         audit deal.stage_changed (ai)                                    | trace ad9fce5dd0f79fdb4e53b5ee9e0d0aee
+19 Dec 05:15:46  crm         audit deal.qualified (ai)                                        | trace ad9fce5dd0f79fdb4e53b5ee9e0d0aee
+19 Dec 05:15:46  crm         audit deal.assigned (system)                                     | trace ad9fce5dd0f79fdb4e53b5ee9e0d0aee
+19 Dec 05:15:46  crm         timeline approval (system, internal)                             | Quote Q-20*****54 v1 awaits Sara Test Sales's initial quote approval (SAR 5,753.90)
+19 Dec 05:15:46  crm         timeline quote (system, internal)                                | Quote Q-20*****54 v1 (initial) drafted: SAR 5,753.90
+19 Dec 05:15:46  crm         timeline summary (system, internal)                              | Requirement Summary sent to the buyer's email (no prices)
+19 Dec 05:15:46  crm         audit deal.requirement_summary (system)                          | trace 209f7861eaf5c2d48b5902f03b0fcea2
+19 Dec 05:15:46  crm         quote v1 initial                                                 | now superseded
+19 Dec 05:15:47  automation  message out 'md_notice': queued, held until 19 Dec 04:00:00 UTC  | New deal D-20*****71 assigned to you Open the CRM for the details.
+19 Dec 05:15:47  automation  message out 'md_notice': queued, held until 19 Dec 04:00:00 UTC  | Hello New deal D-20*****71 assigned to you, this is a test template staff_notice.
+19 Dec 05:15:48  automation  message out 'summary_pdf': sent                                  | Hi Faisal Al-Harbi, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Riyadh. Our team is preparing your quotation. Continue our chat on the website, where you left off: http://host.docker.internal:3000/?continue=eyJjb250IjoiMDFhMjhiZGUtNjlhZi03M…
+19 Dec 05:15:48  agents      AI run quotation/quotation: ok                                   | 2274+25 tokens, 3035 ms
+19 Dec 05:15:51  crm         audit message.received (system)                                  | trace 21ebe10164ceb34e96b5a1346a001300
+19 Dec 05:15:51  automation  message out 'reply': sent                                        | Dear Faisal Al-Harbi, I am Arifa's AI sales assistant. We can supply the 650 ml clear rectangular plastic container, and your order reference is D-20*****71 for 100 units (50,000 pcs). Our sales team will prepare your formal quotation for delivery to your warehouse in Riyadh by 31 January 2027 and s…
+19 Dec 05:15:51  agents      email: ai (factory_concierge)                                    | Dear Faisal Al-Harbi, I am Arifa's AI sales assistant. We can supply the 650 ml clear rectangular plastic container, and your order reference is D-20*****71 for 100 units (50,000 pcs). Our sales team will prepare your formal quotation for delivery to your warehouse in Riyadh by 31 January 2027 and s…
+19 Dec 05:15:51  crm         timeline message_out (ai, out, email)                            | Dear Faisal Al-Harbi, I am Arifa's AI sales assistant. We can supply the 650 ml clear rectangular plastic container, and your order reference is D-20*****71 for 100 units (50,000 pcs). Our sales team will prepare your formal quotation for delivery to your warehouse in Riyadh by 31 January 2027 and s…
+19 Dec 05:15:51  crm         audit message.sent (ai)                                          | trace ad9fce5dd0f79fdb4e53b5ee9e0d0aee
+19 Dec 05:15:57  crm         audit deal.ai_summary_updated (system)                           | trace 7d1ad3ef95a027e7998cba7b710fdd4c
+19 Dec 05:16:00  crm         timeline approval (user, internal)                               | Quote Q-20*****54 v2 awaits Sara Test Sales's revision quote approval (SAR 5,753.90)
+19 Dec 05:16:00  crm         timeline quote (user, internal)                                  | Quote Q-20*****54 v2 (revision) drafted: SAR 5,753.90
+19 Dec 05:16:00  crm         quote v2 revision                                                | now sent
+19 Dec 05:16:00  crm         timeline quote_approved (user, internal)                         | Commercial quote Q-20*****54 v2 approved (sales); ready to send
+19 Dec 05:16:00  crm         timeline approval (user, internal)                               | Revision approval: approved — the quote for the buyer
+19 Dec 05:16:00  agents      AI run quotation/quotation: ok                                   | 2274+27 tokens, 2969 ms
+19 Dec 05:16:02  agents      AI run quotation/quotation: ok                                   | 0+0 tokens, 30 ms
+19 Dec 05:16:02  automation  message out 'quote': sent                                        | Hi Faisal Al-Harbi, Here is your updated quotation Q-20*****54 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): SAR 5,753.90, at our prices of 2026-12-19. If you have recurring orders or larger quantities planned for your packaging, please let us know so we can best…
+19 Dec 05:16:02  crm         timeline stage (system, internal)                                | QUALIFIED → QUOTATION (quote sent)
+19 Dec 05:16:02  crm         timeline quote_sent (system, out)                                | Quote version 2 sent
+19 Dec 05:16:02  crm         audit deal.next_action_set (system)                              | trace d492c9732a34ea765e729c251d0cc128
+19 Dec 05:16:02  crm         audit deal.next_action_set (system)                              | trace d492c9732a34ea765e729c251d0cc128
+19 Dec 05:16:02  crm         audit deal.next_action_set (system)                              | trace d492c9732a34ea765e729c251d0cc128
+19 Dec 05:16:02  crm         audit deal.next_action_set (system)                              | trace d492c9732a34ea765e729c251d0cc128
+19 Dec 05:16:02  crm         audit deal.next_action_set (system)                              | trace d492c9732a34ea765e729c251d0cc128
+19 Dec 05:16:02  crm         audit deal.stage_changed (system)                                | trace d492c9732a34ea765e729c251d0cc128
+19 Dec 05:16:10  crm         timeline message_in (buyer, in, email)                           | Re: Quotation request 650 ml containers (0640) Thank you. Our budget is SAR 4,603 in total for the 50,000 pieces. Can you do that?
+19 Dec 05:16:10  automation  buyer message in (email, email)                                  | Thank you. Our budget is SAR 4,603 in total for the 50,000 pieces. Can you do that?
+19 Dec 05:16:22  agents      email: buyer                                                     | Thank you. Our budget is SAR 4,603 in total for the 50,000 pieces. Can you do that?
+19 Dec 05:16:22  agents      AI run deal_closer/deal: ok                                      | 3741+383 tokens, 9880 ms
+19 Dec 05:16:22  crm         timeline stage (system, internal)                                | QUOTATION → NEGOTIATION (buyer replied to the quote)
+19 Dec 05:16:22  crm         audit message.received (system)                                  | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:22  crm         audit deal.next_action_set (system)                              | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:22  crm         audit deal.next_action_set (system)                              | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:22  crm         audit deal.next_action_set (system)                              | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:22  crm         audit deal.next_action_set (system)                              | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:22  crm         audit deal.next_action_set (system)                              | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:22  crm         audit deal.stage_changed (system)                                | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:26  crm         timeline negotiation (system, internal)                          | Negotiation round: the buyer asked SAR 46.03 per unit of 500 pcs; the CRM's answer: counter; we offered SAR 55.65 per unit of 500 pcs
+19 Dec 05:16:26  crm         audit negotiation.round (ai)                                     | trace 2cf026365514363155eb4a41120c8b3c
+19 Dec 05:16:32  automation  message out 'reply': sent                                        | We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. Could you increase your order quantity to help us explore a better price for you?
+19 Dec 05:16:32  agents      email: ai (deal_closer)                                          | We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. Could you increase your order quantity to help us explore a better price for you?
+19 Dec 05:16:32  crm         timeline message_out (ai, out, email)                            | We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. Could you increase your order quantity to help us explore a better price for you?
+19 Dec 05:16:32  crm         audit message.sent (ai)                                          | trace 2cf026365514363155eb4a41120c8b3c
+
+Jobs still open or failed:
+  automation.run_approval_ladder todo     due 19 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 19 Dec 08:00:00 tries 0
+  automation.deliver_outbound  todo     due 19 Dec 08:00:00 tries 0
+  automation.run_approval_ladder todo     due 19 Dec 08:00:00 tries 0
+  automation.send_followup     todo     due 21 Dec 10:00:00 tries 0
+  automation.send_followup     todo     due 24 Dec 10:00:00 tries 0
+  automation.send_followup     todo     due 29 Dec 10:00:00 tries 0
+  automation.send_followup     todo     due 05 Jan 10:00:00 tries 0
+  automation.send_followup     todo     due 12 Jan 10:00:00 tries 0
+
+Waiting for:
+  - A 'md_notice' message is held until 19 Dec 08:00:00 (contact hours / rate limit).
+  - A 'md_notice' message is held until 19 Dec 08:00:00 (contact hours / rate limit).

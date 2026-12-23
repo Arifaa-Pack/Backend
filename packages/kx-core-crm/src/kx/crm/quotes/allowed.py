@@ -8,6 +8,7 @@ salesperson's own reply to the buyer (`kx.crm.handover`). Moved unchanged from t
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import AllowedPrice
 from kx.core.money import MONEY_PLACES, q
-from kx.crm.models import NegotiationRound, Quote, QuoteLine, QuoteVersion
+from kx.crm.models import NegotiationRound, Product, Quote, QuoteLine, QuoteVersion
 from kx.crm.quotes import service as quotes
 from kx.crm.quotes.issuing import lines_of
 
@@ -32,10 +33,16 @@ class IssuedOffer:
 
 
 def allowed_prices(
-    v: QuoteVersion, lines: list[QuoteLine], offers: list[NegotiationRound]
+    v: QuoteVersion,
+    lines: list[QuoteLine],
+    offers: list[NegotiationRound],
+    packs: Mapping[int, int] | None = None,
 ) -> tuple[AllowedPrice, ...]:
-    """Closed list of amounts the AI may state, all in the quote currency."""
+    """Closed list of amounts the AI may state, all in the quote currency. #151 (17 Dec live test): with the
+    pieces per ERP unit of each line (`packs`, by line number), a line's price and each offer may also be
+    stated per unit (2 decimals), the way the negotiation counts them."""
     cur = v.currency
+    packs = packs or {}
     out = [
         AllowedPrice(amount=v.subtotal, currency=cur, label="subtotal"),
         AllowedPrice(amount=v.total, currency=cur, label="total"),
@@ -47,11 +54,28 @@ def allowed_prices(
             AllowedPrice(amount=ln.unit_price, currency=cur, label=f"line {ln.line_no} unit price"),
             AllowedPrice(amount=ln.line_total, currency=cur, label=f"line {ln.line_no} total"),
         ]
+        if (k := packs.get(ln.line_no, 1)) > 1:
+            out.append(
+                AllowedPrice(
+                    amount=per_unit(ln.unit_price, k),
+                    currency=cur,
+                    label=f"line {ln.line_no} price per unit of {k} pcs",
+                )
+            )
     qty = lines[0].quantity if lines else None
+    first_pack = packs.get(lines[0].line_no, 1) if lines else 1
     for r in offers:
         if r.offered_unit_price is None:
             continue
         out.append(AllowedPrice(amount=r.offered_unit_price, currency=cur, label=f"offer round {r.round_no}"))
+        if first_pack > 1:
+            out.append(
+                AllowedPrice(
+                    amount=per_unit(r.offered_unit_price, first_pack),
+                    currency=cur,
+                    label=f"offer round {r.round_no} per unit of {first_pack} pcs",
+                )
+            )
         if (n := r.buyer_ask_quantity or qty) is not None:
             out.append(
                 AllowedPrice(
@@ -82,9 +106,23 @@ async def issued_offer(s: AsyncSession, deal_id: uuid.UUID) -> IssuedOffer | Non
             )
         ).scalars()
     )
-    return IssuedOffer(number or "", issued, lines, allowed_prices(issued, lines, offers))
+    packs = {ln.line_no: await pieces_per_unit(s, ln) for ln in lines}
+    return IssuedOffer(number or "", issued, lines, allowed_prices(issued, lines, offers, packs))
+
+
+def per_unit(price_per_piece: Decimal, pieces: int) -> Decimal:
+    """#151: a piece price as the price of one ERP unit, in fils (the way the ladder counts it)."""
+    return q(price_per_piece * pieces, MONEY_PLACES)
 
 
 async def allowed_prices_for(s: AsyncSession, deal_id: uuid.UUID) -> tuple[AllowedPrice, ...]:
     offer = await issued_offer(s, deal_id)
     return offer.prices if offer is not None else ()
+
+
+async def pieces_per_unit(s: AsyncSession, line: QuoteLine) -> int:
+    """#151 / #282: the pieces in one ERP unit of the line's product when the line is priced per piece."""
+    if line.product_id is None or line.unit not in ("pcs", "pc", "piece", "pieces"):
+        return 1
+    pack = await s.scalar(select(Product.carton_qty).where(Product.id == line.product_id))
+    return int(pack) if pack and pack > 1 else 1

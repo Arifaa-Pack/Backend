@@ -17,7 +17,14 @@ APPROVER_ROLES = ("manager", "md")
 def staff_contact(user: User) -> StaffContact:
     whatsapp = user.phone_e164 if "whatsapp" in user.alert_channels else None
     return StaffContact(
-        user_ref=user.id, name=user.full_name, phone=user.phone_e164, email=user.email, whatsapp=whatsapp
+        user_ref=user.id,
+        name=user.full_name,
+        phone=user.phone_e164,
+        email=user.email,
+        whatsapp=whatsapp,
+        preferred="email" if user.preferred_alert_channel == "email" else "whatsapp",
+        email_alerts="email" in user.alert_channels,
+        telegram=user.telegram_chat_id,  # #149: once they started the bot from the CRM's link
     )
 
 

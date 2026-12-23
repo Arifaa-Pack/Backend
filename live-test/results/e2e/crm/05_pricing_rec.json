@@ -1,0 +1,2869 @@
+{
+ "calls": [
+  {
+   "at": "2026-12-02T15:35:43.620Z",
+   "screen": "signin",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 351,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": true,
+    "amr": [
+     "pwd",
+     "otp"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T15:35:43.972Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 214,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+    "email": "e2emanager@kairoxaitech.com",
+    "full_name": "E2E Sales Manager",
+    "role": "manager",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "at": "2026-12-02T15:35:43.972Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/deals?limit=100",
+   "status": 200,
+   "ms": 271,
+   "type": "application/json",
+   "keys": [
+    "ai_enabled",
+    "ai_paused_reason",
+    "concessions_used",
+    "currency",
+    "id",
+    "items",
+    "next_action_at",
+    "next_cursor",
+    "number",
+    "opted_out_at",
+    "owner_user_id",
+    "stage",
+    "taken_over_by",
+    "updated_at",
+    "version"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a23732-8d9b-74d2-b670-b7a50034b90d",
+      "number": "D-2026-00008",
+      "stage": "NEW",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": null,
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 1,
+      "updated_at": "2026-12-02T14:42:21.946204Z"
+     },
+     {
+      "id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+      "number": "D-2026-00007",
+      "stage": "NEW",
+      "ai_enabled": false,
+      "ai_paused_reason": "opt_out",
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": null,
+      "taken_over_by": null,
+      "opted_out_at": "2026-12-02T13:53:46.875246Z",
+      "version": 2,
+      "updated_at": "2026-12-02T13:54:06.817241Z"
+     },
+     {
+      "id": "01a23704-1dd3-75a2-9d7a-05d502c6c689",
+      "number": "D-2026-00006",
+      "stage": "NEW",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": null,
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 1,
+      "updated_at": "2026-12-02T13:49:36.784983Z"
+     },
+     {
+      "id": "01a236e4-1809-756c-8c01-764268df4198",
+      "number": "D-2026-00005",
+      "stage": "NEW",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-716a-70fa-9d13-24c4a7ba27ea",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 2,
+      "updated_at": "2026-12-02T13:14:28.646921Z"
+     },
+     "<+4 more>"
+    ],
+    "next_cursor": null
+   }
+  },
+  {
+   "at": "2026-12-02T15:35:44.195Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/users",
+   "status": 200,
+   "ms": 92,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "backup_user_id",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "locked",
+    "phone_e164",
+    "role",
+    "totp_enrolled"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-5823-7136-8106-2280edd9cea6",
+     "email": "e2eadmin@kairoxaitech.com",
+     "full_name": "E2E Admin",
+     "role": "admin",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+     "email": "e2eeditor@kairoxaitech.com",
+     "full_name": "E2E Content Editor",
+     "role": "content_editor",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": false,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-1256-74e2-8411-eecfff3c2f09",
+     "email": "e2emd@kairoxaitech.com",
+     "full_name": "E2E Managing Director",
+     "role": "md",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    "<+3 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:35:43.972Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 339,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    },
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a23708-65fa-72f2-8534-436d2ed18a06",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:53:46.875246Z",
+     "created_at": "2026-12-02T13:53:46.779571Z",
+     "overdue": true
+    },
+    {
+     "kind": "special_price",
+     "ref_id": "01a236e3-a501-75d7-ae7a-e5d93043c0d5",
+     "deal_id": "01a236e3-a439-7336-ab9d-68ec06e017cf",
+     "deal_number": "D-2026-00004",
+     "title": "Quote Q-2026-00001 v1 (special_price)",
+     "due_at": "2026-12-02T15:13:38.224542Z",
+     "created_at": "2026-12-02T13:13:38.224542Z",
+     "overdue": true
+    },
+    {
+     "kind": "buyer_message",
+     "ref_id": "58",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "Hello again, are you there?",
+     "due_at": null,
+     "created_at": "2026-12-02T13:53:52Z",
+     "overdue": false
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:35:56.895Z",
+   "screen": "products",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 30,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": true,
+    "amr": [
+     "pwd",
+     "otp"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T15:35:56.926Z",
+   "screen": "products",
+   "method": "GET",
+   "path": "/v1/products",
+   "status": 200,
+   "ms": 180,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-7866-72ea-be09-3f68ecf1679a",
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1000 pcs",
+      "catalogueCode": "AC-1"
+     },
+     "cms_product_id": "ac-8325",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+    },
+    {
+     "id": "01a236d4-786e-7795-be05-e30ed5ee01e7",
+     "sku": "1000ML-02-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 500 pcs",
+      "catalogueCode": "ARF-PLA CONTAINER"
+     },
+     "cms_product_id": "mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.474467Z"
+    },
+    {
+     "id": "01a236d4-7854-73ff-8b9b-9da2b0392b2e",
+     "sku": "1000-ML-RETAIL-02-ARF-1X5-PCS",
+     "name": "1000ML PLASTIC RECT CON/LID BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 5,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "5 pcs × 45 pkt",
+      "catalogueCode": "ARF-MWB-1000CC"
+     },
+     "cms_product_id": "sr-mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.667486Z"
+    },
+    {
+     "id": "01a236d4-7886-7101-874d-fa221065f703",
+     "sku": "14082-01-ARF-1X1500-PCS",
+     "name": "14082 /5115 ALUMINIUM CONTAINER",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 1500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1500 pcs",
+      "catalogueCode": "AP-19"
+     },
+     "cms_product_id": "cup-14082",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:08.230967Z"
+    },
+    "<+316 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:35:56.926Z",
+   "screen": "products",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 183,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+    "email": "e2emanager@kairoxaitech.com",
+    "full_name": "E2E Sales Manager",
+    "role": "manager",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "at": "2026-12-02T15:35:56.926Z",
+   "screen": "products",
+   "method": "GET",
+   "path": "/v1/stock",
+   "status": 200,
+   "ms": 344,
+   "type": "application/json",
+   "keys": [
+    "id",
+    "item_type",
+    "material_code",
+    "product_id",
+    "quantity",
+    "reserved_quantity",
+    "unit"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-785c-76ff-b127-602a16b9951d",
+     "item_type": "finished",
+     "product_id": "01a236d4-7854-73ff-8b9b-9da2b0392b2e",
+     "material_code": null,
+     "quantity": "3.000",
+     "reserved_quantity": "0.000",
+     "unit": "1*5 PCS"
+    },
+    {
+     "id": "01a236d4-7869-745f-bb38-9ce5a32307be",
+     "item_type": "finished",
+     "product_id": "01a236d4-7866-72ea-be09-3f68ecf1679a",
+     "material_code": null,
+     "quantity": "34.000",
+     "reserved_quantity": "0.000",
+     "unit": "1*500 PCS"
+    },
+    {
+     "id": "01a236d4-7870-7646-abe5-21f49501a65b",
+     "item_type": "finished",
+     "product_id": "01a236d4-786e-7795-be05-e30ed5ee01e7",
+     "material_code": null,
+     "quantity": "75.000",
+     "reserved_quantity": "0.000",
+     "unit": "1*500 PCS"
+    },
+    {
+     "id": "01a236d4-7879-7377-a335-42efcdb468f3",
+     "item_type": "finished",
+     "product_id": "01a236d4-7877-7414-832a-517c9fc60ddb",
+     "material_code": null,
+     "quantity": "1501.000",
+     "reserved_quantity": "0.000",
+     "unit": "PIECES"
+    },
+    "<+316 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:35:56.926Z",
+   "screen": "products",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 397,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    },
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a23708-65fa-72f2-8534-436d2ed18a06",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:53:46.875246Z",
+     "created_at": "2026-12-02T13:53:46.779571Z",
+     "overdue": true
+    },
+    {
+     "kind": "special_price",
+     "ref_id": "01a236e3-a501-75d7-ae7a-e5d93043c0d5",
+     "deal_id": "01a236e3-a439-7336-ab9d-68ec06e017cf",
+     "deal_number": "D-2026-00004",
+     "title": "Quote Q-2026-00001 v1 (special_price)",
+     "due_at": "2026-12-02T15:13:38.224542Z",
+     "created_at": "2026-12-02T13:13:38.224542Z",
+     "overdue": true
+    },
+    {
+     "kind": "buyer_message",
+     "ref_id": "58",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "Hello again, are you there?",
+     "due_at": null,
+     "created_at": "2026-12-02T13:53:52Z",
+     "overdue": false
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:35:57.361Z",
+   "screen": "products",
+   "method": "GET",
+   "path": "/v1/users",
+   "status": 200,
+   "ms": 75,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "backup_user_id",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "locked",
+    "phone_e164",
+    "role",
+    "totp_enrolled"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-5823-7136-8106-2280edd9cea6",
+     "email": "e2eadmin@kairoxaitech.com",
+     "full_name": "E2E Admin",
+     "role": "admin",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+     "email": "e2eeditor@kairoxaitech.com",
+     "full_name": "E2E Content Editor",
+     "role": "content_editor",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": false,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-1256-74e2-8411-eecfff3c2f09",
+     "email": "e2emd@kairoxaitech.com",
+     "full_name": "E2E Managing Director",
+     "role": "md",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    "<+3 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:35:59.354Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "status": 200,
+   "ms": 27,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "sku": "8325-01-ARF-1X1000-PCS",
+    "name": "8325 ALUMINIUM CONTAINER",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": false,
+    "custom_printing": false,
+    "default_lead_days_min": null,
+    "default_lead_days_max": null,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:00.627Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 200,
+   "ms": 24,
+   "type": "application/json",
+   "keys": [],
+   "body": []
+  },
+  {
+   "at": "2026-12-02T15:36:02.448Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "POST",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 201,
+   "ms": 70,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": {
+    "id": "01a23766-04ae-76fa-bef2-55469e664526",
+    "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "min_qty": "1000",
+    "max_qty": "49999",
+    "list_price": "0.42",
+    "min_price": "<redacted-present>",
+    "currency": "AED",
+    "valid_from": "2026-12-02T15:36:02.463043Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:02.524Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 200,
+   "ms": 15,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.420000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:02.463043Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:04.459Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "POST",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 201,
+   "ms": 38,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": {
+    "id": "01a23766-0c75-7600-bf17-9bb951d64836",
+    "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "min_qty": "50000",
+    "max_qty": null,
+    "list_price": "0.38",
+    "min_price": "<redacted-present>",
+    "currency": "AED",
+    "valid_from": "2026-12-02T15:36:04.467485Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:04.511Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 200,
+   "ms": 19,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.380000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:04.467485Z"
+    },
+    {
+     "id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.420000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:02.463043Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:08.274Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "PATCH",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "status": 200,
+   "ms": 84,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "sku": "8325-01-ARF-1X1000-PCS",
+    "name": "8325 ALUMINIUM CONTAINER",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:08.368Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products",
+   "status": 200,
+   "ms": 32,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-7866-72ea-be09-3f68ecf1679a",
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1000 pcs",
+      "catalogueCode": "AC-1"
+     },
+     "cms_product_id": "ac-8325",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+    },
+    {
+     "id": "01a236d4-786e-7795-be05-e30ed5ee01e7",
+     "sku": "1000ML-02-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 500 pcs",
+      "catalogueCode": "ARF-PLA CONTAINER"
+     },
+     "cms_product_id": "mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.474467Z"
+    },
+    {
+     "id": "01a236d4-7854-73ff-8b9b-9da2b0392b2e",
+     "sku": "1000-ML-RETAIL-02-ARF-1X5-PCS",
+     "name": "1000ML PLASTIC RECT CON/LID BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 5,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "5 pcs × 45 pkt",
+      "catalogueCode": "ARF-MWB-1000CC"
+     },
+     "cms_product_id": "sr-mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.667486Z"
+    },
+    {
+     "id": "01a236d4-7886-7101-874d-fa221065f703",
+     "sku": "14082-01-ARF-1X1500-PCS",
+     "name": "14082 /5115 ALUMINIUM CONTAINER",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 1500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1500 pcs",
+      "catalogueCode": "AP-19"
+     },
+     "cms_product_id": "cup-14082",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:08.230967Z"
+    },
+    "<+316 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:08.368Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "status": 200,
+   "ms": 52,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "sku": "8325-01-ARF-1X1000-PCS",
+    "name": "8325 ALUMINIUM CONTAINER",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:08.368Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 200,
+   "ms": 53,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.380000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:04.467485Z"
+    },
+    {
+     "id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.420000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:02.463043Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:10.143Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/history?limit=50",
+   "status": 200,
+   "ms": 56,
+   "type": "application/json",
+   "keys": [
+    "action",
+    "actor_id",
+    "actor_type",
+    "after",
+    "at",
+    "before",
+    "brand",
+    "by",
+    "carton_qty",
+    "cms_product_id",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "entity_id",
+    "entity_type",
+    "erp_description",
+    "erp_packing",
+    "erp_part_no",
+    "is_active",
+    "is_quotable",
+    "link_warning",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "moq",
+    "product_id",
+    "sellable",
+    "sku",
+    "unit",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "at": "2026-12-02T15:36:08.289894Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "product.updated",
+     "entity_type": "product",
+     "entity_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "before": {
+      "moq": null,
+      "unit": "pcs",
+      "is_active": true,
+      "carton_qty": 1000,
+      "is_quotable": false,
+      "default_lead_days_max": null,
+      "default_lead_days_min": null
+     },
+     "after": {
+      "moq": null,
+      "unit": "pcs",
+      "is_active": true,
+      "carton_qty": 1000,
+      "is_quotable": true,
+      "default_lead_days_max": 10,
+      "default_lead_days_min": 7
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:04.468733Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "before": null,
+     "after": {
+      "max_qty": null,
+      "min_qty": "50000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.38",
+      "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+      "valid_from": "2026-12-02 15:36:04.467485+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:02.464829Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "before": null,
+     "after": {
+      "max_qty": "49999",
+      "min_qty": "1000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.42",
+      "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+      "valid_from": "2026-12-02 15:36:02.463043+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T12:57:03.733048Z",
+     "actor_type": "system",
+     "actor_id": "cli",
+     "action": "catalogue.variant_linked",
+     "entity_type": "product",
+     "entity_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "before": {
+      "cms_product_id": null
+     },
+     "after": {
+      "by": "import",
+      "link_warning": null,
+      "cms_product_id": "ac-8325"
+     }
+    },
+    "<+1 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:12.011Z",
+   "screen": "panel:8325-01-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/catalogue/website-products/ac-8325/variants",
+   "status": 200,
+   "ms": 84,
+   "type": "application/json",
+   "keys": [
+    "availability",
+    "description",
+    "moq",
+    "packing",
+    "quantity_breaks",
+    "quotable",
+    "sku",
+    "unit"
+   ],
+   "body": [
+    {
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "description": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "packing": "1*500 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": false
+    },
+    {
+     "sku": "8325-01-ARF-1X1000-PCS",
+     "description": "8325 ALUMINIUM CONTAINER",
+     "packing": "1*1000 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": true
+    },
+    {
+     "sku": "8325-02-ARF-1X1000-PCS",
+     "description": "8325 LID",
+     "packing": "1*1000 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": false
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:14.945Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+   "status": 200,
+   "ms": 18,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+    "sku": "8325-02-ARF-1X1000-PCS",
+    "name": "8325 LID",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": false,
+    "custom_printing": false,
+    "default_lead_days_min": null,
+    "default_lead_days_max": null,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:16.211Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 200,
+   "ms": 18,
+   "type": "application/json",
+   "keys": [],
+   "body": []
+  },
+  {
+   "at": "2026-12-02T15:36:18.129Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "POST",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 201,
+   "ms": 29,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": {
+    "id": "01a23766-41df-7408-834b-8f0e5c1a759c",
+    "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+    "min_qty": "1000",
+    "max_qty": "49999",
+    "list_price": "0.20",
+    "min_price": "<redacted-present>",
+    "currency": "AED",
+    "valid_from": "2026-12-02T15:36:18.131533Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:18.164Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 200,
+   "ms": 12,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-41df-7408-834b-8f0e5c1a759c",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.200000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:18.131533Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:20.076Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "POST",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 201,
+   "ms": 53,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": {
+    "id": "01a23766-497e-7754-9188-f62d2c170551",
+    "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+    "min_qty": "50000",
+    "max_qty": null,
+    "list_price": "0.18",
+    "min_price": "<redacted-present>",
+    "currency": "AED",
+    "valid_from": "2026-12-02T15:36:20.092145Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:20.133Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 200,
+   "ms": 11,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-497e-7754-9188-f62d2c170551",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.180000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:20.092145Z"
+    },
+    {
+     "id": "01a23766-41df-7408-834b-8f0e5c1a759c",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.200000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:18.131533Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:23.734Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "PATCH",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+   "status": 200,
+   "ms": 20,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+    "sku": "8325-02-ARF-1X1000-PCS",
+    "name": "8325 LID",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products",
+   "status": 200,
+   "ms": 111,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-7866-72ea-be09-3f68ecf1679a",
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1000 pcs",
+      "catalogueCode": "AC-1"
+     },
+     "cms_product_id": "ac-8325",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+    },
+    {
+     "id": "01a236d4-786e-7795-be05-e30ed5ee01e7",
+     "sku": "1000ML-02-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 500 pcs",
+      "catalogueCode": "ARF-PLA CONTAINER"
+     },
+     "cms_product_id": "mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.474467Z"
+    },
+    {
+     "id": "01a236d4-7854-73ff-8b9b-9da2b0392b2e",
+     "sku": "1000-ML-RETAIL-02-ARF-1X5-PCS",
+     "name": "1000ML PLASTIC RECT CON/LID BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 5,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "5 pcs × 45 pkt",
+      "catalogueCode": "ARF-MWB-1000CC"
+     },
+     "cms_product_id": "sr-mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.667486Z"
+    },
+    {
+     "id": "01a236d4-7886-7101-874d-fa221065f703",
+     "sku": "14082-01-ARF-1X1500-PCS",
+     "name": "14082 /5115 ALUMINIUM CONTAINER",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 1500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1500 pcs",
+      "catalogueCode": "AP-19"
+     },
+     "cms_product_id": "cup-14082",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:08.230967Z"
+    },
+    "<+316 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "status": 200,
+   "ms": 136,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "sku": "8325-01-ARF-1X1000-PCS",
+    "name": "8325 ALUMINIUM CONTAINER",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 200,
+   "ms": 142,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.380000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:04.467485Z"
+    },
+    {
+     "id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.420000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:02.463043Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+   "status": 200,
+   "ms": 143,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+    "sku": "8325-02-ARF-1X1000-PCS",
+    "name": "8325 LID",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 200,
+   "ms": 150,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-497e-7754-9188-f62d2c170551",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.180000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:20.092145Z"
+    },
+    {
+     "id": "01a23766-41df-7408-834b-8f0e5c1a759c",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.200000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:18.131533Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/history?limit=50",
+   "status": 200,
+   "ms": 150,
+   "type": "application/json",
+   "keys": [
+    "action",
+    "actor_id",
+    "actor_type",
+    "after",
+    "at",
+    "before",
+    "brand",
+    "by",
+    "carton_qty",
+    "cms_product_id",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "entity_id",
+    "entity_type",
+    "erp_description",
+    "erp_packing",
+    "erp_part_no",
+    "is_active",
+    "is_quotable",
+    "link_warning",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "moq",
+    "product_id",
+    "sellable",
+    "sku",
+    "unit",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "at": "2026-12-02T15:36:08.289894Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "product.updated",
+     "entity_type": "product",
+     "entity_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "before": {
+      "moq": null,
+      "unit": "pcs",
+      "is_active": true,
+      "carton_qty": 1000,
+      "is_quotable": false,
+      "default_lead_days_max": null,
+      "default_lead_days_min": null
+     },
+     "after": {
+      "moq": null,
+      "unit": "pcs",
+      "is_active": true,
+      "carton_qty": 1000,
+      "is_quotable": true,
+      "default_lead_days_max": 10,
+      "default_lead_days_min": 7
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:04.468733Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "before": null,
+     "after": {
+      "max_qty": null,
+      "min_qty": "50000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.38",
+      "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+      "valid_from": "2026-12-02 15:36:04.467485+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:02.464829Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "before": null,
+     "after": {
+      "max_qty": "49999",
+      "min_qty": "1000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.42",
+      "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+      "valid_from": "2026-12-02 15:36:02.463043+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T12:57:03.733048Z",
+     "actor_type": "system",
+     "actor_id": "cli",
+     "action": "catalogue.variant_linked",
+     "entity_type": "product",
+     "entity_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "before": {
+      "cms_product_id": null
+     },
+     "after": {
+      "by": "import",
+      "link_warning": null,
+      "cms_product_id": "ac-8325"
+     }
+    },
+    "<+1 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:23.758Z",
+   "screen": "panel:8325-02-ARF-1X1000-PCS",
+   "method": "GET",
+   "path": "/v1/catalogue/website-products/ac-8325/variants",
+   "status": 200,
+   "ms": 175,
+   "type": "application/json",
+   "keys": [
+    "availability",
+    "description",
+    "moq",
+    "packing",
+    "quantity_breaks",
+    "quotable",
+    "sku",
+    "unit"
+   ],
+   "body": [
+    {
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "description": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "packing": "1*500 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": false
+    },
+    {
+     "sku": "8325-01-ARF-1X1000-PCS",
+     "description": "8325 ALUMINIUM CONTAINER",
+     "packing": "1*1000 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": true
+    },
+    {
+     "sku": "8325-02-ARF-1X1000-PCS",
+     "description": "8325 LID",
+     "packing": "1*1000 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": true
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:26.898Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 41,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    },
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a23708-65fa-72f2-8534-436d2ed18a06",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:53:46.875246Z",
+     "created_at": "2026-12-02T13:53:46.779571Z",
+     "overdue": true
+    },
+    {
+     "kind": "special_price",
+     "ref_id": "01a236e3-a501-75d7-ae7a-e5d93043c0d5",
+     "deal_id": "01a236e3-a439-7336-ab9d-68ec06e017cf",
+     "deal_number": "D-2026-00004",
+     "title": "Quote Q-2026-00001 v1 (special_price)",
+     "due_at": "2026-12-02T15:13:38.224542Z",
+     "created_at": "2026-12-02T13:13:38.224542Z",
+     "overdue": true
+    },
+    {
+     "kind": "buyer_message",
+     "ref_id": "58",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "Hello again, are you there?",
+     "due_at": null,
+     "created_at": "2026-12-02T13:53:52Z",
+     "overdue": false
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:27.663Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/catalogue/workbook",
+   "status": 200,
+   "ms": 271,
+   "type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+   "size": 22042
+  },
+  {
+   "at": "2026-12-02T15:36:28.751Z",
+   "screen": "workbook",
+   "method": "POST",
+   "path": "/v1/catalogue/workbook/preview",
+   "status": 200,
+   "ms": 135,
+   "type": "application/json"
+  },
+  {
+   "at": "2026-12-02T15:36:31.112Z",
+   "screen": "workbook",
+   "method": "POST",
+   "path": "/v1/catalogue/workbook/apply?token=249c9406e9e2665ca1ee6e3c47a8d9146f7a410e96365482500d60aaadf43306",
+   "status": 200,
+   "ms": 120,
+   "type": "application/json"
+  },
+  {
+   "at": "2026-12-02T15:36:31.235Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/products",
+   "status": 200,
+   "ms": 28,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-7866-72ea-be09-3f68ecf1679a",
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 1000 pcs",
+      "catalogueCode": "AC-1"
+     },
+     "cms_product_id": "ac-8325",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+    },
+    {
+     "id": "01a236d4-786e-7795-be05-e30ed5ee01e7",
+     "sku": "1000ML-02-ARF-1X500-PCS",
+     "name": "1000ML PLASTIC RECTANGULAR CONTAINER BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 500,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "1 × 500 pcs",
+      "catalogueCode": "ARF-PLA CONTAINER"
+     },
+     "cms_product_id": "mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.474467Z"
+    },
+    {
+     "id": "01a236d4-7854-73ff-8b9b-9da2b0392b2e",
+     "sku": "1000-ML-RETAIL-02-ARF-1X5-PCS",
+     "name": "1000ML PLASTIC RECT CON/LID BLACK",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 5,
+     "is_active": true,
+     "is_quotable": false,
+     "custom_printing": false,
+     "default_lead_days_min": null,
+     "default_lead_days_max": null,
+     "spec": {
+      "packing": "5 pcs × 45 pkt",
+      "catalogueCode": "ARF-MWB-1000CC"
+     },
+     "cms_product_id": "sr-mw-1000-black",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:12.667486Z"
+    },
+    {
+     "id": "01a236d4-7886-7101-874d-fa221065f703",
+     "sku": "14082-01-ARF-1X1500-PCS",
+     "name": "14082 /5115 ALUMINIUM CONTAINER",
+     "category_code": "ERP_FOR_SALE",
+     "unit": "pcs",
+     "moq": null,
+     "carton_qty": 1500,
+     "is_active": true,
+     "is_quotable": true,
+     "custom_printing": false,
+     "default_lead_days_min": 7,
+     "default_lead_days_max": 12,
+     "spec": {
+      "packing": "1 × 1500 pcs",
+      "catalogueCode": "AP-19"
+     },
+     "cms_product_id": "cup-14082",
+     "cms_published": true,
+     "cms_synced_at": "2026-12-02T12:57:08.230967Z"
+    },
+    "<+316 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/price-tiers",
+   "status": 200,
+   "ms": 46,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.380000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:04.467485Z"
+    },
+    {
+     "id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.420000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:02.463043Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "status": 200,
+   "ms": 51,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+    "sku": "8325-01-ARF-1X1000-PCS",
+    "name": "8325 ALUMINIUM CONTAINER",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/stock",
+   "status": 200,
+   "ms": 52,
+   "type": "application/json",
+   "keys": [
+    "id",
+    "item_type",
+    "material_code",
+    "product_id",
+    "quantity",
+    "reserved_quantity",
+    "unit"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-785c-76ff-b127-602a16b9951d",
+     "item_type": "finished",
+     "product_id": "01a236d4-7854-73ff-8b9b-9da2b0392b2e",
+     "material_code": null,
+     "quantity": "3.000",
+     "reserved_quantity": "0.000",
+     "unit": "1*5 PCS"
+    },
+    {
+     "id": "01a236d4-7869-745f-bb38-9ce5a32307be",
+     "item_type": "finished",
+     "product_id": "01a236d4-7866-72ea-be09-3f68ecf1679a",
+     "material_code": null,
+     "quantity": "34.000",
+     "reserved_quantity": "0.000",
+     "unit": "1*500 PCS"
+    },
+    {
+     "id": "01a236d4-7870-7646-abe5-21f49501a65b",
+     "item_type": "finished",
+     "product_id": "01a236d4-786e-7795-be05-e30ed5ee01e7",
+     "material_code": null,
+     "quantity": "75.000",
+     "reserved_quantity": "0.000",
+     "unit": "1*500 PCS"
+    },
+    {
+     "id": "01a236d4-7879-7377-a335-42efcdb468f3",
+     "item_type": "finished",
+     "product_id": "01a236d4-7877-7414-832a-517c9fc60ddb",
+     "material_code": null,
+     "quantity": "1501.000",
+     "reserved_quantity": "0.000",
+     "unit": "PIECES"
+    },
+    "<+316 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c10-73f3-8c61-c387de0c8fe8/history?limit=50",
+   "status": 200,
+   "ms": 61,
+   "type": "application/json",
+   "keys": [
+    "action",
+    "actor_id",
+    "actor_type",
+    "after",
+    "at",
+    "before",
+    "brand",
+    "by",
+    "carton_qty",
+    "cms_product_id",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "entity_id",
+    "entity_type",
+    "erp_description",
+    "erp_packing",
+    "erp_part_no",
+    "is_active",
+    "is_quotable",
+    "link_warning",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "moq",
+    "product_id",
+    "sellable",
+    "sku",
+    "unit",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "at": "2026-12-02T15:36:08.289894Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "product.updated",
+     "entity_type": "product",
+     "entity_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "before": {
+      "moq": null,
+      "unit": "pcs",
+      "is_active": true,
+      "carton_qty": 1000,
+      "is_quotable": false,
+      "default_lead_days_max": null,
+      "default_lead_days_min": null
+     },
+     "after": {
+      "moq": null,
+      "unit": "pcs",
+      "is_active": true,
+      "carton_qty": 1000,
+      "is_quotable": true,
+      "default_lead_days_max": 10,
+      "default_lead_days_min": 7
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:04.468733Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-0c75-7600-bf17-9bb951d64836",
+     "before": null,
+     "after": {
+      "max_qty": null,
+      "min_qty": "50000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.38",
+      "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+      "valid_from": "2026-12-02 15:36:04.467485+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:02.464829Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-04ae-76fa-bef2-55469e664526",
+     "before": null,
+     "after": {
+      "max_qty": "49999",
+      "min_qty": "1000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.42",
+      "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+      "valid_from": "2026-12-02 15:36:02.463043+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T12:57:03.733048Z",
+     "actor_type": "system",
+     "actor_id": "cli",
+     "action": "catalogue.variant_linked",
+     "entity_type": "product",
+     "entity_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+     "before": {
+      "cms_product_id": null
+     },
+     "after": {
+      "by": "import",
+      "link_warning": null,
+      "cms_product_id": "ac-8325"
+     }
+    },
+    "<+1 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/catalogue/website-products/ac-8325/variants",
+   "status": 200,
+   "ms": 61,
+   "type": "application/json",
+   "keys": [
+    "availability",
+    "description",
+    "moq",
+    "packing",
+    "quantity_breaks",
+    "quotable",
+    "sku",
+    "unit"
+   ],
+   "body": [
+    {
+     "sku": "1000ML-01-ARF-1X500-PCS",
+     "description": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR",
+     "packing": "1*500 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": false
+    },
+    {
+     "sku": "8325-01-ARF-1X1000-PCS",
+     "description": "8325 ALUMINIUM CONTAINER",
+     "packing": "1*1000 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": true
+    },
+    {
+     "sku": "8325-02-ARF-1X1000-PCS",
+     "description": "8325 LID",
+     "packing": "1*1000 PCS",
+     "unit": "pcs",
+     "availability": "in_stock",
+     "moq": null,
+     "quantity_breaks": [],
+     "quotable": true
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+   "status": 200,
+   "ms": 63,
+   "type": "application/json",
+   "keys": [
+    "carton_qty",
+    "catalogueCode",
+    "category_code",
+    "cms_product_id",
+    "cms_published",
+    "cms_synced_at",
+    "custom_printing",
+    "default_lead_days_max",
+    "default_lead_days_min",
+    "id",
+    "is_active",
+    "is_quotable",
+    "moq",
+    "name",
+    "packing",
+    "sku",
+    "spec",
+    "unit"
+   ],
+   "body": {
+    "id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+    "sku": "8325-02-ARF-1X1000-PCS",
+    "name": "8325 LID",
+    "category_code": "ERP_FOR_SALE",
+    "unit": "pcs",
+    "moq": null,
+    "carton_qty": 1000,
+    "is_active": true,
+    "is_quotable": true,
+    "custom_printing": false,
+    "default_lead_days_min": 7,
+    "default_lead_days_max": 10,
+    "spec": {
+     "packing": "1 × 1000 pcs",
+     "catalogueCode": "AC-1"
+    },
+    "cms_product_id": "ac-8325",
+    "cms_published": true,
+    "cms_synced_at": "2026-12-02T14:26:16.969168Z"
+   }
+  },
+  {
+   "at": "2026-12-02T15:36:31.236Z",
+   "screen": "workbook",
+   "method": "GET",
+   "path": "/v1/products/01a236d4-7c17-7396-8d3b-cc442aaf4c9d/price-tiers",
+   "status": 200,
+   "ms": 67,
+   "type": "application/json",
+   "keys": [
+    "currency",
+    "id",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "product_id",
+    "valid_from"
+   ],
+   "body": [
+    {
+     "id": "01a23766-497e-7754-9188-f62d2c170551",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "50000.00",
+     "max_qty": null,
+     "list_price": "0.180000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:20.092145Z"
+    },
+    {
+     "id": "01a23766-41df-7408-834b-8f0e5c1a759c",
+     "product_id": "01a236d4-7c17-7396-8d3b-cc442aaf4c9d",
+     "min_qty": "1000.00",
+     "max_qty": "49999.00",
+     "list_price": "0.200000",
+     "min_price": "<redacted-present>",
+     "currency": "AED",
+     "valid_from": "2026-12-02T15:36:18.131533Z"
+    }
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:34.264Z",
+   "screen": "price-history",
+   "method": "GET",
+   "path": "/v1/price-list/history?limit=100",
+   "status": 200,
+   "ms": 17,
+   "type": "application/json",
+   "keys": [
+    "action",
+    "actor_id",
+    "actor_type",
+    "after",
+    "at",
+    "before",
+    "categories_changed",
+    "entity_id",
+    "entity_type",
+    "file_sha256",
+    "list_price",
+    "max_qty",
+    "min_price",
+    "min_qty",
+    "price_lists_changed",
+    "product_id",
+    "products",
+    "products_created",
+    "products_updated",
+    "rows",
+    "source",
+    "valid_from",
+    "website_drafts"
+   ],
+   "body": [
+    {
+     "at": "2026-12-02T15:36:31.125196Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "catalogue.workbook_applied",
+     "entity_type": "catalogue",
+     "entity_id": "2026-12-02T15:36:31.123294+00:00",
+     "before": null,
+     "after": {
+      "file_sha256": "5962f1da740e3c4408b73e2d72640e152917a772158e590c09db2b7c5c98876d",
+      "website_drafts": 0,
+      "products_created": 0,
+      "products_updated": 2,
+      "categories_changed": 0,
+      "price_lists_changed": 2
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:31.125196Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-74f5-759f-bd51-cae8491c1f8d",
+     "before": null,
+     "after": {
+      "source": "workbook",
+      "max_qty": null,
+      "min_qty": "10000",
+      "min_price": "<redacted-present>",
+      "list_price": "1.10",
+      "product_id": "01a236d4-78cf-711c-8fb6-328238e0b959",
+      "valid_from": "2026-12-02 15:36:31.123294+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:31.125196Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-74f3-748b-b925-0447c651a96e",
+     "before": null,
+     "after": {
+      "source": "workbook",
+      "max_qty": "9999",
+      "min_qty": "200",
+      "min_price": "<redacted-present>",
+      "list_price": "1.20",
+      "product_id": "01a236d4-78cf-711c-8fb6-328238e0b959",
+      "valid_from": "2026-12-02 15:36:31.123294+00:00"
+     }
+    },
+    {
+     "at": "2026-12-02T15:36:31.125196Z",
+     "actor_type": "user",
+     "actor_id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "action": "price_tier.created",
+     "entity_type": "price_tier",
+     "entity_id": "01a23766-74f2-7319-a470-2c96cf93edce",
+     "before": null,
+     "after": {
+      "source": "workbook",
+      "max_qty": null,
+      "min_qty": "60000",
+      "min_price": "<redacted-present>",
+      "list_price": "0.31",
+      "product_id": "01a236d4-7886-7101-874d-fa221065f703",
+      "valid_from": "2026-12-02 15:36:31.123294+00:00"
+     }
+    },
+    "<+10 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T15:36:38.101Z",
+   "screen": "erp-import",
+   "method": "POST",
+   "path": "/v1/catalogue/erp-import?dry_run=true",
+   "status": 200,
+   "ms": 829,
+   "type": "application/json"
+  }
+ ],
+ "console": [],
+ "pageErrors": [],
+ "failed": [],
+ "bodies": [],
+ "screen": "erp-import"
+}

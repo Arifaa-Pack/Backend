@@ -1,30 +1,28 @@
 name: release
 
-# Tag v* -> build the amd64 app and speech images -> push to GitHub Container Registry -> point Coolify's app stack
-# at the new image (by digest) -> redeploy -> wait for the deployment and /healthz. D49.
-# Staging is redeployed on every tag; production by a manual run with target=production, from a tag only.
+# Tag v* -> full CI -> build the amd64 app and speech images -> push to GitHub Container Registry -> deploy the app
+# image (by digest) to the Arifa cPanel server over SSH -> wait for /healthz. D49; #361 (23 Dec): the cPanel server
+# with rootless Podman is the production server (docs/DEDICATED_SERVER_SETUP.md), there is no staging server.
+# A tag deploys to the `production` environment (its required reviewers approve first). A manual run builds and
+# pushes the images; it deploys only when started from a v* tag.
 #
-# Not a rolling restart (M5): Coolify's Docker Compose deploy is `docker compose up -d`, which recreates each
-# container in place. `migrate` runs first; the api is down for the seconds its container takes to restart; workers
-# finish running jobs within their stop_grace_period (compose.app.yml). Migrations must stay expand / contract.
+# On the server the key can run one thing: infra/cpanel/kx-deploy-gate.sh (forced command in kx's authorized_keys),
+# which accepts only `deploy app <ghcr ref@sha256>` and calls kx-stack.sh: pull the image first, write it into
+# ~/secrets/compose.env (the old value goes to deploy-history.log), run migrate, recreate api / workers / beat.
+# Not a rolling restart (M5): the api is down for the seconds its container takes to restart; workers finish running
+# jobs within their stop_grace_period (compose.app.yml). Migrations must stay expand / contract.
 #
-# Repository / environment settings (docs/DEPLOYMENT.md "Release pipeline"):
-#   secrets   COOLIFY_TOKEN (Coolify API token: write + deploy, not root),
-#             CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (Cloudflare Access service token in front of the API)
-#   variables COOLIFY_URL (the Access-protected API hostname), COOLIFY_STAGING_UUID, COOLIFY_PRODUCTION_UUID,
-#             KX_HEALTH_URL per environment (https://api.<domain>/healthz)
-#   environments `staging` and `production`; production: required reviewers + deployment branch/tag rule `v*` (M3)
+# Environment `production` settings (docs/DEPLOYMENT.md "Release pipeline"):
+#   secrets   KX_DEPLOY_SSH_KEY (the private half of the deploy key, ed25519, made for GitHub only),
+#             KX_DEPLOY_KNOWN_HOSTS (ssh-keyscan -p <port> <host> output, checked once by hand against the server)
+#   variables KX_DEPLOY_HOST (162.0.220.29), KX_DEPLOY_USER (kx), KX_DEPLOY_PORT (22),
+#             KX_HEALTH_URL (https://api.arifa.parts/healthz)
+#   required reviewers + deployment tag rule `v*` (M3)
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      target:
-        description: Coolify environment to redeploy
-        type: choice
-        options: [staging, production]
-        default: staging
 
 # M3: nothing by default; each job asks for what it needs
 permissions: {}
@@ -96,64 +94,47 @@ jobs:
 
   deploy:
     needs: images
+    # M3: production only from a release tag (the environment's deployment rule in GitHub says the same; this keeps
+    # it true if that setting is ever loosened)
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: {}
-    environment: ${{ inputs.target || 'staging' }}
+    environment: production
     env:
-      TARGET: ${{ inputs.target || 'staging' }}
       APP_REF: ${{ needs.images.outputs.app_ref }}
-      COOLIFY_URL: ${{ vars.COOLIFY_URL }}
-      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-      UUID: ${{ (inputs.target || 'staging') == 'production' && vars.COOLIFY_PRODUCTION_UUID || vars.COOLIFY_STAGING_UUID }}
+      DEPLOY_HOST: ${{ vars.KX_DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.KX_DEPLOY_USER || 'kx' }}
+      DEPLOY_PORT: ${{ vars.KX_DEPLOY_PORT || '22' }}
       HEALTH_URL: ${{ vars.KX_HEALTH_URL }}
+      DEPLOY_SSH_KEY: ${{ secrets.KX_DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.KX_DEPLOY_KNOWN_HOSTS }}
     steps:
-      # M3: production only from a release tag, whatever branch a manual run was started on (the environment's
-      # deployment rule in GitHub says the same; this keeps it true if that setting is ever loosened)
       - name: Guard
         run: |
-          if [[ "$TARGET" == "production" && "$GITHUB_REF_TYPE" != "tag" ]]; then
-            echo "::error::production deploys run from a v* tag only (this run: ${GITHUB_REF_TYPE} ${GITHUB_REF_NAME})"
-            exit 1
-          fi
-          for v in COOLIFY_URL COOLIFY_TOKEN UUID HEALTH_URL APP_REF; do
-            [[ -n "${!v}" ]] || { echo "::error::${v} is not set for environment ${TARGET}"; exit 1; }
+          for v in APP_REF DEPLOY_HOST DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS HEALTH_URL; do
+            [[ -n "${!v}" ]] || { echo "::error::${v} is not set for the production environment"; exit 1; }
           done
 
-      # M1: set the immutable image reference, deploy, and fail unless Coolify finishes and /healthz answers.
-      # Coolify API v4 (verify the paths against the installed version: a Docker Compose resource created from a
-      # Git repository is an "application"; if it was created as a "service", use /services/{uuid}/envs).
-      - name: Coolify deploy
+      # M1: the immutable image reference; the server pulls it before anything stops, and fails unless the api
+      # answers on 127.0.0.1 within 5 minutes (kx-stack.sh deploy). Host key pinned: never accept a new one here.
+      - name: Deploy over SSH
         run: |
           set -euo pipefail
-          auth=(-H "Authorization: Bearer ${COOLIFY_TOKEN}" -H "Accept: application/json")
-          if [[ -n "${CF_ACCESS_CLIENT_ID}" ]]; then
-            auth+=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
-          fi
-          api() { curl -fsS -m 30 --retry 3 "${auth[@]}" "$@"; }
+          umask 077
+          dir="${RUNNER_TEMP}/kx-ssh"
+          mkdir -p "$dir"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$dir/known_hosts"
+          echo "deploy app ${APP_REF}"
+          ssh -i "$dir/key" -p "$DEPLOY_PORT" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+              "${DEPLOY_USER}@${DEPLOY_HOST}" "deploy app ${APP_REF}"
 
-          echo "KX_APP_IMAGE=${APP_REF}"
-          jq -n --arg v "$APP_REF" '{key: "KX_APP_IMAGE", value: $v}' \
-            | api -X PATCH -H "Content-Type: application/json" --data @- \
-                "${COOLIFY_URL}/api/v1/applications/${UUID}/envs" >/dev/null
-
-          dep="$(api "${COOLIFY_URL}/api/v1/deploy?uuid=${UUID}&force=false" | jq -r '.deployments[0].deployment_uuid // empty')"
-          [[ -n "$dep" ]] || { echo "::error::Coolify returned no deployment id"; exit 1; }
-          echo "deployment ${dep}"
-
-          status=""
-          for _ in $(seq 1 120); do   # 20 minutes
-            status="$(api "${COOLIFY_URL}/api/v1/deployments/${dep}" | jq -r '.status // empty')"
-            case "$status" in
-              finished) break ;;
-              failed|cancelled*|error) echo "::error::Coolify deployment ${dep}: ${status}"; exit 1 ;;
-            esac
-            sleep 10
-          done
-          [[ "$status" == "finished" ]] || { echo "::error::deployment ${dep} still '${status}' after 20 minutes"; exit 1; }
-
+      - name: Health through Apache and HTTPS
+        run: |
           for _ in $(seq 1 30); do    # 5 minutes
             if curl -fsS -m 10 -o /dev/null "$HEALTH_URL"; then echo "healthy: ${HEALTH_URL}"; exit 0; fi
             sleep 10

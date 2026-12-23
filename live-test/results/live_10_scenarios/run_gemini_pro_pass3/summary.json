@@ -1,0 +1,32 @@
+[
+ [
+  "s01_happy_path_website_to_won",
+  true,
+  10,
+  10
+ ],
+ [
+  "s06_salesperson_does_not_respond",
+  true,
+  3,
+  3
+ ],
+ [
+  "s06b_approval_ladder_live",
+  true,
+  5,
+  5
+ ],
+ [
+  "s08_md_takes_over",
+  true,
+  5,
+  5
+ ],
+ [
+  "s10_buyer_tries_to_trick_the_ai",
+  true,
+  5,
+  5
+ ]
+]

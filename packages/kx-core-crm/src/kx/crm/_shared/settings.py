@@ -13,16 +13,18 @@ import time as _time
 from collections.abc import Callable
 from datetime import time, timedelta
 from decimal import Decimal
-from typing import Any, Literal, Self
+from typing import Any, Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.currencies import currency_of
 from kx.core.db import get_or_404
-from kx.core.errors import RuleViolation
+from kx.core.errors import NotFound, RuleViolation
 from kx.core.event_payloads import SettingsChanged
+from kx.core.price_guard import extract_prices
 from kx.core.timewindow import Window
 from kx.crm._shared.company_profile import CompanyProfile
 from kx.crm._shared.journal import Actor, Emit, record
@@ -54,6 +56,23 @@ AssignmentRule = Literal["language", "country", "category"]
 ReportRecipient = Literal["manager", "md", "admin"]
 
 
+# OPEN_QUESTIONS #142 (decided 3 Dec): switches that no code reads. "Commented out" for now: left out of
+# the Settings screen and refused by PUT; their rows (01_crm.sql seed) are deleted before go-live by a CRM
+# revision (GO_LIVE_CHECKLIST E). The v2 features are switched by the settings `features.*` (D14); only
+# `ai_enabled` acts.
+RETIRED_FLAGS: Final = frozenset(
+    {"price_scraping", "news_digest", "indicative_price_range", "ai_outbound_calls_uae"}
+)
+# #264 (16 Dec): crm_0038 deleted the retired switches; what each remaining one does and its default
+FLAG_INFO: Final[dict[str, tuple[str, bool]]] = {
+    "ai_enabled": (
+        "The company-wide AI on / off: off, the AI answers no buyer on any channel and the sales team "
+        "replies (the website shows the enquiry form). The kill switch's levels and channels act besides it.",
+        True,
+    ),
+}
+
+
 class BusinessSettings(BaseModel):
     """Typed view of crm.settings. Defaults mirror the DDL seed so a missing row never breaks a rule."""
 
@@ -66,8 +85,6 @@ class BusinessSettings(BaseModel):
     alert_hours: Hours = _alias("approval.alert_hours", Hours(start=time(8), end=time(22), tz="Asia/Dubai"))
     below_range_reply_minutes: int = _alias("negotiation.below_range_reply_minutes", 60, gt=0)
     contact_hours: Hours = _alias("contact.hours", Hours(start=time(9), end=time(18)))
-    followup_cadence_days: tuple[int, ...] = _alias("followup.cadence_days", (2, 5, 10))
-    followup_max_per_week: int = _alias("followup.max_per_week", 2, ge=0)
     quote_validity_days: int = _alias("quote.validity_days", 7, ge=1, le=60)
     vat_pct_domestic: Decimal = _alias("quote.vat_pct_domestic", Decimal(5), ge=0)
     stale_warn_days: int = _alias("pricing.stale_warn_days", 3, ge=0)
@@ -76,26 +93,25 @@ class BusinessSettings(BaseModel):
     grant_ttl_hours: int = _alias("grant.ttl_hours", 48, gt=0)
     assistant_name: str = _alias("ai.assistant_name", "Sara", min_length=1)
     max_concessions_default: int = _alias("ai.max_concessions_default", 3, ge=0, le=10)
-    retention_audio_days: int = _alias("retention.audio_days", 90, gt=0)
-    retention_open_lead_chat_months: int = _alias("retention.open_lead_chat_months", 24, gt=0)
-    retention_won_customer_years: int = _alias("retention.won_customer_years", 5, gt=0)
-    retention_lost_lead_months: int = _alias("retention.lost_lead_months", 12, gt=0)
+    # §22, switched off by #73 (1 Dec: nothing is deleted or anonymised for now): 0 = never (crm_0027 sets 0)
+    retention_open_lead_chat_months: int = _alias("retention.open_lead_chat_months", 0, ge=0)
+    retention_won_customer_years: int = _alias("retention.won_customer_years", 0, ge=0)
+    retention_lost_lead_months: int = _alias("retention.lost_lead_months", 0, ge=0)
     # ---- 5 Nov flow (docs/V1_CHANGE_PLAN.md WP1 seed); defaults mirror the seed
     pricing_mode: Literal["price_list", "cost"] = _alias("pricing.mode", "price_list")  # D6; cost = v2
     vat_pct_export: Decimal = _alias("quote.vat_pct_export", Decimal(0), ge=0)  # §10
     default_incoterm: Incoterm = _alias("quote.default_incoterm", "EXW")  # §11.2, D6
-    # §11.2 "Terms: payment terms (advance %, balance)... default terms; salesperson can edit". The advance
-    # % per customer type (§15.1) is still to confirm, so the default names no % (docs/OPEN_QUESTIONS.md).
-    payment_terms_text: str = _alias(
-        "quote.payment_terms_text", "Advance payment is required before production starts.", min_length=1
-    )
+    # #7 (1 Dec): in v1 nobody but the salesperson talks about payment, so the quote prints no payment terms
+    # by default (crm_0024 clears the old default); a salesperson may still type terms on one quote
+    payment_terms_text: str | None = _alias("quote.payment_terms_text", None)
     # §8 "delivery country ... sets currency": ISO-2 country -> ISO currency; unlisted countries quote in AED
     currency_by_country: dict[str, str] = _alias("quote.currency_by_country", {})
     max_steps: int = _alias("negotiation.max_steps", 3, ge=0, le=10)  # §12.1, D7
     free_samples_allowed: bool = _alias("negotiation.free_samples_allowed", False)  # §12.2 rule 6
     change_request_sla_working_hours: int = _alias("change_request.sla_working_hours", 4, gt=0)  # §13, D12
+    # D65 (#113): working hours without a staff reply on a taken-over channel before the AI holding line
+    takeover_fallback_hours: int = _alias("takeover.ai_fallback_hours", 12, gt=0)
     reminder_minutes: tuple[int, int, int] = _alias("approval.reminder_minutes", (30, 60, 120))  # §16, D4
-    followup_lost_after_days: int = _alias("followup.lost_after_days", 14, gt=0)  # §16, D15
     assignment_rules: tuple[AssignmentRule, ...] = _alias("assignment.rules", ())  # §9, D5
     feature_scraping: bool = _alias("features.scraping", False)  # D14 (v2)
     feature_delivery_calc: bool = _alias("features.delivery_calc", False)  # D14 (v2)
@@ -120,8 +136,21 @@ class BusinessSettings(BaseModel):
     report_recipients: tuple[ReportRecipient, ...] = _alias("reports.recipients", ("manager", "md"))
     # 18 Nov: letterhead, logo and bank details staff edit in the CRM (empty = company.yaml)
     company_profile: CompanyProfile = _alias("company.profile", CompanyProfile())
-    # D61: stock below this (in the item's unit) is "limited" to buyers; none in stock = "made to order"
-    stock_limited_below: Decimal = _alias("stock.limited_below", Decimal(10), ge=0)
+    # #274 / #277 (16 Dec): the staff sign-in lock-outs, changed by the manager, the MD or the admin
+    # (crm_0035): wrong passwords or codes from one PC lock that PC out; from all PCs, the whole account
+    auth_max_failed_attempts: int = _alias("auth.max_failed_attempts", 5, ge=1, le=100)
+    auth_account_lock_failures: int = _alias("auth.account_lock_failures", 50, ge=1, le=10_000)
+    auth_lockout_minutes: int = _alias("auth.lockout_minutes", 15, ge=1, le=1440)
+    # #212 (16 Dec): a price-list upload that moves a list price by more than this % needs an extra confirm
+    pricing_big_change_pct: Decimal = _alias("pricing.big_change_pct", Decimal(30), gt=0, le=1000)
+    # #219 (16 Dec): Arifa's own extra terms or disclaimer, printed last under "Terms" on every quotation
+    # ({"en": ..., "ar": ...}; an empty text prints nothing); crm_0037
+    quote_extra_terms: dict[str, str] = _alias("quote.extra_terms", {})
+    # #232 (16 Dec): one win-back message 3 days after LOST, drafted by the AI and sent only when the
+    # salesperson approves it (changes SRS §16, Arifa to approve: the switch); on WhatsApp outside the
+    # 24-hour window it goes as this approved template ({{1}} the buyer's name, {{2}} the message); crm_0042
+    winback_enabled: bool = _alias("winback.enabled", True)
+    winback_template: str = _alias("winback.template", "winback", min_length=1)
     flags: dict[str, bool] = Field(default_factory=dict)
 
     @property
@@ -132,9 +161,6 @@ class BusinessSettings(BaseModel):
     def _consistent(self) -> Self:
         if self.stale_block_days < self.stale_warn_days:
             raise ValueError("pricing.stale_block_days must be >= pricing.stale_warn_days")
-        days = self.followup_cadence_days
-        if any(d <= 0 for d in days) or list(days) != sorted(set(days)):
-            raise ValueError("followup.cadence_days must be increasing positive days")
         if self.alert_hours.tz is None:
             raise ValueError("approval.alert_hours needs a tz")
         mins = self.reminder_minutes
@@ -144,11 +170,34 @@ class BusinessSettings(BaseModel):
             raise ValueError("assignment.rules lists a rule twice")
         if any(len(k) != 2 or len(v) != 3 for k, v in self.currency_by_country.items()):
             raise ValueError("quote.currency_by_country maps ISO-2 countries to ISO-3 currencies")
+        if self.auth_account_lock_failures < self.auth_max_failed_attempts:
+            raise ValueError(
+                "auth.account_lock_failures (all PCs) must be at least auth.max_failed_attempts (one PC)"
+            )
+        self._check_extra_terms()
         return self
 
+    def _check_extra_terms(self) -> None:
+        """#219: English and Arabic only, short, and never an amount (prices come only from the quote)."""
+        terms = self.quote_extra_terms
+        if set(terms) - {"en", "ar"}:
+            raise ValueError("quote.extra_terms holds an English (en) and an Arabic (ar) text only")
+        if any(len(t) > 1000 for t in terms.values()):
+            raise ValueError("quote.extra_terms: at most 1,000 characters per language")
+        amounts = [m for t in terms.values() for m in extract_prices(t)]
+        if any(m.currency is not None and not m.is_percentage for m in amounts):
+            raise ValueError("quote.extra_terms may not contain an amount with a currency")
+
+    def extra_terms(self, language: str) -> str | None:
+        """#219: the extra terms in the quotation's language (English when that one is empty), or None."""
+        text = (self.quote_extra_terms.get(language) or self.quote_extra_terms.get("en") or "").strip()
+        return text or None
+
     def quote_currency(self, country: str | None, fallback: str = "AED") -> str:
-        """§8: the delivery country sets the quote currency (AED unless the setting maps it)."""
-        return self.currency_by_country.get((country or "").upper(), fallback).upper()
+        """§8 / #6 (1 Dec): the delivery country's own currency (ISO 4217, `kx.core.currencies`); the
+        manager's map wins for a country; AED when no country is known."""
+        key = (country or "").upper()
+        return (self.currency_by_country.get(key) or currency_of(key) or fallback).upper()
 
     def vat_for(self, country: str | None) -> Decimal:
         """§10: 5 % inside the UAE, 0 % for exports (both settings). No country yet = domestic."""
@@ -233,7 +282,9 @@ class SettingsService:
         return parsed
 
     async def set_flag(self, session: AsyncSession, key: str, enabled: bool, actor: Actor) -> None:
-        """Kill switches (ai_enabled, ai_outbound_calls_uae ...)."""
+        """The company-wide switches (today only `ai_enabled`, the AI kill switch; #142)."""
+        if key in RETIRED_FLAGS:
+            raise NotFound(f"unknown feature flag {key!r}")
         row = await get_or_404(session, FeatureFlag, key, f"unknown feature flag {key!r}", lock=True)
         before = row.enabled
         row.enabled, row.updated_by = enabled, actor.user_id

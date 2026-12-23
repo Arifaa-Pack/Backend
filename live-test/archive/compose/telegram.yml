@@ -1,0 +1,21 @@
+# The real Telegram (3 Dec): the bot in .env instead of the stand-in (fake_services.py /telegram). Layered on
+# live.yml, usually with claude.yml for the real Claude:
+#   docker compose -p kxuser -f live-test/compose/live.yml -f live-test/compose/frontends.yml \
+#     -f live-test/compose/claude.yml -f live-test/compose/telegram.yml --env-file .env \
+#     up -d --force-recreate api worker worker-ai beat
+# Telegram delivers messages only to a public HTTPS address and this PC has none, so
+# live-test/scripts/telegram_forward.py collects the bot's new messages (getUpdates) and hands each one to the
+# stack's own webhook with the secret, exactly as Telegram would. The bot must have no webhook set.
+# The token, secret and bot name come from .env (KX_AUTO_TELEGRAM__*); nothing here is printed or committed.
+# Switch back to the stand-in by recreating without this file.
+x-telegram: &telegram
+  KX_AUTO_TELEGRAM__API_BASE_URL: https://api.telegram.org
+  KX_AUTO_TELEGRAM__BOT_TOKEN: ${KX_AUTO_TELEGRAM__BOT_TOKEN:?set the bot token in .env}
+  KX_AUTO_TELEGRAM__WEBHOOK_SECRET: ${KX_AUTO_TELEGRAM__WEBHOOK_SECRET:?set the webhook secret in .env}
+  KX_AUTO_TELEGRAM__BOT_USERNAME: ${KX_AUTO_TELEGRAM__BOT_USERNAME:-}
+
+services:
+  api: { environment: *telegram }
+  worker: { environment: *telegram }
+  worker-ai: { environment: *telegram }
+  beat: { environment: *telegram }

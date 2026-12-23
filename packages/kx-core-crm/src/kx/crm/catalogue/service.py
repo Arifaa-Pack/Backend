@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.event_payloads import ProductPublished
 from kx.core.no_prices import drop_price_keys
 from kx.crm._shared.journal import Actor, record
-from kx.crm.catalogue.variants import link_unlinked, remember_website_product
+from kx.crm.catalogue.variants import Links, link_unlinked, remember_website_product
 from kx.crm.models import Product
 
 _ACTOR = Actor.system("cms_sync")
@@ -35,7 +35,13 @@ _ACTOR = Actor.system("cms_sync")
 async def mirror_product(session: AsyncSession, p: ProductPublished, now: datetime) -> list[Product]:
     """The variants of the published website product, updated (empty when no ERP item is linked yet)."""
     await remember_website_product(session, p)
-    linked, ambiguous = await link_unlinked(session) if p.published else (0, 0)
+    if p.published:  # #173 / #205: the CRM item this draft was proposed for is linked to it at once
+        proposed = select(Product).where(
+            Product.cms_product_id.is_(None), Product.spec["_cms_proposed"].astext == p.cms_id
+        )
+        for item in (await session.execute(proposed.with_for_update())).scalars():
+            item.cms_product_id = p.cms_id
+    links = await link_unlinked(session, actor=_ACTOR) if p.published else Links()
     linked_here = func.lower(Product.cms_product_id) == p.cms_id.lower()
     variants = list((await session.execute(select(Product).where(linked_here).with_for_update())).scalars())
     descriptive = drop_price_keys(p.spec)
@@ -54,8 +60,8 @@ async def mirror_product(session: AsyncSession, p: ProductPublished, now: dateti
         after={
             "name": p.name,
             "variants": len(variants),
-            "newly_linked": linked,
-            "ambiguous": ambiguous,
+            "newly_linked": links.linked,
+            "ambiguous": len(links.ambiguous),
             "cms_published": p.published,
         },
     )

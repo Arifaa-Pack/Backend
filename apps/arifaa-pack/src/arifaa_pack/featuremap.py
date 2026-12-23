@@ -13,14 +13,14 @@ LangGraph checkpointer, a job kicker that sends nothing), and the result is walk
   the platform functions each endpoint references (its bytecode names, resolved against its globals);
 * jobs / periodic: the `JobRunner` task table and the Beat entries (`arifaa_pack.schedule`).
 
-Nothing connects to PostgreSQL, Redis, R2 or a vendor. Settings come from the process environment (the
-defaults in CI); a setting that switches wiring on or off (Chromium present, Stalwart enabled ...) changes
-`injected_at`, which is why the Markdown form leaves it out. Output is sorted so two runs diff cleanly.
+Nothing connects to PostgreSQL, Redis, the file store or a vendor. Settings come from the process environment
+(the defaults in CI); a setting that switches wiring on or off (Chromium present, Stalwart enabled ...)
+changes `injected_at`, which is why the Markdown form leaves it out. Output is sorted so two runs diff
+cleanly.
 """
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import dataclasses
 import dis
@@ -42,6 +42,7 @@ from typing import Any, Final
 from fastapi import FastAPI
 from fastapi.routing import APIRoute, APIWebSocketRoute
 
+from arifaa_pack import aio
 from kx.core import events as ev
 from kx.core.event_payloads import PAYLOADS
 from kx.core.jobs import Kick
@@ -651,7 +652,7 @@ async def collect() -> FeatureMap:
 
 
 def build_map() -> FeatureMap:
-    return asyncio.run(collect())
+    return aio.run(collect())
 
 
 def _norm(text: str) -> str:

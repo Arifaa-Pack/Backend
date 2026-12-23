@@ -10,6 +10,8 @@ pointing at a PDF that does not exist.
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Final, Literal, cast
 from zoneinfo import ZoneInfo
@@ -18,11 +20,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.errors import RuleViolation
 from kx.core.event_payloads import QuoteApproved, QuoteNotDelivered, QuoteResendRequested
-from kx.core.identity import priced_content_sha256, sha256_hex
+from kx.core.identity import phone_kind, priced_content_sha256, sha256_hex
+from kx.core.money import MONEY_PLACES, q
+from kx.core.texts import TEXTS
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
+from kx.crm.catalogue import api as catalogue
 from kx.crm.company import api as company_svc
 from kx.crm.contacts import api as phone
 from kx.crm.deals import api as deal_svc
@@ -34,14 +40,24 @@ from kx.crm.models import (
     Deal,
     DealRequirement,
     DeliveryEstimateRow,
+    Product,
     Quote,
     QuoteLine,
+    QuoteLineTier,
     QuoteSendGrant,
     QuoteVersion,
     User,
 )
 from kx.crm.quotes.grants import GrantPolicy, SendChannel, issue_grant, recipient
-from kx.crm.quotes.pdf import DocLine, QuoteDocument, SalesContact, pdf_key, quote_message
+from kx.crm.quotes.pdf import (
+    DocLine,
+    QuoteDocument,
+    SalesContact,
+    pdf_key,
+    placeholder_fields,
+    quote_message,
+)
+from kx.crm.quotes.terms import clauses_for, terms_language
 
 _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (quotes imports this module)
 
@@ -50,9 +66,36 @@ def local_today(now: datetime, s: BusinessSettings) -> date:
     return now.astimezone(ZoneInfo(s.alert_hours.tz or "Asia/Dubai")).date()
 
 
+async def has_negotiated_price(session: AsyncSession, version: QuoteVersion) -> bool:
+    """A price a person set, not the catalogue: a line sold below its frozen list price (a negotiated step or
+    an approved special price, #130) or a line priced by hand (a custom item: no tier snapshot, D8). Such a
+    quote keeps a 7-day validity and is never re-priced in one click; a list-price quote has no end date
+    (rule A, 3 Dec)."""
+    rows = await session.execute(
+        select(QuoteLine.unit_price, QuoteLineTier.list_price)
+        .outerjoin(QuoteLineTier, QuoteLineTier.quote_line_id == QuoteLine.id)
+        .where(QuoteLine.quote_version_id == version.id)
+    )
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+
 async def lines_of(session: AsyncSession, version_id: object) -> list[QuoteLine]:
     stmt = select(QuoteLine).where(QuoteLine.quote_version_id == version_id).order_by(QuoteLine.line_no)
     return list((await session.execute(stmt)).scalars())
+
+
+async def line_packs(
+    session: AsyncSession, lines: Sequence[QuoteLine]
+) -> dict[uuid.UUID, tuple[int | None, str | None]]:
+    """#114 / #109: each product's pieces per carton and the brand its quote line names, read once for the
+    PDF and for the staff approval screen (CRM-03), so both show the same cartons and brand."""
+    ids = [ln.product_id for ln in lines if ln.product_id]
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Product.id, Product.carton_qty, Product.brand).where(Product.id.in_(ids))
+    )
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
 
 
 async def build_document(
@@ -72,10 +115,13 @@ async def build_document(
         if version.delivery_estimate_id
         else None
     )
-    assert version.valid_until is not None
     signer = await session.get(User, version.signed_by_user_id) if version.signed_by_user_id else None
+    packs = await line_packs(session, lines)
+    cartons = {pid: per for pid, (per, _) in packs.items()}
+    brands = {pid: brand for pid, (_, brand) in packs.items()}
     return QuoteDocument(
         number=quote.number,
+        order_ref=await session.scalar(select(Deal.number).where(Deal.id == quote.deal_id)),
         version_no=version.version_no,
         issued_on=issued_on,
         valid_until=version.valid_until,
@@ -84,7 +130,16 @@ async def build_document(
         buyer_name=contact.full_name or "",
         buyer_company=company.name if company else None,
         lines=tuple(
-            DocLine(ln.line_no, ln.description, ln.quantity, ln.unit, ln.unit_price, ln.line_total)
+            DocLine(
+                ln.line_no,
+                ln.description,
+                ln.quantity,
+                ln.unit,
+                ln.unit_price,
+                ln.line_total,
+                cartons.get(ln.product_id) if ln.product_id else None,
+                brands.get(ln.product_id) if ln.product_id else None,
+            )
             for ln in lines
         ),
         subtotal=version.subtotal,
@@ -98,9 +153,10 @@ async def build_document(
         kind=version.kind,
         delivery_time_text=version.delivery_time_text,
         delivery_place=version.delivery_place,
-        payment_terms_text=version.payment_terms_text,
+        payment_terms_text=None,  # #7 (1 Dec): no payment terms on a v1 quote, not even an older version's
         fx_rate=version.fx_rate,
         fx_rate_date=version.fx_rate_date,
+        aed_reference=q(version.total * version.fx_rate, MONEY_PLACES) if version.fx_rate else None,
         salesperson=None
         if signer is None
         else SalesContact(name=signer.full_name, phone=signer.phone_e164, email=str(signer.email)),
@@ -130,8 +186,17 @@ async def _unconfirmed_number_route(
             Actor.system("phone_status"),
         )
         return "email"
+    number = contact.whatsapp_e164 or contact.phone_e164 or ""
+    if contact.phone_status == "not_reached" or phone_kind(number) in ("landline", "invalid"):
+        # #46 (1 Dec): an unclear number gets no quote until it is clear or the salesperson fixes the contact
+        await phone.tell_salesperson(session, deal, "the WhatsApp number is unclear: the quote was NOT sent")
+        raise RuleViolation(
+            "the buyer's WhatsApp number is not reachable or not a mobile number: confirm it or add an email "
+            "before the quote can be sent",
+            reason="unclear_contact",
+        )
     await phone.tell_salesperson(
-        session, deal, "the WhatsApp number is not confirmed; the quote was sent there"
+        session, deal, "the WhatsApp number is not confirmed; the quote was sent there", severity="warning"
     )
     return None
 
@@ -163,13 +228,37 @@ async def issue_to_buyer(
     """Approved: render + upload the PDF, freeze its hash, issue the single-use grant, emit QUOTE_APPROVED."""
     contact = await deal_svc.contact_of(session, deal)
     today = local_today(now, s)
-    version.valid_until = today + timedelta(days=version.validity_days)
+    # #129-#131 (decided 3 Dec, rule A): a quote at list prices has no end date (it expires when a catalogue
+    # price of one of its products changes); only a negotiated step or an approved special price lasts
+    # `validity_days` (7)
+    negotiated = await has_negotiated_price(session, version)
+    version.valid_until = today + timedelta(days=version.validity_days) if negotiated else None
+    # #219 (16 Dec): the terms as printed: the validity line only with an end date, the manager's texts
+    lang = terms_language(contact.language)
+    version.clauses = clauses_for(
+        lang,
+        version.validity_days,
+        version.incoterm == "EXW",
+        dated=version.valid_until is not None,
+        extra=s.extra_terms(lang),
+    )
     doc = await build_document(session, deps, quote=quote, version=version, contact=contact, issued_on=today)
+    if deps.production and (gaps := placeholder_fields(doc.letterhead)):
+        # CRM-18: the startup check only runs at boot; a TRN cleared in Settings > Company later brings
+        # company.yaml's "REPLACE" back, and a buyer must never get a quote with a placeholder TRN on it
+        raise RuleViolation(
+            "the company details printed on quotes are not complete "
+            f"({', '.join(gaps)}): set them in Settings > Company before sending a quote",
+            reason="letterhead_incomplete",
+            fields=gaps,
+        )
     pdf = await deps.renderer.pdf(doc)
     pdf_sha = sha256_hex(pdf)
     key = pdf_key(deps.company_code, quote.number, version.version_no, pdf_sha)
     await deps.uploader.upload(key, pdf)
     subject, body = quote_message(doc)
+    if deps.continue_link is not None and (url := deps.continue_link(deal.id)):  # #299
+        body = f"{body}\n\n{TEXTS.get('buyer.continue_chat', doc.lang, url=url)}"
     sha = priced_content_sha256(body, pdf_sha)
     salesperson = manager = None
     if kind == "final":  # §14.5 / §17: alert the salesperson, notify the manager
@@ -233,7 +322,157 @@ async def issue_to_buyer(
             ),
         ),
     )
+    if channel != "email" and await _copy_by_email(session, deal, contact):
+        await _email_copy(
+            session,
+            s,
+            version=version,
+            deal=deal,
+            contact=contact,
+            first=grant,
+            message=(subject, body),
+            kind="final_quote" if kind == "final" else "quote",
+            actor=actor,
+        )
     return grant
+
+
+async def _copy_by_email(session: AsyncSession, deal: Deal, contact: Contact) -> bool:
+    """19 Dec (Hamthan: "every quotation is also copied to email; this rule only for the email channel"): an
+    approved quotation sent on Telegram or WhatsApp also goes by email when the buyer's email is theirs for
+    sure (confirmed ✓✓, or they wrote to us from it), or when they asked for it (#148). Never when they
+    stopped email (§8.1: a stop counts where it was said, #147); never the other way round (an emailed quote
+    is not copied to a chat)."""
+    if not contact.email or contact.anonymised_at is not None:
+        return False
+    if "email" in await deal_svc.stopped_channels(session, contact.id):
+        return False
+    return deal.quote_also_email or await deal_svc.email_trusted(session, contact)
+
+
+async def _email_copy(
+    session: AsyncSession,
+    s: BusinessSettings,
+    *,
+    version: QuoteVersion,
+    deal: Deal,
+    contact: Contact,
+    first: QuoteSendGrant,
+    message: tuple[str | None, str],
+    kind: Literal["quote", "final_quote"],
+    actor: Actor,
+) -> QuoteSendGrant:
+    """#148 (16 Dec): the same approved quotation by email as well, with its own single-use email grant (as
+    the D32 fallback); the address comes from the contact record."""
+    subject, body = message
+    assert version.content_sha256 is not None  # approved: the PDF's hash is frozen
+    sha = priced_content_sha256(body, version.content_sha256)
+    grant, _, address = await issue_grant(
+        session,
+        version=version,
+        approval_id=first.approval_id,
+        policy=cast("GrantPolicy", first.policy),
+        contact=contact,
+        sha=sha,
+        s=s,
+        actor=actor,
+        channel_override="email",
+    )
+    await record(
+        session,
+        actor,
+        "quote.also_by_email",
+        "quote_version",
+        version.id,
+        after={"grant_id": grant.id},
+        timeline=Timeline(
+            "quote_email_copy",
+            "The buyer asked for the quotation by email as well: the same quotation goes to their email",
+            deal.id,
+            contact.id,
+            ref_type="quote_version",
+            ref_id=str(version.id),
+        ),
+        emit=Emit(
+            ev.QUOTE_RESEND_REQUESTED,
+            "quote_version",
+            version.id,
+            QuoteResendRequested(
+                grant_ref=grant.id,
+                deal_ref=deal.id,
+                contact_ref=contact.id,
+                kind=kind,
+                channel="email",
+                to_address=address,
+                body=body,
+                subject=subject,
+                pdf_s3_key=version.pdf_s3_key,
+                content_sha256=sha,
+                buyer_timezone=contact.timezone,
+                language=contact.language,
+                why="also_email",
+            ),
+        ),
+    )
+    return grant
+
+
+async def quote_by_email_too(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor
+) -> Literal["now", "on_approval", "already", "no_email"]:
+    """#148 (16 Dec): the buyer asked, in any words, for the quotation by email as well. From now on every
+    approved version of the deal also goes by email; one already approved goes by email at once (the same
+    PDF and message, its own email grant)."""
+    deal.quote_also_email = True
+    contact = await deal_svc.contact_of(session, deal)
+    if not contact.email:
+        return "no_email"
+    version = await session.scalar(
+        select(QuoteVersion)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .where(Quote.deal_id == deal.id, QuoteVersion.status.in_(_ISSUED))
+        .order_by(QuoteVersion.created_at.desc())
+        .limit(1)
+    )
+    if version is None or version.pdf_s3_key is None or version.content_sha256 is None:
+        return "on_approval"
+    grants = list(
+        (
+            await session.execute(
+                select(QuoteSendGrant)
+                .where(QuoteSendGrant.quote_version_id == version.id)
+                .order_by(QuoteSendGrant.issued_at)
+            )
+        ).scalars()
+    )
+    if not grants:
+        return "on_approval"
+    if any(g.channel == "email" for g in grants):
+        return "already"
+    quote = await session.get(Quote, version.quote_id)
+    assert quote is not None
+    s = await deps.settings.get(session)
+    # the message the buyer got: the same document, dated the day the quotation was issued
+    issued_on = local_today(grants[0].issued_at, s)
+    doc = await build_document(
+        session, deps, quote=quote, version=version, contact=contact, issued_on=issued_on
+    )
+    subject, body = quote_message(doc)
+    if deps.continue_link is not None and (url := deps.continue_link(deal.id)):  # #299
+        body = f"{body}\n\n{TEXTS.get('buyer.continue_chat', doc.lang, url=url)}"
+    kind: Literal["quote", "final_quote"] = "final_quote" if version.kind == "final" else "quote"
+    await _email_copy(
+        session,
+        s,
+        version=version,
+        deal=deal,
+        contact=contact,
+        first=grants[0],
+        message=(subject, body),
+        kind=kind,
+        actor=actor,
+    )
+    return "now"
 
 
 async def resend_by_email(session: AsyncSession, deps: CrmDeps, p: QuoteNotDelivered) -> bool:

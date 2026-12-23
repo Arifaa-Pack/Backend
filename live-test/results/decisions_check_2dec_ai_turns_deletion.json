@@ -1,0 +1,129 @@
+{
+ "started": "2026-12-02 06:46:30",
+ "ai_turns": {
+  "show_8325": {
+   "status": 200,
+   "reply": "Here it is: the Aluminium Container & Lid, reference 8325. It is packed 1 × 1,000 pieces, and Arifa can supply both the container and the lid. It is a trade product suited to the food and service trade. Would you like to know more about its use, or are you looking for a specific size?",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 3.1
+  },
+  "capacity_8325": {
+   "status": 200,
+   "reply": "I cannot provide the exact capacity in ml or the size in mm right now, but our team will confirm those details for you. Would you like me to ask our product specialist for this information?",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 6.7
+  },
+  "manufacture_8325": {
+   "status": 200,
+   "reply": "We produce the AC‑8325 container in our own facility, using our dedicated forming lines and quality‑controlled processes. To give you the precise capacity (ml) and exact dimensions (mm), I’ll pass the request to our product team—they’ll get back with the exact figures. In the meantime, could you let me know the quantity you’re considering? This will help us prepare the right information for you.",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 4.9
+  },
+  "stock_8325": {
+   "status": 200,
+   "reply": "Arifa can supply the 8325 container for you. Could you please provide your name and either a phone number or email address? This will allow us to share the exact capacity and dimensions, and to confirm the details for your order of 50,000 pieces.",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 4.3
+  },
+  "stock_foil": {
+   "status": 200,
+   "reply": "Arifa can supply the 45 cm foil rolls for you. To give you the precise capacity and dimensions for the 8325 container, and to confirm details for both your 8325 container order and the 45 cm foil rolls, could you please provide your name and either a phone number or email address?",
+   "actions": [
+    {
+     "id": "af3238164aa599e6",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products?family=foil",
+      "path_ar": "/ar/products?family=foil",
+      "anchor": null
+     },
+     "type": "show_family",
+     "family": "foil"
+    }
+   ],
+   "seconds": 6.9
+  },
+  "deal_ref": "01a23453-18bf-761c-a2df-61e16b9c126d",
+  "guard_events": "",
+  "deal_ai": "t|-",
+  "open_tasks": "",
+  "verdict": {
+   "product_page_view": [
+    "page"
+   ],
+   "no_stock_level_words": true,
+   "specs_stated": [],
+   "not_paused_by_a_guard": true,
+   "certification_sentences": []
+  }
+ },
+ "deletion_124": {
+  "turn": {
+   "status": 200,
+   "reply": "You're unsubscribed from Arifaa Pack messages. You won't hear from us again. To restart, message us any time.",
+   "actions": [],
+   "seconds": 0.1
+  },
+  "deal_ref": "01a23453-7fe7-706e-916e-45bc960f91dd",
+  "notice": "Deal D-2026-03363: the buyer asked for their data to be deleted. Every channel is stopped; use \"Delete this buyer's data\" on the deal.",
+  "stop_log": "all:web_chat:rule:deletion_request",
+  "verdict": {
+   "manager_told": true,
+   "confirmed_in_chat": true,
+   "every_channel_stopped": true
+  }
+ },
+ "finished": "2026-12-02 06:47:01"
+}

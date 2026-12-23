@@ -1,0 +1,97 @@
+{
+ "calls": [
+  {
+   "screen": "root-unauth",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 401,
+   "ms": 16,
+   "type": "application/problem+json",
+   "keys": [
+    "detail",
+    "instance",
+    "status",
+    "title",
+    "type"
+   ],
+   "body": {
+    "type": "https://errors.kairox.ai/unauthorized",
+    "title": "Authentication required",
+    "status": 401,
+    "detail": "no session",
+    "instance": "/v1/auth/refresh"
+   },
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"no session\",\"instance\":\"/v1/auth/refresh\"}"
+  },
+  {
+   "screen": "root-unauth",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 401,
+   "ms": 4,
+   "type": "application/problem+json",
+   "keys": [
+    "detail",
+    "instance",
+    "status",
+    "title",
+    "type"
+   ],
+   "body": {
+    "type": "https://errors.kairox.ai/unauthorized",
+    "title": "Authentication required",
+    "status": 401,
+    "detail": "missing bearer token",
+    "instance": "/v1/inbox"
+   },
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"missing bearer token\",\"instance\":\"/v1/inbox\"}"
+  },
+  {
+   "screen": "root-unauth",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 401,
+   "ms": 56,
+   "type": "application/problem+json",
+   "keys": [
+    "detail",
+    "instance",
+    "status",
+    "title",
+    "type"
+   ],
+   "body": {
+    "type": "https://errors.kairox.ai/unauthorized",
+    "title": "Authentication required",
+    "status": 401,
+    "detail": "no session",
+    "instance": "/v1/auth/refresh"
+   },
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"no session\",\"instance\":\"/v1/auth/refresh\"}"
+  }
+ ],
+ "console": [
+  {
+   "screen": "root-unauth",
+   "type": "error",
+   "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+   "url": "http://localhost:3100/pipeline"
+  },
+  {
+   "screen": "root-unauth",
+   "type": "error",
+   "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+   "url": "http://localhost:3100/pipeline"
+  },
+  {
+   "screen": "root-unauth",
+   "type": "error",
+   "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+   "url": "http://localhost:3100/pipeline"
+  }
+ ],
+ "pageErrors": [],
+ "failed": [],
+ "bodies": [],
+ "screen": "root-unauth"
+}

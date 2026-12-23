@@ -12,6 +12,14 @@ Companion files in this folder:
 
 ---
 
+> **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the screens: Nishath):** the buyer-first pipeline, no
+> PAYMENT stage (a payment is recorded at WON), the "Quotation in progress" badge, ✓✓ for a contact the buyer
+> confirmed, staff corrections of a buyer's details, separate take-over buttons, create / edit / delete on almost every
+> field, the import history, the kill switch, rights and sign-in changes: see `FRONTEND_CHANGES_16DEC.md` §2. Each item
+> says the backend step it waits for; the endpoints below show what is built today.
+>
+> **4 Dec fixes (branch `Bug_Fix_1`):** deal lines (add / edit / delete, item picker on `line_not_matched`), exactly one MD (`md_exists`, `md_protected`), soft delete with the deleted-items page (`GET /v1/deleted`, restore), ERP import `cms_products_updated`: see `BUGFIX1_FRONTEND_CHANGES.md` §1.
+
 ## 1. Working against a mock
 
 ```bash
@@ -26,20 +34,28 @@ the login cookie (section 3) and the business refusals (section 6); build those 
 Real API locally: `make up && kx migrate && kx api` (see `README.md`), base URL `http://localhost:8000`.
 Create the first user with `kx create-user --role admin --email you@example.com --name "You"`.
 
+Realistic data (#259): the authentic local stack (`live-test/RUN_FROM_SCRATCH.md` sections 1-4: the server's own
+image, project `kxlocal`, base URL `http://localhost:38000`) is filled in one command from the repo root,
+`powershell -ExecutionPolicy Bypass -File data\load_data.ps1 -Project kxlocal` (macOS / Linux:
+`pwsh data/load_data.ps1 -Project kxlocal`): the website content in the CMS, Arifa's ERP stock list (no costs, so
+the manager's cost view stays empty), made-up test prices (every for-sale item quotable), test channel accounts
+and message templates. Safe to run again; `data/README.md` says what each file is.
+
 ---
 
 ## 2. What the CRM is (core design)
 
-The CRM is where Arifa's team works the deals the AI starts. The AI talks to buyers on WhatsApp, email and the
+The CRM is where Arifa's team works the deals the AI starts. The AI talks to buyers on WhatsApp, email (Telegram too from WP-D16, #116) and the
 website; **the backend builds every quote** (§11.1) and **a person approves it** before anything priced goes
 out. The screens never compute prices: they show what the API returns and send decisions back.
 
 | Role (`role` in the token) | What they do (SRS §3) |
 |---|---|
-| `sales` | Owns assigned deals. Approves 1st, revised and final quotes on their deals. Handles change requests, payment, PO, order updates. Records WON / LOST. Sees **only their own deals** (and those of an away colleague they cover). |
+| `sales` | Owns assigned deals. Approves 1st, revised and final quotes on their deals. Handles change requests, payment, PO, order updates. Records WON / LOST. Sees **only their own deals** (and those of an away colleague they cover; from WP-D8 an away salesperson's deals are reassigned to the backup for good, #23). |
 | `manager` | Price list and catalogue, assigns / reassigns, below-minimum decisions, sees everything. |
-| `md` | Sees everything, dashboards, can take over any deal. **The MD passes every check that allows `manager`.** |
+| `md` | Sees everything, dashboards, can take over any deal. **The MD passes every check that allows `manager`.** From WP-D8 the MD is the master user and can do anything (#105). |
 | `admin` | Users, roles, settings, channels (WhatsApp numbers, templates), kill switch. |
+| `content_editor` | Edits and publishes the website content in the CMS (`/v1/cms/*`, see `CMS_API.md`); **no CRM access**. |
 
 Screens (SRS §20) and the endpoints behind them:
 
@@ -47,12 +63,12 @@ Screens (SRS §20) and the endpoints behind them:
 |---|---|
 | 1 Login (two-step) | `POST /v1/auth/login`, `/v1/auth/mfa/totp`, `/v1/auth/mfa/email/send`, `/v1/auth/mfa/email/verify`, `/v1/auth/refresh`, `/v1/auth/logout`, `GET /v1/auth/me`, TOTP enrolment `/v1/auth/totp/*`, password `/v1/auth/password*` |
 | 2 My inbox (SLA timers) | `GET /v1/inbox` (everyone's own items); managers also `GET /v1/approvals` |
-| 3 Deals board | `GET /v1/deals` (filters: stage, owner, country, product, sku, value range, opted_out; cursor pages) |
-| 4 Deal page | `GET /v1/deals/{id}` (with `ai_summary` at the top, §7A.2), `/timeline`, `/quotes`, `POST /stage`, `/reopen`, `/ai`, `/reassign`, `/takeover`, `/handback`, `/messages` (reply to the buyer), `/call` (click-to-call), `/payments`, `/won`, `/personal-contact-shared`, `PATCH /v1/deals/orders/{id}` |
+| 3 Deals board | `GET /v1/deals` (filters: `stage`, `owner_user_id`, `country`, `product_id`, `sku`, `min_value_aed` / `max_value_aed`, `opted_out`, `unassigned`, `escalated`; cursor pages) |
+| 4 Deal page | `GET /v1/deals/{id}` (with `ai_summary` at the top, §7A.2), `/timeline`, `/quotes`, `POST /stage`, `/reopen`, `/ai`, `/offer` (manager's special price, §12), `/reassign`, `/takeover`, `/handback`, `/messages` (reply to the buyer), `/call` (click-to-call), `/opt-out` (record a stop, §8.1), `/payments`, `/won`, `/personal-contact-shared`, `PATCH /v1/deals/orders/{id}` |
 | 5 Quote approval (§11.3) | `GET /v1/quote-versions/{id}`, `POST /v1/approvals/{id}/decision`, `POST /v1/deals/{id}/quotes`, `/quotes/revise`, `/quotes/manual` |
 | Change requests (§13) | `GET /v1/change-requests`, `/{id}`, `POST /{id}/start`, `/revise`, `/resolve`, `/decline` |
 | 6 Contacts and companies | `GET/PATCH /v1/contacts…`, `GET/POST/PATCH /v1/companies…` |
-| 7 Catalogue and price list | **Product workbook** (main way, §5.1): `GET /v1/catalogue/workbook`, `POST /v1/catalogue/workbook/preview`, `POST /v1/catalogue/workbook/apply`. Single edits: `GET /v1/products`, `PATCH /v1/products/{id}`, price tiers `/v1/products/{id}/price-tiers`, `/v1/price-tiers/{id}`, history `/v1/products/{id}/history`, `/v1/price-list/history`. Older price-only Excel: `POST /v1/price-list/import`, `GET /v1/price-list/export` |
+| 7 Catalogue and price list | **Product workbook** (main way, §5.1): `GET /v1/catalogue/workbook`, `POST /v1/catalogue/workbook/preview`, `POST /v1/catalogue/workbook/apply`. Single edits: `GET /v1/products`, `PATCH /v1/products/{id}`, price tiers `/v1/products/{id}/price-tiers`, `/v1/price-tiers/{id}`, history `/v1/products/{id}/history`, `/v1/price-list/history`. Older price-only Excel: `POST /v1/price-list/import`, `GET /v1/price-list/export`. ERP items as variants (D61): `POST /v1/catalogue/erp-import` (`?dry_run=true` to check), `PUT /v1/catalogue/products/{sku}/website-link`, `GET /v1/catalogue/website-products/{cms_product_id}/variants` |
 | 8 Stock | `GET/PUT /v1/stock` |
 | 9 Orders | `GET /v1/orders`, `PATCH /v1/deals/orders/{id}` |
 | 10 Dashboards (§21) | `GET /v1/dashboards/salesperson`, `/manager`, `/md`, `GET /v1/dashboard/summary` |
@@ -67,23 +83,111 @@ LOST reasons (`reason` when moving to LOST): `price_too_high`, `delivery_not_sui
 
 Rules the screens must respect:
 
-* **Approvals, price-list edits, settings, payments, WON, reopen** need a session signed in with the
-  authenticator app (`mfa=true` in the login answer). An email-code session gets `403` there: show "sign in
-  with your authenticator app to approve".
+* **Approvals, price-list edits, settings, payments, WON, reopen** need the two-step sign-in (`mfa=true` in the
+  login answer): since 17 Dec (#333) the authenticator app or the email code. Only the break-glass admin account
+  needs its authenticator, and replacing an authenticator that already works needs a sign-in with it (`403`
+  "sign in with your authenticator app to replace it ..."). A session without it gets `403` "multi-factor
+  authentication required": show "sign in again to approve".
 * **No cost or margin on the v1 screens** (§3: "See cost and margin data: not in v1"). The endpoint
-  `GET /v1/quote-versions/{id}/costs` exists for the MD only; leave it out of v1 screens unless asked.
+  `GET /v1/quote-versions/{id}/costs` exists for the MD only; leave it out of v1 screens unless asked. (Decided 1 Dec, #112, WP-D12: the ERP cost and a below-cost warning become visible to the manager and the MD.)
 * **Opted out** (`opted_out_at` set on the deal): show the badge; the API refuses messages to that buyer.
 * **Optimistic concurrency**: stage moves send the `expected_version` they displayed; `409` = someone changed
   the deal, reload it.
+* **Stage buttons (WP-E28, 4 Dec)**: show only the stages in the deal's `next_stages` (`GET /v1/deals/{id}`).
+  A stage needs what it stands for, whoever moves it, so any other move answers `422` with a `reason`:
+  `needs_qualified` (QUALIFIED needs a product and one way to reach the buyer; `fields` lists what is missing:
+  show it), `needs_quote_waiting` (QUOTATION comes by itself when a quote is requested or revised),
+  `needs_quote_issued` (NEGOTIATION needs a quote approved and sent), `needs_final_quote` (READY_TO_CLOSE comes
+  with Approval 2), `own_action` (PAYMENT is the payment form `POST /payments`, WON is "Mark WON"
+  `POST /won`). Moving to QUALIFIED by hand sends the Requirement Summary to the buyer, like the AI's step.
+* **After the final quote** the quote is not revised (`POST /quotes/revise` answers `422 reason: "stage"`)
+  until the salesperson moves the deal back to NEGOTIATION (the buyer reopened the price); the revision then
+  goes to Approval 1. A payment is recorded only in READY_TO_CLOSE or PAYMENT; an order goes to Shipped only
+  with its `tracking_ref` (a tracking number or the shipping document's reference).
 * **After hand-over (§14)** the salesperson replies from the deal page on the same company number:
   `POST /v1/deals/{id}/messages` with a `client_key` (a UUID you generate per message, so a double tap sends
   once). A `422` with `reason: "window_closed"` means WhatsApp's 24-hour window has closed: offer the button
   "Send the re-open message" which resends with `reopen_template: true`. A `422` with
   `reason: "unapproved_price"` means the text names a price that is not in an approved quote (`amounts` lists
   them): tell the salesperson to revise the quote instead.
-* **Click-to-call** rings the salesperson's own phone first, then the buyer, from the company number. Needs
-  the salesperson's phone in their profile (`422 no_staff_phone`); refused if the buyer said "don't call me"
+* **Click-to-call** (`POST /v1/deals/{id}/call` with a `client_key` too) rings the salesperson's own phone
+  first, then the buyer, from the company number. Needs the salesperson's phone in their profile
+  (`422 no_staff_phone`) and a buyer phone (`422 no_address`); refused if the buyer said "don't call me"
   (`422 opt_out`).
+
+### 1 Dec decisions the CRM screens need
+
+Hamthan answered every open question on 1 Dec (`docs/OPEN_QUESTIONS.md` part 3; work packages WP-D1 … WP-D16 in
+`docs/V1_CHANGE_PLAN.md`). WP-D1 … WP-D14 are built (2 Dec): the endpoints are named below and listed in this
+document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
+
+* **Notifications (#2, WP-D9, built):** every user gets in-app notifications (`GET /notifications`, `POST
+  /notifications/read`) and browser notifications (Web Push with VAPID: `GET /push/public-key`, `POST
+  /push/subscriptions`, `POST /push/subscriptions/remove`; the CRM's service worker is yours), plus WhatsApp; email
+  can be added.
+* **Deal page, AI and channels (#113, #7, WP-D4):** the AI is never silent. A request it cannot decide (below the
+  minimum, special price, change request) is an **open request** shown on the deal with the holding line the buyer
+  got. "Take over" / "Pause AI" (the same thing, 2 Dec) works per channel or on all channels, never on the website chat (2 Dec); on a
+  taken-over channel the AI answers again only if no staff reply within 12 working hours (setting
+  `takeover.ai_fallback_hours`). The deal's
+  salesperson, the manager or the MD resumes. READY_TO_CLOSE takes over the buyer's channel automatically. Built:
+  `POST /deals/{id}/channels/takeover` and `/channels/release`; the deal shows `open_request` and
+  `taken_over_channels`.
+* **Follow-ups (#98, #32, WP-D1, WP-D2, built):** "Pause follow-ups" / "Resume follow-ups" on the deal (salesperson,
+  manager, MD: `POST /deals/{id}/followups/pause` and `/resume`; the deal shows `followups_paused_at`); follow-ups
+  on days 2, 5, 10, 17 and 24 are fixed in code (no settings screen for them).
+* **Quote expiry (#100, WP-D3, built):** on expiry the catalogue price is checked; a changed price gives a re-quote
+  that arrives as a quote to approve (with the approval reminders), an unchanged price keeps the same quote. After
+  a price-list change the manager gets a "quotes with outdated prices" list (`GET /quotes/outdated`) and re-prices
+  and re-sends them with one click (`POST /quotes/outdated/reprice`, MFA; a quote whose item or brand would change,
+  or whose price would rise, is skipped with the reason). A per-deal "keep refreshing this quote" switch for the
+  manager or the MD (`PUT /deals/{id}/quote-refresh`, off by default).
+* **Special price (#14, #101, WP-D4, WP-D8):** only the manager or the MD sets, approves or declines a special price; a
+  salesperson may propose one. The manager and the MD are both alerted. Below-minimum alerts: 0 min salesperson and
+  manager, 30 min the salesperson on their **preferred channel** (WhatsApp or email, a profile field), 60 min a call,
+  120 min the manager. A decline is told to the buyer by the salesperson. Built: `POST /deals/{id}/offer` (the
+  manager's or MD's special price) and `POST /deals/{id}/offer/decline`.
+* **Quote approval screen (#6, #8, #104, #109, #112, #114, WP-D6, WP-D10, WP-D12):** the quote in the buyer's country
+  currency with the AED amount once for reference; an internal warning when the AED reference and the AED list total
+  differ by fils; quantities in pieces with cartons ("50,000 pcs = 100 cartons of 500") and the carton price; the
+  brand on each line; a below-cost warning for the manager and the MD only (a notice; the figures are on `GET
+  /catalogue/erp-costs`, manager / MD with MFA); the quote's date, "prices valid on that date" and the team's mobile
+  number (#125). The final quote's Approval 2 comes before READY_TO_CLOSE.
+* **ERP items (#80, #92, #110, #112, WP-D12, built):** the import report (`POST /catalogue/erp-import`) names every
+  for-sale item with no website link and every link to confirm; `GET /catalogue/erp-items` (link, link warning,
+  for-sale state, stock in the ERP unit) is the catalogue screen; the manager's for-sale switch is `PUT
+  /catalogue/products/{sku}/for-sale`; the admin or the manager sets or removes a link with `PUT
+  /catalogue/products/{sku}/website-link` (that confirms it, and imports leave it alone).
+* **Which catalogue endpoint for what (#200, #201, #202, #203; 16 Dec):**
+  * **Products** (`GET /v1/products`, `POST /v1/products`, `PATCH /v1/products/{id}`) carry the product itself:
+    name, SKU, MOQ, delivery days, units per carton, the for-sale state. They change rarely.
+  * **Price tiers** (`/v1/products/{id}/price-tiers`, `/v1/price-tiers/{id}`, the history on
+    `/v1/products/{id}/history` and `/v1/price-list/history`) carry the prices per quantity band and their
+    history; use them for every price change. A tier's `list_price` is the price per piece the quote uses for
+    that quantity band (the AI says it per ERP unit, for example per unit of 500 pcs); `min_price` is the floor
+    the AI never goes below and is never shown to a buyer. Example: a tier of 1,000 to 49,999 pcs with
+    `list_price` 0.25 and `min_price` 0.23: a buyer of 20,000 pcs is quoted 0.25 a piece; in negotiation the
+    AI may come down in up to 3 steps to 0.23, never lower; below that only the manager's special price.
+  * **Stock** (`GET/PUT /v1/stock`) is kept apart from the product because it changes with every ERP import
+    (daily) while the product rarely does.
+  * **Website link** (`PUT /v1/catalogue/products/{sku}/website-link`) links an ERP item to its website product
+    page; the admin or the manager sets or removes it, and imports leave a link set this way alone.
+* **Qualification (#103, WP-D6):** a basic deal (a basic product description and one verified channel; the name is
+  optional, 2 Dec) arrives as "Pricing needed" for a manual quote; show clearly what is known and what is missing.
+  A staff "new manual deal" form needs only those.
+* **Several deals per buyer (#115, D6b, still to come):** one deal per product; a buyer's other deals are listed on
+  the contact. Until then several products are lines of one deal (`POST /deals` creates a deal by hand).
+* **Roles and audit (#105, #23, WP-D8):** the MD is the master user and can do anything; every stock, catalogue and
+  ERP-import change records who, when, the old and the new value, with a history view. An "Away" salesperson's deals
+  are reassigned to the backup for good (the manager can reassign them later).
+* **Payment (#7, WP-D7):** nothing about payment or the advance in quotes or AI messages; recording the advance amount
+  is optional in v1 (required in v2).
+* **Channels (#116, WP-D16, still to come):** Telegram is a fourth buyer channel; the inbox and the deal timeline
+  show it. A Telegram buyer gives a phone number or an email before a quote (2 Dec).
+* **Deleting a buyer's data (#124, WP-D11, built):** a deletion request stops every channel and alerts the manager;
+  "Delete this buyer's data" is `POST /deals/{id}/buyer/erase` (manager or MD, MFA).
+* **Data (#73, #106, #124):** nothing is deleted or anonymised for now, except a buyer's own request to delete
+  their data: the manager is alerted and uses a "Delete this buyer's data" action (MFA); the opt-out record stays.
 
 ---
 
@@ -94,13 +198,42 @@ Rules the screens must respect:
 2. Second step, either:
    * `POST /v1/auth/mfa/totp {challenge_token, code}` -> tokens with `mfa: true`; or
    * `POST /v1/auth/mfa/email/send {challenge_token}` (204; a 6-digit code goes to the work email, valid
-     10 minutes), then `POST /v1/auth/mfa/email/verify {challenge_token, code}` -> tokens with `mfa: false`.
+     10 minutes), then `POST /v1/auth/mfa/email/verify {challenge_token, code}` -> tokens with `mfa: true`
+     (17 Dec, #333: either second step is the two-step sign-in; only the break-glass admin gets `mfa: false`
+     with the email code, and replacing an active authenticator needs an authenticator sign-in).
 3. Answer (`TokenOut`): `access_token` (RS256 JWT, 15 minutes), `expires_in`, `mfa`, `amr`,
    `must_change_password`, `totp_enrolled`, `user`. Send `Authorization: Bearer <access_token>` on every call.
-4. The refresh token is set as an **HttpOnly cookie `kx_refresh`** (path `/v1/auth`, SameSite=Strict, Secure
-   in production). Call `POST /v1/auth/refresh` (with `credentials: "include"`) before the access token expires;
-   each refresh **rotates** the cookie. A reused old refresh token ends every session of that user: on `401`
-   from refresh, send the user to the login screen. Non-browser clients may send `{"refresh_token": ...}`.
+4. The refresh token (22 Dec, #358):
+   * **Where it comes from.** Only the second step (`/v1/auth/mfa/totp` or `/v1/auth/mfa/email/verify`) and
+     every refresh set it, as an **HttpOnly cookie `kx_refresh`** (path `/v1/auth`, SameSite=Strict, Secure in
+     production) in the `Set-Cookie` header. It is never in the JSON answer, and page scripts cannot read it.
+     The browser sends it by itself to `/v1/auth/*` (use `credentials: "include"`); all tabs share it.
+   * **When to refresh.** `POST /v1/auth/refresh` works at any time until the session ends, **12 hours after
+     the sign-in** (signed in 14:00, ends 02:00 however often it is refreshed); the access token may already
+     have expired. Best: refresh about a minute before `expires_in` runs out, and also once after a `401` on a
+     normal call, then repeat that call once.
+   * **How.** No body and **no `Authorization` header** (an old one is ignored since #358; in Postman the
+     request's Auth is "No Auth"). Each refresh **rotates** the token: the old one stops working and the new
+     cookie ends with the session (its `Max-Age` is the time the session has left).
+   * **One refresh at a time.** A refresh token used twice ends **every** session of that user (it looks like a
+     stolen token): `401` "you were signed out to keep your account safe: this sign-in was renewed twice (two
+     open tabs, or a lost connection). Sign in again with your email and password". So in one tab, calls that
+     need a new token share one refresh; across tabs, hold a Web Lock (`navigator.locks.request("kx-refresh",
+     ...)`) around the refresh, first check whether another tab already sent a fresh token, and pass the new
+     access token to the other tabs with a `BroadcastChannel` ("kx-auth"), also to sign every tab out together.
+     Keep the access token in memory, never in `localStorage`.
+   * **On `401` from refresh**, whatever the text: show the `detail` and go to the login screen. The answer
+     also clears the cookie (#359), so a reload does not send the refused token again.
+   * **Signing out** (#359, 22 Dec): `POST /v1/auth/logout` with `credentials: "include"`; the access token may
+     be sent too. It **always** answers `204` (an expired, broken or missing access token, an ended session or a
+     switched-off account never make it fail) and clears the cookie. It ends the session of the refresh cookie
+     (also when the browser still holds an older cookie because a refresh answer was lost: the newest session
+     of that sign-in ends) and the one a **still valid** access token names. An expired access token alone
+     ends nothing, so after a long idle time the cookie is what signs out. Then drop the access token from
+     memory and tell the other tabs (`BroadcastChannel` "kx-auth", `logout`).
+   * Non-browser clients (Postman with cookies off, scripts) may send `{"refresh_token": ...}` in the body of
+     `/v1/auth/refresh` and `/v1/auth/logout` instead: read the value from the `Set-Cookie` header of the
+     second step and of each refresh, and keep the newest one.
    Security review M2 (19 Nov): every `/v1/auth/*` call from a browser must come from a CRM origin
    (`KX_APP_CORS_ORIGINS`, or `KX_AUTH__CRM_ORIGINS` when set); any other `Origin` gets `403`. CORS with
    credentials is given only to these CRM origins. The public website's origin belongs in
@@ -110,19 +243,34 @@ Rules the screens must respect:
    Until then every route outside `/v1/auth/*` answers `403` "change your one-time password first" (security
    review L7, 19 Nov). Changing the password ends every other session; the one in use stays signed in.
    Security review L1: an access token works only while its sign-in lives. After sign-out, a password reset,
-   an MFA reset, a deactivation or a role change, calls answer `401` "your session has ended; sign in again"
-   within about 10 seconds: send the user to the login screen. A session ends 12 hours after sign-in
-   however often it is refreshed.
+   an MFA reset or a role change, calls answer `401` "your session has ended; sign in again" within about 10
+   seconds: send the user to the login screen. 22 Dec (#357): a deactivated account answers `401` "this
+   account is deactivated: ask your manager or an admin to activate it again" and a deleted one "this account
+   was deleted: ask your manager to restore it" (calls, `/v1/auth/refresh`, and the sign-in after the right
+   password): show the text on the login screen. Sign-in refusals name the problem ("there is no account with
+   this email address", "the password is not correct"); `PATCH /v1/users/{id}` with your own id and
+   `is_active: false` answers `403`. A session ends 12 hours after sign-in however often it is refreshed (#358).
    `totp_enrolled: false`: offer `POST /v1/auth/totp/enrol` (returns `secret` + `otpauth_uri` to show as a QR
    code), then `POST /v1/auth/totp/confirm {code}`; the next sign-in can use the authenticator.
 6. 5 wrong passwords or codes from one IP lock that IP out of the account for 15 minutes (`429`); 50 from all
-   IPs together lock the account (security review M3, 19 Nov). Sign-in, the email code and password recovery are
-   rate limited per IP and per typed address (`429`, the same for unknown addresses; show "too many attempts,
-   try again in a few minutes"). Forgotten password: `POST /v1/auth/password/reset/start {email}` (`202`;
-   at most 3 an hour per address), then `/reset/finish {email, code, new_password}`. Only the newest code works;
-   5 wrong codes lock recovery for 15 minutes. Limits: `KX_AUTH__MAX_FAILED_ATTEMPTS`,
-   `KX_AUTH__ACCOUNT_LOCK_FAILURES`, `KX_AUTH__RESET_MAX_WRONG_CODES`, `KX_AUTH__RATE_<ROUTE>__BURST` /
-   `__PER_MINUTE` (`kx.core.settings.AuthSettings`).
+   IPs together lock the account (security review M3, 19 Nov). 16 Dec (#274 / #277): the three numbers are CRM
+   settings the manager, the MD or the admin change (`PUT /v1/settings/auth.max_failed_attempts`,
+   `auth.account_lock_failures`, `auth.lockout_minutes`), and a lock-out answers `429` with "too many failed
+   attempts; try again in N minutes" and a `Retry-After` header (seconds): show the wait. `GET
+   /v1/users/{id}/lockouts` lists the PCs (IP addresses) locked out of an account; `POST /v1/users/{id}/unlock`
+   clears them all. Sign-in, the email code and password recovery are rate limited per IP and per typed
+   address (`429`, the same for unknown addresses). Forgotten password: `POST /v1/auth/password/reset/start
+   {email}` (`202`; at most 3 an hour per address), then `/reset/finish {email, code, new_password}`. Only the
+   newest code works; 5 wrong codes lock recovery for the lock-out minutes. Rate limits:
+   `KX_AUTH__RESET_MAX_WRONG_CODES`, `KX_AUTH__RATE_<ROUTE>__BURST` / `__PER_MINUTE`
+   (`kx.core.settings.AuthSettings`).
+7. 16 Dec (#280): a one-time password works 24 hours (`temp_password_expires_at` on `GET /v1/users`); after
+   that the sign-in answers `401` "your one-time password has expired: ask your manager for a new one".
+   `POST /v1/users/{id}/one-time-password` issues a new one (shown once, with `expires_at`): the admin, the
+   manager or the MD at any time (#334, 17 Dec), never for their own account (`403` "use 'change password' for
+   your own account"). #270: a refused
+   authenticator code says why in `detail`: "this code was already used ...", "... your phone's clock seems
+   off ...", "this code comes from an older QR code ... scan the newest QR code" (show it as it is).
 
 Public key for verifying tokens elsewhere: `GET /.well-known/jwks.json`.
 
@@ -145,7 +293,7 @@ when the session ends: 12 hours after sign-in, or after "Sign out" / a password 
   Currency codes are ISO 4217 (`AED`, `USD`, `SAR` ...).
 * Lists that can grow are **cursor pages**: `{items: [...], next_cursor: "..." | null}`; pass `cursor` and
   `limit` (1-100) to get the next page. Smaller lists are plain arrays.
-* There is no push channel to the CRM in v1: refresh the inbox and the open deal by polling (for example every
+* There is no push channel to the CRM today (in-app and browser notifications come with WP-D9, #2, see §2): refresh the inbox and the open deal by polling (for example every
   30 seconds while visible). Staff also get WhatsApp / email alerts (§16).
 * **Unverified emails** (security review M8, 19 Nov): an inbound email whose sender failed SPF / DKIM / DMARC
   is shown on the deal its address claims as timeline kind `message_in_unverified` (summary starts
@@ -167,8 +315,8 @@ when the session ends: 12 hours after sign-in, or after "Sign out" / a password 
 
 Client decision: staff keep the whole catalogue in **one workbook**. One upload updates the CRM (prices, tiers,
 MOQ, delivery days) **and** the CMS (product details as **drafts**; a manager previews and publishes them in the
-CMS, then the website changes). Prices never go to the CMS. Who: **manager, MD, admin**, signed in with the
-authenticator app (`403` otherwise).
+CMS, then the website changes). Prices never go to the CMS. Who: **manager, MD, admin**, with the two-step
+sign-in (the authenticator app or the email code, #333; `403` otherwise).
 
 Screen "Product workbook" (under Catalogue), three buttons and one result panel:
 
@@ -230,7 +378,7 @@ Screen "Message texts" (Settings), grouped by `group`: `ai` (what the AI says in
 * **History** (the MD's view): `GET /v1/texts/{key}/history`: who, when, old and new text, translations.
 * "Translate all missing languages" button: `POST /v1/texts/translate-missing` (manager / MD).
 
-**WhatsApp / email templates** (`/v1/admin/message-templates`, manager, MD, admin with the authenticator app):
+**WhatsApp / email templates** (`/v1/admin/message-templates`, manager, MD, admin with the two-step sign-in):
 every edit is a version. Editing the **live** WhatsApp template creates a new version (`provider_status:
 submitted`, `provider_name` e.g. `quote_ready_v2`, the name to submit to Meta); the live version (`live: true`)
 keeps being sent until Meta approves the new one, then record Meta's decision with `POST
@@ -303,185 +451,6 @@ Request-shape errors (a missing or wrong field) come from the framework as `422`
 
 ### admin
 
-#### `GET /v1/price-proposals`
-
-Material price proposals (from the v2 scraper or staff) waiting for the manager's decision.
-
-**Who:** manager, md
-
-**Parameters**
-
-| Name | In | Type | Required | Notes |
-|---|---|---|---|---|
-| `status` | query | `proposed` \| `approved` \| `rejected` \| `superseded` | no | default `"proposed"` |
-| `cursor` | query | string or null | no |  |
-| `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
-
-**Response 200:** `Page_RateOut_`
-
-<details><summary>Example response 200</summary>
-
-```json
-{
-  "items": [
-    {
-      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
-      "material_code": "<material_code>",
-      "rate_per_unit": "<rate_per_unit>",
-      "currency": "AED",
-      "source": "<source>",
-      "source_url": "<source_url>",
-      "change_pct": "<change_pct>",
-      "status": "<status>",
-      "proposed_at": "2026-12-15T09:00:00+04:00",
-      "decided_at": "2026-12-15T09:00:00+04:00",
-      "note": "<note>"
-    }
-  ],
-  "next_cursor": "<next_cursor>"
-}
-```
-
-</details>
-
-
----
-
-#### `POST /v1/price-proposals/{rate_id}/approve`
-
-Manager (MFA): accept a proposed material rate (may be corrected); it becomes the current rate.
-
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
-
-**Parameters**
-
-| Name | In | Type | Required | Notes |
-|---|---|---|---|---|
-| `rate_id` | path | string (uuid) | yes |  |
-
-**Request body** (`application/json`): `RateDecisionIn`
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `rate_per_unit` | number or string or null | no |  |
-| `note` | string or null | no |  |
-
-<details><summary>Example request</summary>
-
-```json
-{
-  "rate_per_unit": 1,
-  "note": "<note>"
-}
-```
-
-</details>
-
-**Response 200:** `RateOut`
-
-<details><summary>Example response 200</summary>
-
-```json
-{
-  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
-  "material_code": "<material_code>",
-  "rate_per_unit": "<rate_per_unit>",
-  "currency": "AED",
-  "source": "<source>",
-  "source_url": "<source_url>",
-  "change_pct": "<change_pct>",
-  "status": "<status>",
-  "proposed_at": "2026-12-15T09:00:00+04:00",
-  "decided_at": "2026-12-15T09:00:00+04:00",
-  "note": "<note>"
-}
-```
-
-</details>
-
-
----
-
-#### `POST /v1/price-proposals/{rate_id}/reject`
-
-Manager (MFA): reject a proposed material rate.
-
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
-
-**Parameters**
-
-| Name | In | Type | Required | Notes |
-|---|---|---|---|---|
-| `rate_id` | path | string (uuid) | yes |  |
-
-**Request body** (`application/json`): `RateDecisionIn`
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `rate_per_unit` | number or string or null | no |  |
-| `note` | string or null | no |  |
-
-<details><summary>Example request</summary>
-
-```json
-{
-  "rate_per_unit": 1,
-  "note": "<note>"
-}
-```
-
-</details>
-
-**Response 200:** `RateOut`
-
-<details><summary>Example response 200</summary>
-
-```json
-{
-  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
-  "material_code": "<material_code>",
-  "rate_per_unit": "<rate_per_unit>",
-  "currency": "AED",
-  "source": "<source>",
-  "source_url": "<source_url>",
-  "change_pct": "<change_pct>",
-  "status": "<status>",
-  "proposed_at": "2026-12-15T09:00:00+04:00",
-  "decided_at": "2026-12-15T09:00:00+04:00",
-  "note": "<note>"
-}
-```
-
-</details>
-
-
----
-
-#### `GET /v1/materials/freshness`
-
-How old each material's approved rate is (stale rates block pricing).
-
-**Who:** manager, md
-
-**Response 200:** list of `FreshnessOut`
-
-<details><summary>Example response 200</summary>
-
-```json
-[
-  {
-    "material_code": "<material_code>",
-    "days_since_approval": 1,
-    "level": "ok"
-  }
-]
-```
-
-</details>
-
-
----
-
 #### `GET /v1/settings`
 
 §20.11 business settings (timers, follow-up days, VAT, Incoterm, validity, hours, opt-out rules ...).
@@ -498,13 +467,17 @@ How old each material's approved rate is (stale rates block pricing).
     "key": "<key>",
     "value": "<value>",
     "description": "<description>",
-    "updated_at": "2026-12-15T09:00:00+04:00"
+    "updated_at": "2026-12-15T09:00:00+04:00",
+    "label": "<label>",
+    "unit": "<unit>",
+    "parts": {}
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -512,7 +485,7 @@ How old each material's approved rate is (stale rates block pricing).
 
 Manager / admin (MFA): change one business setting (validated; logged).
 
-**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -545,12 +518,44 @@ Manager / admin (MFA): change one business setting (validated; logged).
   "key": "<key>",
   "value": "<value>",
   "description": "<description>",
-  "updated_at": "2026-12-15T09:00:00+04:00"
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "label": "<label>",
+  "unit": "<unit>",
+  "parts": {}
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/feature-flags`
+
+§20.11 the feature switches and whether each is on (API test 2 Dec: the screen could switch one but not show its state).
+
+**Who:** admin, manager, md
+
+**Response 200:** list of `FlagOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "key": "<key>",
+    "enabled": false,
+    "updated_at": "2026-12-15T09:00:00+04:00",
+    "purpose": "",
+    "default": false
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -558,7 +563,7 @@ Manager / admin (MFA): change one business setting (validated; logged).
 
 Manager / admin (MFA): switch a feature on or off (v2 features stay off in v1, D14).
 
-**Who:** admin, manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -583,6 +588,7 @@ Manager / admin (MFA): switch a feature on or off (v2 features stay off in v1, D
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -645,12 +651,13 @@ Manager / admin (MFA): switch a feature on or off (v2 features stay off in v1, D
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/dashboard/summary`
 
-Compact pipeline summary: deals by stage, open pipeline value, approvals pending / overdue, open tasks.
+Compact pipeline summary: deals by stage, open pipeline value, approvals pending / overdue, open tasks. #207 (16 Dec): the material-rate list only with the v2 cost pricing.
 
 **Who:** manager, md
 
@@ -669,7 +676,7 @@ Compact pipeline summary: deals by stage, open pipeline value, approvals pending
   "materials": [
     {
       "material_code": "<material_code>",
-      "days_since_approval": 1,
+      "days_since_approval": null,
       "level": "ok"
     }
   ]
@@ -678,12 +685,13 @@ Compact pipeline summary: deals by stage, open pipeline value, approvals pending
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/admin/kill-switch`
 
-D35 kill switch: the current level and what it stops.
+D35 kill switch: the current level, what it stops, and (#278) each channel's own switch.
 
 **Who:** admin, manager, md
 
@@ -697,20 +705,22 @@ D35 kill switch: the current level and what it stops.
   "marketing_stopped": false,
   "calls_stopped": false,
   "voice_stopped": false,
-  "all_held": false
+  "all_held": false,
+  "channels": {}
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PUT /v1/admin/kill-switch`
 
-Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, hold); logged.
+Admin, manager or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, hold); logged.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Request body** (`application/json`): `KillSwitchIn`
 
@@ -738,12 +748,162 @@ Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, 
   "marketing_stopped": false,
   "calls_stopped": false,
   "voice_stopped": false,
-  "all_held": false
+  "all_held": false,
+  "channels": {}
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `PUT /v1/admin/kill-switch/channels/{channel}`
+
+#278 (16 Dec): switch one channel off or on, whatever the level: `whatsapp`, `email`, `telegram`, `phone` (calls), `web_chat` (the website assistant) or `voice` (website voice). Logged.
+
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `channel` | path | `whatsapp` \| `email` \| `telegram` \| `phone` \| `web_chat` \| `voice` | yes |  |
+
+**Request body** (`application/json`): `ChannelSwitchIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `off` | boolean | yes |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "off": false
+}
+```
+
+</details>
+
+**Response 200:** `KillSwitchOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "level": "off",
+  "marketing_stopped": false,
+  "calls_stopped": false,
+  "voice_stopped": false,
+  "all_held": false,
+  "channels": {}
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/admin/logging/debug`
+
+The DEBUG log window now open
+
+**Who:** admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Response 200:** `DebugWindowOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": "<open>",
+  "all_until": "<all_until>",
+  "deals": {},
+  "set_by": "<set_by>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/admin/logging/debug`
+
+Open DEBUG logs for everything or one deal
+
+**Who:** admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Request body** (`application/json`): `OpenDebug`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal` | string or null | no | Deal id or number (e.g. D-2026-00042); empty = everything |
+| `minutes` | integer | no | ≥ 1.0; ≤ 240.0; default `60` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "deal": "<deal>",
+  "minutes": 60
+}
+```
+
+</details>
+
+**Response 200:** `DebugWindowOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": "<open>",
+  "all_until": "<all_until>",
+  "deals": {},
+  "set_by": "<set_by>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/admin/logging/debug`
+
+Close the DEBUG window (or one deal)
+
+**Who:** admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal` | query | string or null | no |  |
+
+**Response 200:** `DebugWindowOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": "<open>",
+  "all_until": "<all_until>",
+  "deals": {},
+  "set_by": "<set_by>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -765,6 +925,7 @@ Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, 
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "channel": "<channel>",
     "provider": "<provider>",
+    "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "display_name": "<display_name>",
     "address": "<address>",
     "purpose": "<purpose>",
@@ -781,14 +942,88 @@ Admin or MD (MFA): set the kill-switch level (off, marketing, calls, text_only, 
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/admin/channel-accounts`
+
+WP-E7 (API-01): add a company sending identity on a fresh install: a WhatsApp number (Meta's phone_number_id), the sales e-mail address or the Telegram bot. `secret_ref` names where its token is kept, never the token. The same provider account twice, or a second default for the same channel and purpose, is a 409.
+
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Request body** (`application/json`): `ChannelAccountIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channel` | `whatsapp` \| `email` \| `telegram` | yes |  |
+| `provider` | `meta_cloud` \| `stalwart` \| `ses` \| `telegram_bot` | yes |  |
+| `external_account_id` | string | yes | min length 1; max length 200 |
+| `display_name` | string | yes | min length 1; max length 200 |
+| `address` | string | yes | min length 1; max length 320 |
+| `purpose` | `customer` \| `internal_alerts` | no | default `"customer"` |
+| `secret_ref` | string | yes | min length 1; max length 500 |
+| `status` | `active` \| `disabled` \| `pending_verification` | no | default `"active"` |
+| `region` | string or null | no |  |
+| `countries` | list of string | no | max items 250 |
+| `is_default` | boolean | no | default `false` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "channel": "whatsapp",
+  "provider": "meta_cloud",
+  "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "display_name": "<display_name>",
+  "address": "<address>",
+  "purpose": "customer",
+  "secret_ref": "<secret_ref>",
+  "status": "active",
+  "region": "<region>",
+  "countries": [
+    "<countries>"
+  ],
+  "is_default": false
+}
+```
+
+</details>
+
+**Response 201:** `ChannelAccountOut`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "channel": "<channel>",
+  "provider": "<provider>",
+  "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "display_name": "<display_name>",
+  "address": "<address>",
+  "purpose": "<purpose>",
+  "status": "<status>",
+  "region": "<region>",
+  "countries": [
+    "<countries>"
+  ],
+  "is_default": false,
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PATCH /v1/admin/channel-accounts/{account_id}`
 
-Regional routing for WhatsApp numbers: which countries a number serves, the default number.
+Regional routing for WhatsApp numbers: which countries a number serves, the default number. A second default for the same channel and purpose is a 409 (unset the other one first).
 
-**Who:** admin (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -831,6 +1066,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
   "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "channel": "<channel>",
   "provider": "<provider>",
+  "external_account_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "display_name": "<display_name>",
   "address": "<address>",
   "purpose": "<purpose>",
@@ -846,6 +1082,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -891,6 +1128,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -898,7 +1136,7 @@ Regional routing for WhatsApp numbers: which countries a number serves, the defa
 
 Add or change a template. Editing the live (approved) WhatsApp version creates a NEW version that waits for Meta under its own name; the approved one keeps sending until Meta approves the new one. A version not yet approved (draft, submitted, rejected) is changed in place. Email templates go live at once (no provider approval); the previous email version is kept as history.
 
-**Who:** manager, md, admin (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md, admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Request body** (`application/json`): `TemplateIn`
 
@@ -958,6 +1196,7 @@ Add or change a template. Editing the live (approved) WhatsApp version creates a
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -965,7 +1204,7 @@ Add or change a template. Editing the live (approved) WhatsApp version creates a
 
 Record Meta's decision on a WhatsApp template version. Approving it makes it the one that is sent; the version sent before becomes `superseded` (kept as history).
 
-**Who:** manager, md, admin (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md, admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -1017,6 +1256,7 @@ Record Meta's decision on a WhatsApp template version. Approving it makes it the
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1063,6 +1303,7 @@ Step 1: email + password. Answers the second steps on offer (TOTP first; email c
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1124,19 +1365,21 @@ Step 2 with the authenticator app: `mfa=true` (needed for approvals, price edits
     ],
     "alert_channels": [
       "<alert_channels>"
-    ]
+    ],
+    "telegram_linked": false
   }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/auth/mfa/email/send`
 
-Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes).
+Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes). Local stack only (`log_staff_codes`, KX_ENV=local): the code is also logged, and a mail failure is not an error, so staff can sign in on a PC with no mail server.
 
 **Who:** public
 
@@ -1157,12 +1400,13 @@ Fallback second step: a 6-digit code to the staff member's work address (valid 1
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/auth/mfa/email/verify`
 
-Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP is used).
+Step 2 with the email code: `mfa=true` like the authenticator (#333, 17 Dec), except the break-glass admin; replacing a working authenticator still needs an authenticator sign-in.
 
 **Who:** public
 
@@ -1218,19 +1462,21 @@ Step 2 with the email code: signed in with `mfa=false` (no approvals until TOTP 
     ],
     "alert_channels": [
       "<alert_channels>"
-    ]
+    ],
+    "telegram_linked": false
   }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/auth/refresh`
 
-A new access token. The refresh token rotates; a reused old one ends all the user's sessions.
+A new access token, at any time until the session's end (12 h after the sign-in; a refresh never moves it). Send no `Authorization` header (an old one is ignored) and no body in a browser: the `kx_refresh` cookie is sent by itself (`credentials: "include"`). The refresh token rotates and the new cookie ends with the session. Only one refresh at a time: a reused old token ends every session of the user (401 "you were signed out to keep your account safe ..."). Any 401 also clears the cookie: go to sign-in.
 
 **Who:** public
 
@@ -1286,19 +1532,21 @@ A new access token. The refresh token rotates; a reused old one ends all the use
     ],
     "alert_channels": [
       "<alert_channels>"
-    ]
+    ],
+    "telegram_linked": false
   }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/auth/logout`
 
-End this session: the refresh token (cookie) and the session the access token names are revoked and the cookie cleared.
+End this sign-in, always (#359, 22 Dec): `204`, and the `kx_refresh` cookie is cleared. Ended: the session of the refresh token (the cookie: send `credentials: "include"`; a client without cookies may send `{"refresh_token": ...}`), followed to the newest link of its chain, and the one a still-valid access token names. An expired, broken or missing access token is ignored, never refused, so signing out works after any idle time.
 
 **Who:** public
 
@@ -1308,7 +1556,20 @@ End this session: the refresh token (cookie) and the session the access token na
 |---|---|---|---|---|
 | `kx_refresh` | cookie | string or null | no |  |
 
+**Request body** (`application/json`): `RefreshIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "refresh_token": "<refresh_token>"
+}
+```
+
+</details>
+
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1342,12 +1603,37 @@ The signed-in staff member (name, role, languages, alert channels) for the scree
   ],
   "alert_channels": [
     "<alert_channels>"
-  ]
+  ],
+  "telegram_linked": false
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/auth/me/telegram-link`
+
+#149 (16 Dec): the signed-in staff member's link to the company's Telegram bot (24 hours). Opening it and pressing Start once makes CRM notices (approval waiting, special price, pricing needed ...) reach their Telegram too. 503 when the bot is not set up.
+
+**Who:** any signed-in staff
+
+**Response 200:** `TelegramLinkOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "url": "https://www.arifapack.com/products",
+  "linked": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1370,6 +1656,7 @@ A new authenticator seed for the signed-in user (active only after /totp/confirm
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1396,6 +1683,7 @@ The first code from the app switches TOTP on. Sign in again to get an MFA sessio
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1424,6 +1712,7 @@ Change the password (ends every other session).
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1450,6 +1739,7 @@ Recovery: a code to the work address. Always 202 (nobody learns which addresses 
 </details>
 
 **Response 202:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1480,6 +1770,7 @@ Recovery step 2: the emailed code + a new password (min 12 characters); every se
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1491,6 +1782,7 @@ The public key that verifies staff access tokens (RS256, D26).
 
 **Response 200:** object
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1498,7 +1790,7 @@ The public key that verifies staff access tokens (RS256, D26).
 
 #### `GET /v1/change-requests`
 
-Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.
+Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.
 
 **Who:** sales, manager, admin, md
 
@@ -1507,8 +1799,13 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `status` | query | `open` \| `closed` | no | default `"open"` |
-| `deal_id` | query | string (uuid) or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 200; default `100` |
+| `offset` | query | integer | no | ≥ 0; ≤ 100000; default `0` |
+| `deal_id` | query | string (uuid) or null | no |  |
+| `type` | query | string or null | no |  |
+| `assigned_to` | query | string (uuid) or null | no |  |
+| `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
 
 **Response 200:** list of `ChangeRequestOut`
 
@@ -1533,13 +1830,51 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
     "escalated_at": "2026-12-15T09:00:00+04:00",
     "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decline_reason": "<decline_reason>",
-    "created_at": "2026-12-15T09:00:00+04:00"
+    "created_at": "2026-12-15T09:00:00+04:00",
+    "buyer_name": "<buyer_name>",
+    "buyer_identified": false,
+    "buyer_confirmed": false,
+    "company_name": "<company_name>"
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/change-requests/counts`
+
+BE-21 (19 Dec): how many open and closed cards the list has with these filters (the same filters and visibility as the list), for the tab counts and the pager.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | query | string (uuid) or null | no |  |
+| `type` | query | string or null | no |  |
+| `assigned_to` | query | string (uuid) or null | no |  |
+| `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
+
+**Response 200:** `RequestCounts`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "open": 1,
+  "closed": 1
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1577,12 +1912,17 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1620,12 +1960,17 @@ Take the change request (starts work; the SLA keeps running).
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1649,11 +1994,13 @@ Take the change request (starts work; the SLA keeps running).
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -1667,7 +2014,9 @@ Take the change request (starts work; the SLA keeps running).
   "note": "<note>",
   "buyer_note": "<buyer_note>",
   "cover_note": "<cover_note>",
-  "currency": "AED"
+  "currency": "AED",
+  "freight": 1,
+  "freight_description": "<freight_description>"
 }
 ```
 
@@ -1706,18 +2055,29 @@ Take the change request (starts work; the SLA keeps running).
   "change_summary": "<change_summary>",
   "pdf_s3_key": "<pdf_s3_key>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "lines": []
+  "lines": [],
+  "approval": {
+    "kind": "<kind>",
+    "status": "<status>",
+    "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "decided_by_name": "<decided_by_name>",
+    "decided_at": "2026-12-15T09:00:00+04:00",
+    "decision_note": "<decision_note>"
+  },
+  "sent_at": "2026-12-15T09:00:00+04:00",
+  "sent_channels": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/change-requests/{cr_id}/resolve`
 
-Close the change request as done (a revised quote was sent or the answer given).
+Close the change request as done: §13.4 "Resolved (new version sent)", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with "Revise quote" resolves the card by itself; a request answered without a new quote is declined.
 
 **Who:** sales, manager, admin, md
 
@@ -1765,12 +2125,17 @@ Close the change request as done (a revised quote was sent or the answer given).
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1824,12 +2189,17 @@ Decline the change request with a reason the buyer is told.
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1855,14 +2225,15 @@ The company details printed on quotes and summaries, and what staff have set.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PATCH /v1/company`
 
-Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15 digits, IBAN checksum, SWIFT, email, phone).
+Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds. A change of bank details alerts the MD and the manager. 422 `invalid_company` lists the fields that are wrong (TRN 15 digits, IBAN checksum, SWIFT, email, phone, team mobile).
 
-**Who:** admin, md, manager (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, md, manager (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Request body** (`application/json`): `kx__crm__api__company__CompanyIn`
 
@@ -1872,6 +2243,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
 | `address` | string or null | no |  |
 | `trn` | string or null | no |  |
 | `phone` | string or null | no |  |
+| `team_mobile` | string or null | no |  |
 | `email` | string or null | no |  |
 | `bank` | `BankIn` or null | no |  |
 
@@ -1883,6 +2255,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
   "address": "<address>",
   "trn": "<trn>",
   "phone": "+971500000001",
+  "team_mobile": "<team_mobile>",
   "email": "qa.buyer@example.com",
   "bank": {
     "account_name": "<account_name>",
@@ -1909,6 +2282,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1916,7 +2290,7 @@ Admin / MD / manager (MFA): change details; live on new quotes within 30 seconds
 
 Body: the PNG or JPEG file itself (`Content-Type: image/png` or `image/jpeg`), max 200 KB.
 
-**Who:** admin, md, manager (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, md, manager (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Response 200:** `CompanyOut`
 
@@ -1932,6 +2306,7 @@ Body: the PNG or JPEG file itself (`Content-Type: image/png` or `image/jpeg`), m
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1939,7 +2314,7 @@ Body: the PNG or JPEG file itself (`Content-Type: image/png` or `image/jpeg`), m
 
 Remove the logo from quotes.
 
-**Who:** admin, md, manager (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, md, manager (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Response 200:** `CompanyOut`
 
@@ -1955,6 +2330,7 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -1973,6 +2349,7 @@ Remove the logo from quotes.
 | `user_id` | query | string (uuid) or null | no |  |
 | `period_from` | query | string (date) or null | no |  |
 | `period_to` | query | string (date) or null | no |  |
+| `compare` | query | `previous` or null | no |  |
 
 **Response 200:** `SalespersonBoard`
 
@@ -1986,12 +2363,23 @@ Remove the logo from quotes.
   "waiting_for_me": 1,
   "avg_response_minutes": 1,
   "quotes_sent": 1,
-  "deals_won": 1
+  "deals_won": 1,
+  "previous": {
+    "user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "open_deals_by_stage": {},
+    "waiting_for_me": 1,
+    "avg_response_minutes": 1,
+    "quotes_sent": 1,
+    "deals_won": 1,
+    "previous": null
+  }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2007,6 +2395,7 @@ Remove the logo from quotes.
 |---|---|---|---|---|
 | `period_from` | query | string (date) or null | no |  |
 | `period_to` | query | string (date) or null | no |  |
+| `compare` | query | `previous` or null | no |  |
 
 **Response 200:** `ManagerBoard`
 
@@ -2024,7 +2413,8 @@ Remove the logo from quotes.
       "waiting_for_me": 1,
       "avg_response_minutes": 1,
       "quotes_sent": 1,
-      "deals_won": 1
+      "deals_won": 1,
+      "previous": null
     }
   ],
   "below_minimum_requests": 1,
@@ -2032,18 +2422,40 @@ Remove the logo from quotes.
   "sla_breaches": 1,
   "price_list_changes": 1,
   "opted_out": 1,
-  "opt_out_reasons": {}
+  "opt_out_reasons": {},
+  "minimum_reach": {
+    "deals_negotiated": 1,
+    "deals_at_minimum": 1,
+    "avg_rounds_to_minimum": 1,
+    "avg_hours_to_minimum": 1
+  },
+  "previous": {
+    "period_from": "2026-12-15",
+    "period_to": "2026-12-15",
+    "salespeople": [
+      null
+    ],
+    "below_minimum_requests": 1,
+    "change_requests_by_type": {},
+    "sla_breaches": 1,
+    "price_list_changes": 1,
+    "opted_out": 1,
+    "opt_out_reasons": {},
+    "minimum_reach": null,
+    "previous": null
+  }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/dashboards/md`
 
-§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue.
+§21 MD: pipeline by stage, win rate, average discount from list, deals by country / category / channel, top buyers, takeover queue; BE-25 (19 Dec): won deals, best sellers, sales by hour / day / month, escalations and what the website chat brought. BE-10: `compare=previous` adds `previous`, the same board for the period of the same length just before.
 
 **Who:** md
 
@@ -2053,6 +2465,7 @@ Remove the logo from quotes.
 |---|---|---|---|---|
 | `period_from` | query | string (date) or null | no |  |
 | `period_to` | query | string (date) or null | no |  |
+| `compare` | query | `previous` or null | no |  |
 
 **Response 200:** `MdBoard`
 
@@ -2073,12 +2486,47 @@ Remove the logo from quotes.
   ],
   "takeover_queue": [
     "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
-  ]
+  ],
+  "won_deals": 0,
+  "best_sellers": [],
+  "sales_by_hour": [],
+  "sales_by_day": [],
+  "sales_by_month": [],
+  "escalated_count": 0,
+  "website": {
+    "website_deals": 1,
+    "became_buyers": 1
+  },
+  "previous": {
+    "period_from": "2026-12-15",
+    "period_to": "2026-12-15",
+    "pipeline_aed_by_stage": {},
+    "win_rate": 1,
+    "avg_discount_from_list": 1,
+    "deals_by_country": {},
+    "deals_by_category": {},
+    "deals_by_channel": {},
+    "top_buyers": [
+      {}
+    ],
+    "takeover_queue": [
+      "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    ],
+    "won_deals": 0,
+    "best_sellers": [],
+    "sales_by_hour": [],
+    "sales_by_day": [],
+    "sales_by_month": [],
+    "escalated_count": 0,
+    "website": null,
+    "previous": null
+  }
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2096,6 +2544,7 @@ Remove the logo from quotes.
 | `format` | query | `csv` \| `xlsx` | no | default `"csv"` |
 
 **Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2113,6 +2562,8 @@ Remove the logo from quotes.
 |---|---|---|---|---|
 | `stage` | query | `DealStage` or null | no |  |
 | `owner_user_id` | query | string (uuid) or null | no |  |
+| `contact_id` | query | string (uuid) or null | no |  |
+| `company_id` | query | string (uuid) or null | no |  |
 | `country` | query | string or null | no |  |
 | `product_id` | query | string (uuid) or null | no |  |
 | `sku` | query | string or null | no |  |
@@ -2121,6 +2572,7 @@ Remove the logo from quotes.
 | `opted_out` | query | boolean or null | no |  |
 | `unassigned` | query | boolean or null | no |  |
 | `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
 | `cursor` | query | string or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
 
@@ -2144,7 +2596,19 @@ Remove the logo from quotes.
       "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "opted_out_at": "2026-12-15T09:00:00+04:00",
       "version": 1,
-      "updated_at": "2026-12-15T09:00:00+04:00"
+      "updated_at": "2026-12-15T09:00:00+04:00",
+      "created_at": "2026-12-15T09:00:00+04:00",
+      "quotation_in_progress": false,
+      "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "buyer_name": "<buyer_name>",
+      "buyer_confirmed": false,
+      "buyer_identified": false,
+      "products": [
+        "<products>"
+      ],
+      "company_name": "<company_name>",
+      "value": "<value>",
+      "value_currency": "AED"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -2153,6 +2617,191 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals`
+
+#103: a salesperson (or the manager / MD) enters a deal by hand: a product description and a phone or email are enough. It is QUALIFIED at once (basic: the salesperson prices it; full: the automatic quotation) and belongs to the salesperson who made it (the manager's goes to the usual assignment).
+
+**Who:** sales, manager, admin, md
+
+**Request body** (`application/json`): `ManualDealIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_text` | string | yes | min length 1; max length 500 |
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `name` | string or null | no |  |
+| `company` | string or null | no |  |
+| `product_sku` | string or null | no | the catalogue code, if known |
+| `quantity` | number or string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "product_text": "<product_text>",
+  "phone": "+971500000001",
+  "email": "qa.buyer@example.com",
+  "name": "Aisha Khan",
+  "company": "Gulf Kitchens LLC",
+  "product_sku": "<product_sku>",
+  "quantity": 50000,
+  "delivery_country": "AE",
+  "delivery_city": "<delivery_city>"
+}
+```
+
+</details>
+
+**Response 201:** `DealDetail`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deals/buyers`
+
+#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once they confirmed their details, #179) holding their deals, one per product (#115), each with its stage. A website visitor not identified yet has `identified` false ("Website visitor (not identified)"); once identified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts cards, newest activity first. A salesperson sees only the buyers of their own deals (§3).
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `stage` | query | `DealStage` or null | no |  |
+| `owner_user_id` | query | string (uuid) or null | no |  |
+| `contact_id` | query | string (uuid) or null | no |  |
+| `company_id` | query | string (uuid) or null | no |  |
+| `country` | query | string or null | no |  |
+| `product_id` | query | string (uuid) or null | no |  |
+| `sku` | query | string or null | no |  |
+| `min_value_aed` | query | number or string or null | no |  |
+| `max_value_aed` | query | number or string or null | no |  |
+| `opted_out` | query | boolean or null | no |  |
+| `unassigned` | query | boolean or null | no |  |
+| `escalated` | query | boolean or null | no |  |
+| `q` | query | string or null | no |  |
+| `cursor` | query | string or null | no |  |
+| `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
+
+**Response 200:** `Page_BuyerCard_`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "items": [
+    {
+      "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "name": "Aisha Khan",
+      "company": null,
+      "phone": "+971500000001",
+      "email": "qa.buyer@example.com",
+      "confirmed": false,
+      "identified": false,
+      "last_activity_at": "2026-12-15T09:00:00+04:00",
+      "deals": [
+        null
+      ]
+    }
+  ],
+  "next_cursor": "<next_cursor>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2187,6 +2836,18 @@ Remove the logo from quotes.
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2199,7 +2860,14 @@ Remove the logo from quotes.
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -2211,7 +2879,8 @@ Remove the logo from quotes.
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -2221,12 +2890,19 @@ Remove the logo from quotes.
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2257,9 +2933,13 @@ Remove the logo from quotes.
       "channel": "<channel>",
       "direction": "<direction>",
       "summary": "<summary>",
+      "summary_en": "<summary_en>",
       "actor_type": "<actor_type>",
       "actor_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
-      "at": "2026-12-15T09:00:00+04:00"
+      "at": "2026-12-15T09:00:00+04:00",
+      "ref_type": "<ref_type>",
+      "ref_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "actor_name": "<actor_name>"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -2268,12 +2948,68 @@ Remove the logo from quotes.
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/notes`
+
+BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals, the manager, the MD): a timeline line of kind `note` with its author and time. Never sent to the buyer, never given to the AI (the AI does not read the timeline) and never translated. 422 `empty_note` for blank text.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `NoteIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `text` | string | yes | min length 1; max length 4000 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "text": "Do you have 8325 containers with lids? I need 20,000 a month in Dubai."
+}
+```
+
+</details>
+
+**Response 201:** `TimelineOut`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": 1,
+  "kind": "<kind>",
+  "channel": "<channel>",
+  "direction": "<direction>",
+  "summary": "<summary>",
+  "summary_en": "<summary_en>",
+  "actor_type": "<actor_type>",
+  "actor_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "at": "2026-12-15T09:00:00+04:00",
+  "ref_type": "<ref_type>",
+  "ref_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "actor_name": "<actor_name>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/deals/{deal_id}/quotes`
 
-§20.4 quote versions, newest first (the screen compares two side by side).
+§20.4 quote versions, newest first (the screen compares two side by side). #218 (16 Dec): each with its lines, its newest approval (who decided, when, the note) and when and where it was sent.
 
 **Who:** sales, manager, admin, md
 
@@ -2317,19 +3053,30 @@ Remove the logo from quotes.
     "change_summary": "<change_summary>",
     "pdf_s3_key": "<pdf_s3_key>",
     "created_at": "2026-12-15T09:00:00+04:00",
-    "lines": []
+    "lines": [],
+    "approval": {
+      "kind": "<kind>",
+      "status": "<status>",
+      "decided_by": null,
+      "decided_by_name": null,
+      "decided_at": null,
+      "decision_note": null
+    },
+    "sent_at": "2026-12-15T09:00:00+04:00",
+    "sent_channels": []
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/quotes`
 
-Ask the backend to build the quote from the price list (§11.1). The AI never prices; staff approve before anything is sent.
+Ask the backend to build the quote from the price list (§11.1). The AI never prices; staff approve before anything is sent. #206 (16 Dec): when it cannot be priced the 422 names the line and the cause (`reason`: line_not_matched, line_no_quantity, priced_by_hand, price_missing, below_moq, outside_tiers; `requirement_id`, `sku`), the salesperson can quote it by hand (POST /v1/deals/{id}/quotes/manual), and the manager and the MD are warned when the catalogue needs updating (no price, or no tier for the quantity).
 
 **Who:** sales, manager, admin, md
 
@@ -2372,18 +3119,29 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
   "change_summary": "<change_summary>",
   "pdf_s3_key": "<pdf_s3_key>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "lines": []
+  "lines": [],
+  "approval": {
+    "kind": "<kind>",
+    "status": "<status>",
+    "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "decided_by_name": "<decided_by_name>",
+    "decided_at": "2026-12-15T09:00:00+04:00",
+    "decision_note": "<decision_note>"
+  },
+  "sent_at": "2026-12-15T09:00:00+04:00",
+  "sent_channels": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/stage`
 
-Move the deal to another stage (rules in §5; LOST needs a reason). `expected_version` guards against overwriting a newer change (409).
+Move the deal to another stage (rules in §5). A stage needs what it stands for, whoever moves it (WP-E28): QUALIFIED the product and one channel (422 `needs_qualified` with `fields`), QUOTATION a drafted quote (`needs_quote_waiting`), NEGOTIATION a quote sent to the buyer (`needs_quote_issued`), READY_TO_CLOSE the final quote approved and sent (`needs_final_quote`); LOST needs a reason. WON has its own action (`POST /won`, with any advance, #193): here 422 `own_action`. The deal page lists the moves that will work in `next_stages`. `expected_version` guards against overwriting a newer change (409).
 
 **Who:** sales, manager, admin, md
 
@@ -2436,6 +3194,18 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2448,7 +3218,14 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -2460,7 +3237,8 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -2470,12 +3248,294 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/requirements`
+
+4 Dec (CRUD): staff add a product line to a deal (a product and its details). Staff may keep several products on one deal (the one-deal-per-product rule is the AI's). `product_sku` is a catalogue item code (or a website product id / reference); with `unit` "units" the quantity is in the item's unit.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `RequirementIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_sku` | string or null | no |  |
+| `product_text` | string or null | no |  |
+| `quantity` | number or string or null | no |  |
+| `unit` | string or null | no |  |
+| `units` | number or string or null | no |  |
+| `application` | string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+| `needed_by` | string (date) or null | no |  |
+| `delivery_terms` | `collect` \| `deliver` or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "product_sku": "<product_sku>",
+  "product_text": "<product_text>",
+  "quantity": 50000,
+  "unit": "<unit>",
+  "units": 1,
+  "application": "<application>",
+  "delivery_country": "AE",
+  "delivery_city": "<delivery_city>",
+  "needed_by": "2026-12-15",
+  "delivery_terms": "collect",
+  "units_per_carton": 1
+}
+```
+
+</details>
+
+**Response 201:** `DealDetail`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `PATCH /v1/deals/{deal_id}/requirements/{requirement_id}`
+
+4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+| `requirement_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `RequirementIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_sku` | string or null | no |  |
+| `product_text` | string or null | no |  |
+| `quantity` | number or string or null | no |  |
+| `unit` | string or null | no |  |
+| `units` | number or string or null | no |  |
+| `application` | string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+| `needed_by` | string (date) or null | no |  |
+| `delivery_terms` | `collect` \| `deliver` or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "product_sku": "<product_sku>",
+  "product_text": "<product_text>",
+  "quantity": 50000,
+  "unit": "<unit>",
+  "units": 1,
+  "application": "<application>",
+  "delivery_country": "AE",
+  "delivery_city": "<delivery_city>",
+  "needed_by": "2026-12-15",
+  "delivery_terms": "collect",
+  "units_per_carton": 1
+}
+```
+
+</details>
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2499,11 +3559,13 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -2517,7 +3579,9 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
   "note": "<note>",
   "buyer_note": "<buyer_note>",
   "cover_note": "<cover_note>",
-  "currency": "AED"
+  "currency": "AED",
+  "freight": 1,
+  "freight_description": "<freight_description>"
 }
 ```
 
@@ -2556,20 +3620,31 @@ Move the deal to another stage (rules in §5; LOST needs a reason). `expected_ve
   "change_summary": "<change_summary>",
   "pdf_s3_key": "<pdf_s3_key>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "lines": []
+  "lines": [],
+  "approval": {
+    "kind": "<kind>",
+    "status": "<status>",
+    "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "decided_by_name": "<decided_by_name>",
+    "decided_at": "2026-12-15T09:00:00+04:00",
+    "decision_note": "<decision_note>"
+  },
+  "sent_at": "2026-12-15T09:00:00+04:00",
+  "sent_channels": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/ai`
 
-Manager/MD takes over (AI off) or hands the conversation back (AI on).
+D65 (#113): pausing the AI is a takeover of every buyer channel (never the website chat); resuming hands every channel back and closes a review request. The salesperson, manager or MD.
 
-**Who:** manager, md
+**Who:** sales, manager, admin, md
 
 **Parameters**
 
@@ -2614,6 +3689,18 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2626,7 +3713,14 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -2638,7 +3732,8 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -2648,12 +3743,686 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/channels/takeover`
+
+D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is quiet there only; on the buyer's other channels it answers as usual. 422 for the website chat (it is never taken over).
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `TakeoverIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channels` | list of `whatsapp` \| `email` \| `phone` \| `telegram` or null | no | None = every buyer channel |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "channels": [
+    "whatsapp"
+  ]
+}
+```
+
+</details>
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/channels/release`
+
+D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI on these channels (all when None); the follow-ups start again once no channel is taken over. 422 after an opt-out.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `TakeoverIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channels` | list of `whatsapp` \| `email` \| `phone` \| `telegram` or null | no | None = every buyer channel |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "channels": [
+    "whatsapp"
+  ]
+}
+```
+
+</details>
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/followups/pause`
+
+D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal (every queued one is cancelled). Idempotent. Only "Resume follow-ups" starts them again.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/followups/resume`
+
+D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for the sent quote (also after the buyer's one fresh sequence was used up). 422 when no sent quote waits for the buyer or the buyer opted out.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `PUT /v1/deals/{deal_id}/quote-refresh`
+
+D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry per deal. On: every expiry with changed catalogue prices drafts a re-quote again. Manager or MD.
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `QuoteRefreshIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `enabled` | boolean | yes |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "enabled": false
+}
+```
+
+</details>
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/offer/decline`
+
+#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a task to tell the buyer with this reason; the AI keeps the buyer engaged and never says "declined".
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `SpecialPriceDeclineIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `note` | string | yes | min length 1; max length 1000 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "note": "<note>"
+}
+```
+
+</details>
+
+**Response 204:** (no body)
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/final-quote`
+
+#138 (CRM-09, decided 3 Dec): the worst case only. The buyer agreed where the AI could not make the final quote (on the phone, a taken-over channel, an unverified e-mail, the AI holding or handed over): the deal's salesperson, the manager or the MD makes it with the AI's own step, at the sent quote's current offer, so the final version and Approval 2 (MFA) are the same. Only after the latest version was sent, in QUOTATION or NEGOTIATION (else 422 `stage` / `quote_not_sent`). Idempotent: a final version waiting for Approval 2 is returned, never a second one. Admin / IT: 403.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `FinalQuoteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "note": "<note>"
+}
+```
+
+</details>
+
+**Response 200:** `QuoteVersionOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "version_no": 1,
+  "kind": "<kind>",
+  "status": "<status>",
+  "currency": "AED",
+  "subtotal": "<subtotal>",
+  "vat_rate": "<vat_rate>",
+  "vat_amount": "<vat_amount>",
+  "total": "<total>",
+  "total_aed": "<total_aed>",
+  "incoterm": "<incoterm>",
+  "validity_days": 1,
+  "valid_until": "2026-12-15",
+  "clauses": [
+    "<clauses>"
+  ],
+  "approver_summary": "<approver_summary>",
+  "delivery_time_text": "<delivery_time_text>",
+  "delivery_place": "<delivery_place>",
+  "payment_terms_text": "<payment_terms_text>",
+  "fx_rate": "<fx_rate>",
+  "fx_rate_date": "2026-12-15",
+  "cover_note": "<cover_note>",
+  "change_summary": "<change_summary>",
+  "pdf_s3_key": "<pdf_s3_key>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "lines": [],
+  "approval": {
+    "kind": "<kind>",
+    "status": "<status>",
+    "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "decided_by_name": "<decided_by_name>",
+    "decided_at": "2026-12-15T09:00:00+04:00",
+    "decision_note": "<decision_note>"
+  },
+  "sent_at": "2026-12-15T09:00:00+04:00",
+  "sent_channels": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2661,7 +4430,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 §12 below-minimum alert, manager (MFA): set an approved special price (may be below the range, D3); it becomes a price the AI may state, and `resume_ai` hands the chat back to the AI.
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -2688,6 +4457,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2695,7 +4465,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 §7A.1 / D24: the manager (or MD) reopens a LOST deal to the stage it was lost from; the AI stays paused until a person resumes it.
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -2738,6 +4508,18 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2750,7 +4532,14 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -2762,7 +4551,8 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -2772,12 +4562,19 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2812,6 +4609,18 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2824,7 +4633,14 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -2836,7 +4652,8 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -2846,12 +4663,19 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2873,7 +4697,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 |---|---|---|---|
 | `text` | string | no | max length 4000; default `""` |
 | `client_key` | string | yes | min length 8; max length 80 |
-| `channel` | `whatsapp` \| `email` or null | no |  |
+| `channel` | `whatsapp` \| `email` \| `telegram` or null | no |  |
 | `reopen_template` | boolean | no | default `false` |
 
 <details><summary>Example request</summary>
@@ -2901,6 +4725,93 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deals/{deal_id}/winback`
+
+#232 (16 Dec): the newest win-back message of a LOST deal (the inbox item `winback` opens it): the AI's draft to check, or what was sent or skipped. 404 when the deal never had one.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `WinbackOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "task_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "status": "drafting",
+  "channel": "whatsapp",
+  "draft": "<draft>",
+  "sent": "<sent>",
+  "lost_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/winback`
+
+#232: the salesperson sends the win-back message (the AI's draft, or `text` when edited) or skips it. It goes through the outbound gate like a follow-up (contact hours, the weekly cap, the marketing switch), on WhatsApp outside the 24-hour window as the approved win-back template. Refused: 422 `unapproved_price` (any amount or percentage), `opt_out`, `empty`, `drafting` (the AI is still writing and no `text` was given), `template` (the window is closed and the template is not approved yet), `no_address`; 404 when no win-back message waits. Who may write to the buyer: the deal's salesperson, the manager, the MD.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `WinbackIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | `send` \| `skip` | yes |  |
+| `text` | string or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "action": "send",
+  "text": "Do you have 8325 containers with lids? I need 20,000 a month in Dubai."
+}
+```
+
+</details>
+
+**Response 200:** `WinbackOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "task_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "status": "drafting",
+  "channel": "whatsapp",
+  "draft": "<draft>",
+  "sent": "<sent>",
+  "lost_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2944,6 +4855,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -2963,7 +4875,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `scope` | `all` \| `whatsapp` \| `email` \| `phone` | no | default `"all"` |
+| `scope` | `all` \| `whatsapp` \| `email` \| `phone` \| `telegram` | no | default `"all"` |
 | `words` | string | yes | what the buyer said, as close as possible min length 1; max length 2000 |
 | `reason` | string or null | no | only a reason the buyer gave |
 
@@ -2998,6 +4910,18 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3010,7 +4934,14 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -3022,7 +4953,8 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -3032,20 +4964,144 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/buyer/erase`
+
+#124 (2 Dec): "Delete this buyer's data" (manager or MD, MFA). Every channel is stopped first, then the person's details and messages are removed from the CRM, automation and the AI's records (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. #132 (decided 3 Dec): their files go too (sent quote and summary PDFs, payment proofs; payment references and notes cleared); deals, quotes and orders keep only their numbers and amounts, with no personal data.
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `EraseIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `words` | string | yes | min length 1; max length 2000 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "words": "<words>"
+}
+```
+
+</details>
+
+**Response 200:** `DealDetail`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "number": "<number>",
+  "stage": "NEW",
+  "ai_enabled": false,
+  "ai_paused_reason": "<ai_paused_reason>",
+  "currency": "AED",
+  "concessions_used": 1,
+  "next_action_at": "2026-12-15T09:00:00+04:00",
+  "owner_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "taken_over_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "opted_out_at": "2026-12-15T09:00:00+04:00",
+  "version": 1,
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
+  "contact": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "phone_e164": "+971500000001",
+    "whatsapp_e164": "<whatsapp_e164>",
+    "email": "qa.buyer@example.com",
+    "preferred_channel": "<preferred_channel>",
+    "language": "en",
+    "timezone": "<timezone>",
+    "phone_status": "unknown",
+    "phone_status_at": "2026-12-15T09:00:00+04:00",
+    "whatsapp_profile_name": "<whatsapp_profile_name>",
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
+  },
+  "requirements": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_text": "<product_text>",
+      "spec": {},
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "delivery_country": "AE",
+      "delivery_city": "<delivery_city>",
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
+    }
+  ],
+  "missing_fields": [
+    "<missing_fields>"
+  ],
+  "lost_reason": "<lost_reason>",
+  "lost_note": "<lost_note>",
+  "ai_summary": "<ai_summary>",
+  "ai_summary_at": "2026-12-15T09:00:00+04:00",
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/payments`
 
-§15.1 / D20: the salesperson (human, MFA) confirms the advance; every detail is optional. The deal moves to PAYMENT.
+§15.1 / D20: the salesperson (human, MFA) confirms a payment; every detail is optional. #321 / #193 (16 Dec): in READY_TO_CLOSE or on a WON deal (a later balance); the stage does not move.
 
-**Who:** sales, manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** sales, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3099,14 +5155,15 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/won`
 
-§15.2: WON (mandatory) with an optional expected re-order date; the order record is created.
+§15.2: WON (mandatory) with an optional expected re-order date; the order record is created. #321 / #193 (16 Dec): straight from READY_TO_CLOSE; the advance, when given, is recorded first.
 
-**Who:** sales, manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** sales, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3119,12 +5176,22 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `expected_reorder_date` | string (date) or null | no |  |
+| `advance` | `PaymentIn` or null | no |  |
 
 <details><summary>Example request</summary>
 
 ```json
 {
-  "expected_reorder_date": "2026-12-15"
+  "expected_reorder_date": "2026-12-15",
+  "advance": {
+    "amount": 1,
+    "currency": "AED",
+    "method": "<method>",
+    "reference": "<reference>",
+    "paid_on": "2026-12-15",
+    "note": "<note>",
+    "proof_s3_key": "<proof_s3_key>"
+  }
 }
 ```
 
@@ -3147,6 +5214,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3199,6 +5267,7 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3249,6 +5318,18 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3261,7 +5342,14 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -3273,7 +5361,8 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -3283,20 +5372,27 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/takeover`
 
-§3: the MD takes the deal over; the salesperson is read-only until hand-back.
+§3: the MD (or, #168 16 Dec, the manager) takes the deal over; the salesperson is read-only until hand-back.
 
-**Who:** md
+**Who:** manager, md
 
 **Parameters**
 
@@ -3323,6 +5419,18 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3335,7 +5443,14 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -3347,7 +5462,8 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -3357,20 +5473,27 @@ Manager/MD takes over (AI off) or hands the conversation back (AI on).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/deals/{deal_id}/handback`
 
-End an MD or manager takeover: the salesperson can edit and approve again (§3).
+End an MD or manager takeover: the salesperson can edit and approve again (§3). The person who took it over hands it back, or the MD.
 
-**Who:** md
+**Who:** manager, md
 
 **Parameters**
 
@@ -3397,6 +5520,18 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "opted_out_at": "2026-12-15T09:00:00+04:00",
   "version": 1,
   "updated_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "quotation_in_progress": false,
+  "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "buyer_name": "<buyer_name>",
+  "buyer_confirmed": false,
+  "buyer_identified": false,
+  "products": [
+    "<products>"
+  ],
+  "company_name": "<company_name>",
+  "value": "<value>",
+  "value_currency": "AED",
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3409,7 +5544,14 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
     "phone_status": "unknown",
     "phone_status_at": "2026-12-15T09:00:00+04:00",
     "whatsapp_profile_name": "<whatsapp_profile_name>",
-    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+    "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "company": {
+      "id": null,
+      "name": null
+    },
+    "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "confirmed": false,
+    "confirmed_at": "2026-12-15T09:00:00+04:00"
   },
   "requirements": [
     {
@@ -3421,7 +5563,8 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
       "unit": "<unit>",
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
-      "needed_by": "2026-12-15"
+      "needed_by": "2026-12-15",
+      "delivery_terms": "<delivery_terms>"
     }
   ],
   "missing_fields": [
@@ -3431,12 +5574,19 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "lost_note": "<lost_note>",
   "ai_summary": "<ai_summary>",
   "ai_summary_at": "2026-12-15T09:00:00+04:00",
-  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00"
+  "personal_contact_shared_at": "2026-12-15T09:00:00+04:00",
+  "followups_paused_at": "2026-12-15T09:00:00+04:00",
+  "auto_refresh_quote": false,
+  "taken_over_channels": [],
+  "open_request": "special_price",
+  "qualification": "basic",
+  "next_stages": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3513,12 +5663,476 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
   "change_summary": "<change_summary>",
   "pdf_s3_key": "<pdf_s3_key>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "lines": []
+  "lines": [],
+  "approval": {
+    "kind": "<kind>",
+    "status": "<status>",
+    "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "decided_by_name": "<decided_by_name>",
+    "decided_at": "2026-12-15T09:00:00+04:00",
+    "decision_note": "<decision_note>"
+  },
+  "sent_at": "2026-12-15T09:00:00+04:00",
+  "sent_channels": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+### deleted items
+
+#### `DELETE /v1/users/{user_id}`
+
+Soft delete a staff account: never the MD (422 `md_protected`), never your own; 21 Dec: the manager may delete an admin's account like the admin. The person can no longer sign in; restore lets them back.
+
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `user_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/deals/{deal_id}`
+
+Soft delete a deal (manager / MD, MFA). 409 `has_order` when it has an order or a payment.
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/deals/{deal_id}/requirements/{requirement_id}`
+
+Soft delete one product line of a deal (whoever may edit the deal).
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+| `requirement_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/contacts/{contact_id}`
+
+Soft delete a contact (manager / MD, MFA). 409 `has_deals` while they have open deals. The legal erase of a buyer's data is `POST /v1/deals/{id}/buyer/erase` (irreversible, §22).
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `contact_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/companies/{company_id}`
+
+Soft delete a company (manager / MD, MFA).
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `company_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/products/{product_id}`
+
+Soft delete a catalogue item (manager / MD, MFA): switched off for the AI and quoting too.
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `product_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `DELETE /v1/tasks/{task_id}`
+
+Soft delete a task (manager / MD, MFA).
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `task_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeleteIn` or null
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deleted`
+
+Manager / MD: everything deleted, newest first, with who deleted it, when, why and how. BE-24 (19 Dec): `q` (words of what it was or of the reason), `from` / `to` (the days of the delete, the company's time, both included) and `offset` (the rows already shown) for the next page.
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | query | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` or null | no |  |
+| `limit` | query | integer | no | ≥ 1; ≤ 500; default `200` |
+| `q` | query | string or null | no |  |
+| `from` | query | string (date) or null | no |  |
+| `to` | query | string (date) or null | no |  |
+| `offset` | query | integer | no | ≥ 0; ≤ 100000; default `0` |
+
+**Response 200:** list of `DeletedOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "kind": "deal",
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "label": "<label>",
+    "deleted_at": "2026-12-15T09:00:00+04:00",
+    "deleted_by": "<deleted_by>",
+    "deleted_by_name": "<deleted_by_name>",
+    "reason": "<reason>",
+    "how": "<how>"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deleted/{kind}/{row_id}`
+
+#199 (16 Dec), manager / MD: one deleted record in full (`details`: every field, never a secret), who deleted it, when, why, and its whole history (`history`: who changed what, oldest first). 404 when it is not deleted.
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | path | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `row_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `DeletedDetailOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "label": "<label>",
+  "deleted_at": "2026-12-15T09:00:00+04:00",
+  "deleted_by": "<deleted_by>",
+  "deleted_by_name": "<deleted_by_name>",
+  "reason": "<reason>",
+  "how": "<how>",
+  "details": {},
+  "history": [
+    {
+      "action": "<action>",
+      "at": "2026-12-15T09:00:00+04:00",
+      "actor": "<actor>",
+      "actor_name": "<actor_name>",
+      "before": {},
+      "after": {}
+    }
+  ]
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deleted/{kind}/{row_id}/history`
+
+Manager / MD: the item's whole history, oldest first: who changed what, its deletes and restores (#199, 16 Dec: before, only the deletes and restores).
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | path | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `row_id` | path | string (uuid) | yes |  |
+
+**Response 200:** list of `HistoryOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "action": "<action>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "actor": "<actor>",
+    "actor_name": "<actor_name>",
+    "before": {},
+    "after": {}
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deleted/{kind}/{row_id}/restore`
+
+Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them).
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `kind` | path | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `row_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `DeletedResult`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "kind": "deal",
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deleted": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3550,13 +6164,103 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
     "title": "Aluminium Container & Lid",
     "due_at": "2026-12-15T09:00:00+04:00",
     "created_at": "2026-12-15T09:00:00+04:00",
-    "overdue": false
+    "overdue": false,
+    "title_en": "<title_en>",
+    "buyer_name": "<buyer_name>",
+    "buyer_identified": false,
+    "buyer_confirmed": false,
+    "company_name": "<company_name>"
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/tasks/{task_id}/done`
+
+CRM-04: close an inbox task the salesperson dealt with (`ref_id` of the inbox item): buyer not reached, unclear stop reviewed, special-price decline told, LOST proposal dismissed, a buyer message after a sent quote checked (no final quote needed, #138). The assignee (or the colleague covering them), the manager and the MD; others 403. Idempotent: a closed task comes back unchanged. 422 `closes_itself` for a kind the CRM closes when the work is done.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `task_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `TaskOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "kind": "<kind>",
+  "status": "open",
+  "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "due_at": "2026-12-15T09:00:00+04:00",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "done_at": "2026-12-15T09:00:00+04:00",
+  "done_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/tasks/done`
+
+BE-32 (frontend, 19 Dec): "Mark N done" in one call. Each task follows the rules of `POST /tasks/{task_id}/done`; one refused task never stops the others. Answers which were done and which were refused, with the reason.
+
+**Who:** sales, manager, admin, md
+
+**Request body** (`application/json`): `TasksDoneIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ids` | list of string (uuid) | yes | min items 1; max items 200 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "ids": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ]
+}
+```
+
+</details>
+
+**Response 200:** `TasksDoneOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "done": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ],
+  "refused": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "reason": "<reason>"
+    }
+  ]
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3576,6 +6280,7 @@ Every editable text: the English in use, the built-in English, its placeholders 
 [
   {
     "key": "<key>",
+    "title": "",
     "group": "<group>",
     "note": "<note>",
     "placeholders": [
@@ -3599,6 +6304,7 @@ Every editable text: the English in use, the built-in English, its placeholders 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3606,7 +6312,7 @@ Every editable text: the English in use, the built-in English, its placeholders 
 
 Manager / MD (MFA): new English text, live within 30 seconds; buyer and AI texts are then translated by the AI. 422 `invalid_text` when a placeholder is missing or added, or an amount with a currency is in it.
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3637,6 +6343,7 @@ Manager / MD (MFA): new English text, live within 30 seconds; buyer and AI texts
 ```json
 {
   "key": "<key>",
+  "title": "",
   "group": "<group>",
   "note": "<note>",
   "placeholders": [
@@ -3659,6 +6366,7 @@ Manager / MD (MFA): new English text, live within 30 seconds; buyer and AI texts
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3666,7 +6374,7 @@ Manager / MD (MFA): new English text, live within 30 seconds; buyer and AI texts
 
 Manager / MD (MFA): back to the built-in wording in every language (the history keeps the edits).
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3681,6 +6389,7 @@ Manager / MD (MFA): back to the built-in wording in every language (the history 
 ```json
 {
   "key": "<key>",
+  "title": "",
   "group": "<group>",
   "note": "<note>",
   "placeholders": [
@@ -3703,6 +6412,7 @@ Manager / MD (MFA): back to the built-in wording in every language (the history 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3738,6 +6448,7 @@ Every change of one text, newest first: who, when, old and new text (the MD's vi
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3745,7 +6456,7 @@ Every change of one text, newest first: who, when, old and new text (the MD's vi
 
 Manager / MD (MFA): queue AI translations for every text without one (built-in texts included).
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Response 200:** `QueuedOut`
 
@@ -3759,6 +6470,154 @@ Manager / MD (MFA): queue AI translations for every text without one (built-in t
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+### notifications
+
+#### `GET /v1/notifications`
+
+The signed-in person's newest notifications (50 a page, `before` = the oldest one shown).
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `unread` | query | boolean | no | default `false` |
+| `before` | query | string (date-time) or null | no |  |
+
+**Response 200:** `NotificationsOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "items": [
+    {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "kind": "<kind>",
+      "title": "Aluminium Container & Lid",
+      "body": "<body>",
+      "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "created_at": "2026-12-15T09:00:00+04:00",
+      "read_at": "2026-12-15T09:00:00+04:00"
+    }
+  ],
+  "unread": 1
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/notifications/read`
+
+Read
+
+**Who:** sales, manager, admin, md
+
+**Request body** (`application/json`): `ReadIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ids` | list of string (uuid) or null | no | None: every one |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "ids": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ]
+}
+```
+
+</details>
+
+**Response 204:** (no body)
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/push/public-key`
+
+Public Key
+
+**Who:** sales, manager, admin, md
+
+**Response 200:** `PublicKeyOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "public_key": "<public_key>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/push/subscriptions`
+
+Subscribe
+
+**Who:** sales, manager, admin, md
+
+**Request body** (`application/json`): `SubscriptionIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `endpoint` | string | yes | min length 10; max length 2000; pattern `^https://` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "endpoint": "<endpoint>"
+}
+```
+
+</details>
+
+**Response 204:** (no body)
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/push/subscriptions/remove`
+
+Unsubscribe
+
+**Who:** sales, manager, admin, md
+
+**Request body** (`application/json`): `SubscriptionIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `endpoint` | string | yes | min length 10; max length 2000; pattern `^https://` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "endpoint": "<endpoint>"
+}
+```
+
+</details>
+
+**Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3766,7 +6625,7 @@ Manager / MD (MFA): queue AI translations for every text without one (built-in t
 
 #### `GET /v1/products/{product_id}/price-tiers`
 
-§20.7 price list: the quantity tiers of one product (list price and minimum per tier).
+§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default: the current version and any scheduled one (`status` says which); `history=true` adds superseded versions.
 
 **Who:** sales, manager, admin, md
 
@@ -3775,6 +6634,7 @@ Manager / MD (MFA): queue AI translations for every text without one (built-in t
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `product_id` | path | string (uuid) | yes |  |
+| `history` | query | boolean | no | default `false` |
 
 **Response 200:** list of `PriceTierOut`
 
@@ -3790,13 +6650,15 @@ Manager / MD (MFA): queue AI translations for every text without one (built-in t
     "list_price": "<list_price>",
     "min_price": "<min_price>",
     "currency": "AED",
-    "valid_from": "2026-12-15T09:00:00+04:00"
+    "valid_from": "2026-12-15T09:00:00+04:00",
+    "status": "current"
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3804,7 +6666,7 @@ Manager / MD (MFA): queue AI translations for every text without one (built-in t
 
 Manager (MFA): add a quantity tier (every change is logged, §3).
 
-**Who:** manager, admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, admin, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3849,12 +6711,14 @@ Manager (MFA): add a quantity tier (every change is logged, §3).
   "list_price": "<list_price>",
   "min_price": "<min_price>",
   "currency": "AED",
-  "valid_from": "2026-12-15T09:00:00+04:00"
+  "valid_from": "2026-12-15T09:00:00+04:00",
+  "status": "current"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3862,7 +6726,7 @@ Manager (MFA): add a quantity tier (every change is logged, §3).
 
 Manager (MFA): change a tier's prices or quantities (logged with old and new value).
 
-**Who:** manager, admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, admin, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3905,12 +6769,14 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
   "list_price": "<list_price>",
   "min_price": "<min_price>",
   "currency": "AED",
-  "valid_from": "2026-12-15T09:00:00+04:00"
+  "valid_from": "2026-12-15T09:00:00+04:00",
+  "status": "current"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3918,7 +6784,7 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
 
 Manager (MFA): delete a tier (logged).
 
-**Who:** manager, admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, admin, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -3927,14 +6793,23 @@ Manager (MFA): delete a tier (logged).
 | `tier_id` | path | string (uuid) | yes |  |
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/price-list/import`
 
-Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency). All rows are validated first; any error saves nothing and returns the row errors (§10).
+Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, currency; quantities in the item's units). #212 (16 Dec): first `dry_run=true`, the preview, which saves nothing: every tier with its old and new price, the bad rows, and the sent quotations the change would make outdated. Then the same file without `dry_run` saves it ("Apply"). #210: a file with bad rows answers 422 `price_list_rows` with every bad row (`errors`: row, field, error) and saves nothing. A price that moves more than the setting `pricing.big_change_pct` (30 %) answers 422 `price_list_big_change` (`big_changes`) until it is sent with `confirm=true`.
 
-**Who:** manager, admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, admin, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `dry_run` | query | boolean | no | default `false` |
+| `confirm` | query | boolean | no | default `false` |
+| `file_name` | query | string or null | no |  |
 
 **Response 200:** `ImportOut`
 
@@ -3949,12 +6824,18 @@ Body: the .xlsx file (columns sku, min_qty, max_qty, list_price, min_price, curr
       "field": "<field>",
       "error": "<error>"
     }
-  ]
+  ],
+  "dry_run": false,
+  "big_change_pct": "<big_change_pct>",
+  "needs_confirm": false,
+  "tiers": [],
+  "expiring_quotes": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -3965,6 +6846,7 @@ Download the price list as Excel (the same layout the import accepts).
 **Who:** sales, manager, admin, md
 
 **Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4002,6 +6884,7 @@ Download the price list as Excel (the same layout the import accepts).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4038,6 +6921,7 @@ Download the price list as Excel (the same layout the import accepts).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4047,9 +6931,10 @@ Download the price list as Excel (the same layout the import accepts).
 
 Download the current catalogue (products, price tiers, categories, how-to sheet). Staff edit this file and upload it back; it contains minimum prices, so only manager / MD / admin get it.
 
-**Who:** manager, md, admin (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md, admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4057,7 +6942,7 @@ Download the current catalogue (products, price tiers, categories, how-to sheet)
 
 Body: the .xlsx file. Saves nothing: returns every change and every error (sheet, row, column), plus the `token` that `apply` needs.
 
-**Who:** manager, md, admin (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md, admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Response 200:** `PreviewOut`
 
@@ -4131,20 +7016,22 @@ Body: the .xlsx file. Saves nothing: returns every change and every error (sheet
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/catalogue/workbook/apply`
 
-Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everything or nothing. 409 when the catalogue changed since the preview (preview again); 422 when the file has errors.
+Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everything or nothing. 409 when the catalogue changed since the preview (preview again); 422 when the file has errors. `file_name` (optional) goes to the import history (#288).
 
-**Who:** manager, md, admin (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md, admin (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `token` | query | string | yes | min length 64; max length 64 |
+| `file_name` | query | string or null | no |  |
 
 **Response 200:** `AppliedOut`
 
@@ -4162,12 +7049,53 @@ Body: the SAME .xlsx file as the preview; `token` from the preview. Saves everyt
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/catalogue/imports`
+
+#288 (16 Dec): every ERP import, product workbook upload and price-list upload, newest first: when, who, the file name, rows, created, updated, errors and CMS drafts (from the audit log).
+
+**Who:** manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `limit` | query | integer | no | ≥ 1; ≤ 500; default `100` |
+
+**Response 200:** list of `ImportRunOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "kind": "<kind>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "by": "<by>",
+    "by_name": "<by_name>",
+    "file_name": "<file_name>",
+    "rows": 1,
+    "created": 1,
+    "updated": 1,
+    "errors": 1,
+    "cms_drafts": 1,
+    "details": {}
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/catalogue/erp-import`
 
-D61: body = the ERP stock list (CSV or .xlsx with the columns Category, Item Description, Brand, Unit, OpnStk, In, Out, ClosStk). Every row is kept (packing and raw material too, marked not sellable); codes are made from description + unit; closing stock is saved; new sellable items are linked to their website product where it is safe. Prices are never touched. `dry_run=true` shows what would change and saves nothing.
+D61 / WP-D12: body = the ERP stock list, AppSoft's "Stock Status - Location" export (.xlsx or CSV with the columns PartNo, Item Description, Brand, Unit, Quantity, CostPrice). An item is PartNo + Brand + Unit (#80). Every row is kept (packing and raw material too, not for sale); the quantity becomes the item's stock and an item no longer listed has none; the cost goes to the manager / MD cost table (#112); for-sale items are linked to their website product where it is safe, and every one that is not is listed (the admin and the manager are told, #92). Prices are never touched. `dry_run=true` shows what would change and saves nothing.
 
 **Who:** manager, admin, md
 
@@ -4176,6 +7104,7 @@ D61: body = the ERP stock list (CSV or .xlsx with the columns Category, Item Des
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `dry_run` | query | boolean | no | default `false` |
+| `file_name` | query | string or null | no |  |
 
 **Response 200:** `ErpImportOut`
 
@@ -4186,25 +7115,195 @@ D61: body = the ERP stock list (CSV or .xlsx with the columns Category, Item Des
   "rows": 1,
   "created": 1,
   "updated": 1,
-  "sellable": 1,
-  "not_sellable": 1,
+  "rekeyed": 1,
+  "for_sale": 1,
+  "not_for_sale": 1,
+  "missing_now_zero": 1,
+  "costs_changed": 1,
   "linked_to_website": 1,
-  "ambiguous_links": 1,
+  "website_products_known": false,
+  "unlinked": [
+    {
+      "sku": "<sku>",
+      "description": "<description>",
+      "brand": "<brand>",
+      "packing": "<packing>",
+      "reason": "<reason>"
+    }
+  ],
+  "link_warnings": [
+    "<link_warnings>"
+  ],
   "errors": [
     "<errors>"
   ],
-  "saved": false
+  "saved": false,
+  "cms_products_updated": 0,
+  "no_category": 0,
+  "no_category_rows": [],
+  "cms_new_products": 0,
+  "website_not_in_erp": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/catalogue/erp-items`
+
+WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale state (the rule or the manager's switch) and stock in the ERP unit. No cost (#112).
+
+**Who:** manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `unlinked` | query | boolean | no | default `false` |
+| `warnings` | query | boolean | no | default `false` |
+| `for_sale` | query | boolean or null | no |  |
+
+**Response 200:** list of `ErpItemOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "sku": "<sku>",
+    "part_no": "<part_no>",
+    "description": "<description>",
+    "brand": "<brand>",
+    "packing": "<packing>",
+    "unit": "<unit>",
+    "for_sale": false,
+    "for_sale_override": false,
+    "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "link_warning": "<link_warning>",
+    "link_manual": false,
+    "stock": "<stock>",
+    "category": "<category>",
+    "excel": {}
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `PUT /v1/catalogue/products/{sku}/for-sale`
+
+#80: the manager switches an ERP item on or off for sale (null: back to the import's rule); the switch survives later imports. Off sale = never quoted, linked or shown to buyers.
+
+**Who:** manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `sku` | path | string | yes |  |
+
+**Request body** (`application/json`): `ForSaleIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `for_sale` | boolean or null | yes |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "for_sale": false
+}
+```
+
+</details>
+
+**Response 200:** `ErpItemOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "sku": "<sku>",
+  "part_no": "<part_no>",
+  "description": "<description>",
+  "brand": "<brand>",
+  "packing": "<packing>",
+  "unit": "<unit>",
+  "for_sale": false,
+  "for_sale_override": false,
+  "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "link_warning": "<link_warning>",
+  "link_manual": false,
+  "stock": "<stock>",
+  "category": "<category>",
+  "excel": {}
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/catalogue/erp-costs`
+
+#112: the ERP cost of every item, manager and MD only: per pack (the ERP's CostPrice) and per piece (cost per pack / pieces per pack), the stock value, and the lowest minimum of the item's price list, flagged when it is below the cost.
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `below_cost_only` | query | boolean | no | default `false` |
+
+**Response 200:** `ErpCostsOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "items": [
+    {
+      "sku": "<sku>",
+      "part_no": "<part_no>",
+      "description": "<description>",
+      "brand": "<brand>",
+      "packing": "<packing>",
+      "unit": "<unit>",
+      "cost_per_pack": "<cost_per_pack>",
+      "cost_per_unit": "<cost_per_unit>",
+      "stock": "<stock>",
+      "stock_value": "<stock_value>",
+      "lowest_minimum": "<lowest_minimum>",
+      "below_cost": false,
+      "imported_at": "2026-12-15T09:00:00+04:00",
+      "imported_by": "<imported_by>"
+    }
+  ],
+  "stock_value": "<stock_value>",
+  "below_cost": 1
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PUT /v1/catalogue/products/{sku}/website-link`
 
-Link an ERP item (a variant) to its website product, or unlink it (null): when the automatic match was not sure, or was wrong.
+#92: the admin or the manager links an ERP item (a variant) to its website product, or unlinks it (null): when the automatic match was not sure, or was wrong. Setting a link confirms it: a #110 warning ("link to confirm") goes. 422 when the CMS has not published that website product.
 
 **Who:** manager, admin, md
 
@@ -4231,12 +7330,13 @@ Link an ERP item (a variant) to its website product, or unlink it (null): when t
 </details>
 
 **Response 204:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/catalogue/website-products/{cms_product_id}/variants`
 
-The sellable variants of a website product, as the AI describes them (availability word, the quantities where a better price starts; no amounts).
+The sellable variants of a website product, as the AI describes them: availability as a word for `quantity` (else the MOQ; #91 "in_stock" or "made_to_order", never a stock level), the quantities where a better price starts; no amounts. Arifa's own brand stands for the same item in other brands (#109).
 
 **Who:** sales, manager, admin, md
 
@@ -4245,6 +7345,7 @@ The sellable variants of a website product, as the AI describes them (availabili
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `cms_product_id` | path | string | yes |  |
+| `quantity` | query | number or string or null | no |  |
 
 **Response 200:** list of `VariantOut`
 
@@ -4269,6 +7370,7 @@ The sellable variants of a website product, as the AI describes them (availabili
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4276,7 +7378,7 @@ The sellable variants of a website product, as the AI describes them (availabili
 
 #### `GET /v1/quote-versions/{version_id}`
 
-§11.3 quote approval screen: one quote version with its lines, terms, delivery and totals.
+§11.3 quote approval screen: one quote version with its lines, terms, delivery and totals; #218 (16 Dec) also its newest approval with who decided, and when and where it was sent.
 
 **Who:** sales, manager, admin, md
 
@@ -4319,12 +7421,40 @@ The sellable variants of a website product, as the AI describes them (availabili
   "change_summary": "<change_summary>",
   "pdf_s3_key": "<pdf_s3_key>",
   "created_at": "2026-12-15T09:00:00+04:00",
-  "lines": []
+  "lines": [],
+  "approval": {
+    "kind": "<kind>",
+    "status": "<status>",
+    "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "decided_by_name": "<decided_by_name>",
+    "decided_at": "2026-12-15T09:00:00+04:00",
+    "decision_note": "<decision_note>"
+  },
+  "sent_at": "2026-12-15T09:00:00+04:00",
+  "sent_channels": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/quote-versions/{version_id}/pdf`
+
+CRM-16: the exact PDF the buyer received for this version (the stored file, never a re-render), for staff who may see the deal. 404 `not_found` while the version has no PDF (not approved and sent yet); 503 `unavailable` when the file store cannot be read back.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `version_id` | path | string (uuid) | yes |  |
+
+**Response 200:** (no body)
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4364,6 +7494,7 @@ Cost build-up of each line: MD only (T3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4400,7 +7531,10 @@ Manager / MD: approvals open (with SLA deadlines, §16) or decided. Salespeople 
       "deadline_at": "2026-12-15T09:00:00+04:00",
       "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "decided_at": "2026-12-15T09:00:00+04:00",
-      "decision_note": "<decision_note>"
+      "decision_note": "<decision_note>",
+      "assigned_user_name": "<assigned_user_name>",
+      "approver_name": "<approver_name>",
+      "decided_by_name": "<decided_by_name>"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -4409,14 +7543,90 @@ Manager / MD: approvals open (with SLA deadlines, §16) or decided. Salespeople 
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/quotes/outdated`
+
+D64 (#100): every sent quotation (deal still waiting for the buyer) whose catalogue price is now different, with the lines that changed. Since 3 Dec (#131) a price change expires the list-price ones at once and drafts their re-quotes, so this list mostly shows the negotiated ones (`negotiated`: they keep their own 7 days, #130) and prices scheduled to start later.
+
+**Who:** manager, md
+
+**Response 200:** list of `OutdatedQuoteOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "deal_number": "<deal_number>",
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "changed_lines": [
+      "<changed_lines>"
+    ],
+    "direction": "down",
+    "negotiated": false
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/quotes/outdated/reprice`
+
+D64 / #131 (3 Dec): one click and every buyer gets the updated quotation now: each outdated list-price quotation is re-priced at today's prices (a rise like a drop) and the re-quotes a price change drafted are approved; the click is the approval (MFA). Never a negotiated quote (#130) and never another item; a deal that cannot be re-priced is skipped with the reason (its salesperson handles it).
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Request body** (`application/json`): `RepriceIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal_ids` | list of string (uuid) or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "deal_ids": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ]
+}
+```
+
+</details>
+
+**Response 200:** `RepriceOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "repriced": [
+    "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+  ],
+  "skipped": {}
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/approvals/{approval_id}/decision`
 
-Human + MFA only. Whose deal it is, takeover and special price are checked in the service.
+Human + MFA only. Whose deal it is, takeover and special price are checked in the service. #214: the answer names who decided.
 
-**Who:** sales, manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** sales, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -4459,12 +7669,16 @@ Human + MFA only. Whose deal it is, takeover and special price are checked in th
   "deadline_at": "2026-12-15T09:00:00+04:00",
   "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decided_at": "2026-12-15T09:00:00+04:00",
-  "decision_note": "<decision_note>"
+  "decision_note": "<decision_note>",
+  "assigned_user_name": "<assigned_user_name>",
+  "approver_name": "<approver_name>",
+  "decided_by_name": "<decided_by_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4504,7 +7718,11 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
       "timezone": "<timezone>",
       "phone_status": "+971500000001",
       "source": "<source>",
-      "created_at": "2026-12-15T09:00:00+04:00"
+      "created_at": "2026-12-15T09:00:00+04:00",
+      "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "company": null,
+      "confirmed": false,
+      "confirmed_at": "2026-12-15T09:00:00+04:00"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -4513,12 +7731,13 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/contacts/{contact_id}`
 
-§20.6 one contact (a salesperson only for contacts of their own deals).
+§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179) and the expired details (#216 / #297).
 
 **Who:** sales, manager, admin, md
 
@@ -4528,7 +7747,7 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
 |---|---|---|---|---|
 | `contact_id` | path | string (uuid) | yes |  |
 
-**Response 200:** `ContactRow`
+**Response 200:** `ContactDetailRow`
 
 <details><summary>Example response 200</summary>
 
@@ -4546,18 +7765,27 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
   "timezone": "<timezone>",
   "phone_status": "+971500000001",
   "source": "<source>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  },
+  "confirmed": false,
+  "confirmed_at": "2026-12-15T09:00:00+04:00",
+  "expired_details": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `PATCH /v1/contacts/{contact_id}`
 
-Edit name, designation, company, preferred channel, language, time zone (phone / email change through the deal).
+Edit name, designation, company, preferred channel, language, time zone, and (#216 / #217, 16 Dec) the phone, email or Telegram id: one that belongs to another buyer gets 409 with the reason (use `claim-details`); the old value is kept in the history. A changed detail loses the ✓✓.
 
 **Who:** sales, manager, admin, md
 
@@ -4574,9 +7802,13 @@ Edit name, designation, company, preferred channel, language, time zone (phone /
 | `full_name` | string or null | no |  |
 | `designation` | string or null | no |  |
 | `company_id` | string (uuid) or null | no |  |
-| `preferred_channel` | `whatsapp` \| `email` \| `phone` or null | no |  |
+| `preferred_channel` | `whatsapp` \| `email` \| `phone` \| `telegram` or null | no |  |
 | `language` | string or null | no |  |
 | `timezone` | string or null | no |  |
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `telegram_chat_id` | string or null | no |  |
+| `note` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -4587,13 +7819,17 @@ Edit name, designation, company, preferred channel, language, time zone (phone /
   "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "preferred_channel": "whatsapp",
   "language": "en",
-  "timezone": "<timezone>"
+  "timezone": "<timezone>",
+  "phone": "+971500000001",
+  "email": "qa.buyer@example.com",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "note": "<note>"
 }
 ```
 
 </details>
 
-**Response 200:** `ContactRow`
+**Response 200:** `ContactDetailRow`
 
 <details><summary>Example response 200</summary>
 
@@ -4611,12 +7847,91 @@ Edit name, designation, company, preferred channel, language, time zone (phone /
   "timezone": "<timezone>",
   "phone_status": "+971500000001",
   "source": "<source>",
-  "created_at": "2026-12-15T09:00:00+04:00"
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  },
+  "confirmed": false,
+  "confirmed_at": "2026-12-15T09:00:00+04:00",
+  "expired_details": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/contacts/{contact_id}/claim-details`
+
+#297 step 3 (16 Dec): "these details now belong to a new buyer". After talking to the buyer, the salesperson (or the manager / MD) moves a phone, email or Telegram id that another buyer holds to this buyer: it is marked expired on the other buyer, kept in their history with the note, and their deals stay where they are. A detail nobody holds is simply added.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `contact_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `ClaimDetailsIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `telegram_chat_id` | string or null | no |  |
+| `note` | string | yes | min length 3; max length 500 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "phone": "+971500000001",
+  "email": "qa.buyer@example.com",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "note": "<note>"
+}
+```
+
+</details>
+
+**Response 200:** `ContactDetailRow`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "full_name": "<full_name>",
+  "designation": "<designation>",
+  "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "phone_e164": "+971500000001",
+  "whatsapp_e164": "<whatsapp_e164>",
+  "email": "qa.buyer@example.com",
+  "preferred_channel": "<preferred_channel>",
+  "language": "en",
+  "timezone": "<timezone>",
+  "phone_status": "+971500000001",
+  "source": "<source>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  },
+  "confirmed": false,
+  "confirmed_at": "2026-12-15T09:00:00+04:00",
+  "expired_details": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4659,6 +7974,7 @@ Edit name, designation, company, preferred channel, language, time zone (phone /
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4716,6 +8032,43 @@ Create a company record.
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/companies/{company_id}`
+
+#211 (16 Dec): one company, with the list's visibility (a salesperson: the companies of their own deals' contacts and those nobody is linked to yet); 404 when unknown, deleted or not visible.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `company_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `CompanyRow`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "name": "Aisha Khan",
+  "country_code": "AE",
+  "city": "Dubai",
+  "customer_type": "<customer_type>",
+  "vat_trn": "<vat_trn>",
+  "website": "<website>",
+  "notes": "<notes>",
+  "created_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4779,6 +8132,7 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4817,19 +8171,149 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
     "spec": {},
     "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "cms_published": false,
-    "cms_synced_at": "2026-12-15T09:00:00+04:00"
+    "cms_synced_at": "2026-12-15T09:00:00+04:00",
+    "pieces_per_unit": 1,
+    "units_per_carton": 1,
+    "list_price_from": "<list_price_from>",
+    "currency": "AED"
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/products`
+
+#205 / #213 (16 Dec): the manager or the MD (MFA) adds one product, checked like a row of the product workbook; its text goes to the CMS as a draft for the manager to publish (`website`, default yes). 409 `product_exists` when the code exists already (an ERP item or any product: edit it instead); 422 `product_invalid` with every problem (`errors`: field, error). Quotable once it has a price.
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Request body** (`application/json`): `ProductCreateIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `code` | string | yes | min length 1; max length 64 |
+| `name` | string | yes | min length 1; max length 300 |
+| `category_code` | string | yes | min length 1; max length 64 |
+| `category_name` | string or null | no |  |
+| `unit` | string or null | no |  |
+| `moq` | integer or null | no |  |
+| `carton_qty` | integer or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+| `lead_min` | integer or null | no |  |
+| `lead_max` | integer or null | no |  |
+| `custom_printing` | boolean or null | no |  |
+| `active` | boolean or null | no |  |
+| `website` | boolean or null | no |  |
+| `shortDescription` | string or null | no |  |
+| `descriptionText` | string or null | no |  |
+| `material` | string or null | no |  |
+| `capacity` | string or null | no |  |
+| `dimensions` | string or null | no |  |
+| `thickness` | string or null | no |  |
+| `colours` | string or null | no |  |
+| `lidOptions` | string or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "code": "<code>",
+  "name": "Aisha Khan",
+  "category_code": "<category_code>",
+  "category_name": "<category_name>",
+  "unit": "<unit>",
+  "moq": 1,
+  "carton_qty": 50000,
+  "units_per_carton": 1,
+  "lead_min": 1,
+  "lead_max": 1,
+  "custom_printing": false,
+  "active": false,
+  "website": false,
+  "shortDescription": "<shortDescription>",
+  "descriptionText": "<descriptionText>",
+  "material": "<material>",
+  "capacity": "<capacity>",
+  "dimensions": "<dimensions>",
+  "thickness": "<thickness>",
+  "colours": "<colours>",
+  "lidOptions": "<lidOptions>"
+}
+```
+
+</details>
+
+**Response 201:** `ProductRow`
+
+<details><summary>Example response 201</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "sku": "<sku>",
+  "name": "Aisha Khan",
+  "category_code": "<category_code>",
+  "unit": "<unit>",
+  "moq": 1,
+  "carton_qty": 50000,
+  "is_active": false,
+  "is_quotable": false,
+  "custom_printing": false,
+  "default_lead_days_min": 1,
+  "default_lead_days_max": 1,
+  "spec": {},
+  "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "cms_published": false,
+  "cms_synced_at": "2026-12-15T09:00:00+04:00",
+  "pieces_per_unit": 1,
+  "units_per_carton": 1,
+  "list_price_from": "<list_price_from>",
+  "currency": "AED"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/products/unpriced`
+
+#126 (decided 3 Dec): every product must have a price. The for-sale, active catalogue items that have no current price tier or are switched off for quoting (custom-printing items are priced by hand by design and not listed). Manager / MD; a quote that meets one also warns them.
+
+**Who:** manager, md
+
+**Response 200:** list of `UnpricedOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "sku": "<sku>",
+    "name": "Aisha Khan",
+    "brand": "<brand>",
+    "why": "no_price_tiers"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
 #### `GET /v1/products/{product_id}`
 
-One product with its specification (from the CMS) and CRM-owned fields.
+One product with its specification (from the CMS) and CRM-owned fields; #283 (16 Dec): its ERP Category and the ERP packing items whose description names its model (the 8342's outer cartons and lids; not for sale, staff only).
 
 **Who:** sales, manager, admin, md
 
@@ -4839,7 +8323,7 @@ One product with its specification (from the CMS) and CRM-owned fields.
 |---|---|---|---|---|
 | `product_id` | path | string (uuid) | yes |  |
 
-**Response 200:** `ProductRow`
+**Response 200:** `ProductDetail`
 
 <details><summary>Example response 200</summary>
 
@@ -4860,12 +8344,19 @@ One product with its specification (from the CMS) and CRM-owned fields.
   "spec": {},
   "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "cms_published": false,
-  "cms_synced_at": "2026-12-15T09:00:00+04:00"
+  "cms_synced_at": "2026-12-15T09:00:00+04:00",
+  "pieces_per_unit": 1,
+  "units_per_carton": 1,
+  "list_price_from": "<list_price_from>",
+  "currency": "AED",
+  "erp_category": "<erp_category>",
+  "packing_items": []
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4873,7 +8364,7 @@ One product with its specification (from the CMS) and CRM-owned fields.
 
 Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM-owned fields).
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -4887,11 +8378,14 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
 |---|---|---|---|
 | `moq` | integer or null | no |  |
 | `carton_qty` | integer or null | no |  |
+| `pieces_per_unit` | integer or null | no |  |
+| `units_per_carton` | integer or null | no |  |
 | `unit` | string or null | no |  |
 | `is_active` | boolean or null | no |  |
 | `is_quotable` | boolean or null | no |  |
 | `default_lead_days_min` | integer or null | no |  |
 | `default_lead_days_max` | integer or null | no |  |
+| `category_code` | string or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -4899,11 +8393,14 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
 {
   "moq": 1,
   "carton_qty": 50000,
+  "pieces_per_unit": 1,
+  "units_per_carton": 1,
   "unit": "<unit>",
   "is_active": false,
   "is_quotable": false,
   "default_lead_days_min": 1,
-  "default_lead_days_max": 1
+  "default_lead_days_max": 1,
+  "category_code": "<category_code>"
 }
 ```
 
@@ -4930,12 +8427,17 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
   "spec": {},
   "cms_product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "cms_published": false,
-  "cms_synced_at": "2026-12-15T09:00:00+04:00"
+  "cms_synced_at": "2026-12-15T09:00:00+04:00",
+  "pieces_per_unit": 1,
+  "units_per_carton": 1,
+  "list_price_from": "<list_price_from>",
+  "currency": "AED"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -4970,7 +8472,16 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
       "shipped_on": "2026-12-15",
       "delivered_on": "2026-12-15",
       "tracking_ref": "<tracking_ref>",
-      "created_at": "2026-12-15T09:00:00+04:00"
+      "created_at": "2026-12-15T09:00:00+04:00",
+      "expected_reorder_date": "2026-12-15",
+      "buyer_name": "<buyer_name>",
+      "company_name": "<company_name>",
+      "product": "<product>",
+      "more_lines": 0,
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "value": "<value>",
+      "currency": "AED"
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -4979,6 +8490,7 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5005,6 +8517,7 @@ The latest rate per currency (the one quotes use).
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5012,7 +8525,7 @@ The latest rate per currency (the one quotes use).
 
 D38 "the manager can override": a manual rate for a day (it replaces that day's rate).
 
-**Who:** manager, md (signed in with the authenticator app: `mfa=true`)
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Request body** (`application/json`): `FxIn`
 
@@ -5049,6 +8562,7 @@ D38 "the manager can override": a manual rate for a day (it replaces that day's 
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5073,13 +8587,21 @@ D38 "the manager can override": a manual rate for a day (it replaces that day's 
     "material_code": "<material_code>",
     "quantity": "<quantity>",
     "reserved_quantity": "<reserved_quantity>",
-    "unit": "<unit>"
+    "unit": "<unit>",
+    "product_sku": "<product_sku>",
+    "product_name": "<product_name>",
+    "material_name": "<material_name>",
+    "source": "<source>",
+    "updated_at": "2026-12-15T09:00:00+04:00",
+    "updated_by": "<updated_by>",
+    "updated_by_name": "<updated_by_name>"
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5123,12 +8645,57 @@ Manager or admin: set the quantity on hand of a product or material (logged).
   "material_code": "<material_code>",
   "quantity": "<quantity>",
   "reserved_quantity": "<reserved_quantity>",
-  "unit": "<unit>"
+  "unit": "<unit>",
+  "product_sku": "<product_sku>",
+  "product_name": "<product_name>",
+  "material_name": "<material_name>",
+  "source": "<source>",
+  "updated_at": "2026-12-15T09:00:00+04:00",
+  "updated_by": "<updated_by>",
+  "updated_by_name": "<updated_by_name>"
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/stock/{stock_id}/history`
+
+BE-09 (19 Dec): one stock item's changes, newest first (the stock table and the ERP import), with the person's name.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `stock_id` | path | string (uuid) | yes |  |
+| `limit` | query | integer | no | ≥ 1; ≤ 500; default `100` |
+
+**Response 200:** list of `StockChangeOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "at": "2026-12-15T09:00:00+04:00",
+    "action": "<action>",
+    "actor_type": "<actor_type>",
+    "actor_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "actor_name": "<actor_name>",
+    "before": {},
+    "after": {}
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5168,21 +8735,24 @@ Manager or admin: set the quantity on hand of a product or material (logged).
     ],
     "backup_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "totp_enrolled": false,
-    "locked": false
+    "locked": false,
+    "temp_password_expires_at": "2026-12-15T09:00:00+04:00",
+    "telegram_linked": false
   }
 ]
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/users`
 
-Admin (MFA): a new staff user; the one-time password in the answer is shown once.
+Admin, manager or MD (MFA): a new staff user; the one-time password in the answer is shown once. 21 Dec (Hamthan): the manager has the admin's full power over staff accounts, an admin's included; only the MD creates an MD.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Request body** (`application/json`): `UserCreateIn`
 
@@ -5233,7 +8803,8 @@ Admin (MFA): a new staff user; the one-time password in the answer is shown once
     ],
     "alert_channels": [
       "<alert_channels>"
-    ]
+    ],
+    "telegram_linked": false
   },
   "temporary_password": "<temporary_password>"
 }
@@ -5241,6 +8812,33 @@ Admin (MFA): a new staff user; the one-time password in the answer is shown once
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/users/backups`
+
+§9.3 / BE-12: who can cover the caller's deals while they are away: the active salespeople and managers (the rule `PUT /v1/users/{id}/availability` checks), never the caller; for any signed-in staff member, so a salesperson picks a backup without the users list (admin, manager and MD only).
+
+**Who:** sales, manager, admin, md
+
+**Response 200:** list of `BackupOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+[
+  {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "full_name": "<full_name>",
+    "role": "<role>"
+  }
+]
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5248,7 +8846,7 @@ Admin (MFA): a new staff user; the one-time password in the answer is shown once
 
 Admin (MFA): role, active flag, phone, languages / countries / categories for assignment (§9), alert channels.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -5267,7 +8865,7 @@ Admin (MFA): role, active flag, phone, languages / countries / categories for as
 | `languages` | list of string or null | no |  |
 | `countries` | list of string or null | no |  |
 | `category_codes` | list of string or null | no |  |
-| `alert_channels` | list of `whatsapp` \| `email` \| `call` \| `in_app` or null | no |  |
+| `alert_channels` | list of `whatsapp` \| `email` \| `call` \| `in_app` \| `browser` or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -5321,12 +8919,15 @@ Admin (MFA): role, active flag, phone, languages / countries / categories for as
   ],
   "backup_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "totp_enrolled": false,
-  "locked": false
+  "locked": false,
+  "temp_password_expires_at": "2026-12-15T09:00:00+04:00",
+  "telegram_linked": false
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5334,7 +8935,7 @@ Admin (MFA): role, active flag, phone, languages / countries / categories for as
 
 A lost authenticator: sessions end; the person signs in with an email code and enrols again.
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -5369,20 +8970,23 @@ A lost authenticator: sessions end; the person signs in with an email code and e
   ],
   "backup_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "totp_enrolled": false,
-  "locked": false
+  "locked": false,
+  "temp_password_expires_at": "2026-12-15T09:00:00+04:00",
+  "telegram_linked": false
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
 
 ---
 
 #### `POST /v1/users/{user_id}/unlock`
 
-Admin (MFA): lift a lock-out after too many wrong passwords or codes.
+Admin (MFA): lift a lock-out after too many wrong passwords or codes (the whole account and every PC locked out of it).
 
-**Who:** admin, md (signed in with the authenticator app: `mfa=true`)
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
 **Parameters**
 
@@ -5417,12 +9021,80 @@ Admin (MFA): lift a lock-out after too many wrong passwords or codes.
   ],
   "backup_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "totp_enrolled": false,
-  "locked": false
+  "locked": false,
+  "temp_password_expires_at": "2026-12-15T09:00:00+04:00",
+  "telegram_linked": false
 }
 ```
 
 </details>
 
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/users/{user_id}/lockouts`
+
+#274 (16 Dec): the PCs with wrong passwords or codes on this account (locked ones first) and the account-wide lock, for the Users screen. `POST /users/{id}/unlock` clears them all.
+
+**Who:** admin, manager, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `user_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `LockoutsOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "account_locked_until": "2026-12-15T09:00:00+04:00",
+  "pcs": [
+    {
+      "ip": "<ip>",
+      "failures": 1,
+      "locked": false,
+      "seconds_left": 1
+    }
+  ]
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/users/{user_id}/one-time-password`
+
+#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the manager or the MD at any time. The person's sessions end; they choose their own password at the next sign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD for the MD. 21 Dec: the manager also for the admin account.
+
+**Who:** admin, manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `user_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `PasswordIssuedOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "temporary_password": "<temporary_password>",
+  "expires_at": "2026-12-15T09:00:00+04:00"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
 
 ---
 
@@ -5447,6 +9119,19 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `categories_changed` | integer | yes |  |
 | `website_drafts` | integer | yes |  |
 
+### `ApprovalBrief`
+
+#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | string | yes |  |
+| `status` | string | yes |  |
+| `decided_by` | string (uuid) or null | no |  |
+| `decided_by_name` | string or null | no |  |
+| `decided_at` | string (date-time) or null | no |  |
+| `decision_note` | string or null | no |  |
+
 ### `ApprovalOut`
 
 | Field | Type | Required | Notes |
@@ -5463,6 +9148,9 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `decided_by` | string (uuid) or null | yes |  |
 | `decided_at` | string (date-time) or null | yes |  |
 | `decision_note` | string or null | yes |  |
+| `assigned_user_name` | string or null | no |  |
+| `approver_name` | string or null | no |  |
+| `decided_by_name` | string or null | no |  |
 
 ### `AvailabilityIn`
 
@@ -5473,6 +9161,16 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `is_away` | boolean | yes |  |
 | `backup_user_id` | string (uuid) or null | no |  |
 
+### `BackupOut`
+
+BE-12 (19 Dec, the frontend team): a colleague who can cover a salesperson's deals while they are away (§9.3); only what the "who covers me" list needs.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `full_name` | string | yes |  |
+| `role` | string | yes |  |
+
 ### `BankIn`
 
 | Field | Type | Required | Notes |
@@ -5481,6 +9179,34 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `bank_name` | string or null | no |  |
 | `iban` | string or null | no |  |
 | `swift` | string or null | no |  |
+
+### `BestSeller`
+
+BE-25: one product on the final quotations of the deals won in the period.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_id` | string (uuid) or null | yes |  |
+| `sku` | string or null | yes |  |
+| `name` | string | yes |  |
+| `deals` | integer | yes |  |
+| `won_aed` | string | yes |  |
+
+### `BuyerCard`
+
+#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115). `identified` False: a website visitor we cannot reach yet ("Website visitor (not identified)").
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `contact_id` | string (uuid) | yes |  |
+| `name` | string or null | yes |  |
+| `company` | `CompanyRef` or null | no |  |
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `confirmed` | boolean | no | default `false` |
+| `identified` | boolean | no | default `false` |
+| `last_activity_at` | string (date-time) | yes |  |
+| `deals` | list of `DealSummary` | yes |  |
 
 ### `CallIn`
 
@@ -5538,14 +9264,39 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `resolved_version_id` | string (uuid) or null | yes |  |
 | `decline_reason` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
+| `buyer_name` | string or null | no |  |
+| `buyer_identified` | boolean | no | default `false` |
+| `buyer_confirmed` | boolean | no | default `false` |
+| `company_name` | string or null | no |  |
+
+### `ChannelAccountIn`
+
+A new channel account. The CHECK lists of automation.channel_accounts are checked here first, so a bad value is a 422 with the field named rather than a database error.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channel` | `whatsapp` \| `email` \| `telegram` | yes |  |
+| `provider` | `meta_cloud` \| `stalwart` \| `ses` \| `telegram_bot` | yes |  |
+| `external_account_id` | string | yes | min length 1; max length 200 |
+| `display_name` | string | yes | min length 1; max length 200 |
+| `address` | string | yes | min length 1; max length 320 |
+| `purpose` | `customer` \| `internal_alerts` | no | default `"customer"` |
+| `secret_ref` | string | yes | min length 1; max length 500 |
+| `status` | `active` \| `disabled` \| `pending_verification` | no | default `"active"` |
+| `region` | string or null | no |  |
+| `countries` | list of string | no | max items 250 |
+| `is_default` | boolean | no | default `false` |
 
 ### `ChannelAccountOut`
+
+A company sending identity as the admin sees it (never the secret, never where it is kept).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | string (uuid) | yes |  |
 | `channel` | string | yes |  |
 | `provider` | string | yes |  |
+| `external_account_id` | string | yes |  |
 | `display_name` | string | yes |  |
 | `address` | string | yes |  |
 | `purpose` | string | yes |  |
@@ -5565,6 +9316,23 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `is_default` | boolean or null | no |  |
 | `status` | `active` \| `disabled` or null | no |  |
 
+### `ChannelSwitchIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `off` | boolean | yes |  |
+
+### `ClaimDetailsIn`
+
+#297 step 3: "these details now belong to a new buyer". At least one address, and a note of what happened (kept on the old buyer with the expired detail).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `telegram_chat_id` | string or null | no |  |
+| `note` | string | yes | min length 3; max length 500 |
+
 ### `CodeIn`
 
 | Field | Type | Required | Notes |
@@ -5580,6 +9348,15 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `printed` | object | yes |  |
 | `has_logo` | boolean | yes |  |
 
+### `CompanyRef`
+
+CRM-15: the buyer's company named on the deal page and the contact (SRS §20 item 4 "buyer and company"); the full record is on Contacts > Companies.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `name` | string | yes |  |
+
 ### `CompanyRow`
 
 | Field | Type | Required | Notes |
@@ -5594,6 +9371,29 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `notes` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
 
+### `ContactDetailRow`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `full_name` | string or null | yes |  |
+| `designation` | string or null | yes |  |
+| `company_id` | string (uuid) or null | yes |  |
+| `phone_e164` | string or null | yes |  |
+| `whatsapp_e164` | string or null | yes |  |
+| `email` | string or null | yes |  |
+| `preferred_channel` | string or null | yes |  |
+| `language` | string | yes |  |
+| `timezone` | string | yes |  |
+| `phone_status` | string | yes |  |
+| `source` | string | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `telegram_chat_id` | string or null | no |  |
+| `company` | `CompanyRef` or null | no |  |
+| `confirmed` | boolean | no | default `false` |
+| `confirmed_at` | string (date-time) or null | no |  |
+| `expired_details` | list of `ExpiredDetailOut` | no | default `[]` |
+
 ### `ContactEditIn`
 
 | Field | Type | Required | Notes |
@@ -5601,9 +9401,13 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `full_name` | string or null | no |  |
 | `designation` | string or null | no |  |
 | `company_id` | string (uuid) or null | no |  |
-| `preferred_channel` | `whatsapp` \| `email` \| `phone` or null | no |  |
+| `preferred_channel` | `whatsapp` \| `email` \| `phone` \| `telegram` or null | no |  |
 | `language` | string or null | no |  |
 | `timezone` | string or null | no |  |
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `telegram_chat_id` | string or null | no |  |
+| `note` | string or null | no |  |
 
 ### `ContactOut`
 
@@ -5621,6 +9425,10 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `phone_status_at` | string (date-time) or null | no |  |
 | `whatsapp_profile_name` | string or null | no |  |
 | `company_id` | string (uuid) or null | no |  |
+| `company` | `CompanyRef` or null | no |  |
+| `telegram_chat_id` | string or null | no |  |
+| `confirmed` | boolean | no | default `false` |
+| `confirmed_at` | string (date-time) or null | no |  |
 
 ### `ContactRow`
 
@@ -5639,6 +9447,10 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `phone_status` | string | yes |  |
 | `source` | string | yes |  |
 | `created_at` | string (date-time) | yes |  |
+| `telegram_chat_id` | string or null | no |  |
+| `company` | `CompanyRef` or null | no |  |
+| `confirmed` | boolean | no | default `false` |
+| `confirmed_at` | string (date-time) or null | no |  |
 
 ### `DashboardSummary`
 
@@ -5650,7 +9462,7 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `approvals_overdue` | integer | yes |  |
 | `open_tasks` | integer | yes |  |
 | `ai_paused_deals` | integer | yes |  |
-| `materials` | list of `FreshnessOut` | yes |  |
+| `materials` | list of `FreshnessOut` or null | no |  |
 
 ### `DealDetail`
 
@@ -5669,6 +9481,16 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `opted_out_at` | string (date-time) or null | no |  |
 | `version` | integer | yes |  |
 | `updated_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) or null | no |  |
+| `quotation_in_progress` | boolean | no | default `false` |
+| `contact_id` | string (uuid) or null | no |  |
+| `buyer_name` | string or null | no |  |
+| `buyer_confirmed` | boolean | no | default `false` |
+| `buyer_identified` | boolean | no | default `false` |
+| `products` | list of string | no |  |
+| `company_name` | string or null | no |  |
+| `value` | string or null | no |  |
+| `value_currency` | string or null | no |  |
 | `contact` | `ContactOut` | yes |  |
 | `requirements` | list of `RequirementOut` | yes |  |
 | `missing_fields` | list of string | yes |  |
@@ -5677,10 +9499,16 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `ai_summary` | string or null | no |  |
 | `ai_summary_at` | string (date-time) or null | no |  |
 | `personal_contact_shared_at` | string (date-time) or null | no |  |
+| `followups_paused_at` | string (date-time) or null | no |  |
+| `auto_refresh_quote` | boolean | no | default `false` |
+| `taken_over_channels` | list of string | no | default `[]` |
+| `open_request` | `special_price` \| `change_request` \| `review` or null | no |  |
+| `qualification` | `basic` \| `full` or null | no |  |
+| `next_stages` | list of `DealStage` | no | default `[]` |
 
 ### `DealStage`
 
-One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYMENT`, `WON`, `LOST`
+One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`, `LOST`
 
 ### `DealSummary`
 
@@ -5699,6 +9527,25 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `opted_out_at` | string (date-time) or null | no |  |
 | `version` | integer | yes |  |
 | `updated_at` | string (date-time) | yes |  |
+| `created_at` | string (date-time) or null | no |  |
+| `quotation_in_progress` | boolean | no | default `false` |
+| `contact_id` | string (uuid) or null | no |  |
+| `buyer_name` | string or null | no |  |
+| `buyer_confirmed` | boolean | no | default `false` |
+| `buyer_identified` | boolean | no | default `false` |
+| `products` | list of string | no |  |
+| `company_name` | string or null | no |  |
+| `value` | string or null | no |  |
+| `value_currency` | string or null | no |  |
+
+### `DebugWindowOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `open` | string | yes |  |
+| `all_until` | string or null | yes |  |
+| `deals` | map of string | yes |  |
+| `set_by` | string or null | yes |  |
 
 ### `DecisionIn`
 
@@ -5713,6 +9560,79 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 |---|---|---|---|
 | `reason` | string | yes | min length 1; max length 1000 |
 
+### `DeletedDetailOut`
+
+#199 (16 Dec): one deleted record in full: what it was, who deleted it, when, why, and its history.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `id` | string (uuid) | yes |  |
+| `label` | string | yes |  |
+| `deleted_at` | string (date-time) | yes |  |
+| `deleted_by` | string or null | yes |  |
+| `deleted_by_name` | string or null | yes |  |
+| `reason` | string or null | yes |  |
+| `how` | string | yes |  |
+| `details` | object | yes |  |
+| `history` | list of `HistoryOut` | yes |  |
+
+### `DeletedOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `id` | string (uuid) | yes |  |
+| `label` | string | yes |  |
+| `deleted_at` | string (date-time) | yes |  |
+| `deleted_by` | string or null | yes |  |
+| `deleted_by_name` | string or null | yes |  |
+| `reason` | string or null | yes |  |
+| `how` | string | yes |  |
+
+### `DeletedResult`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `deal` \| `requirement` \| `contact` \| `company` \| `product` \| `task` \| `user` | yes |  |
+| `id` | string (uuid) | yes |  |
+| `deleted` | boolean | yes |  |
+
+### `EraseIn`
+
+#124: what the buyer said when asking for their data to be deleted (kept with the stop record).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `words` | string | yes | min length 1; max length 2000 |
+
+### `ErpCostOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sku` | string | yes |  |
+| `part_no` | string or null | yes |  |
+| `description` | string | yes |  |
+| `brand` | string or null | yes |  |
+| `packing` | string | yes |  |
+| `unit` | string | yes |  |
+| `cost_per_pack` | string | yes |  |
+| `cost_per_unit` | string | yes |  |
+| `stock` | string | yes |  |
+| `stock_value` | string | yes |  |
+| `lowest_minimum` | string or null | yes |  |
+| `below_cost` | boolean | yes |  |
+| `imported_at` | string (date-time) | yes |  |
+| `imported_by` | string | yes |  |
+
+### `ErpCostsOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | list of `ErpCostOut` | yes |  |
+| `stock_value` | string | yes |  |
+| `below_cost` | integer | yes |  |
+
 ### `ErpImportOut`
 
 | Field | Type | Required | Notes |
@@ -5720,12 +9640,68 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `rows` | integer | yes |  |
 | `created` | integer | yes |  |
 | `updated` | integer | yes |  |
-| `sellable` | integer | yes |  |
-| `not_sellable` | integer | yes |  |
+| `rekeyed` | integer | yes |  |
+| `for_sale` | integer | yes |  |
+| `not_for_sale` | integer | yes |  |
+| `missing_now_zero` | integer | yes |  |
+| `costs_changed` | integer | yes |  |
 | `linked_to_website` | integer | yes |  |
-| `ambiguous_links` | integer | yes |  |
+| `website_products_known` | boolean | yes |  |
+| `unlinked` | list of `UnlinkedOut` | yes |  |
+| `link_warnings` | list of string | yes |  |
 | `errors` | list of string | yes |  |
 | `saved` | boolean | yes |  |
+| `cms_products_updated` | integer | no | default `0` |
+| `no_category` | integer | no | default `0` |
+| `no_category_rows` | list of string | no | default `[]` |
+| `cms_new_products` | integer | no | default `0` |
+| `website_not_in_erp` | list of string | no | default `[]` |
+
+### `ErpItemOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sku` | string | yes |  |
+| `part_no` | string or null | yes |  |
+| `description` | string | yes |  |
+| `brand` | string or null | yes |  |
+| `packing` | string or null | yes |  |
+| `unit` | string | yes |  |
+| `for_sale` | boolean | yes |  |
+| `for_sale_override` | boolean or null | yes |  |
+| `cms_product_id` | string or null | yes |  |
+| `link_warning` | string or null | yes |  |
+| `link_manual` | boolean | yes |  |
+| `stock` | string or null | yes |  |
+| `category` | string or null | no |  |
+| `excel` | map of string | no | default `{}` |
+
+### `ExpiredDetailOut`
+
+#216 / #297: a phone, email or Telegram id taken off this buyer, with the reason staff gave.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | string | yes |  |
+| `value` | string or null | yes |  |
+| `note` | string | yes |  |
+| `new_contact_id` | string (uuid) or null | yes |  |
+| `by_user_id` | string (uuid) or null | yes |  |
+| `at` | string (date-time) | yes |  |
+
+### `ExpiringQuoteOut`
+
+#212: a sent quotation this upload would make outdated. A list-price one expires at once and its re-quote is drafted (#131); a negotiated one keeps its own end date (`negotiated`, #130).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal_id` | string (uuid) | yes |  |
+| `deal_number` | string | yes |  |
+| `version_id` | string (uuid) | yes |  |
+| `version_no` | integer | yes |  |
+| `changed_lines` | list of string | yes |  |
+| `direction` | string | yes |  |
+| `negotiated` | boolean | yes |  |
 
 ### `FieldChangeOut`
 
@@ -5740,6 +9716,24 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `enabled` | boolean | yes |  |
+
+### `FlagOut`
+
+§20.11 a feature switch as the Settings screen shows it (D14: v2 features stay off in v1). #264 (16 Dec): with what it does and its default.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes |  |
+| `enabled` | boolean | yes |  |
+| `updated_at` | string (date-time) | yes |  |
+| `purpose` | string | no | default `""` |
+| `default` | boolean | no | default `false` |
+
+### `ForSaleIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `for_sale` | boolean or null | yes |  |
 
 ### `FreshnessOut`
 
@@ -5766,12 +9760,46 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `as_of` | string (date) | yes |  |
 | `source` | string | yes |  |
 
+### `HistoryOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | string | yes |  |
+| `at` | string (date-time) | yes |  |
+| `actor` | string | yes |  |
+| `actor_name` | string or null | no |  |
+| `before` | object or null | yes |  |
+| `after` | object or null | yes |  |
+
 ### `ImportOut`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `saved` | integer | yes |  |
 | `errors` | list of `RowErrorOut` | yes |  |
+| `dry_run` | boolean | no | default `false` |
+| `big_change_pct` | string or null | no |  |
+| `needs_confirm` | boolean | no | default `false` |
+| `tiers` | list of `TierMoveOut` | no | default `[]` |
+| `expiring_quotes` | list of `ExpiringQuoteOut` | no | default `[]` |
+
+### `ImportRunOut`
+
+#288: one upload in the import history.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | string | yes |  |
+| `at` | string (date-time) | yes |  |
+| `by` | string | yes |  |
+| `by_name` | string or null | yes |  |
+| `file_name` | string or null | yes |  |
+| `rows` | integer or null | yes |  |
+| `created` | integer or null | yes |  |
+| `updated` | integer or null | yes |  |
+| `errors` | integer | yes |  |
+| `cms_drafts` | integer or null | yes |  |
+| `details` | object | yes |  |
 
 ### `InboxItemOut`
 
@@ -5785,6 +9813,11 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `due_at` | string (date-time) or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
 | `overdue` | boolean | yes |  |
+| `title_en` | string or null | no |  |
+| `buyer_name` | string or null | no |  |
+| `buyer_identified` | boolean | no | default `false` |
+| `buyer_confirmed` | boolean | no | default `false` |
+| `company_name` | string or null | no |  |
 
 ### `IssueOut`
 
@@ -5810,6 +9843,7 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `PAYME
 | `calls_stopped` | boolean | yes |  |
 | `voice_stopped` | boolean | yes |  |
 | `all_held` | boolean | yes |  |
+| `channels` | map of boolean | no | default `{}` |
 
 ### `LanguageOut`
 
@@ -5845,6 +9879,13 @@ MD only.
 | `unit_price` | number or string or null | no |  |
 | `quantity` | number or string or null | no |  |
 
+### `LockoutsOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `account_locked_until` | string (date-time) or null | yes |  |
+| `pcs` | list of `PcLockoutOut` | yes |  |
+
 ### `LoginIn`
 
 | Field | Type | Required | Notes |
@@ -5865,6 +9906,8 @@ MD only.
 | `price_list_changes` | integer | yes |  |
 | `opted_out` | integer | yes |  |
 | `opt_out_reasons` | map of integer | yes |  |
+| `minimum_reach` | `MinimumReach` or null | no |  |
+| `previous` | `ManagerBoard` or null | no |  |
 
 ### `ManagerOfferIn`
 
@@ -5872,6 +9915,22 @@ MD only.
 |---|---|---|---|
 | `unit_price` | number or string | yes |  |
 | `resume_ai` | boolean | no | default `true` |
+
+### `ManualDealIn`
+
+#103: a deal entered by hand. A product description and a phone or email are enough.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_text` | string | yes | min length 1; max length 500 |
+| `phone` | string or null | no |  |
+| `email` | string or null | no |  |
+| `name` | string or null | no |  |
+| `company` | string or null | no |  |
+| `product_sku` | string or null | no | the catalogue code, if known |
+| `quantity` | number or string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
 
 ### `ManualLineIn`
 
@@ -5907,6 +9966,59 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `deals_by_channel` | map of integer | yes |  |
 | `top_buyers` | list of object | yes |  |
 | `takeover_queue` | list of string (uuid) | yes |  |
+| `won_deals` | integer | no | default `0` |
+| `best_sellers` | list of `BestSeller` | no | default `[]` |
+| `sales_by_hour` | list of `SalesPoint` | no | default `[]` |
+| `sales_by_day` | list of `SalesPoint` | no | default `[]` |
+| `sales_by_month` | list of `SalesPoint` | no | default `[]` |
+| `escalated_count` | integer | no | default `0` |
+| `website` | `WebsiteFigures` or null | no |  |
+| `previous` | `MdBoard` or null | no |  |
+
+### `MinimumReach`
+
+D67 (#9): how quickly the AI's negotiations reach the lowest price (monitored for the manager).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deals_negotiated` | integer | yes |  |
+| `deals_at_minimum` | integer | yes |  |
+| `avg_rounds_to_minimum` | number or null | yes |  |
+| `avg_hours_to_minimum` | number or null | yes |  |
+
+### `NoteIn`
+
+BE-29: an internal note on a deal (staff only).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `text` | string | yes | min length 1; max length 4000 |
+
+### `NotificationOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `kind` | string | yes |  |
+| `title` | string | yes |  |
+| `body` | string or null | yes |  |
+| `deal_id` | string (uuid) or null | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `read_at` | string (date-time) or null | yes |  |
+
+### `NotificationsOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | list of `NotificationOut` | yes |  |
+| `unread` | integer | yes |  |
+
+### `OpenDebug`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal` | string or null | no | Deal id or number (e.g. D-2026-00042); empty = everything |
+| `minutes` | integer | no | ≥ 1.0; ≤ 240.0; default `60` |
 
 ### `OptOutIn`
 
@@ -5914,7 +10026,7 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `scope` | `all` \| `whatsapp` \| `email` \| `phone` | no | default `"all"` |
+| `scope` | `all` \| `whatsapp` \| `email` \| `phone` \| `telegram` | no | default `"all"` |
 | `words` | string | yes | what the buyer said, as close as possible min length 1; max length 2000 |
 | `reason` | string or null | no | only a reason the buyer gave |
 
@@ -5943,6 +10055,15 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `delivered_on` | string (date) or null | yes |  |
 | `tracking_ref` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
+| `expected_reorder_date` | string (date) or null | no |  |
+| `buyer_name` | string or null | no |  |
+| `company_name` | string or null | no |  |
+| `product` | string or null | no |  |
+| `more_lines` | integer | no | default `0` |
+| `quantity` | string or null | no |  |
+| `unit` | string or null | no |  |
+| `value` | string or null | no |  |
+| `currency` | string or null | no |  |
 
 ### `OrderStatusIn`
 
@@ -5952,11 +10073,44 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `on_date` | string (date) or null | no |  |
 | `tracking_ref` | string or null | no |  |
 
+### `OutdatedQuoteOut`
+
+D64 (#100): a sent quotation whose catalogue price changed since it was sent.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal_id` | string (uuid) | yes |  |
+| `deal_number` | string | yes |  |
+| `version_id` | string (uuid) | yes |  |
+| `version_no` | integer | yes |  |
+| `changed_lines` | list of string | yes |  |
+| `direction` | `down` \| `up` \| `mixed` | yes |  |
+| `negotiated` | boolean | yes |  |
+
+### `PackingItemOut`
+
+#283 (16 Dec): an ERP packing item (not for sale) whose description names the product's model.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sku` | string | yes |  |
+| `description` | string | yes |  |
+| `brand` | string or null | yes |  |
+| `packing` | string or null | yes |  |
+| `category` | string or null | yes |  |
+
 ### `Page_ApprovalOut_`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `items` | list of `ApprovalOut` | yes |  |
+| `next_cursor` | string or null | no |  |
+
+### `Page_BuyerCard_`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | list of `BuyerCard` | yes |  |
 | `next_cursor` | string or null | no |  |
 
 ### `Page_CompanyRow_`
@@ -5987,13 +10141,6 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `items` | list of `OrderRow` | yes |  |
 | `next_cursor` | string or null | no |  |
 
-### `Page_RateOut_`
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `items` | list of `RateOut` | yes |  |
-| `next_cursor` | string or null | no |  |
-
 ### `Page_TimelineOut_`
 
 | Field | Type | Required | Notes |
@@ -6008,9 +10155,18 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `current_password` | string | yes | min length 1; max length 256 |
 | `new_password` | string | yes | min length 12; max length 256 |
 
+### `PasswordIssuedOut`
+
+#280: a new one-time password, shown once; it works until `expires_at` (24 hours).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `temporary_password` | string | yes |  |
+| `expires_at` | string (date-time) | yes |  |
+
 ### `PaymentIn`
 
-§15.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount needs its currency.
+§15.1 / D20: the salesperson confirms the advance was received. Every detail is optional; an amount needs its currency. ARIFA-004: an unknown field (e.g. `received_on` for `paid_on`) is refused, never silently dropped.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -6033,6 +10189,17 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `method` | string or null | yes |  |
 | `reference` | string or null | yes |  |
 | `paid_on` | string (date) or null | yes |  |
+
+### `PcLockoutOut`
+
+#274: one PC (its IP address) with wrong passwords or codes on the account.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ip` | string | yes |  |
+| `failures` | integer | yes |  |
+| `locked` | boolean | yes |  |
+| `seconds_left` | integer | yes |  |
 
 ### `PreviewOut`
 
@@ -6069,6 +10236,7 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `min_price` | string or null | yes |  |
 | `currency` | string | yes |  |
 | `valid_from` | string (date-time) | yes |  |
+| `status` | `current` \| `scheduled` \| `superseded` or null | no |  |
 
 ### `PriceTierPatch`
 
@@ -6078,6 +10246,19 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `max_qty` | number or string or null | no |  |
 | `list_price` | number or string or null | no |  |
 | `min_price` | number or string or null | no |  |
+
+### `Problem`
+
+RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `type` | string | yes |  |
+| `title` | string | yes |  |
+| `status` | integer | yes |  |
+| `detail` | string | yes |  |
+| `instance` | string | no |  |
+| `reason` | string | no |  |
 
 ### `ProductChangeOut`
 
@@ -6089,6 +10270,63 @@ D8: the salesperson prices a custom, printed or unpriced item by hand.
 | `changes` | list of `FieldChangeOut` | yes |  |
 | `website_draft` | boolean | yes |  |
 
+### `ProductCreateIn`
+
+#205 (16 Dec): one new product, with the product workbook's columns (the same names and rules).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `code` | string | yes | min length 1; max length 64 |
+| `name` | string | yes | min length 1; max length 300 |
+| `category_code` | string | yes | min length 1; max length 64 |
+| `category_name` | string or null | no |  |
+| `unit` | string or null | no |  |
+| `moq` | integer or null | no |  |
+| `carton_qty` | integer or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+| `lead_min` | integer or null | no |  |
+| `lead_max` | integer or null | no |  |
+| `custom_printing` | boolean or null | no |  |
+| `active` | boolean or null | no |  |
+| `website` | boolean or null | no |  |
+| `shortDescription` | string or null | no |  |
+| `descriptionText` | string or null | no |  |
+| `material` | string or null | no |  |
+| `capacity` | string or null | no |  |
+| `dimensions` | string or null | no |  |
+| `thickness` | string or null | no |  |
+| `colours` | string or null | no |  |
+| `lidOptions` | string or null | no |  |
+
+### `ProductDetail`
+
+One product with its ERP packing items (outer cartons, lids ...; staff only, #283).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `sku` | string | yes |  |
+| `name` | string | yes |  |
+| `category_code` | string | yes |  |
+| `unit` | string | yes |  |
+| `moq` | integer or null | yes |  |
+| `carton_qty` | integer or null | yes |  |
+| `is_active` | boolean | yes |  |
+| `is_quotable` | boolean | yes |  |
+| `custom_printing` | boolean | yes |  |
+| `default_lead_days_min` | integer or null | yes |  |
+| `default_lead_days_max` | integer or null | yes |  |
+| `spec` | object | yes |  |
+| `cms_product_id` | string or null | yes |  |
+| `cms_published` | boolean | yes |  |
+| `cms_synced_at` | string (date-time) or null | yes |  |
+| `pieces_per_unit` | integer or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+| `list_price_from` | string or null | no |  |
+| `currency` | string or null | no |  |
+| `erp_category` | string or null | no |  |
+| `packing_items` | list of `PackingItemOut` | no | default `[]` |
+
 ### `ProductEditIn`
 
 CRM-owned fields only (D22): the CMS owns the description.
@@ -6097,11 +10335,14 @@ CRM-owned fields only (D22): the CMS owns the description.
 |---|---|---|---|
 | `moq` | integer or null | no |  |
 | `carton_qty` | integer or null | no |  |
+| `pieces_per_unit` | integer or null | no |  |
+| `units_per_carton` | integer or null | no |  |
 | `unit` | string or null | no |  |
 | `is_active` | boolean or null | no |  |
 | `is_quotable` | boolean or null | no |  |
 | `default_lead_days_min` | integer or null | no |  |
 | `default_lead_days_max` | integer or null | no |  |
+| `category_code` | string or null | no |  |
 
 ### `ProductRow`
 
@@ -6123,6 +10364,16 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `cms_product_id` | string or null | yes |  |
 | `cms_published` | boolean | yes |  |
 | `cms_synced_at` | string (date-time) or null | yes |  |
+| `pieces_per_unit` | integer or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+| `list_price_from` | string or null | no |  |
+| `currency` | string or null | no |  |
+
+### `PublicKeyOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `public_key` | string | yes |  |
 
 ### `QueuedOut`
 
@@ -6140,22 +10391,40 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
 
 ### `QuoteLineOut`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `line_no` | integer | yes |  |
+| `line_type` | string | no | default `"product"` |
 | `description` | string | yes |  |
 | `quantity` | string | yes |  |
 | `unit` | string | yes |  |
 | `unit_price` | string | yes |  |
 | `line_total` | string | yes |  |
+| `brand` | string or null | no |  |
+| `carton_qty` | integer or null | no |  |
+| `cartons` | string or null | no |  |
+| `carton_price` | string or null | no |  |
+| `pieces_per_unit` | integer or null | no |  |
+| `units` | string or null | no |  |
+| `unit_pack_price` | string or null | no |  |
+
+### `QuoteRefreshIn`
+
+D64: "keep refreshing this quote" (manager / MD).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `enabled` | boolean | yes |  |
 
 ### `QuoteVersionOut`
 
@@ -6179,7 +10448,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `approver_summary` | string or null | yes |  |
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
-| `payment_terms_text` | string or null | no |  |
+| `payment_terms_text` | string or null | no | Always null on new v1 quotes (#7); kept for older versions and v2 |
 | `fx_rate` | string or null | no |  |
 | `fx_rate_date` | string (date) or null | no |  |
 | `cover_note` | string or null | no |  |
@@ -6187,29 +10456,15 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `pdf_s3_key` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
 | `lines` | list of `QuoteLineOut` | no | default `[]` |
+| `approval` | `ApprovalBrief` or null | no |  |
+| `sent_at` | string (date-time) or null | no |  |
+| `sent_channels` | list of string | no | default `[]` |
 
-### `RateDecisionIn`
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `rate_per_unit` | number or string or null | no |  |
-| `note` | string or null | no |  |
-
-### `RateOut`
+### `ReadIn`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `id` | string (uuid) | yes |  |
-| `material_code` | string | yes |  |
-| `rate_per_unit` | string | yes |  |
-| `currency` | string | yes |  |
-| `source` | string | yes |  |
-| `source_url` | string or null | yes |  |
-| `change_pct` | string or null | yes |  |
-| `status` | string | yes |  |
-| `proposed_at` | string (date-time) | yes |  |
-| `decided_at` | string (date-time) or null | yes |  |
-| `note` | string or null | yes |  |
+| `ids` | list of string (uuid) or null | no | None: every one |
 
 ### `ReassignIn`
 
@@ -6225,6 +10480,48 @@ CRM-owned fields only (D22): the CMS owns the description.
 |---|---|---|---|
 | `reason` | string | yes | min length 1; max length 500 |
 
+### `RepriceIn`
+
+The manager's one click. No `deal_ids`: every outdated quotation on the list.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `deal_ids` | list of string (uuid) or null | no |  |
+
+### `RepriceOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `repriced` | list of string (uuid) | yes |  |
+| `skipped` | map of string | yes |  |
+
+### `RequestCounts`
+
+BE-21: the totals of the requests list with its filters.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `open` | integer | yes |  |
+| `closed` | integer | yes |  |
+
+### `RequirementIn`
+
+4 Dec (CRUD): a deal line as staff enter or correct it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `product_sku` | string or null | no |  |
+| `product_text` | string or null | no |  |
+| `quantity` | number or string or null | no |  |
+| `unit` | string or null | no |  |
+| `units` | number or string or null | no |  |
+| `application` | string or null | no |  |
+| `delivery_country` | string or null | no |  |
+| `delivery_city` | string or null | no |  |
+| `needed_by` | string (date) or null | no |  |
+| `delivery_terms` | `collect` \| `deliver` or null | no |  |
+| `units_per_carton` | integer or null | no |  |
+
 ### `RequirementOut`
 
 | Field | Type | Required | Notes |
@@ -6238,6 +10535,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `delivery_country` | string or null | yes |  |
 | `delivery_city` | string or null | yes |  |
 | `needed_by` | string (date) or null | yes |  |
+| `delivery_terms` | string or null | no |  |
 
 ### `ResetFinishIn`
 
@@ -6267,6 +10565,16 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `field` | string | yes |  |
 | `error` | string | yes |  |
 
+### `SalesPoint`
+
+BE-25: the deals won in one hour of the day, one day or one month (company time) and their value.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes |  |
+| `deals` | integer | yes |  |
+| `won_aed` | string | yes |  |
+
 ### `SalespersonBoard`
 
 | Field | Type | Required | Notes |
@@ -6278,6 +10586,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `avg_response_minutes` | number or null | yes |  |
 | `quotes_sent` | integer | yes |  |
 | `deals_won` | integer | yes |  |
+| `previous` | `SalespersonBoard` or null | no |  |
 
 ### `SettingIn`
 
@@ -6293,6 +10602,17 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `value` | any | yes |  |
 | `description` | string | yes |  |
 | `updated_at` | string (date-time) | yes |  |
+| `label` | string or null | no |  |
+| `unit` | string or null | no |  |
+| `parts` | map of string or null | no |  |
+
+### `SpecialPriceDeclineIn`
+
+#101: the manager or MD declines a special price; the salesperson tells the buyer this reason.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `note` | string | yes | min length 1; max length 1000 |
 
 ### `StaffMessageIn`
 
@@ -6302,7 +10622,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 |---|---|---|---|
 | `text` | string | no | max length 4000; default `""` |
 | `client_key` | string | yes | min length 8; max length 80 |
-| `channel` | `whatsapp` \| `email` or null | no |  |
+| `channel` | `whatsapp` \| `email` \| `telegram` or null | no |  |
 | `reopen_template` | boolean | no | default `false` |
 
 ### `StaffMessageOut`
@@ -6326,6 +10646,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `countries` | list of string | yes |  |
 | `category_codes` | list of string | yes |  |
 | `alert_channels` | list of string | yes |  |
+| `telegram_linked` | boolean | yes | #149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram. |
 
 ### `StageMoveIn`
 
@@ -6336,6 +10657,20 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `reason` | string or null | no |  |
 | `lost_reason` | `price_too_high` \| `delivery_not_suitable` \| `bought_competitor` \| `product_unavailable` \| `no_response_postponed` \| `budget` \| `duplicate` \| `other` \| `opted_out` or null | no |  |
 | `lost_note` | string or null | no |  |
+
+### `StockChangeOut`
+
+BE-09: one change of a stock item: when, who, what (`after`: delta, quantity, reserved).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `at` | string (date-time) | yes |  |
+| `action` | string | yes |  |
+| `actor_type` | string | yes |  |
+| `actor_id` | string | yes |  |
+| `actor_name` | string or null | no |  |
+| `before` | object or null | yes |  |
+| `after` | object or null | yes |  |
 
 ### `StockIn`
 
@@ -6357,6 +10692,21 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `quantity` | string | yes |  |
 | `reserved_quantity` | string | yes |  |
 | `unit` | string | yes |  |
+| `product_sku` | string or null | no |  |
+| `product_name` | string or null | no |  |
+| `material_name` | string or null | no |  |
+| `source` | string or null | no |  |
+| `updated_at` | string (date-time) or null | no |  |
+| `updated_by` | string or null | no |  |
+| `updated_by_name` | string or null | no |  |
+
+### `SubscriptionIn`
+
+What the browser's `PushManager.subscribe()` returned. The keys are kept for a later payload; the push itself carries none (the service worker reads `GET /v1/notifications`).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `endpoint` | string | yes | min length 10; max length 2000; pattern `^https://` |
 
 ### `SummaryOut`
 
@@ -6369,7 +10719,64 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `categories_changed` | integer | yes |  |
 | `website_drafts` | integer | yes |  |
 
+### `TakeoverIn`
+
+D65 (#113): pausing the AI is a takeover of one channel or all (never the website chat).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `channels` | list of `whatsapp` \| `email` \| `phone` \| `telegram` or null | no | None = every buyer channel |
+
+### `TaskOut`
+
+An inbox task after "Done" (CRM-04, WP-E8).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `deal_id` | string (uuid) or null | yes |  |
+| `kind` | string | yes |  |
+| `status` | `open` \| `done` \| `cancelled` | yes |  |
+| `assigned_user_id` | string (uuid) or null | yes |  |
+| `due_at` | string (date-time) or null | yes |  |
+| `created_at` | string (date-time) | yes |  |
+| `done_at` | string (date-time) or null | yes |  |
+| `done_by` | string (uuid) or null | yes |  |
+
+### `TaskRefused`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `reason` | string | yes |  |
+
+### `TasksDoneIn`
+
+BE-32 (frontend, 19 Dec): several inbox tasks closed in one call.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ids` | list of string (uuid) | yes | min items 1; max items 200 |
+
+### `TasksDoneOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `done` | list of string (uuid) | yes |  |
+| `refused` | list of `TaskRefused` | yes |  |
+
+### `TelegramLinkOut`
+
+#149: open this on the phone and press Start once; valid 24 hours.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `url` | string | yes |  |
+| `linked` | boolean | yes |  |
+
 ### `TemplateIn`
+
+A message template as the admin writes it (§20.11).
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -6418,6 +10825,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `key` | string | yes |  |
+| `title` | string | no | default `""` |
 | `group` | string | yes |  |
 | `note` | string | yes |  |
 | `placeholders` | list of string | yes |  |
@@ -6436,6 +10844,23 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `before` | list of list of string or null | yes |  |
 | `after` | list of list of string or null | yes |  |
 
+### `TierMoveOut`
+
+#212 (16 Dec): one uploaded tier against today's price for the same quantity (units).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `row` | integer | yes |  |
+| `sku` | string | yes |  |
+| `min_qty` | string | yes |  |
+| `max_qty` | string or null | yes |  |
+| `old_price` | string or null | yes |  |
+| `new_price` | string | yes |  |
+| `old_min_price` | string or null | yes |  |
+| `new_min_price` | string or null | yes |  |
+| `move_pct` | string or null | yes |  |
+| `big` | boolean | yes |  |
+
 ### `TimelineOut`
 
 | Field | Type | Required | Notes |
@@ -6445,9 +10870,13 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `channel` | string or null | yes |  |
 | `direction` | string or null | yes |  |
 | `summary` | string | yes |  |
+| `summary_en` | string or null | no |  |
 | `actor_type` | string | yes |  |
 | `actor_id` | string or null | yes |  |
 | `at` | string (date-time) | yes |  |
+| `ref_type` | string or null | no |  |
+| `ref_id` | string or null | no |  |
+| `actor_name` | string or null | no |  |
 
 ### `TokenOut`
 
@@ -6475,6 +10904,28 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `secret` | string | yes |  |
 | `otpauth_uri` | string | yes |  |
 
+### `UnlinkedOut`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sku` | string | yes |  |
+| `description` | string | yes |  |
+| `brand` | string or null | yes |  |
+| `packing` | string or null | yes |  |
+| `reason` | string | yes |  |
+
+### `UnpricedOut`
+
+#126: a for-sale catalogue item without a current price.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `sku` | string | yes |  |
+| `name` | string | yes |  |
+| `brand` | string or null | yes |  |
+| `why` | `no_price_tiers` \| `not_quotable` | yes |  |
+
 ### `UserAdminOut`
 
 | Field | Type | Required | Notes |
@@ -6493,6 +10944,8 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `backup_user_id` | string (uuid) or null | yes |  |
 | `totp_enrolled` | boolean | yes |  |
 | `locked` | boolean | yes |  |
+| `temp_password_expires_at` | string (date-time) or null | no |  |
+| `telegram_linked` | boolean | yes | #149 (16 Dec): the staff member started the bot from the CRM's link: notices reach Telegram. |
 
 ### `UserCreateIn`
 
@@ -6537,7 +10990,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `languages` | list of string or null | no |  |
 | `countries` | list of string or null | no |  |
 | `category_codes` | list of string or null | no |  |
-| `alert_channels` | list of `whatsapp` \| `email` \| `call` \| `in_app` or null | no |  |
+| `alert_channels` | list of `whatsapp` \| `email` \| `call` \| `in_app` \| `browser` or null | no |  |
 
 ### `VariantOut`
 
@@ -6552,17 +11005,50 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `quantity_breaks` | list of string | yes |  |
 | `quotable` | boolean | yes |  |
 
+### `WebsiteFigures`
+
+BE-25: what the website chat brought in the period (page visitors are not counted in v1).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `website_deals` | integer | yes |  |
+| `became_buyers` | integer | yes |  |
+
 ### `WebsiteLinkIn`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `cms_product_id` | string or null | yes |  |
 
+### `WinbackIn`
+
+#232: the salesperson sends the win-back message (the AI's draft, or `text` when they edited it or wrote their own) or skips it. Nothing goes to the buyer without this.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `action` | `send` \| `skip` | yes |  |
+| `text` | string or null | no |  |
+
+### `WinbackOut`
+
+#232 (16 Dec): the win-back message of a LOST deal. `status`: drafting (the AI is writing it), ready (its draft waits for the salesperson), write (the AI could not write one: write it or skip it), sent, skipped. `draft` is the AI's text; `sent` what went to the buyer.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `task_id` | string (uuid) | yes |  |
+| `status` | `drafting` \| `ready` \| `write` \| `sent` \| `skipped` | yes |  |
+| `channel` | `whatsapp` \| `email` \| `telegram` or null | yes |  |
+| `draft` | string or null | yes |  |
+| `sent` | string or null | yes |  |
+| `lost_at` | string (date-time) or null | yes |  |
+| `created_at` | string (date-time) | yes |  |
+
 ### `WonIn`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `expected_reorder_date` | string (date) or null | no |  |
+| `advance` | `PaymentIn` or null | no |  |
 
 ### `kx__crm__api__company__CompanyIn`
 
@@ -6574,6 +11060,7 @@ Only the fields to change; "" clears a field (company.yaml's value is printed ag
 | `address` | string or null | no |  |
 | `trn` | string or null | no |  |
 | `phone` | string or null | no |  |
+| `team_mobile` | string or null | no |  |
 | `email` | string or null | no |  |
 | `bank` | `BankIn` or null | no |  |
 

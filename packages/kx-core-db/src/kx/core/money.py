@@ -47,6 +47,14 @@ def display(amount: Decimal, currency: str) -> Decimal:
     return q(amount, DISPLAY_PLACES.get(currency.upper(), CENT))
 
 
+def plain(amount: Decimal) -> str:
+    """An amount as a person writes it: two decimals, more only when they carry a digit (0.406700 -> 0.4067,
+    2205.0000 -> 2205.00). Live Telegram test, 3 Dec: the AI offered "AED 0.406700 per piece", the database's
+    six places copied from its prompt."""
+    cents = amount.quantize(CENT)
+    return f"{cents:f}" if amount == cents else f"{amount.normalize():f}"
+
+
 def to_currency(amount_aed: Decimal, rate_to_aed: Decimal) -> Decimal:
     """Convert from AED using a rate expressed as 'AED per 1 unit of the currency'."""
     if rate_to_aed <= 0:

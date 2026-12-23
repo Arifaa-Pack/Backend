@@ -1,0 +1,358 @@
+{
+  "run": "02_signin_totp",
+  "screen": "e2emd-logout",
+  "console": [
+    {
+      "screen": "e2emanager-wrong-totp [e2emanager]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+      "url": "http://localhost:3300/login"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [],
+  "calls": [
+    {
+      "screen": "e2emanager-login [e2emanager]",
+      "t": "2026-12-02T13:21:38.239Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/login",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-wrong-totp [e2emanager]",
+      "t": "2026-12-02T13:21:38.509Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/totp",
+      "status": 401,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"the code is not correct\",\"instance\":\"/v1/auth/mfa/totp\"}"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.197Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/totp",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.285Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.344Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.395Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.410Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.421Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.430Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.430Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.441Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.447Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.456Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.467Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.470Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.470Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emanager-totp [e2emanager]",
+      "t": "2026-12-02T13:21:39.470Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-login [e2emd]",
+      "t": "2026-12-02T13:21:43.075Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/login",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.340Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/mfa/totp",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.420Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.485Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.551Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.555Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.555Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.559Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.562Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.574Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.586Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.603Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.603Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.603Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.605Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-totp [e2emd]",
+      "t": "2026-12-02T13:21:43.610Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "e2emd-logout [e2emd]",
+      "t": "2026-12-02T13:21:46.200Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/logout",
+      "status": 204,
+      "type": "fetch"
+    }
+  ],
+  "notes": [],
+  "checks": [
+    {
+      "id": "TOTP-e2emanager-choose",
+      "ok": true,
+      "detail": "e2emanager: CHOOSE offers authenticator=true, email=true",
+      "evidence": [
+        "live-test/results/e2e/cms/02_e2emanager_choose.png"
+      ],
+      "t": "2026-12-02T13:21:38.428Z"
+    },
+    {
+      "id": "TOTP-e2emanager-wrong",
+      "ok": true,
+      "detail": "e2emanager: wrong authenticator code message \"the code is not correct\"",
+      "evidence": [
+        "live-test/results/e2e/cms/02_e2emanager_wrong_totp.png"
+      ],
+      "t": "2026-12-02T13:21:39.140Z"
+    },
+    {
+      "id": "TOTP-e2emanager-in",
+      "ok": true,
+      "detail": "e2emanager: TOTP verify 200, overview \"Hello, E2E\", sidebar role \"Manager\"",
+      "evidence": [
+        "live-test/results/e2e/cms/02_e2emanager_overview.png"
+      ],
+      "t": "2026-12-02T13:21:42.014Z"
+    },
+    {
+      "id": "TOTP-manager-role",
+      "ok": true,
+      "detail": "manager sidebar role label \"Manager\"",
+      "evidence": [],
+      "t": "2026-12-02T13:21:42.014Z"
+    },
+    {
+      "id": "TOTP-e2emd-choose",
+      "ok": true,
+      "detail": "e2emd: CHOOSE offers authenticator=true, email=true",
+      "evidence": [
+        "live-test/results/e2e/cms/02_e2emd_choose.png"
+      ],
+      "t": "2026-12-02T13:21:43.222Z"
+    },
+    {
+      "id": "TOTP-e2emd-in",
+      "ok": true,
+      "detail": "e2emd: TOTP verify 200, overview \"Hello, E2E\", sidebar role \"MD\"",
+      "evidence": [
+        "live-test/results/e2e/cms/02_e2emd_overview.png"
+      ],
+      "t": "2026-12-02T13:21:46.160Z"
+    },
+    {
+      "id": "TOTP-md-role",
+      "ok": true,
+      "detail": "MD sidebar role label \"MD\"",
+      "evidence": [],
+      "t": "2026-12-02T13:21:46.160Z"
+    },
+    {
+      "id": "TOTP-md-logout",
+      "ok": true,
+      "detail": "MD log out -> 204, on http://localhost:3300/login",
+      "evidence": [],
+      "t": "2026-12-02T13:21:46.243Z"
+    }
+  ]
+}

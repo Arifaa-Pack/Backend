@@ -1,5 +1,7 @@
 """D7 (architecture guide, decided 17 Nov): a catalogue product priced by hand has no minimum to check, so the
-manager approves the price first (special_price) and the salesperson's approval follows."""
+manager approves the price first (special_price) and the salesperson's approval follows. #209 (16 Dec, Hamthan):
+a hand price goes to the manager only when it is below the item's minimum or no minimum is known; at or above
+the minimum the salesperson approves it like any quote."""
 
 from __future__ import annotations
 
@@ -8,7 +10,7 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from conftest import PRODUCT_ID
+from conftest import LIST_PRODUCT_ID, PRODUCT_ID
 from test_approvals_db import sara_deal
 from test_flow_db import MGR, SARA, open_approval
 
@@ -53,7 +55,7 @@ async def test_a_custom_item_without_a_catalogue_product_also_goes_to_the_manage
 ) -> None:
     """D-5 (live test 18 Nov, client decision): a "custom item" line without a product link skipped the
     manager, so a catalogue product could be sold below its minimum on the salesperson's approval alone.
-    Every hand price now goes to the manager first, then to the salesperson."""
+    #209 (16 Dec): without a catalogue item no minimum is known, so it still goes to the manager first."""
     deal = await sara_deal(databases, deps)
     async with databases.transaction(CRM) as s:
         await quotes.manual_quote(
@@ -85,3 +87,38 @@ async def test_a_quantity_outside_every_tier_makes_the_revision_a_special_price(
         )
     a = await open_approval(databases, deal)
     assert (a.kind, a.required_role) == ("special_price", "manager")
+
+
+async def _hand_priced(dbs: Databases, deps: CrmDeps, price: str) -> uuid.UUID:
+    deal = await sara_deal(dbs, deps)
+    async with dbs.transaction(CRM) as s:
+        await quotes.manual_quote(
+            s,
+            deps,
+            deal,
+            [
+                quotes.ManualLine(
+                    "Aluminium container 750 ml + lid", D(20_000), D(price), product_id=LIST_PRODUCT_ID
+                )
+            ],
+            delivery_time_text="10 working days",
+            actor=Actor.user(SARA),
+        )
+    return deal
+
+
+async def test_a_hand_price_at_the_minimum_goes_to_the_salesperson_like_any_quote(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """#209: 20,000 pcs sit in the 10,000-49,999 tier (list 0.28, minimum 0.255): 0.255 needs no manager."""
+    deal = await _hand_priced(databases, deps, "0.255")
+    first = await open_approval(databases, deal)
+    assert (first.kind, first.required_role) == ("revision", "sales")
+
+
+async def test_a_hand_price_below_the_minimum_goes_to_the_manager_first(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    deal = await _hand_priced(databases, deps, "0.25")
+    first = await open_approval(databases, deal)
+    assert (first.kind, first.required_role) == ("special_price", "manager")

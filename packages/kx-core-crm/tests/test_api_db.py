@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
+from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
@@ -49,7 +50,9 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
         deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
         await gw.update_requirement(
             deal_id,
-            RequirementPatch(product_sku=SKU, quantity=D(50_000), delivery_country="AE"),
+            RequirementPatch(
+                product_sku=SKU, quantity=D(50_000), delivery_country="AE", needed_by=date(2027, 1, 31)
+            ),  # #319: the delivery date too
             AiRole.QUOTATION,
         )
         await gw.set_contact(deal_id, ContactPatch(name="Omar"), AiRole.CONTACT_CAPTURE)
@@ -105,7 +108,8 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
     timeline = (await client.get(f"/v1/deals/{deal_ids[0]}/timeline", params={"limit": 3})).json()
     assert len(timeline["items"]) == 3 and timeline["next_cursor"]
     summary = (await client.get("/v1/dashboard/summary")).json()
-    assert summary["deals_by_stage"]["QUOTATION"] >= 1 and any(
+    # #319: approved but not sent (no automation here), so the deal is still QUALIFIED
+    assert summary["deals_by_stage"]["QUALIFIED"] >= 1 and any(
         m["level"] == "ok" for m in summary["materials"]
     )
     settings = (await client.get("/v1/settings")).json()
@@ -114,10 +118,27 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
     assert r.status_code == 422
     r = await client.put("/v1/settings/grant.ttl_hours", json={"value": 48})
     assert r.status_code == 200 and r.json()["value"] == 48
+    # API test 2 Dec: the Settings screen shows each feature switch and its state, then switches it
+    flags = {f["key"]: f["enabled"] for f in (await client.get("/v1/feature-flags")).json()}
+    assert flags == {"ai_enabled": True}  # #142 (3 Dec): the four switches no code reads are not shown
+    assert (await client.put("/v1/feature-flags/price_scraping", json={"enabled": True})).status_code == 404
+    assert (await client.put("/v1/feature-flags/ai_enabled", json={"enabled": True})).status_code == 204
 
     # takeover: manager pauses the AI and hands back
     auth.as_(Role.MANAGER, MGR_ID)
     r = await client.post(f"/v1/deals/{deal_ids[0]}/ai", json={"enabled": False})
-    assert r.json()["ai_enabled"] is False and r.json()["ai_paused_reason"] == "human_takeover"
+    # D65 (#113): pausing the AI is a takeover of every buyer channel; the AI itself is never switched off
+    assert r.json()["ai_enabled"] is True and r.json()["taken_over_channels"] == [
+        "email",
+        "phone",
+        "telegram",
+        "whatsapp",
+    ]
     r = await client.post(f"/v1/deals/{deal_ids[0]}/ai", json={"enabled": True})
-    assert r.json()["ai_enabled"] is True
+    assert r.json()["ai_enabled"] is True and r.json()["taken_over_channels"] == []
+    r = await client.post(f"/v1/deals/{deal_ids[0]}/channels/takeover", json={"channels": ["whatsapp"]})
+    assert r.json()["taken_over_channels"] == ["whatsapp"]
+    r = await client.post(f"/v1/deals/{deal_ids[0]}/channels/takeover", json={"channels": ["web_chat"]})
+    assert r.status_code == 422  # the website chat is never taken over
+    r = await client.post(f"/v1/deals/{deal_ids[0]}/channels/release", json={})
+    assert r.json()["taken_over_channels"] == []

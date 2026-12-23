@@ -13,3 +13,5 @@ faster-whisper **Small** INT8 (speech-to-text) and **Piper** (text-to-speech: En
 No Tamil or Sinhala Piper voice exists: Tamil calls use ElevenLabs, Sinhala stays text chat.
 
 Local: `make up-voice` (`docs/LOCAL_DEV.md`). Measure on the real server with `resource-usage-bench/scripts/speech_bench.py` before opening free voice to buyers.
+
+Known, to fix (decided 16 Dec, WP-H10, not built): in the paid version the speech-to-text fallback (Deepgram, then this server) is built without the call's voice detector (Silero), so calls get no answers (tester's N-14); the fix gives the fallback that detector and tests one paid-mode call end to end (#227, `arifaa_pack/adapters.py`). 10 calls at once are load-tested on the server before voice goes live (#230).

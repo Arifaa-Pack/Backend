@@ -1,4 +1,5 @@
-# PostgreSQL 18 + pgvector (same image as local and CI) with WAL-G for continuous backups to Cloudflare R2 (D48).
+# PostgreSQL 18 + pgvector (same image as local and CI) with WAL-G for continuous backups (D48) to the file store:
+# #360 the server's own MinIO in v1 (compose.storage.yml), Cloudflare R2 before v2.
 #   docker build -t kairox/postgres:18 infra/server/postgres
 # M11/M16: the base image is pinned to a pgvector release and its digest (pg18 = 0.8.7-pg18-bookworm on 18 Nov,
 # Debian 12, glibc 2.36: runs the WAL-G Ubuntu 22.04 build, glibc 2.35). Dependabot proposes digest updates.

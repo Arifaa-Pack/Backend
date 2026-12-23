@@ -56,6 +56,8 @@ REPLIES = [
 
 
 def _vendor(path: str) -> str:
+    if path.startswith("/telegram"):
+        return "telegram"
     if path.startswith("/v1/messages"):
         return "claude"
     if path.startswith("/v2/email"):
@@ -297,6 +299,17 @@ async def twilio(rest: str) -> Response:
     return Response(json.dumps({"sid": f"CA{uuid.uuid4().hex}", "status": "queued"}), media_type="application/json")
 
 
+# ------------------------------------------------------------------ Telnyx (TeXML calls, D21 / D31)
+@app.post("/v2/texml/{rest:path}")  # /v2/texml/Accounts/<sid>/Calls; the live stack has no account sid
+async def telnyx_call(rest: str) -> Response:
+    """2 Dec (Postman run): click-to-call and the alert calls got the catch-all's answer, which has no call id.
+    The TeXML API answers like TwiML: the call's `sid` (the platform also reads call_sid / call_control_id)."""
+    return Response(
+        json.dumps({"sid": f"v3:{uuid.uuid4().hex}", "status": "queued", "uri": f"/v2/texml/{rest}"}),
+        media_type="application/json",
+    )
+
+
 # ------------------------------------------------------------------ Payload CMS
 LANG_TEXT = {
     "en": "Food-grade aluminium container made from coil 8011, suitable for freezer, oven and takeaway use. "
@@ -358,6 +371,89 @@ def _by_prefix(files: list[Path], store: Path) -> dict[str, dict[str, int]]:
 async def reset() -> Response:
     STATS.clear()
     LLM.clear()
+    return Response("{}", media_type="application/json")
+
+
+# ------------------------------------------------------------------ Telegram Bot API (#116)
+# The live stack points KX_AUTO_TELEGRAM__API_BASE_URL at http://fakes:9000/telegram. Answers like Telegram:
+# {"ok": true, "result": ...}; a wrong token is 401; chat 400400400 is "chat not found" (400) and chat
+# 429429429 is "Too Many Requests" (429), so the app's error handling is exercised. GET /_telegram lists every
+# call (the test reads what the bot "sent"); the token itself is never recorded.
+TG_TOKEN = os.environ.get("FAKE_TELEGRAM_TOKEN", "123456:live-telegram-token")
+TG: dict[str, Any] = {"calls": [], "next_id": defaultdict(int), "webhook": ""}
+TG_VOICE = b"OggS" + bytes(60)  # what getFile serves: a tiny stand-in voice note
+
+
+def _tg_fail(code: int, description: str) -> Response:
+    return Response(json.dumps({"ok": False, "error_code": code, "description": description}), status_code=code,
+                    media_type="application/json")
+
+
+def _tg_form(content_type: str, body: bytes) -> dict[str, Any]:
+    """multipart/form-data without python-multipart: the stdlib email parser reads it."""
+    head = f"Content-Type: {content_type}\r\n\r\n".encode()
+    msg = email.message_from_bytes(head + body, policy=email.policy.default)
+    out: dict[str, Any] = {}
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        if part.get_filename():
+            out[name] = {"filename": part.get_filename(), "size": len(part.get_payload(decode=True) or b"")}
+        else:
+            out[name] = (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+    return out
+
+
+@app.post("/telegram/bot{token}/{method}")
+async def telegram_method(token: str, method: str, request: Request) -> Response:
+    if token != TG_TOKEN:
+        return _tg_fail(401, "Unauthorized")
+    raw = await request.body()
+    ctype = request.headers.get("content-type", "")
+    data: dict[str, Any] = _tg_form(ctype, raw) if ctype.startswith("multipart/") else (json.loads(raw) if raw else {})
+    chat = str(data.get("chat_id", ""))
+    if chat == "400400400":
+        return _tg_fail(400, "Bad Request: chat not found")
+    if chat == "429429429":
+        return _tg_fail(429, "Too Many Requests: retry after 5")
+    entry = {"method": method, "chat_id": chat, "at": time.time()}
+    if method in ("sendMessage", "sendDocument"):
+        TG["next_id"][chat] += 1
+        entry |= {"text": data.get("text"), "caption": data.get("caption"), "document": data.get("document")}
+        TG["calls"].append(entry)
+        return Response(json.dumps({"ok": True, "result": {"message_id": TG["next_id"][chat], "chat": {"id": int(chat)}}}),
+                        media_type="application/json")
+    TG["calls"].append(entry | {"file_id": data.get("file_id")})
+    if method == "getFile":
+        result: Any = {"file_id": data.get("file_id"), "file_size": len(TG_VOICE), "file_path": "voice/file_1.oga"}
+    elif method == "getMe":
+        result = {"id": int(TG_TOKEN.split(":")[0]), "is_bot": True, "first_name": "Arifa Pack", "username": "arifapack_test_bot"}
+    elif method == "setWebhook":
+        TG["webhook"] = data.get("url", "")
+        result = True
+    elif method == "getWebhookInfo":
+        result = {"url": TG["webhook"], "pending_update_count": 0}
+    else:
+        return _tg_fail(404, "Not Found: method not found")
+    return Response(json.dumps({"ok": True, "result": result}), media_type="application/json")
+
+
+@app.get("/telegram/file/bot{token}/{file_path:path}")
+async def telegram_file(token: str, file_path: str) -> Response:
+    if token != TG_TOKEN:
+        return _tg_fail(401, "Unauthorized")
+    TG["calls"].append({"method": "download", "file_path": file_path, "at": time.time()})
+    return Response(TG_VOICE, media_type="application/octet-stream")  # Telegram's file server sends octet-stream
+
+
+@app.get("/_telegram")
+async def telegram_calls() -> Response:
+    return Response(json.dumps({"calls": TG["calls"], "webhook": TG["webhook"]}), media_type="application/json")
+
+
+@app.post("/_telegram/reset")
+async def telegram_reset() -> Response:
+    TG["calls"].clear()
+    TG["next_id"].clear()
     return Response("{}", media_type="application/json")
 
 

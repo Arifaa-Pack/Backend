@@ -7,7 +7,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, RedisDsn, SecretStr
+from pydantic import BaseModel, Field, RedisDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from kx.core.platform import Modes, resolve_modes
@@ -45,11 +45,16 @@ class AuthSettings(BaseModel):
     """In-house staff login (OPEN_QUESTIONS #50 for the values the documents do not give)."""
 
     access_ttl_seconds: int = Field(default=900, ge=60)  # short-lived access tokens (Recommendation)
-    refresh_ttl_seconds: int = Field(default=43_200, ge=600)  # 12 h sliding, rotated on every use
+    # 12 h fixed from the sign-in (L7): the refresh token rotates on every use, but a refresh never moves the
+    # end (signed in at 14:00, signed out at 02:00 however often it was refreshed); the cookie ends with
+    # it (#358)
+    refresh_ttl_seconds: int = Field(default=43_200, ge=600)
     # M3: wrong passwords / codes are counted per account AND client IP: one attacker locks only their own
     # address out, never the staff member everywhere. The account-wide lock stays as a much higher backstop.
-    max_failed_attempts: int = Field(default=5, ge=1)  # per account + IP, then that IP is locked out
-    account_lock_failures: int = Field(default=50, ge=1)  # from all IPs together, then the account is locked
+    # #274 / #277 (16 Dec): these three are CRM settings now (`auth.*`, crm_0035), changed in the CRM by the
+    # manager, the MD or the admin; the fields stay only so an older .env that sets them still starts.
+    max_failed_attempts: int = Field(default=5, ge=1)
+    account_lock_failures: int = Field(default=50, ge=1)
     lockout_minutes: int = Field(default=15, ge=1)
     # M3: Redis token buckets (per client IP and per account) on the unauthenticated auth routes
     rate_login_ip: RateLimit = RateLimit(burst=20, per_minute=10)
@@ -88,33 +93,53 @@ class PlatformModes(BaseModel):
     calls: Plan | None = None  # 'free' is refused until an Asterisk adapter exists
     whatsapp: Plan | None = None  # 'free' is refused: Meta only
     llm_standby: str = "none"  # none | gemini (paid, used only when Claude fails; D27, OPEN #74)
+    llm_primary: str = "claude"  # claude | gemini: the vendor that answers first (#315: tests on Gemini)
     embeddings: str = "bge-m3"  # bge-m3 | qwen3 (both free; a change needs `kx reindex`)
     ai_trace: str = "phoenix"  # phoenix | langfuse (both free, both OTLP)
 
 
 class StorageSettings(BaseModel):
-    """D45: Cloudflare R2 through the S3 API (`KX_STORAGE__*`). One bucket, prefixes per use: `media/`,
-    `quotes/`, `inbound-mail/`, `archive/` (and WAL-G's `backups/`, configured on the database server)."""
+    """Files through the S3 API (`KX_STORAGE__*`). One bucket, prefixes per use: `media/`, `quotes/`,
+    `inbound-mail/`, `archive/`, `cms/media/` (the CMS library, the only public prefix). #360 (23 Dec): v1
+    runs MinIO (the Silo build) on the server itself (infra/server/stacks/compose.storage.yml); Cloudflare R2
+    (D45) returns before v2 with only these settings changed. Backups use their own bucket and keys
+    (compose.data.yml)."""
 
-    endpoint_url: str | None = None  # https://<account>.r2.cloudflarestorage.com ; None = AWS default chain
-    region: str = "auto"  # R2 takes "auto"; location hint is chosen when the bucket is made (OPEN #77)
+    # MinIO: http://minio:9000 (the containers' address) ; R2: https://<account>.r2.cloudflarestorage.com ;
+    # None = AWS default chain
+    endpoint_url: str | None = None
+    # #360: the address a BROWSER uploads to (CMS media, a signed URL: the signature covers the host, so it is
+    # signed for this address), e.g. https://files.arifapack.com. None = endpoint_url (R2: one public address
+    # for both; a PC test stack: http://localhost:9000 instead of the hosts-file line for `minio`)
+    public_endpoint_url: str | None = None
+    # R2 takes "auto" (location hint chosen when the bucket is made, OPEN #77); MinIO accepts any region
+    # unless MINIO_REGION is set
+    region: str = "auto"
     access_key_id: SecretStr | None = None
     secret_access_key: SecretStr | None = None
     bucket: str = "kx-local"
 
 
 class RetentionSettings(BaseModel):
-    """D48 nightly retention of the Interactions tier (`KX_RETENTION__*`, OPEN #73). Business data follows
-    the §22 rules in `kx.crm.retention`, not these values."""
+    """D48 nightly retention of the Interactions tier (`KX_RETENTION__*`). OPEN_QUESTIONS #73 (1 Dec): nothing
+    is deleted for now, so every value defaults to 0 = keep for ever; the rules stay in the code, ready to
+    switch on (for example 5 years, #106). Partitions still roll monthly; none is archived away or dropped.
+    Business data follows the §22 rules in `kx.crm.retention`, switched off too (#73)."""
 
-    plumbing_days: int = Field(
-        default=30, ge=7
-    )  # outbox / inbox / webhook receipts / idempotency / done jobs
-    failed_job_days: int = Field(default=90, ge=7)
-    agent_runs_months: int = Field(default=13, ge=1)
-    partition_hot_months: int = Field(default=6, ge=1)
-    archive: bool = True  # write rows to R2 before they are deleted or a partition is dropped
+    plumbing_days: int = Field(default=0, ge=0)  # outbox / inbox / webhook receipts / idempotency / done jobs
+    failed_job_days: int = Field(default=0, ge=0)
+    agent_runs_months: int = Field(default=0, ge=0)
+    partition_hot_months: int = Field(default=0, ge=0)  # 0: no partition is ever dropped
+    archive: bool = False  # write rows to the file store (KX_STORAGE__*) before they are deleted or dropped
     batch: int = Field(default=5000, ge=100)
+
+    @field_validator("plumbing_days", "failed_job_days")
+    @classmethod
+    def _a_week_or_keep(cls, v: int) -> int:
+        """0 keeps for ever; otherwise at least a week (a shorter value would delete work still in flight)."""
+        if 0 < v < 7:
+            raise ValueError("0 (keep for ever) or at least 7 days")
+        return v
 
 
 class CoreSettings(BaseSettings):
@@ -158,8 +183,14 @@ class CoreSettings(BaseSettings):
     # through Cloudflare); unset = the direct peer (uvicorn's proxy headers handling)
     trusted_client_ip_header: str | None = None
 
-    log_level: str = "INFO"
+    log_level: str = "INFO"  # DEBUG = every step of our own code (8 Dec, WP-G1); libraries stay at INFO
     log_json: bool = True
+    # WP-G10 (9 Dec): message texts, AI answers and every state field in the log lines (cut at 2,000
+    # characters); on in local debug runs and on the server (secrets are always scrubbed, kx.core.logging)
+    log_content: bool = False
+    log_sql: bool = False  # SQL with its parameters: local testing only (production refuses it)
+    log_mask: bool = True  # false = phones / e-mails as written (local debug runs and the server)
+    log_locals: bool = False  # true = each frame's variables in stack traces (secrets scrubbed)
 
     def modes(self) -> Modes:
         """The resolved paid / free version per field; raises PlatformConfigError on an impossible setting."""
@@ -177,6 +208,7 @@ class CoreSettings(BaseSettings):
             llm_standby=p.llm_standby,
             embeddings=p.embeddings,
             ai_trace=p.ai_trace,
+            llm_primary=p.llm_primary,
         )
 
     def dsn_for(self, db: LogicalDb) -> str:
