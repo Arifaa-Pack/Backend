@@ -10,6 +10,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+# every real env file, in any folder (#361, 23 Dec: real values were committed once); only the
+# *.env.example templates are tracked
+*.env
+*.env.*
+!*.env.example
 # server secrets never live in the checkout (H5); the *.env.example files stay tracked
 infra/server/stacks/env/*.env
 # #361: the cPanel server's real files kept beside their examples on a PC (the server keeps them in ~/secrets)
