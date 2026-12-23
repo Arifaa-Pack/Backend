@@ -265,8 +265,12 @@ async def test_exactly_one_md_who_is_never_removed(env: Env) -> None:
         await patch(admin, admin_id, {"role": "manager"})
     ).status_code == 403  # nobody changes their own role
     assert (await patch(manager, sales_id, {"languages": ["en", "ar"]})).status_code == 200
-    assert (await patch(manager, admin_id, {"full_name": "x"})).status_code == 403
-    assert await create(manager, "sales") == 201 and await create(manager, "admin") == 403
+    # 21 Dec (Hamthan): the manager has the admin's power over staff accounts, an admin's included
+    assert (await patch(manager, admin_id, {"full_name": "x"})).status_code == 200
+    assert await create(manager, "sales") == 201 and await create(manager, "admin") == 201
+    assert await create(manager, "manager") == 201 and await create(admin, "manager") == 201
+    assert await create(md, "admin") == 201 and await create(md, "manager") == 201
+    assert await create(manager, "md") == 403 and await create(admin, "md") == 403
     async with env.databases.transaction(LogicalDb.CRM) as s:  # the seeded MD back for the other tests
         await s.execute(update(User).where(User.id == md_id).values(role="manager", is_active=False))
         await s.execute(update(User).where(User.id == MD_ID).values(role="md"))
@@ -304,9 +308,69 @@ async def test_wrong_password_locks_after_five(env: Env) -> None:
         )
     assert "auth.locked" in actions and actions.count("auth.login_failed") == 4
 
-    # an unknown address answers exactly like a wrong password
+    # #357 (22 Dec): an unknown address says so (before: the same answer as a wrong password)
     r = await env.client.post("/v1/auth/login", json={"email": "nobody@test.ae", "password": password})
-    assert r.status_code == 401 and r.json()["detail"] == svc.GENERIC
+    assert r.status_code == 401 and r.json()["detail"] == svc.NO_ACCOUNT
+
+
+async def test_each_refused_sign_in_says_what_is_wrong(env: Env) -> None:
+    """#357 (22 Dec, Hamthan): an unknown address, a wrong password, a deactivated and a deleted account each
+    get their own answer. Deactivated / deleted is said only after the right password (a wrong one answers as
+    a wrong password), or to a live refresh or access token; nobody deactivates their own account."""
+    admin, admin_id = await _mfa_session(env, "admin")
+    manager, _ = await _mfa_session(env, "manager")
+    tokens, user_id, email = await _ready_session(env)
+    refresh_token = env.client.cookies.get("kx_refresh")
+    password = "a-much-longer-passphrase-2026"  # _ready_session's own password
+
+    async def refused(address: str, secret: str) -> str:
+        r = await env.client.post("/v1/auth/login", json={"email": address, "password": secret})
+        assert r.status_code == 401, r.text
+        return str(r.json()["detail"])
+
+    async def signs_in() -> bool:
+        r = await env.client.post("/v1/auth/login", json={"email": email, "password": password})
+        return r.status_code == 200 and "challenge_token" in r.json()
+
+    assert await refused("nobody-357@test.ae", password) == svc.NO_ACCOUNT
+    assert await refused(email, "wrong-password") == svc.WRONG_PASSWORD
+
+    # nobody switches themselves off: they could not sign in to switch back on
+    r = await env.client.patch(f"/v1/users/{admin_id}", json={"is_active": False}, headers=bearer(admin))
+    assert r.status_code == 403 and r.json()["detail"] == "nobody may deactivate their own account"
+
+    # deactivated by the admin: told only to someone with the right password, the refresh and the access token
+    r = await env.client.patch(f"/v1/users/{user_id}", json={"is_active": False}, headers=bearer(admin))
+    assert r.status_code == 200
+    assert await refused(email, "wrong-password") == svc.WRONG_PASSWORD
+    async with env.databases.transaction(LogicalDb.CRM) as s:  # counted like any account's (no lock-out tell)
+        cred = await s.get(StaffCredential, user_id)
+        assert cred is not None and cred.failed_attempts == 2
+    assert await refused(email, password) == session_guard.DEACTIVATED
+    r = await env.client.get("/v1/deals", headers=bearer(tokens))
+    assert r.status_code == 401 and r.json()["detail"] == session_guard.DEACTIVATED
+    r = await env.client.post("/v1/auth/refresh", json={"refresh_token": refresh_token})
+    assert r.status_code == 401 and r.json()["detail"] == session_guard.DEACTIVATED
+    r = await env.client.patch(f"/v1/users/{user_id}", json={"is_active": True}, headers=bearer(manager))
+    assert r.status_code == 200 and await signs_in()
+
+    # deleted (the trash): the same, with its own words; the manager restores it
+    assert (await env.client.delete(f"/v1/users/{user_id}", headers=bearer(admin))).status_code == 200
+    assert await refused(email, "wrong-password") == svc.WRONG_PASSWORD
+    assert await refused(email, password) == session_guard.DELETED
+    r = await env.client.post("/v1/auth/refresh", json={"refresh_token": refresh_token})
+    assert r.status_code == 401 and r.json()["detail"] == session_guard.DELETED
+    async with env.databases.transaction(LogicalDb.CRM) as s:  # an expired token says nothing more
+        await s.execute(
+            update(svc.AuthSession)
+            .where(svc.AuthSession.user_id == user_id)
+            .values(expires_at=env.clock() - timedelta(minutes=1))
+        )
+    r = await env.client.post("/v1/auth/refresh", json={"refresh_token": refresh_token})
+    assert r.status_code == 401 and r.json()["detail"] == svc.SESSION_EXPIRED
+    r = await env.client.post(f"/v1/deleted/user/{user_id}/restore", headers=bearer(manager))
+    assert r.status_code == 200, r.text
+    assert await signs_in()
 
 
 async def test_refresh_rotates_and_reuse_ends_every_session(env: Env) -> None:
@@ -323,10 +387,59 @@ async def test_refresh_rotates_and_reuse_ends_every_session(env: Env) -> None:
     # the stolen old token comes back: refused, and the new one stops working too
     env.client.cookies.clear()
     r = await env.client.post("/v1/auth/refresh", json={"refresh_token": old})
-    assert r.status_code == 401
+    assert r.status_code == 401 and r.json()["detail"] == svc.SESSION_REUSED  # #358: told why, plainly
     r = await env.client.post("/v1/auth/refresh", json={"refresh_token": new})
     assert r.status_code == 401
     assert tokens["access_token"]  # access tokens simply expire (15 minutes)
+
+
+async def test_refresh_ignores_an_old_bearer_and_the_cookie_ends_with_the_session(env: Env) -> None:
+    """#358 (22 Dec, Hamthan): refresh is called just when the access token has run out, so an old or broken
+    `Authorization` header sent with it is ignored (before: 401 "invalid or expired token" and no refresh).
+    The 12 hours run from the sign-in, and each new cookie lives only as long as the session has left."""
+    email, password, _ = await new_user(env, "sales")
+    await email_login(env, email, password)
+    env.clock.at += timedelta(hours=11)  # one hour of the session left
+
+    r = await env.client.post("/v1/auth/refresh", headers={"Authorization": "Bearer not-a-token"})
+    assert r.status_code == 200, r.text
+    assert "max-age=3600" in r.headers["set-cookie"].lower()
+    r = await env.client.post("/v1/auth/refresh", headers={"Authorization": "Bearer not-a-token"})
+    assert r.status_code == 200 and "max-age=3600" in r.headers["set-cookie"].lower()  # never moved on
+
+    env.clock.at += timedelta(hours=1)  # 12 h after the sign-in, however often it was refreshed
+    r = await env.client.post("/v1/auth/refresh")
+    assert r.status_code == 401 and r.json()["detail"] == svc.SESSION_EXPIRED
+    # #359 review: a refused refresh clears the cookie (before, the browser kept sending a dead token)
+    assert "max-age=0" in r.headers["set-cookie"].lower()
+    assert env.client.cookies.get("kx_refresh") is None
+
+    # every other route still refuses a broken token
+    r = await env.client.get("/v1/auth/me", headers={"Authorization": "Bearer not-a-token"})
+    assert r.status_code == 401
+
+
+async def test_a_rotated_token_replayed_after_its_sign_in_ended_signs_nobody_out(env: Env) -> None:
+    """#358 review (22 Dec): a rotated refresh token that comes back after its sign-in's 12 h (an old one
+    found in a log or a backup) is only "expired". Before, it counted as theft and also ended the user's
+    newer sign-in, so anyone holding yesterday's token could sign the person out at will."""
+    env.clock.at -= timedelta(hours=13)  # yesterday's sign-in, rotated once, ended an hour ago
+    email, password, _ = await new_user(env, "sales")
+    await email_login(env, email, password)
+    old = env.client.cookies.get("kx_refresh")
+    assert old
+    assert (await env.client.post("/v1/auth/refresh")).status_code == 200
+    env.clock.at += timedelta(hours=13)
+    env.client.cookies.clear()
+    await email_login(env, email, password)  # today's sign-in
+    today = env.client.cookies.get("kx_refresh")
+    assert today
+    env.client.cookies.clear()
+
+    r = await env.client.post("/v1/auth/refresh", json={"refresh_token": old})
+    assert r.status_code == 401 and r.json()["detail"] == svc.SESSION_EXPIRED  # not "signed out ... safe"
+    r = await env.client.post("/v1/auth/refresh", json={"refresh_token": today})
+    assert r.status_code == 200, r.text  # today's sign-in goes on
 
 
 async def test_codes_are_bounded_and_single_use(env: Env) -> None:
@@ -652,6 +765,77 @@ async def test_l1_signing_out_ends_the_access_token_too(env: Env) -> None:
     assert (await env.client.post("/v1/auth/logout", headers=bearer(tokens))).status_code in (200, 204)
     r = await env.client.get("/v1/deals", headers=bearer(tokens))
     assert r.status_code == 401 and r.json()["detail"] == session_guard.ENDED
+
+
+async def test_signing_out_always_works_and_ends_the_session(env: Env) -> None:
+    """#359 (22 Dec, Hamthan): signing out never fails. Before, an access token older than 15 minutes (the
+    screen left idle), a broken one, an already ended session or a switched-off account made it answer 401:
+    the session stayed alive on the server for up to 12 h and the browser kept its refresh cookie. Now it is
+    always 204 and the cookie is cleared. Ended: the refresh token's session (the cookie, or the body of a
+    client without cookies), followed to the newest link of its chain, and the one a valid access token names.
+    An expired access token names nobody (#359 review: alone it cannot end anyone's sign-in)."""
+
+    async def ended(refresh_token: str) -> bool:
+        r = await env.client.post("/v1/auth/refresh", json={"refresh_token": refresh_token})
+        return r.status_code == 401 and r.json()["detail"] == svc.SESSION_EXPIRED  # revoked, not reused
+
+    async def signed_in() -> tuple[dict[str, Any], str]:
+        env.client.cookies.clear()
+        email, password, _ = await new_user(env, "sales")
+        tokens = await email_login(env, email, password)
+        refresh_token = env.client.cookies.get("kx_refresh")
+        assert refresh_token
+        return tokens, refresh_token
+
+    async def sign_out(headers: dict[str, str], **body: str) -> None:
+        r = await env.client.post("/v1/auth/logout", headers=headers, json=body or None)
+        assert r.status_code == 204, r.text
+        assert "max-age=0" in r.headers["set-cookie"].lower()  # the browser drops the refresh cookie
+
+    # the screen left idle: the access tokens issued now have already expired (real time)
+    env.clock.at -= timedelta(hours=1)
+    tokens, refresh_token = await signed_in()
+    assert (await env.client.get("/v1/auth/me", headers=bearer(tokens))).status_code == 401  # expired
+    await sign_out(bearer(tokens))  # a browser: the cookie says which session
+    assert await ended(refresh_token)
+
+    tokens, refresh_token = await signed_in()
+    env.client.cookies.clear()  # a client that keeps no cookies sends its refresh token instead
+    await sign_out(bearer(tokens), refresh_token=refresh_token)
+    assert await ended(refresh_token)
+
+    tokens, refresh_token = await signed_in()
+    env.client.cookies.clear()  # only the expired access token: still 204, but it ends nothing
+    await sign_out(bearer(tokens))
+    assert not await ended(refresh_token)
+
+    # a lost reply: the browser still holds the older, rotated token; the live session it led to ends
+    env.clock.at += timedelta(hours=1)  # access tokens are valid again from here on
+    _, old = await signed_in()
+    assert (await env.client.post("/v1/auth/refresh")).status_code == 200  # its reply "never arrives"
+    new = env.client.cookies.get("kx_refresh")
+    assert new and new != old
+    env.client.cookies.clear()
+    await sign_out({}, refresh_token=old)
+    assert await ended(new)
+
+    # a broken token: the cookie still ends its session; signing out twice is still 204
+    _, refresh_token = await signed_in()
+    for _ in range(2):
+        await sign_out({"Authorization": "Bearer not-a-token"})
+    assert await ended(refresh_token)
+
+    # a switched-off account signs out too (before: 401 "this account is deactivated ..."), here proven by
+    # its valid access token alone (L1: a client without the cookie)
+    admin, _ = await _mfa_session(env, "admin")
+    tokens, user_id, _ = await _ready_session(env)
+    refresh_token = env.client.cookies.get("kx_refresh")
+    assert refresh_token
+    r = await env.client.patch(f"/v1/users/{user_id}", json={"is_active": False}, headers=bearer(admin))
+    assert r.status_code == 200
+    env.client.cookies.clear()
+    await sign_out(bearer(tokens))
+    assert await ended(refresh_token)
 
 
 async def test_l1_deactivation_and_a_role_change_end_the_token(env: Env) -> None:

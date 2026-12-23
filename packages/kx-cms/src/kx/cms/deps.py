@@ -20,7 +20,8 @@ class CmsDeps:
     databases: Databases
     preview_secret: str  # signs preview tokens (the platform's service token secret)
     media_base_url: str = ""  # public URL of the media bucket / CDN, e.g. https://media.arifapack.com
-    storage: MediaStorage | None = None  # R2 presigned uploads; None = uploads unavailable (local dev)
+    # S3 presigned uploads (MinIO in v1, R2 later); None = uploads unavailable (local dev)
+    storage: MediaStorage | None = None
     website_url: str | None = None  # the site, for preview links
     clock: Callable[[], datetime] = _now
     service: ContentService = field(default_factory=ContentService)

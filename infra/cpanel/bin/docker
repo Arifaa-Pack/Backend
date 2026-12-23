@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# `docker` for the user kx on the Arifa cPanel server (#361): the backup and health scripts of infra/server/backup
+# and infra/server/storage/setup.sh call `docker`; here that is rootless Podman, which takes the same commands.
+# Install: install -D -m 0755 ~/kairox/infra/cpanel/bin/docker ~/bin/docker (~/bin is on kx's PATH).
+exec podman "$@"

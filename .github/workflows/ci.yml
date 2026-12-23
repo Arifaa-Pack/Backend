@@ -119,15 +119,21 @@ jobs:
           set -e
           cd infra/server/stacks
           cp env/pack.env.example env/pack.env
-          export POSTGRES_PASSWORD=x R2_BUCKET=x R2_ENDPOINT_URL=https://x R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x                  LIVEKIT_NODE_IP=203.0.113.1 LIVEKIT_API_KEY=x LIVEKIT_API_SECRET=x PHOENIX_DB_PASSWORD=x                  CROWDSEC_CF_BOUNCER_KEY=x CROWDSEC_FW_BOUNCER_KEY=x CLOUDFLARE_API_TOKEN=x PUBLIC_API_URL=https://x KX_ENV_FILE=env/pack.env.example REDIS_PASSWORD=x WALG_LIBSODIUM_KEY=x PHOENIX_SECRET=x KX_SES_SMTP_PASSWORD=x KX_APP_IMAGE=ghcr.io/x/app:ci
+          export POSTGRES_PASSWORD=x R2_BUCKET=x R2_ENDPOINT_URL=https://x R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x                  LIVEKIT_NODE_IP=203.0.113.1 LIVEKIT_API_KEY=x LIVEKIT_API_SECRET=x PHOENIX_DB_PASSWORD=x                  CROWDSEC_CF_BOUNCER_KEY=x CROWDSEC_FW_BOUNCER_KEY=x CLOUDFLARE_API_TOKEN=x PUBLIC_API_URL=https://x KX_ENV_FILE=env/pack.env.example REDIS_PASSWORD=x WALG_LIBSODIUM_KEY=x KX_BACKUP_PUSH_KEY_ID=x KX_BACKUP_PUSH_SECRET=x MINIO_ROOT_USER=x MINIO_ROOT_PASSWORD=x KX_STORAGE_CORS_ORIGINS=x PHOENIX_SECRET=x KX_SES_SMTP_PASSWORD=x KX_APP_IMAGE=ghcr.io/x/app:ci KX_WEB_IMAGE=ghcr.io/x/website:ci KX_CRM_WEB_IMAGE=ghcr.io/x/crm:ci KX_CMS_WEB_IMAGE=ghcr.io/x/cms:ci KX_APP_WEBSITE_REVALIDATE_SECRET=x
           for f in compose.*.yml; do echo "== $f"; docker compose -f "$f" config -q; done
+          # #361: the Arifa cPanel server runs each stack with its override (infra/cpanel/overrides, kx-stack.sh)
+          for o in ../../cpanel/overrides/compose.*.cpanel.yml; do
+            b="$(basename "$o" .cpanel.yml).yml"; echo "== $b + cpanel"; docker compose -f "$b" -f "$o" config -q
+          done
           cd ../../..
           docker compose -f docker-compose.yml config -q
 
       - name: shellcheck
         run: >-
-          shellcheck infra/server/postgres/db_bootstrap.sh infra/server/backup/volumes-to-r2.sh
+          shellcheck -x infra/server/postgres/db_bootstrap.sh infra/server/backup/volumes-backup.sh
+          infra/server/backup/remotes.sh infra/server/storage/setup.sh
           infra/server/backup/pg-health-check.sh infra/server/backup/volumes-restore-test.sh docker/postgres/initdb.sh
+          infra/cpanel/kx-stack.sh infra/cpanel/kx-deploy-gate.sh infra/cpanel/bin/docker
 
       - uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b  # v8.1.0
 

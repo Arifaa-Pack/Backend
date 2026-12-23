@@ -40,7 +40,7 @@ Fields with no free platform (AI, staff calls, WhatsApp) always run their paid p
 | Background jobs | Celery workers + one Celery Beat | same | Manager handles reminders by hand from the CRM inbox | Beat heartbeat older than 2 min (`/healthz/beat`, UptimeRobot) | Reminders a few minutes late; none lost or doubled (idempotent tasks) |
 | Job broker | Redis on the server (AOF on) | same | Tasks re-created from the PostgreSQL outbox and schedule table | Container health check | No difference |
 | Server | Namecheap dedicated server (Coolify restarts failed containers) | same | Static "contact us on WhatsApp" page (Vercel or Cloudflare) → restore from backup on a new server | UptimeRobot fails 2 min | A simpler page |
-| Database | PostgreSQL on the server, WAL archived to R2 | same | Point-in-time restore from R2 (no standby: restore time, not 1 minute) | Health check | "Please wait" until restored |
+| Database | PostgreSQL on the server, WAL archived to the file store (#360: MinIO on the same server in v1, R2 before v2) | same | Point-in-time restore from the backup bucket (no standby: restore time, not 1 minute; in v1 a lost server loses its backups too) | Health check | "Please wait" until restored |
 | Knowledge search | BGE-M3 on TEI + full-text (Qwen3 is the alternative model) | same | Full-text only → hand-over | Embedding call fails or > 2 s | Slightly less precise answers |
 | Website and CRM | Vercel Pro → our server | our server | Static page → WhatsApp click-to-chat | Uptime check fails 2 min | A simpler page |
 | Staff login | In-house: password + TOTP code | same | Email code (not MFA for approvals); break-glass admin (every use alerted) | Manual, or TOTP device lost | Approvals wait; nothing is sent unapproved |

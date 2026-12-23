@@ -10,7 +10,7 @@ differs from the server. Nothing sits between the product and the outside world 
 - the AI calls **Gemini** (your paid key) directly, with **Claude** as the standby (capped at 4 USD a day);
 - e-mail goes through the product's own **mail server (Stalwart)**, which sends real mail out through Hostinger;
 - **Telegram** delivers the bot's messages to the product's real webhook through a tunnel;
-- files go to **MinIO**, the same S3 interface as Cloudflare R2 on the server;
+- files go to **MinIO** (the Silo build), the same image as the server's file store (#360);
 - **WhatsApp and calls are off** (no settings) until their real accounts exist.
 
 The old test stack (`live.yml`: an AI proxy, a "fakes" container and a mail bridge) is in `live-test/archive/`.

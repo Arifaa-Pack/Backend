@@ -104,7 +104,7 @@ class AutomationRuntime:
     scraper: PriceScraper
     whatsapp_media: MediaDownloader
     media: MediaStore  # platform bucket (quote PDFs, inbound media)
-    inbound_mail: MediaStore  # raw inbound MIME (R2 `inbound-mail/`, written by the mail poller)
+    inbound_mail: MediaStore  # raw inbound MIME (file store `inbound-mail/`, written by the mail poller)
     publish: Publisher  # where relayed automation events go (app bus -> other packages)
     approval_sweep: SweepCallback | None = None
     scraping_enabled: Callable[[], Awaitable[bool]] | None = None  # CRM `features.scraping` (D14)
@@ -205,8 +205,8 @@ def periodic_jobs(rt: AutomationRuntime) -> dict[str, Periodic]:
 
 
 async def poll_mailbox(rt: AutomationRuntime) -> int:
-    """D44: every new inbox message is stored raw in R2 and gets one ingest job (retried by the job store);
-    the poller marks it handled only after the job is queued (dedup by object key)."""
+    """D44: every new inbox message is stored raw in the file store and gets one ingest job (retried by the
+    job store); the poller marks it handled only after the job is queued (dedup by object key)."""
     if rt.mail_poller is None or rt.scheduler is None:
         return 0
     scheduler = rt.scheduler

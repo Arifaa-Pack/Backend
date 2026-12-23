@@ -1,0 +1,13 @@
+............................................................             [100%]
+============================= slowest 10 durations =============================
+3.25s setup    packages/kx-core-crm/tests/test_auth_db.py::test_the_email_code_or_the_authenticator_is_the_two_step_sign_in
+1.55s teardown tests/unit/test_security_fixes.py::test_l2_a_zip_bomb_never_reaches_openpyxl
+1.33s call     packages/kx-core-crm/tests/test_auth_db.py::test_each_refused_sign_in_says_what_is_wrong
+0.99s call     packages/kx-core-crm/tests/test_auth_db.py::test_exactly_one_md_who_is_never_removed
+0.91s call     packages/kx-core-crm/tests/test_auth_db.py::test_l1_deactivation_and_a_role_change_end_the_token
+0.90s call     packages/kx-core-crm/tests/test_auth_db.py::test_wrong_passwords_lock_out_the_attacker_ip_not_the_staff_member
+0.87s call     packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_restoring_the_buyer_cancels_the_erase_and_brings_their_deals_back
+0.85s setup    packages/kx-core-crm/tests/test_auth_db.py::test_l1_deactivation_and_a_role_change_end_the_token
+0.79s call     packages/kx-core-crm/tests/test_auth_db.py::test_signing_out_always_works_and_ends_the_session
+0.68s setup    packages/kx-core-crm/tests/test_auth_db.py::test_account_wide_lock_is_a_backstop_across_many_ips
+exit=0

@@ -1,4 +1,4 @@
-"""D48 retention for the Interactions tier: batched pruning, monthly partitions, archives to R2.
+"""D48 retention for the Interactions tier: batched pruning, monthly partitions, archives to the file store.
 
 Each package calls these helpers on its OWN database from its nightly retention job (`docs/DATABASE.md`):
 
@@ -7,7 +7,8 @@ Each package calls these helpers on its OWN database from its nightly retention 
 * `ensure_month_partitions` creates the next months' partitions (+ a DEFAULT one) of a range-partitioned
 table;
 * `drop_old_partitions` detaches, archives and drops partitions older than the hot window;
-* `archive_query` streams `COPY (query) TO STDOUT` as gzipped CSV + a JSON manifest to the `BlobStore` (R2).
+* `archive_query` streams `COPY (query) TO STDOUT` as gzipped CSV + a JSON manifest to the `BlobStore` (MinIO
+  in v1, R2 later).
 
 Identifiers come from code, never from users; they are still checked against a strict pattern.
 """

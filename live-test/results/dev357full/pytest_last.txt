@@ -1,0 +1,92 @@
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 31%]
+........................................................................ [ 38%]
+........................................................................ [ 46%]
+........................................................................ [ 54%]
+...........................FF........................................... [ 62%]
+........................................................................ [ 70%]
+........................................................................ [ 77%]
+........................................................................ [ 85%]
+........................................................................ [ 93%]
+.............................................................            [100%]
+=================================== FAILURES ===================================
+____________ test_a_downloaded_workbook_uploads_back_with_no_change ____________
+
+databases = <kx.core.db.Databases object at 0x720c17f02330>
+
+    async def test_a_downloaded_workbook_uploads_back_with_no_change(databases: Any) -> None:
+        """The round trip staff rely on: download, upload unchanged -> nothing to do, no error."""
+        pv = await preview(databases, await download(databases))
+        assert pv.plan.errors == []
+>       assert (pv.plan.products, pv.plan.tiers, pv.plan.categories) == ([], [], [])
+E       AssertionError: assert ([ProductPlan...='Trays'),))]) == ([], [], [])
+E         
+E         At index 0 diff: [ProductPlan(code='FE-D1A267BA', row=33, is_new=False, changes=(FieldChange(field='category_code', before='TRAYS-335f', after='TRAYS-335F'),), website=False, push=False)] != []
+E         Use -v to get more diff
+
+packages/kx-core-crm/tests/test_workbook_db.py:65: AssertionError
+_______ test_apply_updates_crm_prices_and_sends_only_details_to_the_cms ________
+
+databases = <kx.core.db.Databases object at 0x720c17fdebd0>
+seed = Seed(md=UUID('00000000-0000-7000-8000-0000000000a1'), manager=UUID('00000000-0000-7000-8000-0000000000a2'), product_sku='ALU-750', material='AL_COIL_8011')
+
+    async def test_apply_updates_crm_prices_and_sends_only_details_to_the_cms(databases: Any, seed: Seed) -> None:
+        code, category = f"WB-{uuid.uuid4().hex[:6]}".upper(), f"WBC_{uuid.uuid4().hex[:6]}".upper()
+        data = edit(
+            await download(databases),
+            wbk.PRODUCTS,
+            [
+                {
+                    "Code": code,
+                    "Name": "Kraft box 1 l",
+                    "Category code": category,
+                    "Category name": "Kraft boxes",
+                    "Minimum order (MOQ)": 8000,
+                    "Delivery days from": 10,
+                    "Delivery days to": 12,
+                    "Short description": "Grease-resistant kraft box",
+                    "Capacity": "1000 ml",
+                }
+            ],
+        )
+        data = edit(
+            data,
+            wbk.TIERS,
+            [
+                {
+                    "Code": code,
+                    "From quantity": 8000,
+                    "To quantity": 49999,
+                    "List price (AED)": "0.40",
+                    "Minimum price (AED)": "0.35",
+                },
+                {"Code": code, "From quantity": 50000, "List price (AED)": "0.36", "Minimum price (AED)": "0.32"},
+            ],
+        )
+        pv = await preview(databases, data)
+        assert pv.plan.ok, pv.plan.errors
+>       assert [p.code for p in pv.plan.products] == [code] and pv.plan.products[0].push
+E       AssertionError: assert (['FE-D1A267BA', 'WB-FC85E2'] == ['WB-FC85E2']
+E         
+E         At index 0 diff: 'FE-D1A267BA' != 'WB-FC85E2'
+E         Left contains one more item: 'WB-FC85E2'
+E         Use -v to get more diff)
+
+packages/kx-core-crm/tests/test_workbook_db.py:103: AssertionError
+============================= slowest 10 durations =============================
+16.38s setup    tests/unit/test_featuremap.py::test_every_contract_protocol_is_mapped_to_its_implementation
+5.51s call     packages/kx-core-crm/tests/test_contact_identity_db.py::test_staff_correct_a_phone_and_move_details_to_a_new_buyer
+5.00s call     packages/kx-core-crm/tests/test_audit_fixes_db.py::test_quote_version_needs_deal_access_and_admin_never_contacts_buyers
+4.70s call     tests/unit/test_v2_core.py::test_voice_processes_install_the_otlp_exporter
+2.70s call     packages/kx-core-crm/tests/test_auth_db.py::test_wrong_passwords_lock_out_the_attacker_ip_not_the_staff_member
+2.60s call     packages/kx-core-crm/tests/test_auth_db.py::test_the_email_code_or_the_authenticator_is_the_two_step_sign_in
+2.40s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_buyer_not_reached_is_one_inbox_task_that_closes_when_the_number_answers
+2.39s call     packages/kx-core-crm/tests/test_auth_db.py::test_an_email_code_session_cannot_replace_an_active_authenticator
+2.33s call     packages/kx-core-crm/tests/test_e2e_fixes_3dec_db.py::test_staff_open_the_pdf_that_was_sent
+2.08s call     packages/kx-core-crm/tests/test_flow_db.py::test_happy_path_new_to_needs_manager
+=========================== short test summary info ============================
+FAILED packages/kx-core-crm/tests/test_workbook_db.py::test_a_downloaded_workbook_uploads_back_with_no_change
+FAILED packages/kx-core-crm/tests/test_workbook_db.py::test_apply_updates_crm_prices_and_sends_only_details_to_the_cms
+exit=1

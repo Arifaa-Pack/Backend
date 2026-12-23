@@ -8,7 +8,7 @@ Public surface for the app (ADR-0001 rule 3: the app imports only this module):
 * `plain_document`: published text for the AI's knowledge base (the app adapts it to kx.agents' source);
 * `save_product_draft`: the CRM product workbook's details saved as a product draft (18 Nov);
 * `WebsiteRevalidator`: the job that tells the website which pages to re-render after a publish;
-* `MediaStorage`: what the app's R2 client must offer for uploads;
+* `MediaStorage`: what the app's S3 client (MinIO in v1, R2 later) must offer for uploads;
 * `import_site`: load the current website's catalogue and content (`kx content import-site`).
 
 Like every package, kx.cms imports only kx.core and owns its own database (`cms`).

@@ -91,9 +91,12 @@ async def main() -> None:
         reset_throttle()
         t0 = time.perf_counter(); r1 = await c.post("/v1/auth/login", json={"email": "nobody@kairoxaitech.com", "password": "x" * 12}, headers=from_ip("198.51.100.10")); a = time.perf_counter() - t0
         t0 = time.perf_counter(); r2 = await c.post("/v1/auth/login", json={"email": "kxsales2@kairoxaitech.com", "password": "x" * 12}, headers=from_ip("198.51.100.10")); b = time.perf_counter() - t0
-        rec("auth", "account enumeration (unknown user vs wrong password)", r1.status_code == r2.status_code and r1.text == r2.text
-            and abs(a - b) < 0.25, "same status, body and time", {"unknown": [r1.status_code, r1.text[:90], round(a, 3)],
-                                                                  "known": [r2.status_code, r2.text[:90], round(b, 3)]}, "Medium")
+        # #357 (22 Dec, Hamthan): sign-in names the problem on purpose (an accepted risk: it tells whether an address
+        # is a staff account); the probe checks the two answers are the decided ones and stay 401
+        rec("auth", "sign-in names the problem (#357: unknown user vs wrong password)", r1.status_code == r2.status_code == 401
+            and "there is no account with this email address" in r1.text and "the password is not correct" in r2.text,
+            "401 each, its own words", {"unknown": [r1.status_code, r1.text[:90], round(a, 3)],
+                                        "known": [r2.status_code, r2.text[:90], round(b, 3)]}, "Low")
         await k.login(c, "kxsales2", headers=from_ip("198.51.100.20"))  # the staff member's office (a known IP)
         codes = []
         for i in range(12):

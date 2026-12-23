@@ -1,0 +1,7 @@
+signed in at 22:48:37; idle 16 minutes
+GET /v1/auth/me with the old token: 401 'invalid or expired token'; cookie cleared: False
+logout with only the expired access token: 204; cookie cleared: True
+refresh afterwards (should still work): 200; cookie cleared: False
+logout with the expired token + the cookie: 204; cookie cleared: True
+refresh afterwards (should be refused): 401 'session expired; sign in again'; cookie cleared: True
+RESULT: PASS

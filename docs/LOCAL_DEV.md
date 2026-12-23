@@ -50,7 +50,7 @@ side stays 5432) and uses `localhost:54321` in the four DSNs.
 | `make up-mail` | stalwart | 0.3 GB | email send + reply poll |
 | `make up-obs` | phoenix | 0.7 GB | AI audit trail |
 | `make up-embed` | TEI with Qwen3 (≈ 3.1 GB) — BGE-M3 needs ≈ 4.8 GB, run alone | 3–5 GB | knowledge search with vectors (otherwise full-text fallback) |
-| `docker compose --profile storage up -d minio` (16 Dec) | MinIO, the S3 API of Cloudflare R2 (`:9000`, console `:9001`) | ≤ 0.5 GB | files: CMS media, quote PDFs, inbound mail |
+| `docker compose --profile storage up -d minio` (16 Dec) | MinIO (the Silo build, the server's own file store image, #360; `:9000`, console `:9001`; `minio-setup` makes the bucket) | ≤ 0.5 GB | files: CMS media, quote PDFs, inbound mail |
 | `docker compose --profile tunnel up -d cloudflared` (16 Dec) | a Cloudflare quick tunnel to the api | ≤ 0.1 GB | Telegram calls the product's real webhook (`live-test/scripts/telegram_tunnel.ps1` points the bot at it) |
 
 SafeLine is not run on the laptop (1.6 GB); test it on the staging server. SigNoz (4–8 GB) runs from its own

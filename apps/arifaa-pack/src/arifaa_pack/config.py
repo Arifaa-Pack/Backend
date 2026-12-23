@@ -24,8 +24,9 @@ class AppSettings(BaseSettings):
     forwarded_allow_ips: str = "127.0.0.1"  # uvicorn proxy headers: only from the Coolify proxy (D53)
     # D54 the CMS package: after a publish the website re-renders the changed pages (POST
     # <website>/api/revalidate, HMAC-signed with this secret); preview links open <website>/api/draft.
-    # Media is served from this public URL of the R2 bucket (a Cloudflare custom domain, e.g.
-    # https://media.arifapack.com).
+    # Media is served from this public URL of the bucket. #360 (v1): MinIO behind the Coolify proxy, path
+    # style, e.g. https://files.arifapack.com/arifapack (only cms/media/ is public); R2 before v2: its custom
+    # domain, e.g. https://media.arifapack.com.
     website_url: str | None = None
     website_revalidate_secret: SecretStr | None = None
     media_public_url: str = "http://localhost:9000/kx-local"

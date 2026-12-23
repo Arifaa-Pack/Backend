@@ -54,6 +54,9 @@ class CrmDeps:
     # CRM-18 (WP-E9): production refuses to issue a quote while the printed letterhead has a placeholder;
     # local and staging send it (test data), as the startup check only warns there
     production: bool = False
+    # LOCAL STACK ONLY (21 Dec): the e-mailed sign-in code is also written to the API log, so staff can
+    # sign in on a PC with no mail server; the app sets it only when KX_ENV=local, never staging or production
+    log_staff_codes: bool = False
 
     def now(self) -> datetime:
         return self.clock()

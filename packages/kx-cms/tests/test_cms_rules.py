@@ -7,6 +7,7 @@ import pytest
 from kx.cms._shared.localized import deep_merge, locales_of, localize
 from kx.cms._shared.paths import ar, product_path, tags_and_paths
 from kx.cms.content.service import validate_content
+from kx.cms.media.service import check_file
 from kx.core.errors import RuleViolation
 from kx.core.no_prices import drop_price_keys, find_price
 
@@ -115,3 +116,16 @@ def test_product_path_until_pg03_is_live() -> None:
     assert product_path("ac-8325", product_pages=False) == "/products?p=ac-8325"
     assert product_path("ac-8325", product_pages=True) == "/products/ac-8325"
     assert ar("/") == "/ar" and ar("/about") == "/ar/about"
+
+
+def test_videos_stop_below_cloudflares_100_mb_body_limit() -> None:
+    """#360: v1 uploads go through Cloudflare's proxy to the server's MinIO; the free plan refuses bodies over
+    100 MB, so the CMS refuses a bigger video before the editor's browser starts a doomed upload."""
+    sha = "a" * 64
+    check_file("video/mp4", 95_000_000, sha)
+    with pytest.raises(RuleViolation) as err:
+        check_file("video/mp4", 95_000_001, sha)
+    assert err.value.extra["reason"] == "cms_media_size"
+    assert "95 MB" in err.value.detail
+    check_file("image/png", 15_000_000, sha)  # the other limits are unchanged
+    check_file("model/gltf-binary", 50_000_000, sha)

@@ -282,5 +282,6 @@ class MailboxPoller:
 
 
 def raw_key(raw: bytes) -> str:
-    """Object key for the stored raw message (R2 `inbound-mail/`), content-addressed so retries overwrite."""
+    """Object key for the stored raw message (file store `inbound-mail/`), content-addressed so retries
+    overwrite."""
     return f"inbound-mail/{sha256_hex(raw)[:32]}.eml"

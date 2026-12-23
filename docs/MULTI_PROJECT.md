@@ -58,7 +58,7 @@ A new project = copy `infra/server/stacks/compose.app.yml` with a new company co
 ## What is already prepared now
 
 - Database names carry the company prefix (`pack_crm` …), and `db_bootstrap.sh` creates prefixed roles and databases.
-- `KX_COMPANY_CODE` already prefixes Redis keys, R2 object keys, `application_name` and the Phoenix project.
+- `KX_COMPANY_CODE` already prefixes Redis keys, file store object keys, `application_name` and the Phoenix project.
 - Vendor choice per field is configuration (`KX_PLATFORM_*`), not code.
 - The server stacks are split by concern (`compose.data.yml`, `compose.ai.yml`, `compose.voice.yml`, `compose.mail.yml`, `compose.obs.yml`, `compose.edge.yml`, `compose.app.yml`), so the shared files can later become the shared stack unchanged.
 

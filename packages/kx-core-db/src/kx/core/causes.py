@@ -4,9 +4,9 @@ need to know the reason why it came, what caused it, and how to solve it").
 A log line already said WHAT failed (`http.refused status=401`) and WHERE (`raised_at=`). This module adds the
 two missing fields to every refusal and every error line:
 
-* `cause=`: the real cause, more precise than what the caller is told. A wrong password and an unknown email
-  both answer "email or password is not correct" (nobody may learn which addresses exist), but the log says
-  `cause=unknown_email` or `cause=wrong_password`.
+* `cause=`: the real cause, more precise than what the caller is told. A refused token refresh answers
+  "session expired; sign in again" for a revoked, expired or locked session alike, but the log says
+  `cause=session_revoked`, `cause=session_expired` or `cause=refresh_locked`.
 * `fix=`: one line on what to do about it.
 
 Refusals name their cause where they are raised (`RuleViolation(..., cause=..., fix=...)`, both log-only,
@@ -30,10 +30,13 @@ class Why:
 
 # ---------------------------------------------------------------- refusals: cause code -> fix
 FIXES: Final[dict[str, str]] = {
-    # staff sign-in (the caller gets one vague answer; the log says which)
+    # staff sign-in (#357, 22 Dec: the caller is told which too; deactivated / deleted only after the right
+    # password)
     "unknown_email": "no staff user has this email: check the spelling, or create the user (POST /v1/users)",
-    "user_inactive": "this staff user is deactivated: an admin or the MD re-activates it (PATCH "
-    "/v1/users/{id})",
+    "user_inactive": "this staff user is deactivated: the admin, the manager or the MD re-activates it "
+    "(PATCH /v1/users/{id} with is_active true)",
+    "user_deleted": "this staff user was deleted: the manager or the MD restores it (POST "
+    "/v1/deleted/user/{id}/restore)",
     "no_password_set": "this user has no sign-in credentials yet: an admin or the MD creates the account "
     "again "
     "with a one-time password",
@@ -67,6 +70,9 @@ FIXES: Final[dict[str, str]] = {
     "session_revoked": "this session was ended (sign-out, password change, or a reused refresh token): sign "
     "in "
     "again",
+    "refresh_reused": "an already rotated refresh token came back (two tabs refreshing at once, a lost "
+    "reply, or a stolen token): every session of the user was ended; sign in again, and refresh one at a "
+    "time",
     "session_expired": "the session reached its end of life: sign in again",
     "refresh_locked": "the account is locked, so the session cannot be renewed: wait, or an admin unlocks it",
     # tokens on every API call

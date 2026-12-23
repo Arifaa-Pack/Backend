@@ -168,11 +168,11 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("", response_model=UserCreatedOut, status_code=201)
     async def create(body: UserCreateIn, s: Session, p: Admin) -> UserCreatedOut:
-        """Admin (MFA): a new staff user; the one-time password in the answer is shown once."""
+        """Admin, manager or MD (MFA): a new staff user; the one-time password in the answer is shown once.
+        21 Dec (Hamthan): the manager has the admin's full power over staff accounts, an admin's included;
+        only the MD creates an MD."""
         if body.role == "md":
             _md_only(p, "create an MD account")
-        if p.role is Role.MANAGER and body.role == "admin":
-            raise Forbidden("the admin account is created by the admin or the MD")
         user, password = await auth_svc.create_user(
             s,
             deps,
@@ -195,8 +195,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         new_role = changes.get("role", user.role)
         if new_role != user.role and user.id == p.user_id:
             raise Forbidden("nobody may change their own role")
-        if p.role is Role.MANAGER and "admin" in (user.role, new_role):
-            raise Forbidden("the admin account is managed by the admin or the MD")
+        if changes.get("is_active") is False and user.id == p.user_id:
+            # #357 (22 Dec): a deactivated person cannot sign in to undo it; someone else decides it
+            raise Forbidden("nobody may deactivate their own account")
         before = {k: getattr(user, k) for k in changes}
         for key, value in changes.items():
             setattr(user, key, value)
@@ -243,14 +244,12 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the
         manager or the MD at any time. The person's sessions end; they choose their own password at the next
         sign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD
-        for the MD; the manager not for the admin account."""
+        for the MD. 21 Dec: the manager also for the admin account."""
         target = await get_or_404(s, User, user_id, "user not found")
         if target.id == p.user_id:
             raise Forbidden("use 'change password' for your own account")
         if target.role == "md":
             _md_only(p, "issue the MD a one-time password")
-        if p.role is Role.MANAGER and target.role == "admin":
-            raise Forbidden("the admin account is managed by the admin or the MD")
         password, expires = await auth_svc.reissue_password(s, deps, user_id, Actor.user(p))
         return PasswordIssuedOut(temporary_password=password, expires_at=expires)
 

@@ -1,0 +1,24 @@
+# Starts the Kairox stacks after a reboot and stops them gently at shutdown (#361, docs/DEDICATED_SERVER_SETUP.md
+# Part 6). A systemd *user* unit of kx: install with
+#   mkdir -p ~/.config/systemd/user && cp ~/kairox/infra/cpanel/systemd/kx-stack.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable kx-stack.service
+# loginctl enable-linger kx (step R4) starts kx's systemd at boot, without a login, which then runs this unit.
+# Crash restarts are Podman's own (restart: unless-stopped in the compose files).
+[Unit]
+Description=Kairox app stacks (rootless Podman, user kx)
+Wants=podman.socket
+After=podman.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# the user's podman socket and the netavark networks need a moment after boot
+ExecStartPre=/bin/sleep 20
+ExecStart=/bin/bash %h/kairox/infra/cpanel/kx-stack.sh up
+ExecStop=/bin/bash %h/kairox/infra/cpanel/kx-stack.sh stop
+# up waits for each stack (the first start pulls ~3 GB of embedding model); stop gives Postgres its 120 s
+TimeoutStartSec=1800
+TimeoutStopSec=600
+
+[Install]
+WantedBy=default.target

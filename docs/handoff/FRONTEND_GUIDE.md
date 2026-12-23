@@ -23,7 +23,7 @@ the checks below to keep it working.
 | `NEXT_PUBLIC_ARIFA_API_URL` | `https://api.arifapack.com` (production), `http://localhost:38000` (the live test stack), `http://localhost:4011` (mock) | already used by `arifaApi.ts` |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | the Cloudflare Turnstile site key | empty only against a local backend |
 | `KX_REVALIDATE_SECRET` (server only) | the same value as the backend's `KX_APP_WEBSITE_REVALIDATE_SECRET` | for `/api/revalidate` (step 2) |
-| `NEXT_PUBLIC_MEDIA_URL` | the R2 public URL of the media bucket | for the image loader (step 2) |
+| `NEXT_PUBLIC_MEDIA_URL` | the public URL of the media bucket (server v1: `https://files.<domain>/<bucket>`, #360) | for the image loader (step 2) |
 
 The backend must list the site's origin in `KX_APP_CORS_PUBLIC_ORIGINS`. Call `/v1/public/*` and
 `/v1/content/*` from the browser **without credentials** (the session token goes in `Authorization`).

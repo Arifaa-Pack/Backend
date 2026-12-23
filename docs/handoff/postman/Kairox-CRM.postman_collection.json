@@ -218,7 +218,7 @@
                 "send"
               ]
             },
-            "description": "Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes).\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 204",
+            "description": "Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes). Local stack only (`log_staff_codes`, KX_ENV=local): the code is also logged, and a mail failure is not an error, so staff can sign in on a PC with no mail server.\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 204",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"challenge_token\": \"{{challenge_token}}\"\n}",
@@ -551,7 +551,7 @@
                 "refresh"
               ]
             },
-            "description": "A new access token. The refresh token rotates; a reused old one ends all the user's sessions.\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 200",
+            "description": "A new access token, at any time until the session's end (12 h after the sign-in; a refresh never moves it). Send no `Authorization` header (an old one is ignored) and no body in a browser: the `kx_refresh` cookie is sent by itself (`credentials: \"include\"`). The refresh token rotates and the new cookie ends with the session. Only one refresh at a time: a reused old token ends every session of the user (401 \"you were signed out to keep your account safe ...\"). Any 401 also clears the cookie: go to sign-in.\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{}",
@@ -594,7 +594,12 @@
           "name": "10. Logout",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{base_url}}/v1/auth/logout",
               "host": [
@@ -606,7 +611,16 @@
                 "logout"
               ]
             },
-            "description": "End this session: the refresh token (cookie) and the session the access token names are revoked and the cookie cleared.\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 204",
+            "description": "End this sign-in, always (#359, 22 Dec): `204`, and the `kx_refresh` cookie is cleared. Ended: the session of the refresh token (the cookie: send `credentials: \"include\"`; a client without cookies may send `{\"refresh_token\": ...}`), followed to the newest link of its chain, and the one a still-valid access token names. An expired, broken or missing access token is ignored, never refused, so signing out works after any idle time.\n\n**Who may call it:** public (no sign-in)\n\n**Expected on success:** HTTP 204",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "auth": {
               "type": "noauth"
             }
@@ -813,7 +827,7 @@
                 "users"
               ]
             },
-            "description": "Admin (MFA): a new staff user; the one-time password in the answer is shown once.\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 201",
+            "description": "Admin, manager or MD (MFA): a new staff user; the one-time password in the answer is shown once. 21 Dec (Hamthan): the manager has the admin's full power over staff accounts, an admin's included; only the MD creates an MD.\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{new_user_email}}\",\n  \"full_name\": \"QA Test Salesperson\",\n  \"role\": \"sales\",\n  \"phone_e164\": \"+971500000101\",\n  \"break_glass\": false\n}",
@@ -1091,7 +1105,7 @@
                 "{{user_id}}"
               ]
             },
-            "description": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never deletes the admin's account. The person can no longer sign in; restore lets them back.\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200",
+            "description": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; 21 Dec: the manager may delete an admin's account like the admin. The person can no longer sign in; restore lets them back.\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"QA test\"\n}",
@@ -1162,7 +1176,7 @@
                 "one-time-password"
               ]
             },
-            "description": "#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the manager or the MD at any time. The person's sessions end; they choose their own password at the next sign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD for the MD; the manager not for the admin account.\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200"
+            "description": "#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the manager or the MD at any time. The person's sessions end; they choose their own password at the next sign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD for the MD. 21 Dec: the manager also for the admin account.\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {

@@ -5,8 +5,8 @@
 * `versions`: every saved state of a document. A save edits the one open draft (status `draft`, its
   `revision` counts saves so two editors cannot overwrite each other); publishing turns the draft into the
   `published` version and archives the previous one, so every published state is kept and can be restored;
-* `media_assets`: photos, videos, PDFs and 3D files in R2 under a content-addressed key (a new upload is a new
-  URL, so no cache ever serves a stale file);
+* `media_assets`: photos, videos, PDFs and 3D files in the file store under a content-addressed key (a new
+  upload is a new URL, so no cache ever serves a stale file);
 * `state`: one row whose `revision` grows on every publish (the site manifest's cache key);
 * `audit_log`, `outbox_events`, `inbox_events`: the platform's usual audit trail and transactional outbox.
 """
@@ -86,7 +86,7 @@ class MediaAsset(Base):
     width: Mapped[int | None] = mapped_column(Integer)
     height: Mapped[int | None] = mapped_column(Integer)
     alt: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)  # language -> alt text
-    confirmed: Mapped[bool] = mapped_column(default=False)  # the file is in R2
+    confirmed: Mapped[bool] = mapped_column(default=False)  # the file is in the file store
     created_by: Mapped[str] = mapped_column(String(200))
     # cms_0003 (4 Dec): soft delete; the manager and the MD see and restore deleted items
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)

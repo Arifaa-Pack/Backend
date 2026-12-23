@@ -13,9 +13,10 @@ LangGraph checkpointer, a job kicker that sends nothing), and the result is walk
   the platform functions each endpoint references (its bytecode names, resolved against its globals);
 * jobs / periodic: the `JobRunner` task table and the Beat entries (`arifaa_pack.schedule`).
 
-Nothing connects to PostgreSQL, Redis, R2 or a vendor. Settings come from the process environment (the
-defaults in CI); a setting that switches wiring on or off (Chromium present, Stalwart enabled ...) changes
-`injected_at`, which is why the Markdown form leaves it out. Output is sorted so two runs diff cleanly.
+Nothing connects to PostgreSQL, Redis, the file store or a vendor. Settings come from the process environment
+(the defaults in CI); a setting that switches wiring on or off (Chromium present, Stalwart enabled ...)
+changes `injected_at`, which is why the Markdown form leaves it out. Output is sorted so two runs diff
+cleanly.
 """
 
 from __future__ import annotations

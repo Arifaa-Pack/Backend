@@ -1,0 +1,15 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.web.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone. Which screens run: KX_WEB_SERVICES in
+# ~/secrets/stacks.conf (`web`, the website, only once Arifa approves moving arifa.parts to it, docs Part 9).
+# All three image variables must be set in ~/secrets/compose.env even while one screen is off (the base file
+# requires them); `kxs deploy web <service> <image@digest>` writes them.
+services:
+  web:
+    ports: ["127.0.0.1:3000:3000"]   # Apache -> https://<domain> and https://www.<domain> (later)
+    logging: !override { driver: journald }
+  crm-web:
+    ports: ["127.0.0.1:3001:3000"]   # Apache -> https://crm.<domain>
+    logging: !override { driver: journald }
+  cms-web:
+    ports: ["127.0.0.1:3002:3000"]   # Apache -> https://cms.<domain>
+    logging: !override { driver: journald }

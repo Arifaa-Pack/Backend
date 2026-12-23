@@ -1,0 +1,22 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.app.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone. `voice` starts only when calls start
+# (KX_APP_SERVICES in ~/secrets/stacks.conf).
+# KX_APP_IMAGE (~/secrets/compose.env) is written by `kxs deploy app` as <image>@sha256:<digest> (Podman refuses a
+# reference with both a tag and a digest; the tag is kept in ~/secrets/deploy-history.log).
+services:
+  redis:
+    oom_score_adj: !reset null   # a user without root cannot lower it (the base file's -500)
+    logging: !override { driver: journald }
+  migrate:
+    logging: !override { driver: journald }
+  api:
+    ports: ["127.0.0.1:8000:8000"]   # Apache -> https://api.<domain> (docs R8)
+    logging: !override { driver: journald }
+  worker:
+    logging: !override { driver: journald }
+  worker-ai:
+    logging: !override { driver: journald }
+  beat:
+    logging: !override { driver: journald }
+  voice:
+    logging: !override { driver: journald }

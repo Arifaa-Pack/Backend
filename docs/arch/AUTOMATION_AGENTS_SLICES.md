@@ -122,7 +122,7 @@ None of them works any more. The table of every old path and its new path is in 
 The CMS is its own package with the same rules (feature folders, a public surface, layers in `pyproject.toml`):
 `content/` (`service.py` drafts / publish / versions, `schemas.py` the content model, `schemas_api.py` the API
 request / response shapes, `reader.py`, `public_router.py` `/v1/content/*`, `admin_router.py` `/v1/cms/*`,
-`drafts.py` product drafts from the CRM workbook), `media/` (`router.py`, `service.py`: R2 presigned uploads),
+`drafts.py` product drafts from the CRM workbook), `media/` (`router.py`, `service.py`: S3 presigned uploads),
 `manifest/` (the site map), `preview/`, `publish/` (`revalidate.py`: website revalidation), `site_import/`,
 `_shared/` (access, journal, localisation, paths), `models.py` (ORM), `deps.py`. Public surface:
 `kx/cms/__init__.py`, 17 names; `arifaa_pack` imports only that (rule 3). Layers: routers > `deps` > import / drafts > manifest > reads > writes > content

@@ -708,8 +708,8 @@ class StaffMailer(Protocol):
 
 @runtime_checkable
 class BlobStore(Protocol):
-    """D45 / D48: object storage (Cloudflare R2 through the S3 API) for archives and other files any package
-    writes. The app's `S3MediaStore` satisfies it."""
+    """D45 / D48: object storage through the S3 API (#360: MinIO in v1; Cloudflare R2 before v2) for archives
+    and other files any package writes. The app's `S3MediaStore` satisfies it."""
 
     async def put(self, key: str, data: bytes, content_type: str) -> None: ...
 

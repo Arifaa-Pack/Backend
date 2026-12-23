@@ -141,13 +141,14 @@ confirm." and logs a knowledge gap (WP-D13, built 2 Dec). An empty field means t
 
 Every media field is a `MediaRef`: `{"asset_id": "<uuid>"}` from the media library, or `{"url": "https://…"}`
 for an outside link (e.g. a YouTube film). The public API completes each one with `src` (absolute URL),
-`alt` (in the requested language), `width`, `height` and `content_type`. Files live in Cloudflare R2 under
-**content-addressed** URLs: a new file is a new URL, so cache them for ever (`Cache-Control: immutable`) and use
+`alt` (in the requested language), `width`, `height` and `content_type`. Files live in the file store (#360: MinIO on the
+server in v1, `https://files.<domain>/<bucket>/cms/media/...`; Cloudflare R2 before v2) under **content-addressed** URLs: a new file is a new URL, so cache them for ever (`Cache-Control: immutable`) and use
 a `next/image` loader for resizing.
 
 Upload (admin screens): `POST /v1/cms/media/uploads` with name, type, size and SHA-256. Then `PUT` the file to
-the returned `upload_url` with the returned `headers`, straight from the browser to R2. Then
-`POST /v1/cms/media/{id}/confirm`. Images are up to 15 MB, videos 300 MB, PDFs 30 MB and GLB 3D models 50 MB.
+the returned `upload_url` with the returned `headers`, straight from the browser to the file store (the URL names its public address). Then
+`POST /v1/cms/media/{id}/confirm`. Images are up to 15 MB, videos 95 MB (#360: Cloudflare's proxy refuses bodies over
+100 MB; 300 MB again with R2), PDFs 30 MB and GLB 3D models 50 MB.
 
 ---
 
@@ -1024,7 +1025,7 @@ The library, newest first (`kind` = image, video, application (PDF) or model (3D
 
 #### `POST /v1/cms/media/uploads`
 
-Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then confirm. Accepted: WebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (300 MB), PDF (30 MB), GLB 3D models (50 MB).
+Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then confirm. Accepted: WebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (95 MB), PDF (30 MB), GLB 3D models (50 MB).
 
 **Who:** content_editor, admin, manager, md
 

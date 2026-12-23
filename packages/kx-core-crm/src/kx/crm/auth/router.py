@@ -1,5 +1,5 @@
-"""Staff login + MFA routes (11 Nov, D26). Public: login, second step, refresh, recovery. Authenticated: me,
-logout, TOTP enrolment, password change.
+"""Staff login + MFA routes (11 Nov, D26). Public: login, second step, refresh, recovery, logout (it always
+works, #359). Authenticated: me, TOTP enrolment, password change.
 
 The refresh token travels only in an HttpOnly, Secure, SameSite=Strict cookie scoped to `/v1/auth` (the CRM
 screens and the API share the company domain); the access token is returned in the body and sent as
@@ -22,14 +22,25 @@ from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Request, Respon
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.core.auth import JwtVerifier, Principal, bearer_principal, current_principal, token_verifier
+from kx.core.auth import JwtVerifier, Principal, current_principal, token_verifier
 from kx.core.clientip import client_ip
-from kx.core.errors import Forbidden, TooManyRequests, Unauthorized, Unavailable
+from kx.core.errors import (
+    DomainError,
+    Forbidden,
+    TooManyRequests,
+    Unauthorized,
+    Unavailable,
+    problem_response,
+)
+from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.core.signed import staff_link_token
 from kx.crm._shared.api_context import ApiContext
 from kx.crm.auth import service as svc
+from kx.crm.auth.session_guard import signing_out
 from kx.crm.models import User
+
+log = get_logger(__name__)
 
 COOKIE = "kx_refresh"
 COOKIE_PATH = "/v1/auth"
@@ -130,9 +141,10 @@ def _client(request: Request, ip_header: str | None = None) -> tuple[str | None,
     return client_ip(request, ip_header), request.headers.get("user-agent")
 
 
-def _refuse(r: svc.Refused) -> Exception:
-    """The caller gets the same vague text as before; the log line gets the real cause (10 Dec). #274: a
-    lock-out also says how long to wait (`retry_after`, the Retry-After header)."""
+def _refuse(r: svc.Refused) -> DomainError:
+    """The caller gets the refusal's text (#357: sign-in names the problem; a refused refresh mostly says
+    "session expired"); the log line gets the real cause (10 Dec). #274: a lock-out also says how long to wait
+    (`retry_after`, the Retry-After header)."""
     if r.status == 429 and r.retry_after is not None:
         return TooManyRequests(r.detail, cause=r.cause, retry_after=r.retry_after)
     if r.status == 429:
@@ -162,10 +174,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         return _client(request, deps.auth.client_ip_header)
 
     def token_out(t: svc.Tokens, response: Response) -> TokenOut:
+        # #358: the cookie lives as long as the session has left (the 12 h run from the sign-in, never from
+        # the latest refresh), so the browser never keeps a refresh token the server would only refuse
+        left = int((t.refresh_expires_at - deps.now()).total_seconds())
         response.set_cookie(
             COOKIE,
             t.refresh_token,
-            max_age=deps.auth.refresh_ttl_seconds,
+            max_age=max(left, 1),
             path=COOKIE_PATH,
             domain=deps.auth.cookie_domain,
             secure=deps.auth.cookie_secure,
@@ -210,17 +225,27 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/mfa/email/send", status_code=204)
     async def mfa_email_send(body: ChallengeIn, request: Request) -> None:
-        """Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes)."""
-        if deps.mailer is None:
+        """Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes).
+        Local stack only (`log_staff_codes`, KX_ENV=local): the code is also logged, and a mail failure is
+        not an error, so staff can sign in on a PC with no mail server."""
+        if deps.mailer is None and not deps.log_staff_codes:
             raise Unavailable("email codes are not available")
         async with tx() as s:
             result = await svc.send_email_code(s, deps, body.challenge_token, ip=who(request)[0])
         if isinstance(result, svc.Refused):
             raise _refuse(result)
         address, code = result
-        await deps.mailer.send_code(
-            address, "Your sign-in code", f"Your sign-in code is {code}. It expires in 10 minutes."
-        )
+        if deps.log_staff_codes:
+            log.warning("staff_sign_in_code_local_only", email=address, code=code, expires_in_minutes=10)
+        if deps.mailer is None:
+            return
+        try:
+            await deps.mailer.send_code(
+                address, "Your sign-in code", f"Your sign-in code is {code}. It expires in 10 minutes."
+            )
+        except Unavailable:
+            if not deps.log_staff_codes:
+                raise
 
     @r.post("/mfa/email/verify", response_model=TokenOut)
     async def mfa_email_verify(body: CodeIn, request: Request, response: Response) -> TokenOut:
@@ -241,8 +266,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         response: Response,
         body: RefreshIn | None = None,
         kx_refresh: Annotated[str | None, Cookie()] = None,
-    ) -> TokenOut:
-        """A new access token. The refresh token rotates; a reused old one ends all the user's sessions."""
+    ) -> TokenOut | Response:
+        """A new access token, at any time until the session's end (12 h after the sign-in; a refresh never
+        moves it). Send no `Authorization` header (an old one is ignored) and no body in a browser: the
+        `kx_refresh` cookie is sent by itself (`credentials: "include"`). The refresh token rotates and the
+        new cookie ends with the session. Only one refresh at a time: a reused old token ends every session
+        of the user (401 "you were signed out to keep your account safe ..."). Any 401 also clears the
+        cookie: go to sign-in."""
         token = (body.refresh_token if body else None) or kx_refresh
         if not token:
             raise Unauthorized("no session", cause="no_refresh_token")
@@ -250,8 +280,12 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         async with tx() as s:
             result = await svc.refresh(s, deps, token, ip=ip, user_agent=ua)
         if isinstance(result, svc.Refused):
-            response.delete_cookie(COOKIE, path=COOKIE_PATH, domain=deps.auth.cookie_domain)
-            raise _refuse(result)
+            # #359 review: returned, not raised. A raised refusal's answer is built anew without this
+            # Set-Cookie, so the browser kept a refresh token the server only refuses, and after a lost reply
+            # every CRM reload replayed it and signed the person out everywhere again.
+            refused = problem_response(request, _refuse(result))
+            refused.delete_cookie(COOKIE, path=COOKIE_PATH, domain=deps.auth.cookie_domain)
+            return refused
         return token_out(result, response)
 
     @r.post("/logout", status_code=204)
@@ -259,15 +293,23 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         request: Request,
         response: Response,
         verifier: Annotated[JwtVerifier, Depends(token_verifier)],
+        body: RefreshIn | None = None,
         kx_refresh: Annotated[str | None, Cookie()] = None,
     ) -> None:
-        """End this session: the refresh token (cookie) and the session the access token names are revoked
-        and the cookie cleared."""
-        p = bearer_principal(request.headers.get("authorization"), verifier)
+        """End this sign-in, always (#359, 22 Dec): `204`, and the `kx_refresh` cookie is cleared. Ended: the
+        session of the refresh token (the cookie: send `credentials: "include"`; a client without cookies may
+        send `{"refresh_token": ...}`), followed to the newest link of its chain, and the one a still-valid
+        access token names. An expired, broken or missing access token is ignored, never refused, so signing
+        out works after any idle time."""
+        p = signing_out(request.headers.get("authorization"), verifier)
         sid, uid = (p.session_id, p.user_id) if p is not None else (None, None)
-        if kx_refresh or sid is not None:
+        tokens = sorted({t for t in (body.refresh_token if body else None, kx_refresh) if t})
+        if tokens or sid is not None:
             async with tx() as s:
-                await svc.logout(s, deps, kx_refresh, session_id=sid, user_id=uid)
+                await svc.logout(s, deps, tokens, session_id=sid, user_id=uid)
+        # what named the ended session(s); a field ending in "cookie" or "token" would be hidden in the log
+        named = [what for what, ok in (("refresh token", tokens), ("access token", sid)) if ok]
+        log.info("auth.signed_out", sessions_named_by=named or ["nothing"])
         response.delete_cookie(COOKIE, path=COOKIE_PATH, domain=deps.auth.cookie_domain)
 
     @r.get("/me", response_model=StaffUserOut)

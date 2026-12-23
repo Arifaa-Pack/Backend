@@ -189,17 +189,20 @@ class CmsContentSource:
         )
 
 
-class R2MediaStorage:
-    """kx.cms MediaStorage over Cloudflare R2's S3 API (D45): a 15-minute signed PUT URL for the editor's
-    browser, and a HEAD to confirm the file arrived. Keys are content-addressed by the CMS
-    (`cms/media/<sha256>.<ext>`)."""
+class S3UploadStorage:
+    """kx.cms MediaStorage over the file store's S3 API (#360: MinIO on the server in v1; Cloudflare R2,
+    D45, before v2): a 15-minute signed PUT URL for the editor's browser, and a HEAD to confirm the file
+    arrived. Keys are content-addressed by the CMS (`cms/media/<sha256>.<ext>`). `signer` is a client for the
+    address the browser can reach (KX_STORAGE__PUBLIC_ENDPOINT_URL), since a signature is valid for one host
+    only; the HEAD goes over the containers' own address."""
 
-    def __init__(self, s3: Any, bucket: str) -> None:
+    def __init__(self, s3: Any, bucket: str, *, signer: Any = None) -> None:
         self._s3 = s3
+        self._signer = signer if signer is not None else s3
         self._bucket = bucket
 
     async def presign_put(self, key: str, content_type: str, size: int) -> tuple[str, dict[str, str]]:
-        url = await self._s3.generate_presigned_url(
+        url = await self._signer.generate_presigned_url(
             "put_object",
             Params={"Bucket": self._bucket, "Key": key, "ContentType": content_type, "ContentLength": size},
             ExpiresIn=900,

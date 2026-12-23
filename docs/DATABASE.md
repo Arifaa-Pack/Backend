@@ -1,6 +1,6 @@
 # Database design (D48)
 
-PostgreSQL 18 + pgvector on the dedicated server, PgBouncer in front, WAL-G backups to Cloudflare R2. The design has one aim: **the data can grow for years on one server, and any part can move to its own server later by changing one setting.**
+PostgreSQL 18 + pgvector on the dedicated server, PgBouncer in front, WAL-G backups to the file store (#360: the server's own MinIO in v1, Cloudflare R2 before v2). The design has one aim: **the data can grow for years on one server, and any part can move to its own server later by changing one setting.**
 
 ## 1. Logical databases
 
@@ -24,7 +24,7 @@ The `pack_` prefix is the company code (`KX_COMPANY_CODE`). A second project on 
 | Tier | Databases | Kept | How it stays small |
 | --- | --- | --- | --- |
 | **Business** | `crm`, `cms` | forever, except the §22 retention rules (lost leads anonymised after 12 months, won customers 5 years, consent log life + 5 years). **Decided 1 Dec (#73, #106): those rules are switched off for now and the consent log is kept permanently** | §22 jobs; `crm.audit_events` is append-only by trigger and never partitioned |
-| **Interactions** | `agents`, `automation` | conversation data per §22 (open leads 24 months, call audio 90 days); plumbing 30 days. **Decided 1 Dec (#73, #106): nothing is deleted or anonymised for now and no audio is stored; see below** | monthly partitions on append-only logs, nightly batched prune, archive to R2 before delete |
+| **Interactions** | `agents`, `automation` | conversation data per §22 (open leads 24 months, call audio 90 days); plumbing 30 days. **Decided 1 Dec (#73, #106): nothing is deleted or anonymised for now and no audio is stored; see below** | monthly partitions on append-only logs, nightly batched prune, archive to the file store before delete |
 | **Telemetry** | Phoenix, SigNoz | 30–90 days (Phoenix), 15–30 days (SigNoz) | set in each tool; never mixed with business data |
 
 ### Partitioned by month
@@ -33,7 +33,7 @@ Only append-only logs with no uniqueness across rows (a primary key or unique in
 
 | Table | Partition key | Primary key | Kept hot | Then |
 | --- | --- | --- | --- | --- |
-| `agents.tool_calls` | `at` | `(id, at)` | 6 months (`KX_RETENTION__PARTITION_HOT_MONTHS`) | archived to R2, partition dropped (decided 1 Dec, #73: kept instead, WP-D15) |
+| `agents.tool_calls` | `at` | `(id, at)` | 6 months (`KX_RETENTION__PARTITION_HOT_MONTHS`) | archived to the file store, partition dropped (decided 1 Dec, #73: kept instead, WP-D15) |
 | `agents.guard_events` | `at` | `(id, at)` | 6 months | archived, dropped (decided 1 Dec, #73: kept instead) |
 
 Partitions are created two months ahead plus a `default` partition, by the nightly `retention` job (Python; no pg_partman needed).
@@ -72,7 +72,7 @@ before / after values (#157).
 
 ### Archive
 
-Before a partition is dropped or old runs are deleted, the rows are written to R2 as gzipped CSV (`COPY … TO STDOUT`) with a JSON manifest (row count, columns, sha256):
+Before a partition is dropped or old runs are deleted, the rows are written to the file store (MinIO in v1, R2 later) as gzipped CSV (`COPY … TO STDOUT`) with a JSON manifest (row count, columns, sha256):
 
 ```
 archive/<company>/<db>/<table>/<yyyy-mm>.csv.gz
@@ -96,7 +96,7 @@ With `KX_DB_PGBOUNCER=true` the app turns off server-side prepared statement cac
 
 ## 4. Backups and restore
 
-- **WAL-G** ships every WAL segment to R2 continuously and takes a full base backup nightly; 7 full backups kept. Point-in-time restore to any second in that window.
+- **WAL-G** ships every WAL segment to the backup bucket (#360: MinIO on the same server in v1, so not off-site; R2 before v2) continuously and takes a full base backup nightly; 7 full backups kept. Point-in-time restore to any second in that window.
 - **Monthly restore test** on a scratch container (runbook `infra/server/runbooks/restore.md`).
 - RAID 1 protects against one disk failing; it is **not** a backup.
 - Phoenix and SigNoz are not backed up (telemetry; re-creatable).
@@ -148,7 +148,7 @@ PostgreSQL connections at 50 users (34 before). Size PgBouncer's `max_db_connect
 | Table | Database | What | Growth and retention |
 | --- | --- | --- | --- |
 | `cms.documents`, `cms.versions` | cms | one document per page, product, family …; every saved draft and publish is a version (`data` per locale) | slow; versions are kept so an editor can restore any; every version is kept for now (decided 1 Dec, #93) |
-| `cms.media_assets` | cms | R2 keys (content-addressed), alt text EN / AR | slow |
+| `cms.media_assets` | cms | object keys in the file store (content-addressed), alt text EN / AR | slow |
 | `cms.outbox_events`, `cms.inbox_events`, `cms.audit_log` | cms | publish events (relayed by `relay.cms`), who changed what | audit kept; the nightly job does not prune the cms outbox / inbox yet (only crm, automation, agents) |
 | `cms.state` | cms | one row; its `revision` grows on every publish (the site map's cache key) | one row |
 | `crm.website_products` (crm_0018) | crm | the website products the CMS published (id, ref, family, range, `match_words`): what ERP items are linked to | 78 rows today |

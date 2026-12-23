@@ -165,7 +165,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Drafts, publish, versions, restore, links between documents | `kx.cms.content.service.ContentService` |
 | Content model (site, pages with section ids, families, products, chapters, stations, FAQs, certificates, clients, industries, stories, people) | `kx.cms.content.schemas` |
 | Public reads (ETag, CDN headers, preview) / admin API | `kx.cms.content.public_router`, `kx.cms.content.admin_router` |
-| Media (R2 presigned uploads, content-addressed keys) | `kx.cms.media.service`, `kx.cms.media.router` |
+| Media (S3 presigned uploads: MinIO in v1, R2 later; content-addressed keys) | `kx.cms.media.service`, `kx.cms.media.router` |
 | The site map for the AI and the website | `kx.cms.manifest.service`: `build_manifest`, `ManifestCache` |
 | Preview tokens, website revalidation (HMAC) | `kx.cms.preview.service`, `kx.cms.publish.revalidate.WebsiteRevalidator` |
 | Import the current website | `kx.cms.site_import.service.import_site`; CLI `kx content import-site` |
@@ -173,7 +173,7 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 
 ## Client app (copy per client) — `apps/arifaa-pack`
 `company.yaml` (identity), `config.py` (`KX_APP_*`), `adapters.py` (address book, `HttpEmbedder` = BGE-M3 / Qwen3 on TEI (D47), CMS content
-source (`CmsContentSource`, `R2MediaStorage`), `PlatformVoicePlugins`, `OpsNotifier`), `container.py` (composition root + `EventBus`; the R2
+source (`CmsContentSource`, `S3UploadStorage`), `PlatformVoicePlugins`, `OpsNotifier`), `container.py` (composition root + `EventBus`; the file store's
 archive store for retention is `kx.automation.S3MediaStore`), `celery_app.py`, `telemetry.py` (OpenTelemetry → SigNoz),
 `voice_worker.py` (LiveKit entry + prewarm), `seed/` (website content for
 `kx content import-site`), `api.py`, `cli.py`
