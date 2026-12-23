@@ -45,7 +45,10 @@ class AuthSettings(BaseModel):
     """In-house staff login (OPEN_QUESTIONS #50 for the values the documents do not give)."""
 
     access_ttl_seconds: int = Field(default=900, ge=60)  # short-lived access tokens (Recommendation)
-    refresh_ttl_seconds: int = Field(default=43_200, ge=600)  # 12 h sliding, rotated on every use
+    # 12 h fixed from the sign-in (L7): the refresh token rotates on every use, but a refresh never moves the
+    # end (signed in at 14:00, signed out at 02:00 however often it was refreshed); the cookie ends with
+    # it (#358)
+    refresh_ttl_seconds: int = Field(default=43_200, ge=600)
     # M3: wrong passwords / codes are counted per account AND client IP: one attacker locks only their own
     # address out, never the staff member everywhere. The account-wide lock stays as a much higher backstop.
     # #274 / #277 (16 Dec): these three are CRM settings now (`auth.*`, crm_0035), changed in the CRM by the
@@ -96,11 +99,22 @@ class PlatformModes(BaseModel):
 
 
 class StorageSettings(BaseModel):
-    """D45: Cloudflare R2 through the S3 API (`KX_STORAGE__*`). One bucket, prefixes per use: `media/`,
-    `quotes/`, `inbound-mail/`, `archive/` (and WAL-G's `backups/`, configured on the database server)."""
+    """Files through the S3 API (`KX_STORAGE__*`). One bucket, prefixes per use: `media/`, `quotes/`,
+    `inbound-mail/`, `archive/`, `cms/media/` (the CMS library, the only public prefix). #360 (23 Dec): v1
+    runs MinIO (the Silo build) on the server itself (infra/server/stacks/compose.storage.yml); Cloudflare R2
+    (D45) returns before v2 with only these settings changed. Backups use their own bucket and keys
+    (compose.data.yml)."""
 
-    endpoint_url: str | None = None  # https://<account>.r2.cloudflarestorage.com ; None = AWS default chain
-    region: str = "auto"  # R2 takes "auto"; location hint is chosen when the bucket is made (OPEN #77)
+    # MinIO: http://minio:9000 (the containers' address) ; R2: https://<account>.r2.cloudflarestorage.com ;
+    # None = AWS default chain
+    endpoint_url: str | None = None
+    # #360: the address a BROWSER uploads to (CMS media, a signed URL: the signature covers the host, so it is
+    # signed for this address), e.g. https://files.arifapack.com. None = endpoint_url (R2: one public address
+    # for both; a PC test stack: http://localhost:9000 instead of the hosts-file line for `minio`)
+    public_endpoint_url: str | None = None
+    # R2 takes "auto" (location hint chosen when the bucket is made, OPEN #77); MinIO accepts any region
+    # unless MINIO_REGION is set
+    region: str = "auto"
     access_key_id: SecretStr | None = None
     secret_access_key: SecretStr | None = None
     bucket: str = "kx-local"
@@ -116,7 +130,7 @@ class RetentionSettings(BaseModel):
     failed_job_days: int = Field(default=0, ge=0)
     agent_runs_months: int = Field(default=0, ge=0)
     partition_hot_months: int = Field(default=0, ge=0)  # 0: no partition is ever dropped
-    archive: bool = False  # write rows to R2 before they are deleted or a partition is dropped
+    archive: bool = False  # write rows to the file store (KX_STORAGE__*) before they are deleted or dropped
     batch: int = Field(default=5000, ge=100)
 
     @field_validator("plumbing_days", "failed_job_days")

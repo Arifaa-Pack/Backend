@@ -1,7 +1,10 @@
 # v1 change plan
 
-Thirteen plans live in this file:
+Fourteen plans live in this file:
 
+* **23 Dec file store plan (branch `Debug_Logs`, WP-S1, built 23 Dec):** Hamthan's decision #360: no Cloudflare R2 in
+  v1; the files and the backups go to MinIO (the Silo build) on the server itself, R2 commented out and back before v2.
+  Below, first.
 * **19 Dec frontend-list plan (branch `Debug_Logs` + `Hamthan_Fix` in each frontend repo, built and pushed 19 Dec):**
   Hamthan's answers 1-9 (OPEN_QUESTIONS #351-#355): the frontend team's backend list (FRONTEND_REQUESTS_19DEC.md),
   the CMS packing field and rich text, the screen fixes of improvment_frontend.md. Work packages FL1-FL6, below, first.
@@ -53,6 +56,21 @@ Since 19 Nov (ADR-0001) each feature has its own folder: `docs/arch/CRM_SLICES.m
 `docs/arch/AUTOMATION_AGENTS_SLICES.md`.
 
 ---
+
+## 23 Dec file store plan (WP-S1, #360)
+
+Hamthan, 22-23 Dec: Cloudflare R2 is not used in v1 (no Cloudflare account from Arifa yet; get the server running
+first). The app's files and the backups go to MinIO on the same server; R2 returns before v2 by changing settings only.
+Every other Cloudflare use stays. Accepted: the backups sit on the server they protect (no off-server copy for now).
+
+| WP | What | State |
+|---|---|---|
+| S1a | Decision #360 (OPEN_QUESTIONS part 3 and 1.10); SRS §4 / §22 *(updated 23 Dec)* with the ninth one-time permission; CLAUDE.md | done 23 Dec |
+| S1b | Code: `KX_STORAGE__PUBLIC_ENDPOINT_URL` (browser uploads signed for the public address), `S3UploadStorage` (was `R2MediaStorage`), comments say "file store"; the CMS video cap 95 MB (Cloudflare's 100 MB body limit) with its test | done 23 Dec |
+| S1c | Server: `compose.storage.yml` (Silo, pinned; `kx-files` + `kx-proxy`), `storage/setup.sh` (buckets, versioned backups 7 days, three keys), WAL-G and the volume scripts on MinIO (`backup/remotes.sh`, `volumes-backup.sh`), R2 kept as commented lines; the disk check watches `/srv/kx-storage` | done 23 Dec |
+| S1d | Local stack on the same image (`minio` + `minio-setup`); `local-stack.env.example` | done 23 Dec |
+| S1e | Docs: `infra/server/README.md`, runbooks, DEPLOYMENT, DATABASE, ARCHITECTURE, GO_LIVE_CHECKLIST, LOCAL_DEV, the platform files, the CMS hand-off | done 23 Dec |
+| S1f | Checks: lint, mypy, unit tests; every key's rights, WAL-G and rclone against Silo on this PC; kxlocal moved to Silo (149 files kept) and the CMS upload checked live from outside | done 23 Dec |
 
 ## 19 Dec frontend-list plan (FL1-FL6)
 

@@ -1,0 +1,13 @@
+...                                                                      [100%]
+============================= slowest 10 durations =============================
+3.79s setup    packages/kx-core-crm/tests/test_workbook_db.py::test_a_downloaded_workbook_uploads_back_with_no_change
+2.00s teardown packages/kx-core-crm/tests/test_workbook_db.py::test_apply_refuses_a_stale_preview_or_a_file_with_errors
+0.79s call     packages/kx-core-crm/tests/test_workbook_db.py::test_apply_updates_crm_prices_and_sends_only_details_to_the_cms
+0.13s call     packages/kx-core-crm/tests/test_workbook_db.py::test_a_downloaded_workbook_uploads_back_with_no_change
+0.12s call     packages/kx-core-crm/tests/test_workbook_db.py::test_apply_refuses_a_stale_preview_or_a_file_with_errors
+0.06s setup    packages/kx-core-crm/tests/test_workbook_db.py::test_apply_updates_crm_prices_and_sends_only_details_to_the_cms
+0.03s setup    packages/kx-core-crm/tests/test_workbook_db.py::test_apply_refuses_a_stale_preview_or_a_file_with_errors
+0.01s teardown packages/kx-core-crm/tests/test_workbook_db.py::test_a_downloaded_workbook_uploads_back_with_no_change
+
+(1 durations < 0.005s hidden.  Use -vv to show these durations.)
+exit=0

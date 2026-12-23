@@ -111,6 +111,7 @@ Where older documents disagree, this one wins.
   - **the terms are confirmed twice**: the AI reads the agreed terms back and asks for a clear yes; the yes drafts the final quotation and **locks the order**: the AI no longer discusses its price, gives the order reference, the salesperson's name and work phone for anything urgent, and asks about the buyer's next order; the chat never stops (sections 12.2, 14);
   - **one order per product, with its reference** (the deal number, e.g. D-2026-00003) told to the buyer and printed on the quotation; only the matching lid joins an order (#115, D6b; sections 8.2, 11.2);
   - **negotiation**: a total the buyer names for the whole order is turned into a price per piece by the system; the AI never suggests a quantity of its own; an ex-works price is said as "ex-works our Ajman factory", with the delivery arranged and quoted by the salesperson (sections 12.2, 14).
+- **23 Dec** (Hamthan's decision; changed with his ninth one-time permission; each line is marked *(updated 23 Dec)*): **files and backups on the server itself in version 1**: the website's photos and videos, the quotations, the mail and the encrypted backups are kept on the same dedicated server instead of Cloudflare R2; encrypted off-site backups on R2 come before version 2, once the server runs smoothly. Until then a loss of the whole server would lose its backups too (#360; sections 4 and 22). **⚠ Arifa must approve.**
 
 ## 1. Who we are building for
 
@@ -234,7 +235,7 @@ The buyer reaches us through the channels. The AI drafts in the CRM, staff appro
 | **AI agents** | LangGraph + Claude | Conversation, qualification, quote drafting, price negotiation, follow-up, alerts |
 | **Automation** | WhatsApp Cloud API, Stalwart email (sent through Amazon SES), *(updated 1 Dec, #116)* the Telegram Bot API, Telnyx alert calls, job scheduler | Sends and receives messages, alerts staff, runs follow-ups and reminders |
 
-*(Updated 16 Nov, Accounts & Server Plan v2.)* All data is stored on one dedicated server that Kairox manages (Namecheap, Phoenix, Arizona, USA), with encrypted off-site backups on Cloudflare R2. **⚠ Arifa must approve this location in writing**; until then the earlier promise "all data in the UAE" is open (OPEN_QUESTIONS #69), and the same system can run on a UAE dedicated server instead.
+*(Updated 16 Nov, Accounts & Server Plan v2.)* All data is stored on one dedicated server that Kairox manages (Namecheap, Phoenix, Arizona, USA). *(Updated 23 Dec.)* In version 1 the files (photos, videos, quotations, mail) and the encrypted backups are kept on that same server; encrypted off-site backups on Cloudflare R2 are added before version 2, once the server runs smoothly. Until then the backups undo a deleted or damaged record, but a loss of the whole server would lose its backups too. **⚠ Arifa must approve this location in writing**; until then the earlier promise "all data in the UAE" is open (OPEN_QUESTIONS #69), and the same system can run on a UAE dedicated server instead.
 
 ## 5. End-to-end flow
 
@@ -1523,7 +1524,7 @@ Full table by region, with how to build each channel and the laws: [Arifaa Pack 
 
 ## 22. Data, consent, security and retention
 
-- **Where the data lives** *(updated 16 Nov)*: on one dedicated server managed by Kairox (Namecheap, Phoenix, Arizona, USA), with encrypted backups on Cloudflare R2. **⚠ Arifa must approve this location in writing** (it replaces "all in the UAE, AWS me-central-1"; OPEN_QUESTIONS #69). Pack data is separate from any other Arifa company (its own databases). Any further copy abroad is made only with written client consent.
+- **Where the data lives** *(updated 16 Nov)*: on one dedicated server managed by Kairox (Namecheap, Phoenix, Arizona, USA); in version 1 its files and encrypted backups stay on that same server, and encrypted off-site backups on Cloudflare R2 come before version 2 *(updated 23 Dec)*. **⚠ Arifa must approve this location in writing** (it replaces "all in the UAE, AWS me-central-1"; OPEN_QUESTIONS #69). Pack data is separate from any other Arifa company (its own databases). Any further copy abroad is made only with written client consent.
 - **Consent:**
   - the system only contacts buyers who contacted Arifa Pack first;
   - every opt-out is honoured on all channels *(updated 1 Dec, #118: except a stop that clearly means one channel only, section 8.1, pending Arifa's approval)*; *(updated 3 Dec, #147)* every opt-out is honoured **on the channel it was said on**, and a data-deletion request on all channels; the website chat is never stopped (section 8.1) **⚠ Arifa must approve**;

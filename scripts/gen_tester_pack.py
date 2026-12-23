@@ -541,6 +541,7 @@ BODY: dict[tuple[str, str], Any] = {
         "code": "{{email_code}}",
     },
     ("POST", "/v1/auth/refresh"): {},
+    ("POST", "/v1/auth/logout"): {},  # #359: Postman's cookie jar sends kx_refresh, as for refresh
     ("POST", "/v1/auth/totp/confirm"): {"code": "{{totp_code}}"},
     ("POST", "/v1/auth/password"): {
         "current_password": "{{staff_password}}",

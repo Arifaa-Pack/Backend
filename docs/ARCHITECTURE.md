@@ -26,12 +26,13 @@ This replaces `docs/Architecture-and-System-Design.docx` (12 Nov, AWS). Business
    │  │ (CMS = kx.cms, in api: content + admin API)   │   │ Stalwart mail (SMTP, JMAP) │ │
    │  │ web / crm-web       only if self-hosted       │   │ Phoenix (+ own Postgres)   │ │
    │  └───────────────────────────────────────────────┘   │ SigNoz (OTel, ClickHouse)  │ │
+   │                                                      │ MinIO: files, backups (v1) │ │
    │                                                      └────────────────────────────┘ │
    └────────────────────────────────────────────────────────────────────────────────────┘
           │                │              │              │             │          │
      Claude API       Deepgram /     Telnyx (calls)  Meta WhatsApp  Amazon SES   Cloudflare R2
-     (+ Gemini        ElevenLabs                     Cloud API      (relay)      (files, backups,
-      standby)        (paid version)                                             archives)
+     (+ Gemini        ElevenLabs                     Cloud API      (relay)      (files, backups:
+      standby)        (paid version)                                             before v2, #360)
 ```
 
 The website and CRM screens (Next.js, not in this repo) run on Vercel Pro in the paid version, or as `web` / `crm-web` services on the server in the free version. Both call the same `api`.
@@ -210,7 +211,7 @@ WP-H12): the request and response bodies in the logs too, secrets always hidden 
 - Staff: Argon2 passwords, RS256 access tokens (15 min), rotating refresh (12 h), TOTP for approvals; break-glass admin alerted.
 - Webhooks: Meta HMAC signature; Telnyx signed per-attempt URL + Ed25519 signature; CMS HMAC (the Payload webhook, removed in WP-D16); Telegram secret token (planned, WP-D16).
 - Edge: SafeLine WAF rules + CrowdSec bans; webhook paths allow-listed but rate-limited; client IP from `CF-Connecting-IP` only when `KX_TRUSTED_CLIENT_IP_HEADER` is set.
-- Data at rest: server disks (LUKS recommended at provisioning), R2 encrypts at rest; TOTP seeds encrypted with a Fernet key.
+- Data at rest: server disks (LUKS recommended at provisioning); the files are in MinIO on the same disks in v1 (#360; R2, which encrypts at rest, before v2); backups are encrypted before they are written (WAL-G libsodium, rclone crypt); TOTP seeds encrypted with a Fernet key.
 - Location: USA server (Phoenix, AZ); Arifa must approve (OPEN #69).
 - Planned (decided 16 Dec, WP-H12): a one-time password works 24 hours and can be re-issued (the manager and the
   MD at any time, the admin after the 24 hours, #280); the lock-out numbers move to the CRM settings, changeable by

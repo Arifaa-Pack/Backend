@@ -77,7 +77,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | `kx.automation.outbound.service:TelegramTransport` | `kx.automation.telegram.channel:TelegramClient` | `packages/kx-core-automation/src/kx/automation/telegram/channel.py` |
 | `kx.automation.outbound.service:TemplateSpend` | `kx.core.spend:SpendMeter` | `packages/kx-core-db/src/kx/core/spend.py` |
 | `kx.automation.outbound.service:WhatsAppTransport` | `kx.automation.whatsapp.channel:WhatsAppClient` | `packages/kx-core-automation/src/kx/automation/whatsapp/channel.py` |
-| `kx.cms.media.service:MediaStorage` | `arifaa_pack.adapters:R2MediaStorage` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
+| `kx.cms.media.service:MediaStorage` | `arifaa_pack.adapters:S3UploadStorage` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
 | `kx.core.jobs:Kicker` | `arifaa_pack.jobqueue:CeleryKicker` | `apps/arifaa-pack/src/arifaa_pack/jobqueue.py` |
 | `kx.crm.auth.throttle:AuthThrottle` | `arifaa_pack.adapters:RedisAuthThrottle`<br>`kx.crm.auth.throttle:MemoryThrottle` | `apps/arifaa-pack/src/arifaa_pack/adapters.py`<br>`packages/kx-core-crm/src/kx/crm/auth/throttle.py` |
 | `kx.crm.pricing.fx:FxSource` | `arifaa_pack.adapters:OpenRatesFx` | `apps/arifaa-pack/src/arifaa_pack/adapters.py` |
@@ -155,7 +155,7 @@ The slice column names the feature folders (ADR-0001 Phases 1, 2 and 2b; maps in
 | GET | `/v1/approvals` | `kx.crm.quotes.router:router.<locals>.list_approvals` | `kx.crm._shared.pagination:keyset`<br>`kx.crm._shared.pagination:page_of`<br>`kx.crm.quotes.views:approvals_out` |
 | POST | `/v1/approvals/{approval_id}/decision` | `kx.crm.quotes.router:router.<locals>.decide` | `kx.crm.approvals.service:decide`<br>`kx.crm.quotes.views:approvals_out` |
 | POST | `/v1/auth/login` | `kx.crm.auth.router:router.<locals>.login` | `kx.crm.auth.service:login` |
-| POST | `/v1/auth/logout` | `kx.crm.auth.router:router.<locals>.logout` | `kx.crm.auth.service:logout` |
+| POST | `/v1/auth/logout` | `kx.crm.auth.router:router.<locals>.logout` | `kx.crm.auth.service:logout`<br>`kx.crm.auth.session_guard:signing_out` |
 | GET | `/v1/auth/me` | `kx.crm.auth.router:router.<locals>.me` | - |
 | GET | `/v1/auth/me/telegram-link` | `kx.crm.auth.router:router.<locals>.telegram_link` | - |
 | POST | `/v1/auth/mfa/email/send` | `kx.crm.auth.router:router.<locals>.mfa_email_send` | `kx.crm.auth.service:send_email_code` |

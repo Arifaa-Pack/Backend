@@ -32,8 +32,8 @@ from arifaa_pack.adapters import (
     OpenRatesFx,
     OpsNotifier,
     PublicLimiter,
-    R2MediaStorage,
     RedisAuthThrottle,
+    S3UploadStorage,
     StaffCodeMailer,
     ThreadAddressBook,
     ThreadBurst,
@@ -120,7 +120,14 @@ from kx.core.logging import bound_ids, get_logger
 from kx.core.passwords import SeedBox
 from kx.core.platform import Field, Modes, order, resolved
 from kx.core.retention import prune_batches
-from kx.core.settings import AuthSettings, CoreSettings, Environment, LogicalDb, get_settings
+from kx.core.settings import (
+    AuthSettings,
+    CoreSettings,
+    Environment,
+    LogicalDb,
+    StorageSettings,
+    get_settings,
+)
 from kx.core.signed import continue_url
 from kx.core.spend import SpendCaps, SpendMeter
 from kx.crm import (
@@ -467,17 +474,14 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         refresher = asyncio.get_running_loop().create_task(texts_sync.refresh_loop(dbs))
         stack.callback(refresher.cancel)
         session = aioboto3.Session()
-        st = core.storage  # D45: Cloudflare R2 through the S3 API
-        s3 = await stack.enter_async_context(
-            session.client(
-                "s3",
-                endpoint_url=st.endpoint_url,
-                region_name=st.region,
-                aws_access_key_id=st.access_key_id.get_secret_value() if st.access_key_id else None,
-                aws_secret_access_key=st.secret_access_key.get_secret_value()
-                if st.secret_access_key
-                else None,
-            )
+        st = core.storage  # #360: MinIO on the server in v1 (R2, D45, before v2), both through the S3 API
+        s3 = await stack.enter_async_context(_s3_client(session, st, st.endpoint_url))
+        # #360: browsers upload CMS media to the public address; a signed URL is only valid for the host it
+        # was signed for, so a second client signs for that host (signing is local: it never connects)
+        s3_public = (
+            await stack.enter_async_context(_s3_client(session, st, st.public_endpoint_url))
+            if st.public_endpoint_url and st.public_endpoint_url != st.endpoint_url
+            else s3
         )
 
         # ---- job store (D25) + automation
@@ -512,7 +516,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         ops = OpsNotifier(redis, co.code, direct_mail, s.ops_alert_emails)  # D41 switch alerts
         email_sender = _email_chain(ses, jmap, auto_s, modes, configured, co.code, alert=ops)
         crm_deps = CrmDeps(
-            uploader=S3PdfUploader(s3, st.bucket),  # D45 R2
+            uploader=S3PdfUploader(s3, st.bucket),  # #360 MinIO (R2 before v2)
             letterhead=Letterhead(**co.letterhead),
             renderer=_pdf_renderer(s, co.code),  # D37 Chromium -> WeasyPrint
             company_code=co.code,
@@ -526,6 +530,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             if s.vapid_private_key is not None and s.vapid_private_key.get_secret_value().strip()
             else None,  # D71 (#2): browser notifications
             production=core.env is Environment.PRODUCTION,  # CRM-18: no quote with a placeholder letterhead
+            log_staff_codes=core.env is Environment.LOCAL,  # the email sign-in code in the log
             continue_link=continue_link(s.website_url, core.service_token_secret.get_secret_value()),  # #299
             # #149: a staff member's link to the bot, so CRM notices reach their Telegram too
             telegram_bot=(auto_s.telegram.bot_username or None) if auto_s.telegram.enabled else None,
@@ -660,7 +665,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             databases=dbs,
             preview_secret=core.service_token_secret.get_secret_value(),
             media_base_url=s.media_public_url,
-            storage=R2MediaStorage(s3, st.bucket),
+            storage=S3UploadStorage(s3, st.bucket, signer=s3_public),
             website_url=s.website_url,
         )
         runner.register(CMS_PRODUCT_DRAFT, JobSpec(partial(cms_product_draft, cms_deps.service, dbs)))
@@ -751,6 +756,18 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             voice_routes=routes,
             voice_switch=voice_switch,
         )
+
+
+def _s3_client(session: aioboto3.Session, st: StorageSettings, endpoint_url: str | None) -> Any:
+    """One S3 client over the file store (#360: MinIO on the server in v1; R2 before v2, D45): the same keys
+    and region for the containers' address and for the public address browser uploads are signed for."""
+    return session.client(
+        "s3",
+        endpoint_url=endpoint_url,
+        region_name=st.region,
+        aws_access_key_id=st.access_key_id.get_secret_value() if st.access_key_id else None,
+        aws_secret_access_key=st.secret_access_key.get_secret_value() if st.secret_access_key else None,
+    )
 
 
 def quote_pdf_store(s3: Any, bucket: str) -> S3MediaStore:

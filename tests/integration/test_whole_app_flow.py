@@ -134,6 +134,7 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     app: tuple[AsyncClient, Any], launched: dict[str, str]
 ) -> None:
     from arifaa_pack.cli import main
+    from kx.agents.runtime.service import ClosingRead
     from kx.agents.testing import tool_call
 
     http, container = app
@@ -165,8 +166,10 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
         container,
         [
             "Here is our kitchen foil range.",
+            ClosingRead(closing=False),  # #309: a reply that asks nothing gets the closing reading first
             tool_call("show_product", {"product_id": "ac-8325"}),
             "This is our 8325 container with its lid, 1000 pieces a carton.",
+            ClosingRead(closing=False),
             "Thank you, Omar. How many cartons a month do you need, and from when?",  # #85: after the form
         ],
     )

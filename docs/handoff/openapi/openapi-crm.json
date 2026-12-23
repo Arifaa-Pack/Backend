@@ -125,7 +125,7 @@
           "auth"
         ],
         "summary": "Mfa Email Send",
-        "description": "Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes).",
+        "description": "Fallback second step: a 6-digit code to the staff member's work address (valid 10 minutes).\nLocal stack only (`log_staff_codes`, KX_ENV=local): the code is also logged, and a mail failure is\nnot an error, so staff can sign in on a PC with no mail server.",
         "operationId": "mfa_email_send_v1_auth_mfa_email_send_post",
         "requestBody": {
           "content": {
@@ -232,7 +232,7 @@
           "auth"
         ],
         "summary": "Refresh",
-        "description": "A new access token. The refresh token rotates; a reused old one ends all the user's sessions.",
+        "description": "A new access token, at any time until the session's end (12 h after the sign-in; a refresh never\nmoves it). Send no `Authorization` header (an old one is ignored) and no body in a browser: the\n`kx_refresh` cookie is sent by itself (`credentials: \"include\"`). The refresh token rotates and the\nnew cookie ends with the session. Only one refresh at a time: a reused old token ends every session\nof the user (401 \"you were signed out to keep your account safe ...\"). Any 401 also clears the\ncookie: go to sign-in.",
         "operationId": "refresh_v1_auth_refresh_post",
         "parameters": [
           {
@@ -314,7 +314,7 @@
           "auth"
         ],
         "summary": "Logout",
-        "description": "End this session: the refresh token (cookie) and the session the access token names are revoked\nand the cookie cleared.",
+        "description": "End this sign-in, always (#359, 22 Dec): `204`, and the `kx_refresh` cookie is cleared. Ended: the\nsession of the refresh token (the cookie: send `credentials: \"include\"`; a client without cookies may\nsend `{\"refresh_token\": ...}`), followed to the newest link of its chain, and the one a still-valid\naccess token names. An expired, broken or missing access token is ignored, never refused, so signing\nout works after any idle time.",
         "operationId": "logout_v1_auth_logout_post",
         "parameters": [
           {
@@ -334,6 +334,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -875,7 +892,7 @@
           "users"
         ],
         "summary": "Create",
-        "description": "Admin (MFA): a new staff user; the one-time password in the answer is shown once.",
+        "description": "Admin, manager or MD (MFA): a new staff user; the one-time password in the answer is shown once.\n21 Dec (Hamthan): the manager has the admin's full power over staff accounts, an admin's included;\nonly the MD creates an MD.",
         "operationId": "create_v1_users_post",
         "parameters": [
           {
@@ -1102,7 +1119,7 @@
           "deleted items"
         ],
         "summary": "Delete User",
-        "description": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never\ndeletes the admin's account. The person can no longer sign in; restore lets them back.",
+        "description": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; 21 Dec: the manager\nmay delete an admin's account like the admin. The person can no longer sign in; restore lets them\nback.",
         "operationId": "delete_user_v1_users__user_id__delete",
         "parameters": [
           {
@@ -1419,7 +1436,7 @@
           "users"
         ],
         "summary": "Reissue Password",
-        "description": "#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the\nmanager or the MD at any time. The person's sessions end; they choose their own password at the next\nsign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD\nfor the MD; the manager not for the admin account.",
+        "description": "#280 (16 Dec), #334 (17 Dec): a new one-time password for 24 hours (shown once), by the admin, the\nmanager or the MD at any time. The person's sessions end; they choose their own password at the next\nsign-in. Nobody issues one for themselves (change password, or Forgot password by email); only the MD\nfor the MD. 21 Dec: the manager also for the admin account.",
         "operationId": "reissue_password_v1_users__user_id__one_time_password_post",
         "parameters": [
           {

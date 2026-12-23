@@ -26,6 +26,7 @@ failed-attempt counter before answering 401/429 (a raised error would roll it ba
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal
@@ -56,13 +57,25 @@ from kx.core.passwords import (
 from kx.core.settings import RateLimit
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
+from kx.crm.auth.session_guard import closed_account
 from kx.crm.auth.throttle import account_key, ip_key
 from kx.crm.deps import CrmDeps
 from kx.crm.models import AuthChallenge, AuthSession, StaffCredential, User
 
 log = get_logger(__name__)
 Factor = Literal["totp", "email"]
-GENERIC: Final = "email or password is not correct"
+# #357 (22 Dec, Hamthan): a refused sign-in says what is wrong (before: "email or password is not correct" for
+# all of them). A deactivated or deleted account is named only after its right password (session_guard).
+NO_ACCOUNT: Final = "there is no account with this email address"
+WRONG_PASSWORD: Final = "the password is not correct"  # noqa: S105 - a message, not a password
+NO_PASSWORD: Final = "this account has no password yet: ask your manager or an admin"  # noqa: S105
+SESSION_EXPIRED: Final = "session expired; sign in again"
+# #358 (22 Dec, Hamthan): an already renewed sign-in came back (two tabs renewing at once, a reply lost on the
+# way, or a stolen copy): every session of the user ends, and the person is told why in plain words.
+SESSION_REUSED: Final = (
+    "you were signed out to keep your account safe: this sign-in was renewed twice (two open tabs, or a lost "
+    "connection). Sign in again with your email and password"
+)
 BUSY: Final = "too many requests; try again later"  # M3 rate limit (never says whether the account exists)
 # M3: an IP where the account finished a sign-in lately is "known" for this long and skips the per-account
 # bucket, so attempts on the account from elsewhere cannot keep the staff member out (lockout DoS)
@@ -82,7 +95,6 @@ CODE_HINTS: Final[dict[str, str]] = {
         "this code comes from an older QR code: setting up again made a new one; scan the newest QR code"
     ),
 }
-_DUMMY_HASH: Final = hash_password("dummy-password-for-timing")  # same work whether or not the user exists
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,16 +221,21 @@ async def login(
     rules = await lockout_rules(session, deps)
     if lock := await _locked(deps, rules, cred, email=who, ip=ip, now=now):  # an unknown address too
         return lock
-    if user is None or cred is None or not user.is_active:
-        verify_password(password, _DUMMY_HASH)
+    if user is None or cred is None:  # tries on an unknown address still count toward this PC's lock-out
         await deps.throttle.bump(_fail_key(who, ip), rules.minutes * 60)
-        why = (
-            "unknown_email" if user is None else "user_inactive" if not user.is_active else "no_password_set"
-        )
-        return Refused(401, GENERIC, why)
+        if user is None:
+            return Refused(401, NO_ACCOUNT, "unknown_email")
+        return Refused(401, NO_PASSWORD, "no_password_set")
+    closed = closed_account(is_active=user.is_active, deleted=user.deleted_at is not None)
     if not verify_password(password, cred.password_hash):
+        # #357: a wrong password counts the same on every account (this PC, the account-wide lock, the audit),
+        # so neither the answer nor a later lock-out tells a switched-off account from a live one
         await _failed(session, deps, rules, user, cred, now=now, what="password", ip=ip)
-        return Refused(401, GENERIC, "wrong_password")
+        why = f"{closed[1]} (and a wrong password)" if closed is not None else "wrong_password"
+        return Refused(401, WRONG_PASSWORD, why)
+    # #357: deactivated / deleted is named only to someone who typed the right password
+    if closed is not None:
+        return Refused(401, *closed)
     expiry = cred.temp_password_expires_at if cred.must_change_password else None
     if expiry is not None and expiry <= now:  # #280: the right one-time password, too late
         return Refused(401, TEMP_EXPIRED, "temp_password_expired")
@@ -480,7 +497,7 @@ async def refresh(
     session: AsyncSession, deps: CrmDeps, token: str, *, ip: str | None = None, user_agent: str | None = None
 ) -> Tokens | Refused:
     """Rotate: the presented refresh token is revoked and a new session replaces it. A reused (already
-    rotated) token revokes every session of that user (token theft)."""
+    rotated) token revokes every session of that user (token theft), while its sign-in still lives."""
     now = deps.now()
     row = (
         await session.execute(
@@ -488,18 +505,26 @@ async def refresh(
         )
     ).scalar_one_or_none()
     if row is None:
-        return Refused(401, "session expired; sign in again", "session_not_found")
+        return Refused(401, SESSION_EXPIRED, "session_not_found")
+    # an old token says nothing more (a forgotten one may sit in a log); #358 review: checked before reuse, so
+    # a rotated token replayed after its sign-in's end (every link shares that end) no longer signs the user
+    # out everywhere, and the answer does not confirm the string was ever a real token
+    if row.expires_at <= now:
+        return Refused(401, SESSION_EXPIRED, "session_expired")
     if row.revoked_at is not None:
-        if row.replaced_by is not None:  # replay of a rotated token
+        if row.replaced_by is not None:  # replay of a rotated token: theft, or two tabs, or a lost reply
             await _revoke_all(session, row.user_id, now)
-        return Refused(401, "session expired; sign in again", "session_revoked")
+            return Refused(401, SESSION_REUSED, "refresh_reused")
+        return Refused(401, SESSION_EXPIRED, "session_revoked")
     user = await session.get(User, row.user_id)
     cred = await session.get(StaffCredential, row.user_id)
-    if row.expires_at <= now or user is None or cred is None or not user.is_active:
-        gone = "session_expired" if row.expires_at <= now else "user_inactive"
-        return Refused(401, "session expired; sign in again", gone)
+    if user is None or cred is None:
+        return Refused(401, SESSION_EXPIRED, "token_user_gone")
+    # #357: a live refresh token proves who this is, so a switched-off account hears why
+    if closed := closed_account(is_active=user.is_active, deleted=user.deleted_at is not None):
+        return Refused(401, *closed)
     if cred.locked_until is not None and cred.locked_until > now:  # L7: a locked account cannot refresh
-        return Refused(401, "session expired; sign in again", "refresh_locked")
+        return Refused(401, SESSION_EXPIRED, "refresh_locked")
     tokens = await _issue(
         session, deps, user, cred, tuple(row.amr), ip=ip, user_agent=user_agent, expires_at=row.expires_at
     )
@@ -523,19 +548,26 @@ async def _revoke_all(
 async def logout(
     session: AsyncSession,
     deps: CrmDeps,
-    token: str | None,
+    tokens: Sequence[str] = (),
     *,
     session_id: uuid.UUID | None = None,
     user_id: uuid.UUID | None = None,
 ) -> None:
-    """End a session: the one the browser's refresh token belongs to and / or the one the access token names
-    (`sid`, followed to the newest link of its refresh chain). L1 (19 Nov live re-test): a client without the
-    refresh cookie used to sign out without ending anything, and its access token kept working."""
+    """End a sign-in: the session each refresh token belongs to and / or the one a valid access token names
+    (`sid`), both followed to the newest link of their refresh chain. L1 (19 Nov live re-test): a client
+    without the refresh cookie used to sign out without ending anything, and its access token kept working.
+    #359 (22 Dec): a browser still holding an older, rotated cookie (a refresh reply lost on the way) ends the
+    live session too; such a token could end every session through a refresh replay anyway."""
     now = deps.now()
-    if token:
+    heads: set[uuid.UUID] = set()
+    for token in tokens:
+        row = await session.scalar(select(AuthSession.id).where(AuthSession.token_hash == token_hash(token)))
+        if row is not None:
+            heads.add(await _chain_head(session, row))
+    if heads:
         await session.execute(
             update(AuthSession)
-            .where(AuthSession.token_hash == token_hash(token), AuthSession.revoked_at.is_(None))
+            .where(AuthSession.id.in_(heads), AuthSession.revoked_at.is_(None))
             .values(revoked_at=now)
         )
     if session_id is not None and user_id is not None:

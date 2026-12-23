@@ -1,7 +1,8 @@
-"""The media library (SRS §7): photos, MP4 videos, PDFs and 3D model files in Cloudflare R2 (D45).
+"""The media library (SRS §7): photos, MP4 videos, PDFs and 3D model files in the file store (#360: MinIO on
+the server in v1; Cloudflare R2, D45, before v2).
 
-Uploads go straight from the editor's browser to R2 with a short-lived signed URL, so large files never pass
-through the API (its body limit stays small). Two steps:
+Uploads go straight from the editor's browser to the store with a short-lived signed URL, so large files never
+pass through the API (its body limit stays small). Two steps:
 
 1. `POST /v1/cms/media/uploads` with the file's name, type, size and SHA-256: the API answers the signed URL.
    The object key is content-addressed (`cms/media/<sha256>.<ext>`), so the same file uploaded twice is one
@@ -41,7 +42,9 @@ ALLOWED: Final[dict[str, str]] = {
 }
 MAX_BYTES: Final[dict[str, int]] = {
     "image": 15_000_000,
-    "video": 300_000_000,
+    # #360 (23 Dec): 95 MB, not 300: v1 uploads reach the server's MinIO through Cloudflare's proxy, whose
+    # free plan refuses a request body over 100 MB. Back to 300 MB when the store is R2 again (own endpoint)
+    "video": 95_000_000,
     "application": 30_000_000,
     "model": 50_000_000,
 }
@@ -50,7 +53,7 @@ _SHA256: Final = re.compile(r"^[0-9a-f]{64}$")
 
 @runtime_checkable
 class MediaStorage(Protocol):
-    """Implemented by the app over the R2 (S3 API) client."""
+    """Implemented by the app over the file store's S3 API client (MinIO in v1, R2 before v2)."""
 
     async def presign_put(self, key: str, content_type: str, size: int) -> tuple[str, dict[str, str]]: ...
     async def exists(self, key: str) -> bool: ...

@@ -1,7 +1,7 @@
 # Local development stack (16 Nov v2; docs/LOCAL_DEV.md). One profile at a time on a small laptop.
 #   docker compose up -d postgres redis                 # make up: databases only (run the app with `uv run kx …`)
 #   docker compose up --build -d                        # make up-all: + migrate, api, worker, worker-ai, beat
-#   docker compose --profile storage up -d minio        # S3-compatible file store (the server uses R2)
+#   docker compose --profile storage up -d minio        # the file store: MinIO (Silo build), as on the server (#360)
 #   docker compose --profile tunnel up -d cloudflared   # public address for the Telegram webhook (local test)
 #   docker compose --profile voice up -d                # make up-voice: LiveKit (dev) + free speech server + voice
 #   docker compose --profile mail up -d stalwart        # make up-mail
@@ -319,22 +319,49 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # #315: files (media, quote PDFs, inbound mail) on an S3-compatible store, as the server uses Cloudflare R2
-  # through the same S3 API. Local only; set KX_STORAGE__* in .env (docs: live-test/RUN_FROM_SCRATCH.md).
+  # #315 / #360 (23 Dec): files (media, quote PDFs, inbound mail) in MinIO, the same image as the server's file
+  # store (infra/server/stacks/compose.storage.yml: Silo, the maintained MinIO build; R2 before v2). Set
+  # KX_STORAGE__* in .env (live-test/RUN_FROM_SCRATCH.md). Runs as root without the server's capability drop:
+  # a volume made by the earlier image (bitnamilegacy/minio, uid 1001) opens as it is, every file kept.
   minio:
-    image: bitnamilegacy/minio:2025.7.23
+    image: ${KX_IMG_MINIO:-pgsty/silo:RELEASE.2026-12-16T00-00-00Z}
     profiles: ["storage"]
+    command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${KX_DEV_MINIO_USER:-kxlocal}
       MINIO_ROOT_PASSWORD: ${KX_DEV_MINIO_PASSWORD:-kxlocal-minio-secret}
-      MINIO_DEFAULT_BUCKETS: "kx-local:download"   # the bucket, with anonymous read (the public media URL)
     ports:
       - "${KX_DEV_BIND:-127.0.0.1}:${KX_DEV_MINIO_PORT:-9000}:9000"
       - "${KX_DEV_BIND:-127.0.0.1}:9001:9001"
-    volumes: [miniodata:/bitnami/minio/data]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     deploy:
       resources:
         limits: { memory: 512m }
+    logging: *logs
+
+  # #360: the bucket, as the server's storage/setup.sh makes it: private, only cms/media/ readable by anyone (the
+  # public media URL). One-shot; runs again on every `up` (idempotent).
+  minio-setup:
+    image: ${KX_IMG_MC:-pgsty/mc:RELEASE.2026-12-16T00-00-00Z}
+    profiles: ["storage"]
+    depends_on:
+      minio: { condition: service_healthy }
+    environment:
+      MC_HOST_kx: http://${KX_DEV_MINIO_USER:-kxlocal}:${KX_DEV_MINIO_PASSWORD:-kxlocal-minio-secret}@minio:9000
+      KX_DEV_BUCKET: ${KX_STORAGE__BUCKET:-kx-local}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mc mb --ignore-existing "kx/$$KX_DEV_BUCKET" &&
+        mc anonymous set none "kx/$$KX_DEV_BUCKET" &&
+        mc anonymous set download "kx/$$KX_DEV_BUCKET/cms/media/" &&
+        echo "bucket $$KX_DEV_BUCKET ready (cms/media/ public)"
+    restart: "no"
     logging: *logs
 
   # #315: Telegram delivers a bot's messages only to a public HTTPS webhook. A Cloudflare quick tunnel gives the

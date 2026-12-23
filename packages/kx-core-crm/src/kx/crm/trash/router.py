@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_human_mfa
-from kx.core.errors import Forbidden, NotFound, RuleViolation
+from kx.core.errors import NotFound, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
@@ -153,13 +153,12 @@ def router(ctx: ApiContext) -> APIRouter:
     async def delete_user(
         user_id: uuid.UUID, s: Session, p: UserAdmin, body: DeleteIn | None = None
     ) -> DeletedResult:
-        """Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never
-        deletes the admin's account. The person can no longer sign in; restore lets them back."""
+        """Soft delete a staff account: never the MD (422 `md_protected`), never your own; 21 Dec: the manager
+        may delete an admin's account like the admin. The person can no longer sign in; restore lets them
+        back."""
         target = await s.get(User, user_id)
         if target is None:
             raise NotFound("user not found")
-        if p.role is Role.MANAGER and target.role == "admin":
-            raise Forbidden("the admin account is managed by the admin or the MD")
         await drop(s, "user", user_id, p, body)
         return done("user", user_id)
 

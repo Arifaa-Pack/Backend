@@ -87,7 +87,7 @@ def build_media_router(deps: CmsDeps) -> APIRouter:
     @r.post("/uploads", response_model=UploadOut, status_code=201)
     async def start_upload(body: UploadIn, s: Session, p: Editor) -> UploadOut:
         """Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then confirm. Accepted:
-        WebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (300 MB), PDF (30 MB), GLB 3D models (50 MB)."""
+        WebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (95 MB), PDF (30 MB), GLB 3D models (50 MB)."""
         t = await service.start_upload(
             s,
             deps.storage,

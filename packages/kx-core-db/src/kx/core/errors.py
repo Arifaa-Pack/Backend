@@ -24,7 +24,7 @@ class DomainError(Exception):
         self, detail: str, *, cause: str | None = None, fix: str | None = None, **extra: object
     ) -> None:
         """`cause` and `fix` (10 Dec) go to the log line only, never to the caller: the real reason (which a
-        vague answer such as "email or password is not correct" hides on purpose) and what to do about it."""
+        vague answer such as "session expired; sign in again" hides on purpose) and what to do about it."""
         super().__init__(detail)
         self.detail = detail
         self.cause = cause

@@ -7,6 +7,156 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 23 Dec. Production on Arifa's cPanel server: rootless Podman as `kx`, Apache in front, Exim for mail, deploys over SSH (#361)
+
+Hamthan's decision of 23 Dec: the production server is Arifa's cPanel server (162.0.220.29, AlmaLinux 9), as his
+`DEDICATED SERVER SETUP.docx` planned. The repo now holds that set-up, and `docs/DEDICATED_SERVER_SETUP.md`
+replaces the .docx (left unchanged): the root steps for Arifa IT, the `kx` steps, the first start, releases,
+backups, everyday commands and the security limits.
+
+- **`infra/cpanel/` (new).** One override per stack (`overrides/compose.<stack>.cpanel.yml`: ports on
+  127.0.0.1, journald logs, `localhost/kairox/...` for the images built on the server, no `oom_score_adj`,
+  Stalwart on 2525 / 18080, LiveKit on the host network). `kx-stack.sh`: up / stop in order, ps, logs, dc,
+  images, peers (the address the api sees Apache on, for `forwarded_allow_ips`), and deploy (a pinned
+  `ghcr.io/arifaa-pack/...@sha256:` image only, a lock, `compose.env` with its backup and
+  `deploy-history.log`, a health wait). `kx-deploy-gate.sh`: the only command a GitHub deploy key may run.
+  A systemd user unit, the `docker` shim for the backup scripts, the crontab and env examples.
+- **Changed.** `compose.mail.yml`: the SES password is needed only with the SES relay. `pack.env.example`: the
+  CMS CORS line is valid JSON again, the Telegram keys added. `release.yml`: a `v*` tag deploys over SSH after
+  the `production` approval; the Coolify job is gone. `ci.yml`: each compose file is also checked with its cPanel
+  override, shellcheck covers the new scripts. `.gitattributes`: LF for `infra/cpanel/`. The three frontends'
+  `image.yml` (workflow only, `Hamthan_Fix`): a tag deploys that screen the same way. `DEPLOYMENT.md`,
+  `GO_LIVE_CHECKLIST.md`, `infra/server/README.md`, CLAUDE.md and `docs/README.md` point to the guide.
+- **Checked here (no server):** `docker compose config` of every base file with its override; shellcheck 0.12
+  on the three scripts; the gate and `kx-stack.sh` against stubs (good commands pass; `; rm -rf ~`, no digest,
+  a wrong service, another registry or owner, a newline are refused and logged); actionlint and zizmor on every
+  workflow, no findings.
+- **Not checked:** anything on the server (Podman, Apache's proxying and the SSE stream, the address uvicorn
+  sees, Exim's route to Stalwart) and the Docker builds (Docker Desktop was down). Not committed yet: it builds
+  on the uncommitted MinIO work of #360.
+
+## 23 Dec. The files and the backups on the server's own MinIO; Cloudflare R2 commented out until before v2 (#360, WP-S1)
+
+Hamthan's decision of 22-23 Dec: R2 is not used in v1. The app's files (CMS media, quote PDFs, inbound mail, chat
+media, archives) and the backups (WAL-G, the Stalwart / Coolify tarballs) go to MinIO on the same dedicated server. R2
+stays in every file as commented lines and returns before v2, when the server runs smoothly and Arifa's Cloudflare
+account exists. DNS / proxy, Turnstile, the CrowdSec bouncer and the Coolify API tunnel stay on Cloudflare. Accepted:
+a loss of the whole server loses its backups too; no off-server copy for now.
+
+- **Image.** MinIO's community edition stopped publishing images (Oct 2025) and was archived (Feb 2026, no security
+  fixes). The server and the local stack use Silo (`pgsty/silo:RELEASE.2026-12-16T00-00-00Z`), the maintained MinIO
+  build with the same `MINIO_*` settings; `pgsty/mc` for the set-up.
+- **Server.** `infra/server/stacks/compose.storage.yml`: on the new internal network `kx-files` (the app and postgres
+  join it) and on `kx-proxy` (`files.<domain>`, where SafeLine lets through only `/<bucket>/cms/media/`); loopback 9000
+  / 9001 for the host scripts and the console; every capability dropped. `infra/server/storage/setup.sh` (idempotent):
+  the app bucket private except `cms/media/`; the backup bucket versioned with old versions and delete markers kept
+  7 days (in place of R2's bucket lock); three keys: app, backup push (writes, never deletes), backup prune (host only).
+  WAL-G (`compose.data.yml`) and the volume scripts (`backup/remotes.sh`; `volumes-to-r2.sh` is now
+  `volumes-backup.sh`) use MinIO, with the R2 lines commented beside them. The disk check also watches
+  `/srv/kx-storage`, where every backup now lives.
+- **Code.** `KX_STORAGE__PUBLIC_ENDPOINT_URL`: a browser's upload URL is signed for the public address (a signature
+  covers the host), while the containers use `minio:9000`; on a PC `http://localhost:9000`, so the hosts-file line
+  for `minio` (FRONTEND_REQUESTS_19DEC) is no longer needed. `R2MediaStorage` is now `S3UploadStorage`. The CMS video
+  cap is 95 MB (was 300): uploads pass Cloudflare's proxy, whose free plan refuses a body over 100 MB.
+- **Checked on this PC** against Silo: each key's rights (the app key only its bucket; the push key cannot delete, an
+  overwrite keeps the old version; the prune key deletes, never writes); a browser PUT with CORS from the CMS origin;
+  anonymous read of `cms/media/` only (quotes, listing and writes 403). WAL-G from the server's Postgres image:
+  `backup-push`, archiving (9 segments, 0 failed), `backup-list`, `backup-fetch` and `wal-fetch` with the push key;
+  `delete retain FULL 1` with the push key deletes nothing **and still exits 0** (the refusal is inside the batch
+  answer), with the prune key it deletes: the runbook says so. rclone crypt: upload, encrypted names, decrypt
+  identical, push-key delete refused, prune-key delete done. shellcheck clean; the three compose files valid.
+- **Live on kxlocal** (the volume copied first, `kxlocal_miniodata_bak_23dec`): `minio` on Silo opened the old
+  Bitnami volume with its 149 files; `minio-setup` made only `cms/media/` public. From outside: the admin's sign-in,
+  `POST /v1/cms/media/uploads` signed for `localhost:9000`, the PUT with CORS, confirm, the public URL served the same
+  bytes; 95 MB + 1 refused (`cms_media_size`), 95 MB accepted; a quote PDF stored before the switch still streams
+  through the CRM; anonymous reads outside `cms/media/` 403. ruff, mypy --strict (412 files), import-linter and the
+  unit / spec / app tests pass.
+
+## 22 Dec. Signing out always works, also after the screen was left idle (#359)
+
+Found while fixing #358: `POST /v1/auth/logout` answered 401 "invalid or expired token" once the 15-minute access
+token had expired, because the session check (`SessionGuard`) and the route both read the `Authorization` header
+and refused it before anything was ended. The session stayed alive on the server (until its 12 h end) and the
+browser kept the refresh cookie. A broken token, an already ended session and a deactivated account failed too.
+
+* `session_guard.py`: the logout route is never refused; new `signing_out()`: the caller a **valid** access token
+  names, else nobody (an expired, broken or missing token is ignored, never raises). The guard drops the cached
+  state of a valid token's session, so the next call with it reads the database. `state()` lost its `cached`
+  switch (only logout used it).
+* `service.py` `logout(tokens, session_id, user_id)`: ends the session of each refresh token given, followed to
+  the newest link of its chain (a browser still holding an older cookie after a lost refresh answer ends the live
+  session), and the one a valid access token names (L1).
+* `router.py` `logout`: always 204; reads the refresh token from the cookie or, for a client without cookies,
+  the body `{"refresh_token": ...}`; logs `auth.signed_out` (`sessions_named_by`); clears the cookie. Guide
+  (`crm_head.md` -> CRM_API.md, route text in OpenAPI / Postman): how the screens sign out. Postman "10. Logout"
+  has No Auth and an empty body `{}` like refresh (`gen_tester_pack.py`): the cookie jar sends `kx_refresh`.
+* Code review (22 Dec), fixed: a first version let an **expired** access token end its sign-in (any token found
+  in a log could sign someone out until the 12 h end); now only the refresh token or a valid access token names
+  a session. Also fixed for #358: a refused refresh clears the cookie, and a rotated token replayed after its
+  sign-in's end is only "expired" (no longer ends the user's newer sign-ins). Left as they are: another API
+  instance may still answer from its 10-second cache after a sign-out (the documented L1 bound); the guard's
+  exact path match would need the prefix if the API ever ran under a `root_path` (it does not).
+
+Tests (Linux runner): `test_auth_db.py` (`test_signing_out_always_works_and_ends_the_session`: an expired token
+with the cookie, with the refresh token in the body, and alone (204, nothing ended); an older rotated token; a
+broken token twice; a deactivated account signed out by its valid access token alone; new
+`test_a_rotated_token_replayed_after_its_sign_in_ended_signs_nobody_out`), `test_sign_in_16dec_db.py`,
+`test_stops_deletion_16dec_db.py`, `tests/unit/test_causes.py`, `test_security_fixes.py`: 61/61; ruff, format,
+mypy --strict, lint-imports (13 kept) clean. Live on kxlocal (MD sign-in, rebuilt image): after 16 minutes idle,
+`/me` 401 `token_expired`, logout 204 with the cookie cleared, refresh afterwards 401 (`session_revoked`); a lost
+refresh answer (sign out with the older token and a broken access token): 204, cookie cleared, the newest token
+refused "session expired" with its cookie cleared; after 16 minutes idle, sign out with only the expired access
+token: 204 and nothing ended (the refresh token still worked), then with the cookie: 204, session ended
+(`live-test/results/dev359b`).
+
+## 22 Dec. Refresh: an old access token no longer blocks it; one refresh at a time; the cookie ends with the session (#358)
+
+Found in Postman: `POST /v1/auth/refresh` answered 401 "invalid or expired token". The request carried the old
+`Authorization: Bearer` header, and the session check (`SessionGuard`, on every CRM route) refused the expired
+access token before the refresh ran. Hamthan's decisions (OPEN_QUESTIONS #358) and the build:
+
+* `session_guard.py`: `/v1/auth/refresh` skips the bearer check (the refresh token alone proves who it is).
+* `service.py`: a reused (already rotated) refresh token still ends every session of the user, and now says so:
+  `SESSION_REUSED` ("you were signed out to keep your account safe: ... renewed twice ..."), cause
+  `refresh_reused` (`kx.core.causes.FIXES`). No grace period (decided: more code, weaker theft check).
+* `router.py` `token_out`: the cookie's `Max-Age` is the time the session has left (before: a further 12 h on
+  every refresh); the route's docstring gives the rules (no header, no body in a browser, one at a time).
+* `settings.py`: the 12 h comment says fixed from the sign-in (it said "sliding"; the code was already fixed).
+* Guide (`crm_head.md` -> CRM_API.md, and the route text in OpenAPI / Postman): where the cookie comes from,
+  refresh at any time within the 12 h (best a minute before expiry, and once after a 401), No Auth, one refresh
+  at a time with Web Locks + BroadcastChannel across tabs (CRM screens, Nishath), what a 401 from refresh means.
+  The five Postman collections already had No Auth on refresh.
+
+Tests (Linux runner, `kx-verify-pg`): `test_auth_db.py`, `test_sign_in_16dec_db.py`, `tests/unit/test_causes.py`
+46/46; `tests/unit/test_security_fixes.py`, `test_cms_author_preview.py`, `test_causes.py` 56/56; ruff, format,
+mypy --strict clean.
+
+## 22 Dec. Sign-in says what is wrong; nobody deactivates themselves (#357)
+
+Found in Postman: an admin deactivated their own account and then got only vague answers ("your session has
+ended", "session expired", "email or password is not correct"). Hamthan decided each refused sign-in names its
+problem (OPEN_QUESTIONS #357).
+
+- **Built (not committed):** `kx/crm/auth/service.py` (no account / wrong password / deactivated / deleted; the
+  last two only after the right password; the refresh names them too), `session_guard.py` (the two account
+  messages, also for a live access token), `users_router.py` (403 on deactivating your own account),
+  `kx/core/causes.py` (`user_deleted`); DEBUGGING.md, CLAUDE.md example, errors.py docstring.
+- **Tests:** new `test_each_refused_sign_in_says_what_is_wrong`; Linux runner, CRM package + root unit tests: 923
+  of 925 pass; the 2 failures (`test_workbook_db.py`) come from an `FE-` product another test file leaves behind
+  and pass alone (3/3), as do 2 assignment tests that failed only when `test_auth_db.py` ran first (29/29 in their
+  normal order). ruff, mypy --strict and lint-imports (13 kept) clean.
+- **Independent review (3 lenses, each finding checked by a skeptic): 2 code fixes.** (1) A wrong password on a
+  deactivated / deleted account now counts exactly like one on a live account (`_failed`: the PC's lock-out, the
+  account-wide lock, the audit); before, only the PC's, so after 50 tries a live account answered 429 and a
+  switched-off one 401, which told them apart without the password. (2) An expired refresh token only hears
+  "session expired" (the account's state is for a live token). Leftovers fixed: the tester guide §5.4 (rebuilt
+  TESTER_HELPER.docx), the CRM hand-off head (`make handoff` regenerated), `live-test/scripts/sec_probes.py` (its
+  enumeration probe now checks the decided answers), DEBUGGING.md, `causes.py` / `router.py` docstrings; #357
+  replaces the sign-in part of #312. The frontend repos' copies of CRM_API.md (frontend/*/docs) are not touched.
+- **Live (kxlocal, rebuilt image):** unknown email → "there is no account with this email address"; the
+  deactivated account with a wrong password → "the password is not correct" (log `cause=user_inactive`). The
+  right-password case needs the account's password (Hamthan checks it in Postman).
+
 ## 19 Dec, afternoon. Hamthan's answers 1-9: the frontend list and the screen fixes (#351-#355)
 
 Hamthan answered the nine questions (OPEN_QUESTIONS #345, #347, #349 confirmed; #351-#355 new) and asked for the

@@ -5,3 +5,4 @@
 *.yaml text eol=lf
 Dockerfile text eol=lf
 *.patch text eol=lf
+infra/cpanel/** text eol=lf

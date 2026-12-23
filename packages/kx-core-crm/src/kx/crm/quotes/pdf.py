@@ -615,7 +615,8 @@ def weasyprint_available() -> bool:
 
 @runtime_checkable
 class PdfUploader(Protocol):
-    """Stores a rendered PDF under `key`. The app injects S3PdfUploader (R2); tests inject a fake."""
+    """Stores a rendered PDF under `key`. The app injects S3PdfUploader (MinIO in v1, R2 later); tests inject
+    a fake."""
 
     async def upload(self, key: str, data: bytes, *, content_type: str = "application/pdf") -> None: ...
 
@@ -637,7 +638,7 @@ class FileRemover(Protocol):
 
 
 class S3PdfUploader:
-    """Upload over the S3 API (D45: Cloudflare R2; it encrypts at rest, so no SSE / KMS parameters) with
+    """Upload over the S3 API (#360: MinIO in v1, Cloudflare R2 before v2, D45; no SSE / KMS parameters) with
     jittered retries for transient errors. `s3` is the app's shared aioboto3 client."""
 
     def __init__(self, s3: Any, bucket: str, attempts: int = 4) -> None:
@@ -656,8 +657,8 @@ class S3PdfUploader:
                 await self._s3.put_object(Bucket=self._bucket, Key=key, Body=data, ContentType=content_type)
 
     async def fetch(self, key: str) -> bytes:
-        """The stored object's bytes (R2 stays private: the CRM checks who may see the deal, then streams
-        it)."""
+        """The stored object's bytes (the bucket stays private: the CRM checks who may see the deal, then
+        streams it)."""
         async for attempt in AsyncRetrying(
             stop=stop_after_attempt(self._attempts),
             wait=wait_exponential_jitter(initial=0.5, max=8),
@@ -672,7 +673,7 @@ class S3PdfUploader:
         raise AssertionError("unreachable: AsyncRetrying re-raises the last error")  # pragma: no cover
 
     async def remove(self, key: str) -> None:
-        """Delete the object (S3 / R2 answer success for a key that is already gone)."""
+        """Delete the object (S3, MinIO and R2 answer success for a key that is already gone)."""
         async for attempt in AsyncRetrying(
             stop=stop_after_attempt(self._attempts),
             wait=wait_exponential_jitter(initial=0.5, max=8),

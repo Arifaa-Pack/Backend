@@ -1297,6 +1297,7 @@ class AgentService:
                 .structured(ClosingRead)
                 .ainvoke(messages, {"callbacks": [UsageMeter(ctx.log)], "run_name": "closing_read"})
             )
+            closing = bool(read.closing)  # in the try: an answer that is no ClosingRead is a failed read
         except Exception as exc:
             log.warning(
                 "turn.closing_read_failed",
@@ -1305,8 +1306,8 @@ class AgentService:
                 fix=FIXES["closing_read_failed"],
             )
             return False
-        log.info("turn.closing_read", closing=read.closing)
-        return bool(read.closing)
+        log.info("turn.closing_read", closing=closing)
+        return closing
 
     async def website_greeting(self, site: SiteContext, language: str) -> tuple[str | None, Decimal]:
         """#233 / #308 (16 Dec): the greeting a new website visitor gets before writing, written by the FAST

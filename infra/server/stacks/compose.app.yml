@@ -4,7 +4,8 @@
 # Secrets live outside the Git checkout (H5): KX_ENV_FILE defaults to /opt/kx/secrets/ (root, 0600). The CMS is the
 # app's own package (kx.cms, D54): no separate CMS service (the Payload one went in WP-D16, #79).
 # Networks (H1, infra/server/README.md §1): redis is on this stack's own internal network, so only the app reaches
-# it; kx-data / kx-ai / kx-obs / kx-mail / kx-proxy are created once on the host (docker network create).
+# it; kx-data / kx-files / kx-ai / kx-obs / kx-mail / kx-proxy are created once on the host (docker network create).
+# kx-files: the server's MinIO (#360, compose.storage.yml), where the app keeps its files in v1.
 # Images (M1): no `latest` fallback. KX_APP_IMAGE is required and immutable
 # (ghcr.io/<owner>/app:<tag>@sha256:<digest>); the release workflow sets KX_APP_IMAGE in Coolify before each deploy.
 # Limits (M4): every service has a memory ceiling sized from the bench (infra/server/README.md §9), so a leak is
@@ -23,8 +24,8 @@ x-app: &app
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   stop_grace_period: 30s
-  # default: this stack's own network, for egress to the vendors (Anthropic, Meta, Telnyx, SES, R2)
-  networks: [default, app-internal, kx-data, kx-ai, kx-obs, kx-mail]
+  # default: this stack's own network, for egress to the vendors (Anthropic, Meta, Telnyx, SES; R2 before v2)
+  networks: [default, app-internal, kx-data, kx-files, kx-ai, kx-obs, kx-mail]
   # the app sends its own logs to SigNoz over OTLP (with trace ids); this label tells the SigNoz collector
   # to skip these containers' log files, so lines are not stored twice (infra/server/signoz/)
   labels: { kx.logs: otlp }
@@ -90,7 +91,7 @@ services:
       redis: { condition: service_healthy }
     # routed by the Coolify proxy: https://api.<domain> -> api:8000 over kx-proxy (the only network on which
     # forwarded headers are trusted: KX_APP_FORWARDED_ALLOW_IPS = the proxy's fixed address)
-    networks: [default, app-internal, kx-data, kx-ai, kx-obs, kx-mail, kx-proxy]
+    networks: [default, app-internal, kx-data, kx-files, kx-ai, kx-obs, kx-mail, kx-proxy]
     labels: { kx.logs: otlp, traefik.docker.network: kx-proxy }
     expose: ["8000"]
     deploy:
@@ -171,6 +172,8 @@ networks:
   app-internal:
     internal: true   # redis: the app only, no egress
   kx-data:
+    external: true
+  kx-files:
     external: true
   kx-ai:
     external: true

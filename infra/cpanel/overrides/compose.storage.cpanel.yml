@@ -1,0 +1,8 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.storage.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone.
+# The data directory is KX_STORAGE_DATA_DIR in ~/secrets/compose.env (/home/kx/kx-storage: kx owns it; /srv is root's).
+# The loopback ports of the base file stay (127.0.0.1:9000 S3, :9001 console). Apache serves https://files.<domain>
+# with only /<bucket>/cms/media/ passed on to 127.0.0.1:9000 (docs/DEDICATED_SERVER_SETUP.md R8).
+services:
+  minio:
+    logging: !override { driver: journald }   # Podman does not take Docker's json-file options

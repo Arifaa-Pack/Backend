@@ -1,0 +1,13 @@
+.............................                                            [100%]
+============================= slowest 10 durations =============================
+1.45s setup    packages/kx-core-crm/tests/test_assignment_db.py::test_qualifying_assigns_a_salesperson_and_alerts_them
+1.45s call     packages/kx-core-crm/tests/test_assignment_db.py::test_away_salesperson_open_approvals_go_to_the_backup
+1.12s call     packages/kx-core-crm/tests/test_auth_db.py::test_exactly_one_md_who_is_never_removed
+0.87s call     packages/kx-core-crm/tests/test_auth_db.py::test_each_refused_sign_in_says_what_is_wrong
+0.73s call     packages/kx-core-crm/tests/test_auth_db.py::test_auth_routes_refuse_a_browser_origin_that_is_not_the_crm
+0.71s call     packages/kx-core-crm/tests/test_auth_db.py::test_login_is_rate_limited_per_ip_and_per_account
+0.64s call     packages/kx-core-crm/tests/test_assignment_db.py::test_concurrent_assignments_take_turns_without_duplicates
+0.63s teardown packages/kx-core-crm/tests/test_auth_db.py::test_l6_reset_start_answers_before_the_code_is_mailed
+0.54s setup    packages/kx-core-crm/tests/test_assignment_db.py::test_scenario_6_manager_reassigns_and_the_pending_approval_follows
+0.52s call     packages/kx-core-crm/tests/test_assignment_db.py::test_scenario_8_md_takes_over_and_hands_back
+exit=0

@@ -203,10 +203,37 @@ document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
      with the email code, and replacing an active authenticator needs an authenticator sign-in).
 3. Answer (`TokenOut`): `access_token` (RS256 JWT, 15 minutes), `expires_in`, `mfa`, `amr`,
    `must_change_password`, `totp_enrolled`, `user`. Send `Authorization: Bearer <access_token>` on every call.
-4. The refresh token is set as an **HttpOnly cookie `kx_refresh`** (path `/v1/auth`, SameSite=Strict, Secure
-   in production). Call `POST /v1/auth/refresh` (with `credentials: "include"`) before the access token expires;
-   each refresh **rotates** the cookie. A reused old refresh token ends every session of that user: on `401`
-   from refresh, send the user to the login screen. Non-browser clients may send `{"refresh_token": ...}`.
+4. The refresh token (22 Dec, #358):
+   * **Where it comes from.** Only the second step (`/v1/auth/mfa/totp` or `/v1/auth/mfa/email/verify`) and
+     every refresh set it, as an **HttpOnly cookie `kx_refresh`** (path `/v1/auth`, SameSite=Strict, Secure in
+     production) in the `Set-Cookie` header. It is never in the JSON answer, and page scripts cannot read it.
+     The browser sends it by itself to `/v1/auth/*` (use `credentials: "include"`); all tabs share it.
+   * **When to refresh.** `POST /v1/auth/refresh` works at any time until the session ends, **12 hours after
+     the sign-in** (signed in 14:00, ends 02:00 however often it is refreshed); the access token may already
+     have expired. Best: refresh about a minute before `expires_in` runs out, and also once after a `401` on a
+     normal call, then repeat that call once.
+   * **How.** No body and **no `Authorization` header** (an old one is ignored since #358; in Postman the
+     request's Auth is "No Auth"). Each refresh **rotates** the token: the old one stops working and the new
+     cookie ends with the session (its `Max-Age` is the time the session has left).
+   * **One refresh at a time.** A refresh token used twice ends **every** session of that user (it looks like a
+     stolen token): `401` "you were signed out to keep your account safe: this sign-in was renewed twice (two
+     open tabs, or a lost connection). Sign in again with your email and password". So in one tab, calls that
+     need a new token share one refresh; across tabs, hold a Web Lock (`navigator.locks.request("kx-refresh",
+     ...)`) around the refresh, first check whether another tab already sent a fresh token, and pass the new
+     access token to the other tabs with a `BroadcastChannel` ("kx-auth"), also to sign every tab out together.
+     Keep the access token in memory, never in `localStorage`.
+   * **On `401` from refresh**, whatever the text: show the `detail` and go to the login screen. The answer
+     also clears the cookie (#359), so a reload does not send the refused token again.
+   * **Signing out** (#359, 22 Dec): `POST /v1/auth/logout` with `credentials: "include"`; the access token may
+     be sent too. It **always** answers `204` (an expired, broken or missing access token, an ended session or a
+     switched-off account never make it fail) and clears the cookie. It ends the session of the refresh cookie
+     (also when the browser still holds an older cookie because a refresh answer was lost: the newest session
+     of that sign-in ends) and the one a **still valid** access token names. An expired access token alone
+     ends nothing, so after a long idle time the cookie is what signs out. Then drop the access token from
+     memory and tell the other tabs (`BroadcastChannel` "kx-auth", `logout`).
+   * Non-browser clients (Postman with cookies off, scripts) may send `{"refresh_token": ...}` in the body of
+     `/v1/auth/refresh` and `/v1/auth/logout` instead: read the value from the `Set-Cookie` header of the
+     second step and of each refresh, and keep the newest one.
    Security review M2 (19 Nov): every `/v1/auth/*` call from a browser must come from a CRM origin
    (`KX_APP_CORS_ORIGINS`, or `KX_AUTH__CRM_ORIGINS` when set); any other `Origin` gets `403`. CORS with
    credentials is given only to these CRM origins. The public website's origin belongs in
@@ -216,9 +243,13 @@ document; WP-D15, WP-D16 and one deal per product (D6b) are still to come.
    Until then every route outside `/v1/auth/*` answers `403` "change your one-time password first" (security
    review L7, 19 Nov). Changing the password ends every other session; the one in use stays signed in.
    Security review L1: an access token works only while its sign-in lives. After sign-out, a password reset,
-   an MFA reset, a deactivation or a role change, calls answer `401` "your session has ended; sign in again"
-   within about 10 seconds: send the user to the login screen. A session ends 12 hours after sign-in
-   however often it is refreshed.
+   an MFA reset or a role change, calls answer `401` "your session has ended; sign in again" within about 10
+   seconds: send the user to the login screen. 22 Dec (#357): a deactivated account answers `401` "this
+   account is deactivated: ask your manager or an admin to activate it again" and a deleted one "this account
+   was deleted: ask your manager to restore it" (calls, `/v1/auth/refresh`, and the sign-in after the right
+   password): show the text on the login screen. Sign-in refusals name the problem ("there is no account with
+   this email address", "the password is not correct"); `PATCH /v1/users/{id}` with your own id and
+   `is_active: false` answers `403`. A session ends 12 hours after sign-in however often it is refreshed (#358).
    `totp_enrolled: false`: offer `POST /v1/auth/totp/enrol` (returns `secret` + `otpauth_uri` to show as a QR
    code), then `POST /v1/auth/totp/confirm {code}`; the next sign-in can use the authenticator.
 6. 5 wrong passwords or codes from one IP lock that IP out of the account for 15 minutes (`429`); 50 from all

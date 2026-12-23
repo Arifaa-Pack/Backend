@@ -1,0 +1,13 @@
+.................................................                        [100%]
+============================= slowest 10 durations =============================
+7.86s teardown tests/unit/test_causes.py::test_a_failed_job_keeps_the_fix_in_its_stored_error
+7.17s setup    packages/kx-core-crm/tests/test_auth_db.py::test_the_email_code_or_the_authenticator_is_the_two_step_sign_in
+2.20s call     packages/kx-core-crm/tests/test_auth_db.py::test_l1_deactivation_and_a_role_change_end_the_token
+1.48s call     packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_a_one_time_password_works_24_hours_and_who_may_issue_a_new_one
+1.38s call     packages/kx-core-crm/tests/test_auth_db.py::test_the_email_code_or_the_authenticator_is_the_two_step_sign_in
+1.19s call     packages/kx-core-crm/tests/test_auth_db.py::test_mfa_email_send_is_rate_limited
+0.97s call     packages/kx-core-crm/tests/test_auth_db.py::test_each_refused_sign_in_says_what_is_wrong
+0.95s call     packages/kx-core-crm/tests/test_auth_db.py::test_an_email_code_session_cannot_replace_an_active_authenticator
+0.88s call     packages/kx-core-crm/tests/test_auth_db.py::test_login_is_rate_limited_per_ip_and_per_account
+0.86s call     packages/kx-core-crm/tests/test_auth_db.py::test_exactly_one_md_who_is_never_removed
+exit=0

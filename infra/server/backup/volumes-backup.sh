@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Nightly off-site copy of the Docker volumes that hold data PostgreSQL does not (D49): Stalwart's mail store and
+# Nightly encrypted copy of the Docker volumes that hold data PostgreSQL does not (D49): Stalwart's mail store and
 # config, Coolify's configuration. PostgreSQL itself is backed up continuously by WAL-G (compose.data.yml).
+# #360 (23 Dec): v1 writes the copies to the server's own MinIO (compose.storage.yml, backup bucket, defined below
+# from the environment); Cloudflare R2 comes back before v2 (KX_BACKUP_REMOTE=r2, see Environment). The copies sit on
+# the same server as the volumes (accepted for v1): they cover a broken store or a deleted mailbox, not the loss of
+# the server. (Renamed from volumes-to-r2.sh: update an old cron line.)
 # Run from cron on the host (03:30 UTC), env from a root-only file outside the checkout:
-#   30 3 * * *  set -a; . /opt/kx/secrets/backup.env; set +a; /opt/kx/infra/server/backup/volumes-to-r2.sh \
+#   30 3 * * *  set -a; . /opt/kx/secrets/backup.env; set +a; /opt/kx/infra/server/backup/volumes-backup.sh \
 #               >>/var/log/kx-volumes-backup.log 2>&1
-# Needs docker, rclone (remote `r2`, type s3, provider Cloudflare, in /root/.config/rclone/rclone.conf) and curl.
+# Needs docker, rclone and curl.
 #
 # Safe by construction (H3, H4):
 #   * volumes are found by their compose label, not by name (Coolify prefixes names with its resource UUID);
@@ -14,11 +18,16 @@
 #   * a heartbeat URL is pinged only after a complete run, so a silent failure becomes a missed heartbeat
 #
 # Environment:
-#   R2_BUCKET                 bucket (objects under backups/volumes/)
+#   KX_BACKUP_BUCKET          bucket (objects under backups/volumes/); default kx-backups (R2: its backup bucket;
+#                             the old R2_BUCKET is still read when this is unset)
 #   KX_BACKUP_PASSPHRASE      encryption passphrase (openssl rand -hex 32); keep a copy offline: no restore without it
-#   KX_BACKUP_REMOTE          rclone remote used to upload (default r2; the push key)
-#   KX_BACKUP_PRUNE_REMOTE    rclone remote used to delete copies older than KEEP_DAYS (default: KX_BACKUP_REMOTE;
-#                             set a second remote with the delete key, infra/server/README.md §7)
+#   KX_BACKUP_S3_ENDPOINT     the MinIO address from the host (default http://127.0.0.1:9000, compose.storage.yml)
+#   KX_BACKUP_PUSH_KEY_ID / KX_BACKUP_PUSH_SECRET    the push key (writes, never deletes; storage/setup.sh)
+#   KX_BACKUP_PRUNE_KEY_ID / KX_BACKUP_PRUNE_SECRET  the delete key, only for removing copies older than KEEP_DAYS
+#   KX_BACKUP_REMOTE          rclone remote used to upload (default kxs3 = MinIO from the variables above; R2 before v2:
+#                             `r2`, type s3, provider Cloudflare, in /root/.config/rclone/rclone.conf, the push token)
+#   KX_BACKUP_PRUNE_REMOTE    rclone remote used to delete old copies (default kxs3prune with MinIO; with R2 a second
+#                             remote with the delete token, infra/server/README.md §7)
 #   KEEP_DAYS                 default 14
 #   KX_BACKUP_MIN_BYTES       smallest acceptable tarball (default 1024; an empty volume compresses to ~100 bytes)
 #   KX_BACKUP_HEARTBEAT_URL   optional: Healthchecks.io / UptimeRobot heartbeat, pinged on success
@@ -30,14 +39,13 @@
 #
 # Restore test: backup/volumes-restore-test.sh (monthly; runbooks/restore.md).
 #
-# Restore (runbooks/restore.md): export the same R2_BUCKET / KX_BACKUP_PASSPHRASE, define the `kxvol` remote as
-# below (or run this script's first lines), `rclone copy kxvol:<file> /tmp/restore`, then tar -xzf into the volume.
+# Restore (runbooks/restore.md): export the same backup.env, define the `kxvol` remote as below (or source
+# backup/remotes.sh), `rclone copy kxvol:<file> /tmp/restore`, then tar -xzf into the volume.
 set -euo pipefail
 
-BUCKET="${R2_BUCKET:?set R2_BUCKET}"
+# shellcheck source-path=SCRIPTDIR source=remotes.sh
+. "$(dirname "$0")/remotes.sh"   # BUCKET, REMOTE, PRUNE_REMOTE, the kxs3 / kxs3prune remotes (#360)
 PASSPHRASE="${KX_BACKUP_PASSPHRASE:?set KX_BACKUP_PASSPHRASE (encryption key, keep a copy offline)}"
-REMOTE="${KX_BACKUP_REMOTE:-r2}"
-PRUNE_REMOTE="${KX_BACKUP_PRUNE_REMOTE:-$REMOTE}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 MIN_BYTES="${KX_BACKUP_MIN_BYTES:-1024}"
 HEARTBEAT_URL="${KX_BACKUP_HEARTBEAT_URL:-}"
@@ -56,7 +64,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# rclone crypt remote over R2, defined from the environment (no key on disk in rclone.conf).
+# rclone crypt remote over the backup bucket, defined from the environment (no key on disk in rclone.conf).
 export RCLONE_CONFIG_KXVOL_TYPE=crypt
 export RCLONE_CONFIG_KXVOL_REMOTE="${REMOTE}:${BUCKET}/${DEST}"
 RCLONE_CONFIG_KXVOL_PASSWORD="$(printf '%s' "$PASSPHRASE" | rclone obscure -)"

@@ -187,7 +187,7 @@ The stack sends to it once `.env` has `KX_APP_OTLP_ENDPOINT=http://host.docker.i
 - **Logs** → `severity_text IN (WARNING, ERROR)`: every refusal and every failure.
 - **Logs** → `event = turn.finished`: one line per AI turn (outcome, tokens, tools, guard results).
 - Each line's **body** is the whole line, as in `docker logs` (10 Dec): `http.refused status=401 route=/v1/auth/login
-  detail="email or password is not correct" raised_at=… request_id=…`. Every field is also its own attribute to
+  detail="the password is not correct" raised_at=… request_id=…`. Every field is also its own attribute to
   filter on (`status = 401`, `endpoint = 'POST /v1/auth/login'`); filter the line kind with `event = …`.
 - To leave out the start-up lines (`telemetry.installed`, `platform.resolved` …): `request_id EXISTS` (API calls)
   or `job_id EXISTS` (jobs).
@@ -354,9 +354,11 @@ when it broke inside a library); the SigNoz log lines of the same turn share the
 Every refusal and every error line, on every endpoint and in every background step, carries two more fields
 besides `where=` / `raised_at=`:
 
-- **`cause=`**: the real cause, more precise than the caller is told. A wrong password and an unknown email
-  both answer "email or password is not correct" (nobody may learn which addresses exist); the log says
-  `cause=wrong_password` or `cause=unknown_email`.
+- **`cause=`**: the real cause, more precise than the caller is told. A refused token refresh answers
+  "session expired; sign in again" for a revoked, expired or locked session alike; the log says
+  `cause=session_revoked`, `cause=session_expired` or `cause=refresh_locked`. (Since 22 Dec, #357, sign-in
+  names the problem: no account with this email, wrong password, account deactivated, account deleted; a live
+  refresh or access token of a deactivated / deleted account hears that too.)
 - **`fix=`**: one line on what to do.
 
 Only the log shows them; the API's answer is unchanged. In SigNoz they are part of the line and can be
@@ -367,7 +369,7 @@ filtered (`cause = 'wrong_password'`); in Phoenix a failed AI step shows `kx.err
 
 ```
 http.refused status=401 code=unauthorized route=/v1/auth/login raised_at=kx.crm.auth.router:login:168
-  detail="email or password is not correct" cause=wrong_password
+  detail="the password is not correct" cause=wrong_password
   fix="the password is wrong: try again, or reset it (POST /v1/auth/password/reset/start)"
 ```
 
@@ -375,7 +377,7 @@ http.refused status=401 code=unauthorized route=/v1/auth/login raised_at=kx.crm.
 
 | Kind | `cause=` | `fix=` |
 |---|---|---|
-| Sign-in and tokens | `unknown_email`, `user_inactive`, `no_password_set`, `wrong_password`, `account_locked`, `ip_locked`, `rate_limited`, `challenge_expired`, `wrong_code`, `too_many_codes`, `session_revoked`, `no_bearer_token`, `token_expired`, `token_bad_signature`, `token_malformed`, `role_not_allowed (signed in as sales, needs md)`, `mfa_required`, `session_ended`, `must_change_password` … | from the catalogue (`kx/core/causes.py`, `FIXES`) |
+| Sign-in and tokens | `unknown_email`, `user_inactive`, `user_deleted`, `no_password_set`, `wrong_password`, `account_locked`, `ip_locked`, `rate_limited`, `challenge_expired`, `wrong_code`, `too_many_codes`, `session_revoked`, `refresh_reused`, `no_bearer_token`, `token_expired`, `token_bad_signature`, `token_malformed`, `role_not_allowed (signed in as sales, needs md)`, `mfa_required`, `session_ended`, `must_change_password` … | from the catalogue (`kx/core/causes.py`, `FIXES`) |
 | A business rule with a `reason` code | `<reason>: <the message>`, e.g. `kill_switch: outbound whatsapp is switched off` | the catalogue's fix for the reason, else the usual one for the status |
 | Any other refusal | the refusal's own words, e.g. `this deal is assigned to another salesperson` | the usual fix for the status (401 sign in again, 403 role / deal, 404 check the id, 409 reload, 422 do the step the message names, 429 wait, 503 a service is off) |
 | Bad request body (422) | each bad field and what is wrong: `quantity: Input should be a valid integer` | send the fields as documented |
@@ -387,4 +389,4 @@ http.refused status=401 code=unauthorized route=/v1/auth/login raised_at=kx.crm.
 | A bug in our code (KeyError, TypeError …) | `a bug in our code (KeyError: 'deal_id')` | `raised_at=` and the stack trace's variables show the bad value |
 
 A new refusal whose message is vague on purpose names its real cause where it is raised:
-`raise Unauthorized(GENERIC, cause="wrong_password")`, and the cause gets a line in `FIXES`.
+`raise Unauthorized(SESSION_EXPIRED, cause="session_revoked")`, and the cause gets a line in `FIXES`.

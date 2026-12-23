@@ -11,7 +11,7 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
 
 | # | Item | Why it blocks |
 |---|---|---|
-| 1 | The server, DNS, backups (WAL-G to R2, one restore test) and monitoring (SigNoz with the two silence alerts of #141, UptimeRobot, Healthchecks) | nothing runs or is safe without them; a silent monitor hid 13 days of missing logs |
+| 1 | The server, DNS, backups (WAL-G to the server's MinIO in v1, #360; one restore test) and monitoring (SigNoz with the two silence alerts of #141, UptimeRobot, Healthchecks) | nothing runs or is safe without them; a silent monitor hid 13 days of missing logs |
 | 2 | The buyer channels Arifa starts with: the **Telegram** bot (#127: Telegram first), the **website** chat and enquiry form, **e-mail** (SES through Stalwart, SPF / DKIM / DMARC; decided 16 Dec, to build in WP-H12: a new address's domain checked for mail servers, #144, and the Junk folder read with a staff alert, #145) | the enquiry, the quote and the follow-ups travel on them |
 | 3 | Company details on the letterhead (TRN, phone, e-mail, team mobile, bank): Arifa's **real bank details** and the quotation terms and any disclaimer in English and Arabic (#219, 16 Dec) | production refuses to issue a quote with a placeholder (CRM-18); after WP-H12 also while a mock bank value is left (#219) |
 | 4 | The catalogue: website import, ERP import, **every for-sale item priced** (`GET /v1/products/unpriced` empty, #126), the approved facts and specs for the AI (#87, #88) | an unpriced item cannot be quoted automatically; the AI answers only from approved facts |
@@ -25,18 +25,22 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
 
 ## A. Accounts to get (owner: you / Arifa)
 
+> **23 Dec (#361): production runs on Arifa's cPanel server**, set up from `docs/DEDICATED_SERVER_SETUP.md`,
+> and the domain is `arifa.parts`. A1, A2, A6, A11 and parts B and C start with what applies there; the rest
+> of those rows is for a server without cPanel.
+
 | # | Account | What exactly | Goes into |
 |---|---|---|---|
-| A1 | **Server** | Namecheap dedicated server (v2 §5: Xeon E-2236, 64 GB, 2 x 960 GB RAID 1), Ubuntu 24.04, reverse DNS = `mail.arifapack.com` | SSH for Kairox |
-| A2 | **Cloudflare** | arifapack.com on Cloudflare; an R2 bucket (location hint `weur` or `apac`) + R2 access key; a separate backup bucket with bucket lock, its push token(s) and a delete-only-for-retention token; origin certificate; Authenticated Origin Pulls on | `KX_STORAGE__*`, DNS; backup keys (`infra/server/README.md` §7) |
+| A1 | **Server** | **cPanel server (#361):** Arifa's server 162.0.220.29 (AlmaLinux 9, cPanel / WHM, 64 GB); Arifa IT runs the root steps with Kairox (the `kx` user without root, linger, Apache includes, the Exim route: DEDICATED_SERVER_SETUP Parts 2-3). Without cPanel: a Namecheap dedicated server (v2 §5: Xeon E-2236, 64 GB, 2 x 960 GB RAID 1), Ubuntu 24.04, reverse DNS = `mail.arifapack.com` | SSH for Kairox (as `kx`) |
+| A2 | **Cloudflare** | **cPanel server (#361): not needed.** DNS stays in cPanel (ns1 / ns2.arifagroup.com) and Apache's AutoSSL makes the certificates; only the Turnstile keys come from a free Cloudflare account (no DNS change, hostname `arifa.parts`). Without cPanel: arifapack.com on Cloudflare; origin certificate; Authenticated Origin Pulls on. **No R2 in v1 (#360):** the files and the backups are in MinIO on the server (`infra/server/README.md` §2 step 10, §7); before v2 an R2 bucket (location hint `weur` or `apac`) + access key and a separate backup bucket with bucket lock, push token(s) and a delete-only-for-retention token | DNS; later `KX_STORAGE__*` and the backup keys |
 | A3 | **Claude API** (Anthropic) | Account in Arifa's name, prepaid credit, monthly spend cap | `KX_APP_ANTHROPIC_API_KEY` |
 | A4 | **Gemini** (Google AI, **paid**) | Billing on (the free tier allows 20 requests a day) | `KX_APP_GEMINI_API_KEY` |
 | A5 | **WhatsApp** (Meta) | Business verification, a number per region, a System User token; submit the templates in section D | `KX_AUTO_WHATSAPP__*` |
-| A6 | **Amazon SES** | Domain identity arifapack.com + Easy DKIM, **production access**, SMTP credentials, email feedback forwarding on | `KX_SES_SMTP_PASSWORD`, `AWS_*` |
+| A6 | **Amazon SES** | **cPanel server (#361): not needed.** The mail goes out through cPanel's Exim: Arifa IT creates the mailbox `sales@arifa.parts` (DEDICATED_SERVER_SETUP P5); Stalwart sends as it through `mail.arifa.parts:465` and Exim signs with DKIM; mail to it reaches Stalwart (R10). Without cPanel: Domain identity arifapack.com + Easy DKIM, **production access**, SMTP credentials, email feedback forwarding on | `KX_SES_SMTP_PASSWORD`, `AWS_*` |
 | A7 | **Telnyx** (ready) | TeXML application, the UAE caller-ID number, API key, account SID, webhook public key | `KX_AUTO_TELNYX__*` |
 | A8 | **Turnstile** (Cloudflare) | Site key for the website, secret for the API | `KX_APP_TURNSTILE_SECRET_KEY` |
 | A9 | **UptimeRobot** (free) | Account for outside checks | — |
-| A11 | **Media address** (Cloudflare) | a custom domain on the R2 media bucket, e.g. `media.arifapack.com` (OPEN_QUESTIONS #84) | `KX_APP_MEDIA_PUBLIC_URL` |
+| A11 | **Media address** | **cPanel server (#361):** the subdomain `files.arifa.parts`; its Apache include passes only `/arifapack/cms/media/` to MinIO (DEDICATED_SERVER_SETUP R7, R8). Without cPanel, v1 (#360): a proxied record `files.arifapack.com` to the server, SafeLine passing only `/<bucket>/cms/media/`; before v2: a custom domain on the R2 media bucket, e.g. `media.arifapack.com` (OPEN_QUESTIONS #84) | `KX_APP_MEDIA_PUBLIC_URL`, `KX_STORAGE__PUBLIC_ENDPOINT_URL` |
 | A12 | **Website hand-off** (Rizwan) | the website's address and a revalidate secret shared with it; FRONTEND_GUIDE steps 1–8 done (text box, site actions, streaming, enquiry desk, contact card, CMS content); since 1 Dec also the nudge timers (§5, #86), the product pages `/products/<id>` (#90) and the five missing section ids (#82); the 16 Dec decisions add (with WP-H8 … WP-H10, in Rizwan's hand-off): no contact card (#176), the 40-second greeting timer (#233), the thinking-step lines (#313), the 90-day visitor key (#182), a Telegram choice on the Enquiry card (#226), the real error instead of "not available" (#224, #312), a warning when the CMS address is missing (#254) | `KX_APP_WEBSITE_URL`, `KX_APP_WEBSITE_REVALIDATE_SECRET`, `KX_APP_CORS_PUBLIC_ORIGINS` |
 | A12b | **CRM and CMS screens hand-off** (Nishath; 16 Dec) | the CRM and CMS screen changes of the 15-16 Dec decisions, made from `docs/handoff/FRONTEND_CHANGES_16DEC.md` once each backend part is built: the buyer-first pipeline (#180) with the 'Quotation in progress' badge (#320) and no PAYMENT column (#321), the ✓✓ contact check (#179), the staff phone / email edit and 'details now belong to a new buyer' (#216, #297), separate Take over / Hand back buttons (#215), final-quote Approve / Correct / Reject (#220), the quotes page side by side (#218), Deleted items (#199), add product (#205), the price-list preview (#212), the ERP screen with the Excel's names, Category and import history (#287, #283, #288), units naming and units per carton (#282, #284), the per-channel kill switch and the manager's rights (#278, #168), the lock-out settings and one-time password re-issue (#274, #280), English translations beside other languages (#323) | the CRM and CMS frontends, `docs/handoff/FRONTEND_CHANGES_16DEC.md` |
 | A13b | **Requirement Summary template with the "continue the chat" link** (16 Dec, #299) | the WhatsApp summary template gets a URL button (or body parameter) for the link `<website>/?continue=<token>`; submit it to Meta, then pass the event's `continue_url` to it (`kx/automation/handlers.py` `_requirement_summary`). Email and the quotation message carry the link already | |
@@ -45,6 +49,10 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
 | A10 | **Arifa** | VAT **TRN** (15 digits), bank details for quotes (account name, bank, IBAN, SWIFT: the real ones replace the mock values, #219), the quotation terms and any disclaimer in English and Arabic (#219), the sales team's mobile number printed on quotes (#125), logo (PNG / JPEG, < 200 KB), MD and admin names / emails / mobiles | CRM screens (section E) |
 
 ## B. DNS records (Cloudflare)
+
+> **cPanel server (#361):** nothing to add by hand. Making the subdomains `api`, `crm`, `cms` and `files` in
+> cPanel (DEDICATED_SERVER_SETUP R7) adds their records to the zone, which is on that server. MX, SPF, DKIM and
+> DMARC stay as cPanel has them, because Exim sends the mail. The table below is for a server without cPanel.
 
 | Name | Type | Value | Proxy |
 |---|---|---|---|
@@ -60,18 +68,27 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
 
 ## C. Server deploy (Kairox; `docs/DEPLOYMENT.md` "First deploy")
 
+> **cPanel server (#361):** steps 1-7 are replaced by `docs/DEDICATED_SERVER_SETUP.md` Parts 2-5 (step 7 is
+> its C6). From step 8 on, read `arifa.parts` for `arifapack.com` and `podman` (as `kx`) for `docker`. Step 9:
+> only 22, 25, 80, 443 and cPanel's own ports listen in public; every Kairox port is on 127.0.0.1
+> (`ss -lntup`). Skip what belongs to Coolify, Cloudflare, SafeLine and CrowdSec: step 10's last two checks,
+> M1/M2 (the release is the SSH deploy of the guide's Part 7) and M7. `pg-health-check.sh` runs in `kx`'s
+> crontab, not root's.
+
 1. Harden SSH, install Coolify with its dashboard (8000) and realtime (6001 / 6002) bound to 127.0.0.1, its proxy
    on 127.0.0.1:8080 / 8443 with the Traefik dashboard port removed and joined to `kx-proxy` at 10.200.0.2; create
    the `kx-data`, `kx-ai`, `kx-obs`, `kx-mail`, `kx-proxy` networks; ufw + the `DOCKER-USER` backstop; the CrowdSec
    firewall bouncer on `INPUT` and `DOCKER-USER` (`infra/server/README.md` §2, steps 2-7).
    Secrets in `/opt/kx/secrets/` (root, 0700; files 0600), never in the checkout: `git status` on the server shows
    no `env/*.env` or `userlist.txt`.
+1a. `compose.storage.yml`, then `infra/server/storage/setup.sh` (#360: the buckets, the three keys, the versioned backup
+   bucket; `infra/server/README.md` §2 step 10); `files.<domain>` answers only under `/<bucket>/cms/media/`.
 2. `compose.data.yml` (with `WALG_LIBSODIUM_KEY`, key also stored offline; the superuser password in the file
    `/opt/kx/secrets/postgres_password`, M8) -> `infra/server/postgres/db_bootstrap.sh`
-   (prefix `pack_`); confirm WAL-G pushes to R2 and that the objects are encrypted (a downloaded WAL file does not
-   decompress with `zstd -t`); from another container on `kx-data`, `psql -h postgres -U postgres` is refused.
-   R2: bucket lock on `backups/` (7 days postgres, 14 days volumes); separate push and delete tokens
-   (`infra/server/README.md` §7).
+   (prefix `pack_`); confirm WAL-G pushes to the backup bucket and that the objects are encrypted (a downloaded WAL
+   file does not decompress with `zstd -t`); from another container on `kx-data`, `psql -h postgres -U postgres` is
+   refused. The push key cannot delete (`wal-g delete` with it removes nothing); the prune cron uses
+   `walg-prune.env` (`runbooks/restore.md`). R2 with its bucket lock comes before v2 (`infra/server/README.md` §7).
 3. `compose.ai.yml`, `compose.voice.yml`, `compose.edge.yml`, `compose.obs.yml`.
 4. **SigNoz**: v0.129.0 compose **with** `infra/server/signoz/compose.signoz-overrides.yml`; create the SigNoz
    admin straight away (else it accepts no data); add the alert rules (`infra/server/README.md` §5). WP-G14 (9 Dec):
@@ -98,7 +115,7 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
    databases are migrated, creates the MD and the admin (prints each one-time password once), shows the platform
    matrix and what is still missing.
 8. UptimeRobot monitors: `https://api.arifapack.com/healthz` and `/healthz/beat` (2 minutes), plus a heartbeat
-   monitor for the nightly volume backup (`KX_BACKUP_HEARTBEAT_URL`); run `volumes-to-r2.sh` once by hand and
+   monitor for the nightly volume backup (`KX_BACKUP_HEARTBEAT_URL`); run `volumes-backup.sh` once by hand and
    check it names the Stalwart volumes Coolify created (`docker volume ls`) and the heartbeat arrives.
 9. **Exposure check, recorded here** (`infra/server/README.md` §2 step 8): `ss -lntup` on the server (public
    listeners only 22, 25, 80, 443, 7881, 3478/udp, 50000-50100/udp; 8000, 6001, 6002, 8080, 8443, 8081, 3301, 4317,
@@ -131,7 +148,7 @@ Flash as the Claude standby, MD and admin created at launch (the admin adds ever
       Arifa: name + date ______________________**
     - [ ] M11 the postgres image was built from the pinned digest with the WAL-G checksum (build log shows
       `/tmp/walg.tar.gz: OK`).
-    - [ ] M14 `volumes-to-r2.sh` run by hand stops and restarts Stalwart (mail back within a minute);
+    - [ ] M14 `volumes-backup.sh` run by hand stops and restarts Stalwart (mail back within a minute);
       `volumes-restore-test.sh` passes once by hand and is in cron with its heartbeat.
     - [ ] M15 `docker inspect -f '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}'` on each container shows
       `[ALL]` (except cms / web) and `no-new-privileges`; the SigNoz collector has no `/var/run/docker.sock` mount

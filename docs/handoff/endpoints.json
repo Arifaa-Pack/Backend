@@ -123,7 +123,7 @@
       "roles": [],
       "mfa_required": false,
       "auth": "none",
-      "purpose": "A new access token.",
+      "purpose": "A new access token, at any time until the session's end (12 h after the sign-in; a refresh never moves it).",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -136,7 +136,7 @@
       "roles": [],
       "mfa_required": false,
       "auth": "none",
-      "purpose": "End this session: the refresh token (cookie) and the session the access token names are revoked and the cookie cleared.",
+      "purpose": "End this sign-in, always (#359, 22 Dec): `204`, and the `kx_refresh` cookie is cleared.",
       "expected_status": 204,
       "package": "CRM"
     },
@@ -261,7 +261,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "Admin (MFA): a new staff user; the one-time password in the answer is shown once.",
+      "purpose": "Admin, manager or MD (MFA): a new staff user; the one-time password in the answer is shown once.",
       "expected_status": 201,
       "package": "CRM"
     },
@@ -313,7 +313,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; a manager never deletes the admin's account.",
+      "purpose": "Soft delete a staff account: never the MD (422 `md_protected`), never your own; 21 Dec: the manager may delete an admin's account like the admin.",
       "expected_status": 200,
       "package": "CRM"
     },

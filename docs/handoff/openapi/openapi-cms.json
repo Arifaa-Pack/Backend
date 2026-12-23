@@ -2418,7 +2418,7 @@
           "cms"
         ],
         "summary": "Start Upload",
-        "description": "Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then confirm. Accepted:\nWebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (300 MB), PDF (30 MB), GLB 3D models (50 MB).",
+        "description": "Step 1: ask where to upload. PUT the file to `upload_url` with `headers`, then confirm. Accepted:\nWebP, JPEG, PNG, AVIF, SVG (15 MB), MP4, WebM (95 MB), PDF (30 MB), GLB 3D models (50 MB).",
         "operationId": "start_upload_v1_cms_media_uploads_post",
         "parameters": [
           {

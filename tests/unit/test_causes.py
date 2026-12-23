@@ -52,9 +52,9 @@ def test_fix_for_looks_up_the_first_word_then_the_status() -> None:
 
 def test_every_sign_in_cause_has_a_fix() -> None:
     causes = {
-        "unknown_email", "user_inactive", "no_password_set", "wrong_password", "account_locked", "ip_locked",
+        "unknown_email", "user_inactive", "user_deleted", "no_password_set", "wrong_password", "account_locked", "ip_locked",
         "rate_limited", "challenge_expired", "wrong_code", "too_many_codes", "wrong_current_password",
-        "reset_code_wrong", "session_not_found", "session_revoked", "session_expired", "refresh_locked",
+        "reset_code_wrong", "session_not_found", "session_revoked", "refresh_reused", "session_expired", "refresh_locked",
         "no_bearer_token", "token_expired", "token_bad_signature", "token_wrong_audience", "token_malformed",
         "token_missing_claim", "token_no_user", "session_ended", "must_change_password", "role_not_allowed",
         "mfa_required", "service_token", "wrong_origin", "no_refresh_token", "token_user_gone", "role_changed",
