@@ -19,6 +19,10 @@ stack for the screens.
 | `env/compose.env.example` | the values the compose files fill in | `~/secrets/compose.env` (0600) |
 | `env/stacks.conf.example` | which stacks and services run, and the image names a deploy may use | `~/secrets/stacks.conf` |
 | `env/mail.env.example` | Stalwart's first-start recovery admin | `~/secrets/mail.env` (0600) |
+| `env/storage.env.example` | MinIO's buckets and three keys, for `storage/setup.sh` (K12, C1) | `~/secrets/storage.env` (0600) |
+| `env/backup.env.example` | the volume backup and restore test (cron) | `~/secrets/backup.env` (0600) |
+| `env/walg-prune.env.example` | the prune key for `wal-g delete` (cron) | `~/secrets/walg-prune.env` (0600) |
+| `env/pg-health.env.example` | the Postgres and disk health check (cron) | `~/secrets/pg-health.env` (0600) |
 | `cron/kx.crontab.example` | backups, retention, health checks, restore test | `crontab` of `kx` |
 
 The app's own settings come from [`infra/server/stacks/env/pack.env.example`](../server/stacks/env/pack.env.example)

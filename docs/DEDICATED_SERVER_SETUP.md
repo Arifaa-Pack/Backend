@@ -14,11 +14,14 @@ written by hand on the server, so the server and the repo cannot drift apart.
 
 **Labels:** 🔍 read-only · 📦 installs something · ⚙️ changes a setting or creates a file · 🔄 starts or restarts something
 
-**Where we are (23 Dec):**
-- The user `kx` exists. SSH login as `kx` works and `podman.socket` is active (session of 21 Dec).
-- Nothing else in this guide has run on the server yet.
+**Where we are (23 Dec, after the root session with Arifa's IT):**
+- **R1-R6 done.** SELinux is off, git 2.56, Docker Compose v5.8.1, the systemd delegation is in place, `kx` exists with linger, and SSH as `kx` works. CSF has `kx` in `SMTP_ALLOWUSER` and `csf.pignore`. The backup `csf.conf.bak-kairox` is the one from 10 Dec, kept on purpose.
+- **R7-R9 done for all four subdomains.** api, crm, cms and files have certificates (cms and files until 23 Mar 2027), and their Apache includes are in place. The api include was rewritten because it lacked `flushpackets=on` and had `no-gzip` twice. api, crm and cms answer 503, which is correct until the app runs. Still to confirm: `https://files.arifa.parts/` answers 404.
+- **R10 done and tested with a real Gmail message.** It took router `kx_sales_to_stalwart` and transport `kx_smtp_2525`, and it waits in Exim's queue until C4. Exim's settings from before the change are saved as `/var/cpanel/config.backups/whm-config-backup-cpanel__smtp__exim-138.003000-1798015212.tar.gz` (WHM → Exim Configuration Manager → Restore). No SES relay is left in Exim. Mail sent as `arifa.parts` is DKIM-signed (`dkim_lookuphost`; the key is on the server).
+- **Open, needs root:** delete the two test mails from the queue before C4: `exim -Mrm 1xgI4P-00000008auy-2T1W 1xgI5v-00000008b4A-2js4`. If root isn't available by then, delete them from Stalwart's `sales` mailbox before C5, or the app will treat them as a buyer's first emails.
+- **Open, no root needed:** the files 404 check (R9), the public DKIM and SPF records, and the test of the route out as `kx` (both in R10).
+- **Server size** (for the SigNoz plan): 62 GB RAM, 12 CPUs, 676 GB free on `/`. `kx`'s open-file hard limit is 1,073,741,816, so ClickHouse's 262,144 needs no root change.
 - On the repo side, every stack plus its override passes `docker compose config`, and the scripts pass shellcheck. CI checks both.
-- Steps R1-R6 and K1 may already be done: run their 🔍 lines first and skip what is already in place.
 
 ## Part 1. The architecture and why
 
@@ -52,7 +55,7 @@ Monitoring: UptimeRobot (pages) + Healthchecks.io (backups)
 | Decision | Why |
 |---|---|
 | Apache stays the front door | It already owns 80 / 443 and the certificates, and has the proxy modules loaded. The client's sites and cPanel keep working. |
-| DNS stays in cPanel, no Cloudflare | The domain's DNS is on this server (ns1 / ns2.arifagroup.com). Moving the nameservers is a big step that gains little here. Cloudflare can be put in front later. Turnstile (the website's bot check) works without it. |
+| DNS stays in cPanel, no Cloudflare | The domain's DNS is managed in cPanel (ns1 / ns2.arifagroup.com). Moving the nameservers is a big step that gains little here. Cloudflare can be put in front later. Turnstile (the website's bot check) works without it. On 23 Dec, AutoSSL reported **"No local authority"** for `arifa.parts`: this server is not itself the domain's public nameserver. So a new record is real only once public DNS shows it: check with `dig +short <name> @8.8.8.8` (R7, R10). Don't trust cPanel's own pages for that. |
 | Exim keeps port 25 | It is the client's mail server. One Exim route hands `sales@arifa.parts` to Stalwart on `127.0.0.1:2525`. Stalwart sends out through Exim with a cPanel mailbox login, so no SES is needed. |
 | Rootless Podman, not Docker | Podman 5.8 comes with cPanel. Docker would clash with those packages and go around the CSF firewall. Containers never run as root. |
 | `docker-compose` talking to Podman | It reads the repo's compose files unchanged, and supports far more of them than `podman-compose`. |
@@ -153,7 +156,14 @@ for d in api crm cms files; do
 done
 /usr/local/cpanel/bin/autossl_check --user=arifaparts
 ```
-*Purpose:* creates the DNS records (DNS is on this server) and free certificates. Wait until **WHM → SSL/TLS → Manage AutoSSL → Manage Users → arifaparts** shows the four certificates.
+*Purpose:* creates the subdomains in cPanel's DNS zone and asks AutoSSL for free certificates. Wait until **WHM → SSL/TLS → Manage AutoSSL → Manage Users → arifaparts** shows the four certificates.
+
+AutoSSL can only issue a certificate for a name that public DNS already knows. On 23 Dec, the first run for cms and files failed with `No local authority` / `does not resolve to any IP addresses on the internet` / `TOTAL_DCV_FAILURE`. Minutes later the names resolved publicly, and the second run issued both certificates. So:
+```bash
+for d in api crm cms files; do echo "$d -> $(dig +short $d.arifa.parts @8.8.8.8)"; done   # 🔍 each: 162.0.220.29
+/usr/local/cpanel/bin/autossl_check --user=arifaparts                                    # run again until "TLS Status: OK"
+```
+If a name still doesn't resolve after about 30 minutes, add an **A** record pointing to `162.0.220.29` at the DNS host that `dig +short NS arifa.parts` names.
 
 **R8 ⚙️🔄 Apache routing** (only after the certificates exist)
 ```bash
@@ -197,6 +207,16 @@ https_redirect files.arifa.parts
 ```
 Only if it says `Syntax OK`: 🔄 `/scripts/restartsrv_httpd`
 
+Two lessons from 23 Dec:
+- **The WHM Terminal can garble a long paste on screen.** After pasting, check the result itself:
+  ```bash
+  ls /etc/apache2/conf.d/userdata/ssl/2_4/arifaparts/ /etc/apache2/conf.d/userdata/std/2_4/arifaparts/   # 🔍 four folders in each
+  grep -c flushpackets /etc/apache2/conf.d/userdata/ssl/2_4/arifaparts/api.arifa.parts/kairox.conf        # 🔍 1
+  grep -c no-gzip      /etc/apache2/conf.d/userdata/ssl/2_4/arifaparts/api.arifa.parts/kairox.conf        # 🔍 1
+  ```
+  If in doubt, `cat` each `kairox.conf` and compare it with the block above, or paste the block in smaller pieces.
+- **Without the restart, Apache keeps the old settings.** cms and files then answer `200` with cPanel's empty default page, not 503 / 404.
+
 *Purpose:*
 - HTTPS traffic for each subdomain goes to the container's port on `127.0.0.1`. Plain HTTP is redirected to HTTPS. `/.well-known` stays out of the proxy, so AutoSSL can renew the certificates.
 - **api:** `flushpackets=on` and `no-gzip` let the website chat's streamed answer (Server-Sent Events) reach the visitor word by word, instead of all at the end.
@@ -206,11 +226,29 @@ Only if it says `Syntax OK`: 🔄 `/scripts/restartsrv_httpd`
 
 To undo if `httpd -t` fails: `rm -rf /etc/apache2/conf.d/userdata/*/2_4/arifaparts/{api,crm,cms,files}.arifa.parts && /scripts/rebuildhttpdconf`
 
-**R9 🔍 Check** from your PC: `curl -I https://api.arifa.parts` should give **503** with a valid certificate. That's correct for now: Apache works, and the app isn't started yet.
+**R9 🔍 Check** (on the server or from your PC):
+```bash
+for d in api crm cms files; do echo "$d: $(curl -s -o /dev/null -w '%{http_code} ssl=%{ssl_verify_result}' https://$d.arifa.parts/)"; done
+curl -s -o /dev/null -w 'media: %{http_code}\n' https://files.arifa.parts/arifapack/cms/media/test.jpg
+for d in cms files; do echo "http $d: $(curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}' http://$d.arifa.parts/)"; done
+```
+Expected now:
+- **api, crm, cms: `503 ssl=0`**. Apache works and the certificate is valid; the app isn't started yet.
+- **files: `404 ssl=0`**. Only the media path is passed on, and `media` gives 503 until MinIO runs.
+- **http: `301 -> https://…`**.
+
+On 23 Dec api, crm and cms gave 503. The files answer is still to be confirmed.
 
 **R10 ⚙️🔄 Exim: mail for `sales@arifa.parts` goes to Stalwart**
 
-First save the current settings: **WHM → Service Configuration → Exim Configuration Manager → Backup**. Then open **Advanced Editor**.
+**First, check that no SES setting is left.** The 10 Dec meeting, under the SES plan, changed nothing in Exim. Its only mail change was `kx` in `SMTP_ALLOWUSER` (R5). That stays, because Stalwart sends out on port 465 as `kx`.
+```bash
+grep -n -i -E 'amazonaws|email-smtp|amazonses' /etc/exim.conf.local /etc/exim.conf.localopts   # 🔍 nothing
+grep -i '^smarthost_routelist' /etc/exim.conf.localopts                                        # 🔍 empty after the = (or no line)
+exim -bt test@gmail.com                                                                        # 🔍 Google's MX hosts, no amazonaws.com
+```
+
+Then save the current settings: **WHM → Service Configuration → Exim Configuration Manager → Backup**. Then open **Advanced Editor**.
 - In the box **PREROUTERS**, paste:
   ```
   kx_sales_to_stalwart:
@@ -235,6 +273,41 @@ First save the current settings: **WHM → Service Configuration → Exim Config
 Check with 🔍 `exim -bt sales@arifa.parts`. It must name the router `kx_sales_to_stalwart` and the transport `kx_smtp_2525`.
 
 *Purpose:* a buyer's reply to `sales@arifa.parts` reaches Stalwart, where the app reads it. Every other address of the domain is delivered as today. Until Stalwart runs (step C4), Exim keeps that mail in its queue and retries for days, so nothing is lost if C4 follows within a day or two.
+
+**More checks after R10** (all passed on 23 Dec):
+```bash
+exim -bt info@arifa.parts                         # 🔍 as before (an unknown address goes to the account's default address)
+exim -bt -f sales@arifa.parts test@gmail.com      # 🔍 router dkim_lookuphost, transport dkim_remote_smtp
+ls -l /var/cpanel/domain_keys/private/arifa.parts # 🔍 the DKIM key exists
+```
+`exim -bt test@gmail.com` without `-f` shows `lookuphost` / `remote_smtp`. That's expected: the test sender is then `root@<hostname>`, and the hostname has no DKIM key.
+
+**A real test.** Start a live view, send a mail from any Gmail address to `sales@arifa.parts`, then stop the view with Ctrl+C:
+```bash
+tail -f /var/log/exim_mainlog | grep --line-buffered -i 'arifa.parts'
+```
+Expected: `<= …@gmail.com H=mail-…google.com … for sales@arifa.parts`, then `== sales@arifa.parts R=kx_sales_to_stalwart T=kx_smtp_2525 defer` ("Connection refused", or "retry time not reached"). That's correct until C4. The server's clock is UTC.
+
+**Delete the test mails before C4**, or the app will treat them as a buyer's first emails:
+```bash
+exim -bp | grep -B1 -i 'sales@arifa.parts'   # 🔍 the queued test mails and their ids
+exim -Mrm <id> <id>                          # ⚙️ remove them
+```
+
+**Without root** (as `kx`, or from your PC), before C4:
+- 🔍 **Public mail records.** The server is not the domain's public nameserver (Part 1), so cPanel's Email Deliverability "Install" / "Repair" buttons are not proof. Check what the internet sees:
+  ```bash
+  dig +short TXT default._domainkey.arifa.parts @8.8.8.8   # "v=DKIM1; k=rsa; p=…"
+  dig +short TXT arifa.parts @8.8.8.8                      # one v=spf1 line that covers 162.0.220.29
+  ```
+  If one is missing, copy its Name and Value from cPanel → Email Deliverability → **arifa.parts**, and add it as a TXT record at the DNS host that `dig +short NS arifa.parts` names. The page has to say **Domain: arifa.parts**: the server's hostname, `nc-ph-3106.arifagroup.com`, is listed too, and its warnings don't matter here.
+- 🔍 **The route out, exactly as Stalwart will use it.** As `kx` over SSH, with the P5 mailbox password. curl asks for it. Don't add `-v`, because that prints the login.
+  ```bash
+  printf 'From: sales@arifa.parts\nTo: <your Gmail>\nSubject: Kairox outbound test\nDate: %s\n\nOutbound test. Do not reply.\n' "$(date -R)" > /tmp/kxtest.eml
+  curl -sS --ssl-reqd --crlf --url smtps://mail.arifa.parts:465 --user sales@arifa.parts \
+       --mail-from sales@arifa.parts --mail-rcpt <your Gmail> --upload-file /tmp/kxtest.eml && rm /tmp/kxtest.eml
+  ```
+  No output means it was sent. In Gmail, open it → ⋮ → **Show original**: you want SPF, DKIM (`arifa.parts`) and DMARC all **PASS**. Don't reply to it: the reply would wait in the queue for the app.
 
 ## Part 4. As `kx`: one-time set-up (you, over SSH)
 
@@ -417,49 +490,31 @@ Test from your PC: `ssh -i "%USERPROFILE%\.ssh\kx_deploy_backend" kx@162.0.220.2
 - `kx-stack.sh` also accepts only Arifa's four image names.
 - A leaked key can, at worst, redeploy an older Arifa image. One key per repo can be removed alone.
 
-**K12 ⚙️ The backup and file-store settings** (all `0600` in `~/secrets`)
+**K12 ⚙️ The backup and file-store settings** (all `0600` in `~/secrets`; examples in `infra/cpanel/env/`)
 ```bash
-(umask 077; cat > ~/secrets/storage.env <<'EOF'
-MINIO_ROOT_USER=kx-root
-MINIO_ROOT_PASSWORD=<the same value as in compose.env>
-KX_STORAGE_BUCKET=arifapack
-KX_BACKUP_BUCKET=kx-backups
-KX_STORAGE__ACCESS_KEY_ID=kx-app
-KX_STORAGE__SECRET_ACCESS_KEY=<openssl rand -hex 32; the same value goes to pack.env>
-KX_BACKUP_PUSH_KEY_ID=kx-backup-push
-KX_BACKUP_PUSH_SECRET=<the same value as in compose.env>
-KX_BACKUP_PRUNE_KEY_ID=kx-backup-prune
-KX_BACKUP_PRUNE_SECRET=<openssl rand -hex 32>
-EOF
-)
-(umask 077; cat > ~/secrets/backup.env <<'EOF'
-KX_BACKUP_PASSPHRASE=<openssl rand -hex 32; keep a copy offline>
-KX_BACKUP_BUCKET=kx-backups
-KX_BACKUP_PUSH_KEY_ID=kx-backup-push
-KX_BACKUP_PUSH_SECRET=<as in storage.env>
-KX_BACKUP_PRUNE_KEY_ID=kx-backup-prune
-KX_BACKUP_PRUNE_SECRET=<as in storage.env>
-KX_BACKUP_HEARTBEAT_URL=<a Healthchecks.io check, daily>
-KX_RESTORE_HEARTBEAT_URL=<a Healthchecks.io check, monthly>
-EOF
-)
-(umask 077; cat > ~/secrets/walg-prune.env <<'EOF'
-WALG_S3_PREFIX=s3://kx-backups/backups/postgres
-AWS_ENDPOINT=http://minio:9000
-AWS_REGION=us-east-1
-AWS_S3_FORCE_PATH_STYLE=true
-AWS_ACCESS_KEY_ID=kx-backup-prune
-AWS_SECRET_ACCESS_KEY=<as in storage.env>
-WALG_LIBSODIUM_KEY=<as in compose.env>
-WALG_LIBSODIUM_KEY_TRANSFORM=hex
-EOF
-)
-(umask 077; cat > ~/secrets/pg-health.env <<'EOF'
-KX_PG_HEALTH_URL=<a Healthchecks.io check, period 10 min, grace 10 min>
-KX_DISK_PATH=/home/kx/.local/share/containers /home/kx/kx-storage
-EOF
-)
+cd ~/secrets
+for f in storage backup walg-prune pg-health; do install -m 0600 ~/kairox/infra/cpanel/env/$f.env.example $f.env; done
+g() { grep -m1 "^$1=" "$2" | cut -d= -f2-; }          # read one value from a file
+s() { sed -i "s|^$1=CHANGE\$|$1=$2|" "$3"; }           # fill one CHANGE line
+# from compose.env (made in K5)
+s MINIO_ROOT_PASSWORD   "$(g MINIO_ROOT_PASSWORD compose.env)"   storage.env
+s KX_BACKUP_PUSH_SECRET "$(g KX_BACKUP_PUSH_SECRET compose.env)" storage.env
+s KX_BACKUP_PUSH_SECRET "$(g KX_BACKUP_PUSH_SECRET compose.env)" backup.env
+s WALG_LIBSODIUM_KEY    "$(g WALG_LIBSODIUM_KEY compose.env)"    walg-prune.env
+# new keys, each copied where it is also needed
+app=$(g KX_STORAGE__SECRET_ACCESS_KEY pack.env)                    # the app's key: the one in pack.env (K6),
+[ "$app" = CHANGE ] && app=$(openssl rand -hex 32)                  # or a new one if pack.env still says CHANGE
+prune=$(openssl rand -hex 32)
+s KX_STORAGE__SECRET_ACCESS_KEY "$app" storage.env
+s KX_STORAGE__SECRET_ACCESS_KEY "$app" pack.env
+s KX_BACKUP_PRUNE_SECRET "$prune" storage.env
+s KX_BACKUP_PRUNE_SECRET "$prune" backup.env
+s AWS_SECRET_ACCESS_KEY  "$prune" walg-prune.env
+s KX_BACKUP_PASSPHRASE "$(openssl rand -hex 32)" backup.env        # keep a copy offline
+grep -n CHANGE storage.env backup.env walg-prune.env pg-health.env
 ```
+- The `grep` must show only the three Healthchecks.io lines: `KX_BACKUP_HEARTBEAT_URL` (daily), `KX_RESTORE_HEARTBEAT_URL` (monthly) and `KX_PG_HEALTH_URL` (period 10 min, grace 10 min). Paste each check's ping URL there, or leave the line empty until go-live (empty = no ping).
+- Keep an offline copy of `KX_BACKUP_PASSPHRASE`, `WALG_LIBSODIUM_KEY` and `MINIO_ROOT_PASSWORD`: no restore without them.
 Install rclone for `kx` (used by the volume backup), without root:
 ```bash
 cd /tmp && curl -fsSLO https://downloads.rclone.org/rclone-current-linux-amd64.zip \
@@ -688,6 +743,8 @@ sed -i "s|/run/user/UID|/run/user/$(id -u)|" ~/secrets/kx.crontab && crontab ~/s
 | no CMS subdomain, no files subdomain | `cms.` and `files.` in R7 / R8 | the CMS screens and the media they upload |
 | Stalwart sends through Amazon SES (`mail.env`: SES password) | sends through Exim (`mail.arifa.parts:465`, a cPanel mailbox); `mail.env` has only the first-start admin; the base compose file no longer requires the SES password | Exim owns port 25 and signs DKIM; no AWS account needed |
 | "I'll write the router text when you reach this step" | R10: the router and transport | the 21 Dec session |
+| "DNS is on this server" (R7) | AutoSSL: "No local authority" for arifa.parts. New names and the mail records count only once `dig … @8.8.8.8` shows them (R7, R10). | the 23 Dec root session |
+| R9: only `curl -I https://api.arifa.parts` | all four names, the files media path and the HTTP redirect; the paste and restart checks after R8 | the 23 Dec root session: the first R8 paste was garbled and the restart was missed |
 | overrides and `kx-stack.sh` written by hand in `~/kx-cpanel` | in the repo, `infra/cpanel/`, checked by CI | no drift; reviewed changes |
 | `kxs deploy <image>` with a tag, `docker-compose pull` | `kxs deploy app …` or `kxs deploy web …`, always `<ref@digest>`: pull first, digest only, Arifa's images only, history log, health wait | M1: one exact image; rollback from the log |
 | "Later, GitHub Actions can run this over SSH" | K11 + Part 7: forced-command deploy keys, the `production` environment | the release pipeline (replaces the Coolify API) |
