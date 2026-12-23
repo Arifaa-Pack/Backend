@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Monthly restore test of the Stalwart volume backups (M14, live-test infra review 18 Nov). backup/volumes-to-r2.sh
+# Monthly restore test of the Stalwart volume backups (M14, live-test infra review 18 Nov). backup/volumes-backup.sh
 # proves an upload happened; this proves the newest copy can be read back and that Stalwart opens it:
-#   1. fetch the newest stalwart-etc / stalwart-data tarballs from R2 and decrypt them (rclone crypt)
+#   1. fetch the newest stalwart-etc / stalwart-data tarballs from the backup bucket (#360: the server's MinIO in
+#      v1, R2 before v2) and decrypt them (rclone crypt)
 #   2. unpack them into two scratch volumes (never the live ones)
 #   3. check config.json and the RocksDB files (CURRENT, MANIFEST-*) are there
 #   4. start a scratch Stalwart on those volumes on an --internal network with no egress, so nothing it holds in
@@ -12,7 +13,8 @@
 #   set -a; . /opt/kx/secrets/backup.env; set +a; bash /opt/kx/infra/server/backup/volumes-restore-test.sh
 #
 # Environment:
-#   R2_BUCKET, KX_BACKUP_PASSPHRASE, KX_BACKUP_REMOTE    as for volumes-to-r2.sh
+#   KX_BACKUP_BUCKET, KX_BACKUP_PASSPHRASE, KX_BACKUP_S3_ENDPOINT, KX_BACKUP_PUSH_KEY_ID / _SECRET,
+#   KX_BACKUP_REMOTE             as for volumes-backup.sh (backup.env; reading needs only the push key)
 #   KX_IMG_STALWART              image to test with (default stalwartlabs/stalwart:v1.1.1, = compose.mail.yml)
 #   KX_RESTORE_HEARTBEAT_URL     optional: heartbeat pinged on success (monthly period)
 #   KX_RESTORE_KEEP              1 = leave the scratch container running for a manual look (remove it afterwards
@@ -20,9 +22,9 @@
 #                                docker volume rm kx-restore-test-etc kx-restore-test-data)
 set -euo pipefail
 
-BUCKET="${R2_BUCKET:?set R2_BUCKET}"
+# shellcheck source-path=SCRIPTDIR source=remotes.sh
+. "$(dirname "$0")/remotes.sh"   # BUCKET, REMOTE and the kxs3 remote (#360)
 PASSPHRASE="${KX_BACKUP_PASSPHRASE:?set KX_BACKUP_PASSPHRASE}"
-REMOTE="${KX_BACKUP_REMOTE:-r2}"
 IMAGE="${KX_IMG_STALWART:-stalwartlabs/stalwart:v1.1.1}"
 HEARTBEAT_URL="${KX_RESTORE_HEARTBEAT_URL:-}"
 KEEP="${KX_RESTORE_KEEP:-0}"
@@ -55,7 +57,7 @@ done
 # 1. newest copy of each (names sort by their UTC stamp)
 for key in stalwart-etc stalwart-data; do
   file="$(rclone lsf kxvol: --include "${key}-*.tar.gz" | sort | tail -n 1)"
-  [[ -n "$file" ]] || die "no ${key} backup in R2"
+  [[ -n "$file" ]] || die "no ${key} backup in ${REMOTE}:${BUCKET}"
   rclone copy "kxvol:${file}" "$WORK/" || die "download or decrypt of ${file} failed"
   echo "$(date -u +%FT%TZ) restore test: ${file} ($(stat -c %s "$WORK/$file") bytes)"
   mv "$WORK/$file" "$WORK/${key}.tar.gz"

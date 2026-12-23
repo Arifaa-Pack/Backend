@@ -1,0 +1,20 @@
+........................................................................ [ 53%]
+...............................................................          [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.00s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+1.28s call     packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_opt_out_sends_one_confirmation
+0.99s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.82s teardown packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_the_crm_stops_followups_by_event
+0.61s call     packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_no_more_followups_from_ready_to_close_on[WON]
+0.33s call     packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_no_more_followups_from_ready_to_close_on[READY_TO_CLOSE]
+0.28s call     packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_below_minimum_pause_alerts_the_salesperson_and_notifies_the_manager
+0.28s setup    packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_no_more_followups_from_ready_to_close_on[READY_TO_CLOSE]
+0.23s setup    packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_below_minimum_pause_alerts_the_salesperson_and_notifies_the_manager
+0.22s setup    packages/kx-core-automation/tests/test_notifications_matrix_db.py::test_section_17_row[9]
+exit=0

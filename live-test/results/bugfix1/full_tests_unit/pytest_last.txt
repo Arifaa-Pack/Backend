@@ -1,0 +1,47 @@
+....................................................................F... [ 42%]
+........................................................................ [ 85%]
+........................                                                 [100%]
+=================================== FAILURES ===================================
+__________________ test_every_event_with_a_handler_is_mapped ___________________
+
+fmap = {'contracts': [{'file': 'packages/kx-core-db/src/kx/core/contracts.py', 'implementations': [{'file': 'packages/kx-core...'file': 'packages/kx-core-crm/src/kx/crm/jobs.py', 'name': 'kx.crm.jobs:periodic_jobs.<locals>.sweep', ...}, ...], ...}
+
+    def test_every_event_with_a_handler_is_mapped(fmap: dict[str, Any]) -> None:
+        mapped = {e["event"]: e for e in fmap["events"]}
+        assert set(PAYLOADS) <= set(mapped)
+        expected = _registered_handlers()
+        for event, names in expected.items():
+            assert event in PAYLOADS, f"{event} is handled but has no payload model"
+            got = {h["name"] for h in mapped[event]["handlers"]}
+            assert got, f"{event} has a handler but the map shows none"
+            assert names <= got
+        for event, entry in mapped.items():  # nothing invented: a mapped handler is a registered one
+            if entry["handlers"]:
+>               assert event in expected
+E               AssertionError: assert 'catalogue.erp_packings_changed.v1' in {'staff.notice_requested.v1': {'kx.automation.handlers:EventHandlers._staff_notice', 'kx.crm.jobs:on_staff_alert'}, 'q...ange_request.raised.v1': {'kx.automation.handlers:EventHandlers._change_requested', 'kx.crm.jobs:on_staff_alert'}, ...}
+
+tests/unit/test_featuremap.py:102: AssertionError
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+tests/unit/test_live_test_fixes.py::test_the_sender_reads_the_quote_pdf_the_crm_uploaded
+  /work/packages/kx-core-crm/src/kx/crm/quotes/pdf.py:608: DeprecationWarning: The 'initial' parameter is deprecated, use 'multiplier' instead
+    wait=wait_exponential_jitter(initial=0.5, max=8),
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+10.51s setup    tests/unit/test_featuremap.py::test_every_contract_protocol_is_mapped_to_its_implementation
+2.21s call     tests/unit/test_v2_core.py::test_voice_processes_install_the_otlp_exporter
+0.67s call     tests/unit/test_v2_core.py::test_gemini_standby_joins_after_claude_only_when_switched_on
+0.21s call     tests/unit/test_api_commit_scope.py::test_every_session_commits_before_the_answer_is_sent
+0.14s call     tests/unit/test_security_fixes.py::test_l2_a_zip_bomb_never_reaches_openpyxl
+0.09s call     tests/unit/test_no_removed_vendors.py::test_removed_vendor_is_not_in_the_code[parameter store]
+0.08s call     tests/unit/test_no_removed_vendors.py::test_removed_vendor_is_not_in_the_code[cloudwatch emf]
+0.08s call     tests/unit/test_cms_author_preview.py::test_issued_token_round_trips_the_name_into_the_principal
+0.07s call     tests/unit/test_webpush.py::test_a_non_ec_key_is_refused
+0.06s call     tests/unit/test_no_removed_vendors.py::test_removed_vendor_is_not_in_the_code[better stack]
+=========================== short test summary info ============================
+FAILED tests/unit/test_featuremap.py::test_every_event_with_a_handler_is_mapped
+exit=1

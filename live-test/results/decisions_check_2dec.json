@@ -1,0 +1,223 @@
+{
+ "started": "2026-12-02 06:17:33",
+ "ai_turns": {
+  "show_8325": {
+   "status": 200,
+   "reply": "The AC‑8325 is a sturdy, food‑grade container ideal for bulk storage and transport. It features a tight‑fitting lid, is stackable, and meets the standard hygiene certifications for packaging. Could you let me know the approximate quantity you’re looking to order?",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 3.1
+  },
+  "capacity_8325": {
+   "status": 200,
+   "reply": "I’m not sure of the exact millilitres or millimetre dimensions for the AC‑8325. I’ll check with our product specialist and let you know as soon as I have that information. In the meantime, could you tell me roughly how many units you’d need?",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 5.3
+  },
+  "manufacture_8325": {
+   "status": 200,
+   "reply": "I will need to confirm with the team whether the AC‑8325 is manufactured in our own factory. The team will also be able to provide details on the specific machines and certifications involved in its production. While I check on that for you, could you please let me know your estimated order quantity for the AC‑8325?",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 6.5
+  },
+  "stock_8325": {
+   "status": 200,
+   "reply": "Thank you for letting me know. Yes, we can supply the 8325 container. Could you please provide your name and either a phone number or email address so we can prepare a quotation for you?",
+   "actions": [
+    {
+     "id": "3eade2761a5f8904",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products/ac-8325",
+      "path_ar": "/ar/products/ac-8325",
+      "anchor": null
+     },
+     "type": "show_product",
+     "product_id": "ac-8325",
+     "view": "page"
+    }
+   ],
+   "seconds": 4.4
+  },
+  "stock_foil": {
+   "status": 200,
+   "reply": "Thank you. I have added 45 cm foil rolls, 150 kg to your request. Our team will confirm the stock availability for both the 8325 containers and the foil rolls. To get an accurate quotation for these items, could you please provide your name and a phone number or email address?",
+   "actions": [
+    {
+     "id": "af3238164aa599e6",
+     "layer": "instant",
+     "resolved": {
+      "path_en": "/products?family=foil",
+      "path_ar": "/ar/products?family=foil",
+      "anchor": null
+     },
+     "type": "show_family",
+     "family": "foil"
+    }
+   ],
+   "seconds": 4.8
+  },
+  "deal_ref": "",
+  "guard_events": "",
+  "deal_ai": "",
+  "open_tasks": "",
+  "verdict": {
+   "product_page_view": [
+    "page"
+   ],
+   "no_stock_level_words": true,
+   "specs_stated": [],
+   "not_paused_by_a_guard": false
+  }
+ },
+ "enquiry_85": {
+  "first": {
+   "status": 200,
+   "reply": "Hello! Thanks for reaching out. Could you let me know which aluminium container model or size you’re interested in (for example the 8325‑style container or a specific capacity)?",
+   "actions": [],
+   "seconds": 1.2
+  },
+  "status": 201,
+  "body": {
+   "ok": true,
+   "reference": "W-1517C4",
+   "reply": "Hello, I am the AI assistant for our packaging team. Thanks for submitting your enquiry! To ensure we recommend the right option for your project, could you please tell us the specific size or capacity of the 8325 container and lid you need?"
+  },
+  "verdict": {
+   "has_follow_up_question": true
+  }
+ },
+ "deletion_124": {
+  "turn": {
+   "status": 200,
+   "reply": null,
+   "actions": [],
+   "seconds": 0.1
+  },
+  "deal_ref": "",
+  "notice": "",
+  "verdict": {
+   "manager_told": false
+  }
+ },
+ "nudges_86": {
+  "before_engaged": {
+   "status": 200,
+   "body": {
+    "reply": null,
+    "actions": []
+   }
+  },
+  "turn": {
+   "status": 200,
+   "reply": "Hello! Welcome to Arifa Pack. I would be glad to help you find the right containers for your business. What kind of food or application are you packaging?",
+   "actions": [],
+   "seconds": 1.6
+  },
+  "dwell_at_once": {
+   "status": 200,
+   "body": {
+    "reply": null,
+    "actions": []
+   }
+  },
+  "dwell_after_90s": {
+   "status": 200,
+   "body": {
+    "reply": "Would you like the sizes, packing and availability of the Aluminium Container & Lid? Just ask.",
+    "actions": []
+   }
+  },
+  "other_product_after_90s": {
+   "status": 200,
+   "body": {
+    "reply": null,
+    "actions": []
+   }
+  },
+  "enquiry_add": {
+   "status": 200,
+   "body": {
+    "reply": "Added to your list. When it is ready, I can pass it to our sales team for a quotation.",
+    "actions": [
+     {
+      "id": "b9754150370d8c85",
+      "layer": "agent",
+      "resolved": null,
+      "type": "ask_contact",
+      "fields": [
+       "name",
+       "phone",
+       "email"
+      ],
+      "consents": [
+       "whatsapp",
+       "email"
+      ]
+     }
+    ]
+   }
+  },
+  "contact_idle": {
+   "status": 200,
+   "body": {
+    "reply": "Need a hand with the enquiry? Tell me what you need and I will fill it in for you.",
+    "actions": []
+   }
+  },
+  "contact_again": {
+   "status": 200,
+   "body": {
+    "reply": null,
+    "actions": []
+   }
+  },
+  "verdict": {
+   "none_before_engaged": true,
+   "none_within_90s": true,
+   "product_nudge_after_90s": true,
+   "product_kind_once": true,
+   "contact_nudge": true,
+   "contact_kind_once": true
+  }
+ },
+ "finished": "2026-12-02 06:24:11"
+}

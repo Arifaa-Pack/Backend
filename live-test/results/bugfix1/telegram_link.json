@@ -1,0 +1,49 @@
+{
+  "scenario": "telegram_link",
+  "failures": [],
+  "passed": [
+    "the AI gave a t.me link",
+    "the bot's webhook took /start <token>",
+    "the bot answered on Telegram",
+    "the Telegram chat joined the website buyer's contact",
+    "the Telegram message updated the same deal (4 units of 1*400 = 1,600 pcs)",
+    "no glued sentences: \"Hello, and welcome to Arifa Pack. I'm the company's AI assis\"",
+    "no price before a quote: \"Hello, and welcome to Arifa Pack. I'm the company's AI assis\"",
+    "answered: 'Hi, I need the 83120 aluminium container'",
+    "no glued sentences: 'Yes, you can carry on there. Please tap this link, which ope'",
+    "no price before a quote: 'Yes, you can carry on there. Please tap this link, which ope'",
+    "answered: 'Can I continue this on Telegram instead?'"
+  ],
+  "turns": [
+    {
+      "buyer": "Hi, I need the 83120 aluminium container, 3 units, for Sharjah",
+      "ai": "Hello, and welcome to Arifa Pack. I'm the company's AI assistant, and a salesperson reviews every quotation.\n\nI've noted 3 units of the 83120 Aluminium Container for delivery to Sharjah. Is this the standard trade pack of 400 pieces per unit, or do you want the retail pack of containers with lids instead?",
+      "error": null
+    },
+    {
+      "buyer": "Can I continue this on Telegram instead? I prefer Telegram.",
+      "ai": "Yes, you can carry on there. Please tap this link, which opens our Telegram and stays valid for 24 hours:\nhttps://t.me/arifapack_test_bot?start=AaJCm0hgcKKjqqRLNLE9xWsTGXPF3wH5aGV3nfbep3w\n\nI also need to correct my last message: I shouldn't have mentioned a pack size, as I haven't confirmed it. The team will confirm packing with you. Could you share a phone number or email so our sales team can reach you?",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00043",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "83120 Aluminium Container, 1 unit = 400 pcs",
+          "sku": "83120-01-ARF-1X400-PCS",
+          "qty": "1600.00",
+          "unit": "pcs"
+        }
+      ]
+    }
+  ],
+  "bot_first": [
+    "Hello, and welcome to Arifa Pack. I'm the company's AI assistant, and a salesperson reviews every quotation.\n\nI've noted 3 units of the 83120 Aluminium Container for delivery to Sharjah. Is that the product you need?"
+  ],
+  "bot_second": [
+    "I've updated the order to 4 units of the 83120 Aluminium Container (1 unit = 400 pcs), for delivery to Sharjah. To have our sales team reach you with the quotation, could you share your phone number or email address?"
+  ]
+}

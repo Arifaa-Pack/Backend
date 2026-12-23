@@ -1,0 +1,73 @@
+== w02_two_products_and_lid: Website buyer: containers with matching lids, plus a tray (two orders)
+  [w02_two_products_and_lid] buyer: Hello, we are a catering company in Sharjah.
+  [w02_two_products_and_lid] AI (4449 ms): Hello, I am the AI sales assistant for Arifa packaging. We supply a full range of aluminium containers, platters, pots, and cling film tailored for catering. Wh
+  [w02_two_products_and_lid] buyer: We need the 650 ml clear rectangular plastic container with its matching lid, 40
+  [w02_two_products_and_lid] AI (25125 ms): Let me check that for you. Which of our products are you looking for?
+  [w02_two_products_and_lid] buyer: We also need the 3180 aluminium tray, 25,000 pieces.
+  [w02_two_products_and_lid] AI (17536 ms): We can certainly supply the 3180 aluminium tray for 50 units (25,000 pcs). I have opened order reference D-2026-00067 for this product. Do you also need the mat
+  [w02_two_products_and_lid] buyer: Everything delivered to Sharjah Industrial Area by 5 February.
+  [w02_two_products_and_lid] AI (25126 ms): Let me check that for you. How would you like to receive the quotation: WhatsApp, email or Telegram?
+  [w02_two_products_and_lid] buyer: I'm Sami Nasser, Sharjah Fine Catering. Send the quotations by email to buyer.f1
+  [w02_two_products_and_lid] AI (13553 ms): I have saved your details and requested the quotation for your 3180 aluminium trays under order reference D-2026-00067. Our team will review it and send it dire
+  [w02_two_products_and_lid] buyer: Yes, that is all correct.
+  [w02_two_products_and_lid] AI (18568 ms): Thank you for confirming your details, Sami. We typically pack the 3180 aluminium trays as 1 unit per carton, which would be 50 cartons for your 50 units (25,00
+  [w02_two_products_and_lid] buyer: That's everything, please prepare the quotations.
+  [w02_two_products_and_lid] AI (12141 ms): Thank you, Sami. I have confirmed your packing of 50 cartons of 1 unit each and requested the quotation for your 3180 aluminium trays under order reference D-20
+  [w02_two_products_and_lid] deals: {'D-2026-00066': 'matching lid for 650 ml clear plastic container + 650 ml clear rectangular plastic container', 'D-2026-00067': '3180 Aluminium Tray'}
+  [w02_two_products_and_lid] PASS  §12, 19 Dec: one order per product: the tray is its own deal
+  [w02_two_products_and_lid] PASS  Q3: the matching lid stays on the container's deal
+  [w02_two_products_and_lid] FAIL  J4: the buyer is told each order's reference - a different carton size? Thank you, Sami. I have confirmed your packing of 50 cartons of 1 unit each and requested the quotation for your 3180 aluminium trays under order reference D-2026-00067. Our t
+  [w02_two_products_and_lid] PASS  J5: preferred channel e-mail from the buyer's words
+== w02_two_products_and_lid: FAILED (3/4 checks)
+== t02_takeover_by_hand: Telegram buyer: the salesperson takes the chat over by hand, then hands it back
+  [t02_takeover_by_hand] Telegram buyer (Yusuf): Good morning, I need 750 ml aluminium containers with lids, 30,000 pieces, for A -> webhook 200
+  [t02_takeover_by_hand] bot (1 message(s)): Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00068 for 30,000 pieces of aluminium containers with lids for Abu Dhabi. 
+
+Coul
+  [t02_takeover_by_hand] Telegram buyer (Yusuf): My name is Yusuf Rahman, Capital Kitchens. My phone is +971 55 432 1098. -> webhook 200
+  [t02_takeover_by_hand] bot (1 message(s)): Thank you, Yusuf Rahman. I have saved your contact details and updated order reference D-2026-00068 for 40 units (30,000 pcs) of the 8357 aluminium containers a
+  [t02_takeover_by_hand] FAIL  the scenario ran to the end (RuntimeError) - sales GET /v1/deals/01a28bdb-d1dd-7697-a628-ba630ec0ce26 -> 403: {"type":"https://errors.kairox.ai/forbidden","title":"Not allowed","status":403,"detail":"this deal is assigned to another salesperson"
+== t02_takeover_by_hand: FAILED (0/1 checks)
+== w03_channel_switch_link_once: Website buyer moves to Telegram: the link works for one account only
+  [w03_channel_switch_link_once] buyer: Hi, I need the 3180 aluminium tray, 15,000 pieces, delivered to Ajman by 12 Febr
+  [w03_channel_switch_link_once] AI (14978 ms): Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00069 for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman. 
+  [w03_channel_switch_link_once] buyer: I am Hana Kareem, Ajman Sweets. Can we continue on Telegram? Please send me the 
+  [w03_channel_switch_link_once] AI (9517 ms): You can continue directly on Telegram using this link:
+
+https://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js
+
+Tapping it opens our Telegr
+  [w03_channel_switch_link_once] PASS  the AI gives the Telegram link
+  [w03_channel_switch_link_once] PASS  J1: the AI says the link is for the buyer's own Telegram only
+  [w03_channel_switch_link_once] Telegram buyer (Hana): /start AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js -> webhook 200
+  [w03_channel_switch_link_once] bot (1 message(s)): Hello Hana, I am Arifa's AI sales assistant. 
+
+We have your request for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman under order referenc
+  [w03_channel_switch_link_once] PASS  J1: the first account that opens the link joins the website buyer's deal
+  [w03_channel_switch_link_once] Telegram buyer (Stranger): /start AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js -> webhook 200
+  [w03_channel_switch_link_once] bot (2 message(s)): Please note: this link is already connected to another Telegram account (each link works for one account only), so we have started a new, separate chat for you 
+  [w03_channel_switch_link_once] PASS  J1: a second account opening the same link does NOT join that buyer
+  [w03_channel_switch_link_once] PASS  J1: the second account is told the link was already used
+  [w03_channel_switch_link_once] PASS  J1: the website buyer keeps the first account's chat
+== w03_channel_switch_link_once: PASSED (6/6 checks)
+== e02_email_target_total: E-mail buyer negotiates with a target total for the whole order (J6)
+  [e02_email_target_total] buyer e-mails: Hello,
+
+We are Najd Packaging Trading, a distributor in Riyadh. Please quote the
+  [e02_email_target_total] AI by e-mail 'Arifaa Pack Requirement Summary D-2026-00071' ['D-2026-00071-1b577a2f089f.pdf']: Hi Faisal Al-Harbi, here's the summary of what we discussed — 50,000 650ML PLASTIC RECTANGULAR CONTAINER CLEAR, delivery to Riyadh. Our team is preparing your q
+  [e02_email_target_total] quote v1 drafted by the CRM: SAR 5753.9000
+  [e02_email_target_total] sales: Revise - delivery '10-14 working days after order confirmation'
+  [e02_email_target_total] sales: approves 'Quote Q-2026-00054 v2 (revision)' (the quote for the buyer)
+  [e02_email_target_total] AI by e-mail 'Re: Quotation request 650 ml containers (0640)' ['v2-a442390e7819cab0.pdf']: Hi Faisal Al-Harbi,
+
+Here is your updated quotation Q-2026-00054 for 50,000 pcs 650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS): SAR 5,753.90
+  [e02_email_target_total] buyer e-mails: Thank you. Our budget is SAR 4,603 in total for the 50,000 pieces. Can you do th
+  [e02_email_target_total] AI by e-mail 'Re: Quotation request 650 ml containers (0640)' : We can offer SAR 55.65 per unit of 500 pcs for the 650ml plastic rectangular clear containers. 
+
+Could you increase your order quantity to help us explore a bet
+  [e02_email_target_total] CRM round: [['0.0921', 'concession']]
+  [e02_email_target_total] PASS  J6: the target total reaches the CRM's rules as a price per piece
+  [e02_email_target_total] PASS  the AI never offers below the minimum
+  [e02_email_target_total] PASS  the AI names no quantity of its own (J6)
+== e02_email_target_total: PASSED (3/3 checks)
+AI spend this call: [['gemini-3.1-pro-preview + gemini-3.8-flash', '11', '0.3208'], ['gemini-3.8-flash', '7', '0.1525'], ['models/gemini-3.8-flash', '1', '0.0000']]

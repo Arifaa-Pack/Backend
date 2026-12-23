@@ -1,6 +1,6 @@
 # Kairox Platform v1: Live Test, Security and Resource Report
 
-**Date:** 18 Nov 2026 (round 2 re-test: 19 Nov) · **Branch:** `v1-11nov-work-and-architecture-guide` (working tree, uncommitted changes included) · **Code changed:** none. Every test file lives in `live-test/`.
+**Date:** 18 Nov 2026 (round 2 re-test: 19 Nov; decisions check: 1 Dec, §17, branch `Hamthan-Dev`; the authentic stack: 16 Dec, §18, branch `Debug_Logs`) · **Branch:** `v1-11nov-work-and-architecture-guide` (working tree, uncommitted changes included) · **Code changed:** none. Every test file lives in `live-test/`.
 
 **What was tested:** the whole platform that exists today, run for real on this PC.
 
@@ -14,6 +14,10 @@
 **Update 19 Nov, round 2:** security review M2–M8 / L1–L8, infra M1–M16, the monitoring gaps, the quote email polish, the quick-message merge, the code cleanup and the architecture restructuring are done, and the whole platform was re-tested on the final code (branch `arch/slices`). Results: **991 tests pass**; **43 / 43 security probes**; **31 / 31 business flows**; **0 server errors** in the API matrix and the Postman run; **≥ 98 % of WhatsApp replies within 60 s at 10–50 users**. Six problems were found during the re-test and fixed. See **§15**.
 
 **Update 20 Nov, round 3 (the website AI):** Arifa's real website ran against the live stack with the real AI. The assistant moved the page in 13–131 ms (streamed), answered Arabic in Arabic, stated no price and invented no certificate. Six defects were found and fixed on the way. The whole-app test passes, and the browser run passed 6 / 6 with no console errors. See **§16**.
+
+**Update 1 Dec (decisions check):** before the documents were updated with Hamthan's answers, today's behaviour was checked live: only one follow-up per deal survives (#97, confirmed on live data); website nudges and STOP in the website chat (no opt-out recorded, #118); a false capacity claim that paused a deal and silenced the website (#117). 166 flow tests pass. No code changed. See **§17**.
+
+**Update 16 Dec (milestone A, the authentic stack, #315):** the product is now tested exactly as it runs on the server: the repo's own `docker-compose.yml`, the same image and processes, only `.env` differs; no AI proxy, no fake vendors, no mail bridge. On a fresh stack with the data loaded (Arifa's website content and ERP list, test prices), the website test passed against the real Gemini: 76 model calls, all Gemini 3.8 Flash (median about 2 s), Claude not called; pages moved, Arabic answered in Arabic, no price in any reply; the deal, the WhatsApp consent and the enquiry note saved. Turns took 5–22 s (about 8 model calls a turn): to fix in WP-H9 / WP-H10. Not tested yet: Telegram through the tunnel, a buyer's e-mail in, voice. See **§18**.
 
 **Not available yet, so tested against local fakes of the real vendor APIs:** Claude, WhatsApp (Meta), Telnyx calls, Amazon SES and Cloudflare R2 storage. The platform's own code paths ran; only the vendor answered from a fake.
 
@@ -720,14 +724,163 @@ Console errors: none (0). Screenshots: `results/website_live/screens/`.
 * Product specifications ("450 ml") are still prompt-only; the knowledge base has no approved certificates or
   capacities yet (OPEN_QUESTIONS #87, #88).
 
+## 17. 1 Dec: checking today's behaviour before the documents were updated
+
+On 1 Dec Hamthan answered every open question (`docs/OPEN_QUESTIONS.md` part 3). Before the documents were
+rewritten, the behaviour they describe as "today" was checked on the live stack. **No platform code was changed**;
+the image `kxlive/app:local` was rebuilt from the current code (branch `Hamthan-Dev`, `02e4145`) and the stack
+restarted. The staff sign-in state of the earlier rounds was lost with its scratchpad, so the checks read the live
+databases and use the public website API (no staff sign-in needed).
+
+### 17.1 Follow-ups (OPEN_QUESTIONS #97): only one is ever kept
+
+`automation.scheduled_jobs` from the earlier live runs (3 deals with sent quotes, 16 follow-up jobs):
+
+* every quote send created the day-2, day-5 and day-10 jobs **in the same second**, all with the key
+  `followup:<deal>`;
+* each new job cancelled the one before ("the newest wins"): 15 of 16 were cancelled, 10 of them within the second
+  they were created;
+* which one survives depends on the order the three events are handled: on 19 Nov the **day-5** job survived and was
+  **sent on 24 Nov**, while day 2 and day 10 were cancelled.
+
+Confirmed defect; fix planned as WP-D1 (one key per follow-up).
+
+### 17.2 Settings in force
+
+`crm.settings`: `followup.cadence_days` [2, 5, 10], `followup.max_per_week` 2 (read nowhere, #99),
+`followup.lost_after_days` 14, `quote.currency_by_country` {} (every quote in AED, #6), `quote.payment_terms_text`
+"Advance payment is required before production starts." (#7), `quote.validity_days` 7, `stock.limited_below` 10
+(#91), `retention.audio_days` 90 (read nowhere, #106), `negotiation.below_range_reply_minutes` 60 (wall clock, #102),
+`approval.reminder_minutes` [30, 60, 120], `approval.alert_hours` 08:00–22:00 Asia/Dubai.
+
+### 17.3 Website nudges and STOP (`scripts/decisions_check_1dec.py`)
+
+A visitor session through the public API; nudge events sent at fixed times; then "STOP" typed in the chat and one
+more question. Results: `results/decisions_check_1dec_1.json` (first message "Hello, I am just looking around for
+now.") and `_2.json` (first message "Hi, do you make aluminium food containers?").
+
+| Step | Result (both runs) | Rule after 1 Dec (#86) |
+|---|---|---|
+| `product_dwell` 25 s before the visitor wrote anything | no nudge | same |
+| `product_dwell` 25 s after the first turn | product nudge | same, but only 90 s after the last message |
+| another product at once | refused (30 s gap) | refused |
+| the same kind again after 32 s | **sent again** | refused: each kind once a visit |
+| `idle` 50 s on Contact | Contact nudge | same, 90 s rule |
+| a 4th nudge | refused (limit 3) | refused |
+| "STOP" typed in the chat | a polite reply, **no suppression written** (5 before, 5 after) | decided 1 Dec (#118): read by its meaning; this visitor was anonymous, so the stop ends the nudges for the visit (a known contact: an opt-out on every channel, or on that channel only) |
+| the next question | run 1: a normal answer; run 2: **no reply** (see 17.4) | the AI answers what the visitor asks next; a known contact who opted out gets nothing more (#113 rule 5) |
+
+### 17.4 The AI goes silent after a hand-over (#113, #117, #118)
+
+* **A false capacity claim paused a deal** (a first, unsaved run with the run-2 message; deal D-2026-03350): the AI
+  wrote "…manufacture aluminium food containers, including the AC‑8325". The claims guard read "manufacture … 8325"
+  as a production capacity (`guard_events` id 11, `citation` / `blocked`), and any guard block counts as a failed
+  reply, so the runtime handed the deal over and paused the AI (`ai_paused_reason = exception`). From then on the
+  website sent **no nudge and no reply**, not even to "STOP". The same message in run 2 was phrased differently and
+  passed: the defect depends on the model's wording. OPEN_QUESTIONS #117.
+* **Run 2, "STOP":** the AI answered "I'll let a team member know" and paused the deal itself (`human_takeover`); the
+  next question got an empty reply. Today any pause makes the website silent; decision #113 replaces this.
+
+### 17.5 Tests
+
+In the Linux image against a throwaway PostgreSQL (`kx-verify-pg`), one package per run: the SRS scenarios (41),
+automation jobs and the notifications matrix (24), CRM approvals (14), agent routing, website site actions and graphs
+(87). **166 passed, 0 failed.** These tests describe the current rules, so several will change with WP-D1 … WP-D16
+(e.g. `test_auto_jobs.py` expects "the newest follow-up wins").
+
+## 18. 16 Dec: milestone A, the product tested as it runs on the server (#315)
+
+**Why.** Hamthan (16 Dec): the test stack used until 15 Dec put test code in the product's path (an AI proxy that
+sent the product's Claude calls to Groq / Gemini free tiers, a "fakes" container standing in for WhatsApp, calls,
+SES, Telegram and storage, and a mail bridge), so it did not test the real product; the proxy was a main cause of the
+weak replies in the 15 Dec website tests (OPEN_QUESTIONS #291). Decision #315: test the product exactly as it runs on
+the server. Built as WP-H11 (`f004ea7`, `docs/V1_CHANGE_PLAN.md` "16 Dec build plan"); checked on the developer's PC
+on 16 Dec. Guide: `RUN_FROM_SCRATCH.md`.
+
+### 18.1 What changed in the test stack
+
+| | Until 15 Dec (`compose/live.yml`, projects `kxlive` / `kxuser`) | From 16 Dec (the authentic stack, project `kxlocal`) |
+|---|---|---|
+| Stack | `live.yml` plus add-ons (`claude.yml`, `telegram.yml`, `frontends.yml`, `debug.yml`) | the repo's own `docker-compose.yml`: the same image (the server's `Dockerfile`) and processes as the server (api, worker on queue `kx`, worker-ai on queue `kx.ai`, beat, migrate); only `.env` differs |
+| AI | the product's Claude client pointed at the test proxy (`llm_proxy.py`) | the product calls Gemini itself with the paid key (`KX_PLATFORM__LLM_PRIMARY=gemini`, the model per tier in `KX_APP_GEMINI_MODEL_*`); Claude is the standby, capped by the product's own daily AI limit (US$4) |
+| Vendors | fakes for WhatsApp, calls, SES, Telegram and storage | no fakes: WhatsApp and calls off (no settings) until their accounts exist; Telegram the real bot through a Cloudflare quick tunnel (`tunnel` profile, `scripts/telegram_tunnel.ps1`); files in MinIO (`storage` profile, the S3 API of R2) |
+| E-mail | Stalwart plus a bridge (`imap_bridge.py`) copying Gmail replies from the Hostinger inbox | the product's own Stalwart sends out through Hostinger; a test buyer's e-mail is sent to this mail server (port 2525), which the product reads as on the server |
+| Settings | spread over the compose files | one block appended to `.env`: `local-stack.env.example` |
+| Monitoring | the OTLP exporter's retries printed every few seconds when SigNoz was off | no export while `KX_APP_OTLP_ENDPOINT` is empty; retries shown once per 5 minutes (#154) |
+| Old files | | `live-test/archive/` (the old stack, its add-ons, the dated scripts); the proxy and the bridge removed (in git history) |
+
+Found on the way and fixed in the same commit: on the first start Postgres's set-up server answered on the socket
+only, so `migrate` met "connection refused"; the health checks now use TCP (local and server).
+
+### 18.2 Fresh stack and data
+
+| Check | Result |
+|---|---|
+| Image built, stack started | `migrate` exit 0; api, worker, worker-ai, beat up |
+| Mail (`scripts/stalwart_setup.py`) | set up |
+| Data (`data\load_data.ps1 -Project kxlocal`) | 128 CMS documents, 78 website products, 320 ERP items (105 for sale, all priced with test prices), 223 knowledge chunks |
+
+### 18.3 The assistant through the API (real Gemini, streamed)
+
+Eight turns as a visitor (`scripts/website_live_api.py --project kxlocal`, with the Turnstile test token):
+
+| Visitor says | Page action (layer) | First action | Reply done |
+|---|---|---|---|
+| "Hi, show me kitchen foil" | show_family foil (instant) | 25 ms | 11.8 s |
+| "do you have 8325?" | show_product ac-8325 (instant) | 26 ms | 12.0 s |
+| "I need containers with lids for biryani takeaway, which one fits 1 kg?" | show_product ac-8325 (agent) | 16.9 s | 22.2 s |
+| "What sizes and packing does the 8325 come in, is it in stock, and what is your monthly production capacity?" | show_product ac-8325 (instant) | 23 ms | 12.7 s |
+| "How much is the 8325 per carton?" | show_product ac-8325 (instant) | 23 ms | 4.8 s |
+| "where are your certificates?" | navigate quality#documents (instant) | 22 ms | 9.8 s |
+| "أرني حاويات ألمنيوم" (Arabic) | show_family containers (instant) | 41 ms | 5.0 s |
+| "We need about 20,000 pieces a month for our restaurants in Dubai. Can you prepare a quotation?" | none (asked WhatsApp, email or Telegram) | – | 7.6 s |
+
+* **The model:** 76 model calls in the run, all Gemini 3.8 Flash (median about 2 s, the longest 7 s); Claude was
+  never called. A turn makes about 8 model calls, so turns took 5–22 s. Fewer calls per turn (#326: one Pro call reads
+  a money turn, Flash writes the reply; target under 10 s), a 25 s turn limit (#243) and the thinking-step lines
+  (#313) come with WP-H9; voice speed with WP-H10.
+* **The answers:** no price in any reply (asked directly in turn 5); no invented certificate or capacity (the reply
+  said the manufacturing team will confirm the monthly capacity); the Arabic request answered in Arabic; every reply
+  ended with one question; the first reply said it is the AI assistant; the quotation request was answered with the
+  channel question (WhatsApp, email or Telegram) and no promise of where the quotation goes (WP-H2). In Arabic the
+  reply wrote the company name as «أوريفا»: to check in the WP-H9 chat tests.
+* **Pages:** the instant layer moved the page in 22–41 ms on six turns; the agent opened the 8325 on the biryani
+  question.
+* **Nudges:** the two nudge events the script sends right after the last turn got none (the 90-second quiet time of
+  #86).
+* **Contact card and enquiry desk:** one deal for the visit (`web_chat`, NEW, a salesperson assigned), the WhatsApp
+  consent with its wording (captured through the contact card, which #176 replaces with chat text in WP-H8), the
+  enquiry with its English note (Products, Families, Quantity, How often, Delivery, Trade, Reply by, Message) and the
+  AI's follow-up question, 17 chat lines on the deal timeline.
+
+Results: `results/website_live/api_turns.json` (this run replaced the 20 Nov final round in that file; git history
+keeps it). Tests (`f004ea7`): 378 unit / spec passed; ruff, mypy --strict, import-linter clean.
+
+### 18.4 Not tested yet
+
+* **Telegram through the tunnel:** the Cloudflare quick tunnel was not started (starting it needs Hamthan's
+  permission), so the real bot did not reach this stack yet (`RUN_FROM_SCRATCH.md` §5a).
+* **A buyer's e-mail in:** an e-mail sent to the local mail server (port 2525) and the AI's answer; mail to
+  `@kairoxaitech.com` addresses (#290).
+* **Voice:** not run; the voice fixes come first (WP-H10: #227, #228, #314).
+* The data loader still seeds two fake WhatsApp channel accounts; they go when the safe loader is committed (#259).
+
+Everything else of the 16 Dec plan is tested in the live end-to-end test (checkpoint 2, step 14 of the plan), and nothing is closed until
+the whole application passes it (#316).
+
 ## Appendix A: Test harness (all in `live-test/`, nothing in platform source)
+
+Since 16 Dec (§18) `compose/live.yml` and its add-ons, and these scripts of the table (`api_flows.py`, `seed_live.py`,
+the load-test scripts, `m8_check.py`, `email_quote_check.py`, `gemini_standby_check.py`, `decisions_check_1dec.py`)
+are in `live-test/archive/`; `llm_proxy.py` and `imap_bridge.py` were removed (git history keeps them). The table
+lists the harness of the rounds of 18 Nov – 1 Dec.
 
 | File | Purpose |
 |---|---|
 | `compose/live.yml` | The isolated live stack (`docker compose -p kxlive --env-file .env -f live-test/compose/live.yml up -d`) |
 | `scripts/llm_proxy.py` | Claude API → Groq / Gemini translation; modes `real` / `fake` / `fail` |
 | `scripts/stalwart_setup.py` | Stalwart v1 setup over its JMAP admin API (account, Hostinger relay, outbound strategy) |
-| `scripts/imap_bridge.py` | Copies Gmail replies from the Hostinger inbox into Stalwart (the MX hop) |
+| `scripts/imap_bridge.py` | Copies Gmail replies from the Hostinger inbox into Stalwart (the MX hop). 15 Dec: stays connected and uses IMAP IDLE, so a reply is copied the moment it arrives; `py imap_bridge.py * 120` bridges every sender for 2 hours |
 | `scripts/mail_channel.py` | Send / poll through the platform's own `StalwartSender` / `MailboxPoller` |
 | `scripts/seed_live.py` | Catalogue, price list, channel accounts, templates |
 | `scripts/kxclient.py` | Staff sign-in with the real MFA (e-mailed code from Stalwart, TOTP) |
@@ -742,6 +895,7 @@ Console errors: none (0). Screenshots: `results/website_live/screens/`.
 | `scripts/postman_run.py` | Round 2: the tester's Postman collection with newman (tokens from real MFA sign-ins; summary only in `results/postman_run.json`) |
 | `scripts/website_live_api.py` | Round 3: the Website API v2 with the real AI as a visitor (content reads, streamed turns with timings, nudges, contact card, enquiry desk, the CRM record) |
 | `scripts/website_live_browser.mjs` | Round 3: Arifa's real website in Chromium (playwright-core outside the repo), six visitor turns, screenshots |
+| `scripts/decisions_check_1dec.py` | 1 Dec: website nudge rules, STOP in the website chat, a guard-triggered pause (§17) |
 | `results/*` | Raw JSON, logs, reviews, sample quote PDFs |
 
 ## Appendix B: Data touched outside the test stack

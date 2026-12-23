@@ -21,6 +21,7 @@ so the hash covers exactly the words the buyer receives.
 from __future__ import annotations
 
 import re
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from kx.automation._shared.channels import Attachment, ChannelError, EmailTransp
 from kx.automation._shared.outbox import emit
 from kx.automation._shared.ports import Clock, MediaStore, TaskScheduler, utc_now
 from kx.automation._shared.settings import AutomationSettings
+from kx.automation.email.mx import DomainCheck
 from kx.automation.models import (
     ChannelAccount,
     InboundMessage,
@@ -46,14 +48,17 @@ from kx.automation.models import (
 )
 from kx.automation.outbound.contact_hours import WEEK, next_followup_slot
 from kx.automation.outbound.ratelimit import Bucket, Decision
-from kx.automation.repo import ThreadRef, advisory_lock, channel_account, is_suppressed, upsert_thread
+from kx.automation.repo import ThreadRef, advisory_lock, channel_account, suppressed_since, upsert_thread
+from kx.automation.telegram.channel import PROVIDER as TELEGRAM_PROVIDER
 from kx.automation.whatsapp.channel import DocumentRef
+from kx.core.causes import with_why
 from kx.core.contracts import PRICED_KINDS, GrantConsumer, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import MessageStatus, QuoteNotDelivered
+from kx.core.followups import MAX_PER_WEEK
 from kx.core.identity import new_id, normalise_address, priced_content_sha256, recipient_hash, sha256_hex
-from kx.core.logging import get_logger
+from kx.core.logging import bind_ids, bound_ids, content, get_logger
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -70,6 +75,7 @@ _INACTIVE: Final = ("blocked", "cancelled", "failed")
 # the limit's loop protection refuses as before).
 REPLY_HOLD_MAX: Final = timedelta(minutes=5)
 _PLACEHOLDER: Final = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+TELEGRAM_CAPTION_LIMIT: Final = 1024  # Bot API: a document caption holds at most 1,024 characters
 
 
 # ---------------------------------------------------------------- ports used only here
@@ -102,6 +108,15 @@ class WhatsAppTransport(Protocol):
     async def upload_media(self, data: bytes, mime_type: str, filename: str) -> str: ...
 
 
+class TelegramTransport(Protocol):
+    """#116: the bot (`kx.automation.telegram.channel.TelegramClient`); addresses are private chat ids."""
+
+    async def send_text(self, chat_id: str, text: str) -> str: ...
+    async def send_document(
+        self, chat_id: str, filename: str, data: bytes, caption: str | None = None
+    ) -> str: ...
+
+
 class TransientDeliveryError(Exception):
     """Raised by `deliver()` so the job store retries later (the same job keeps per-thread order)."""
 
@@ -123,6 +138,14 @@ def render_template(body: str, variables: list[str], params: tuple[str, ...]) ->
         return params[index]
 
     return _PLACEHOLDER.sub(value, body)
+
+
+def template_values(body: str, params: tuple[str, ...]) -> tuple[str, ...]:
+    """The values Meta gets for an approved template: as many as its text has placeholders (Meta refuses
+    more), each on one line (Meta refuses a line break or a tab in a value). #330: a day-10 template
+    registered before its reason variable still goes, without the AI's line."""
+    wanted = len(set(_PLACEHOLDER.findall(body)))
+    return tuple(" ".join(p.split()) for p in params[:wanted])
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,8 +176,12 @@ class OutboundService:
         clock: Clock = utc_now,
         unsubscribe_link: Callable[[str], str] | None = None,
         template_spend: TemplateSpend | None = None,
+        telegram: TelegramTransport | None = None,  # #116; None = Telegram not configured
+        mail_domains: DomainCheck | None = None,  # #144: the MX check of an email's domain
     ) -> None:
         self._db = databases
+        self._telegram = telegram
+        self._mail_domains = mail_domains
         self._settings = settings
         self._grants = grants
         self._kill = kill_switch
@@ -180,19 +207,51 @@ class OutboundService:
 
     # ============================================================ send
     async def send(self, request: OutboundRequest) -> uuid.UUID:
+        """WP-G4a (8 Dec): one line when a message is asked for, one when it is queued or refused (several
+        refusals were raised without any log line, so a reply that never went out left no trace)."""
+        with bound_ids(deal_ref=request.deal_ref, contact_ref=request.contact_ref, channel=request.channel):
+            log.info(
+                "outbound.requested",
+                kind=request.kind.value,
+                requested_by=request.requested_by,
+                template=request.template_name,
+                priced=request.grant_id is not None,
+                **content(body=request.body),
+            )
+            try:
+                return await self._send(request)
+            except RuleViolation as exc:
+                if "message_id" not in exc.extra:  # a stored block is already logged as outbound.blocked
+                    log.warning(
+                        "outbound.refused",
+                        kind=request.kind.value,
+                        reason=exc.extra.get("reason"),
+                        **with_why({}, exc),
+                    )
+                raise
+
+    async def _send(self, request: OutboundRequest) -> uuid.UUID:
         if (existing := await self._existing(request.idempotency_key)) is not None:
+            log.debug("outbound.duplicate", outbound_id=str(existing))
             return existing
         address, rhash = _recipient(request)
+        # #149 (16 Dec): a staff notice may go to Telegram: only to the chat a staff member linked from the
+        # CRM (the CRM puts it in the notice), through the company's one bot; an approval alert stays WhatsApp
+        if request.channel == "telegram" and request.kind is OutboundKind.APPROVAL_ALERT:
+            raise RuleViolation("approval alerts never go to Telegram", reason="channel")
         held = await self._transient_checks(request.channel, rhash, request.kind)
         if request.kind in PROACTIVE_KINDS and await self._kill.engaged("marketing"):  # D35 step 1
             raise RuleViolation("marketing sends are switched off", reason="kill_switch")
+        takes_mail = await self._takes_mail(request.channel, address)  # #144: before the transaction
 
         message_id = new_id()
         async with self._db.transaction(LogicalDb.AUTOMATION) as s:
             account = await channel_account(
                 s,
                 request.channel,
-                "internal_alerts" if request.kind in STAFF_KINDS else "customer",
+                "internal_alerts"
+                if request.kind in STAFF_KINDS and request.channel != "telegram"
+                else "customer",
                 address=address,
                 country=request.buyer_country,
             )
@@ -202,7 +261,8 @@ class OutboundService:
             template = await self._template(s, request)
             await self._template_cap(request, template)
             prepared = await self._prepare(request, address, rhash, template)
-            reason = await self._block_reason(
+            reason = "email_domain" if takes_mail is False else None  # #144: a mistyped domain
+            reason = reason or await self._block_reason(
                 s, request=request, p=prepared, thread=thread, template=template, message_id=message_id
             )
             not_before = None if reason else await self._not_before(s, request, prepared)
@@ -243,6 +303,14 @@ class OutboundService:
             lock=None if in_future else f"thread:{thread.id}",
             at=not_before,
             template_params=request.template_params,
+        )
+        log.info(
+            "outbound.queued",
+            outbound_id=str(message_id),
+            kind=request.kind.value,
+            # a future time = held: contact hours, the weekly follow-up cap or the per-buyer rate limit
+            send_at=not_before.isoformat() if in_future and not_before else "now",
+            held_by_rate_limit=held is not None,
         )
         return message_id
 
@@ -305,10 +373,13 @@ class OutboundService:
     async def _template(self, s: AsyncSession, request: OutboundRequest) -> MessageTemplate | None:
         if request.template_name is None:
             return None
+        # #139 (interim): Telegram has no templates and no 24-hour window: it sends the approved WhatsApp
+        # wording as plain text (rendered by _prepare, sent by _send_telegram)
+        channel = "whatsapp" if request.channel == "telegram" else request.channel
         template = (
             await s.execute(
                 select(MessageTemplate).where(
-                    MessageTemplate.channel == request.channel,
+                    MessageTemplate.channel == channel,
                     MessageTemplate.name == request.template_name,
                     MessageTemplate.language == self._settings.whatsapp.template_language,
                     MessageTemplate.provider_status == "approved",
@@ -344,14 +415,25 @@ class OutboundService:
     ) -> str | None:
         if p.text is None and request.media_s3_key is None:
             raise RuleViolation("message has no content", reason="empty")
-        suppressed = await is_suppressed(s, request.channel, p.rhash, request.contact_ref)
-        if suppressed and not self._opt_out_confirmation(request):
+        since = await suppressed_since(s, request.channel, p.rhash, request.contact_ref)
+        if (
+            since is not None
+            and not self._opt_out_confirmation(request)
+            and not _buyer_restarted(request.kind, thread, since)
+        ):
             return "opt_out"
         if request.channel == "whatsapp" and template is None and not self._session_open(thread):
             return "window_closed"
         if request.kind in PRICED_KINDS:
             return await self._grant_refusal(request, p, message_id)
         return None
+
+    async def _takes_mail(self, channel: str, address: str) -> bool | None:
+        """#144 (16 Dec): an email's domain takes mail (MX); None when not an email, not checked, or DNS did
+        not answer (never a block)."""
+        if channel != "email" or self._mail_domains is None or "@" not in address:
+            return None
+        return await self._mail_domains.takes_mail(address.rsplit("@", 1)[1])
 
     def _session_open(self, thread: ThreadRef) -> bool:
         """Meta allows free-form messages only within 24 h of the buyer's last message."""
@@ -383,7 +465,7 @@ class OutboundService:
             now,
             await self._proactive_times(s, p.address, now),
             self._settings.followup_window(request.buyer_timezone),
-            self._settings.followup.max_per_week,
+            MAX_PER_WEEK,
         )
         return slot if slot > now else None
 
@@ -463,17 +545,45 @@ class OutboundService:
         if claimed is None:
             return
         row, channel, template, in_reply_to = claimed
+        bind_ids(
+            deal_ref=row.deal_ref, contact_ref=row.contact_ref, channel=channel
+        )  # the job knows the id only
+        started = time.perf_counter()
         try:
             provider_id = await self._transmit(row, channel, template, template_params, in_reply_to)
         except ChannelError as exc:
             if exc.retryable and not final_attempt:
+                log.warning(
+                    "outbound.retry",
+                    outbound_id=str(message_id),
+                    kind=row.kind,
+                    error=exc.detail,
+                    **with_why({}, exc),
+                )
                 await self._set_status(message_id, "queued", error=exc.detail)
                 raise TransientDeliveryError(exc.detail) from exc
+            log.warning(
+                "outbound.failed",
+                outbound_id=str(message_id),
+                kind=row.kind,
+                error=exc.detail,
+                **with_why({}, exc),
+            )
             await self._finish(message_id, "failed", None, exc.detail)
             return
         except Exception as exc:
+            log.exception("outbound.failed", outbound_id=str(message_id), kind=row.kind)
             await self._finish(message_id, "failed", None, type(exc).__name__)
             raise
+        log.info(
+            "outbound.sent",
+            outbound_id=str(message_id),
+            kind=row.kind,
+            provider_id=provider_id,
+            template=template.name if template is not None else None,
+            ms=round((time.perf_counter() - started) * 1000),
+        )
+        log.debug("outbound.body", **content(subject=row.subject, body=row.body))
         await self._finish(message_id, "sent", provider_id, None)
         if template is not None and channel == "whatsapp" and self._spend is not None:
             await self._spend.add("wa_templates", Decimal(1))  # D34: every template sent costs money
@@ -494,15 +604,22 @@ class OutboundService:
                 )
             ).one_or_none()
             if found is None or found[0].status != "queued":
+                log.debug(
+                    "outbound.not_queued",
+                    outbound_id=str(message_id),
+                    status=found[0].status if found else None,
+                )
                 return None
             row, channel = found
             if await self._kill.engaged(channel):  # the switch also stops what was already queued
+                log.warning("outbound.cancelled", outbound_id=str(message_id), reason="kill_switch")
                 await self._mark(s, row, "cancelled", block_reason="kill_switch")
                 return None
             if not (await self._limiter.take("channel", channel, self._channel_bucket)).allowed:
                 raise TransientDeliveryError("channel rate limit")
             template = await s.get(MessageTemplate, row.template_id) if row.template_id else None
             if channel == "whatsapp" and template is None and not await self._thread_open(s, row):
+                log.warning("outbound.blocked", outbound_id=str(message_id), reason="window_closed")
                 await self._mark(s, row, "blocked", block_reason="window_closed")
                 return None
             row.status, row.sending_at = "sending", self._now()  # D6: the stuck-send sweep reads sending_at
@@ -531,6 +648,8 @@ class OutboundService:
     ) -> str:
         pdf = await self._media.get(row.media_s3_key) if row.media_s3_key else None
         filename = (row.media_s3_key or "document.pdf").rsplit("/", 1)[-1]
+        if channel == "telegram":
+            return await self._send_telegram(row, pdf, filename)
         if channel == "email":
             attachment = Attachment(filename, "application/pdf", pdf) if pdf is not None else None
             link = self._unsubscribe_link
@@ -552,7 +671,11 @@ class OutboundService:
                 media_id = await self._whatsapp.upload_media(pdf, "application/pdf", filename)
                 document = DocumentRef(filename, media_id=media_id)
             return await self._whatsapp.send_template(
-                row.to_address, template.sent_as, template.language, params, document
+                row.to_address,
+                template.sent_as,
+                template.language,
+                template_values(template.body, params),
+                document,
             )
         if pdf is not None:
             media_id = await self._whatsapp.upload_media(pdf, "application/pdf", filename)
@@ -560,6 +683,19 @@ class OutboundService:
                 row.to_address, DocumentRef(filename, media_id=media_id), caption=row.body
             )
         return await self._whatsapp.send_text(row.to_address, row.body or "")
+
+    async def _send_telegram(self, row: OutboundMessage, pdf: bytes | None, filename: str) -> str:
+        """#116: plain text, or the PDF as a document with the text as its caption. A template row already
+        holds its WhatsApp wording, rendered (#139). Telegram has no delivery receipts: "sent" is final."""
+        if self._telegram is None:
+            raise ChannelError(TELEGRAM_PROVIDER, "Telegram is not configured", retryable=False)
+        body = row.body or ""
+        if pdf is None:
+            return await self._telegram.send_text(row.to_address, body)
+        if len(body) > TELEGRAM_CAPTION_LIMIT:  # a caption holds 1,024 characters: the text goes first
+            await self._telegram.send_text(row.to_address, body)
+            body = ""
+        return await self._telegram.send_document(row.to_address, filename, pdf, caption=body or None)
 
     async def check_quote_delivery(self, message_id: uuid.UUID) -> bool:
         """D32: the priced WhatsApp message has had its wait. Delivered or read: nothing to do. Otherwise
@@ -671,3 +807,26 @@ async def _email_reply_to(s: AsyncSession, thread_id: uuid.UUID) -> tuple[str | 
         return None, None
     subject, message_id = found
     return reply_subject(subject), (message_id or None)
+
+
+# §8.1 step 7: "The buyer writes again later -> a normal conversation restarts, because the buyer started it.
+# Follow-ups resume only after the buyer agrees again." The conversation's own messages may answer a buyer who
+# wrote on this thread after their stop; follow-ups, re-order reminders, order updates (step 5: a fresh
+# consent) and notifications stay blocked. Before (4 Dec audit), every reply was refused for ever, so a buyer
+# who wrote again after STOP heard nothing, although the confirmation said "To restart, message us any time".
+RESTART_KINDS: Final = frozenset(
+    {
+        OutboundKind.REPLY,
+        OutboundKind.QUOTE,
+        OutboundKind.FINAL_QUOTE,
+        OutboundKind.COUNTER_OFFER,
+        OutboundKind.SUMMARY_PDF,
+        OutboundKind.STAFF_REPLY,
+    }
+)
+
+
+def _buyer_restarted(kind: OutboundKind, thread: ThreadRef, stopped_at: datetime) -> bool:
+    return (
+        kind in RESTART_KINDS and thread.last_inbound_at is not None and thread.last_inbound_at > stopped_at
+    )

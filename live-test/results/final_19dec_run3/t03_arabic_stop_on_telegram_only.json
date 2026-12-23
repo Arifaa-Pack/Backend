@@ -1,0 +1,160 @@
+{
+ "key": "t03_arabic_stop_on_telegram_only",
+ "title": "Arabic Telegram buyer says STOP: only Telegram stops",
+ "channels": [
+  "telegram",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the AI answers in Arabic",
+   "ok": true,
+   "detail": "مرحبا بك، أنا المساعد الذكي لشركة عريفة للتغليف وسعيد بخدمتك. يمكننا تزويدك بصواني الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة) والتوصيل إلى الرياض، ورقم طلبك هو D-2026-00075.\n\nهل تحتاج أيضاً إ"
+  },
+  {
+   "label": "#302: the AI asks once whether to stop Telegram",
+   "ok": true,
+   "detail": "هل تريد أن نتوقف عن مراسلتك هنا؟"
+  },
+  {
+   "label": "#127/#302: the stop counts only on Telegram, where it was said",
+   "ok": true,
+   "detail": "['telegram']"
+  },
+  {
+   "label": "#323: the salesperson reads the Arabic lines in English",
+   "ok": true,
+   "detail": "6"
+  }
+ ],
+ "steps": [
+  "01:25:13 UTC  Telegram buyer (Khalid): مرحبا، نحتاج صواني ألمنيوم 3180، الكمية 40000 قطعة، التوصيل إلى الرياض -> webhook 200",
+  "01:25:40 UTC  bot (1 message(s)): مرحبا بك، أنا المساعد الذكي لشركة عريفة للتغليف وسعيد بخدمتك. يمكننا تزويدك بصواني الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة) والتوصيل إلى الرياض، ورقم",
+  "01:25:42 UTC  Telegram buyer (Khalid): اسمي خالد العتيبي، شركة مطاعم الرياض. بريدي الإلكتروني buyer.f193.khalid.0655@ka -> webhook 200",
+  "01:26:06 UTC  bot (1 message(s)): تشرفت بمعرفتك سيد خالد، وتم حفظ بيانات التواصل الخاصة بك وبشركة مطاعم الرياض.\n\nللتأكد فقط، هذه بياناتك المسجلة لدينا:\nالاسم: خالد العتيبي\nالبريد الإلكتروني: buy",
+  "01:26:08 UTC  Telegram buyer (Khalid): STOP -> webhook 200",
+  "01:26:23 UTC  bot (1 message(s)): هل تريد أن نتوقف عن مراسلتك هنا؟",
+  "01:26:25 UTC  Telegram buyer (Khalid): نعم -> webhook 200",
+  "01:27:10 UTC  bot (0 message(s)): "
+ ],
+ "conversation": [
+  {
+   "channel": "telegram",
+   "buyer": "مرحبا، نحتاج صواني ألمنيوم 3180، الكمية 40000 قطعة، التوصيل إلى الرياض",
+   "ai": "مرحبا بك، أنا المساعد الذكي لشركة عريفة للتغليف وسعيد بخدمتك. يمكننا تزويدك بصواني الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة) والتوصيل إلى الرياض، ورقم طلبك هو D-2026-00075.\n\nهل تحتاج أيضاً إلى الأغطية المطابقة لها، وبحلول أي تاريخ تفضل استلام الطلب؟",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "اسمي خالد العتيبي، شركة مطاعم الرياض. بريدي الإلكتروني buyer.f193.khalid.0655@kairoxaitech.com",
+   "ai": "تشرفت بمعرفتك سيد خالد، وتم حفظ بيانات التواصل الخاصة بك وبشركة مطاعم الرياض.\n\nللتأكد فقط، هذه بياناتك المسجلة لدينا:\nالاسم: خالد العتيبي\nالبريد الإلكتروني: buyer.f193.khalid.0655@kairoxaitech.com\nالدولة: السعودية\nكل شيء صحيح؟",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "STOP",
+   "ai": "هل تريد أن نتوقف عن مراسلتك هنا؟",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "نعم",
+   "ai": "",
+   "webhook_status": 200,
+   "delivery": []
+  }
+ ],
+ "deals": [
+  "D-2026-00075"
+ ],
+ "notes": [],
+ "started": "2026-12-19T01:25:06+00:00",
+ "passed": true,
+ "finished": "2026-12-19T01:27:13+00:00",
+ "ai_runs": [
+  {
+   "at": "01:25:19",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 10812,
+   "tokens_in": 21303,
+   "tokens_out": 623,
+   "cost_usd": "0.025613",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"3180\"}",
+     "result": "tray-3180 | Aluminium Tray | ref 3180 | cups-trays | 1 × 500 pcs | trade"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"language\": \"ar\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"tray-3180\"}",
+     "result": "- 3180 ALUMINIUM CONTAINER ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-01-ARF-1X500-PCS\n- 3180 LID ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-03-ARF-1X500-PCS\nTalk about q"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"80\", \"quantity\": \"40000\", \"product_sku\": \"3180-01-ARF-1X500-PCS\", \"product_text\": \"3180 ALUMINIUM CONTAINER ROUND\", \"delivery_city\": \"الرياض\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"SA\"}}",
+     "result": "saved. This is the buyer's order D-20*****75: tell them its order reference with the product in one short phrase, once"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:25:48",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 8059,
+   "tokens_in": 22783,
+   "tokens_out": 204,
+   "cost_usd": "0.020884",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"خالد العتيبي\", \"email\": \"buyer.f193.khalid.0655@kairoxaitech.com\", \"company\": \"شركة مطاعم الرياض\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"delivery_city\": \"الرياض\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28be7-55c9-7075-924b-8e9397c9464c\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":false,\"missing_fields\":[\"needed_by\"],\"level\":null}"
+    }
+   ],
+   "guards": []
+  }
+ ]
+}

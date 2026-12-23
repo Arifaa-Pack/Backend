@@ -16,6 +16,7 @@ from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.crm._shared.api_context import ApiContext
 from kx.crm._shared.journal import Actor
 from kx.crm.texts import service as texts
+from kx.crm.texts.titles import title
 
 # client decision 18 Nov: the manager edits, the MD may too and sees every change; the admin may look
 Viewer = Annotated[Principal, Depends(require_role(Role.MANAGER, Role.MD, Role.ADMIN))]
@@ -31,6 +32,7 @@ class LanguageOut(BaseModel):
 
 class TextOut(BaseModel):
     key: str
+    title: str = ""  # BE-27 (19 Dec): a short title for the screen ("Confirm a stop")
     group: str  # ai | buyer | staff
     note: str
     placeholders: list[str]  # must stay in an edit, e.g. ["hours", "name"]
@@ -65,16 +67,21 @@ class QueuedOut(BaseModel):
     queued: int
 
 
+def _out(row: dict[str, Any]) -> TextOut:
+    """The text with its screen title (BE-27)."""
+    return TextOut.model_validate({**row, "title": title(row["key"])})
+
+
 def router(ctx: ApiContext) -> APIRouter:
     r = APIRouter(prefix="/texts", tags=["message texts"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     @r.get("", response_model=list[TextOut])
     async def list_texts(s: Session, _: Viewer) -> list[TextOut]:
         """Every editable text: the English in use, the built-in English, its placeholders and the state of
         each language. Legal and opt-out wording is not here (not editable)."""
-        return [TextOut.model_validate(texts.as_dict(v)) for v in await texts.list_texts(s)]
+        return [_out(texts.as_dict(v)) for v in await texts.list_texts(s)]
 
     @r.put("/{key}", response_model=TextOut)
     async def edit(key: str, body: TextIn, s: Session, p: Editor) -> TextOut:
@@ -82,13 +89,13 @@ def router(ctx: ApiContext) -> APIRouter:
         translated by the AI. 422 `invalid_text` when a placeholder is missing or added, or an amount with a
         currency is in it."""
         view = await texts.update_english(s, key, body.text, actor=Actor.user(p), now=deps.now())
-        return TextOut.model_validate(texts.as_dict(view))
+        return _out(texts.as_dict(view))
 
     @r.post("/{key}/reset", response_model=TextOut)
     async def reset(key: str, s: Session, p: Editor) -> TextOut:
         """Manager / MD (MFA): back to the built-in wording in every language (the history keeps the
         edits)."""
-        return TextOut.model_validate(texts.as_dict(await texts.reset(s, key, actor=Actor.user(p))))
+        return _out(texts.as_dict(await texts.reset(s, key, actor=Actor.user(p))))
 
     @r.get("/{key}/history", response_model=list[ChangeOut])
     async def history(

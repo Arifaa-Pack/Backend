@@ -1,5 +1,7 @@
 # Plan: measure everything for real (10 fake users) and test the free stack
 
+> **Decided 1 Dec (OPEN_QUESTIONS #73, #106):** nothing is deleted or anonymised for now and no audio is stored (no call recordings). The pruning and retention ideas below were options at the time.
+
 ## Context
 
 The draft document below estimates RAM, disk, CPU and network for the platform, but most numbers are marked (E). You asked for three things:

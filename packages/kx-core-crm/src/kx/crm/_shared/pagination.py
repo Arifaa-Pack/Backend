@@ -13,6 +13,8 @@ from sqlalchemy.orm import InstrumentedAttribute
 from kx.core.errors import RuleViolation
 
 MAX_LIMIT = 100
+# #312 (16 Dec): a cursor from another list, an old page or a typo
+BAD_CURSOR = "this page link (cursor) is not valid for this list: load the list again from the first page"
 
 
 class Page[T](BaseModel):
@@ -28,9 +30,9 @@ def decode_cursor(cursor: str, arity: int) -> list[Any]:
     try:
         values = orjson.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
     except (ValueError, orjson.JSONDecodeError) as exc:
-        raise RuleViolation("invalid cursor") from exc
+        raise RuleViolation(BAD_CURSOR, reason="invalid_cursor") from exc
     if not isinstance(values, list) or len(values) != arity:
-        raise RuleViolation("invalid cursor")
+        raise RuleViolation(BAD_CURSOR, reason="invalid_cursor")
     return values
 
 

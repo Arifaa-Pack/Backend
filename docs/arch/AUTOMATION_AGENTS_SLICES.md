@@ -13,13 +13,13 @@ open one folder and read one feature end to end. Phase 2 first moved only the fe
 modules (`outbound/`, `inbound/`, `optout/`). Phase 2b (19 Nov, on request) gave every feature a folder:
 
 - a slice's main code is `service.py`. A slice that is mainly HTTP routes has `router.py` instead (`admin/`,
-  `webhooks/`, `website/`). A channel adapter is `channel.py` (`whatsapp/`, `email/`, `calls/`);
+  `webhooks/`; `website/` has both). A channel adapter is `channel.py` (`whatsapp/`, `email/`, `calls/`);
 - when the folder took the name of the old module (`alerts.py` → `alerts/`), the folder's `__init__.py` only
   describes the feature (its re-exports were removed in Phase 2c): import from `service.py` / `router.py`;
 - code that several slices use lives in `_shared/`. The ORM (`models.py`, `orm.py`) and the query module
   (`repo.py`) are the data layer under every slice;
 - the app imports each package only through its public surface (`kx/automation/__init__.py`, 33 names;
-  `kx/agents/__init__.py`, 25 names), resolved lazily (PEP 562).
+  `kx/agents/__init__.py`, 27 names), resolved lazily (PEP 562).
 
 The code was moved, not edited: no behaviour change. In a moved file only import lines changed
 (`OutboundService`'s file is byte-identical), and `FollowUps` was cut out of `handlers.py` unchanged (checked by
@@ -50,18 +50,18 @@ schedule table), `models.py` (ORM), `repo.py` (queries), `retention.py`, `__init
 
 | Slice | What it is (SRS) | Files | Was |
 | --- | --- | --- | --- |
-| `runtime/` | The turn engine: one inbound buyer turn → route → one idempotent run → guarded reply; run bookkeeping, per-run context, the role middleware | `service.py` (AgentService, GraphRunner), `runs.py`, `context.py`, `middleware.py` | `service.py`, `runs.py`, `context.py`, `middleware.py` |
-| `router/` | The deterministic router (the Orchestrator role): which graph answers; no LLM decides | `service.py` | `orchestrator.py` |
+| `runtime/` | The turn engine: one inbound buyer turn → route → one idempotent run → guarded reply; run bookkeeping, per-run context, the role middleware; the next question from the deal when no model can write one, and the website's channel step (WP-H2, WP-H3, 15 Dec) | `service.py` (AgentService, GraphRunner), `runs.py`, `context.py`, `middleware.py`, `next_step.py` (15 Dec) | `service.py`, `runs.py`, `context.py`, `middleware.py` |
+| `router/` | The deterministic router (the Orchestrator role): which graph answers, from the deal's state alone; no LLM and, since 16 Dec (#301, WP-H9a), no word list decides: the graph that answers reads the buyer's words (the deal graph's one SMART reading after a quote) | `service.py` | `orchestrator.py` |
 | `graphs/` | LangGraph graphs: conversation, quotation (interrupt / resume), deal | `conversation.py`, `quotation.py`, `deal.py`, `compose.py` | (unchanged) |
 | `tools/` | Agent tools over the CrmGateway and the knowledge base; the site, catalogue and specialist tools (D55, D56, D61) | `service.py`, `site.py` | `tools.py` |
 | `guard/` | The reply guard: prices, cost wording, injection, length (§11.1; fails closed); the claims guard (no invented certificates or capacities) and the language guard (live test 20 Nov) | `service.py`, `claims.py`, `language.py` | `guard.py` |
-| `llm/` | Model factory: tier → chat model, the provider fallback (D27, D51) | `service.py` | `models.py` (the LLM router, not the ORM) |
+| `llm/` | Model factory: tier → chat model, the provider fallback (D27, D51); Claude or Gemini first, as `KX_PLATFORM__LLM_PRIMARY` says (#315, 16 Dec; the order is built in `arifaa_pack/container.py`) | `service.py` | `models.py` (the LLM router, not the ORM) |
 | `roles/` | The 12 sales roles as data, and the buyer languages (T17) | `registry.py`, `language.py` | `registry.py`, `language.py` |
 | `knowledge/` | Hybrid knowledge search over approved CMS content, and the indexer | `service.py` | `knowledge.py` |
 | `memory/` | Conversation memory: recent turns, rolling summary, the LangGraph checkpointer | `service.py` | `memory.py` |
 | `voice/` | Speech vendor routing by language, the LiveKit worker entrypoint (D52); the bridge that makes a call the visit's own turn (WP-C5) | `service.py`, `bridge.py` | `voice.py` |
-| `website/` | §6 website conversation API (D39 public-endpoint protection): context in, site actions out, SSE, events, contact card, enquiry desk (WP-C3) | `router.py`, `service.py` (the turn, nudges), `enquiry.py` (the desk's fields → CRM) | `website.py` |
-| `site/` | The site map resolver and the site actions (D55, D57): the website's place, the instant layer, every action checked against the CMS site map | `models.py`, `resolver.py`, `actions.py` | (new, 19 Nov) |
+| `website/` | §6 website conversation API (D39 public-endpoint protection): context in, site actions out, SSE, events, contact card (to go in WP-H8, #176), enquiry desk (WP-C3); the visitor's contact details read by rules before the AI answers, one confirm question when in doubt (WP-H7, 15 Dec) | `router.py`, `service.py` (the turn, nudges), `enquiry.py` (the desk's fields → CRM), `contact_reader.py` (15 Dec) | `website.py` |
+| `site/` | The site map resolver and the site actions (D55, D57): the website's place, the instant layer, every action checked against the CMS site map | `models.py`, `resolver.py`, `actions.py` | (new, 20 Nov, WP-C3) |
 | `tracing/` | AI audit trail over OpenTelemetry (D46) | `service.py` | `tracing.py` |
 | `evals/` | §23 eval scenarios and trick prompts; the site navigation cases (`site_nav/cases.json`, checked by `tests/integration/test_site_nav_eval.py`) | `harness.py`, `scenarios/`, `site_nav/` | (unchanged) |
 
@@ -83,7 +83,7 @@ kx.automation                                  kx.agents
   _shared                                        runtime.runs | runtime.middleware | memory
   repo                                           runtime.context
   models                                         knowledge | llm | tracing
-                                                 roles
+                                                 roles | site
 ```
 
 - Automation: no baseline since Phase 2d (19 Nov). `TRANSIENT_REASONS` lives in `_shared/sending.py`, `Attachment`
@@ -94,7 +94,7 @@ kx.automation                                  kx.agents
 - `arifaa_pack` imports no automation or agents slice module, only `kx.automation`, `kx.agents` and the `jobs` /
   `retention` modules they export.
 
-Each rule was proved to fail on a planted import (PROGRESS §2b.28).
+Each rule was proved to fail on a planted import (`docs/archive/ARCH_RESTRUCTURE_LOG.md` §2b.28).
 
 ## Old import paths
 
@@ -120,8 +120,10 @@ None of them works any more. The table of every old path and its new path is in 
 ## `kx.cms` (19 Nov, D54, ADR-0003)
 
 The CMS is its own package with the same rules (feature folders, a public surface, layers in `pyproject.toml`):
-`content/` (`service.py` drafts / publish / versions, `schemas.py` the content model, `reader.py`, `public_router.py`
-`/v1/content/*`, `admin_router.py` `/v1/cms/*`, `drafts.py` product drafts from the CRM workbook), `media/` (R2
-presigned uploads), `manifest/` (the site map), `preview/`, `publish/` (website revalidation), `site_import/`,
-`_shared/` (access, journal, localisation, paths), `models.py` (ORM), `deps.py`. Layers: routers > import / drafts >
-manifest > reads > writes > `_shared` > ORM.
+`content/` (`service.py` drafts / publish / versions, `schemas.py` the content model, `schemas_api.py` the API
+request / response shapes, `reader.py`, `public_router.py` `/v1/content/*`, `admin_router.py` `/v1/cms/*`,
+`drafts.py` product drafts from the CRM workbook), `media/` (`router.py`, `service.py`: S3 presigned uploads),
+`manifest/` (the site map), `preview/`, `publish/` (`revalidate.py`: website revalidation), `site_import/`,
+`_shared/` (access, journal, localisation, paths), `models.py` (ORM), `deps.py`. Public surface:
+`kx/cms/__init__.py`, 17 names; `arifaa_pack` imports only that (rule 3). Layers: routers > `deps` > import / drafts > manifest > reads > writes > content
+schemas > `_shared` > ORM.

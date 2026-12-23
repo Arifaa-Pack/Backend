@@ -1,6 +1,8 @@
 # Runbook: restore the database (and the monthly restore test)
 
-WAL-G keeps 7 nightly base backups plus every WAL segment in R2 (`backups/postgres/`), encrypted with `WALG_LIBSODIUM_KEY`. Any second inside that window can be restored. RAID 1 protects against one disk dying, not against deletes or corruption.
+WAL-G keeps 7 nightly base backups plus every WAL segment in the backup bucket (`backups/postgres/`), encrypted with `WALG_LIBSODIUM_KEY`. Any second inside that window can be restored. RAID 1 protects against one disk dying, not against deletes or corruption.
+
+**#360 (23 Dec): in v1 the backup bucket is the server's own MinIO** (`kx-backups`, `infra/server/stacks/compose.storage.yml`), reached at `http://minio:9000` on the `kx-files` network (from the host: `http://127.0.0.1:9000`). It covers deletes, corruption and bad migrations; **if the server itself is lost, its backups are lost with it** until Cloudflare R2 comes back before v2 (`infra/server/README.md` §7, which also says how to switch these commands back to R2).
 
 **Keys you need for any restore (kept offline, `infra/server/README.md` §7):** `WALG_LIBSODIUM_KEY` (database) and `KX_BACKUP_PASSPHRASE` (volumes). Without them the backups are unreadable.
 
@@ -10,29 +12,29 @@ WAL-G keeps 7 nightly base backups plus every WAL segment in R2 (`backups/postgr
 wal-g backup-push "$PGDATA"
 ```
 
-## Retention (host cron, 02:45 UTC, the delete token)
+## Retention (host cron, 02:45 UTC, the prune key)
 
-The postgres container only holds the push token (H4). Old backups are deleted from the host with the separate delete token, kept in a root-only file `/opt/kx/secrets/walg-prune.env` (`WALG_S3_PREFIX`, `AWS_ENDPOINT`, `AWS_REGION=auto`, `AWS_S3_FORCE_PATH_STYLE=true`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` = the delete token, `WALG_LIBSODIUM_KEY`, `WALG_LIBSODIUM_KEY_TRANSFORM=hex`):
+The postgres container only holds the push key, which cannot delete (H4). Old backups are deleted from the host with the separate prune key, kept in a root-only file `/opt/kx/secrets/walg-prune.env` (`WALG_S3_PREFIX=s3://kx-backups/backups/postgres`, `AWS_ENDPOINT=http://minio:9000`, `AWS_REGION=us-east-1`, `AWS_S3_FORCE_PATH_STYLE=true`, `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` = the prune key `kx-backup-prune`, `WALG_LIBSODIUM_KEY`, `WALG_LIBSODIUM_KEY_TRANSFORM=hex`). With the push key `wal-g delete` deletes nothing **and still exits 0** (tested 22 Dec): check `wal-g backup-list` shows at most 7 full backups after the first week.
 
 ```bash
-45 2 * * *  docker run --rm --env-file /opt/kx/secrets/walg-prune.env kairox/postgres:18 wal-g delete retain FULL 7 --confirm
+45 2 * * *  docker run --rm --network kx-files --env-file /opt/kx/secrets/walg-prune.env kairox/postgres:18 wal-g delete retain FULL 7 --confirm
 ```
 
-The R2 bucket lock (7 days on `backups/postgres/`) refuses deletes of anything newer, whatever the token.
+The backup bucket is versioned (`storage/setup.sh`): a deleted or overwritten object stays as an older version for 7 more days, then MinIO removes it. (With R2, before v2: the R2 bucket lock, 7 days on `backups/postgres/`, refuses deletes of anything newer, whatever the token.)
 
 ## Monthly restore test (first Monday, 30 minutes)
 
 PG18 layout (M9): the volume is mounted at `/var/lib/postgresql` and the cluster lives in the image's `PGDATA`, `/var/lib/postgresql/18/docker`. Never mount at `/var/lib/postgresql/data`: PG18 images refuse to start with it.
 
-1. On the server: `docker run --rm -it --env-file <walg env, incl. WALG_LIBSODIUM_KEY + _TRANSFORM> -v /tmp/restore:/var/lib/postgresql kairox/postgres:18 bash` (default bridge network: it needs R2, nothing on `kx-*`)
+1. On the server: `docker run --rm -it --env-file <walg env, incl. WALG_LIBSODIUM_KEY + _TRANSFORM> -v /tmp/restore:/var/lib/postgresql kairox/postgres:18 bash` (`--network kx-files`: it needs the file store, nothing else on `kx-*`; the env file: `walg-prune.env` or the push key with the same settings, since reading needs no delete right)
 2. Inside: `wal-g backup-fetch "$PGDATA" LATEST && touch "$PGDATA/recovery.signal" && chown -R postgres:postgres /var/lib/postgresql`.
-3. Start it **without archiving** (a test copy must never push WAL into the production prefix): `gosu postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c archive_mode=off -c "restore_command=wal-g wal-fetch %f %p" &`. When recovery ends, check: `select count(*) from pack_crm.crm.deals;`, latest `audit_events.at`, `kx migrate --revision head` would be a no-op. Note the minutes it took: that is the restore part of the RTO (`infra/server/README.md` §5).
+3. Start it **without archiving** (a test copy must never push WAL into the production prefix): `gosu postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c archive_mode=off -c "restore_command=wal-g wal-fetch %f %p" &`. When recovery ends, check: the four databases are there (`gosu postgres psql -l`: `pack_crm`, `pack_automation`, `pack_agents`, `pack_cms`), `gosu postgres psql -d pack_crm -c 'select count(*) from crm.deals'` (Postgres reads one database per connection), latest `crm.audit_events.at`, `kx migrate --revision head` would be a no-op. Note the minutes it took: that is the restore part of the RTO (`infra/server/README.md` §5).
 4. Write the result (date, backup name, minutes, row counts) in `docs/V1_PROGRESS.md` under "restore tests".
 
 ## Real restore (server lost or data corrupted)
 
-1. Stop writers: Coolify → stop `api`, `worker`, `beat`, `voice` (the website shows its "contact us on WhatsApp" page).
-2. New or wiped server: deploy `compose.data.yml` with an **empty** volume, but do not start the app.
+1. Stop writers: Coolify → stop `api`, `worker`, `worker-ai`, `beat`, `voice`, and the Payload `cms` while it remains (it writes `pack_cms` directly) (the website shows its "contact us on WhatsApp" page).
+2. New or wiped server: deploy `compose.storage.yml` first (v1: the backups are in its data directory `/srv/kx-storage`, so this works only if that directory survived; a lost server means no backup until R2 is back, #360), then `compose.data.yml` with an **empty** volume, but do not start the app.
 3. `wal-g backup-fetch "$PGDATA" LATEST` (or a named backup; `PGDATA` = `/var/lib/postgresql/18/docker`), `recovery.signal`, `restore_command = 'wal-g wal-fetch %f %p'`, and for point-in-time `recovery_target_time = '2026-11-20 10:42:00+00'`.
 4. Start postgres, wait for recovery to finish, run `db_bootstrap.sh` (per-role settings, missing roles / databases). The roles keep the passwords they had in the backup; if `pack.env` now holds different ones, run it with `KX_BOOTSTRAP_ROTATE=1`.
 5. **Regenerate PgBouncer's `userlist.txt`** from the restored server, then restart `pgbouncer` (M6: PgBouncer passes SCRAM through only when its verifier is byte-identical to the server's, salt included; a stale line means "password authentication failed" for the app):
@@ -46,11 +48,12 @@ PG18 layout (M9): the volume is mounted at `/var/lib/postgresql` and the cluster
 
 ## Volume restore (Stalwart, Coolify config), the monthly test and the quarterly drill
 
-The nightly copies (`backup/volumes-to-r2.sh`) are encrypted with rclone crypt; file names in R2 are encrypted too.
+The nightly copies (`backup/volumes-backup.sh`) are encrypted with rclone crypt; file names in the bucket are encrypted too.
 
-1. As root, with `/opt/kx/secrets/backup.env` loaded (`set -a; . /opt/kx/secrets/backup.env; set +a`), define the decrypting remote the way the script does:
+1. As root, with `/opt/kx/secrets/backup.env` loaded (`set -a; . /opt/kx/secrets/backup.env; set +a`), define the decrypting remote the way the script does (`remotes.sh` sets `REMOTE` and `BUCKET`: MinIO in v1, R2 with `KX_BACKUP_REMOTE=r2`):
    ```bash
-   export RCLONE_CONFIG_KXVOL_TYPE=crypt RCLONE_CONFIG_KXVOL_REMOTE="r2:${R2_BUCKET}/backups/volumes"
+   . /opt/kx/infra/server/backup/remotes.sh
+   export RCLONE_CONFIG_KXVOL_TYPE=crypt RCLONE_CONFIG_KXVOL_REMOTE="${REMOTE}:${BUCKET}/backups/volumes"
    export RCLONE_CONFIG_KXVOL_PASSWORD="$(printf '%s' "$KX_BACKUP_PASSPHRASE" | rclone obscure -)"
    rclone lsl kxvol: | sort -k2,3 | tail      # newest copies, real names
    rclone copy kxvol:stalwart-data-<STAMP>.tar.gz /tmp/restore/

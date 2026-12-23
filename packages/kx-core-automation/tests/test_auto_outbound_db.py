@@ -194,10 +194,15 @@ async def test_idempotent_replay_returns_same_id(env: Env) -> None:
 
 
 async def test_kill_switch_refuses_without_recording(env: Env) -> None:
+    from structlog.testing import capture_logs
+
     env.kill.off.add("all")
-    with pytest.raises(RuleViolation) as info:
+    with capture_logs() as logs, pytest.raises(RuleViolation) as info:
         await env.service.send(req())
     assert info.value.extra["reason"] == "kill_switch" and await env.rows() == []
+    # WP-G4a (8 Dec): a refusal that stores nothing still leaves a line saying why
+    refused = [e for e in logs if e["event"] == "outbound.refused"]
+    assert [e["reason"] for e in refused] == ["kill_switch"]
 
 
 async def test_rate_limited_refusal_is_transient(env: Env) -> None:
@@ -547,3 +552,35 @@ def test_reply_subject_says_re_once() -> None:
     assert reply_subject("RE: Fwd: AW: Packaging enquiry") == "Re: Packaging enquiry"
     assert reply_subject("Packaging enquiry") == "Re: Packaging enquiry"
     assert reply_subject("Re: ") is None and reply_subject(None) is None
+
+
+class _Domains:
+    """#144: a mail-server check that knows one mistyped domain."""
+
+    async def takes_mail(self, domain: str) -> bool | None:
+        return domain != "gmial.co"
+
+
+async def test_an_email_to_a_domain_without_mail_servers_is_blocked_and_kept(env: Env) -> None:
+    """#144 (16 Dec): a mistyped domain is caught before the email bounces: the message is kept as blocked
+    with its reason `email_domain` (the CRM is told "failed, blocked:email_domain") and nothing is delivered."""
+    service = OutboundService(
+        databases=env.db,
+        settings=AutomationSettings(),
+        grants=env.grants,
+        kill_switch=env.kill,
+        limiter=env.limiter,
+        scheduler=env.scheduler,
+        media=env.media,
+        whatsapp=env.whatsapp,
+        email=env.email,
+        clock=env.clock,
+        mail_domains=_Domains(),
+    )
+    with pytest.raises(RuleViolation) as info:
+        await service.send(req(channel="email", to_address="ahmed@gmial.co", subject="Your enquiry"))
+    assert info.value.extra["reason"] == "email_domain"
+    (row,) = await env.rows()
+    assert (row.status, row.block_reason) == ("blocked", "email_domain") and env.email.sent == []
+    ok = await service.send(req(channel="email", to_address="ahmed@gmail.com", subject="Your enquiry"))
+    assert ok is not None  # a real domain goes on as before

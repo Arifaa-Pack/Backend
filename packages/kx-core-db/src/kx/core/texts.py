@@ -71,9 +71,11 @@ _define(
 _define(
     "ai.manager_60",
     "ai",
-    "Let me check this with our sales team — you'll hear back within 60 minutes during working hours.",
-    "The buyer insists below the minimum: the AI pauses and the team answers (§12.2 rule 4).",
-    ar="دعني أتحقق من ذلك مع فريق المبيعات — ستتلقى رداً خلال 60 دقيقة خلال ساعات العمل.",
+    "Our sales team is reviewing your special price request. They will get back to you as soon as possible.",
+    "The buyer insists below the minimum: an open request; the AI keeps the chat going (§12.2 rule 4, #101, "
+    "#113; 2 Dec: 'as soon as possible'). The fixed sentence only: the AI writes the follow-up question "
+    "(#150, 16 Dec), never a sample or a lid on its own.",
+    ar="يقوم فريق المبيعات لدينا بمراجعة طلب السعر الخاص بك، وسيعودون إليك في أقرب وقت ممكن.",
 )
 _define(
     "ai.handoff",
@@ -84,8 +86,329 @@ _define(
 _define(
     "ai.safe_reply",
     "ai",
-    "Let me check with our sales team.",
-    "When the AI cannot answer (all models down, repeated failure).",
+    "Let me check that for you.",
+    "When the AI cannot answer (all models down, repeated failure). Always followed by one of the next-step "
+    "questions below, so the chat never stops on it (WP-H3, 15 Dec: 'Let me check with our sales team.' "
+    "alone ended the conversation).",
+    ar="دعني أتحقق من ذلك لك.",
+)
+_define(
+    "ai.offer_per_unit",
+    "ai",
+    "Our offer is {currency} {amount} per unit of {pieces} pcs.",
+    "#151 / #243 (17 Dec live test): the counter-offer the CRM made this turn, in fixed words, when the AI's "
+    "own reply left it out, did not come within the website's time limit, or every model failed: the buyer "
+    "always hears an offer before they can accept it. {currency} {amount} = the offer per unit, {pieces} = "
+    "the pieces in one unit.",
+    ar="عرضنا هو {amount} {currency} للوحدة ({pieces} قطعة).",
+)
+_define(
+    "ai.offer_per_piece",
+    "ai",
+    "Our offer is {currency} {amount} per piece.",
+    "The same for an item sold by the piece. {currency} {amount} = the offer per piece.",
+    ar="عرضنا هو {amount} {currency} للقطعة.",
+)
+_define(
+    "ai.assistant_intro",
+    "ai",
+    "I'm {company}'s AI assistant.",
+    "#229 (16 Dec): the first reply of every conversation says it is the company's AI assistant; when the "
+    "AI's own first reply does not say it, this line goes in (after a short greeting). {company} = the "
+    "company's name.",
+    ar="أنا المساعد الذكي لشركة {company}.",
+    hi="मैं {company} का AI सहायक हूँ।",
+    ta="நான் {company}-இன் AI உதவியாளர்.",
+    zh="我是 {company} 的 AI 助手。",
+    si="මම {company} හි AI සහායකයා වෙමි.",
+)
+_define(
+    "ai.contact_check",
+    "ai",
+    "Just to check the details we have for you:\n{details}\nIs everything correct?",
+    "#179 (15 Dec): the contact check, once we hold the buyer's name, a phone or an email and the country: "
+    "the backend fills {details} with the stored values, one per line (the labels below), and only the "
+    "details not confirmed yet (after a correction, only the changed one). The AI never sees the values.",
+    ar="للتأكد فقط، هذه بياناتك المسجلة لدينا:\n{details}\nكل شيء صحيح؟",
+    hi="बस पुष्टि के लिए, हमारे पास आपकी ये जानकारी है:\n{details}\nक्या सब कुछ सही है?",
+    ta="உறுதிப்படுத்த, உங்களைப் பற்றி எங்களிடம் உள்ள விவரங்கள்:\n{details}\nஎல்லாம் சரியா?",
+    zh="确认一下我们登记的您的信息\uff1a\n{details}\n以上信息都正确吗\uff1f",
+    si="තහවුරු කිරීමට, අප සතුව ඇති ඔබගේ විස්තර:\n{details}\nසියල්ල නිවැරදිද?",
+)
+_define(
+    "ai.voice_filler",
+    "ai",
+    "One moment, let me check that for you.",
+    "#314 (16 Dec): said at once on a call when the answer takes over 1.5 s; the reply follows.",
+    ar="لحظة من فضلك، دعني أتحقق من ذلك.",
+    hi="एक पल, मैं आपके लिए यह देख लेता हूँ।",
+    ta="ஒரு நிமிடம், நான் உங்களுக்காக அதைச் சரிபார்க்கிறேன்.",
+    zh="请稍等\uff0c我帮您查一下。",
+    si="මොහොතක්, මම ඔබ වෙනුවෙන් එය පරීක්ෂා කරන්නම්.",
+)
+_define(
+    "ai.voice_filler_product",
+    "ai",
+    "One moment, let me check the {product} for you.",
+    "#314: the same filler when the deal names a product. {product} = the product on the deal.",
+    ar="لحظة من فضلك، دعني أتحقق من {product}.",
+    hi="एक पल, मैं आपके लिए {product} देख लेता हूँ।",
+    ta="ஒரு நிமிடம், நான் உங்களுக்காக {product} சரிபார்க்கிறேன்.",
+    zh="请稍等\uff0c我帮您查一下 {product}。",
+    si="මොහොතක්, මම ඔබ වෙනුවෙන් {product} පරීක්ෂා කරන්නම්.",
+)
+_define(
+    "ai.stop_confirm",
+    "ai",
+    "Do you want us to stop messaging you here?",
+    "#302 (16 Dec): asked once before a channel is stopped (an exact STOP, or a stop the AI read); only the "
+    "buyer's yes stops it, no answer is not a stop. The lawyer checks it with the opt-out texts (#41).",
+    ar="هل تريد أن نتوقف عن مراسلتك هنا؟",
+    hi="क्या आप चाहते हैं कि हम आपको यहाँ संदेश भेजना बंद कर दें?",
+    ta="இங்கே உங்களுக்குச் செய்தி அனுப்புவதை நாங்கள் நிறுத்த வேண்டுமா?",
+    zh="您希望我们停止在这里给您发消息吗\uff1f",
+    si="අපි මෙහි ඔබට පණිවිඩ යැවීම නවත්වන්නද?",
+)
+_define(
+    "ai.delete_confirm",
+    "ai",
+    "Do you want us to delete your data and stop contacting you?",
+    "#303 (16 Dec): asked once before a data-deletion request is carried out; on yes every channel stops, "
+    "the manager is told, the data is hidden at once and erased after 30 days.",
+    ar="هل تريد أن نحذف بياناتك ونتوقف عن التواصل معك؟",
+    hi="क्या आप चाहते हैं कि हम आपका डेटा हटा दें और आपसे संपर्क करना बंद कर दें?",
+    ta="உங்கள் தரவை நீக்கி, உங்களைத் தொடர்புகொள்வதை நிறுத்த வேண்டுமா?",
+    zh="您希望我们删除您的数据并停止联系您吗\uff1f",
+    si="ඔබගේ දත්ත මකා දමා ඔබ හා සම්බන්ධ වීම නවත්වන්නද?",
+)
+_CHECK_LABEL = "#179: a label in the contact check, before the stored value."
+_define("ai.check_name", "ai", "Name", _CHECK_LABEL, ar="الاسم", hi="नाम", ta="பெயர்", zh="姓名", si="නම")
+_define(
+    "ai.check_email",
+    "ai",
+    "Email",
+    _CHECK_LABEL,
+    ar="البريد الإلكتروني",
+    hi="ईमेल",
+    ta="மின்னஞ்சல்",
+    zh="邮箱",
+    si="ඊමේල්",
+)
+_define(
+    "ai.check_phone",
+    "ai",
+    "Phone",
+    _CHECK_LABEL,
+    ar="الهاتف",
+    hi="फ़ोन",
+    ta="தொலைபேசி",
+    zh="电话",
+    si="දුරකථනය",
+)
+_define("ai.check_country", "ai", "Country", _CHECK_LABEL, ar="الدولة", hi="देश", ta="நாடு", zh="国家", si="රට")
+_REGISTERED_NOTE = (
+    "#188 (15 Dec): a detail the visitor typed belongs to another saved buyer; the visitor checked it and it "
+    "stays the same. Never says whose it is."
+)
+_define(
+    "ai.already_registered_phone",
+    "ai",
+    "This phone number is already registered with us with a different email, so we can't use it for you; "
+    "we'll "
+    "use your email as your main channel.",
+    _REGISTERED_NOTE,
+    ar="رقم الهاتف هذا مسجّل لدينا مسبقاً ببريد إلكتروني مختلف، لذلك لا يمكننا استخدامه لك؛ سنستخدم بريدك "
+    "الإلكتروني كوسيلة التواصل الرئيسية.",
+)
+_define(
+    "ai.already_registered_email",
+    "ai",
+    "This email address is already registered with us with a different phone number, so we can't use it for "
+    "you; "
+    "we'll use your phone number as your main channel.",
+    _REGISTERED_NOTE,
+    ar="عنوان البريد الإلكتروني هذا مسجّل لدينا مسبقاً برقم هاتف مختلف، لذلك لا يمكننا استخدامه لك؛ سنستخدم "
+    "رقم "
+    "هاتفك كوسيلة التواصل الرئيسية.",
+)
+_define(
+    "ai.details_registered_both",
+    "ai",
+    "This phone number and this email are both already registered with us with other details, so I can't use "
+    "them here. Please contact {name} directly: {contact}.",
+    "#297 / #300 (15-16 Dec): both details belong to other saved buyers and the visitor checked them; the AI "
+    "gives the salesperson's work phone and email (never a private mobile). {name} = the salesperson, "
+    "{contact} "
+    "= their work phone and email.",
+    ar="رقم الهاتف هذا والبريد الإلكتروني مسجّلان لدينا مسبقاً ببيانات أخرى، لذلك لا يمكنني استخدامهما هنا. "
+    "يرجى "
+    "التواصل مع {name} مباشرةً: {contact}.",
+)
+_STATUS_NOTE = (
+    "#313 (16 Dec): a live line the website chat shows while the AI works, replaced by the answer; never a "
+    "price or an internal detail."
+)
+_define(
+    "ai.status_thinking",
+    "ai",
+    "Preparing your answer…",
+    _STATUS_NOTE,
+    ar="جارٍ إعداد إجابتك…",
+)
+_define(
+    "ai.status_looking_up",
+    "ai",
+    "Looking up {product}…",
+    _STATUS_NOTE + " {product} = what the visitor asked for (a product or a family).",
+    ar="أبحث عن {product}…",
+)
+_define(
+    "ai.status_checking",
+    "ai",
+    "Checking the {product} packing…",
+    _STATUS_NOTE + " {product} = the product's name.",
+    ar="أتحقق من تعبئة {product}…",
+)
+_define(
+    "ai.status_details",
+    "ai",
+    "Checking the details for you…",
+    _STATUS_NOTE,
+    ar="أتحقق من التفاصيل لك…",
+)
+_define(
+    "ai.status_quote",
+    "ai",
+    "Preparing your quotation request…",
+    _STATUS_NOTE,
+    ar="أجهّز طلب عرض السعر…",
+)
+# WP-H7 (15 Dec): the one question when an email or number the visitor typed is in doubt (asked once)
+_define(
+    "ai.confirm_email",
+    "ai",
+    "Just to confirm, is {email} your email address?",
+    "The visitor's email is in doubt (spelled out, several given, an unusual ending): asked once. {email} = "
+    "the address as we read it.",
+    ar="للتأكيد فقط، هل {email} هو بريدك الإلكتروني؟",
+    hi="पुष्टि के लिए: क्या {email} आपका ईमेल पता है?",
+    ta="உறுதிப்படுத்த: {email} உங்கள் மின்னஞ்சல் முகவரியா?",
+    zh="确认一下\uff0c{email} 是您的电子邮箱吗\uff1f",
+    si="තහවුරු කිරීමට: {email} ඔබගේ ඊමේල් ලිපිනයද?",
+)
+_define(
+    "ai.confirm_email_typo",
+    "ai",
+    "Just to check, did you mean {suggestion}? You wrote {email}.",
+    "The visitor's email looks one letter off a known provider (gmial.com, gmail.con): asked once. "
+    "{suggestion} = what they probably meant, {email} = what they wrote.",
+    ar="للتأكد فقط، هل تقصد {suggestion}؟ لقد كتبت {email}.",
+    hi="एक बार जाँच लें: क्या आपका मतलब {suggestion} था? आपने {email} लिखा है।",
+    ta="சரிபார்க்க: நீங்கள் {suggestion} என்று குறிப்பிட்டீர்களா? நீங்கள் {email} என்று எழுதியுள்ளீர்கள்.",
+    zh="确认一下\uff1a您是指 {suggestion} 吗\uff1f您写的是 {email}\u3002",
+    si="පරීක්ෂා කිරීමට: ඔබ අදහස් කළේ {suggestion} ද? ඔබ ලියා ඇත්තේ {email}.",
+)
+_define(
+    "ai.confirm_phone",
+    "ai",
+    "Just to confirm, is {phone} your mobile number?",
+    "The visitor's number was written without its country code (we assumed one) or several were given: "
+    "asked once. {phone} = the number with its country code.",
+    ar="للتأكيد فقط، هل {phone} هو رقم هاتفك المحمول؟",
+    hi="पुष्टि के लिए: क्या {phone} आपका मोबाइल नंबर है?",
+    ta="உறுதிப்படுத்த: {phone} உங்கள் மொபைல் எண்ணா?",
+    zh="确认一下\uff0c{phone} 是您的手机号码吗\uff1f",
+    si="තහවුරු කිරීමට: {phone} ඔබගේ ජංගම දුරකථන අංකයද?",
+)
+# WP-H3 (15 Dec): the follow-up question after a fixed line, chosen from what the deal still needs
+_define(
+    "ai.next_product",
+    "ai",
+    "Which of our products are you looking for?",
+    "Next-step question: no product on the deal yet.",
+    ar="ما المنتج الذي تبحث عنه من منتجاتنا؟",
+)
+_define(
+    "ai.next_quantity",
+    "ai",
+    "How many units of the {product} do you need?",
+    "Next-step question: the product is known, its quantity is not. {product} = the product as the buyer "
+    "named it.",
+    ar="كم وحدة تحتاج من {product}؟",
+)
+_define(
+    "ai.next_channel",
+    "ai",
+    "How would you like to receive the quotation: WhatsApp, email or Telegram?",
+    "Next-step question on the website: the visitor has not said where the quotation should go.",
+    ar="كيف تفضّل أن يصلك عرض السعر: واتساب أم البريد الإلكتروني أم تيليجرام؟",
+)
+# #184 (15 Dec): after the channel, that channel's address, then the name once
+_define(
+    "ai.next_whatsapp",
+    "ai",
+    "What is your WhatsApp number, so we can send the quotation there?",
+    "Next-step question on the website: the visitor chose WhatsApp and we have no number yet (#184).",
+    ar="ما رقم واتساب الخاص بك، لنرسل لك عرض السعر عليه؟",
+)
+_define(
+    "ai.next_email",
+    "ai",
+    "What is your email address, so we can send the quotation there?",
+    "Next-step question on the website: the visitor chose email and we have no address yet (#184).",
+    ar="ما عنوان بريدك الإلكتروني، لنرسل لك عرض السعر عليه؟",
+)
+_define(
+    "ai.next_name",
+    "ai",
+    "May I have your name?",
+    "Next-step question: the buyer's name, asked once in a conversation, naturally (#184).",
+    ar="هل لي أن أعرف اسمك الكريم؟",
+)
+_define(
+    "ai.next_delivery",
+    "ai",
+    "Which city and country should we deliver to?",
+    "Next-step question: no delivery place yet (optional, asked naturally).",
+    ar="إلى أي مدينة ودولة نوصل طلبك؟",
+)
+_define(
+    "ai.next_needed_by",
+    "ai",
+    "By when do you need it?",
+    "Next-step question: the needed-by date, asked once and optional, after product, quantity and delivery "
+    "place (#238).",
+    ar="متى تحتاج إلى الطلب؟",
+)
+_define(
+    "ai.next_transport",
+    "ai",
+    "Will you collect it from our Ajman factory, or should we deliver or ship it to you?",
+    "Next-step question: how the order reaches the buyer, asked once and optional (#322). Freight is never "
+    "priced by the AI: the salesperson adds it as a separate quotation line.",
+    ar="هل ستستلم الطلب من مصنعنا في عجمان، أم تفضّل أن نوصله أو نشحنه إليك؟",
+)
+_define(
+    "ai.next_email_documents",
+    "ai",
+    "Could you also share your email address, so we can send you documents by email too?",
+    "Next-step question on WhatsApp and Telegram: the buyer has no email with us; asked once, after the "
+    "Requirement Summary was sent, with the reason (#298).",
+    ar="هل يمكنك أيضاً مشاركة بريدك الإلكتروني، لنرسل لك المستندات عبر البريد الإلكتروني كذلك؟",
+)
+_define(
+    "ai.next_more",
+    "ai",
+    "Is there anything else you would like to know about the {product}?",
+    "Next-step question when nothing is missing. {product} = the product as the buyer named it.",
+    ar="هل هناك أي شيء آخر تود معرفته عن {product}؟",
+)
+_define(
+    "ai.next_more_general",
+    "ai",
+    "Is there anything else I can help you with?",
+    "Next-step question when nothing is missing and no product is known.",
+    ar="هل هناك أي شيء آخر يمكنني مساعدتك به؟",
 )
 _define(
     "ai.quote_in_preparation",
@@ -104,7 +427,8 @@ _define(
     "ai",
     "Good question — I've passed this to {name}. "
     "You'll get an updated quotation within {hours} working hours.",
-    "A buyer asks for a change the AI may not decide. {name} = the salesperson, {hours} = the SLA.",
+    "A buyer asks for a change the AI may not decide (an open request, #113, #250). The fixed sentence only: "
+    "the AI writes the follow-up question (#150, 16 Dec). {name} = the salesperson, {hours} = the SLA.",
     ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
 )
 _define(
@@ -113,6 +437,107 @@ _define(
     "Thank you — for that quantity I'm preparing a revised quotation; {name} will send it to you shortly.",
     "A quantity in another price tier: a revised quote follows. {name} = the salesperson.",
     ar="شكراً لك — أقوم بإعداد عرض أسعار محدّث لهذه الكمية، وسيرسله لك {name} قريباً.",
+)
+_define(
+    "ai.payment_to_salesperson",
+    "ai",
+    "{name} will go through the payment details with you.",
+    "#7 (1 Dec), #249 (16 Dec): the payment part of a buyer's message. Only the salesperson talks about "
+    "payment; no promise of an updated quotation. The fixed sentence only: the AI writes the follow-up "
+    "question (#150). {name} = the salesperson.",
+    ar="سيتواصل معك {name} لمناقشة تفاصيل الدفع.",
+)
+# D65 (#113) holding lines. #150 (16 Dec, Hamthan): each keeps only its fixed sentence; the AI adds one
+# follow-up question that fits the conversation (never a sample or a lid on its own, never a price).
+_define(
+    "ai.hold_special_price",
+    "ai",
+    "Our sales team is still reviewing your special price request and will get back to you as soon as "
+    "possible.",
+    "D65 (#113): the buyer asks about an open special-price request on any channel. The fixed sentence "
+    "only: the AI writes the follow-up question (#150, 16 Dec), never a sample or a lid on its own.",
+    ar="لا يزال فريق المبيعات يراجع طلب السعر الخاص بك وسيعود إليك في أقرب وقت ممكن.",
+)
+_define(
+    "ai.hold_change_request",
+    "ai",
+    "Our sales team is still reviewing the change you asked for; the new price comes with the revised "
+    "quotation, as soon as possible.",
+    "D65 (#113), #251 (16 Dec): the buyer asks about an open change request (delivery, quantity, print ...) "
+    "or talks price while it is open, on any channel. The fixed sentence only: the AI writes the follow-up "
+    "question (#150).",
+    ar="لا يزال فريق المبيعات لدينا يراجع التغيير الذي طلبته، وسيأتي السعر الجديد مع عرض الأسعار المعدّل "
+    "في أقرب وقت ممكن.",
+)
+_define(
+    "ai.hold_review",
+    "ai",
+    "Our sales team is looking into this and will get back to you as soon as possible.",
+    "D65 (#113): the buyer asks about something the AI handed to the team (a review request). The fixed "
+    "sentence only: the AI writes the follow-up question (#150, 16 Dec).",
+    ar="يتابع فريق المبيعات لدينا هذا الأمر وسيعود إليك في أقرب وقت ممكن.",
+)
+_define(
+    "ai.hold_again",
+    "ai",
+    "{name} is still on it — you'll hear back soon.",
+    "D65 (#113): the same open request asked about again: a shorter line (never word for word), then the "
+    "AI's follow-up question (#150). {name} = the salesperson.",
+    ar="لا يزال {name} يتابع طلبك — ستتلقى رداً قريباً.",
+)
+_define(
+    "ai.hold_again_2",
+    "ai",
+    "Thanks for your patience — our team is still on it.",
+    "D65 (#113): the second variant of the shorter holding line, then the AI's follow-up question (#150).",
+    ar="شكراً لصبرك — لا يزال فريقنا يتابع الأمر.",
+)
+_define(
+    "ai.takeover_fallback",
+    "ai",
+    "Thank you for your message. {name} will get back to you as soon as possible.",
+    "D65 (#113 rule 3): a channel a salesperson took over, no staff reply within the fallback working hours: "
+    "a holding line only, never a price or decision. {name} = the salesperson.",
+    ar="شكراً لرسالتك. سيعود إليك {name} في أقرب وقت ممكن.",
+)
+_define(
+    "ai.order_locked",
+    "ai",
+    "Your order {reference} ({items}) is confirmed and locked at the agreed terms, and {name} is taking "
+    "care of it from here.",
+    "19 Dec (Hamthan): the buyer confirmed the terms twice, so the order is locked (the final quote waits "
+    "for Approval 2, or was approved). Sent when the buyer talks price or terms on it again; the AI's "
+    "question about other products follows. {reference} = the deal number, {items} = what was ordered, "
+    "{name} = the salesperson.",
+    ar="طلبك {reference} ({items}) مؤكد ومثبّت بالشروط المتفق عليها، ويتابعه {name} معك من هنا.",
+)
+_define(
+    "ai.order_locked_urgent",
+    "ai",
+    "If it is urgent, you can reach {name} on {phone}.",
+    "19 Dec (Q1): added after the locked-order line when the salesperson has a work phone in the CRM. "
+    "{phone} = the salesperson's work phone.",
+    ar="إذا كان الأمر عاجلاً، يمكنك التواصل مع {name} على الرقم {phone}.",
+)
+_define(
+    "ai.link_used",
+    "ai",
+    "Please note: this link is already connected to another {channel} account (each link works for one "
+    "account only), so we have started a new, separate chat for you here.",
+    "19 Dec (Hamthan: one phone, one chat): a website buyer's link was opened from a second Telegram account "
+    "or WhatsApp number. Sent before the AI's first answer in the new chat. {channel}: Telegram / WhatsApp.",
+    ar="يرجى الملاحظة: هذا الرابط مرتبط بالفعل بحساب {channel} آخر (كل رابط يعمل لحساب واحد فقط)، لذلك "
+    "بدأنا لك محادثة جديدة ومنفصلة هنا.",
+)
+_define(
+    "ai.chat_taken",
+    "ai",
+    "Please note: this {channel} account is already connected to an earlier conversation with us, so we "
+    "are continuing that conversation here. The website chat stays separate.",
+    "19 Dec: a Telegram chat that already belongs to another buyer opened a website buyer's link; the chat "
+    "stays with its own buyer. Sent before the AI's answer. {channel} = Telegram.",
+    ar="يرجى الملاحظة: حساب {channel} هذا مرتبط بالفعل بمحادثة سابقة معنا، لذلك نتابع تلك المحادثة هنا. "
+    "تبقى محادثة الموقع منفصلة.",
 )
 _define(
     "ai.handover_ack",
@@ -147,6 +572,14 @@ _define(
 
 # ---- buyer messages that carry the quote PDF and the Requirement Summary ----
 _define(
+    "buyer.continue_chat",
+    "buyer",
+    "Continue our chat on the website, where you left off: {url}",
+    "#299 (15 Dec): the line with the 'continue the chat' link (30 days) in the quotation and Requirement "
+    "Summary messages; the website chat opens as the buyer, on their deal. {url} = the link.",
+    ar="تابع محادثتنا على الموقع من حيث توقفت: {url}",
+)
+_define(
     "buyer.quote_subject",
     "buyer",
     "Quotation {number} from {seller}",
@@ -157,11 +590,29 @@ _define(
     "buyer.quote_body",
     "buyer",
     "Hi {name},\n\nHere is your {what} {number} for {summary}: {currency} {total}, valid until "
-    "{valid_until}. Advance payment is required to start production.{extra}\n\n— {signer}",
+    "{valid_until}.{extra}\n\n— {signer}",
     "The message with the quote PDF (WhatsApp and email). {extra} = what changed + the 'open to discuss' "
     "line; {currency} {total} are filled from the approved quote.",
-    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، صالح حتى {valid_until}. "
-    "يلزم سداد دفعة مقدّمة لبدء الإنتاج.{extra}\n\n— {signer}",
+    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، صالح حتى {valid_until}."
+    "{extra}\n\n— {signer}",
+)
+_define(
+    "buyer.quote_body_open",
+    "buyer",
+    "Hi {name},\n\nHere is your {what} {number} for {summary}: {currency} {total}, at our prices of "
+    "{issued_on}.{extra}\n\n— {signer}",
+    "The message with the quote PDF when the quote has no end date (a list-price quote, decided 3 Dec: it "
+    "is updated and re-sent when a catalogue price changes). {issued_on} = the day of its prices.",
+    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، بأسعارنا بتاريخ "
+    "{issued_on}.{extra}\n\n— {signer}",
+)
+_define(
+    "buyer.greeting_nameless",
+    "buyer",
+    "Hello",
+    "#133 (3 Dec): the plain greeting when the buyer's name is not known; it takes the place of the greeting "
+    'word and the name ("Hi {name}," becomes "Hello,") in the quote message and the summary caption.',
+    ar="مرحباً",
 )
 _define(
     "buyer.quote_what_final",
@@ -184,27 +635,64 @@ _define(
     "{what} in the quote message, first quote.",
     ar="عرض السعر",
 )
+# #219 (16 Dec, Hamthan): the terms printed under "Terms" on every quotation, edited by the manager (the
+# quotation prints in English or Arabic); Arifa's own extra terms are the setting quote.extra_terms
+# #330 (16 Dec, Hamthan): the day-10 follow-up keeps its fixed opening (the approved template) and the AI
+# writes the reason line from the conversation; this line goes instead when the AI cannot write it
+_define(
+    "buyer.followup_reason",
+    "buyer",
+    "Is there anything else you would like to know about your quotation?",
+    "#330: the reason line of the day-10 follow-up when the AI does not write one (the AI paused, the daily "
+    "spend cap, a failure). Never a sample or a lid on its own: samples are the salesperson's decision.",
+    ar="هل هناك أي شيء آخر تود معرفته عن عرض السعر الخاص بك؟",
+)
+_define(
+    "buyer.quote_terms_validity",
+    "buyer",
+    "Prices are valid for {days} days from the quotation date.",
+    "Quotation terms: printed only on a quotation that has an end date (a negotiated price, #129-#131). "
+    "{days} = how many days it stays valid.",
+    ar="الأسعار صالحة لمدة {days} أيام من تاريخ عرض السعر.",
+)
+_define(
+    "buyer.quote_terms_delivery",
+    "buyer",
+    "Delivery dates are estimates and are confirmed by our team when the order is placed.",
+    "Quotation terms: printed on every quotation.",
+    ar="مواعيد التسليم تقديرية ويؤكدها فريقنا عند تأكيد الطلب.",
+)
+_define(
+    "buyer.quote_terms_exw",
+    "buyer",
+    "Ex works (EXW) factory; freight can be quoted separately.",
+    "Quotation terms: printed when the buyer collects from the factory (EXW).",
+    ar="تسليم من المصنع (EXW)؛ يمكن تسعير الشحن بشكل منفصل.",
+)
 _define(
     "buyer.open_to_discuss_1",
     "buyer",
-    "Better pricing is possible for larger quantities or repeat orders — just reply and we'll work it out "
-    "together.",
-    "'Open to discuss' line under a quote (one of three, picked per quote; not on the final).",
-    ar="يمكن تقديم سعر أفضل للكميات الأكبر أو الطلبات المتكررة — فقط رد على هذه الرسالة وسنتفق معاً.",
+    "If this is for regular orders or a bigger volume, tell me a little about your plans and I'll make sure "
+    "the offer fits.",
+    "'Open to discuss' line under a quote (one of three, picked per quote; not on the final). #27: it only "
+    "hints, linking better terms to volume, regular orders or the buyer's plans; never 'negotiable'.",
+    ar="إذا كان هذا لطلبات منتظمة أو كمية أكبر، أخبرني قليلاً عن خططك وسأحرص على أن يناسبك العرض.",
 )
 _define(
     "buyer.open_to_discuss_2",
     "buyer",
-    "If you're planning a bigger volume or regular orders, reply here and we can look at the price together.",
+    "Planning repeat orders or a larger run? Share a bit about your needs and we'll shape the offer around "
+    "them.",
     "'Open to discuss' line (second variant).",
-    ar="إذا كنت تخطط لكمية أكبر أو طلبات منتظمة، رد هنا وسننظر في السعر معاً.",
+    ar="هل تخطط لطلبات متكررة أو كمية أكبر؟ شاركنا احتياجاتك وسنُعِدّ العرض بما يناسبها.",
 )
 _define(
     "buyer.open_to_discuss_3",
     "buyer",
-    "Happy to talk it through: if the quantity grows or you order regularly, let me know and I'll see what I "
-    "can do.",
+    "Let me know how often you expect to order and in what volumes, so we can make sure this works well "
+    "for you.",
     "'Open to discuss' line (third variant).",
+    ar="أخبرني كم مرة تتوقع أن تطلب وبأي كميات، حتى نتأكد من أن العرض مناسب لك.",
 )
 _define(
     "buyer.summary_caption",
@@ -353,8 +841,9 @@ def check_edit(key: str, text: str) -> list[str]:
         return [*problems, "a { or } is not closed; write placeholders like {name}"]
     if found != d.placeholders:
         missing, extra = sorted(d.placeholders - found), sorted(found - d.placeholders)
-        if missing:
-            problems.append("keep the placeholders " + ", ".join("{" + m + "}" for m in missing))
+        if missing:  # #271 (16 Dec): a plain message that says why
+            kept = " and ".join(", ".join("{" + m + "}" for m in missing).rsplit(", ", 1))
+            problems.append(f"keep {kept} in the text: they carry the real values")
         if extra:
             problems.append("unknown placeholders " + ", ".join("{" + e + "}" for e in extra))
     if any(m.currency is not None and not m.is_percentage for m in extract_prices(body)):

@@ -1,6 +1,6 @@
-"""Kairox automation: the channels (WhatsApp, email through Stalwart / SES, Telnyx calls), OutboundService
-(the single way out), provider webhooks, opt-out, staff alerts, follow-ups and the background jobs on the
-PostgreSQL schedule table, run by Celery in the app.
+"""Kairox automation: the channels (WhatsApp, Telegram, email through Stalwart / SES, Telnyx calls),
+OutboundService (the single way out), provider webhooks, opt-out, staff alerts, follow-ups and the background
+jobs on the PostgreSQL schedule table, run by Celery in the app.
 
 Public surface (ADR-0001, rule 3): the names an app (`arifaa_pack`) imports. Everything else is internal to
 its feature slice (`kx/automation/<slice>/`, map in `docs/arch/AUTOMATION_AGENTS_SLICES.md`). Other
@@ -17,12 +17,13 @@ if TYPE_CHECKING:
     from kx.automation import jobs, retention
     from kx.automation._shared.media import S3MediaStore
     from kx.automation._shared.settings import AutomationSettings, OptOutSettings
+    from kx.automation.admin import service as channel_setup
     from kx.automation.admin.router import build_router as admin_router
     from kx.automation.alerts.service import ApprovalLadder, CallBridge, PauseAlerts, VoiceAlerts
     from kx.automation.calls.channel import TelnyxCaller
-    from kx.automation.cms.service import build_router as cms_router
     from kx.automation.email.chain import EmailChain, EmailVendor
     from kx.automation.email.channel import EmailSender
+    from kx.automation.email.mx import DnsDomainCheck
     from kx.automation.email.stalwart import JmapClient, MailboxPoller, StalwartSender
     from kx.automation.followups.service import FollowUps
     from kx.automation.handlers import EventHandlers
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
     from kx.automation.outbound.ratelimit import Bucket, TokenBucketLimiter
     from kx.automation.outbound.service import OutboundService
     from kx.automation.scraping.service import PriceScraper
+    from kx.automation.telegram.channel import TelegramClient
     from kx.automation.webhooks.router import WebhookDeps
     from kx.automation.webhooks.router import build_router as webhook_router
     from kx.automation.whatsapp.channel import WhatsAppClient
@@ -54,12 +56,14 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "Bucket": ("kx.automation.outbound.ratelimit", "Bucket"),
     "TokenBucketLimiter": ("kx.automation.outbound.ratelimit", "TokenBucketLimiter"),
     "WhatsAppClient": ("kx.automation.whatsapp.channel", "WhatsAppClient"),
+    "TelegramClient": ("kx.automation.telegram.channel", "TelegramClient"),  # #116
     "EmailSender": ("kx.automation.email.channel", "EmailSender"),
     "EmailChain": ("kx.automation.email.chain", "EmailChain"),
     "EmailVendor": ("kx.automation.email.chain", "EmailVendor"),
     "JmapClient": ("kx.automation.email.stalwart", "JmapClient"),
     "MailboxPoller": ("kx.automation.email.stalwart", "MailboxPoller"),
     "StalwartSender": ("kx.automation.email.stalwart", "StalwartSender"),
+    "DnsDomainCheck": ("kx.automation.email.mx", "DnsDomainCheck"),  # #144 the MX check
     "TelnyxCaller": ("kx.automation.calls.channel", "TelnyxCaller"),
     # staff alerts, follow-ups, price checks
     "ApprovalLadder": ("kx.automation.alerts.service", "ApprovalLadder"),
@@ -74,8 +78,9 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "unsubscribe_router": ("kx.automation.optout.router", "build_router"),
     "UnsubscribeDeps": ("kx.automation.optout.router", "UnsubscribeDeps"),
     "UnsubscribeLinks": ("kx.automation.optout.router", "UnsubscribeLinks"),
-    "cms_router": ("kx.automation.cms.service", "build_router"),
     "admin_router": ("kx.automation.admin.router", "build_router"),
+    # launch-day set-up (WP-E7): channel accounts and approved templates (`kx channels`, `kx templates`)
+    "channel_setup": ("kx.automation.admin.service", ""),
 }
 
 __all__ = [
@@ -84,6 +89,7 @@ __all__ = [
     "AutomationSettings",
     "Bucket",
     "CallBridge",
+    "DnsDomainCheck",
     "EmailChain",
     "EmailSender",
     "EmailVendor",
@@ -99,6 +105,7 @@ __all__ = [
     "PriceScraper",
     "S3MediaStore",
     "StalwartSender",
+    "TelegramClient",
     "TelnyxCaller",
     "TokenBucketLimiter",
     "UnsubscribeDeps",
@@ -107,7 +114,7 @@ __all__ = [
     "WebhookDeps",
     "WhatsAppClient",
     "admin_router",
-    "cms_router",
+    "channel_setup",
     "jobs",
     "retention",
     "unsubscribe_router",

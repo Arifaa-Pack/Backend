@@ -1,0 +1,39 @@
+.........................                                                [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_review_17dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_auth_db.py: 113 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_review_17dec_db.py: 6 warnings
+packages/kx-core-crm/tests/test_auth_db.py: 113 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_review_17dec_db.py::test_the_delivery_is_asked_once_and_kept_on_every_new_version
+packages/kx-core-crm/tests/test_review_17dec_db.py::test_the_delivery_is_asked_once_and_kept_on_every_new_version
+packages/kx-core-crm/tests/test_review_17dec_db.py::test_the_delivery_is_asked_once_and_kept_on_every_new_version
+packages/kx-core-crm/tests/test_review_17dec_db.py::test_the_delivery_is_asked_once_and_kept_on_every_new_version
+packages/kx-core-crm/tests/test_review_17dec_db.py::test_the_delivery_is_asked_once_and_kept_on_every_new_version
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+2.59s setup    packages/kx-core-crm/tests/test_review_17dec_db.py::test_the_delivery_is_asked_once_and_kept_on_every_new_version
+1.36s teardown packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_the_md_role_is_handed_on_only_by_the_server_command
+0.88s call     packages/kx-core-crm/tests/test_auth_db.py::test_signing_out_ends_the_access_token_at_once_even_with_the_session_cache
+0.77s call     packages/kx-core-crm/tests/test_auth_db.py::test_exactly_one_md_who_is_never_removed
+0.65s call     packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_a_one_time_password_works_24_hours_and_who_may_issue_a_new_one
+0.58s setup    packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_the_md_role_is_handed_on_only_by_the_server_command
+0.58s call     packages/kx-core-crm/tests/test_auth_db.py::test_wrong_passwords_lock_out_the_attacker_ip_not_the_staff_member
+0.55s call     packages/kx-core-crm/tests/test_sign_in_16dec_db.py::test_lockout_numbers_are_settings_and_the_answer_says_how_long
+0.52s call     packages/kx-core-crm/tests/test_auth_db.py::test_l1_deactivation_and_a_role_change_end_the_token
+0.52s setup    packages/kx-core-crm/tests/test_auth_db.py::test_l1_signing_out_ends_the_access_token_too
+exit=0

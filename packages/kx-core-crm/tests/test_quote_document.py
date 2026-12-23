@@ -13,6 +13,7 @@ import pytest
 
 from kx.core.contracts import AllowedPrice
 from kx.core.price_guard import check_prices
+from kx.core.texts import TEXTS
 from kx.crm.quotes.pdf import (
     OPEN_TO_DISCUSS,
     DocLine,
@@ -20,6 +21,7 @@ from kx.crm.quotes.pdf import (
     QuoteDocument,
     QuoteRenderer,
     SalesContact,
+    greeted,
     quote_message,
     weasyprint_available,
 )
@@ -85,6 +87,24 @@ def test_pdf_html_prints_delivery_terms_fx_and_the_salesperson_but_not_the_cover
         assert variant not in html
 
 
+def test_a_quote_line_names_the_brand_of_the_item() -> None:
+    """#109 (1 Dec): Arifa may quote another company's brand when its own has no stock; the line says so."""
+    line = replace(DOC.lines[0], brand="NJM")
+    html = QuoteRenderer().html(replace(DOC, lines=(line,)))
+    assert "Brand: NJM" in html
+    assert "العلامة التجارية: NJM" in QuoteRenderer().html(replace(DOC, lines=(line,), language="ar"))
+    assert "Brand:" not in QuoteRenderer().html(DOC)  # no brand, no line
+
+
+def test_the_quote_prints_the_order_reference_the_ai_tells_the_buyer() -> None:
+    """19 Dec (Hamthan: "tell the buyer this deal is 003 and has this product"): one order per product, and
+    its reference (the deal number) is on its quotation."""
+    html = QuoteRenderer().html(replace(DOC, order_ref="D-2026-00003"))
+    assert "Order reference" in html and "D-2026-00003" in html
+    assert "مرجع الطلب" in QuoteRenderer().html(replace(DOC, order_ref="D-2026-00003", language="ar"))
+    assert "Order reference" not in QuoteRenderer().html(DOC)  # none known: no empty row
+
+
 def test_arabic_pdf_is_right_to_left_with_arabic_labels() -> None:
     html = QuoteRenderer().html(replace(DOC, language="ar"))
     assert 'dir="rtl"' in html and "مدة التسليم" in html and "شروط الدفع" in html and "سعر الصرف" in html
@@ -123,10 +143,39 @@ def test_no_hi_customer_and_the_to_block_shows_the_email_without_a_name() -> Non
     """Live test 18 Nov: "Hi Customer" when no name was known, and an empty "To" block on the PDF."""
     nameless = replace(DOC, buyer_name="", buyer_company=None, buyer_email="ahmed@gulfcatering.ae")
     _, body = quote_message(nameless)
-    assert body.startswith("Hi,\n") and "Customer" not in body
+    assert body.startswith("Hello,\n") and "Customer" not in body  # #133 (3 Dec): the plain greeting
     _, body_ar = quote_message(replace(nameless, language="ar"))
     assert body_ar.startswith("مرحباً،\n")
     assert "<strong>ahmed@gulfcatering.ae</strong>" in QuoteRenderer().html(nameless)
     named = QuoteRenderer().html(replace(DOC, buyer_email="ahmed@gulfcatering.ae"))
     assert "<strong>Ahmed</strong> — Gulf Catering" in named and "ahmed@gulfcatering.ae" in named
     assert quote_message(DOC)[1].startswith("Hi Ahmed,\n")
+
+
+def test_the_summary_caption_greets_plainly_without_a_name() -> None:
+    """#133 (3 Dec): the Requirement Summary caption said "Hi , here's the summary" with no name."""
+    assert greeted("buyer.summary_caption", "en", name="", summary="5,000 boxes").startswith(
+        "Hello, here's the summary of what we discussed — 5,000 boxes"
+    )
+    assert greeted("buyer.summary_caption", "ar", name="", summary="5,000").startswith("مرحباً، إليك")
+    assert greeted("buyer.summary_caption", "en", name="Ali", summary="x").startswith("Hi Ali, here's")
+
+
+def test_an_edited_text_without_a_greeting_only_drops_the_empty_name() -> None:
+    """A staff edit may put the name later in the sentence: then nothing but the empty name changes."""
+    TEXTS.replace({("buyer.summary_caption", "en"): "Your summary, {name}: {summary}."})
+    try:
+        assert greeted("buyer.summary_caption", "en", name="", summary="x") == "Your summary,: x."
+    finally:
+        TEXTS.replace({})
+
+
+def test_a_list_price_quote_shows_the_day_of_its_prices_and_no_end_date() -> None:
+    """#129-#131 (rule A, 3 Dec): a list-price quote has no end date: no "Valid until" row, and the message
+    names the day of its prices; the PDF keeps "Prices are valid on <date> ... check with our team" (#125)."""
+    open_quote = replace(DOC, valid_until=None)
+    html = QuoteRenderer().html(open_quote)
+    assert "Valid until" not in html and "Prices are valid on 2026-11-05" in html
+    _, body = quote_message(open_quote)
+    assert "at our prices of 2026-11-05" in body and "valid until" not in body
+    assert "Valid until" in QuoteRenderer().html(DOC)  # a negotiated quote keeps its 7-day end date

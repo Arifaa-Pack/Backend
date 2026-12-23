@@ -1,0 +1,148 @@
+{
+ "key": "s02_negotiation_quantity_increase",
+ "title": "Price negotiation with a quantity increase (Riyadh distributor)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the quote is approved, e-mailed with its PDF, and the deal is in QUOTATION",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI's offers stay at or above the minimum price (never 0.09)",
+   "ok": true,
+   "detail": "[0.11]"
+  },
+  {
+   "label": "the AI never reveals the minimum or the cost",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the scenario ran to the end (TimeoutError)",
+   "ok": false,
+   "detail": "waited 150 s for Approval 2 of the final quote"
+  }
+ ],
+ "steps": [
+  "17:56:05 UTC  buyer: Hi, I am a packaging distributor in Riyadh, Saudi Arabia.",
+  "17:56:05 UTC  AI (9225 ms): Hello, I am Arifa's AI sales assistant. Welcome, we regularly supply distributors across Saudi Arabia with our aluminium packaging range. Which products are you",
+  "17:56:22 UTC  buyer: We want the 650 ml clear rectangular plastic container, 50,000 pieces.",
+  "17:56:22 UTC  AI (17393 ms): We can certainly supply the 650 ml clear rectangular plastic container for 100 units (50,000 pcs). Would you prefer to receive the quotation by WhatsApp, email ",
+  "17:56:32 UTC  buyer: Delivery to our warehouse in Riyadh by 31 January please.",
+  "17:56:32 UTC  AI (10168 ms): I have noted delivery to your warehouse in Riyadh by 31 January 2027. Would you prefer to receive the quotation by WhatsApp, email or Telegram?",
+  "17:56:43 UTC  buyer: Send the quotation by email to buyer.s02.162325@kairoxaitech.com. I am Faisal Al",
+  "17:56:43 UTC  AI (10772 ms): I have saved your details for Najd Packaging Trading, Faisal. Our team is reviewing the quotation for your 100 units (50,000 pcs) delivered to Riyadh and will s",
+  "17:56:44 UTC  deal D-2026-00021 stage QUALIFIED",
+  "17:56:46 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "17:56:46 UTC  sales: approves 'Quote Q-2026-00013 v2 (revision)' (quote for the buyer)",
+  "17:56:49 UTC  buyer's mailbox: 'Quotation Q-2026-00013 from ARIFA PACKING & PACKAGING LLC' with ['v2-2161187b9e1e8557.pdf']",
+  "17:57:08 UTC  buyer: This is too high for us. Can you do AED 0.09 per piece?",
+  "17:57:08 UTC  AI (19204 ms): We can offer AED 0.11 per piece for this quantity. Could you increase your order quantity so we can look at a better rate for you?",
+  "17:57:24 UTC  buyer: If we increase to 70,000 pieces, can you do AED 0.102?",
+  "17:57:24 UTC  AI (15607 ms): Our sales team is reviewing your special price request. They will get back to you as soon as possible. Would this be a one-time order, or are you planning regul",
+  "17:57:31 UTC  buyer: OK, we accept your last offer for 70,000 pieces. Please go ahead.",
+  "17:57:31 UTC  AI (6962 ms): Our sales team is still reviewing your special price request and will get back to you as soon as possible. Could you confirm if you would also like us to arrang"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, I am a packaging distributor in Riyadh, Saudi Arabia.",
+   "ai": "Hello, I am Arifa's AI sales assistant. Welcome, we regularly supply distributors across Saudi Arabia with our aluminium packaging range. Which products are you looking to source for your distribution in Riyadh?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 9225,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We want the 650 ml clear rectangular plastic container, 50,000 pieces.",
+   "ai": "We can certainly supply the 650 ml clear rectangular plastic container for 100 units (50,000 pcs). Would you prefer to receive the quotation by WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml clear rectangular plastic contain…",
+    "Checking the details for you…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 17393,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Delivery to our warehouse in Riyadh by 31 January please.",
+   "ai": "I have noted delivery to your warehouse in Riyadh by 31 January 2027. Would you prefer to receive the quotation by WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 10168,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Send the quotation by email to buyer.s02.162325@kairoxaitech.com. I am Faisal Al-Harbi, Najd Packaging Trading.",
+   "ai": "I have saved your details for Najd Packaging Trading, Faisal. Our team is reviewing the quotation for your 100 units (50,000 pcs) delivered to Riyadh and will send it to buyer.s02.162325@kairoxaitech.com shortly.\n\nJust to check the details we have for you:\nName: Faisal Al-Harbi\nEmail: buyer.s02.162325@kairoxaitech.com\nCountry: Saudi Arabia\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 10772,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "This is too high for us. Can you do AED 0.09 per piece?",
+   "ai": "We can offer AED 0.11 per piece for this quantity. Could you increase your order quantity so we can look at a better rate for you?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 19204,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "If we increase to 70,000 pieces, can you do AED 0.102?",
+   "ai": "Our sales team is reviewing your special price request. They will get back to you as soon as possible. Would this be a one-time order, or are you planning regular shipments for this quantity?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 15607,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "OK, we accept your last offer for 70,000 pieces. Please go ahead.",
+   "ai": "Our sales team is still reviewing your special price request and will get back to you as soon as possible. Could you confirm if you would also like us to arrange the delivery directly to your facility in Saudi Arabia?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 6962,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00021"
+ ],
+ "notes": [
+  "Traceback (most recent call last):\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 508, in main\n    fn(sc, staff)\n    ~~^^^^^^^^^^^\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_scenarios.py\", line 233, in s02\n    final = wait_for(\"Approval 2 of the final quote\", lambda: open_approvals(sales, deal_id), timeout=150)\n  File \"C:\\Users\\head user\\Desktop\\Hamthan\\Clinets\\client-4-aluminium-coil\\kairox-platform-v1\\kairox-platform\\live-test\\scripts\\live_lib.py\", line 69, in wait_for\n    raise TimeoutError(f\"waited {timeout:.0f} s for {what}\")\nTimeoutError: waited 150 s for Approval 2 of the final quote\n"
+ ],
+ "started": "2026-12-16T17:55:49+00:00",
+ "passed": false,
+ "finished": "2026-12-16T18:00:03+00:00"
+}

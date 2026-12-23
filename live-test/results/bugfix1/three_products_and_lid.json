@@ -1,0 +1,77 @@
+{
+  "scenario": "three_products_and_lid",
+  "failures": [
+    "one deal per product, the lid may share (got 2)"
+  ],
+  "passed": [
+    "container and film not mixed",
+    "no glued sentences: \"Hello, welcome to Arifa Pack. I am the company's AI assistan\"",
+    "no price before a quote: \"Hello, welcome to Arifa Pack. I am the company's AI assistan\"",
+    "answered: 'Hello, I run a restaurant in Sharjah. I '",
+    "no glued sentences: 'Thank you, I have noted 2 units of the 83120 container with '",
+    "no price before a quote: 'Thank you, I have noted 2 units of the 83120 container with '",
+    "answered: 'The 83120 container, 2 units, and its ma'",
+    "no glued sentences: \"I can't confirm a 45 cm cling film, since our cling film lis\"",
+    "no price before a quote: \"I can't confirm a 45 cm cling film, since our cling film lis\"",
+    "answered: 'Also cling film, the 45 cm one, 10 rolls'",
+    "no glued sentences: 'Our 45 cm aluminium foil comes in two roll weights: 1.5 kg o'",
+    "no price before a quote: 'Our 45 cm aluminium foil comes in two roll weights: 1.5 kg o'",
+    "answered: 'And aluminium foil rolls for the kitchen'",
+    "no glued sentences: \"I don't have a carton size for the 83120 container and lid y\"",
+    "no price before a quote: \"I don't have a carton size for the 83120 container and lid y\"",
+    "answered: 'How many cartons will the 83120 order be'"
+  ],
+  "turns": [
+    {
+      "buyer": "Hello, I run a restaurant in Sharjah. I need containers for biryani.",
+      "ai": "Hello, welcome to Arifa Pack. I am the company's AI assistant. Our aluminium containers are a good fit for biryani, and they are on the screen now. Which size or reference would you like to look at, and roughly how many units do you need?",
+      "error": null
+    },
+    {
+      "buyer": "The 83120 container, 2 units, and its matching lid too, 2 units",
+      "ai": "Thank you, I have noted 2 units of the 83120 container with its matching lid for delivery to Sharjah. Our 83120 is sold in trade packs of 400 pieces, and each unit is 1,000 pieces, so this is a trade order for the restaurant. Could I have your name and a phone number or email so our team can prepare the quotation?",
+      "error": null
+    },
+    {
+      "buyer": "Also cling film, the 45 cm one, 10 rolls",
+      "ai": "I can't confirm a 45 cm cling film, since our cling film listing is the 30 cm reference. Would the 30 cm cling film work for you, or did you mean our 45 cm aluminium foil?",
+      "error": null
+    },
+    {
+      "buyer": "And aluminium foil rolls for the kitchen, 20 units",
+      "ai": "Our 45 cm aluminium foil comes in two roll weights: 1.5 kg or 2 kg. Which one would suit your kitchen?",
+      "error": null
+    },
+    {
+      "buyer": "How many cartons will the 83120 order be?",
+      "ai": "I don't have a carton size for the 83120 container and lid yet, so I can't give you a carton count. Our team will confirm the shipping packing with your quote. Would you like me to ask them to include it?",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00047",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "83120 aluminium container with matching lid",
+          "sku": "",
+          "qty": "2.00",
+          "unit": "units"
+        }
+      ]
+    },
+    {
+      "number": "D-2026-00048",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "Aluminium Foil, 45 cm",
+          "sku": "",
+          "qty": "20.00",
+          "unit": "units"
+        }
+      ]
+    }
+  ]
+}

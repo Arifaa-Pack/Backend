@@ -1,6 +1,6 @@
 """AgentService: one inbound buyer turn -> route -> one idempotent run -> guarded reply.
 
-Used by the MESSAGE_RECEIVED handler (WhatsApp/email), the web-chat API and the voice worker alike.
+Used by the MESSAGE_RECEIVED handler (WhatsApp, Telegram, email), the web-chat API and the voice worker alike.
 `GraphRunner` is the DB-free core (also used by the offline evals); `AgentService` adds transcripts,
 run bookkeeping and delivery. The reply is delivered BEFORE the run is marked ok: if delivery fails
 the run is marked failed and the redelivered event re-runs it (the sender's idempotency key keeps
@@ -9,29 +9,34 @@ the buyer from getting two messages).
 
 from __future__ import annotations
 
+import asyncio
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
 import anthropic
 import httpx
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphRecursionError
 from langgraph.types import Checkpointer, Command
 from pydantic import BaseModel
 
+from kx.agents.graphs.compose import compose
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import build_deal_graph
-from kx.agents.graphs.quotation import build_quotation_graph
+from kx.agents.graphs.hold import holding_line
+from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
+from kx.agents.guard.text import one_emoji
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
-from kx.agents.memory.service import TurnStore
-from kx.agents.roles.language import reply_language
+from kx.agents.memory.service import History, TurnStore
+from kx.agents.roles.language import language_name, reply_language
 from kx.agents.roles.registry import (
     AgentRegistry,
     DefaultPromptStore,
@@ -41,29 +46,206 @@ from kx.agents.roles.registry import (
     PromptStore,
     team_member,
 )
-from kx.agents.router.service import GENERIC_TOPICS, Route, TopicWords, route
+from kx.agents.router.service import Route, route
+from kx.agents.runtime import staff_english
+from kx.agents.runtime.contact_check import (
+    CHECK_CHANNELS,
+    CHECK_READ,
+    CheckAnswer,
+    check_message,
+    history_line,
+    shown_in,
+)
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
+from kx.agents.runtime.links import ChannelLinks
+from kx.agents.runtime.next_step import (
+    WEBSITE_CHANNELS,
+    asked_details,
+    next_question,
+    topic_of,
+    with_next_question,
+)
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
+from kx.agents.site.actions import usable_manifest, without_site_ids
 from kx.agents.site.models import SiteAction, SiteContext
-from kx.agents.tracing.service import Tracer
-from kx.core.contracts import AiRole, Channel, CrmGateway, OptOutScope, SiteManifest, SiteManifestSource
+from kx.agents.tracing.service import Tracer, current_trail
+from kx.core.causes import FIXES, with_why
+from kx.core.contracts import (
+    AiRole,
+    Channel,
+    CrmGateway,
+    DealContext,
+    OptOutScope,
+    SiteManifest,
+    SiteManifestSource,
+)
 from kx.core.db import Databases
+from kx.core.event_payloads import WinbackDue
 from kx.core.fallback import CircuitBreaker
-from kx.core.logging import get_logger, mask_pii
+from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
 from kx.core.metrics import emit_metric
+from kx.core.optout import CHANNEL_SCOPE, StopMatch, where_said
+from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
+
+# #232 / #330 (16 Dec): messages the AI writes outside a buyer turn from the buyer's own conversation
+NO_CONVERSATION: Final = uuid.UUID(int=0)  # every conversation of the deal counts as "another channel"
+TRANSCRIPT_TURNS: Final = 12
+FOLLOWUP_LINE_CHARS: Final = 300
+WINBACK: Final = (
+    "This buyer's deal was closed as lost a few days ago. What our salesperson recorded about why (for you "
+    "only; never quote it): {why}. Write ONE short, warm message (at most three sentences) to win them back, "
+    "from their own conversation above: show that we remember what they were looking for and invite them to "
+    "tell us if their plans change or if we can help with anything now. Never push. Never offer or mention a "
+    "price, discount, percentage, sample, lid, delivery date or payment term, and never promise anything our "
+    "team has not approved. Do not sign it: our salesperson checks it before it is sent."
+)
+FOLLOWUP_LINE: Final = (
+    "Write ONE short sentence (at most 25 words) for our follow-up message to this buyer about their "
+    "quotation. Our fixed opening already greets them and mentions the quotation, so do not greet, "
+    "introduce yourself or sign. Give them one natural reason to reply that fits their own conversation "
+    "above, such as a question about their plans, the product or the quantity they asked about. Never offer "
+    "a sample or a lid unless the buyer asked about it themselves (samples are our salesperson's decision); "
+    "never mention a price, discount, percentage, delivery date or payment term."
+)
+# Channels a quotation goes out on (the CRM's `ContactView.quote_channel`), as the reply channel type
+_QUOTE_CHANNELS: Final[dict[str, Channel]] = {
+    "whatsapp": "whatsapp",
+    "email": "email",
+    "telegram": "telegram",
+}
+# #117: these guards rewrite one sentence; they never hand the deal over
+_NO_HANDOVER: Final = frozenset({"citation"})
 Deliver = Callable[[str, str], Awaitable[None]]  # (reply text, language)
 # D27 "5xx or 429" and timeouts, after the client's own retries and any fallback model
 MODEL_ERRORS: Final = (anthropic.APIError, httpx.HTTPError, TimeoutError)
-# The CRM records these inbound messages itself (`message.received`); the service records the other channels.
-CRM_RECORDS_INBOUND: Final[frozenset[str]] = frozenset({"whatsapp", "email"})
+# Graph steps per turn. The conversation agent stops itself after 10 model calls and hands over
+# (ModelCallLimitMiddleware); each call costs about 5 steps with the guard middleware, so the old limit of 30
+# raised GraphRecursionError after 6 calls and the website answered 503 instead (2 Dec e2e, WEB-05, WP-E2).
+RECURSION_LIMIT: Final = 100
+# The CRM records these inbound messages itself (`message.received`: every written chat, #116 Telegram too);
+# the service records the other channels (website chat and voice).
+CRM_RECORDS_INBOUND: Final[frozenset[str]] = frozenset({"whatsapp", "email", "telegram"})
 # M6: the anonymous website channels, with their own AI spend sub-cap
 PUBLIC_CHANNELS: Final[frozenset[str]] = frozenset({"web_chat", "web_voice"})
 # The Gemini standby raises its own errors once it is the last model tried (D-1, live test 18 Nov: they
 # escaped as HTTP 500 on the website). Matched by module so the Gemini client is imported only when used.
 _STANDBY_ERROR_MODULES: Final = ("google.", "langchain_google_genai")
+# WP-H2: a reply that promises the Telegram link
+TELEGRAM_WORD: Final = re.compile(r"telegram|تيليجرام|تلغرام", re.IGNORECASE)
+LINK_WORD: Final = re.compile(r"\blink\b|tap|رابط", re.IGNORECASE)
+# WP-H5: the cause code of each hand-over reason (kx.core.causes.FIXES says what to do)
+_HANDOVER_CAUSES: Final = {
+    "circuit_open": "ai_circuit_open",
+    "spend_cap": "ai_spend_cap",
+    "public_spend_cap": "ai_public_spend_cap",
+    "price_guard": "ai_price_guard",
+    "GraphRecursionError": "ai_step_limit",
+}
+# WP-H3: a reply with a question already, and a buyer message that needs none (thanks, goodbye)
+QUESTION_MARKS: Final = ("?", "\u061f", "\uff1f")
+_SENTENCE_END: Final = re.compile(r"(?<=[.!?\u061f\u3002\uff1f\u0964])\s+|\n+")
+# #309 (16 Dec, Hamthan): no word list decides that the buyer is closing; when a reply asks nothing, one FAST
+# reading of the buyer's message and our reply does
+CLOSING_READ: Final = (
+    "You read the buyer's last message and our reply to it. Decide whether the buyer is ending the "
+    "conversation for now (thanking us, saying goodbye, needing nothing more at the moment), so that our "
+    "reply should ask nothing more. closing=true only then; false when the buyer still wants something, "
+    "asked something, or the conversation goes on."
+)
+# #229 (16 Dec): the first reply of a conversation says it is the company's AI assistant; a reply that says it
+# already (in any of the six languages) gets no second line. A check on the AI's own reply (#304).
+_SAYS_AI: Final = re.compile(
+    r"\bA\.?I\b|\bassistant\b|مساعد|الذكاء الاصطناعي|सहायक|உதவியாளர்|助手|සහායක", re.IGNORECASE
+)
+# a short first exclamation is a greeting ("Hello Ahmed!", "Welcome!"): the intro goes after it
+_GREETING_CHARS: Final = 40
+_EXCLAIMS: Final = ("!", "\uff01")
+LONG_REPLY: Final = 4  # #292: more sentences than three and the question is logged as a long reply
+CHAT_CHANNELS: Final = frozenset({"web_chat", "whatsapp", "telegram"})
+
+
+def with_intro_line(reply: str, intro: str) -> str:
+    """#229: the AI line in a reply that does not say it already: after a short greeting, else first."""
+    if _SAYS_AI.search(reply):
+        return reply
+    first, *rest = _SENTENCE_END.split(reply.strip(), maxsplit=1)
+    if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
+        return f"{first} {intro} {rest[0]}"
+    return f"{intro} {reply.strip()}"
+
+
+# #233 / #308 (16 Dec): the one greeting before a new website visitor writes, written from the page
+WEBSITE_GREETING: Final = (
+    "You are the AI sales assistant of {company}, a packaging manufacturer, on its website. A visitor has "
+    "been on the site for a while without writing. Write ONE short greeting in {language}: say you are "
+    "{company}'s AI assistant and what you can do for them (find the right product, answer questions, "
+    "prepare a quotation), then ask ONE question that fits where they are: {page}. Two or three short "
+    "sentences, plain text, at most one emoji. No price or amount, no promise, no product the page does not "
+    "show."
+)
+
+
+# #302 / #303 (16 Dec): the one confirm question before a stop or a deletion, tagged in the AI's history
+CONFIRM_ROLES: Final[dict[str, str]] = {"stop": "stop_confirm", "delete": "delete_confirm"}
+CONFIRM_KINDS: Final[dict[str, Literal["stop", "delete"]]] = {
+    "stop_confirm": "stop",
+    "delete_confirm": "delete",
+}
+CONFIRM_PHRASES: Final[dict[str, Phrase]] = {"stop": Phrase.STOP_CONFIRM, "delete": Phrase.DELETE_CONFIRM}
+CONFIRM_READ: Final = (
+    'Our last message asked the buyer: "{question}" Read the buyer\'s reply below, in any language, with '
+    "that in mind. answer: yes when they confirm (yes, please do, a thumbs up, or the same request again); "
+    "no when they say no or want to carry on; other when the reply is about something else."
+)
+
+
+class ConfirmAnswer(BaseModel):
+    """#302 / #303: the buyer's answer to our one confirm question."""
+
+    answer: Literal["yes", "no", "other"]
+
+
+class ClosingRead(BaseModel):
+    """#309: the one reading of whether the buyer is closing the conversation."""
+
+    closing: bool
+
+
+# WP-H3: the one plain retry when the agent ended without a reply
+PLAIN_ANSWER: Final = (
+    "Answer the buyer's last message helpfully in at most three sentences, using only the facts above and "
+    "the conversation so far, then ask ONE short follow-up question that fits this conversation. Never "
+    "promise that anyone will contact, call, email or message the buyer."
+)
+
+
+def with_confirm_question(reply: str, question: str | None, value: str | None) -> str:
+    """WP-H7: an email or number in doubt is asked about this turn, as the reply's one question. The AI's
+    answer is never lost: only a closing question sentence after it gives way (a one-sentence reply keeps it
+    and gets the question after it). A reply that already asks about the value is kept as it is."""
+    if not question:
+        return reply
+    head = reply.rstrip()
+    if question.lower() in head.lower():
+        return reply  # the model asked it word for word (live replay: it came twice)
+    if value and value.lower() in head.lower() and head.endswith(QUESTION_MARKS):
+        return reply  # it asks about the value itself
+    head = without_closing_question(head)
+    log.info("turn.confirm_question_added")
+    return f"{head} {question}" if head else question
+
+
+def without_closing_question(text: str) -> str:
+    """The reply without its closing question sentence, when it has other sentences: a fixed question of the
+    system (a contact in doubt, the contact check) is then the reply's one question."""
+    head = text.rstrip()
+    pieces = [p for p in _SENTENCE_END.split(head) if p.strip()]
+    if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
+        return head[: head.rfind(pieces[-1])].rstrip()
+    return head
 
 
 def is_model_error(exc: BaseException) -> bool:
@@ -89,37 +271,49 @@ class InboundTurn:
     site: SiteContext | None = None
     manifest: SiteManifest | None = None
     on_action: Callable[[SiteAction], Awaitable[None]] | None = None
+    on_status: Callable[[str, str], Awaitable[None]] | None = None  # #313: the live status lines
     site_actions: tuple[SiteAction, ...] = ()
+    # #115 (D6b): the reply's sender for another deal of the same buyer, used when the AI moved the
+    # conversation to it during the turn (None: the reply always goes with `deal_id`)
+    retarget: Callable[[uuid.UUID], Deliver] | None = None
+    # WP-H7: the website contact reader's facts for this turn and its one question (kx.agents.website)
+    contact_notes: tuple[str, ...] = ()
+    confirm_question: str | None = None
+    confirm_value: str | None = None
 
 
-class StopReading(BaseModel):
-    """§8.1 step 6: what a sentence containing a stop word means. The AI may add a stop, never remove one."""
-
-    decision: Literal["opt_out", "not_opt_out", "unclear"]
-    scope: OptOutScope = "all"  # "stop calling me" -> phone; "use email" -> whatsapp; else all
-    reason: str | None = None  # only a reason the buyer wrote themselves ("found cheaper"), step 4
-
-
-STOP_PROMPT_VERSION: Final = "stop-v1"
-STOP_PROMPT: Final = (
-    "You read ONE buyer message that contains a word like 'stop'. Decide what the buyer means.\n"
-    "- opt_out: they want no more messages (e.g. 'stop sending me messages', 'please stop, not interested'). "
-    "scope=all, or phone if they only want no calls, or whatsapp if they ask for email instead.\n"
-    "- not_opt_out: 'stop' is about the conversation itself (e.g. 'stop, let me check', "
-    "'stop, I meant 5,000 not 50,000', 'stop, that's too expensive').\n"
-    "- unclear: you cannot tell.\n"
-    "reason: copy only a reason the buyer wrote themselves (e.g. 'found cheaper'); never invent one."
-)
+def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None:
+    """The AI's stop reading on the channel the buyer is in (decided 3 Dec): a stop counts only where it is
+    said, so the reading's scope becomes this channel, or None (nothing to stop here: the website chat, or
+    "don't call me" written in a chat). The word rules' own function decides, so the AI's reading and the
+    rules never stop different channels for the same words."""
+    stop = where_said(StopMatch("opt_out" if scope == "all" else "channel_stop", scope), channel)
+    return None if stop.kind == "none" else stop.scope
 
 
 @dataclass(frozen=True, slots=True)
 class TurnResult:
     reply: str | None
     route: Route
-    status: RunStatus | Literal["silent", "duplicate", "acknowledged"]
+    status: RunStatus | Literal["silent", "duplicate", "acknowledged", "held"]
     language: str
     run_id: uuid.UUID | None = None
     log: RunLog = field(default_factory=RunLog)
+
+
+def _follow_moves(
+    ctx: AgentContext, deliver: Deliver | None, retarget: Callable[[uuid.UUID], Deliver] | None
+) -> Deliver | None:
+    """#115 (D6b): when the AI moved the conversation to another of the buyer's deals during the turn, the
+    reply goes with that deal; the buyer's thread then follows it, so their next message lands there too."""
+    if deliver is None or retarget is None:
+        return deliver
+
+    async def send(body: str, language: str) -> None:
+        moved = ctx.log.moved_to
+        await (retarget(moved) if moved is not None else deliver)(body, language)
+
+    return send
 
 
 class GraphRunner:
@@ -133,7 +327,9 @@ class GraphRunner:
         self._agents = {
             t: build_conversation_agent(models.for_tier(t)) for t in (ModelTier.FAST, ModelTier.SMART)
         }
-        self._deal = build_deal_graph(models.for_tier(ModelTier.SMART), models.for_tier(ModelTier.FAST))
+        # #326 (16 Dec): a money turn makes ONE SMART call (the reading of the buyer's intent and numbers);
+        # the FAST tier writes the reply
+        self._deal = build_deal_graph(models.for_tier(ModelTier.FAST), models.for_tier(ModelTier.SMART))
         # D27: the quotation turn is a money turn (Sonnet); the backend still builds every price (§11.1)
         self.quotation = build_quotation_graph(models.for_tier(ModelTier.SMART), checkpointer)
         self.has_checkpointer = checkpointer is not None
@@ -142,8 +338,12 @@ class GraphRunner:
         self, rt: Route, ctx: AgentContext, text: str, history: Sequence[BaseMessage], config: RunnableConfig
     ) -> tuple[str | None, RunStatus]:
         if rt.graph is GraphName.DEAL:
-            out = await self._deal.ainvoke({"text": text}, config, context=ctx)
-            return out.get("reply"), out.get("status", "ok")
+            out = await self._deal.ainvoke({"text": text, "history": list(history)}, config, context=ctx)
+            if out.get("status") != "conversation":
+                return out.get("reply"), out.get("status", "ok")
+            # #247: not about the quotation (a product, the factory ...): the conversation agent answers it
+            # with its tools and approved content, as the role that answers on an open quote
+            ctx.spec = self.registry.get(AiRole.COMMUNICATION)
         if rt.graph is GraphName.QUOTATION and self.has_checkpointer:
             cfg: RunnableConfig = {**config, "configurable": {"thread_id": str(ctx.deal_id)}}
             if not (await self.quotation.aget_state(cfg)).interrupts:  # never restart a pending approval
@@ -152,12 +352,43 @@ class GraphRunner:
                 )
                 return res.value.get("reply"), "ok"
         agent = self._agents[ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART]
-        out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+        try:
+            out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+        except GraphRecursionError:  # WP-E2: a runaway tool loop hands over, it never fails the turn
+            log.warning("agent.step_limit", role=ctx.spec.role.value, limit=config.get("recursion_limit"))
+            out = {"messages": []}
         reply = final_reply(out["messages"])
-        if reply is None:  # call limit hit or empty answer: hand over rather than go quiet
+        if reply is None:  # call limit hit or empty answer
+            reply = await self._plain_answer(ctx, text, config)
+        if reply is None:  # still nothing: never go quiet
+            if ctx.channel in WEBSITE_CHANNELS:
+                # WP-H3: the website is never handed over (§18), and "a member of our team will reply" there
+                # promised contact before the visitor had said how to reach them
+                return with_next_question(
+                    ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language),
+                    ctx.deal,
+                    ctx.channel,
+                    ctx.prompts,
+                    ctx.language,
+                ), "ok"
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
         return reply, "ok"
+
+    async def _plain_answer(self, ctx: AgentContext, text: str, config: RunnableConfig) -> str | None:
+        """WP-H3 (15 Dec): the agent ended without a reply (an empty answer, or the call limit after a tool
+        loop). One plain answer without tools, price-guarded like any reply, before a fixed line."""
+        allowed = ctx.deal.allowed_prices if ctx.spec.may_quote_prices else ()
+        tier = ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART
+        try:
+            reply = await compose(self.models.for_tier(tier), ctx, text, PLAIN_ANSWER, allowed, config)
+        except Exception as exc:
+            if not is_model_error(exc):
+                raise
+            log.warning("agent.plain_answer_failed", error=type(exc).__name__)
+            return None
+        log.info("agent.plain_answer", empty=not reply.strip())
+        return reply.strip() or None
 
     async def resume(
         self, ctx: AgentContext, outcome: dict[str, Any], config: RunnableConfig
@@ -177,6 +408,66 @@ def _status(log_: RunLog, graph_status: RunStatus) -> RunStatus:
     return "handoff" if log_.handoff or graph_status == "handoff" else "ok"
 
 
+def _log_context(deal: DealContext) -> DealContext:
+    """What the router decides from (WP-G4b; the allowed prices as a count only, never the figures). The
+    deal as the AI sees it goes on the turn's Phoenix trace too (WP-G15)."""
+    current_trail().deal(deal)
+    log.debug(
+        "turn.context",
+        stage=str(deal.stage),
+        ai_enabled=deal.ai_enabled,
+        quiet_channels=",".join(deal.quiet_channels) or None,
+        fallback_channels=",".join(deal.fallback_channels) or None,
+        open_request=deal.open_request,
+        allowed_prices=len(deal.allowed_prices),
+    )
+    return deal
+
+
+def _log_route(
+    rt: Route, conversation_id: uuid.UUID, turn: InboundTurn, history: History, others: str | None
+) -> None:
+    """WP-G4b: the router's decision was never logged, so a held or silent turn looked like a freeze. WP-G15:
+    on the Phoenix trace too, with what the AI remembers (summary, recent turns, other channels)."""
+    first_turn = history.turn_count == 0
+    bind_ids(conversation_id=conversation_id)
+    log.info(
+        "turn.routed",
+        action=rt.action,
+        graph=rt.graph.value if rt.graph else None,
+        role=rt.role.value,
+        reason=rt.reason,
+        first_turn=first_turn,
+    )
+    trail = current_trail()
+    trail.session(conversation_id, turn.contact_ref)
+    trail.memory(
+        summary=history.summary,
+        history=history.messages,
+        turn_count=history.turn_count,
+        other_channels=others,
+    )
+    trail.route(
+        text=turn.text,
+        action=rt.action,
+        graph=rt.graph.value if rt.graph else None,
+        role=rt.role.value,
+        reason=rt.reason,
+        first_turn=first_turn,
+    )
+
+
+def _log_long(reply: str, channel: str) -> None:
+    """#292 (15 Dec): a chat reply is one to three sentences and one question; a longer one is logged (the
+    model was asked; a list the buyer asked for is fine), so long replies can be found and the prompt
+    tuned."""
+    if channel not in CHAT_CHANNELS:
+        return
+    count = len([p for p in _SENTENCE_END.split(reply.strip()) if p.strip()])
+    if count > LONG_REPLY:
+        log.info("turn.reply_long", sentences=count, channel=channel)
+
+
 class AgentService:
     def __init__(
         self,
@@ -193,6 +484,8 @@ class AgentService:
         live_minutes: int = 10,
         deal_summaries: bool = True,
         company: str = "pack",
+        company_name: str = "the company",  # #229: the display name the AI introduces itself with
+        web_turn_seconds: float = 25.0,  # #243: a website turn stops waiting after this
         llm_breaker: CircuitBreaker | None = None,
         on_spend: Callable[[Decimal], Awaitable[object]] | None = None,
         budget_left: Callable[[], Awaitable[bool]] | None = None,
@@ -201,7 +494,7 @@ class AgentService:
         price_second_opinion: bool = False,
         site_manifest: SiteManifestSource | None = None,
         specialists: bool = False,
-        topics: TopicWords = GENERIC_TOPICS,
+        channel_links: ChannelLinks | None = None,
     ) -> None:
         self.db = databases
         self.gateway = gateway
@@ -212,23 +505,26 @@ class AgentService:
         self.turns = turns or TurnStore()
         self.live_minutes = live_minutes  # §8.1 step 6 (CRM setting optout.live_minutes)
         self.company = company
+        self.company_name = company_name
+        self.web_turn_seconds = web_turn_seconds
         self.llm_breaker = llm_breaker or CircuitBreaker()  # D30: 3 failures / 60 s -> 5 min
         self.on_spend = on_spend  # D34: the daily AI spend cap counts every run's cost
         self.budget_left = budget_left  # D34: at 100 % every channel degrades to hand-over
         # M6: the website's own sub-cap (default 30 % of the AI cap): when reached, website turns degrade to
-        # the safe reply + hand-over while WhatsApp and email keep their budget
+        # the safe reply + hand-over while WhatsApp, Telegram and email keep their budget
         self.on_public_spend = on_public_spend
         self.public_budget_left = public_budget_left
         self.deal_summaries = deal_summaries  # §7A.2 deal-page summary (one fast-model call when due)
         self.runner = GraphRunner(models, self.registry, checkpointer)
-        self.topics = topics  # the client's product / factory words for the router
+        self.channel_links = channel_links  # 4 Dec: website -> Telegram deep links
         self.site_manifest = site_manifest  # D55 / D61: the published site map (kx.cms), cached there
         # D56: the product / manufacturing specialists answer with the fast model (the app turns them on)
         self.specialist_model: ModelSet | None = models.for_tier(ModelTier.FAST) if specialists else None
         # M7 layer 3: the app turns it on (KX_APP_PRICE_SECOND_OPINION, default on); off by default here, so
-        # tests with scripted models do not spend a script line on it unless they ask for it
+        # tests with scripted models do not spend a script line on it unless they ask for it. #326 (16 Dec):
+        # a hard read, so the SMART tier (it runs only on a reply with money words the checks passed)
         self.price_check: PriceCheck | None = (
-            PriceSecondOpinion(models.for_tier(ModelTier.FAST)) if price_second_opinion else None
+            PriceSecondOpinion(models.for_tier(ModelTier.SMART)) if price_second_opinion else None
         )
 
     def _config(self, ctx: AgentContext, graph: str, run_id: uuid.UUID) -> RunnableConfig:
@@ -236,15 +532,66 @@ class AgentService:
             "callbacks": [UsageMeter(ctx.log), *self.tracer.callbacks()],
             "run_name": graph,
             "metadata": Tracer.metadata(
-                deal_ref=ctx.deal_id, role=ctx.spec.role.value, graph=graph, run_id=run_id
+                deal_ref=ctx.deal_id,
+                role=ctx.spec.role.value,
+                graph=graph,
+                run_id=run_id,
+                channel=ctx.channel,
+                conversation_id=ctx.conversation_id,
             ),
-            "recursion_limit": 30,
+            "recursion_limit": RECURSION_LIMIT,
         }
 
     async def handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
-        deal = await self.gateway.deal_context(turn.deal_id)
+        """One buyer message in, at most one reply out. WP-G4b (8 Dec): `turn.started` and `turn.finished`
+        frame every turn (outcome, route, tokens, tools, guard results; the texts with KX_LOG_CONTENT), so a
+        tester sees why a buyer got an answer, a holding line, a hand-over or nothing at all."""
+        started = time.perf_counter()
+        with (
+            bound_ids(deal_ref=turn.deal_id, channel=turn.channel),
+            self.tracer.turn(  # WP-G15: the whole turn as one Phoenix trace
+                "turn",
+                text=turn.text,
+                deal_ref=turn.deal_id,
+                channel=turn.channel,
+                trigger=turn.trigger_event,
+                trigger_event_id=turn.trigger_event_id,
+                thread_key=turn.thread_key,
+                contact_ref=turn.contact_ref,
+                stop_word=turn.stop_word or None,
+                page=turn.site.page if turn.site is not None else None,
+            ) as trail,
+        ):
+            trail.session(None, turn.contact_ref)
+            log.info("turn.started", trigger=turn.trigger_event, **content(text=turn.text))
+            result = await self._handle_turn(turn, deliver)
+            run = result.log
+            Tracer.finish(trail, reply=result.reply, outcome=result.status, run_log=run)
+            trail.set(run_id=str(result.run_id) if result.run_id else None, language=result.language)
+            log.info(
+                "turn.finished",
+                outcome=result.status,
+                action=result.route.action,
+                role=result.route.role.value,
+                graph=result.route.graph.value if result.route.graph else None,
+                reason=result.route.reason,
+                ms=round((time.perf_counter() - started) * 1000),
+                tokens_in=run.input_tokens,
+                tokens_out=run.output_tokens,
+                tools=",".join(f"{t.tool}:{t.status}" for t in run.tool_calls) or None,
+                guards=",".join(f"{g.guard}:{g.action}" for g in run.guard_events) or None,
+                handoff=run.handoff,
+                stopped=run.stopped,
+                moved_to=str(run.moved_to) if run.moved_to else None,
+                run_id=str(result.run_id) if result.run_id else None,
+                **content(reply=result.reply),
+            )
+            return result
+
+    async def _handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
+        deal = _log_context(await self.gateway.deal_context(turn.deal_id))
         language = reply_language(turn.text, turn.language or deal.contact.language)
-        if turn.stop_word and (stopped := await self._read_stop(turn, language, deliver)) is not None:
+        if (stopped := await self._stop_flow(turn, language, deliver)) is not None:
             return stopped
         claim = None
         async with self.db.transaction(LogicalDb.AGENTS) as s:
@@ -257,15 +604,20 @@ class AgentService:
                 language=language,
             )
             history = await self.turns.history(s, conv_id)
+            others = await TurnStore.other_channels(s, deal.deal_id, conv_id)
+            # #301 (16 Dec): the deal's state routes; the graph that answers reads the buyer's words
             rt = route(
-                turn.text,
                 deal,
+                channel=turn.channel,
                 first_turn=history.turn_count == 0,
                 disabled=self.registry.disabled(),
-                topics=self.topics,
             )
-            if rt.action in ("silent", "acknowledge"):
+            _log_route(rt, conv_id, turn, history, others)
+            if rt.action in ("silent", "acknowledge", "hold"):
                 await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
+                if rt.action == "hold":  # D65: the fixed holding line, varied on a repeated ask
+                    held = self._holding_line(rt, deal, history.messages, language)
+                    await TurnStore.append(s, conv_id, "ai", held, role=rt.role.value, language=language)
             else:
                 assert rt.graph is not None
                 spec = self.registry.get(rt.role)
@@ -280,13 +632,23 @@ class AgentService:
                     model=self.runner.models.for_tier(spec.tier).name,
                     prompt_version=self.prompts.system_prompt(spec, language).version,
                 )
-                if claim is None:
+                if claim is None:  # this event's turn already ran (a redelivered job)
                     return TurnResult(None, rt, "duplicate", language)
                 if claim.fresh:
                     await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
         if turn.channel not in CRM_RECORDS_INBOUND and (claim is None or claim.fresh):
             await self._timeline(deal.deal_id, "in", turn.channel, turn.text, AiRole.ORCHESTRATOR)
-        if rt.action in ("silent", "acknowledge"):  # AI paused / handed over: the salesperson's inbox
+        if rt.action == "hold":  # D65 (#113): never silent; never a price or a decision on the request
+            if deliver is not None:
+                await deliver(held, language)
+            await self._timeline(deal.deal_id, "out", turn.channel, held, rt.role)
+            why = "takeover_fallback" if rt.reason == "takeover_fallback" else "open_request"
+            try:
+                await self.gateway.realert(deal.deal_id, why, turn.channel, rt.role)
+            except Exception:  # the buyer has the holding line; a failed reminder must not fail the turn
+                log.warning("agents.realert_failed", deal_ref=str(deal.deal_id), exc_info=True)
+            return TurnResult(held, rt, "held", language)
+        if rt.action in ("silent", "acknowledge"):  # opted out / taken over: the salesperson's inbox
             # D-9 (live test 18 Nov): with the AI paused nothing refreshed the deal summary, so the deal page
             # still described the old conversation while the buyer was asking for a new price.
             await self._refresh_deal_summary(conv_id, deal.deal_id, force=True)
@@ -310,11 +672,18 @@ class AgentService:
             knowledge=self.knowledge,
             conversation_id=conv_id,
             summary=history.summary,
+            other_channels=others,
+            replied_before=bool(history.summary) or any(isinstance(m, AIMessage) for m in history.messages),
             price_check=self.price_check,
             site=turn.site,
             manifest=turn.manifest or await self._manifest(),
             on_action=turn.on_action,
+            on_status=turn.on_status,
             specialist_model=self.specialist_model,
+            channel_links=self.channel_links,
+            turn_notes=turn.contact_notes,
+            confirm_question=turn.confirm_question,
+            confirm_value=turn.confirm_value,
         )
         ctx.log.site_actions.extend(turn.site_actions)
         if looks_like_injection(turn.text):
@@ -322,25 +691,58 @@ class AgentService:
             flagged = mask_pii(turn.text[:200])
             ctx.log.guard_events.append(GuardEventRecord("injection", "flagged", {"text": flagged}))
         assert claim is not None
-        return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=deliver)
+        send = _follow_moves(ctx, deliver, turn.retarget)
+        return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+
+    def _holding_line(
+        self, rt: Route, deal: DealContext, history: Sequence[BaseMessage], language: str
+    ) -> str:
+        """#113 rule 3: a taken-over channel nobody answered within the fallback hours. An open request is
+        held by the deal graph, which reads whether the message is about it (#251); its line is the same."""
+        name = team_member(deal.salesperson_name, language)  # "Sara from our sales team"
+        if rt.reason == "takeover_fallback":
+            return self.prompts.phrase(Phrase.TAKEOVER_FALLBACK, language).format(name=name)
+        return holding_line(self.prompts, deal.open_request, history, language, name)
 
     async def _manifest(self) -> SiteManifest | None:
-        """The site map for a non-website turn (find_products on WhatsApp / email); None when unavailable."""
+        """The site map for a non-website turn (find_products on WhatsApp, Telegram or email); None when
+        unavailable."""
         if self.site_manifest is None:
             return None
         try:
-            return await self.site_manifest.manifest()
+            return usable_manifest(await self.site_manifest.manifest())
         except Exception:
             log.warning("agents.manifest_unavailable", exc_info=True)
             return None
 
-    async def _read_stop(
+    async def _stop_flow(
         self, turn: InboundTurn, language: str, deliver: Deliver | None
     ) -> TurnResult | None:
-        """§8.1 step 6. Opt-out -> recorded, no reply (automation sends the one confirmation). Unclear ->
-        follow-ups pause; a live buyer (a turn within `live_minutes`) gets the one question, otherwise the
-        salesperson reviews it. Not an opt-out -> None: the turn continues as usual. A model failure is
-        read as unclear (never as "carry on messaging")."""
+        """#302 / #303 (16 Dec, Hamthan): nothing stops before the buyer confirms. An exact STOP / UNSUBSCRIBE
+        (the only fixed rule) gets the one question "Do you want us to stop messaging you here?"; a stop or a
+        deletion request in other words is read by the AI in the turn (`record_stop`), which asks the same
+        way. The buyer's next message is read as the answer (the AI reads it, #301): only a yes stops (STOP
+        again counts as yes); no answer is not a stop; anything else carries the conversation on. None: an
+        ordinary turn."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            role, _ = await TurnStore.last_reply(s, turn.thread_key)
+        pending = CONFIRM_KINDS.get(role or "")
+        if pending is not None:
+            if (pending == "stop" and turn.stop_word) or await self._confirmed_by(turn, pending, language):
+                return await self._record_confirmed(turn, pending, language)
+            if not turn.stop_word:
+                log.info("turn.stop_confirm_not_yes", kind=pending)
+                return None  # not a yes: nothing stopped, the conversation goes on
+        if not turn.stop_word or CHANNEL_SCOPE.get(turn.channel) is None:
+            return None  # the website chat is never stopped (3 Dec): the AI answers as usual
+        return await self._ask_confirm(turn, "stop", language, deliver)
+
+    async def _ask_confirm(
+        self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str, deliver: Deliver | None
+    ) -> TurnResult:
+        """The one confirm question, fixed and editable (`ai.stop_confirm` / `ai.delete_confirm`); the AI's
+        history keeps it tagged so the next message is read as the answer."""
+        question = self.prompts.phrase(CONFIRM_PHRASES[kind], language)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             conv_id = await TurnStore.open_conversation(
                 s,
@@ -350,42 +752,66 @@ class AgentService:
                 contact_ref=turn.contact_ref,
                 language=language,
             )
-            last_at = (await self.turns.history(s, conv_id)).last_at
-        fast = self.runner.models.for_tier(ModelTier.FAST)
-        try:
-            reading = await fast.structured(StopReading).ainvoke(
-                [SystemMessage(STOP_PROMPT), HumanMessage(turn.text)]
-            )
-        except Exception:
-            log.warning("agents.stop_reading_failed", deal_ref=str(turn.deal_id), exc_info=True)
-            reading = StopReading(decision="unclear")
-        if reading.decision == "not_opt_out":
-            return None
-        silent = Route("silent", None, AiRole.COMMUNICATION, f"stop:{reading.decision}")
-        if reading.decision == "opt_out":
-            await self.gateway.record_opt_out(
-                turn.deal_id,
-                scope=reading.scope,
-                exact_words=turn.text,
-                reason=reading.reason,
-                decided_by=f"ai:{fast.name}:{STOP_PROMPT_VERSION}",
-                actor=AiRole.COMMUNICATION,
-            )
-            await self._log_buyer_turn(turn, language)
-            return TurnResult(None, silent, "silent", language) if reading.scope == "all" else None
-        live = last_at is not None and datetime.now(UTC) - last_at <= timedelta(minutes=self.live_minutes)
-        await self.gateway.flag_unclear_stop(
-            turn.deal_id, exact_words=turn.text, live=live, actor=AiRole.COMMUNICATION
-        )
-        await self._log_buyer_turn(turn, language)
-        if not live:
-            return TurnResult(None, silent, "silent", language)
-        question = self.prompts.phrase(Phrase.OPTOUT_CHECK, language)
+            await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
+            await TurnStore.append(s, conv_id, "ai", question, role=CONFIRM_ROLES[kind], language=language)
+        if turn.channel not in CRM_RECORDS_INBOUND:
+            await self._timeline(turn.deal_id, "in", turn.channel, turn.text, AiRole.ORCHESTRATOR)
         if deliver is not None:
             await deliver(question, language)
-        return TurnResult(
-            question, Route("reply", None, AiRole.COMMUNICATION, "stop:unclear"), "ok", language
+        await self._timeline(turn.deal_id, "out", turn.channel, question, AiRole.COMMUNICATION)
+        log.info("turn.stop_confirm_asked", kind=kind, rule="stop_word")
+        route = Route("reply", None, AiRole.COMMUNICATION, f"{kind}:confirm")
+        return TurnResult(question, route, "ok", language)
+
+    async def _confirmed_by(self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str) -> bool:
+        """The AI reads the buyer's answer to our confirm question (#301: no word list). Only a clear yes is a
+        yes; a failed reading is not (nothing ever stops on a guess)."""
+        question = self.prompts.phrase(CONFIRM_PHRASES[kind], language)
+        messages = [
+            SystemMessage(CONFIRM_READ.format(question=question)),
+            HumanMessage(turn.text.strip()[:600]),
+        ]
+        try:
+            read = await (
+                self.runner.models.for_tier(ModelTier.FAST)
+                .structured(ConfirmAnswer)
+                .ainvoke(messages, self.tracer.config("stop.confirm_read", deal_ref=turn.deal_id))
+            )
+        except Exception as exc:
+            log.warning(
+                "turn.stop_confirm_read_failed",
+                error=type(exc).__name__,
+                cause="stop_confirm_read_failed",
+                fix=FIXES["stop_confirm_read_failed"],
+            )
+            return False
+        log.info("turn.stop_confirm_read", kind=kind, answer=read.answer)
+        return read.answer == "yes"
+
+    async def _record_confirmed(
+        self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str
+    ) -> TurnResult | None:
+        """The buyer said yes. A stop: this channel only (3 Dec); a deletion: every channel, the manager is
+        told, the CRM hides the data at once and erases it after 30 days (#303). No reply: automation sends
+        the one confirmation (the website chat shows it for a deletion)."""
+        scope = "all" if kind == "delete" else CHANNEL_SCOPE.get(turn.channel)
+        if scope is None:
+            return None
+        await self.gateway.record_opt_out(
+            turn.deal_id,
+            scope=scope,
+            exact_words=turn.text[:2000],
+            reason=None,
+            decided_by=f"buyer_confirmed:{kind}",
+            actor=AiRole.COMMUNICATION,
+            deletion_request=kind == "delete",
+            channel=turn.channel,
         )
+        await self._log_buyer_turn(turn, language)
+        log.info("turn.stop_confirmed", kind=kind, scope=scope)
+        stopped = RunLog(stopped=True, stop_scope=scope)
+        route = Route("silent", None, AiRole.COMMUNICATION, f"{kind}:confirmed")
+        return TurnResult(None, route, "silent", language, log=stopped)
 
     async def _log_buyer_turn(self, turn: InboundTurn, language: str) -> None:
         async with self.db.transaction(LogicalDb.AGENTS) as s:
@@ -407,7 +833,11 @@ class AgentService:
         trigger_event: str,
         trigger_event_id: uuid.UUID,
         deliver: Deliver | None = None,
+        channel: Channel = "whatsapp",
     ) -> TurnResult | None:
+        """The approval wait ends (approved, rejected or a correction): the quotation role tells the buyer on
+        `channel`, the chat the deal's reply goes to, which sets the reply's form (#116: plain text on
+        Telegram) and the channel of its timeline entry."""
         deal = await self.gateway.deal_context(deal_id)
         spec = self.registry.get(AiRole.QUOTATION)
         rt = Route("reply", GraphName.QUOTATION, AiRole.QUOTATION, f"quote_{outcome.get('kind')}")
@@ -429,13 +859,312 @@ class AgentService:
         ctx = AgentContext(
             deal=deal,
             spec=spec,
-            channel="whatsapp",
+            channel=channel,
             language=language,
             gateway=self.gateway,
             prompts=self.prompts,
             price_check=self.price_check,
         )
-        return await self._execute(ctx, rt, claim.run_id, None, (), deliver=deliver, outcome=outcome)
+        with self.tracer.turn(
+            "quotation.resume",
+            text=f"approval outcome: {outcome.get('kind')}",
+            deal_ref=deal_id,
+            channel=channel,
+            trigger=trigger_event,
+            trigger_event_id=trigger_event_id,
+        ) as trail:
+            trail.deal(deal)
+            result = await self._execute(ctx, rt, claim.run_id, None, (), deliver=deliver, outcome=outcome)
+            Tracer.finish(trail, reply=result.reply, outcome=result.status, run_log=result.log)
+            return result
+
+    async def write_cover_note(
+        self, deal_id: uuid.UUID, *, trigger_event: str, trigger_event_id: uuid.UUID
+    ) -> str | None:
+        """D9 / §11.4: the one natural line for the message that will carry the buyer's quotation (never the
+        PDF), written per buyer when Approval 1 opens, so the salesperson sees it while approving. #246 (16
+        Dec): the CRM drafts the first quote itself at full qualification, so the line no longer comes from
+        the quotation graph's turn; without it (a model failure, the guard, the spend cap) the CRM uses one of
+        its approved variants. FAST tier, no amount allowed; once per event; never after an opt-out."""
+        deal = await self.gateway.deal_context(deal_id)
+        if not deal.ai_enabled:
+            return None
+        if self.budget_left is not None and not await self.budget_left():
+            log.info("agents.cover_note_skipped", deal_ref=str(deal_id), cause="spend_cap")
+            return None
+        spec = self.registry.get(AiRole.QUOTATION)
+        language = deal.contact.language
+        # the quote's channel sets the line's form (#116: plain text on Telegram)
+        channel: Channel = _QUOTE_CHANNELS.get(deal.contact.quote_channel or "", "whatsapp")
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            claim = await RunStore.claim(
+                s,
+                trigger_event=trigger_event,
+                trigger_event_id=trigger_event_id,
+                graph=GraphName.QUOTATION.value,
+                role=spec.role.value,
+                deal_ref=deal_id,
+                conversation_id=None,
+                model=self.runner.models.for_tier(ModelTier.FAST).name,
+                prompt_version=self.prompts.system_prompt(spec, language).version,
+            )
+        if claim is None:
+            return None
+        ctx = AgentContext(
+            deal=deal,
+            spec=spec,
+            channel=channel,
+            language=language,
+            gateway=self.gateway,
+            prompts=self.prompts,
+            price_check=self.price_check,
+        )
+        started = time.perf_counter()
+        config = self._config(ctx, GraphName.QUOTATION.value, claim.run_id)
+        try:
+            note = (
+                await compose(self.runner.models.for_tier(ModelTier.FAST), ctx, "", COVER_NOTE, (), config)
+            ).strip()
+        except Exception as exc:  # the approved variant goes out instead; the quote itself is not held up
+            async with self.db.transaction(LogicalDb.AGENTS) as s:
+                await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
+            log.warning(
+                "agents.cover_note_failed",
+                deal_ref=str(deal_id),
+                error=type(exc).__name__,
+                cause="cover_note_not_written",
+                fix=FIXES["cover_note_not_written"],
+            )
+            return None
+        if note and not ctx.log.blocked:
+            await self.gateway.set_cover_note(deal_id, note, spec.role)
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            await RunStore.finish(
+                s,
+                claim.run_id,
+                status=_status(ctx.log, "ok"),
+                log=ctx.log,
+                graph=GraphName.QUOTATION.value,
+                deal_ref=deal_id,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                cost_usd=ctx.log.cost_usd,
+            )
+        log.info("agents.cover_note", deal_ref=str(deal_id), written=bool(note) and not ctx.log.blocked)
+        return note if note and not ctx.log.blocked else None
+
+    async def write_english(self, line_id: int, text: str, language: str | None) -> bool:
+        """#323 (16 Dec): the English of a message line on the deal timeline, for the salesperson, stored once
+        beside the original. No model call for an English line; skipped at the daily spend cap (D34), whose
+        cost it counts; a model failure leaves the line untranslated (logged with its cause), never the
+        buyer's conversation held up: this runs in its own job after the message was recorded."""
+        if not staff_english.wanted(text, language):
+            return False
+        if self.budget_left is not None and not await self.budget_left():
+            log.info("agents.english_skipped", line_id=line_id, cause="spend_cap")
+            return False
+        run = RunLog()
+        try:
+            english = await staff_english.translate(self.runner.models.for_tier(ModelTier.FAST), text, run)
+        except Exception as exc:
+            log.warning(
+                "agents.english_failed",
+                line_id=line_id,
+                error=type(exc).__name__,
+                cause="english_not_written",
+                fix=FIXES["english_not_written"],
+            )
+            return False
+        finally:
+            await self._count_spend(run.cost_usd)
+        saved = english is not None and await self.gateway.save_english(line_id, text, english)
+        log.info("agents.english", line_id=line_id, language=language, saved=saved)
+        return saved
+
+    async def _count_spend(self, cost: Decimal) -> None:
+        """D34: the daily AI spend cap counts work done outside a buyer turn too; metering never fails it."""
+        if self.on_spend is None or not cost:
+            return
+        try:
+            await self.on_spend(cost)
+        except Exception:
+            log.warning("agents.spend_record_failed", exc_info=True)
+
+    async def _transcript(self, deal_id: uuid.UUID) -> str | None:
+        """The buyer's own conversation on the deal: its latest turns on every channel, oldest first."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            return await TurnStore.other_channels(s, deal_id, NO_CONVERSATION, limit=TRANSCRIPT_TURNS)
+
+    async def _written_line(
+        self,
+        deal: DealContext,
+        instruction: str,
+        *,
+        channel: Channel,
+        language: str,
+        run_name: str,
+        cause: str,
+    ) -> str | None:
+        """One short message the AI writes outside a buyer turn, from the buyer's own conversation (#232 the
+        win-back draft, #330 the day-10 reason): the communication role on the FAST tier, no price at all
+        (the price guard regenerates once, then blocks), counted by the daily spend cap. None at the cap, on
+        a block or on a model failure (logged with `cause`): the caller has its own fallback."""
+        if self.budget_left is not None and not await self.budget_left():
+            log.info("agents.line_skipped", run=run_name, deal_ref=str(deal.deal_id), cause="spend_cap")
+            return None
+        ctx = AgentContext(
+            deal=deal,
+            spec=self.registry.get(AiRole.COMMUNICATION),
+            channel=channel,
+            language=language,
+            gateway=self.gateway,
+            prompts=self.prompts,
+            price_check=self.price_check,
+            summary=await self._transcript(deal.deal_id),
+        )
+        config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": run_name}
+        try:
+            text = await compose(
+                self.runner.models.for_tier(ModelTier.FAST), ctx, "", instruction, (), config
+            )
+        except Exception as exc:
+            log.warning(
+                "agents.line_failed",
+                run=run_name,
+                deal_ref=str(deal.deal_id),
+                error=type(exc).__name__,
+                cause=cause,
+                fix=FIXES[cause],
+            )
+            return None
+        finally:
+            await self._count_spend(ctx.log.cost_usd)
+        text = clip_for_channel(text.strip(), channel)
+        if not text or ctx.log.blocked:
+            log.info("agents.line_blocked", run=run_name, deal_ref=str(deal.deal_id), blocked=ctx.log.blocked)
+            return None
+        log.info("agents.line_written", run=run_name, deal_ref=str(deal.deal_id))
+        return text
+
+    async def write_winback(self, due: WinbackDue) -> str | None:
+        """#232 (16 Dec): the win-back draft for a deal LOST 3 days ago, in the buyer's language, for the
+        salesperson to check and send (it never goes to the buyer from here). None: they write it."""
+        deal = await self.gateway.deal_context(due.deal_ref)
+        reason = due.lost_reason.replace("_", " ") if due.lost_reason else None  # "bought competitor"
+        why = "; ".join(x for x in (reason, due.lost_note) if x) or "not recorded"
+        return await self._written_line(
+            deal,
+            WINBACK.format(why=" ".join(why.split())[:300]),
+            channel=due.channel,
+            language=due.language,
+            run_name="winback",
+            cause="winback_not_written",
+        )
+
+    async def followup_line(self, deal_ref: uuid.UUID, language: str) -> str | None:
+        """#330 (16 Dec), `FollowUpWriter`: the reason line of the day-10 follow-up, one line (a WhatsApp
+        template variable holds no line break). None, and the fixed line goes, while a person runs the deal
+        (the AI is off), at the spend cap, on a guard block or a failure."""
+        try:
+            deal = await self.gateway.deal_context(deal_ref)
+        except Exception:
+            log.warning("agents.followup_line_no_deal", deal_ref=str(deal_ref), exc_info=True)
+            return None
+        if not deal.ai_enabled:
+            return None
+        line = await self._written_line(
+            deal,
+            FOLLOWUP_LINE,
+            channel="whatsapp",
+            language=language,
+            run_name="followup_line",
+            cause="followup_line_not_written",
+        )
+        return " ".join(line.split())[:FOLLOWUP_LINE_CHARS] if line else None
+
+    async def tell_buyer(
+        self,
+        deal_id: uuid.UUID,
+        instruction: str,
+        *,
+        channel: Channel,
+        trigger_event: str,
+        trigger_event_id: uuid.UUID,
+        deliver: Deliver | None = None,
+        role: AiRole = AiRole.COMMUNICATION,
+    ) -> str | None:
+        """A message the AI starts itself (no buyer turn), e.g. a declined change request (#123) or the
+        question after the website's enquiry form (#85, the lead-qualification role). Written by `role` and
+        checked by the price guard like a reply; once per trigger event (a redelivered event says nothing
+        twice); never after an opt-out."""
+        deal = await self.gateway.deal_context(deal_id)
+        if not deal.ai_enabled:
+            return None
+        spec = self.registry.get(role)
+        language = deal.contact.language
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            claim = await RunStore.claim(
+                s,
+                trigger_event=trigger_event,
+                trigger_event_id=trigger_event_id,
+                graph=GraphName.CONVERSATION.value,
+                role=spec.role.value,
+                deal_ref=deal_id,
+                conversation_id=None,
+                model=self.runner.models.for_tier(spec.tier).name,
+                prompt_version=self.prompts.system_prompt(spec, language).version,
+            )
+        if claim is None:
+            return None
+        ctx = AgentContext(
+            deal=deal,
+            spec=spec,
+            channel=channel,
+            language=language,
+            gateway=self.gateway,
+            prompts=self.prompts,
+            price_check=self.price_check,
+        )
+        started = time.perf_counter()
+        with self.tracer.turn(  # WP-G15: a message the AI starts itself is a trace of its own
+            "tell_buyer",
+            text=instruction,
+            deal_ref=deal_id,
+            channel=channel,
+            trigger=trigger_event,
+            trigger_event_id=trigger_event_id,
+            role=role.value,
+        ) as trail:
+            trail.deal(deal)
+            try:
+                reply = await compose(
+                    self.runner.models.for_tier(spec.tier),
+                    ctx,
+                    "",
+                    instruction,
+                    deal.allowed_prices,
+                    self._config(ctx, GraphName.CONVERSATION.value, claim.run_id),
+                )
+            except Exception as exc:
+                async with self.db.transaction(LogicalDb.AGENTS) as s:
+                    await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
+                raise
+            Tracer.finish(trail, reply=reply, outcome=_status(ctx.log, "ok"), run_log=ctx.log)
+        reply = clip_for_channel(reply, channel)
+        if deliver is not None:
+            await deliver(reply, language)
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            await RunStore.finish(
+                s,
+                claim.run_id,
+                status=_status(ctx.log, "ok"),
+                log=ctx.log,
+                graph=GraphName.CONVERSATION.value,
+                deal_ref=deal_id,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                cost_usd=ctx.log.cost_usd,
+            )
+        await self._timeline(deal_id, "out", channel, reply, spec.role)
+        return reply
 
     async def _answer(
         self,
@@ -465,25 +1194,41 @@ class AgentService:
             else:
                 assert text is not None
                 result = await self.runner.run(rt, ctx, text, history, config)
+        except GraphRecursionError:
+            # ARIFA-007 (2 Dec Postman run): a graph that loops (the deal or quotation graph too, not only the
+            # conversation agent, WP-E2) hands over with the safe reply; never a 500
+            self.llm_breaker.release()
+            log.warning("agents.step_limit_handover", deal_ref=str(ctx.deal_id))
+            return await self._safe_handover(ctx, "GraphRecursionError")
         except Exception as exc:
             if not is_model_error(exc):
                 self.llm_breaker.release()
                 raise
             self.llm_breaker.failure()
-            log.exception("agents.all_models_failed", deal_ref=str(ctx.deal_id), error=type(exc).__name__)
+            log.exception(
+                "agents.all_models_failed",
+                deal_ref=str(ctx.deal_id),
+                error=type(exc).__name__,
+                **with_why({}, exc),
+            )
             return await self._safe_handover(ctx, type(exc).__name__)
         except BaseException:
             self.llm_breaker.release()
             raise
         self.llm_breaker.success()
-        if ctx.log.blocked:
-            # D27 "the price guard rejects twice" (one regeneration, then refused): with no backup model the
-            # last resort applies. The buyer gets the guard's safe line; the deal goes to the salesperson.
+        if any(g.action == "blocked" and g.guard not in _NO_HANDOVER for g in ctx.log.guard_events):
+            # D27 "the price guard rejects twice" (one regeneration, then refused): the buyer gets the guard's
+            # safe line and the salesperson an open request (#113: the chat goes on). A claims block (#117)
+            # only replaces the sentence with "Our team will confirm." and never hands the deal over.
             await self._hand_over(ctx, "price_guard")
         return result
 
     async def _hand_over(self, ctx: AgentContext, why: str) -> None:
         ctx.log.handoff = True
+        # WP-G4b: the AI stops on this deal and the salesperson gets it (breaker open, spend cap, guard ...)
+        cause = _HANDOVER_CAUSES.get(why, "ai_models_down")
+        log.warning("turn.handover", why=why, role=ctx.spec.role.value, cause=cause, fix=FIXES[cause])
+        current_trail().set(handover_why=why)
         emit_metric(
             "VendorSwitch",
             1,
@@ -497,9 +1242,166 @@ class AgentService:
         except Exception:  # the reply still goes; the salesperson sees the paused deal on retry
             log.exception("agents.handover_pause_failed", deal_ref=str(ctx.deal_id), why=why)
 
+    @staticmethod
+    def _with_promised_link(ctx: AgentContext, reply: str) -> str:
+        """WP-H2 (live website test, 15 Dec): "get your quotation on Telegram using the link below" with no
+        link (the model never called offer_telegram_link). A website reply that promises the Telegram link
+        carries it."""
+        if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
+            return reply
+        if not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
+            return reply
+        url = ctx.channel_links.telegram_url(ctx.deal_id)
+        if url is None:
+            log.warning(
+                "turn.telegram_link_unavailable", cause="no_telegram_bot", fix=FIXES["no_telegram_bot"]
+            )
+            return reply
+        log.info("turn.telegram_link_added")
+        return f"{reply.rstrip()}\n{url}"
+
+    async def _with_follow_up(
+        self, ctx: AgentContext, buyer_text: str, reply: str, history: Sequence[BaseMessage] = ()
+    ) -> str:
+        """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question, relevant
+        to the conversation"): a reply that asks nothing gets the next question from the deal, unless the
+        buyer is only thanking us or saying goodbye. The prompt asks for the question; weaker models
+        forget."""
+        if any(mark in reply for mark in QUESTION_MARKS) or await self._buyer_is_closing(
+            ctx, buyer_text, reply
+        ):
+            return reply
+        try:
+            deal = await self.gateway.deal_context(ctx.deal_id)  # a tool may have saved something this turn
+        except Exception:
+            log.warning("agents.follow_up_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
+            deal = ctx.deal
+        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
+        said = [m.text for m in history if isinstance(m, AIMessage)]
+        asked = asked_details(said, self.prompts, ctx.language)  # #183: never the same detail twice
+        question = next_question(deal, ctx.channel, self.prompts, ctx.language, topic, asked=asked)
+        log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
+        return f"{reply.rstrip()} {question}"
+
+    async def _buyer_is_closing(self, ctx: AgentContext, buyer_text: str, reply: str) -> bool:
+        """#309 (16 Dec): the AI, not a word list, decides that the buyer is closing (thanks, goodbye, nothing
+        more for now): then the reply stays a warm goodbye with no question. One FAST reading, only for a
+        reply that asks nothing; when it fails the buyer still gets the next question (WP-H3)."""
+        messages = [
+            SystemMessage(CLOSING_READ),
+            HumanMessage(f"Buyer: {buyer_text.strip()[:600]}\nOur reply: {reply.strip()[:600]}"),
+        ]
+        try:
+            read = (
+                await self.runner.models.for_tier(ModelTier.FAST)
+                .structured(ClosingRead)
+                .ainvoke(messages, {"callbacks": [UsageMeter(ctx.log)], "run_name": "closing_read"})
+            )
+            closing = bool(read.closing)  # in the try: an answer that is no ClosingRead is a failed read
+        except Exception as exc:
+            log.warning(
+                "turn.closing_read_failed",
+                error=type(exc).__name__,
+                cause="closing_read_failed",
+                fix=FIXES["closing_read_failed"],
+            )
+            return False
+        log.info("turn.closing_read", closing=closing)
+        return closing
+
+    async def website_greeting(self, site: SiteContext, language: str) -> tuple[str | None, Decimal]:
+        """#233 / #308 (16 Dec): the greeting a new website visitor gets before writing, written by the FAST
+        model from the page, with the AI line (#229); None when the model fails or the text breaks a rule
+        (an amount: the price guard allows none). Returns its cost for the AI budgets."""
+        run_log = RunLog()
+        prompt = WEBSITE_GREETING.format(
+            company=self.company_name, language=language_name(language), page=site.summary()
+        )
+        try:
+            msg = (
+                await self.runner.models.for_tier(ModelTier.FAST)
+                .runnable()
+                .ainvoke(
+                    [SystemMessage(prompt), HumanMessage("Write the greeting now.")],
+                    {"callbacks": [UsageMeter(run_log)], "run_name": "website_greeting"},
+                )
+            )
+        except Exception as exc:
+            log.warning(
+                "website.greeting_failed",
+                error=type(exc).__name__,
+                cause="greeting_not_written",
+                fix=FIXES["greeting_not_written"],
+            )
+            return None, run_log.cost_usd
+        text = one_emoji(msg.text.strip(), "web_chat")
+        if not text or not check_prices(text, (), default_currency="AED").ok:
+            log.info("website.greeting_dropped", empty=not text)
+            return None, run_log.cost_usd
+        intro = self.prompts.phrase(Phrase.ASSISTANT_INTRO, language).format(company=self.company_name)
+        return with_intro_line(text, intro), run_log.cost_usd
+
+    async def _answer_in_time(
+        self,
+        ctx: AgentContext,
+        rt: Route,
+        text: str | None,
+        history: Sequence[BaseMessage],
+        *,
+        config: RunnableConfig,
+        outcome: dict[str, Any] | None,
+    ) -> tuple[str | None, RunStatus]:
+        """The graphs' answer; #243 (16 Dec): on the website within `web_turn_seconds`, never frozen."""
+        limit = self.web_turn_seconds if ctx.channel in WEBSITE_CHANNELS else None
+        try:
+            async with asyncio.timeout(limit):
+                return await self._answer(ctx, rt, text=text, history=history, config=config, outcome=outcome)
+        except TimeoutError:
+            return self._too_slow(ctx), "ok"
+
+    def _too_slow(self, ctx: AgentContext) -> str:
+        """#243 (16 Dec): a website turn that passes its limit stops waiting: the visitor gets the short line
+        and the next question instead of a frozen chat, and the log names the models of the turn."""
+        models = sorted({self.runner.models.for_tier(t).name for t in (ModelTier.FAST, ModelTier.SMART)})
+        log.warning(
+            "turn.website_too_slow",
+            seconds=self.web_turn_seconds,
+            models=",".join(models),
+            cause="website_turn_slow",
+            fix=FIXES["website_turn_slow"],
+        )
+        line = self._fallback_line(ctx)
+        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
+        return with_next_question(line, ctx.deal, ctx.channel, self.prompts, ctx.language, topic=topic)
+
+    def _fallback_line(self, ctx: AgentContext) -> str:
+        """The safe line; #243 (17 Dec live test): when the CRM made a counter-offer during this turn, the
+        offer in fixed words instead, so the buyer never accepts "your last offer" without having read it."""
+        if ctx.log.offer is not None and not ctx.log.blocked:
+            return ctx.log.offer.line(self.prompts, ctx.language)
+        return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
+
+    def _with_intro(self, ctx: AgentContext, reply: str, history: Sequence[BaseMessage]) -> str:
+        """#229 (16 Dec): the first reply of a conversation (on any channel) says it is the company's AI
+        assistant. When the AI's own reply does not say it, the fixed, editable line goes in: after a short
+        greeting ("Hello Ahmed!"), else first."""
+        if any(isinstance(m, AIMessage) for m in history) or _SAYS_AI.search(reply):
+            return reply
+        intro = self.prompts.phrase(Phrase.ASSISTANT_INTRO, ctx.language).format(company=self.company_name)
+        return with_intro_line(reply, intro)
+
     async def _safe_handover(self, ctx: AgentContext, why: str) -> tuple[str, RunStatus]:
+        """D27's last resort, then (WP-H3, 15 Dec) the next question from the deal, so the buyer is never left
+        with "Let me check" alone. The deal is read again: a tool may have saved something this turn."""
         await self._hand_over(ctx, why)
-        return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language), "handoff"
+        try:
+            deal = await self.gateway.deal_context(ctx.deal_id)
+        except Exception:  # the safe reply must not fail: the deal as the turn started
+            log.warning("agents.safe_reply_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
+            deal = ctx.deal
+        line = self._fallback_line(ctx)
+        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
+        return with_next_question(line, deal, ctx.channel, self.prompts, ctx.language, topic=topic), "handoff"
 
     async def _execute(
         self,
@@ -515,23 +1417,43 @@ class AgentService:
         assert rt.graph is not None
         started = time.perf_counter()
         config = self._config(ctx, rt.graph.value, run_id)
+        kept: str | None = None  # #179: what the AI's history keeps of the reply (the check without values)
+        # #179: the answer to a contact check is read while the AI answers (checkpoint 1, 16 Dec: read first,
+        # it added 2 s to the turn and passed the website's 25-second limit)
+        reading = (
+            asyncio.create_task(self._read_check_answer(ctx, text, history)) if text is not None else None
+        )
         try:
-            reply, graph_status = await self._answer(
-                ctx, rt, text=text, history=history, config=config, outcome=outcome
+            reply, graph_status = await self._answer_in_time(
+                ctx, rt, text, history, config=config, outcome=outcome
             )
-            if reply:
-                reply = clip_for_channel(reply, ctx.channel)
+            if reading is not None:
+                await reading
+            if ctx.log.stopped:  # #42 / #118: the stop is recorded; the system sends the one confirmation
+                reply = None
+            if reply or ctx.log.confirm is not None:  # #302: the confirm question goes out even without text
+                reply, kept = await self._finished(ctx, rt, text, reply or "", history)
                 if deliver is not None:
                     await deliver(reply, ctx.language)
         except Exception as exc:
+            if reading is not None and not reading.done():
+                reading.cancel()
             async with self.db.transaction(LogicalDb.AGENTS) as s:
                 await RunStore.fail(s, run_id, f"{type(exc).__name__}: {exc}")
             raise
         status = _status(ctx.log, graph_status)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
+            if ctx.log.moved_to is not None and ctx.conversation_id is not None:
+                await TurnStore.set_deal(s, ctx.conversation_id, ctx.log.moved_to)  # #115, 4 Dec
             if reply and ctx.conversation_id is not None:
                 await TurnStore.append(
-                    s, ctx.conversation_id, "ai", reply, role=ctx.spec.role.value, language=ctx.language
+                    s,
+                    ctx.conversation_id,
+                    "ai",
+                    kept or reply,
+                    # #302 / #303: a confirm question is tagged, so the next message is read as its answer
+                    role=CONFIRM_ROLES[ctx.log.confirm] if ctx.log.confirm else ctx.spec.role.value,
+                    language=ctx.language,
                 )
             await RunStore.finish(
                 s,
@@ -555,13 +1477,96 @@ class AgentService:
         if ctx.conversation_id is not None:
             try:
                 await self.turns.summarise(
-                    self.db, self.runner.models.for_tier(ModelTier.FAST), ctx.conversation_id
+                    self.db,
+                    self.runner.models.for_tier(ModelTier.FAST),
+                    ctx.conversation_id,
+                    self.tracer.config(
+                        "memory.summary", conversation_id=ctx.conversation_id, deal_ref=ctx.deal_id
+                    ),
                 )
             except Exception:  # summary is an optimisation; never fail the turn for it
                 log.warning("agents.summary_failed", conversation_id=str(ctx.conversation_id), exc_info=True)
             # §7A.2: the deal page summary (refreshed every few turns and at hand-over)
             await self._refresh_deal_summary(ctx.conversation_id, ctx.deal_id, force=status == "handoff")
         return TurnResult(reply, rt, status, ctx.language, run_id, ctx.log)
+
+    async def _finished(
+        self, ctx: AgentContext, rt: Route, text: str | None, reply: str, history: Sequence[BaseMessage]
+    ) -> tuple[str, str | None]:
+        """The graph's answer as the buyer reads it, and what the AI's history keeps (None: the same)."""
+        if ctx.log.confirm is not None:  # #302 / #303: the AI read a stop or a deletion: the one question
+            return self.prompts.phrase(CONFIRM_PHRASES[ctx.log.confirm], ctx.language), None
+        reply = without_site_ids(reply, ctx.manifest)
+        reply = self._with_promised_link(ctx, reply)
+        if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
+            reply = await self._with_follow_up(ctx, text, reply, history)
+        reply = one_emoji(reply, ctx.channel)  # #295
+        if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
+            reply = self._with_intro(ctx, reply, history)
+        _log_long(reply, ctx.channel)
+        reply = clip_for_channel(reply, ctx.channel)
+        # after the cut for voice, so the question is never cut off (WP-H7 review)
+        reply = with_confirm_question(reply, ctx.confirm_question, ctx.confirm_value)
+        if text is None:
+            return reply, None
+        return await self._with_contact_check(ctx, reply)
+
+    async def _with_contact_check(self, ctx: AgentContext, reply: str) -> tuple[str, str | None]:
+        """#179 / #187 (15-16 Dec): when the CRM has details for the buyer to confirm, the backend's check
+        goes after the reply as its one question (the quotation never waits for it). Returns the reply the
+        buyer reads and what the AI's history keeps (the details' names, never their values; None: the reply
+        itself). Never on a call, a stop, a hand-over or with a contact question in doubt this turn."""
+        if (
+            ctx.channel not in CHECK_CHANNELS
+            or ctx.deal.contact.confirmed
+            or ctx.confirm_question
+            or ctx.log.handoff
+        ):
+            return reply, None
+        try:
+            view = await self.gateway.contact_check(ctx.log.moved_to or ctx.deal_id, ctx.spec.role)
+        except Exception:  # the check is a courtesy: never fail the buyer's turn for it
+            log.warning("turn.contact_check_failed", deal_ref=str(ctx.deal_id), exc_info=True)
+            return reply, None
+        if not view.details:
+            return reply, None
+        head = without_closing_question(reply)
+        log.info("turn.contact_check_added", kinds=",".join(kind for kind, _ in view.details))
+        message = check_message(view.details, self.prompts, ctx.language)
+        return f"{head}\n\n{message}", f"{head}\n\n{history_line(view.details)}"
+
+    async def _read_check_answer(self, ctx: AgentContext, text: str, history: Sequence[BaseMessage]) -> None:
+        """#179 (#301: the AI reads it, no word list): the buyer's answer to the check our last reply
+        showed. Every detail shown is confirmed except those they say are wrong; a correction itself is saved
+        by the conversation (set_contact) and shown again on its own. One FAST reading, only right after a
+        check; when it fails nothing is confirmed (the salesperson sees no double tick)."""
+        last = next((m for m in reversed(history) if isinstance(m, AIMessage)), None)
+        kinds = shown_in(last.text) if last is not None else None
+        if kinds is None:
+            return
+        messages = [SystemMessage(CHECK_READ.format(kinds=kinds)), HumanMessage(text.strip()[:600])]
+        try:
+            read = await (
+                self.runner.models.for_tier(ModelTier.FAST)
+                .structured(CheckAnswer)
+                .ainvoke(messages, {"callbacks": [UsageMeter(ctx.log)], "run_name": "contact_check_read"})
+            )
+        except Exception as exc:
+            log.warning(
+                "turn.contact_check_read_failed",
+                error=type(exc).__name__,
+                cause="contact_check_read_failed",
+                fix=FIXES["contact_check_read_failed"],
+            )
+            return
+        log.info("turn.contact_check_read", answered=read.answered, wrong=",".join(read.wrong) or None)
+        if not read.answered:
+            return
+        try:
+            # ctx.deal is not touched: the answer runs beside the turn, whose tools may refresh it
+            await self.gateway.confirm_contact(ctx.deal_id, tuple(read.wrong), ctx.spec.role)
+        except Exception:
+            log.warning("turn.contact_confirm_failed", deal_ref=str(ctx.deal_id), exc_info=True)
 
     async def _timeline(
         self, deal_ref: uuid.UUID, direction: Literal["in", "out"], channel: Channel, text: str, role: AiRole
@@ -582,7 +1587,13 @@ class AgentService:
             if self.budget_left is not None and not await self.budget_left():
                 return
             await self.turns.deal_summary(
-                self.db, self.runner.models.for_tier(ModelTier.FAST), conversation_id, handoff=force
+                self.db,
+                self.runner.models.for_tier(ModelTier.FAST),
+                conversation_id,
+                handoff=force,
+                config=self.tracer.config(
+                    "memory.deal_summary", conversation_id=conversation_id, deal_ref=deal_ref
+                ),
             )
         except Exception:
             log.warning("agents.deal_summary_failed", deal_ref=str(deal_ref), exc_info=True)

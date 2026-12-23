@@ -1,0 +1,34 @@
+........................................................................ [ 22%]
+........................................................................ [ 45%]
+........................................................................ [ 67%]
+........................................................................ [ 90%]
+..............................                                           [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-agent-framework/tests/test_last_resort_and_privacy_db.py::test_injection_flags_and_gaps_are_masked_and_removed_on_anonymisation
+  <sys>:0: SAWarning: Column 'agents.guard_events.id' is marked as a member of the primary key for table 'agents.guard_events', but has no Python-side or server-side default generator indicated, nor does it indicate 'autoincrement=True' or 'nullable=True', and no explicit value is passed.  Primary key columns typically may not store NULL. Note that as of SQLAlchemy 1.1, 'autoincrement=True' must be indicated explicitly for composite (e.g. multicolumn) primary keys if AUTO_INCREMENT/SERIAL/IDENTITY behavior is expected for one of the columns in the primary key. CREATE TABLE statements are impacted by this change as well on most backends.
+
+packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_a_price_the_deal_does_not_allow_never_reaches_telegram
+packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_an_invented_certificate_never_reaches_telegram
+packages/kx-agent-framework/tests/test_telegram_agents_db.py::test_an_arabic_buyer_on_telegram_is_answered_in_arabic
+  <sys>:0: SAWarning: Column 'agents.guard_events.id' is marked as a member of the primary key for table 'agents.guard_events', but has no Python-side or server-side default generator indicated, nor does it indicate 'autoincrement=True' or 'nullable=True', and no explicit value is passed.  Primary key columns typically may not store NULL. Note that as of SQLAlchemy 1.1, 'autoincrement=True' must be indicated explicitly for composite (e.g. multicolumn) primary keys if AUTO_INCREMENT/SERIAL/IDENTITY behavior is expected for one of the columns in the primary key. CREATE TABLE statements are impacted by this change as well on most backends. (This warning originated from the Session 'autoflush' process, which was invoked automatically in response to a user-initiated operation. Consider using ``no_autoflush`` context manager if this warning happened while initializing objects.)
+
+packages/kx-agent-framework/tests/test_website_site_db.py::test_the_agent_moves_the_page_while_it_answers[env0]
+  <sys>:0: SAWarning: Column 'agents.tool_calls.id' is marked as a member of the primary key for table 'agents.tool_calls', but has no Python-side or server-side default generator indicated, nor does it indicate 'autoincrement=True' or 'nullable=True', and no explicit value is passed.  Primary key columns typically may not store NULL. Note that as of SQLAlchemy 1.1, 'autoincrement=True' must be indicated explicitly for composite (e.g. multicolumn) primary keys if AUTO_INCREMENT/SERIAL/IDENTITY behavior is expected for one of the columns in the primary key. CREATE TABLE statements are impacted by this change as well on most backends. (This warning originated from the Session 'autoflush' process, which was invoked automatically in response to a user-initiated operation. Consider using ``no_autoflush`` context manager if this warning happened while initializing objects.)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+7.47s call     packages/kx-agent-framework/tests/test_safe_reply_db.py::test_every_model_down_gives_the_safe_reply_and_hands_over
+1.71s call     packages/kx-agent-framework/tests/test_routing.py::test_the_voice_session_gets_an_llm_so_llm_node_runs
+1.48s setup    packages/kx-agent-framework/tests/test_db.py::test_orm_matches_ddl
+1.43s teardown packages/kx-agent-framework/tests/test_website_site_db.py::test_the_voice_recording_notice_is_due_once_per_visit
+1.08s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_a_failed_reading_is_treated_as_unclear_never_as_carry_on
+0.98s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_unclear_asks_once_when_live_and_hands_over_when_not
+0.60s call     packages/kx-agent-framework/tests/test_stop_reading.py::test_not_an_opt_out_continues_as_a_normal_turn
+0.52s call     packages/kx-agent-framework/tests/test_db.py::test_one_run_per_trigger_event
+0.52s call     packages/kx-agent-framework/tests/test_routing.py::test_gemini_standby_builds_for_every_tier_and_effort[fast-low]
+0.39s call     packages/kx-agent-framework/tests/test_website_site_db.py::test_the_stream_sends_the_action_before_the_words
+exit=0

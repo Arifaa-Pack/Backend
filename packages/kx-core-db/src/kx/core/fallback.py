@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from kx.core.causes import with_why
 from kx.core.logging import get_logger
 from kx.core.metrics import emit_metric
 
@@ -107,6 +108,14 @@ class FallbackChain[T]:
             breaker = self.breaker(vendor)
             if not breaker.allow():
                 errors[vendor] = "circuit open"
+                log.info(  # 10 Dec: say why a vendor was skipped, not only that the next one answered
+                    "fallback.vendor_skipped",
+                    field=self.field_name,
+                    vendor=vendor,
+                    cause="circuit_open (this vendor failed several times in a row)",
+                    fix="it is tried again after the cool-down; the earlier fallback.vendor_failed lines "
+                    "say why",
+                )
                 continue
             try:
                 result = await call(vendor)
@@ -114,7 +123,11 @@ class FallbackChain[T]:
                 breaker.failure()
                 errors[vendor] = type(exc).__name__
                 log.warning(
-                    "fallback.vendor_failed", field=self.field_name, vendor=vendor, error=errors[vendor]
+                    "fallback.vendor_failed",
+                    field=self.field_name,
+                    vendor=vendor,
+                    error=errors[vendor],
+                    **with_why({}, exc),
                 )
                 continue
             breaker.success()

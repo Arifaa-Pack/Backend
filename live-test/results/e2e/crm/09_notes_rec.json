@@ -1,0 +1,799 @@
+{
+ "calls": [
+  {
+   "at": "2026-12-02T17:31:57.873Z",
+   "screen": "signin",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 318,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": true,
+    "amr": [
+     "pwd",
+     "otp"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T17:31:58.195Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 129,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+    "email": "e2emanager@kairoxaitech.com",
+    "full_name": "E2E Sales Manager",
+    "role": "manager",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "at": "2026-12-02T17:31:58.195Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/deals?limit=100",
+   "status": 200,
+   "ms": 154,
+   "type": "application/json",
+   "keys": [
+    "ai_enabled",
+    "ai_paused_reason",
+    "concessions_used",
+    "currency",
+    "id",
+    "items",
+    "next_action_at",
+    "next_cursor",
+    "number",
+    "opted_out_at",
+    "owner_user_id",
+    "stage",
+    "taken_over_by",
+    "updated_at",
+    "version"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a237a2-89c2-7357-8205-f898845c9d5c",
+      "number": "D-2026-00009",
+      "stage": "NEGOTIATION",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": "2026-12-05T05:00:00Z",
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 10,
+      "updated_at": "2026-12-02T17:16:48.246034Z"
+     },
+     {
+      "id": "01a237a2-8aa9-7207-ae72-d90e171c839e",
+      "number": "D-2026-00010",
+      "stage": "QUALIFIED",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": "01a236d4-45ad-70a4-9a58-c550b0119eca",
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 10,
+      "updated_at": "2026-12-02T17:16:45.583276Z"
+     },
+     {
+      "id": "01a23732-8d9b-74d2-b670-b7a50034b90d",
+      "number": "D-2026-00008",
+      "stage": "NEW",
+      "ai_enabled": true,
+      "ai_paused_reason": null,
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": null,
+      "taken_over_by": null,
+      "opted_out_at": null,
+      "version": 1,
+      "updated_at": "2026-12-02T14:42:21.946204Z"
+     },
+     {
+      "id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+      "number": "D-2026-00007",
+      "stage": "NEW",
+      "ai_enabled": false,
+      "ai_paused_reason": "opt_out",
+      "currency": "AED",
+      "concessions_used": 0,
+      "next_action_at": null,
+      "owner_user_id": null,
+      "taken_over_by": null,
+      "opted_out_at": "2026-12-02T13:53:46.875246Z",
+      "version": 2,
+      "updated_at": "2026-12-02T13:54:06.817241Z"
+     },
+     "<+6 more>"
+    ],
+    "next_cursor": null
+   }
+  },
+  {
+   "at": "2026-12-02T17:31:58.334Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/users",
+   "status": 200,
+   "ms": 54,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "backup_user_id",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "locked",
+    "phone_e164",
+    "role",
+    "totp_enrolled"
+   ],
+   "body": [
+    {
+     "id": "01a236d4-5823-7136-8106-2280edd9cea6",
+     "email": "e2eadmin@kairoxaitech.com",
+     "full_name": "E2E Admin",
+     "role": "admin",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+     "email": "e2eeditor@kairoxaitech.com",
+     "full_name": "E2E Content Editor",
+     "role": "content_editor",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": false,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    {
+     "id": "01a236d4-1256-74e2-8411-eecfff3c2f09",
+     "email": "e2emd@kairoxaitech.com",
+     "full_name": "E2E Managing Director",
+     "role": "md",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ],
+     "backup_user_id": null,
+     "totp_enrolled": true,
+     "locked": false
+    },
+    "<+3 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T17:31:58.195Z",
+   "screen": "signin",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 197,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    },
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a23708-65fa-72f2-8534-436d2ed18a06",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:53:46.875246Z",
+     "created_at": "2026-12-02T13:53:46.779571Z",
+     "overdue": true
+    },
+    {
+     "kind": "special_price",
+     "ref_id": "01a236e3-a501-75d7-ae7a-e5d93043c0d5",
+     "deal_id": "01a236e3-a439-7336-ab9d-68ec06e017cf",
+     "deal_number": "D-2026-00004",
+     "title": "Quote Q-2026-00001 v1 (special_price)",
+     "due_at": "2026-12-02T15:13:38.224542Z",
+     "created_at": "2026-12-02T13:13:38.224542Z",
+     "overdue": true
+    },
+    {
+     "kind": "buyer_message",
+     "ref_id": "58",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "Hello again, are you there?",
+     "due_at": null,
+     "created_at": "2026-12-02T13:53:52Z",
+     "overdue": false
+    },
+    "<+1 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T17:32:11.281Z",
+   "screen": "companies",
+   "method": "POST",
+   "path": "/v1/auth/refresh",
+   "status": 200,
+   "ms": 67,
+   "type": "application/json",
+   "keys": [
+    "access_token",
+    "alert_channels",
+    "amr",
+    "category_codes",
+    "countries",
+    "email",
+    "expires_in",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "mfa",
+    "must_change_password",
+    "phone_e164",
+    "role",
+    "token_type",
+    "totp_enrolled",
+    "user"
+   ],
+   "body": {
+    "access_token": "<redacted-secret>",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "mfa": true,
+    "amr": [
+     "pwd",
+     "otp"
+    ],
+    "must_change_password": false,
+    "totp_enrolled": true,
+    "user": {
+     "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+     "email": "e2emanager@kairoxaitech.com",
+     "full_name": "E2E Sales Manager",
+     "role": "manager",
+     "phone_e164": null,
+     "is_active": true,
+     "is_away": false,
+     "languages": [],
+     "countries": [],
+     "category_codes": [],
+     "alert_channels": [
+      "in_app",
+      "browser",
+      "whatsapp"
+     ]
+    }
+   }
+  },
+  {
+   "at": "2026-12-02T17:32:11.349Z",
+   "screen": "companies",
+   "method": "GET",
+   "path": "/v1/auth/me",
+   "status": 200,
+   "ms": 78,
+   "type": "application/json",
+   "keys": [
+    "alert_channels",
+    "category_codes",
+    "countries",
+    "email",
+    "full_name",
+    "id",
+    "is_active",
+    "is_away",
+    "languages",
+    "phone_e164",
+    "role"
+   ],
+   "body": {
+    "id": "01a236d4-274a-70d3-8e46-553b9cf79ee7",
+    "email": "e2emanager@kairoxaitech.com",
+    "full_name": "E2E Sales Manager",
+    "role": "manager",
+    "phone_e164": null,
+    "is_active": true,
+    "is_away": false,
+    "languages": [],
+    "countries": [],
+    "category_codes": [],
+    "alert_channels": [
+     "in_app",
+     "browser",
+     "whatsapp"
+    ]
+   }
+  },
+  {
+   "at": "2026-12-02T17:32:11.349Z",
+   "screen": "companies",
+   "method": "GET",
+   "path": "/v1/contacts?limit=100",
+   "status": 200,
+   "ms": 98,
+   "type": "application/json",
+   "keys": [
+    "company_id",
+    "created_at",
+    "designation",
+    "email",
+    "full_name",
+    "id",
+    "items",
+    "language",
+    "next_cursor",
+    "phone_e164",
+    "phone_status",
+    "preferred_channel",
+    "source",
+    "telegram_chat_id",
+    "timezone",
+    "whatsapp_e164"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a237a2-8a9e-77a9-b39e-f7eface9d977",
+      "full_name": "E2E Probe Buyer",
+      "designation": null,
+      "company_id": "01a237a2-8ac4-77ee-8560-692b3244d3c0",
+      "phone_e164": null,
+      "whatsapp_e164": null,
+      "email": "e2ebuyer3@kairoxaitech.com",
+      "preferred_channel": "email",
+      "language": "en",
+      "timezone": "Asia/Dubai",
+      "phone_status": "unknown",
+      "source": "manual",
+      "created_at": "2026-12-02T16:42:08.920841Z",
+      "telegram_chat_id": null
+     },
+     {
+      "id": "01a237a2-8990-7359-b3bb-67d6908bf654",
+      "full_name": "E2E Buyer Two",
+      "designation": null,
+      "company_id": "01a237a2-8a04-759d-9186-b8c295cc7d82",
+      "phone_e164": null,
+      "whatsapp_e164": null,
+      "email": "e2ebuyer2@kairoxaitech.com",
+      "preferred_channel": "email",
+      "language": "en",
+      "timezone": "Asia/Dubai",
+      "phone_status": "unknown",
+      "source": "manual",
+      "created_at": "2026-12-02T16:42:08.642282Z",
+      "telegram_chat_id": null
+     },
+     {
+      "id": "01a23732-8d53-7138-b781-852484262499",
+      "full_name": null,
+      "designation": null,
+      "company_id": null,
+      "phone_e164": null,
+      "whatsapp_e164": null,
+      "email": null,
+      "preferred_channel": null,
+      "language": "en",
+      "timezone": "Asia/Dubai",
+      "phone_status": "unknown",
+      "source": "web_chat",
+      "created_at": "2026-12-02T14:39:49.565434Z",
+      "telegram_chat_id": null
+     },
+     {
+      "id": "01a23708-1ab9-76f2-a63b-a2ab7d6e3150",
+      "full_name": null,
+      "designation": null,
+      "company_id": null,
+      "phone_e164": "+971504009339",
+      "whatsapp_e164": "+971504009339",
+      "email": null,
+      "preferred_channel": "whatsapp",
+      "language": "en",
+      "timezone": "Asia/Dubai",
+      "phone_status": "verified",
+      "source": "whatsapp",
+      "created_at": "2026-12-02T13:53:27.525050Z",
+      "telegram_chat_id": null
+     },
+     "<+5 more>"
+    ],
+    "next_cursor": null
+   }
+  },
+  {
+   "at": "2026-12-02T17:32:11.349Z",
+   "screen": "companies",
+   "method": "GET",
+   "path": "/v1/inbox",
+   "status": 200,
+   "ms": 153,
+   "type": "application/json",
+   "keys": [
+    "created_at",
+    "deal_id",
+    "deal_number",
+    "due_at",
+    "kind",
+    "overdue",
+    "ref_id",
+    "title"
+   ],
+   "body": [
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a236e3-69bc-71a2-83ba-efa46f67415a",
+     "deal_id": "01a236e3-677a-74f7-a79d-e2e477746ad1",
+     "deal_number": "D-2026-00003",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:13:23.123935Z",
+     "created_at": "2026-12-02T13:13:23.122522Z",
+     "overdue": true
+    },
+    {
+     "kind": "lost_proposal",
+     "ref_id": "01a23708-65fa-72f2-8534-436d2ed18a06",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "lost proposal",
+     "due_at": "2026-12-02T13:53:46.875246Z",
+     "created_at": "2026-12-02T13:53:46.779571Z",
+     "overdue": true
+    },
+    {
+     "kind": "special_price",
+     "ref_id": "01a236e3-a501-75d7-ae7a-e5d93043c0d5",
+     "deal_id": "01a236e3-a439-7336-ab9d-68ec06e017cf",
+     "deal_number": "D-2026-00004",
+     "title": "Quote Q-2026-00001 v1 (special_price)",
+     "due_at": "2026-12-02T15:13:38.224542Z",
+     "created_at": "2026-12-02T13:13:38.224542Z",
+     "overdue": true
+    },
+    {
+     "kind": "buyer_message",
+     "ref_id": "58",
+     "deal_id": "01a23708-1b60-7661-bd2b-e0f5ebb8fcaf",
+     "deal_number": "D-2026-00007",
+     "title": "Hello again, are you there?",
+     "due_at": null,
+     "created_at": "2026-12-02T13:53:52Z",
+     "overdue": false
+    },
+    "<+1 more>"
+   ]
+  },
+  {
+   "at": "2026-12-02T17:32:12.855Z",
+   "screen": "companies",
+   "method": "GET",
+   "path": "/v1/companies?limit=100",
+   "status": 200,
+   "ms": 27,
+   "type": "application/json",
+   "keys": [
+    "city",
+    "country_code",
+    "created_at",
+    "customer_type",
+    "id",
+    "items",
+    "name",
+    "next_cursor",
+    "notes",
+    "vat_trn",
+    "website"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a237a2-8ac4-77ee-8560-692b3244d3c0",
+      "name": "E2E Probe Foods LLC",
+      "country_code": null,
+      "city": null,
+      "customer_type": null,
+      "vat_trn": null,
+      "website": null,
+      "notes": null,
+      "created_at": "2026-12-02T16:42:08.920841Z"
+     },
+     {
+      "id": "01a237a2-8a04-759d-9186-b8c295cc7d82",
+      "name": "E2E Packaging Trading LLC",
+      "country_code": null,
+      "city": null,
+      "customer_type": null,
+      "vat_trn": null,
+      "website": null,
+      "notes": null,
+      "created_at": "2026-12-02T16:42:08.642282Z"
+     },
+     {
+      "id": "01a236e3-5f4c-73a2-92e6-b48330097317",
+      "name": "QA Test Restaurants LLC",
+      "country_code": "AE",
+      "city": "Abu Dhabi",
+      "customer_type": "restaurant_chain",
+      "vat_trn": null,
+      "website": "https://qa-restaurants.example",
+      "notes": null,
+      "created_at": "2026-12-02T13:13:20.461057Z"
+     },
+     {
+      "id": "01a236e3-464a-764e-9d08-6370db173f70",
+      "name": "QA Test Restaurants LLC",
+      "country_code": null,
+      "city": null,
+      "customer_type": null,
+      "vat_trn": null,
+      "website": null,
+      "notes": null,
+      "created_at": "2026-12-02T13:13:14.007267Z"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  {
+   "at": "2026-12-02T17:32:16.045Z",
+   "screen": "companies",
+   "method": "PATCH",
+   "path": "/v1/companies/01a237a2-8a04-759d-9186-b8c295cc7d82",
+   "status": 200,
+   "ms": 46,
+   "type": "application/json",
+   "keys": [
+    "city",
+    "country_code",
+    "created_at",
+    "customer_type",
+    "id",
+    "name",
+    "notes",
+    "vat_trn",
+    "website"
+   ],
+   "body": {
+    "id": "01a237a2-8a04-759d-9186-b8c295cc7d82",
+    "name": "E2E Packaging Trading LLC",
+    "country_code": null,
+    "city": null,
+    "customer_type": null,
+    "vat_trn": null,
+    "website": null,
+    "notes": "E2E note 2 Dec: asks for 75,000 pcs a quarter; prefers e-mail.",
+    "created_at": "2026-12-02T16:42:08.642282Z"
+   }
+  },
+  {
+   "at": "2026-12-02T17:32:16.109Z",
+   "screen": "companies",
+   "method": "GET",
+   "path": "/v1/companies?limit=100",
+   "status": 200,
+   "ms": 18,
+   "type": "application/json",
+   "keys": [
+    "city",
+    "country_code",
+    "created_at",
+    "customer_type",
+    "id",
+    "items",
+    "name",
+    "next_cursor",
+    "notes",
+    "vat_trn",
+    "website"
+   ],
+   "body": {
+    "items": [
+     {
+      "id": "01a237a2-8ac4-77ee-8560-692b3244d3c0",
+      "name": "E2E Probe Foods LLC",
+      "country_code": null,
+      "city": null,
+      "customer_type": null,
+      "vat_trn": null,
+      "website": null,
+      "notes": null,
+      "created_at": "2026-12-02T16:42:08.920841Z"
+     },
+     {
+      "id": "01a237a2-8a04-759d-9186-b8c295cc7d82",
+      "name": "E2E Packaging Trading LLC",
+      "country_code": null,
+      "city": null,
+      "customer_type": null,
+      "vat_trn": null,
+      "website": null,
+      "notes": "E2E note 2 Dec: asks for 75,000 pcs a quarter; prefers e-mail.",
+      "created_at": "2026-12-02T16:42:08.642282Z"
+     },
+     {
+      "id": "01a236e3-5f4c-73a2-92e6-b48330097317",
+      "name": "QA Test Restaurants LLC",
+      "country_code": "AE",
+      "city": "Abu Dhabi",
+      "customer_type": "restaurant_chain",
+      "vat_trn": null,
+      "website": "https://qa-restaurants.example",
+      "notes": null,
+      "created_at": "2026-12-02T13:13:20.461057Z"
+     },
+     {
+      "id": "01a236e3-464a-764e-9d08-6370db173f70",
+      "name": "QA Test Restaurants LLC",
+      "country_code": null,
+      "city": null,
+      "customer_type": null,
+      "vat_trn": null,
+      "website": null,
+      "notes": null,
+      "created_at": "2026-12-02T13:13:14.007267Z"
+     }
+    ],
+    "next_cursor": null
+   }
+  }
+ ],
+ "console": [],
+ "pageErrors": [],
+ "failed": [],
+ "bodies": [],
+ "screen": "companies"
+}

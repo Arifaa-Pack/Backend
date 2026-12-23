@@ -250,7 +250,8 @@ async def test_below_minimum_pause_alerts_the_salesperson_and_notifies_the_manag
 
 async def test_opt_out_sends_one_confirmation(auto_db: Any, clock: Clock) -> None:
     """§8.1 step 3 / §17 last row: one plain confirmation, in the buyer's language, on the thread they wrote
-    on, inside the 24-hour window; follow-ups cancelled; a link click or a channel-only stop gets none."""
+    on, inside the 24-hour window; a link click gets none, a stop for calls is confirmed on the call, a stop in
+    the website chat in the chat (a full stop, a data-deletion request, also cancels the follow-ups)."""
     from sqlalchemy import text
 
     from kx.core.event_payloads import OptedOut
@@ -288,25 +289,54 @@ async def test_opt_out_sends_one_confirmation(auto_db: Any, clock: Clock) -> Non
     assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), stop))
     ((kind, to, body),) = [(r.kind, r.to_address, r.body) for r in sender.requests]
     assert (kind, to) == (OutboundKind.OPT_OUT_CONFIRMATION, BUYER) and "إلغاء" in (body or "")
-    assert ("cancel_followups", {"deal_ref": DEAL}) in scheduler.calls
+    assert ("cancel_followups", {"deal_ref": DEAL, "cadence_only": False}) in scheduler.calls
     link = stop.model_copy(update={"source": "unsubscribe_link"})
     assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), link))
     channel_only = stop.model_copy(update={"scope": "phone"})
     assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), channel_only))
+    # live test 2 Dec: a stop said in the website chat was confirmed in the chat itself (one confirmation)
+    on_website = stop.model_copy(update={"source": "ai", "channel": "web_chat"})  # the buyer's thread exists
+    assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), on_website))
     assert len(sender.requests) == 1  # nothing else leaves
+    # 3 Dec: a WhatsApp STOP stops WhatsApp only: its one confirmation says so, the follow-ups are not cancelled
+    # (the buyer's other channels go on; WhatsApp's own are refused by its suppression)
+    scheduler.calls.clear()
+    here = stop.model_copy(update={"scope": "whatsapp", "language": "en", "exact_words": "STOP"})
+    assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), here))
+    assert len(sender.requests) == 2 and "on this channel" in (sender.requests[-1].body or "")
+    assert not [c for c in scheduler.calls if c[0] == "cancel_followups"]
+    # an e-mail stop recorded for a buyer whose only thread is WhatsApp is not confirmed on WhatsApp
+    elsewhere = stop.model_copy(update={"scope": "email", "channel": "email", "thread_ref": None})
+    assert await handlers.dispatch(make_event(ev.CONSENT_OPTED_OUT, "x", uuid.uuid4(), elsewhere))
+    assert len(sender.requests) == 2
 
 
-async def test_a_deal_closed_as_lost_gets_no_more_followups(auto_db: Any, clock: Clock) -> None:
-    """D10: deal.stage_changed to LOST cancels the queued day 2/5/10 reminders; other stage changes do not."""
+@pytest.mark.parametrize("stage", ["READY_TO_CLOSE", "WON", "LOST"])  # #321: no PAYMENT stage
+async def test_no_more_followups_from_ready_to_close_on(auto_db: Any, clock: Clock, stage: str) -> None:
+    """D63 (#98): READY_TO_CLOSE, PAYMENT, WON and LOST (D10) cancel every queued follow-up; a move that
+    still waits for the buyer (QUOTATION -> NEGOTIATION) does not."""
     from kx.core.contracts import DealStage
     from kx.core.event_payloads import DealStageChanged
 
     handlers, _, scheduler, _ = build(auto_db, clock, RecordingSender())
-    moved = DealStageChanged(
-        deal_ref=DEAL, from_stage=DealStage.NEGOTIATION, to_stage=DealStage.READY_TO_CLOSE
-    )
+    moved = DealStageChanged(deal_ref=DEAL, from_stage=DealStage.QUOTATION, to_stage=DealStage.NEGOTIATION)
     assert await handlers.dispatch(make_event(ev.DEAL_STAGE_CHANGED, "deal", DEAL, moved))
-    assert ("cancel_followups", {"deal_ref": DEAL}) not in scheduler.calls
-    lost = moved.model_copy(update={"to_stage": DealStage.LOST, "reason": "bought_competitor"})
-    assert await handlers.dispatch(make_event(ev.DEAL_STAGE_CHANGED, "deal", DEAL, lost))
-    assert ("cancel_followups", {"deal_ref": DEAL}) in scheduler.calls
+    assert not scheduler.named("cancel_followups")
+    closed = moved.model_copy(update={"from_stage": DealStage.NEGOTIATION, "to_stage": DealStage(stage)})
+    assert await handlers.dispatch(make_event(ev.DEAL_STAGE_CHANGED, "deal", DEAL, closed))
+    assert ("cancel_followups", {"deal_ref": DEAL, "cadence_only": False}) in scheduler.calls
+
+
+async def test_the_crm_stops_followups_by_event(auto_db: Any, clock: Clock) -> None:
+    """D63: a manual pause cancels all; a reply with no fresh sequence left keeps a buyer-asked follow-up."""
+    from kx.core.event_payloads import FollowUpsStopped
+
+    handlers, _, scheduler, _ = build(auto_db, clock, RecordingSender())
+    paused = FollowUpsStopped(deal_ref=DEAL, reason="paused", cadence_only=False)
+    assert await handlers.dispatch(make_event(ev.DEAL_FOLLOWUPS_STOPPED, "deal", DEAL, paused))
+    used = FollowUpsStopped(deal_ref=DEAL, reason="sequence_used")
+    assert await handlers.dispatch(make_event(ev.DEAL_FOLLOWUPS_STOPPED, "deal", DEAL, used))
+    assert scheduler.named("cancel_followups") == [
+        {"deal_ref": DEAL, "cadence_only": False},
+        {"deal_ref": DEAL, "cadence_only": True},
+    ]

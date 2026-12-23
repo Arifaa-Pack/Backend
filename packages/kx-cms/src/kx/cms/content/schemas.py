@@ -7,19 +7,40 @@ website needs freedom (page blocks with free `data`) and strict where the site a
 (ids, families, section ids, product codes).
 
 Field names follow the website's own code (github.com/rizwankairoxaitech/Arifa-Pack, `src/data/types.ts`) so
-the site reads the API without renaming anything: a product is `{id, family, ref, name, code, qty, range}`.
+the site reads the API without renaming anything: a product is `{id, family, ref, name, code, range}`; #353
+(19 Dec): its packing is `specs.pieces_per_carton` ("Pieces per unit") and `specs.units_per_carton`; the old
+`qty` text is moved there on save (`move_legacy_packing`) and the public API keeps a read-only `qty` copy.
 Prices do not exist in any schema, and any price in a text is refused on save (`kx.core.no_prices`).
+
+#354 (19 Dec): the long texts take the one checked rich-text format (`kx.cms._shared.richtext`), marked
+`x-format: rich-text` in the JSON Schema. 19 Dec (#355, the editor's usability): fields only a developer
+changes carry `x-admin: true` (the editor tucks them under "Advanced"); colours, times, dates and paths carry
+`x-format` so the editor shows the right input.
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic.config import JsonDict
+
+from kx.cms._shared import richtext
 
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,127}$")]
 SectionId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")]
-HexColor = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+HexColor = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$", json_schema_extra={"x-format": "color"})]
+ADMIN: Final[JsonDict] = {"x-admin": True}  # a developer's field: the editor shows it under "Advanced" (#355)
+TIME: Final[JsonDict] = {"x-format": "time"}
+
+
+def _rich(value: str | None) -> str | None:
+    return None if value is None else richtext.check(value)
+
+
+# #354: a long text in the one rich-text format (bold, italic, lists, ## / ### headings, safe links)
+RichText = Annotated[str, AfterValidator(_rich)]
+RICH: Final[JsonDict] = {"x-format": "rich-text"}  # the editor shows a small formatting bar for these
 Lang = Literal["en", "ar", "hi", "ta", "zh", "si"]  # the assistant's six languages (design doc §6)
 FAMILY_IDS: Final = (
     "containers",
@@ -63,7 +84,7 @@ class Seo(_Model):
     title: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=320)
     share_image: MediaRef | None = None
-    canonical: str | None = Field(default=None, max_length=500)
+    canonical: str | None = Field(default=None, max_length=500, json_schema_extra=ADMIN)
     noindex: bool = False
     in_sitemap: bool = True
     key_facts: list[str] = Field(default_factory=list, max_length=20)  # GEO: citation-friendly facts
@@ -71,7 +92,7 @@ class Seo(_Model):
 
 class Faq(_Model):
     question: str = Field(max_length=300)
-    answer: str = Field(max_length=2000)
+    answer: RichText = Field(max_length=2000, json_schema_extra=RICH)
 
 
 # ---------------------------------------------------------------- site settings (one document: site/site)
@@ -97,8 +118,8 @@ class Address(_Model):
 class Hours(_Model):
     text: str = Field(max_length=120)  # "Monday to Saturday, 08:00 to 20:00"
     days: list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]] = Field(default_factory=list)
-    opens: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
-    closes: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    opens: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$", json_schema_extra=TIME)
+    closes: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$", json_schema_extra=TIME)
     timezone: str = "Asia/Dubai"
 
 
@@ -136,40 +157,52 @@ class SiteSettings(_Model):
     announcement: Announcement | None = None
     theme: Theme = Field(default_factory=Theme)
     assistant: AssistantTexts = Field(default_factory=AssistantTexts)
-    site_url: HttpUrl | None = None
-    product_pages: bool = False  # PG-03 /products/<id> is live; until then products open in the quick view
+    site_url: HttpUrl | None = Field(default=None, json_schema_extra=ADMIN)
+    product_pages: bool = Field(
+        default=False, json_schema_extra=ADMIN
+    )  # PG-03 /products/<id> is live; until then products open in the quick view
 
 
 # ---------------------------------------------------------------- pages and their sections
 class BlockItem(_Model):
     title: str | None = Field(default=None, max_length=200)
-    text: str | None = Field(default=None, max_length=4000)
+    text: RichText | None = Field(default=None, max_length=4000, json_schema_extra=RICH)
     media: MediaRef | None = None
     link: Link | None = None
-    data: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+    data: dict[str, str | int | float | bool | None] = Field(default_factory=dict, json_schema_extra=ADMIN)
 
 
 class Block(_Model):
     """One section of a page (design doc v4 §3). `section_id` is the DOM id the website renders and the AI
     scrolls to (D55): renaming it is a change for both, so it is a fixed key."""
 
-    section_id: SectionId
-    design_id: str | None = Field(default=None, max_length=10, pattern=r"^[A-Z]{2}-\d{2}$")  # HM-05
-    kind: str = Field(default="section", max_length=40)  # hero, text, list, cards, steps, film, cta ...
+    section_id: SectionId = Field(json_schema_extra=ADMIN)
+    design_id: str | None = Field(  # HM-05
+        default=None, max_length=10, pattern=r"^[A-Z]{2}-\d{2}$", json_schema_extra=ADMIN
+    )
+    kind: str = Field(  # hero, text, list, cards, steps, film, cta ...
+        default="section", max_length=40, json_schema_extra=ADMIN
+    )
     eyebrow: str | None = Field(default=None, max_length=80)  # "(04)"
     heading: str | None = Field(default=None, max_length=300)
-    body: str | None = Field(default=None, max_length=8000)
+    body: RichText | None = Field(default=None, max_length=8000, json_schema_extra=RICH)
     media: list[MediaRef] = Field(default_factory=list, max_length=30)
     items: list[BlockItem] = Field(default_factory=list, max_length=60)
     buttons: list[Link] = Field(default_factory=list, max_length=6)
-    keywords: list[str] = Field(default_factory=list, max_length=30)  # words that lead the AI here
-    data: dict[str, Any] = Field(default_factory=dict)  # anything else the section needs
+    keywords: list[str] = Field(  # words that lead the AI here
+        default_factory=list, max_length=30, json_schema_extra=ADMIN
+    )
+    data: dict[str, Any] = Field(  # anything else the section needs
+        default_factory=dict, json_schema_extra=ADMIN
+    )
     hidden: bool = False
 
 
 class Page(_Model):
     title: str = Field(max_length=200)
-    path: str = Field(pattern=r"^/[a-z0-9/-]*$", max_length=200)  # English path: /, /about
+    path: str = Field(  # English path: /, /about
+        pattern=r"^/[a-z0-9/-]*$", max_length=200, json_schema_extra={"x-format": "path", "x-admin": True}
+    )
     seo: Seo = Field(default_factory=Seo)
     blocks: list[Block] = Field(default_factory=list, max_length=40)
     faqs: list[Faq] = Field(default_factory=list, max_length=40)
@@ -189,8 +222,10 @@ class Family(_Model):
 
     name: str = Field(max_length=120)  # Aluminium Containers
     short: str = Field(max_length=60)  # Containers
-    blurb: str | None = Field(default=None, max_length=600)
-    clip: str | None = Field(default=None, max_length=120)  # the factory clip name the site plays
+    blurb: RichText | None = Field(default=None, max_length=600, json_schema_extra=RICH)
+    clip: str | None = Field(  # the factory clip name the site plays
+        default=None, max_length=120, json_schema_extra=ADMIN
+    )
     hero: MediaRef | None = None
     accent_color: HexColor | None = None
     synonyms: dict[Lang, list[str]] = Field(default_factory=dict)  # what visitors call it, per language
@@ -204,7 +239,10 @@ class Specs(_Model):
     thickness: str | None = Field(default=None, max_length=100)
     colours: str | None = Field(default=None, max_length=200)
     lid_options: str | None = Field(default=None, max_length=200)
-    pieces_per_carton: str | None = Field(default=None, max_length=100)
+    # #282 / #353: the pieces in one unit ("1 x 1000 pcs"), the website's packing text (it was `qty`)
+    pieces_per_carton: str | None = Field(default=None, max_length=100, title="Pieces per unit")
+    # #284 (16 Dec): how many units fit in one shipping carton, as the CRM's product has it ("20 units")
+    units_per_carton: str | None = Field(default=None, max_length=100, title="Units per shipping carton")
 
 
 class Suitability(_Model):
@@ -224,10 +262,9 @@ class Product(_Model):
     ref: str = Field(max_length=40)
     code: str | None = Field(default=None, max_length=40)
     name: str = Field(max_length=300)
-    qty: str | None = Field(default=None, max_length=80)  # packing, e.g. "1 x 1000 pcs"
     range: Literal["trade", "self"] = "trade"
     short_description: str | None = Field(default=None, max_length=400)
-    description: str | None = Field(default=None, max_length=6000)
+    description: RichText | None = Field(default=None, max_length=6000, json_schema_extra=RICH)
     specs: Specs = Field(default_factory=Specs)
     suitability: Suitability = Field(default_factory=Suitability)
     applications: list[str] = Field(default_factory=list, max_length=20)
@@ -238,10 +275,12 @@ class Product(_Model):
     datasheet: MediaRef | None = None
     model_3d: MediaRef | None = None
     faqs: list[Faq] = Field(default_factory=list, max_length=20)
-    legacy_paths: list[str] = Field(default_factory=list, max_length=10)  # old-site addresses -> 301 here
-    erp_match: list[str] = Field(
-        default_factory=list, max_length=20
-    )  # ERP description words that link variants
+    legacy_paths: list[str] = Field(  # old-site addresses -> 301 here
+        default_factory=list, max_length=10, json_schema_extra=ADMIN
+    )
+    erp_match: list[str] = Field(  # ERP description words that link variants
+        default_factory=list, max_length=20, json_schema_extra=ADMIN
+    )
     seo: Seo = Field(default_factory=Seo)
 
 
@@ -260,13 +299,13 @@ class Station(_Model):
     """QA-02 "The line, checked": one station of the checked line."""
 
     title: str = Field(max_length=80)
-    text: str | None = Field(default=None, max_length=1000)
+    text: RichText | None = Field(default=None, max_length=1000, json_schema_extra=RICH)
     media: MediaRef | None = None
 
 
 class FaqEntry(_Model):
     question: str = Field(max_length=300)
-    answer: str = Field(max_length=3000)
+    answer: RichText = Field(max_length=3000, json_schema_extra=RICH)
     page: str | None = Field(default=None, max_length=64)
     product: str | None = Field(default=None, max_length=128)
 
@@ -275,8 +314,10 @@ class Certificate(_Model):
     title: str = Field(max_length=200)
     issuer: str | None = Field(default=None, max_length=200)
     file: MediaRef | None = None
-    valid_until: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    text: str | None = Field(default=None, max_length=2000)
+    valid_until: str | None = Field(
+        default=None, pattern=r"^\d{4}-\d{2}-\d{2}$", json_schema_extra={"x-format": "date"}
+    )
+    text: RichText | None = Field(default=None, max_length=2000, json_schema_extra=RICH)
 
 
 class Client(_Model):
@@ -294,7 +335,7 @@ class Industry(_Model):
     label: str | None = Field(default=None, max_length=80)
     short: str | None = Field(default=None, max_length=200)
     trade: str | None = Field(default=None, max_length=80)
-    use: str | None = Field(default=None, max_length=1000)
+    use: RichText | None = Field(default=None, max_length=1000, json_schema_extra=RICH)
     kit: list[str] = Field(default_factory=list, max_length=20)  # family or product ids
     media: MediaRef | None = None
 
@@ -305,7 +346,7 @@ class Story(_Model):
     title: str = Field(max_length=200)
     industry: str | None = Field(default=None, max_length=64)
     trade: str | None = Field(default=None, max_length=80)
-    scene: str | None = Field(default=None, max_length=2000)
+    scene: RichText | None = Field(default=None, max_length=2000, json_schema_extra=RICH)
     quote: str | None = Field(default=None, max_length=1000)
     author: str | None = Field(default=None, max_length=200)
     packaging: list[str] = Field(default_factory=list, max_length=20)  # product ids
@@ -321,7 +362,7 @@ class Person(_Model):
     role: str = Field(max_length=200)
     kind: Literal["ceo", "director", "other"] = "director"
     quote: str | None = Field(default=None, max_length=600)
-    message: str | None = Field(default=None, max_length=6000)
+    message: RichText | None = Field(default=None, max_length=6000, json_schema_extra=RICH)
     photo: MediaRef | None = None
 
 
@@ -359,6 +400,21 @@ KB_COLLECTIONS: Final = frozenset(
 # Collections the site map (D55) is built from
 MANIFEST_COLLECTIONS: Final = frozenset({"site", "pages", "families", "products", "tour_chapters"})
 LOCALES: Final = ("en", "ar")
+
+
+def move_legacy_packing(collection: str, locale_data: dict[str, Any]) -> dict[str, Any]:
+    """#353 (19 Dec): one packing field. An old `qty` text (an editor's form or an ERP draft from before)
+    moves word for word into `specs.pieces_per_carton` when that is still empty, then `qty` goes. The AI's
+    knowledge text and the site map read the same words from their new place."""
+    if collection != "products" or "qty" not in locale_data:
+        return locale_data
+    out = dict(locale_data)
+    qty = out.pop("qty")
+    specs = dict(out.get("specs") or {})
+    if qty and not specs.get("pieces_per_carton"):
+        specs["pieces_per_carton"] = qty
+        out["specs"] = specs
+    return out
 
 
 def schema_of(collection: str) -> type[_Model]:

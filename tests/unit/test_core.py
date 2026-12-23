@@ -22,7 +22,7 @@ from kx.core.identity import (
     recipient_hash,
 )
 from kx.core.logging import mask_pii
-from kx.core.money import d, display, pct, q, to_currency
+from kx.core.money import d, display, pct, plain, q, to_currency
 from kx.core.timewindow import Window
 
 UAE_ALERTS = Window.parse("08:00", "22:00", "Asia/Dubai")
@@ -142,3 +142,11 @@ def test_problem_json() -> None:
 def test_pii_is_masked_in_logs() -> None:
     masked = mask_pii("buyer ahmed@example.com +971501234567 asked")
     assert "ahmed@example.com" not in masked and "501234567" not in masked
+
+
+def test_an_amount_is_written_as_a_person_writes_it() -> None:
+    """Live Telegram test, 3 Dec: the AI offered "AED 0.406700 per piece" (the database's six places)."""
+    assert plain(D("0.406700")) == "0.4067"
+    assert plain(D("2205.0000")) == "2205.00"
+    assert plain(D("0.42")) == "0.42" and plain(D("0.4")) == "0.40"
+    assert plain(D("1E+1")) == "10.00"

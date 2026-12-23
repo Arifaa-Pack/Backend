@@ -102,6 +102,7 @@ class LadderState:
     low_ask_count: int = 0
     tier_id: uuid.UUID | None = None
     currency: str = "AED"
+    pieces_per_unit: int = 1  # #151 / #282: the ERP unit the offers are worked out in (1 = per piece)
 
 
 @dataclass(frozen=True, slots=True)

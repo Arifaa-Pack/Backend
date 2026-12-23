@@ -1,0 +1,46 @@
+.............................................................            [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_auth_db.py: 153 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 6 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_auth_db.py: 153 warnings
+packages/kx-core-crm/tests/test_sign_in_16dec_db.py: 42 warnings
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py: 6 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_a_confirmed_deletion_hides_now_reminds_the_day_before_and_erases_after_30_days
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_restoring_the_buyer_cancels_the_erase_and_brings_their_deals_back
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:577: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_the_manager_takes_a_deal_over_and_hands_it_back
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_the_manager_takes_a_deal_over_and_hands_it_back
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:348: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_the_manager_takes_a_deal_over_and_hands_it_back
+packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_the_manager_takes_a_deal_over_and_hands_it_back
+  /work/packages/kx-core-crm/src/kx/crm/deals/service.py:1520: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for deal_id, name, text in rows.tuples():
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+4.22s call     packages/kx-core-crm/tests/test_auth_db.py::test_each_refused_sign_in_says_what_is_wrong
+2.69s call     packages/kx-core-crm/tests/test_auth_db.py::test_wrong_password_locks_after_five
+2.19s setup    packages/kx-core-crm/tests/test_auth_db.py::test_the_email_code_or_the_authenticator_is_the_two_step_sign_in
+2.05s teardown tests/unit/test_security_fixes.py::test_l2_a_zip_bomb_never_reaches_openpyxl
+1.49s call     packages/kx-core-crm/tests/test_auth_db.py::test_exactly_one_md_who_is_never_removed
+0.81s call     packages/kx-core-crm/tests/test_auth_db.py::test_signing_out_always_works_and_ends_the_session
+0.81s call     packages/kx-core-crm/tests/test_stops_deletion_16dec_db.py::test_a_confirmed_deletion_hides_now_reminds_the_day_before_and_erases_after_30_days
+0.73s setup    packages/kx-core-crm/tests/test_auth_db.py::test_signing_out_always_works_and_ends_the_session
+0.62s setup    packages/kx-core-crm/tests/test_auth_db.py::test_codes_are_bounded_and_single_use
+0.59s setup    packages/kx-core-crm/tests/test_auth_db.py::test_a_known_ip_is_not_held_back_by_attempts_from_elsewhere
+exit=0

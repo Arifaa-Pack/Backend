@@ -34,12 +34,13 @@ Fields with no free platform (AI, staff calls, WhatsApp) always run their paid p
 | Real-time voice | LiveKit self-hosted | same | Website text chat → WhatsApp click-to-chat | Browser cannot join in 5 s, or the free-mode call cap is reached | "Voice is busy, let's chat here" |
 | Staff alert calls, buyer call-backs | Telnyx (TeXML) | same (later: Asterisk + UAE SIP line) | WhatsApp + push → next person on the ladder | Not connected in 30 s | The next person is alerted |
 | WhatsApp to buyers | Meta Cloud API | same | Email with the same approved quote → salesperson told to call | Not delivered in 10 min | The quote arrives by email |
+| Telegram to buyers (added 1 Dec, #116) | Telegram Bot API | same | The buyer's WhatsApp, then email, with the same approved quote → salesperson told | Telegram error, or the buyer blocked the bot | The quote arrives on another channel |
 | Email out | Stalwart (relays through Amazon SES) → SES API direct | same | WhatsApp → salesperson told | Stalwart error or timeout | No difference |
 | Buyer email replies | Stalwart mailbox, read every 30 s | same | — | Poller silent 10 min (alert) | Replies a few minutes late |
 | Background jobs | Celery workers + one Celery Beat | same | Manager handles reminders by hand from the CRM inbox | Beat heartbeat older than 2 min (`/healthz/beat`, UptimeRobot) | Reminders a few minutes late; none lost or doubled (idempotent tasks) |
 | Job broker | Redis on the server (AOF on) | same | Tasks re-created from the PostgreSQL outbox and schedule table | Container health check | No difference |
 | Server | Namecheap dedicated server (Coolify restarts failed containers) | same | Static "contact us on WhatsApp" page (Vercel or Cloudflare) → restore from backup on a new server | UptimeRobot fails 2 min | A simpler page |
-| Database | PostgreSQL on the server, WAL archived to R2 | same | Point-in-time restore from R2 (no standby: restore time, not 1 minute) | Health check | "Please wait" until restored |
+| Database | PostgreSQL on the server, WAL archived to the file store (#360: MinIO on the same server in v1, R2 before v2) | same | Point-in-time restore from the backup bucket (no standby: restore time, not 1 minute; in v1 a lost server loses its backups too) | Health check | "Please wait" until restored |
 | Knowledge search | BGE-M3 on TEI + full-text (Qwen3 is the alternative model) | same | Full-text only → hand-over | Embedding call fails or > 2 s | Slightly less precise answers |
 | Website and CRM | Vercel Pro → our server | our server | Static page → WhatsApp click-to-chat | Uptime check fails 2 min | A simpler page |
 | Staff login | In-house: password + TOTP code | same | Email code (not MFA for approvals); break-glass admin (every use alerted) | Manual, or TOTP device lost | Approvals wait; nothing is sent unapproved |

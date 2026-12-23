@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.currencies import COUNTRY_CURRENCY
 from kx.core.event_payloads import StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
@@ -67,7 +68,10 @@ class FxRun:
 
 
 def wanted(mapped: Iterable[str], stored: Iterable[str], base: str = "AED") -> list[str]:
-    return sorted({*DEFAULT_CURRENCIES, *(c.upper() for c in mapped), *(c.upper() for c in stored)} - {base})
+    every = set(COUNTRY_CURRENCY.values())  # #6: any country may get its own currency
+    return sorted(
+        {*DEFAULT_CURRENCIES, *every, *(c.upper() for c in mapped), *(c.upper() for c in stored)} - {base}
+    )
 
 
 async def update_rates(session: AsyncSession, source: FxSource, currencies: Iterable[str]) -> FxRun:

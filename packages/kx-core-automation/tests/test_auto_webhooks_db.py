@@ -84,7 +84,7 @@ async def test_verify_challenge(hook: Hook) -> None:
     bad = await hook.http.get(
         "/webhooks/whatsapp", params={"hub.mode": "subscribe", "hub.verify_token": "x", "hub.challenge": "42"}
     )
-    assert bad.status_code == 401
+    assert bad.status_code == 403  # #273 (16 Dec): Meta's answer to a wrong verify token
 
 
 async def test_bad_signature_writes_nothing(hook: Hook) -> None:
@@ -122,32 +122,29 @@ async def test_media_message_waits_for_fetch(hook: Hook) -> None:
     assert await hook.sql("SELECT count(*) FROM outbox_events") == [(0,)]
 
 
-async def test_stop_keyword_suppresses(hook: Hook) -> None:
-    """§8.1 steps 1-2 and 9: the whole-message word stops every channel at once and is logged for good."""
+async def test_stop_keyword_is_passed_on_and_stops_nothing_yet(hook: Hook) -> None:
+    """#302 (16 Dec): the whole-message word is the one fixed rule, but nothing stops at the webhook: the
+    message goes on as a stop word and the AI asks the buyer once to confirm (only a yes stops)."""
     await hook.whatsapp(meta_payload([text_message(body=" STOP ")]))
-    assert await hook.sql("SELECT channel, reason FROM suppressions") == [("all", "rule:all")]
-    assert await hook.sql("SELECT scope, source, decided_by, exact_words FROM opt_out_log") == [
-        ("all", "rule", "word:stop", " STOP ")
-    ]
-    events = await hook.sql("SELECT event_type, payload->>'opted_out' FROM outbox_events ORDER BY sequence")
-    assert events == [("consent.opted_out.v1", None), ("message.received.v1", "true")]
+    assert await hook.sql("SELECT count(*) FROM suppressions") == [(0,)]
+    assert await hook.sql("SELECT count(*) FROM opt_out_log") == [(0,)]
+    events = await hook.sql(
+        "SELECT event_type, payload->>'opted_out', payload->>'stop_word' FROM outbox_events ORDER BY sequence"
+    )
+    assert events == [("message.received.v1", "false", "true")]
 
 
-async def test_channel_phrase_stops_one_channel_and_a_sentence_goes_to_the_ai(hook: Hook) -> None:
-    """§8.1 step 6: "use email instead" stops WhatsApp only; "stop, let me check" is read by the AI."""
+async def test_other_wordings_go_to_the_ai_and_stop_nothing_by_rule(hook: Hook) -> None:
+    """#302 (16 Dec): "use email instead" (a channel preference) and "stop, let me check" are plain messages
+    for the AI; no rule stops a channel on them."""
     await hook.whatsapp(meta_payload([text_message(body="Please use email instead")]))
-    assert await hook.sql("SELECT channel FROM suppressions") == [("whatsapp",)]
     await hook.whatsapp(meta_payload([text_message(wamid="wamid.IN2", body="stop, let me check")]))
+    assert await hook.sql("SELECT count(*) FROM suppressions") == [(0,)]
     rows = await hook.sql(
-        "SELECT payload->>'stop_in_sentence' FROM outbox_events WHERE event_type = 'message.received.v1' "
-        "ORDER BY sequence"
+        "SELECT payload->>'stop_word', payload->>'opted_out' FROM outbox_events "
+        "WHERE event_type = 'message.received.v1' ORDER BY sequence"
     )
-    assert rows == [("false",), ("true",)]
-    logged = await hook.sql(
-        "SELECT scope, decided_by FROM opt_out_log WHERE exact_words IN ('Please use email instead', "
-        "'stop, let me check')"
-    )
-    assert logged == [("whatsapp", "channel:use email instead")]  # the sentence stopped nothing by itself
+    assert rows == [("false", "false"), ("false", "false")]
 
 
 async def test_statuses_move_forward_only(hook: Hook) -> None:

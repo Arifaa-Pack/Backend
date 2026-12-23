@@ -23,7 +23,38 @@ def test_the_live_answer_loses_every_invented_claim() -> None:
     text = without_claims(LIVE_REPLY, "", "en")
     assert "ISO" not in text and "HACCP" not in text and "2,000,000" not in text
     assert text.startswith("Our factory meets") and "Would you like our catalogue?" in text
-    assert text.endswith("Our team will confirm the certificates and production details for you.")
+    # 4 Dec: the confirm line goes before the closing question, so the reply still ends with the question
+    assert text.endswith(
+        "Our team will confirm the certificates and production details for you. Would you like our catalogue?"
+    )
+
+
+def test_one_confirm_line_whichever_guards_fire_and_lines_are_kept() -> None:
+    """4 Dec ("grammatically bad"): the claims and spec guards each appended a confirm line, and both glued a
+    list into one line. Now the reply keeps its line breaks and gets one confirm line."""
+    from kx.agents.guard.specs import without_specs
+
+    reply = "Here are two options:\nThe 8325 holds 750 ml.\nWe are ISO 9001 certified.\nWhich one suits you?"
+    once = without_claims(reply, "", "en")
+    assert "ISO" not in once and "\nThe 8325 holds 750 ml.\n" in once
+    twice = without_specs(once, "", "en")
+    assert twice.count("will confirm") == 1 and twice.endswith("Which one suits you?")
+
+
+def test_the_confirm_line_only_when_the_buyer_asked_about_it() -> None:
+    """WP-H3 (live website test, 15 Dec): "hi i need to know about foil 30cm" got "... Our team will confirm the
+    certificates and production details for you." because the model called the foil food-grade. The buyer
+    never asked about certificates: the sentence goes, and nothing about the team is added."""
+    from kx.agents.guard.specs import without_specs
+
+    reply = "Our 30 cm foil is food-grade and ideal for takeaway. How many rolls do you need?"
+    quiet = without_claims(reply, "foil 30cm", "en", question="hi i need to know about foil 30cm")
+    assert quiet == "How many rolls do you need?"
+    asked = without_claims(reply, "", "en", question="is the foil food grade certified?")
+    assert "Our team will confirm the certificates" in asked
+    spec = "The 8325 holds 750 ml. Shall I add the lid?"
+    assert without_specs(spec, "", "en", question="I need the 8325") == "Shall I add the lid?"
+    assert "Our team will confirm." in without_specs(spec, "", "en", question="what size is the 8325?")
 
 
 def test_a_claim_the_tools_gave_stands() -> None:
@@ -64,6 +95,43 @@ def test_the_reply_must_be_in_the_visitors_script() -> None:
     assert wrong_language("The 8325 is our classic container.", "ar")
     assert not wrong_language("الحاوية 8325 هي الأكثر طلبا.", "ar")
     assert not wrong_language("The 8325 is our classic container.", "en")  # Latin languages are not checked
+
+
+LIVE_2DEC = (
+    "The AC-8325 is a sturdy, food-grade container ideal for bulk storage and transport. It features a "
+    "tight-fitting lid, is stackable, and meets the standard hygiene certifications for packaging. Could you "
+    "let me know the approximate quantity you're looking to order?"
+)
+
+
+def test_a_certification_claimed_without_a_name_is_a_claim_too() -> None:
+    """Live test 2 Dec: no certificate was named, but the reply said the container is food grade and meets
+    certifications that no tool had given."""
+    assert len(unsupported(LIVE_2DEC, "")) == 2
+    text = without_claims(LIVE_2DEC, "", "en")
+    assert "food-grade" not in text and "certification" not in text.replace("certificates", "")
+    assert text.startswith("Could you let me know the approximate quantity")
+    assert unsupported("All our trays are certified for oven use.", "") == ["are certified"]
+    # the second live answer wrote it with a non-breaking hyphen (U+2011): still a claim
+    assert unsupported("The AC‑8325 is our robust, food‑grade container.", "") == ["food-grade"]
+    assert unsupported("We manufacture the AC‑8325 in Ajman.", "") == []  # a product code, not a capacity
+
+
+def test_a_question_or_an_offer_to_check_is_not_a_certification_claim() -> None:
+    for text in (
+        "Do you need food-grade containers?",
+        "Let me check whether we have the certifications you need.",
+        "The team will also be able to provide details on the machines and certifications involved.",
+        "Our factory meets international food-safety and quality standards.",  # 20 Nov: kept, as before
+    ):
+        assert unsupported(text, "") == [], text
+
+
+def test_a_certification_the_tools_or_the_buyer_gave_stands() -> None:
+    assert unsupported("Our containers are food grade.", "aluminium containers, food grade, 1000 ml") == []
+    assert unsupported("Yes, they are certified.", "[certificates] the factory is certified by sgs") == []
+    buyer = facts_of([HumanMessage("Are your containers food-grade?")])
+    assert unsupported("Yes, they are food-grade aluminium.", buyer) == []  # the buyer's own words
 
 
 def test_the_buyers_own_words_may_be_repeated() -> None:

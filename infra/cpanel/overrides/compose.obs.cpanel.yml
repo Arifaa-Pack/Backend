@@ -1,0 +1,9 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.obs.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone. Optional ("obs" in KX_STACKS): Phoenix, the AI
+# audit trail, with its own Postgres. Its UI stays on 127.0.0.1:6006 (ssh -L 6006:127.0.0.1:6006 kx@<server>).
+# SigNoz is not run on this server (ClickHouse is too heavy beside cPanel); logs are in journald (kxs logs).
+services:
+  phoenix-postgres:
+    logging: !override { driver: journald }
+  phoenix:
+    logging: !override { driver: journald }

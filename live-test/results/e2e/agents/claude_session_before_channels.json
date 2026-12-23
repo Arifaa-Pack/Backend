@@ -1,0 +1,39 @@
+{
+ "started": "2026-12-02 18:44:14",
+ "steps": [
+  {
+   "step": "enquiry",
+   "sent": "Hi, I need 20,000 pieces of the 8325 aluminium container with lids, delivery to Dubai.",
+   "reply": [],
+   "kinds": [],
+   "deal": "",
+   "spent_usd": 0.0067
+  },
+  {
+   "step": "details",
+   "sent": "My name is Ahmed Test from QA Catering LLC, email qa.catering@example.com. Please send me your quotation.",
+   "reply": [],
+   "kinds": [],
+   "deal": "",
+   "spent_usd": 0.0067
+  },
+  {
+   "step": "answers",
+   "sent": "The container with the lid together as one set. It is for hot takeaway meals, no printing. Delivery to Al Quoz, Dubai, within the next two weeks.",
+   "reply": [],
+   "kinds": [],
+   "deal": "",
+   "spent_usd": 0.0067
+  },
+  {
+   "step": "quote please",
+   "sent": "That's all. Please prepare the quotation for the 20,000 sets.",
+   "reply": [],
+   "kinds": [],
+   "deal": "",
+   "spent_usd": 0.0067
+  }
+ ],
+ "buyer": "97150*******",
+ "error": "no deal for the buyer"
+}

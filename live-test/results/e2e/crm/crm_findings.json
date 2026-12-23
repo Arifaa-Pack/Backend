@@ -1,0 +1,252 @@
+{
+ "run": "CRM end-to-end test, 2 Dec 2026, live stack kxlive (API :38000, CRM :3100, Stalwart :38090). Scripts live-test/scripts/e2e/crm_00 ... crm_09. Test deals: D-2026-00009 (main, 8325-01, quote Q-2026-00002 v3 sent to e2ebuyer2) and D-2026-00010 (probe, 20,000 pcs, lost then reopened).",
+ "checked_ok_not_findings": [
+  "Refresh cookie attributes (02): the earlier FAIL was a script false positive (ctx.cookies for '/' never shows a cookie scoped to /v1/auth). The saved sessions show kx_refresh HttpOnly, Secure, SameSite=Strict, path /v1/auth, about 12 h (kx/crm/auth/router.py:142). Script fixed.",
+  "Cost secrecy (#80/#92/#112): no cost / markup / margin key in any answer the salesperson's screens received; GET /v1/catalogue/erp-costs and /erp-items answer 403 to sales; adding a price tier as sales is 403. The manager (authenticator) gets erp-costs 200. Evidence 06_sales_view_results.json.",
+  "require_human_mfa: the manager signed in with an e-mailed code is refused (403 'multi-factor authentication required') on the special-price approval, from the screen and on the API; the authenticator session approves. Evidence 07c_revise_approve_results.json."
+ ],
+ "findings": [
+  {
+   "id": "CRM-01",
+   "severity": "major",
+   "side": "both",
+   "screen_or_route": "Products > product panel > Prices > Add tier (POST /v1/products/{id}/price-tiers); quoting (POST /v1/deals/{id}/quotes)",
+   "title": "Tiers added one by one in the product panel: only the last tier added is the price list",
+   "steps": ["Manager (authenticator) opens 8325-01-ARF-1X1000-PCS > Prices", "Add tier 1,000-49,999: list 0.42, minimum 0.37; Save", "Add tier 50,000 and up: list 0.38, minimum 0.34; Save (the panel lists both tiers)", "Deal D-2026-00010 for 20,000 pcs > Request quote"],
+   "expected": "SRS §10 / §11.1 step 1: the tier that contains the quantity gives the price: 20,000 pcs at AED 0.42.",
+   "actual": "422 '20,000 pcs is outside the price tiers of 8325-01-ARF-1X1000-PCS'. The downloaded product workbook lists only one tier for each panel-priced item, and the website variants show no quantity break. 60,000 pcs (the last tier) priced fine.",
+   "root_cause": "Backend: screens/router.py:151 gives every POSTed tier valid_from = now, so each 'Add tier' starts a new price-list version; pricing/service.py:419-433 (current_tiers) and :437-460 keep only the newest valid_from, and pricing/service.py:510 raises 'outside the price tiers'. GET price-tiers (pricing/price_list_service.py:130-136, tiers_for) returns every version, so the panel (frontend PriceTiers.tsx:62 sends valid_from null) shows superseded tiers as if they were current. Fix: one 'price list' save for all tiers of a product (as the workbook does), or add a tier to the current version; show only the current version in the panel.",
+   "workaround": "The product workbook (all tiers of a product in one upload) works: 14082-01 and 22POT-01 were priced that way.",
+   "evidence": ["live-test/results/e2e/crm/05_pricing_results.json", "live-test/results/e2e/crm/05_panel_price_tiers.png", "live-test/results/e2e/crm/07b_request_quote_results.json", "live-test/results/e2e/crm/07b_probe_quote_refused.png"]
+  },
+  {
+   "id": "CRM-02",
+   "severity": "major",
+   "side": "both",
+   "screen_or_route": "Deal page > Quote box and Revise (GET /v1/deals/{id}/quotes)",
+   "title": "The deal page shows no quote lines, and the Revise form has no quantity or unit-price box",
+   "steps": ["Salesperson: D-2026-00009 > Request quote", "Look at the Quote box", "Press Revise"],
+   "expected": "SRS §11.3: the approval screen shows the draft and 'Edit then approve' changes quantity or unit price; §20.4 quote versions side by side.",
+   "actual": "The Quote box shows totals only (no item / qty / unit price table; the salesperson approves from the free-text summary). Revise shows no line, 'New total with VAT AED 0.00', so quantity and price cannot be edited in the CRM; the test did it through POST /quotes/revise.",
+   "root_cause": "Backend deals/router.py:203-213 builds each QuoteVersionOut without loading its lines, so the list answers lines: [] (CRM_API.md shows the same); only GET /v1/quote-versions/{id} has the lines. Frontend QuotePanel.tsx:163 (useQuotes) and :90 render quote.lines from that list; QuoteEditForm.tsx:40-42 builds the form from version.lines. Fix either side: load the lines in the list, or have the deal page read the version.",
+   "evidence": ["live-test/results/e2e/crm/07b_request_quote_results.json", "live-test/results/e2e/crm/07b_main_quote_draft.png", "live-test/results/e2e/crm/07c_revise_form_no_lines.png", "live-test/results/e2e/crm/07c_revise_approve_results.json"]
+  },
+  {
+   "id": "CRM-03",
+   "severity": "minor",
+   "side": "both",
+   "screen_or_route": "Deal page quote / approval screen (QuoteLineOut)",
+   "title": "Pieces with cartons and the carton price are missing on the CRM approval screen (#114); the PDF is right",
+   "steps": ["Open D-2026-00009 quote v1 / v3 on the deal page", "Read the quote PDF the buyer received"],
+   "expected": "#114 (CRM_API.md §2, 1 Dec decisions): the quote approval screen shows '60,000 pcs = 60 cartons of 1,000' and the carton price.",
+   "actual": "API line keys are line_no, description, quantity, unit, unit_price, line_total only; the screen shows no cartons. The PDF prints '75,000 pcs ... = 75 cartons of 1000, AED 300.00 per carton of 1000, Brand: ARF' (correct).",
+   "root_cause": "Backend _shared/schemas.py:256-262 (QuoteLineOut) has no carton fields (pieces per carton, cartons, carton price); frontend cannot show them (and gets no lines at all, CRM-02).",
+   "evidence": ["live-test/results/e2e/crm/07b_request_quote_results.json", "live-test/results/e2e/crm/07d_quote_mail_results.json"]
+  },
+  {
+   "id": "CRM-04",
+   "severity": "major",
+   "side": "backend",
+   "screen_or_route": "Today / Dashboards (GET /v1/dashboards/salesperson) vs Inbox (GET /v1/inbox)",
+   "title": "Salesperson's dashboard says 3 waiting while the inbox is empty",
+   "steps": ["Sign in as E2E Salesperson", "Dashboard: waiting_for_me = 3", "Inbox: empty (07a: waiting 3, inbox [])"],
+   "expected": "SRS §20.2 'My inbox' lists what waits for the salesperson; §8.2 step 4 'Otherwise the salesperson is told' (the phone_unreached task). The count and the list must be the same items.",
+   "actual": "DB: 1 special_price approval on D-2026-00004 assigned to the manager but with approver_user_id = E2E Salesperson, plus 2 open phone_unreached tasks (D-2026-00002, D-2026-00004) = 3. The inbox shows none of them to the salesperson.",
+   "root_cause": "reports/dashboards.py:78-96 counts approvals by approver_user_id and every open task of any kind; inbox/service.py:85-86 lists approvals by assigned_user_id and inbox/service.py:41-47 (_TASKS) has no phone_unreached; approvals/service.py:111-112 gives a special_price step assigned_user_id = manager and approver_user_id = deal owner. Verdict: bug (two parts): the manager's special-price step should not count for the salesperson, and phone_unreached tasks (created at contacts/phone.py:114) must appear in the salesperson's inbox.",
+   "evidence": ["live-test/results/e2e/crm/03_inbox_vs_dashboard_db.txt", "live-test/results/e2e/crm/04_inbox_vs_dashboard_results.json", "live-test/results/e2e/crm/07a_deal_create_results.json"]
+  },
+  {
+   "id": "CRM-05",
+   "severity": "major",
+   "side": "frontend",
+   "screen_or_route": "Pipeline / Deals (POST /v1/deals not called)",
+   "title": "No 'New deal' screen: staff cannot enter a manual deal (#103)",
+   "steps": ["Look for a New deal button on Pipeline, Today, Contacts"],
+   "expected": "CRM_API.md §2 (#103): 'A staff new manual deal form needs only those' (a product description and a phone or e-mail).",
+   "actual": "No button or form; the test made D-2026-00009 / -00010 through POST /v1/deals with the CRM's own token (201, QUALIFIED, full).",
+   "evidence": ["live-test/results/e2e/crm/07a_deal_create_results.json", "live-test/results/e2e/crm/07a_pipeline.png", "live-test/results/e2e/crm/crm_code_api_calls.txt"]
+  },
+  {
+   "id": "CRM-06",
+   "severity": "major",
+   "side": "frontend",
+   "screen_or_route": "Deal page, Products, top bar (typed client of 20 Nov)",
+   "title": "1 Dec operations with no CRM screen (the backend answers)",
+   "steps": ["Check the deal page buttons as sales and manager", "Call each operation with the CRM's own token"],
+   "expected": "CRM_API.md §2 '1 Dec decisions the CRM screens need' (#2, #80, #98, #100, #101, #103, #112, #113, #124).",
+   "actual": "No screen for: follow-ups pause/resume (API 200; resume 422 as documented with no sent quote), per-channel takeover/release (200/200), notifications list (200, 9 unread for sales; the bell shows inbox items only, TopBar.tsx:19-26), Web Push, quotes with outdated prices + reprice (200, empty), keep-refreshing-this-quote (200/200), special-price decline (403 for sales as designed), delete buyer's data, for-sale switch, ERP items list (200) and ERP costs / below-cost warning (manager 200), manual deal (CRM-05). None is in lib/api/schema.d.ts.",
+   "evidence": ["live-test/results/e2e/crm/08_deal_actions_results.json", "live-test/results/e2e/crm/08_sales_deal_buttons.png", "live-test/results/e2e/crm/06_sales_view_results.json"]
+  },
+  {
+   "id": "CRM-07",
+   "severity": "major",
+   "side": "frontend",
+   "screen_or_route": "Deal page > AI card",
+   "title": "AI card says 'On' while the AI is quiet on taken-over channels; the salesperson cannot take over or resume",
+   "steps": ["Salesperson takes the e-mail channel over (API, no button)", "Open the deal: AI card 'On'", "Manager reopens a LOST deal (timeline: 'AI quiet on WhatsApp, email, calls, Telegram: taken over (reopened)')", "AI card still 'On' with a 'Take over' button"],
+   "expected": "#113 / D65 (CRM_API.md §2): the deal shows taken_over_channels; the deal's salesperson, the manager or the MD resumes; D24: after a reopen the AI stays paused until a person resumes it.",
+   "actual": "The card reads only deal.ai_enabled (true) and offers the old whole-deal toggle (POST /ai) to manager / MD only; staff cannot see or release the taken-over channels.",
+   "root_cause": "Frontend DealActions.tsx:278-293 (ai_enabled only, POST /deals/{id}/ai), roles.ts:50 (TOGGLE_AI manager, md); taken_over_channels and followups_paused_at are not shown.",
+   "evidence": ["live-test/results/e2e/crm/08_deal_actions_results.json", "live-test/results/e2e/crm/08_manager_deal_after_reopen.png"]
+  },
+  {
+   "id": "CRM-08",
+   "severity": "major",
+   "side": "frontend",
+   "screen_or_route": "Products > Import / export > ERP import (POST /v1/catalogue/erp-import?dry_run=true)",
+   "title": "ERP import result shows 'undefined' and hides the unlinked items and link warnings",
+   "steps": ["Manager: ERP import > Upload to check docs/arifa-actual-current-stock.xlsx (dry run, nothing saved)"],
+   "expected": "#80 / #92 / #110: the import report names every for-sale item with no website link and every link to confirm (ErpImportOut: for_sale, not_for_sale, unlinked[], link_warnings[], rekeyed, costs_changed, missing_now_zero).",
+   "actual": "200; the panel shows '320 Rows, 0 New, 320 Updated, undefined Sellable, undefined Not sellable, 0 Linked, undefined Links to check'; no list of unlinked items or warnings.",
+   "root_cause": "Frontend ErpImport.tsx:15-18 and :85 read sellable / not_sellable / ambiguous_links, which the backend no longer returns (stale typed client, schema.d.ts of 20 Nov).",
+   "evidence": ["live-test/results/e2e/crm/05_erp_import_dryrun.png", "live-test/results/e2e/crm/05_pricing_results.json"]
+  },
+  {
+   "id": "CRM-09",
+   "severity": "question",
+   "side": "both",
+   "screen_or_route": "Deal page stage moves (POST /v1/deals/{id}/stage), final quote",
+   "title": "No staff way to make the final quote, so a deal the AI is not talking on can never reach READY_TO_CLOSE, PAYMENT or WON",
+   "steps": ["D-2026-00009 (v3 sent): Move to Negotiation (200)", "Move to Ready to close: 422 'READY_TO_CLOSE needs the final quote approved (Approval 2)' (correct, #104)", "Buyer accepts by e-mail from the local mailbox"],
+   "expected": "SRS §14 steps 1-4: the AI drafts the final quote, the salesperson approves it (Approval 2), the deal moves to READY_TO_CLOSE.",
+   "actual": "The buyer's e-mail was stored as message_in_unverified (M8, local Stalwart mail fails sender checks; the salesperson's inbox lists it, correct) so the AI did not answer and no final quote came. Only the AI drafts kind=final (negotiation/service.py:665; quotes/service.py:607-669; manual and revised quotes are 'revision'), and rules.py:69-70 blocks READY_TO_CLOSE without it. A buyer who accepts by phone, in person (manual deal) or on a taken-over channel has no path to WON. PAYMENT, WON, the order record and order statuses could not be tested.",
+   "root_cause": "Environment for this run (unverified sender, kx/crm/jobs.py:69 and :376); design gap to decide: should the salesperson be able to mark an approved version as the buyer's acceptance (final)?",
+   "evidence": ["live-test/results/e2e/crm/07e_buyer_accepts_results.json", "live-test/results/e2e/crm/07e_ready_to_close_refused.png", "live-test/results/e2e/crm/08_sales_inbox_unverified.png"]
+  },
+  {
+   "id": "CRM-10",
+   "severity": "question",
+   "side": "backend",
+   "screen_or_route": "POST /v1/deals (manual deal, qualification full)",
+   "title": "A FULL manual deal gets no automatic quotation; the salesperson has to press Request quote",
+   "steps": ["POST /v1/deals with product_sku + quantity + e-mail (QUALIFIED, full)", "Wait 60 s"],
+   "expected": "CRM_API.md POST /v1/deals (#103): 'QUALIFIED at once (basic: the salesperson prices it; full: the automatic quotation)'.",
+   "actual": "'No quote yet'; the buyer got the Requirement Summary ('Our team is preparing your quotation'). Request quote then built a correct quote (201).",
+   "root_cause": "kx/crm/jobs.py:306-311 on_deal_qualified only sends the Requirement Summary; nothing requests the quote for a manual deal. Either draft it or reword the contract.",
+   "evidence": ["live-test/results/e2e/crm/07a_deal_create_results.json", "live-test/results/e2e/crm/07b_request_quote_results.json"]
+  },
+  {
+   "id": "CRM-11",
+   "severity": "minor",
+   "side": "frontend",
+   "screen_or_route": "Deal page > Approve, e-mail-code session",
+   "title": "E-mail-code manager sees Approve and gets the raw message 'multi-factor authentication required'",
+   "steps": ["Manager signs in with an e-mailed code", "Open D-2026-00009 > Approve on the special price"],
+   "expected": "CRM_API.md §2: an e-mail-code session gets 403: show 'sign in with your authenticator app to approve'.",
+   "actual": "403 (correct) and the toast 'multi-factor authentication required'.",
+   "root_cause": "lib/api/crm.ts:114 (runAction toasts the backend detail); QuotePanel.tsx ApprovalActions does not check the session's mfa.",
+   "evidence": ["live-test/results/e2e/crm/07c_manager_emailcode_refused.png", "live-test/results/e2e/crm/07c_revise_approve_results.json"]
+  },
+  {
+   "id": "CRM-12",
+   "severity": "minor",
+   "side": "frontend",
+   "screen_or_route": "Home after an e-mailed-code sign-in, 390 px wide",
+   "title": "The e-mailed-code warning (no approvals in this session) is not visible on a phone-sized screen",
+   "steps": ["Sign in with the e-mailed code at 390 px width", "Look for the warning shown on desktop"],
+   "expected": "CRM_API.md §2 / §3: an e-mail-code session cannot approve; the user is told to use the authenticator app.",
+   "actual": "Not visible at 390 px (visible on desktop).",
+   "evidence": ["live-test/results/e2e/crm/02_signin_checks_results.json", "live-test/results/e2e/crm/02_B_home_emailcode_mobile.png", "live-test/results/e2e/crm/02_B_home_emailcode.png"]
+  },
+  {
+   "id": "CRM-13",
+   "severity": "minor",
+   "side": "frontend",
+   "screen_or_route": "Products > product > Changes; Price changes",
+   "title": "Yes / no values show as 'NaN' in the change history",
+   "steps": ["Tick Quotable on 8325-01 and save", "Open the Changes tab"],
+   "expected": "§3 / #105: who, when, old and new value, readable.",
+   "actual": "'Is quotable NaN → NaN'; the ERP import row shows 'Sellable — → NaN'.",
+   "root_cause": "ChangeHistory.tsx:37-38: Number(true) passes the NaN test, then formatCount(String(value)) parses 'true' / 'false' and prints NaN.",
+   "evidence": ["live-test/results/e2e/crm/05_panel_changes.png"]
+  },
+  {
+   "id": "CRM-14",
+   "severity": "minor",
+   "side": "both",
+   "screen_or_route": "Products > product > Prices / Quoting",
+   "title": "Tiers added in the panel do not make the item quotable (the workbook does)",
+   "steps": ["Add tiers to 8325-01 in the panel", "Quoting tab: Quotable still No until ticked and saved"],
+   "expected": "One rule for both ways of pricing (D8: an ERP item becomes quotable once the manager prices it).",
+   "actual": "Panel: is_quotable stays false (pricing/price_list_service.py:148-175 add_tier); workbook apply sets is_quotable = has tiers and active (catalogue/workbook.py:680). A priced item can stay unquotable by mistake.",
+   "evidence": ["live-test/results/e2e/crm/05_pricing_results.json"]
+  },
+  {
+   "id": "CRM-15",
+   "severity": "minor",
+   "side": "frontend",
+   "screen_or_route": "Deal page > Contact; Contacts",
+   "title": "The buyer's company is not shown on the deal page or the contact",
+   "steps": ["Open D-2026-00009 (company E2E Packaging Trading LLC)", "Open the contact on Contacts"],
+   "expected": "SRS §20 screen 4 'Deal page: buyer and company'.",
+   "actual": "Contact section: name, phone status, e-mail, prefers, language only; the contact editor has no company. The company exists (Companies tab; printed on the PDF). Deals on the contact are D6b (still to come).",
+   "evidence": ["live-test/results/e2e/crm/07a_deal_main_sales.png", "live-test/results/e2e/crm/08_deal_actions_results.json"]
+  },
+  {
+   "id": "CRM-16",
+   "severity": "minor",
+   "side": "both",
+   "screen_or_route": "Deal page > Quote PDF",
+   "title": "Staff cannot open the quote PDF that was sent",
+   "steps": ["After approval, the deal page says 'Quote PDF: Ready (sent by the backend)'"],
+   "expected": "CRM_API.md §5: 'the deal page shows them through the quote versions'.",
+   "actual": "No link and no endpoint returns the PDF (only pdf_s3_key); the test read it from the buyer's mailbox.",
+   "evidence": ["live-test/results/e2e/crm/07c_sales_after_approval.png"]
+  },
+  {
+   "id": "CRM-17",
+   "severity": "minor",
+   "side": "both",
+   "screen_or_route": "Deal page > Revise; Quote box",
+   "title": "'Payment terms' is still offered on the quote although v1 quotes carry no payment terms (#7)",
+   "steps": ["Open Revise"],
+   "expected": "SRS §11.2 (updated 1 Dec, #7): no payment terms and no advance in v1 quotes.",
+   "actual": "Revise has a 'Payment terms' box (QuoteEditForm.tsx TERMS) and the backend still accepts payment_terms_text (QuoteEditsIn). The built quote and the PDF had none (correct).",
+   "evidence": ["live-test/results/e2e/crm/07c_revise_form_no_lines.png"]
+  },
+  {
+   "id": "CRM-18",
+   "severity": "minor",
+   "side": "test-data",
+   "screen_or_route": "Settings > Company; quote PDF",
+   "title": "Company details not filled: no bank details, placeholder TRN and a landline as the 'team mobile' on the buyer's PDF",
+   "steps": ["Read Q-2026-00002 v3 PDF", "Settings > Company"],
+   "expected": "§5.3 bank details on quotes; #125 the team's mobile number.",
+   "actual": "No bank block: Settings > Company has empty bank fields and the template prints the block only when an IBAN is set (templates/quote.html.j2:73), so not a bug. The PDF prints 'TRN REPLACE — UAE VAT TRN (not on the website; Arifa to provide)' and +971 6 748 5384 (an Ajman landline). Fill before go-live; consider refusing to print a placeholder TRN.",
+   "evidence": ["live-test/results/e2e/crm/07d_quote_mail_results.json", "live-test/results/e2e/crm/03_manager_settings_company.png"]
+  },
+  {
+   "id": "CRM-19",
+   "severity": "minor",
+   "side": "test-data",
+   "screen_or_route": "Products > 1000ML-01-ARF-1X500-PCS > Website; website variants of ac-8325",
+   "title": "A plastic 1000 ml container is linked to the aluminium container ac-8325",
+   "steps": ["Open 8325-01 > Website tab"],
+   "expected": "Variants of ac-8325 are the 8325 container and lid only.",
+   "actual": "1000ML PLASTIC RECTANGULAR CONTAINER CLEAR is listed as a variant: a user linked it by hand at 13:13 UTC today (audit catalogue.variant_linked, link_manual true), replacing the import's link to mw-1000-black. Leftover of an earlier API test; relink it.",
+   "evidence": ["live-test/results/e2e/crm/05_pricing_results.json"]
+  },
+  {
+   "id": "CRM-20",
+   "severity": "minor",
+   "side": "test-data",
+   "screen_or_route": "GET /v1/push/public-key",
+   "title": "Browser notifications not configured on this stack",
+   "actual": "503 'browser notifications are not configured (VAPID key)'. Configuration, not code; Web Push untested.",
+   "evidence": ["live-test/results/e2e/crm/08_deal_actions_results.json"]
+  },
+  {
+   "id": "CRM-21",
+   "severity": "question",
+   "side": "both",
+   "screen_or_route": "Products > Prices (sales); quote approver summary",
+   "title": "The salesperson sees the minimum price (open question, noted only)",
+   "actual": "Sales sees the Minimum column, GET price-tiers / product history / price-list history carry min_price, and the quote summary reads 'list price; minimum AED 0.340000'. SRS §11.3 lets the salesperson edit between the minimum and the list price, so this may be intended. No ERP cost, markup or margin reached sales.",
+   "evidence": ["live-test/results/e2e/crm/06_sales_price_tiers.png", "live-test/results/e2e/crm/06_sales_view_results.json"]
+  }
+ ],
+ "not_tested": [
+  "PAYMENT, WON, the order record and order statuses (In production > Ready > Shipped > Delivered): no final quote could be made (CRM-09).",
+  "Web Push (VAPID not configured, CRM-20); delete buyer's data (#124, destructive, not run); reprice outdated quotes (the list was empty); special-price decline happy path; Arabic quote PDF; the old price-only Excel import."
+ ]
+}

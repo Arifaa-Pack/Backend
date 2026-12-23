@@ -7,8 +7,9 @@
   unsubscribes by itself: mail scanners fetch links, and a scanner must not opt a buyer out.
 * The token is the address hash signed with the service secret (no address, nothing to guess).
 
-An unsubscribe is a full stop on every channel (§8 "Opt-out words (STOP, unsubscribe ...)"; step 2 "Stop at
-once, everywhere"); OPEN_QUESTIONS #61. No message is sent afterwards: the page is the confirmation (#43).
+An unsubscribe stops our e-mails (decided 3 Dec by Hamthan: a stop counts only on the channel it is said on,
+replacing "every channel", OPEN_QUESTIONS #61). No message is sent afterwards: the page is the confirmation
+(#43).
 """
 
 # No `from __future__ import annotations` here: FastAPI resolves the closure-local annotations.
@@ -90,7 +91,7 @@ def build_router(deps: UnsubscribeDeps) -> APIRouter:
         return _page(
             company,
             f"<h1>Unsubscribe from {html.escape(company or 'our')} messages</h1>"
-            "<p>This stops our emails, WhatsApp messages and calls.</p>"  # OPEN_QUESTIONS #62
+            "<p>This stops our emails.</p>"  # 3 Dec: only the channel the stop is said on
             f"<form method='post' action='{PATH}?t={token}'>"
             "<label for='reason'>Reason (optional)</label>"
             "<textarea id='reason' name='reason' rows='3' maxlength='500'></textarea>"
@@ -99,7 +100,8 @@ def build_router(deps: UnsubscribeDeps) -> APIRouter:
 
     @router.post(PATH, summary="One-click unsubscribe (RFC 8058) and the unsubscribe page's form")
     async def unsubscribe(request: Request, t: str = "") -> Response:
-        """Stops every channel at once (§8.1 step 2) and records the optional reason (step 4)."""
+        """Stops our e-mails at once (§8.1 step 2; e-mail only since 3 Dec) and records the optional reason
+        (step 4)."""
         address_hash = read_token(deps.secret, t)
         if address_hash is None:
             return Response("invalid link", status_code=400)
@@ -109,7 +111,7 @@ def build_router(deps: UnsubscribeDeps) -> APIRouter:
             await optout.apply_stop(
                 s,
                 optout.StopRecord(
-                    scope="all",
+                    scope="email",
                     source="unsubscribe_link",
                     channel="email",
                     address_hashes=(address_hash,),
@@ -126,7 +128,7 @@ def build_router(deps: UnsubscribeDeps) -> APIRouter:
         name = html.escape(company or "our")
         return _page(
             company,
-            f"<h1>You're unsubscribed</h1><p>You won't receive messages from {name} again. "
+            f"<h1>You're unsubscribed</h1><p>You won't receive emails from {name} again. "
             "To restart, message us any time.</p>",
         )
 

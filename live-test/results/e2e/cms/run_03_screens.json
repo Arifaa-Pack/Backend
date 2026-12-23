@@ -1,0 +1,1342 @@
+{
+  "run": "03_screens",
+  "screen": "unknown-collection",
+  "console": [
+    {
+      "screen": "unknown-collection [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:3300/content/e2e-test-nothing"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [],
+  "calls": [
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.579Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.600Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.667Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.739Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.777Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.778Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.782Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.782Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.792Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.805Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.819Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.821Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.823Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.825Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:24:52.853Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:site [editor]",
+      "t": "2026-12-02T13:24:53.691Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:site [editor]",
+      "t": "2026-12-02T13:24:53.712Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:site [editor]",
+      "t": "2026-12-02T13:24:53.794Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:site [editor]",
+      "t": "2026-12-02T13:24:53.818Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:site [editor]",
+      "t": "2026-12-02T13:24:53.999Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:pages [editor]",
+      "t": "2026-12-02T13:24:56.077Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:pages [editor]",
+      "t": "2026-12-02T13:24:56.096Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:pages [editor]",
+      "t": "2026-12-02T13:24:56.164Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:pages [editor]",
+      "t": "2026-12-02T13:24:56.180Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:families [editor]",
+      "t": "2026-12-02T13:24:58.204Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:families [editor]",
+      "t": "2026-12-02T13:24:58.218Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:families [editor]",
+      "t": "2026-12-02T13:24:58.266Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:families [editor]",
+      "t": "2026-12-02T13:24:58.279Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:products [editor]",
+      "t": "2026-12-02T13:25:00.314Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:products [editor]",
+      "t": "2026-12-02T13:25:00.327Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:products [editor]",
+      "t": "2026-12-02T13:25:00.374Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:products [editor]",
+      "t": "2026-12-02T13:25:00.385Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:tour_chapters [editor]",
+      "t": "2026-12-02T13:25:02.441Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:tour_chapters [editor]",
+      "t": "2026-12-02T13:25:02.461Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:tour_chapters [editor]",
+      "t": "2026-12-02T13:25:02.543Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:tour_chapters [editor]",
+      "t": "2026-12-02T13:25:02.556Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stations [editor]",
+      "t": "2026-12-02T13:25:04.603Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stations [editor]",
+      "t": "2026-12-02T13:25:04.618Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stations [editor]",
+      "t": "2026-12-02T13:25:04.672Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stations [editor]",
+      "t": "2026-12-02T13:25:04.683Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:faqs [editor]",
+      "t": "2026-12-02T13:25:06.722Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:faqs [editor]",
+      "t": "2026-12-02T13:25:06.739Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:faqs [editor]",
+      "t": "2026-12-02T13:25:06.803Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:faqs [editor]",
+      "t": "2026-12-02T13:25:06.818Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:certificates [editor]",
+      "t": "2026-12-02T13:25:08.948Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:certificates [editor]",
+      "t": "2026-12-02T13:25:08.964Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:certificates [editor]",
+      "t": "2026-12-02T13:25:09.033Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:certificates [editor]",
+      "t": "2026-12-02T13:25:09.049Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:clients [editor]",
+      "t": "2026-12-02T13:25:11.089Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:clients [editor]",
+      "t": "2026-12-02T13:25:11.107Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:clients [editor]",
+      "t": "2026-12-02T13:25:11.248Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:clients [editor]",
+      "t": "2026-12-02T13:25:11.270Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:industries [editor]",
+      "t": "2026-12-02T13:25:13.319Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:industries [editor]",
+      "t": "2026-12-02T13:25:13.333Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:industries [editor]",
+      "t": "2026-12-02T13:25:13.381Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:industries [editor]",
+      "t": "2026-12-02T13:25:13.392Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stories [editor]",
+      "t": "2026-12-02T13:25:15.516Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stories [editor]",
+      "t": "2026-12-02T13:25:15.535Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stories [editor]",
+      "t": "2026-12-02T13:25:15.600Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:stories [editor]",
+      "t": "2026-12-02T13:25:15.614Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:leadership [editor]",
+      "t": "2026-12-02T13:25:17.658Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:leadership [editor]",
+      "t": "2026-12-02T13:25:17.672Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:leadership [editor]",
+      "t": "2026-12-02T13:25:17.729Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "list:leadership [editor]",
+      "t": "2026-12-02T13:25:17.741Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:pages/about:en [editor]",
+      "t": "2026-12-02T13:25:19.936Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:pages/about:en [editor]",
+      "t": "2026-12-02T13:25:19.959Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:pages/about:en [editor]",
+      "t": "2026-12-02T13:25:20.046Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:pages/about:en [editor]",
+      "t": "2026-12-02T13:25:20.069Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:pages/about:en [editor]",
+      "t": "2026-12-02T13:25:20.213Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:pages/about:versions [editor]",
+      "t": "2026-12-02T13:25:24.181Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages/about/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:products/ac-8325:en [editor]",
+      "t": "2026-12-02T13:25:26.005Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:products/ac-8325:en [editor]",
+      "t": "2026-12-02T13:25:26.020Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:products/ac-8325:en [editor]",
+      "t": "2026-12-02T13:25:26.074Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:products/ac-8325:en [editor]",
+      "t": "2026-12-02T13:25:26.087Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:products/ac-8325:en [editor]",
+      "t": "2026-12-02T13:25:26.135Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:products/ac-8325:versions [editor]",
+      "t": "2026-12-02T13:25:29.426Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/ac-8325/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:en [editor]",
+      "t": "2026-12-02T13:25:31.200Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:en [editor]",
+      "t": "2026-12-02T13:25:31.215Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:en [editor]",
+      "t": "2026-12-02T13:25:31.270Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:en [editor]",
+      "t": "2026-12-02T13:25:31.283Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families/containers",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:en [editor]",
+      "t": "2026-12-02T13:25:31.320Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:versions [editor]",
+      "t": "2026-12-02T13:25:34.354Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families/containers/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stories/restaurant:en [editor]",
+      "t": "2026-12-02T13:25:36.241Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stories/restaurant:en [editor]",
+      "t": "2026-12-02T13:25:36.257Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stories/restaurant:en [editor]",
+      "t": "2026-12-02T13:25:36.315Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stories/restaurant:en [editor]",
+      "t": "2026-12-02T13:25:36.327Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories/restaurant",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stories/restaurant:en [editor]",
+      "t": "2026-12-02T13:25:36.361Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stories/restaurant:versions [editor]",
+      "t": "2026-12-02T13:25:39.446Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories/restaurant/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:clients/client-01:en [editor]",
+      "t": "2026-12-02T13:25:41.249Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:clients/client-01:en [editor]",
+      "t": "2026-12-02T13:25:41.263Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:clients/client-01:en [editor]",
+      "t": "2026-12-02T13:25:41.312Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:clients/client-01:en [editor]",
+      "t": "2026-12-02T13:25:41.324Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients/client-01",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:clients/client-01:en [editor]",
+      "t": "2026-12-02T13:25:41.349Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:clients/client-01:versions [editor]",
+      "t": "2026-12-02T13:25:44.283Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients/client-01/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:tour_chapters/arrival:en [editor]",
+      "t": "2026-12-02T13:25:46.134Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:tour_chapters/arrival:en [editor]",
+      "t": "2026-12-02T13:25:46.150Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:tour_chapters/arrival:en [editor]",
+      "t": "2026-12-02T13:25:46.218Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:tour_chapters/arrival:en [editor]",
+      "t": "2026-12-02T13:25:46.233Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters/arrival",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:tour_chapters/arrival:en [editor]",
+      "t": "2026-12-02T13:25:46.267Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:tour_chapters/arrival:versions [editor]",
+      "t": "2026-12-02T13:25:49.467Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters/arrival/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stations/material-in:en [editor]",
+      "t": "2026-12-02T13:25:51.940Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stations/material-in:en [editor]",
+      "t": "2026-12-02T13:25:51.954Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stations/material-in:en [editor]",
+      "t": "2026-12-02T13:25:52.013Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stations/material-in:en [editor]",
+      "t": "2026-12-02T13:25:52.036Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stations/material-in:en [editor]",
+      "t": "2026-12-02T13:25:52.075Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:stations/material-in:versions [editor]",
+      "t": "2026-12-02T13:25:55.323Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:industries/bakeries:en [editor]",
+      "t": "2026-12-02T13:25:58.568Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:industries/bakeries:en [editor]",
+      "t": "2026-12-02T13:25:58.602Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:industries/bakeries:en [editor]",
+      "t": "2026-12-02T13:25:58.698Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:industries/bakeries:en [editor]",
+      "t": "2026-12-02T13:25:58.768Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries/bakeries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:industries/bakeries:en [editor]",
+      "t": "2026-12-02T13:25:58.784Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:industries/bakeries:versions [editor]",
+      "t": "2026-12-02T13:26:02.287Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries/bakeries/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:en [editor]",
+      "t": "2026-12-02T13:26:04.912Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:en [editor]",
+      "t": "2026-12-02T13:26:04.929Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:en [editor]",
+      "t": "2026-12-02T13:26:05.019Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:en [editor]",
+      "t": "2026-12-02T13:26:05.060Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:versions [editor]",
+      "t": "2026-12-02T13:26:09.227Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site/site/versions",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:synonyms [editor]",
+      "t": "2026-12-02T13:26:12.179Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:synonyms [editor]",
+      "t": "2026-12-02T13:26:12.218Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:synonyms [editor]",
+      "t": "2026-12-02T13:26:12.345Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:synonyms [editor]",
+      "t": "2026-12-02T13:26:12.346Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families/containers",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:families/containers:synonyms [editor]",
+      "t": "2026-12-02T13:26:12.409Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:theme [editor]",
+      "t": "2026-12-02T13:26:15.101Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:theme [editor]",
+      "t": "2026-12-02T13:26:15.121Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:theme [editor]",
+      "t": "2026-12-02T13:26:15.185Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "doc:site/site:theme [editor]",
+      "t": "2026-12-02T13:26:15.208Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media [editor]",
+      "t": "2026-12-02T13:26:20.153Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media [editor]",
+      "t": "2026-12-02T13:26:20.278Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media [editor]",
+      "t": "2026-12-02T13:26:20.350Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "media [editor]",
+      "t": "2026-12-02T13:26:20.490Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "unknown-collection [editor]",
+      "t": "2026-12-02T13:26:23.123Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "unknown-collection [editor]",
+      "t": "2026-12-02T13:26:23.136Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "unknown-collection [editor]",
+      "t": "2026-12-02T13:26:23.202Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "unknown-collection [editor]",
+      "t": "2026-12-02T13:26:23.203Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/e2e-test-nothing",
+      "status": 404,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/not_found\",\"title\":\"Not found\",\"status\":404,\"detail\":\"unknown collection 'e2e-test-nothing'\",\"instance\":\"/v1/cms/collections/e2e-test-nothing\"}"
+    }
+  ],
+  "notes": [],
+  "checks": [
+    {
+      "id": "SCREENS-00",
+      "ok": true,
+      "detail": "GET /v1/cms/collections: 12 types: site, pages, families, products, tour_chapters, stations, faqs, certificates, clients, industries, stories, leadership",
+      "evidence": [],
+      "t": "2026-12-02T13:24:53.454Z"
+    },
+    {
+      "id": "LIST-site",
+      "ok": true,
+      "detail": "Site settings: single type opens /content/site/site, h1 \"Site settings\", 2288 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_site.png"
+      ],
+      "t": "2026-12-02T13:24:55.893Z"
+    },
+    {
+      "id": "LIST-pages",
+      "ok": true,
+      "detail": "Pages: 6 rows shown / 6 from API, h1 \"Pages\", 2014 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_pages.png"
+      ],
+      "t": "2026-12-02T13:24:58.037Z"
+    },
+    {
+      "id": "LIST-families",
+      "ok": true,
+      "detail": "Product families: 8 rows shown / 8 from API, h1 \"Product families\", 1965 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_families.png"
+      ],
+      "t": "2026-12-02T13:25:00.128Z"
+    },
+    {
+      "id": "LIST-products",
+      "ok": true,
+      "detail": "Products: 78 rows shown / 78 from API, h1 \"Products\", 1983 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_products.png"
+      ],
+      "t": "2026-12-02T13:25:02.231Z"
+    },
+    {
+      "id": "LIST-tour_chapters",
+      "ok": true,
+      "detail": "Factory tour chapters: 7 rows shown / 7 from API, h1 \"Factory tour chapters\", 2059 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_tour_chapters.png"
+      ],
+      "t": "2026-12-02T13:25:04.434Z"
+    },
+    {
+      "id": "LIST-stations",
+      "ok": true,
+      "detail": "Quality line stations: 7 rows shown / 7 from API, h1 \"Quality line stations\", 1966 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_stations.png"
+      ],
+      "t": "2026-12-02T13:25:06.517Z"
+    },
+    {
+      "id": "LIST-faqs",
+      "ok": true,
+      "detail": "FAQs: 0 rows shown / 0 from API, h1 \"FAQs\", 2035 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_faqs.png"
+      ],
+      "t": "2026-12-02T13:25:08.724Z"
+    },
+    {
+      "id": "LIST-certificates",
+      "ok": true,
+      "detail": "Certificates: 0 rows shown / 0 from API, h1 \"Certificates\", 2057 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_certificates.png"
+      ],
+      "t": "2026-12-02T13:25:10.914Z"
+    },
+    {
+      "id": "LIST-clients",
+      "ok": true,
+      "detail": "Client logos: 12 rows shown / 12 from API, h1 \"Client logos\", 2096 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_clients.png"
+      ],
+      "t": "2026-12-02T13:25:13.114Z"
+    },
+    {
+      "id": "LIST-industries",
+      "ok": true,
+      "detail": "Industries: 6 rows shown / 6 from API, h1 \"Industries\", 2020 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_industries.png"
+      ],
+      "t": "2026-12-02T13:25:15.281Z"
+    },
+    {
+      "id": "LIST-stories",
+      "ok": true,
+      "detail": "Customer stories: 3 rows shown / 3 from API, h1 \"Customer stories\", 2058 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_stories.png"
+      ],
+      "t": "2026-12-02T13:25:17.476Z"
+    },
+    {
+      "id": "LIST-leadership",
+      "ok": true,
+      "detail": "Leadership: 0 rows shown / 0 from API, h1 \"Leadership\", 1994 ms, failed calls 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_list_leadership.png"
+      ],
+      "t": "2026-12-02T13:25:19.610Z"
+    },
+    {
+      "id": "DOC-pages",
+      "ok": true,
+      "detail": "pages/about: h1 \"about\", form title \"About\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 74 EN text fields, AR: 66 rtl fields / 19 shared, AR keys stored [title,blocks], missing EN top-level values [], missing AR values [], 2290 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_pages_about_en.png",
+        "live-test/results/e2e/cms/03_doc_pages_about_ar.png",
+        "live-test/results/e2e/cms/03_doc_pages_about_versions.png"
+      ],
+      "t": "2026-12-02T13:25:25.775Z"
+    },
+    {
+      "id": "DOC-products",
+      "ok": true,
+      "detail": "products/ac-8325: h1 \"ac-8325\", form title \"Aluminium Container & Lid\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 19 EN text fields, AR: 18 rtl fields / 12 shared, AR keys stored [name], missing EN top-level values [], missing AR values [], 2062 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_products_ac-8325_en.png",
+        "live-test/results/e2e/cms/03_doc_products_ac-8325_ar.png",
+        "live-test/results/e2e/cms/03_doc_products_ac-8325_versions.png"
+      ],
+      "t": "2026-12-02T13:25:30.992Z"
+    },
+    {
+      "id": "DOC-families",
+      "ok": true,
+      "detail": "families/containers: h1 \"containers\", form title \"Aluminium Containers\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 8 EN text fields, AR: 8 rtl fields / 4 shared, AR keys stored [name,blurb,short], missing EN top-level values [], missing AR values [], 2055 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_families_containers_en.png",
+        "live-test/results/e2e/cms/03_doc_families_containers_ar.png",
+        "live-test/results/e2e/cms/03_doc_families_containers_versions.png"
+      ],
+      "t": "2026-12-02T13:25:35.962Z"
+    },
+    {
+      "id": "DOC-stories",
+      "ok": true,
+      "detail": "stories/restaurant: h1 \"restaurant\", form title \"Made for the takeaway rhythm.\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 8 EN text fields, AR: 6 rtl fields / 2 shared, AR keys stored [], missing EN top-level values [], missing AR values [], 2086 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_stories_restaurant_en.png",
+        "live-test/results/e2e/cms/03_doc_stories_restaurant_ar.png",
+        "live-test/results/e2e/cms/03_doc_stories_restaurant_versions.png"
+      ],
+      "t": "2026-12-02T13:25:41.047Z"
+    },
+    {
+      "id": "DOC-clients",
+      "ok": true,
+      "detail": "clients/client-01: h1 \"client-01\", form title \"Sample Kitchen\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 2 EN text fields, AR: 2 rtl fields / 2 shared, AR keys stored [], missing EN top-level values [], missing AR values [], 2014 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_clients_client-01_en.png",
+        "live-test/results/e2e/cms/03_doc_clients_client-01_ar.png",
+        "live-test/results/e2e/cms/03_doc_clients_client-01_versions.png"
+      ],
+      "t": "2026-12-02T13:25:45.888Z"
+    },
+    {
+      "id": "DOC-tour_chapters",
+      "ok": true,
+      "detail": "tour_chapters/arrival: h1 \"arrival\", form title \"Arrival\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 3 EN text fields, AR: 3 rtl fields / 2 shared, AR keys stored [title], missing EN top-level values [], missing AR values [], 2080 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_tour_chapters_arrival_en.png",
+        "live-test/results/e2e/cms/03_doc_tour_chapters_arrival_ar.png",
+        "live-test/results/e2e/cms/03_doc_tour_chapters_arrival_versions.png"
+      ],
+      "t": "2026-12-02T13:25:51.148Z"
+    },
+    {
+      "id": "DOC-stations",
+      "ok": true,
+      "detail": "stations/material-in: h1 \"material-in\", form title \"Material in\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 2 EN text fields, AR: 2 rtl fields / 1 shared, AR keys stored [title], missing EN top-level values [], missing AR values [], 2664 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_stations_material-in_en.png",
+        "live-test/results/e2e/cms/03_doc_stations_material-in_ar.png",
+        "live-test/results/e2e/cms/03_doc_stations_material-in_versions.png"
+      ],
+      "t": "2026-12-02T13:25:57.132Z"
+    },
+    {
+      "id": "DOC-industries",
+      "ok": true,
+      "detail": "industries/bakeries: h1 \"bakeries\", form title \"Bakeries & sweet shops\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 8 EN text fields, AR: 5 rtl fields / 1 shared, AR keys stored [], missing EN top-level values [], missing AR values [], 3419 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_industries_bakeries_en.png",
+        "live-test/results/e2e/cms/03_doc_industries_bakeries_ar.png",
+        "live-test/results/e2e/cms/03_doc_industries_bakeries_versions.png"
+      ],
+      "t": "2026-12-02T13:26:03.960Z"
+    },
+    {
+      "id": "DOC-site",
+      "ok": true,
+      "detail": "site/site: h1 \"Site settings\", form title \"Arifa Packing & Packaging LLC\", status \"Published Live version 1 · published 2 Dec, 6:26 PM\", 31 EN text fields, AR: 23 rtl fields / 9 shared, AR keys stored [hours,addresses,company_name], missing EN top-level values [], missing AR values [], 2826 ms, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_doc_site_site_en.png",
+        "live-test/results/e2e/cms/03_doc_site_site_ar.png",
+        "live-test/results/e2e/cms/03_doc_site_site_versions.png"
+      ],
+      "t": "2026-12-02T13:26:10.928Z"
+    },
+    {
+      "id": "DOC-family-synonyms",
+      "ok": false,
+      "detail": "families/containers: stored synonyms {\"ar\":[\"حاويات ألمنيوم\",\"علب ألمنيوم\",\"حاويات طعام\",\"علب سفري\"],\"en\":[\"aluminium containers\",\"foil containers\",\"takeaway containers\",\"food containers\",\"containers with lids\",\"trays with lids\"]}; inputs in the \"Synonyms\" group: 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_family_synonyms.png"
+      ],
+      "t": "2026-12-02T13:26:14.601Z"
+    },
+    {
+      "id": "DOC-site-theme",
+      "ok": false,
+      "detail": "site/site: stored theme undefined; inputs in the \"Theme\" group: 0; group text \"Theme Colors Fonts\"",
+      "evidence": [
+        "live-test/results/e2e/cms/03_site_theme.png"
+      ],
+      "t": "2026-12-02T13:26:17.296Z"
+    },
+    {
+      "id": "MEDIA-screen",
+      "ok": true,
+      "detail": "/media: 0 files, filters \"All Images Videos PDFs and files\", empty-state=true, failed 0, console errors 0",
+      "evidence": [
+        "live-test/results/e2e/cms/03_media_library.png"
+      ],
+      "t": "2026-12-02T13:26:22.509Z"
+    },
+    {
+      "id": "SCREENS-unknown-collection",
+      "ok": true,
+      "detail": "/content/e2e-test-nothing shows \"Couldn't load this unknown collection 'e2e-test-nothing'\"",
+      "evidence": [
+        "live-test/results/e2e/cms/03_unknown_collection.png"
+      ],
+      "t": "2026-12-02T13:26:25.224Z"
+    }
+  ]
+}

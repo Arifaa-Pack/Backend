@@ -1,0 +1,69 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+______________ test_every_ladder_step_comes_through_the_job_store ______________
+
+auto_db = <kx.core.db.Databases object at 0x773717188440>
+clock = <automation_fakes.Clock object at 0x7737171882f0>
+
+    async def test_every_ladder_step_comes_through_the_job_store(auto_db: Any, clock: Clock) -> None:
+        """Live test 17 Dec: each step queued the next under the approval's one key while its own row was still
+        `running`; the store keeps one live job per key, so no reminder, call or escalation ever came."""
+        ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+        start = clock.now
+        await ladder.start(ticket(clock))
+        ran = []
+        for _ in range(4):
+>           [(job_id, step, run_at)] = await waiting_steps(auto_db)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+E           ValueError: not enough values to unpack (expected 1, got 0)
+
+packages/kx-core-automation/tests/test_auto_db.py:378: ValueError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 18:19:35 [debug    ] job.queued                     already_pending=False new_job_id=01a28014-c81b-7677-83c0-65061d0ab857 new_task=automation.run_approval_ladder run_at=2026-11-03T06:00:00+00:00
+2026-12-16 18:19:35 [debug    ] job.started                    attempt=1 job_id=01a28014-c81b-7677-83c0-65061d0ab857 max_attempts=5 task=automation.run_approval_ladder
+2026-12-16 18:19:35 [info     ] alerts.ladder_step             job_id=01a28014-c81b-7677-83c0-65061d0ab857 kind=approval replies=none step=1 task=automation.run_approval_ladder
+2026-12-16 18:19:35 [debug    ] job.queued                     already_pending=True job_id=01a28014-c81b-7677-83c0-65061d0ab857 new_job_id=None new_task=automation.run_approval_ladder run_at=2026-11-03T06:30:00+00:00 task=automation.run_approval_ladder
+2026-12-16 18:19:35 [debug    ] job.done                       job_id=01a28014-c81b-7677-83c0-65061d0ab857 ms=13 task=automation.run_approval_ladder
+_____ test_a_step_due_at_night_waits_for_the_morning_through_the_job_store _____
+
+auto_db = <kx.core.db.Databases object at 0x773716184f50>
+clock = <automation_fakes.Clock object at 0x773716186850>
+
+    async def test_a_step_due_at_night_waits_for_the_morning_through_the_job_store(
+        auto_db: Any, clock: Clock
+    ) -> None:
+        """A step that falls after 22:00 Dubai re-queues itself for 08:00 while it is running (same bug)."""
+        ladder, _, runner, sender = ladder_through_the_store(auto_db, clock)
+        clock.now = clock.now.replace(hour=17, minute=45)  # 21:45 Dubai: the reminder falls at 22:15
+        await ladder.start(ticket(clock))
+        [(first, _, _)] = await waiting_steps(auto_db)
+        assert await runner.run(first) == "done"
+>       [(second, step, run_at)] = await waiting_steps(auto_db)
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+E       ValueError: not enough values to unpack (expected 1, got 0)
+
+packages/kx-core-automation/tests/test_auto_db.py:405: ValueError
+----------------------------- Captured stdout call -----------------------------
+2026-12-16 18:19:35 [debug    ] job.queued                     already_pending=False new_job_id=01a28014-c88c-7089-85cc-22e466a5d183 new_task=automation.run_approval_ladder run_at=2026-11-03T17:45:00+00:00
+2026-12-16 18:19:35 [debug    ] job.started                    attempt=1 job_id=01a28014-c88c-7089-85cc-22e466a5d183 max_attempts=5 task=automation.run_approval_ladder
+2026-12-16 18:19:35 [info     ] alerts.ladder_step             job_id=01a28014-c88c-7089-85cc-22e466a5d183 kind=approval replies=none step=1 task=automation.run_approval_ladder
+2026-12-16 18:19:35 [debug    ] job.queued                     already_pending=True job_id=01a28014-c88c-7089-85cc-22e466a5d183 new_job_id=None new_task=automation.run_approval_ladder run_at=2026-11-03T18:15:00+00:00 task=automation.run_approval_ladder
+2026-12-16 18:19:35 [debug    ] job.done                       job_id=01a28014-c88c-7089-85cc-22e466a5d183 ms=8 task=automation.run_approval_ladder
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.93s setup    packages/kx-core-automation/tests/test_auto_db.py::test_every_ladder_step_comes_through_the_job_store
+0.66s teardown packages/kx-core-automation/tests/test_auto_db.py::test_a_step_due_at_night_waits_for_the_morning_through_the_job_store
+0.04s call     packages/kx-core-automation/tests/test_auto_db.py::test_every_ladder_step_comes_through_the_job_store
+0.03s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_step_due_at_night_waits_for_the_morning_through_the_job_store
+0.03s setup    packages/kx-core-automation/tests/test_auto_db.py::test_a_step_due_at_night_waits_for_the_morning_through_the_job_store
+
+(1 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ============================
+FAILED packages/kx-core-automation/tests/test_auto_db.py::test_every_ladder_step_comes_through_the_job_store
+FAILED packages/kx-core-automation/tests/test_auto_db.py::test_a_step_due_at_night_waits_for_the_morning_through_the_job_store
+exit=1

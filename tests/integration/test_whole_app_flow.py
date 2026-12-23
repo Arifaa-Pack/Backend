@@ -134,6 +134,7 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     app: tuple[AsyncClient, Any], launched: dict[str, str]
 ) -> None:
     from arifaa_pack.cli import main
+    from kx.agents.runtime.service import ClosingRead
     from kx.agents.testing import tool_call
 
     http, container = app
@@ -143,11 +144,11 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     await asyncio.to_thread(main, ["catalogue", "import-erp", str(ERP_SAMPLE)])  # the CLI runs its own loop
     with psycopg.connect(launched["crm"]) as c:
         web_products = c.execute("select count(*) from crm.website_products").fetchone()
-        sellable = c.execute("select count(*) from crm.products where sellable and erp_category is not null")
+        sellable = c.execute("select count(*) from crm.products where sellable and erp_part_no is not null")
         linked = c.execute(
             "select erp_description from crm.products where cms_product_id = 'ac-8325' order by 1"
         ).fetchall()
-        assert web_products == (78,) and sellable.fetchone() == (13,)
+        assert web_products == (78,) and sellable.fetchone() == (21,)  # WP-D12: the AppSoft layout
     assert [r[0] for r in linked] == ["8325 ALUMINIUM CONTAINER", "8325 LID"]
 
     # 2. the website reads the CMS; nothing it serves carries a price
@@ -165,8 +166,11 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
         container,
         [
             "Here is our kitchen foil range.",
+            ClosingRead(closing=False),  # #309: a reply that asks nothing gets the closing reading first
             tool_call("show_product", {"product_id": "ac-8325"}),
             "This is our 8325 container with its lid, 1000 pieces a carton.",
+            ClosingRead(closing=False),
+            "Thank you, Omar. How many cartons a month do you need, and from when?",  # #85: after the form
         ],
     )
     s = (await http.post("/v1/public/sessions", json={"language": "en", "voice_consent": True})).json()
@@ -220,6 +224,9 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
         headers=auth,
     )
     assert card.status_code == 200 and desk.status_code == 201, desk.text
+    assert (
+        desk.json()["reply"] == "Thank you, Omar. How many cartons a month do you need, and from when?"
+    )  # #85
 
     # 4. the CRM: one deal for the visit, its salesperson, the consent, the English enquiry note
     with psycopg.connect(launched["crm"]) as c:
@@ -251,5 +258,5 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
 
     variants = await CrmGatewayImpl(container.databases, container.crm_deps).product_variants("ac-8325")
     assert {v.description for v in variants} == {"8325 ALUMINIUM CONTAINER", "8325 LID"}
-    assert all(v.availability in {"in_stock", "limited", "made_to_order"} for v in variants)
+    assert all(v.availability in {"in_stock", "made_to_order"} for v in variants)  # #91: never "limited"
     assert find_price(json.loads(json.dumps([v.model_dump(mode="json") for v in variants]))) is None

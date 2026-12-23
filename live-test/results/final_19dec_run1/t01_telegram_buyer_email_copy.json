@@ -1,0 +1,258 @@
+{
+ "key": "t01_telegram_buyer_email_copy",
+ "title": "Telegram buyer: asked for the channel, quote copied to the checked e-mail",
+ "channels": [
+  "telegram",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "J5: the AI asks the buyer where to send the quotation",
+   "ok": true,
+   "detail": "Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00065 for 40 units (20,000 pcs) of our  | Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering.\n\nOur team reviews the quotation and  | Thank you for confirming your email, Omar.\n\nOur team is preparing your quotation and will send it here in this chat shor"
+  },
+  {
+   "label": "J5: the preferred channel is Telegram only once the buyer said it",
+   "ok": true,
+   "detail": "['01a28bd7-e1eb-70fe-af6f-a96ba2866749', '', 'buyer.f191.omar.0636@kairoxaitech.com', '{\"shown\": {\"name\": \"8964be1d342574e4\", \"email\": \"f5466c694e341856\", \"country\": \"5bb02226da24b1ad\"}, \"confirmed\": {\"name\": \"8964be1d342574e4\", \"email\": \"f5466c694e341856\", \"country\": \"5bb02226da24b1ad\"}}', '7147189573']"
+  },
+  {
+   "label": "J4: the reference is told on Telegram",
+   "ok": true,
+   "detail": "D-2026-00065"
+  },
+  {
+   "label": "the deal is qualified from the Telegram chat",
+   "ok": true,
+   "detail": "QUALIFIED"
+  },
+  {
+   "label": "J5/Q4: the approved quote is copied to the buyer's e-mail when it is checked (✓✓), never otherwise",
+   "ok": true,
+   "detail": "copied=True email_checked=True"
+  },
+  {
+   "label": "the quote goes to the buyer's Telegram chat (the product's send; Telegram refuses a test chat)",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "01:08:30 UTC  Telegram buyer (Omar): Hi, I need the 650 ml clear rectangular plastic container, 20,000 pieces, delive -> webhook 200",
+  "01:09:00 UTC  bot (1 message(s)): Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00065 for 40 units (20,000 pcs) of our 650 ml clear rectangular plastic contain",
+  "01:09:03 UTC  Telegram buyer (Omar): I'm Omar Haddad from Haddad Catering. My email is buyer.f191.omar.0636@kairoxait -> webhook 200",
+  "01:09:23 UTC  bot (1 message(s)): Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering.\n\nOur team reviews the quotation and then sends it once, here in this chat.\n\n",
+  "01:09:26 UTC  Telegram buyer (Omar): Yes, that email is correct. -> webhook 200",
+  "01:09:50 UTC  bot (1 message(s)): Thank you for confirming your email, Omar.\n\nOur team is preparing your quotation and will send it here in this chat shortly.\n\nWould you also need matching lids ",
+  "01:09:52 UTC  quote v1 drafted by the CRM: AED 2366.7000",
+  "01:09:52 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "01:09:52 UTC  sales: approves 'Quote Q-2026-00052 v2 (revision)' (the quote for the buyer)",
+  "01:09:57 UTC  buyer's mailbox: 'Quotation Q-2026-00052 from ARIFA PACKING & PACKAGING LLC' with ['v2-93b6822d82acacc6.pdf']"
+ ],
+ "conversation": [
+  {
+   "channel": "telegram",
+   "buyer": "Hi, I need the 650 ml clear rectangular plastic container, 20,000 pieces, delivered to Deira, Dubai by 30 January.",
+   "ai": "Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00065 for 40 units (20,000 pcs) of our 650 ml clear rectangular plastic container for delivery to Deira, Dubai by 30 January 2027.\n\nWhere would you prefer to receive the quotation and our messages: WhatsApp, email or Telegram?",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "I'm Omar Haddad from Haddad Catering. My email is buyer.f191.omar.0636@kairoxaitech.com",
+   "ai": "Nice to meet you, Omar, and thank you for sharing your details for Haddad Catering.\n\nOur team reviews the quotation and then sends it once, here in this chat.\n\nJust to check the details we have for you:\nName: Omar Haddad\nEmail: buyer.f191.omar.0636@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "Yes, that email is correct.",
+   "ai": "Thank you for confirming your email, Omar.\n\nOur team is preparing your quotation and will send it here in this chat shortly.\n\nWould you also need matching lids for these rectangular containers?",
+   "webhook_status": 200,
+   "delivery": [
+    "failed HTTP 400 Bad Request: chat not found"
+   ]
+  }
+ ],
+ "deals": [
+  "D-2026-00065"
+ ],
+ "notes": [
+  "Telegram refuses the bot's messages to this test chat (it does not exist); the product's side is the record: ['failed HTTP 400 Bad Request: chat not found', 'sending ']"
+ ],
+ "started": "2026-12-19T01:08:24+00:00",
+ "passed": true,
+ "finished": "2026-12-19T01:10:00+00:00",
+ "ai_runs": [
+  {
+   "at": "01:08:36",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 14973,
+   "tokens_in": 22135,
+   "tokens_out": 770,
+   "cost_usd": "0.027737",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular plastic container\", \"family\": \"Microwave Products\"}",
+     "result": "No single product matches those words. Arifa makes: Aluminium Containers, Aluminium Foil, Aluminium Platters, Cups & Trays, Aluminium Pots, Microwave Products, Cutlery, Cling Film. Tell the buyer briefly what Arifa makes (from this list) and ask which one they need. Never say that you searched or th"
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml plastic container\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-1000-black | Plastic Container Black | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-1000-clear | Plastic Container Clear "
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"40\", \"quantity\": \"20000\", \"needed_by\": \"2027-01-30\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650ML PLASTIC RECTANGULAR CONTAINER CLEAR\", \"delivery_city\": \"Deira, Dubai\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****65: tell them its order reference with the product in one short phrase, once"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:09:09",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 6053,
+   "tokens_in": 21994,
+   "tokens_out": 129,
+   "cost_usd": "0.024638",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Omar Haddad\", \"email\": \"buyer.f191.omar.0636@kairoxaitech.com\", \"company\": \"Haddad Catering\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, here in this chat. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_conta"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:09:15",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 12226,
+   "tokens_in": 2515,
+   "tokens_out": 1219,
+   "cost_usd": "0.014660",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:09:32",
+   "graph": "conversation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 9823,
+   "tokens_in": 35206,
+   "tokens_out": 237,
+   "cost_usd": "0.029194",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Omar Haddad\", \"email\": \"buyer.f191.omar.0636@kairoxaitech.com\", \"company\": \"Haddad Catering\", \"confirmed\": true, \"consent_via\": \"telegram\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "shipping_cartons",
+     "status": "ok",
+     "args": "{\"requirement_id\": \"01a28bd8-1044-7674-8b42-046d878bd0c4\"}",
+     "result": "no carton size on file for this product: suggest how many units go in one shipping carton, from search_knowledge, the product specialist or your packaging knowledge, say it is a suggestion, and call shipping_cartons again with units_per_carton"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"01a28bd8-1044-7674-8b42-046d878bd0c4\"}",
+     "result": "No packings are listed for it yet: packing and availability come with the quotation; do not guess."
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****65\",\"stage\":\"QUALIFIED\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":\"Omar Haddad\",\"company\":\"Haddad Catering\",\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":true,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":"
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, here in this chat. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_conta"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:09:54",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "running",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:09:56",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

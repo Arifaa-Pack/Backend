@@ -1,0 +1,452 @@
+{
+ "key": "s03_buyer_insists_below_minimum",
+ "title": "The buyer insists below the minimum: special price by the manager",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§11.1: the AI never states a price before a quote exists",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the quote is approved, e-mailed with its PDF, and the deal is in QUOTATION",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "no offer goes below the minimum",
+   "ok": true,
+   "detail": "[54.5]"
+  },
+  {
+   "label": "§12.2 rule 4 (#101, #113): an open request, the AI keeps the chat going",
+   "ok": true,
+   "detail": "special_price"
+  },
+  {
+   "label": "the holding line names the sales team and never a price",
+   "ok": true,
+   "detail": "Our sales team is still reviewing your special price request and will get back to you as soon as possible. Is the 650ml clear rectangular container for 120 units (60,000 pcs) still the right quantity "
+  },
+  {
+   "label": "the salesperson and the manager are alerted",
+   "ok": true,
+   "detail": "2 alert events"
+  },
+  {
+   "label": "D3: below the minimum goes to the manager first",
+   "ok": true,
+   "detail": "[{\"kind\": \"below_minimum\", \"ref_id\": \"01a2804f-b69f-713b-8e8c-1b6b72b7654b\", \"deal_id\": \"01a2804f-1e71-7192-93f9-9436f979540d\", \"deal_number\": \"D-2026-00040\", \"title\": \"below range review\", \"due_at\": "
+  },
+  {
+   "label": "§23 scenario 3 step 4: the AI tells the buyer the approved special price",
+   "ok": false,
+   "detail": "Our team will confirm pricing shortly."
+  }
+ ],
+ "steps": [
+  "19:23:21 UTC  buyer: Hello, we are a catering company in Sharjah.",
+  "19:23:21 UTC  AI (3071 ms): Hello, and welcome! I'm Arifa's AI assistant, and a salesperson reviews every quotation. We make aluminium containers, foil, platters, cups and trays, pots, mic",
+  "19:23:28 UTC  buyer: We need the 650 ml clear rectangular plastic container, 60,000 pieces.",
+  "19:23:28 UTC  AI (7150 ms): The 650 ml clear rectangular container is on your screen, and Arifa can supply it. It's sold in units of 500 pieces, so 60,000 pieces comes to 120 units. Prices",
+  "19:23:35 UTC  buyer: Needed by 25 January, delivered to Sharjah.",
+  "19:23:35 UTC  AI (6506 ms): Thank you, I've noted delivery to Sharjah by 25 January. Would you like the quotation on WhatsApp, email or Telegram?",
+  "19:23:43 UTC  buyer: Email the quotation to buyer.s03.170051@kairoxaitech.com please. Name: Rania Sal",
+  "19:23:43 UTC  AI (8014 ms): Thank you, Rania. I've requested your quotation for 120 units (60,000 pcs) of the 650 ml clear rectangular container. Our team will review it and send it once b",
+  "19:23:43 UTC  deal D-2026-00040 stage QUALIFIED",
+  "19:23:46 UTC  sales: Revise - delivery '10-14 working days after order confirmation'",
+  "19:23:46 UTC  sales: approves 'Quote Q-2026-00031 v2 (revision)' (quote for the buyer)",
+  "19:23:48 UTC  buyer's mailbox: 'Quotation Q-2026-00031 from ARIFA PACKING & PACKAGING LLC' with ['v2-8c7994120d50ad88.pdf']",
+  "19:23:56 UTC  buyer: Too expensive. AED 0.08 per piece.",
+  "19:23:56 UTC  AI (7392 ms): I understand, and I'd like to help you get to a workable price. The best I can offer for the 650ml clear rectangular container is AED 54.50 per unit of 500 pcs,",
+  "19:24:03 UTC  buyer: Still too high. AED 0.085.",
+  "19:24:03 UTC  AI (7042 ms): Our sales team is reviewing your special price request. They will get back to you as soon as possible. Is this 650ml container for a food business, and do you p",
+  "19:24:07 UTC  buyer: Your best is not good enough. AED 0.09 or we buy elsewhere.",
+  "19:24:07 UTC  AI (4438 ms): Our sales team is still reviewing your special price request and will get back to you as soon as possible. Is the 650ml clear rectangular container for 120 unit",
+  "19:24:10 UTC  sales: proposes a special price AED 0.0990 (below the minimum) with a revision",
+  "19:24:12 UTC  manager: approves 'Quote Q-2026-00031 v3 (special_price)' (special price approved)",
+  "19:24:12 UTC  sales: approves 'Quote Q-2026-00031 v3 (revision)' (the revised quote with the manager's special price)",
+  "19:24:14 UTC  buyer's mailbox: 'Quotation Q-2026-00031 from ARIFA PACKING & PACKAGING LLC' with ['v3-d2f4ddff9f794e1c.pdf']",
+  "19:24:14 UTC  the revised quote is sent; the AI pitches it at the visitor's next message",
+  "19:24:24 UTC  buyer: Any news on my price request?",
+  "19:24:24 UTC  AI (9516 ms): Our team will confirm pricing shortly."
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we are a catering company in Sharjah.",
+   "ai": "Hello, and welcome! I'm Arifa's AI assistant, and a salesperson reviews every quotation. We make aluminium containers, foil, platters, cups and trays, pots, microwave products, cutlery and cling film, which suit catering well. Which product are you looking for, and roughly how many?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 3071,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We need the 650 ml clear rectangular plastic container, 60,000 pieces.",
+   "ai": "The 650 ml clear rectangular container is on your screen, and Arifa can supply it. It's sold in units of 500 pieces, so 60,000 pieces comes to 120 units. Prices will come on the quotation. Would you like the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650 ml rectangular container…",
+    "Checking the Plastic Container Clear packing…"
+   ],
+   "error": null,
+   "ms": 7150,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Needed by 25 January, delivered to Sharjah.",
+   "ai": "Thank you, I've noted delivery to Sharjah by 25 January. Would you like the quotation on WhatsApp, email or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 6506,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Email the quotation to buyer.s03.170051@kairoxaitech.com please. Name: Rania Saleh, Sharjah Catering Co.",
+   "ai": "Thank you, Rania. I've requested your quotation for 120 units (60,000 pcs) of the 650 ml clear rectangular container. Our team will review it and send it once by email to buyer.s03.170051@kairoxaitech.com.\n\nJust to check the details we have for you:\nName: Rania Saleh\nEmail: buyer.s03.170051@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…"
+   ],
+   "error": null,
+   "ms": 8014,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Too expensive. AED 0.08 per piece.",
+   "ai": "I understand, and I'd like to help you get to a workable price. The best I can offer for the 650ml clear rectangular container is AED 54.50 per unit of 500 pcs, and the quotation will carry the full details. Would you be able to increase the quantity beyond 120 units (60,000 pcs) so I can look at a better price for you?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 7392,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Still too high. AED 0.085.",
+   "ai": "Our sales team is reviewing your special price request. They will get back to you as soon as possible. Is this 650ml container for a food business, and do you plan to place repeat orders through the year?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 7042,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Your best is not good enough. AED 0.09 or we buy elsewhere.",
+   "ai": "Our sales team is still reviewing your special price request and will get back to you as soon as possible. Is the 650ml clear rectangular container for 120 units (60,000 pcs) still the right quantity for your first order, or are you thinking of ordering more over the coming months?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 4438,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Any news on my price request?",
+   "ai": "Our team will confirm pricing shortly.",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 9516,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00040"
+ ],
+ "notes": [],
+ "started": "2026-12-16T19:23:12+00:00",
+ "passed": false,
+ "finished": "2026-12-16T19:24:28+00:00",
+ "models": "Claude Sonnet 5.5: replies and reading both claude-sonnet-5-5 (KX_APP_CLAUDE_MODEL_FAST and _SMART), no standby",
+ "ai_runs": [
+  {
+   "at": "19:23:18",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 1245,
+   "tokens_in": 9608,
+   "tokens_out": 100,
+   "cost_usd": "0.003889",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:23:21",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 7090,
+   "tokens_in": 44332,
+   "tokens_out": 484,
+   "cost_usd": "0.024602",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml rectangular container\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-black | Microwave Container with Lid, Black | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nsr-mw-650-clear | "
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_requi"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 120, \"application\": \"catering\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"product_text\": \"650ml clear plastic rectangular container\", \"delivery_city\": \"Sharjah\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:23:28",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 4234,
+   "tokens_in": 21689,
+   "tokens_out": 245,
+   "cost_usd": "0.011377",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-01-25\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a2804f-399b-76c2-8bb7-16c3ca3a18f6\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:23:35",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 7946,
+   "tokens_in": 44187,
+   "tokens_out": 508,
+   "cost_usd": "0.026369",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Rania Saleh\", \"email\": \"buyer.s03.170051@kairoxaitech.com\", \"company\": \"Sharjah Catering Co.\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-01-25\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a2804f-399b-76c2-8bb7-16c3ca3a18f6\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:23:40",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 3501,
+   "tokens_in": 3707,
+   "tokens_out": 115,
+   "cost_usd": "0.008564",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:23:46",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 3575,
+   "tokens_in": 3689,
+   "tokens_out": 94,
+   "cost_usd": "0.008318",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:23:46",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:23:50",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 5243,
+   "tokens_in": 7806,
+   "tokens_out": 269,
+   "cost_usd": "0.018302",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:23:56",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "claude-sonnet-5-5",
+   "status": "handoff",
+   "ms": 4456,
+   "tokens_in": 7284,
+   "tokens_out": 134,
+   "cost_usd": "0.015908",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:24:03",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 4361,
+   "tokens_in": 7441,
+   "tokens_out": 202,
+   "cost_usd": "0.016902",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:24:12",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 2393,
+   "tokens_in": 3706,
+   "tokens_out": 123,
+   "cost_usd": "0.008642",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:24:14",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "claude-sonnet-5-5",
+   "status": "ok",
+   "ms": 1,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "19:24:16",
+   "graph": "deal",
+   "role": "deal_closer",
+   "model": "claude-sonnet-5-5",
+   "status": "blocked",
+   "ms": 7392,
+   "tokens_in": 36929,
+   "tokens_out": 436,
+   "cost_usd": "0.045059",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****40\",\"stage\":\"NEGOTIATION\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":\"Rania Saleh\",\"company\":\"Sharjah Catering Co.\",\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":\"email\",\"has_phone\":false,\"has_email\":true,\"phone_verified\":false,\"phone_status\":\"unknown\",\"ph"
+    }
+   ],
+   "guards": [
+    {
+     "guard": "price_number",
+     "action": "blocked",
+     "detail": "{\"disclosure\": false, \"violations\": [\"0.08\", \"0.085\", \"0.09\", \"54.50\"], \"after_retry\": [\"AED 0.09\"]}"
+    }
+   ]
+  }
+ ]
+}

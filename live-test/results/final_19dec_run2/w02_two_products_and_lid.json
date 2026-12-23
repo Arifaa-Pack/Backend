@@ -1,0 +1,348 @@
+{
+ "key": "w02_two_products_and_lid",
+ "title": "Website buyer: containers with matching lids, plus a tray (two orders)",
+ "channels": [
+  "web_chat",
+  "email",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "§12, 19 Dec: one order per product: the tray is its own deal",
+   "ok": true,
+   "detail": "{'D-2026-00072': 'matching lid for 650 ml clear rectangular plastic container', 'D-2026-00073': '3180 Aluminium Tray'}"
+  },
+  {
+   "label": "Q3: the matching lid stays on the container's deal",
+   "ok": true,
+   "detail": "{'D-2026-00072': 'matching lid for 650 ml clear rectangular plastic container', 'D-2026-00073': '3180 Aluminium Tray'}"
+  },
+  {
+   "label": "J4: the buyer is told each order's reference",
+   "ok": true,
+   "detail": ".sami.0649@kairoxaitech.com for order D-2026-00072 (650 ml plastic container and matching lid) and order D-2026-00073 (3180 aluminium tray).\n\nJust to check the details we have for you:\nName: Sami Nasser\nEmail: buyer.f192.sami.0649@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?"
+  },
+  {
+   "label": "J5: preferred channel e-mail from the buyer's words",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "01:19:53 UTC  buyer: Hello, we are a catering company in Sharjah.",
+  "01:19:53 UTC  AI (6515 ms): Hello, I am Arifa's AI sales assistant. Welcome! We supply catering packaging across the UAE, including aluminium containers, platters, foil, and cling film. Wh",
+  "01:20:12 UTC  buyer: We need the 650 ml clear rectangular plastic container with its matching lid, 40",
+  "01:20:12 UTC  AI (18332 ms): We have noted your order reference D-2026-00072 for 80 units (40,000 pcs) of the 650 cc clear plastic container and matching lids. Would you prefer to receive t",
+  "01:20:25 UTC  buyer: We also need the 3180 aluminium tray, 25,000 pieces.",
+  "01:20:25 UTC  AI (13304 ms): Your order reference for 50 units (25,000 pcs) of the 3180 aluminium tray is D-2026-00073. Would you also need the matching round lids for these trays?",
+  "01:20:39 UTC  buyer: Everything delivered to Sharjah Industrial Area by 5 February.",
+  "01:20:39 UTC  AI (13603 ms): I have updated both orders for delivery to Sharjah Industrial Area by 5 February. Would you prefer to receive the quotations by WhatsApp, email, or Telegram?",
+  "01:20:55 UTC  buyer: I'm Sami Nasser, Sharjah Fine Catering. Send the quotations by email to buyer.f1",
+  "01:20:55 UTC  AI (16042 ms): I have saved your details for Sharjah Fine Catering, and our team is preparing the quotations to email to you at buyer.f192.sami.0649@kairoxaitech.com for order",
+  "01:20:55 UTC  deals: {'D-2026-00072': 'matching lid for 650 ml clear rectangular plastic container', 'D-2026-00073': '3180 Aluminium Tray'}"
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hello, we are a catering company in Sharjah.",
+   "ai": "Hello, I am Arifa's AI sales assistant. Welcome! We supply catering packaging across the UAE, including aluminium containers, platters, foil, and cling film. Which products are you looking for today?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 6515,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We need the 650 ml clear rectangular plastic container with its matching lid, 40,000 pieces each.",
+   "ai": "We have noted your order reference D-2026-00072 for 80 units (40,000 pcs) of the 650 cc clear plastic container and matching lids. Would you prefer to receive the quotation via WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 650…",
+    "Checking the Plastic Container Clear packing…",
+    "Checking the details for you…"
+   ],
+   "error": null,
+   "ms": 18332,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "We also need the 3180 aluminium tray, 25,000 pieces.",
+   "ai": "Your order reference for 50 units (25,000 pcs) of the 3180 aluminium tray is D-2026-00073. Would you also need the matching round lids for these trays?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 3180…",
+    "Checking the Aluminium Tray packing…"
+   ],
+   "error": null,
+   "ms": 13304,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "Everything delivered to Sharjah Industrial Area by 5 February.",
+   "ai": "I have updated both orders for delivery to Sharjah Industrial Area by 5 February. Would you prefer to receive the quotations by WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 13603,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "I'm Sami Nasser, Sharjah Fine Catering. Send the quotations by email to buyer.f192.sami.0649@kairoxaitech.com.",
+   "ai": "I have saved your details for Sharjah Fine Catering, and our team is preparing the quotations to email to you at buyer.f192.sami.0649@kairoxaitech.com for order D-2026-00072 (650 ml plastic container and matching lid) and order D-2026-00073 (3180 aluminium tray).\n\nJust to check the details we have for you:\nName: Sami Nasser\nEmail: buyer.f192.sami.0649@kairoxaitech.com\nCountry: United Arab Emirates\nIs everything correct?",
+   "statuses": [
+    "Preparing your answer…",
+    "Preparing your quotation request…",
+    "Checking the details for you…"
+   ],
+   "error": null,
+   "ms": 16042,
+   "status": 200
+  }
+ ],
+ "deals": [
+  "D-2026-00072",
+  "D-2026-00073"
+ ],
+ "notes": [],
+ "started": "2026-12-19T01:19:40+00:00",
+ "passed": true,
+ "finished": "2026-12-19T01:21:00+00:00",
+ "ai_runs": [
+  {
+   "at": "01:19:47",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 4016,
+   "tokens_in": 11605,
+   "tokens_out": 72,
+   "cost_usd": "0.012862",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"delivery_city\": \"Sharjah\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:19:53",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 18194,
+   "tokens_in": 29780,
+   "tokens_out": 913,
+   "cost_usd": "0.040278",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650\", \"family\": \"microwave\"}",
+     "result": "mw-650-black | Plastic Container Black | ref 650 cc | microwave | 1 × 500 pcs | trade\nmw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-black | Microwave Container with Lid, Black | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nsr-mw-650-clear | "
+    },
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"650 ml clear rectangular\"}",
+     "result": "mw-650-clear | Plastic Container Clear | ref 650 cc | microwave | 1 × 500 pcs | trade\nsr-mw-650-clear | Microwave Container with Lid, Clear | ref 650 cc | microwave | 5 pcs × 50 pkt | retail pack\nmw-1000-clear | Plastic Container Clear | ref 1000 cc | microwave | 1 × 500 pcs | trade\nmw-500-clear | P"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"quantity\": \"40000\", \"product_text\": \"650 ml clear rectangular plastic container\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28be2-3bd3-768d-aa08-4aecfbdd3731\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****72: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"quantity\": \"40000\", \"same_deal\": true, \"product_text\": \"matching lid for 650 ml clear rectangular plastic container\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****72: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "show_product",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "Shown on the website (/products/mw-650-clear). Refer to it in one short phrase, do not describe the page."
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"mw-650-clear\"}",
+     "result": "- 650ML PLASTIC RECTANGULAR CONTAINER CLEAR; sold by the unit: 1 unit = 1*500 PCS (500 pcs); made to order; better pricing from 5,000; item code 650ML-01-ARF-1X500-PCS\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is 1,000 pieces). Save it with update_r"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": \"80\", \"product_sku\": \"650ML-01-ARF-1X500-PCS\", \"requirement_id\": \"01a28be2-3bd3-768d-aa08-4aecfbdd3731\"}}",
+     "result": "saved. This is the buyer's order D-20*****72: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "ask_product_specialist",
+     "status": "ok",
+     "args": "{\"question\": \"What is the lid product for mw-650-clear (650ML PLASTIC RECTANGULAR CONTAINER CLEAR)? Does it have a separate SKU or is it sold together?\"}",
+     "result": "product specialist (for you, not the buyer; check before you use it): A specific separate lid product for mw-650-clear is not in our approved content. The mw-650-clear trade pack includes only the containers, while the retail product sr-mw-650-clear is sold with lids included."
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:20:12",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 10338,
+   "tokens_in": 27089,
+   "tokens_out": 304,
+   "cost_usd": "0.024948",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"3180\"}",
+     "result": "tray-3180 | Aluminium Tray | ref 3180 | cups-trays | 1 × 500 pcs | trade"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"tray-3180\"}",
+     "result": "- 3180 ALUMINIUM CONTAINER ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-01-ARF-1X500-PCS\n- 3180 LID ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-03-ARF-1X500-PCS\nTalk about q"
+    },
+    {
+     "tool": "open_new_deal",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": \"50\", \"product_sku\": \"3180-01-ARF-1X500-PCS\", \"product_text\": \"3180 Aluminium Tray\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}, \"separate_order\": false}",
+     "result": "opened order D-20*****73 for this product and moved to it: tell the buyer, in one short phrase, that this product has its own order reference D-20*****73, then carry on with its details"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:20:25",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 13513,
+   "tokens_in": 26891,
+   "tokens_out": 422,
+   "cost_usd": "0.031927",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-05\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28be2-aa31-7455-853a-2857803b5b7a\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    },
+    {
+     "tool": "switch_deal",
+     "status": "ok",
+     "args": "{\"number\": \"D-20*****72\"}",
+     "result": "moved to deal D-20*****72 (matching lid for 650 ml clear rectangular plastic container); answer about it"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"needed_by\": \"2027-02-05\", \"delivery_city\": \"Sharjah\", \"delivery_terms\": \"deliver\", \"requirement_id\": \"01a28be2-3bd3-768d-aa08-4aecfbdd3731\", \"delivery_country\": \"AE\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:20:39",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 15924,
+   "tokens_in": 34296,
+   "tokens_out": 784,
+   "cost_usd": "0.040449",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Sami Nasser\", \"email\": \"buyer.f192.sami.0649@kairoxaitech.com\", \"company\": \"Sharjah Fine Catering\", \"consent_via\": \"web_chat\", \"email_opt_in\": true, \"consent_wording\": \"Send the quotations by email to buyer.f192.sami.0649@kairoxaitech.com.\", \"preferred_channel\": \"email\"}}",
+     "result": "saved. When it fits naturally, ask for their mobile number too, casually, the way a friendly salesperson would (for example, so our team can reach them there too). Never say why, and never say whether we know them. When they answer, call set_contact again with every detail together."
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":true,\"missing_fields\":[],\"level\":\"full\"}\nQualified: call request_quote now."
+    },
+    {
+     "tool": "request_quote",
+     "status": "ok",
+     "args": "{}",
+     "result": "Quotation requested; our team reviews it and then sends it once, by email. Tell the buyer exactly that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say it also goes by email. If they want it on a different channel instead, save that with set_contact prefer"
+    },
+    {
+     "tool": "shipping_cartons",
+     "status": "ok",
+     "args": "{\"requirement_id\": \"01a28be2-3bd3-768d-aa08-4aecfbdd3731\"}",
+     "result": "no carton size on file for this product: suggest how many units go in one shipping carton, from search_knowledge, the product specialist or your packaging knowledge, say it is a suggestion, and call shipping_cartons again with units_per_carton"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:20:51",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2090,
+   "tokens_in": 2336,
+   "tokens_out": 27,
+   "cost_usd": "0.003707",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:20:51",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2191,
+   "tokens_in": 2330,
+   "tokens_out": 27,
+   "cost_usd": "0.003698",
+   "trigger": "quote.submitted.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

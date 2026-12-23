@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import datetime
+from decimal import Decimal
 from typing import Any, Final, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from langchain.agents.middleware import AgentMiddleware, AgentState, ModelRequest, ModelResponse
 from langchain_anthropic import ChatAnthropic
@@ -20,30 +23,69 @@ from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
 from kx.agents.roles.language import language_name
-from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS
+from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS, Phrase
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
-from kx.core.contracts import AllowedPrice
+from kx.agents.runtime.next_step import channel_chosen
+from kx.core.causes import FIXES
+from kx.core.contracts import AllowedPrice, DealContext, DealStage, RequirementView
 from kx.core.errors import DomainError
-from kx.core.logging import mask_pii
+from kx.core.logging import content, get_logger, mask_pii
+from kx.core.money import plain
+from kx.core.price_guard import extract_prices
 
 _CHANNEL_STYLE = {
     "web_voice": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
     "phone": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
     "whatsapp": "WhatsApp: short paragraphs, no markdown tables.",
+    # #116: sent without parse_mode, so markdown would show as stars and hashes
+    "telegram": "Telegram: short paragraphs in plain text (no markdown, bold, tables or numbered lists).",
     "email": "Email: complete, polite, structured; no subject line.",
     # live test 20 Nov: the site shows plain text, so markdown arrived as stars and numbers
     "web_chat": "Website chat: concise and friendly, plain sentences (no markdown, bold or numbered lists).",
 }
 
 
+log = get_logger(__name__)
+
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
+_BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
+# #313 (16 Dec): the live line the website chat shows while a tool works (fixed, editable texts; no price)
+STATUS_OF_TOOL: Final[dict[str, Phrase]] = {
+    "find_products": Phrase.STATUS_LOOKING_UP,
+    "product_variants": Phrase.STATUS_CHECKING,
+    "shipping_cartons": Phrase.STATUS_CHECKING,
+    "ask_product_specialist": Phrase.STATUS_DETAILS,
+    "ask_manufacturing_specialist": Phrase.STATUS_DETAILS,
+    "search_knowledge": Phrase.STATUS_DETAILS,
+    "request_quote": Phrase.STATUS_QUOTE,
+}
+_STATUS_CHARS: Final = 40
 WEBSITE_GUIDE: Final = (
-    "You are on Arifa Pack's website and can move the visitor's page: show_family, show_product, go_to_page, "
-    "start_factory_tour, add_to_enquiry_list, fill_enquiry_desk. Show what you talk about, once, and refer "
+    "You are on the company's website and can move the visitor's page: show_family, show_product, "
+    "go_to_page, start_factory_tour, add_to_enquiry_list (#176: never a contact card or the enquiry form). "
+    "Show what you talk about, once, and refer "
     "to it in a few words; never describe the page. Get product ids from find_products; never invent one. "
+    # WP-H4 (live test 15 Dec): "can you go to that page", "show the product", "foils page can you navigate"
+    # got words only, or "I can't open that page here"
+    "Whenever the visitor asks to see, open, show, go to or navigate to something (also 'that page' or 'it': "
+    "the product or family you were just talking about), call the matching site tool in this turn, before "
+    "you write: show_product for one product, show_family for a range, go_to_page for a page. When you "
+    "first talk about a product or a family, show it too. Never say you cannot open or move pages. "
+    # #296 (15 Dec): at most five products, then the page does the rest
+    "Asked what we have in a family, say yes, give two short lines about that family, and name at most five "
+    "of the products find_products returns (name and reference), the ones closest to the visitor's words "
+    "(size, shape, use), never a price; then say the rest are on the page you opened and ask whether to "
+    "narrow it down. "
+    # WP-H2 (live website test, 15 Dec): the visitor typed their details in the chat and was sent to the
+    # contact card and the enquiry desk to type them again
+    "Visitors give their name, phone, email and wishes right here in the chat: save them at once with "
+    "set_contact / update_requirement and never send them to the contact card, the enquiry form or the "
+    "Contact page to type them again (only when they ask to go there). "
     "For a question that needs product and factory knowledge, ask both specialists at once. Give real help "
     "first; when the visitor wants a quotation, details or a call (or after two or three useful answers), "
-    "call ask_for_contact once. WhatsApp or email only with the visitor's own yes (the ticks on the card). "
+    # step 15 (17 Dec): this line still named the retired contact card tool and its ticks (#176)
+    "ask once, in plain words, for a phone or an email. WhatsApp or email only with the visitor's own typed "
+    "yes. "
     # live test 20 Nov: the model asked for quantity, country and contact in every reply, showed internal ids
     # ("ac-83120") and repeated what a tool "came back" with
     "Ask for missing details (quantity, country, name and phone or email) at most once every three replies, "
@@ -65,10 +107,27 @@ def available_tools(ctx: AgentContext) -> frozenset[str]:
     return frozenset(names)
 
 
+def _reach_line(ctx: AgentContext) -> str:
+    """WP-H2 (live website test, 15 Dec): the AI said "our sales team will contact you" and "we'll send it on
+    WhatsApp" before the visitor had said how to reach them. It is told, every turn, whether they have."""
+    where = ctx.deal.contact.preferred_channel
+    if channel_chosen(ctx.deal) and where is not None:
+        return f"The visitor wants the quotation {_WHERE.get(where, 'on ' + where)}."
+    return (
+        "The visitor has NOT yet said how they want to receive the quotation. Never say that our team will "
+        "contact, call, email or message them, or that anything will be sent to them, until they have. Once "
+        "the product and quantity are known, ask once: WhatsApp, email or Telegram?"
+    )
+
+
+_WHERE: Final = {"whatsapp": "on WhatsApp", "email": "by email", "telegram": "on Telegram"}
+
+
 def _site_lines(ctx: AgentContext) -> list[str]:
     if ctx.channel not in WEBSITE_CHANNELS:
         return []
     lines = [ctx.site.summary()] if ctx.site is not None else []
+    lines.append(_reach_line(ctx))
     if ctx.manifest is not None:
         lines.append(WEBSITE_GUIDE)
     if ctx.log.site_actions:
@@ -79,6 +138,65 @@ def _site_lines(ctx: AgentContext) -> list[str]:
     return lines
 
 
+def _known_contact(d: DealContext) -> str:
+    """ "name, phone and email": what the deal already has (never the values themselves)."""
+    have = [
+        k
+        for k, on in (
+            ("name", d.contact.name),
+            ("phone", d.contact.has_phone),
+            ("email", d.contact.has_email),
+        )
+        if on
+    ]
+    return " and ".join(", ".join(have).rsplit(", ", 1)) if have else ""
+
+
+def _qty(quantity: Decimal | None) -> str:
+    if quantity is None:
+        return "?"
+    whole = quantity == quantity.to_integral_value()
+    return f"{quantity.to_integral_value() if whole else quantity:,}"
+
+
+def _line_fact(r: RequirementView) -> str:
+    """One requirement line as the AI sees it: in the buyer's units first (4 Dec), the pieces after, and the
+    shipping cartons once planned."""
+    if r.units is not None:  # #331 (16 Dec): "20 units (20,000 pcs)", the unit's size after it
+        qty = f"{_qty(r.units)} units ({_qty(r.quantity)} {r.unit}; 1 unit = {r.unit_label})"
+    else:
+        qty = f"{_qty(r.quantity)} {r.unit}"
+    if r.cartons and r.carton_units:  # #284: shipping cartons counted in units
+        cartons = f" Shipping: {r.cartons:,} cartons of {_qty(r.carton_units)} units ({r.carton_plan})."
+    elif r.cartons and r.carton_pcs:
+        cartons = f" Shipping: {r.cartons:,} cartons of {r.carton_pcs:,} pieces ({r.carton_plan})."
+    else:
+        cartons = ""
+    # #238 / #322 (16 Dec): the date the buyer needs it and how it reaches them, so neither is asked again
+    when = f" Needed by {r.needed_by.isoformat()}." if r.needed_by else ""
+    terms = _TERMS.get(r.delivery_terms or "", "")
+    return (
+        f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, qty {qty}, "
+        f"to {r.delivery_country or '?'}.{when}{terms}{cartons}"
+    )
+
+
+_TERMS: Final = {
+    "collect": " The buyer collects it from our Ajman factory.",
+    "deliver": " The buyer wants it delivered or shipped (our sales team adds the freight).",
+}
+
+
+def _today(d: DealContext) -> str:
+    """#238: today's date where the buyer is, so "within 3 weeks" becomes the right day (needed_by)."""
+    try:
+        where = ZoneInfo(d.contact.timezone)
+    except ZoneInfoNotFoundError, ValueError:  # an unknown zone: the factory's
+        where = ZoneInfo("Asia/Dubai")
+    now = datetime.now(where)
+    return f"Today is {now:%A} {now.date().isoformat()} (the buyer's time)."
+
+
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
     """The per-turn, uncached part of the system prompt. `allowed` narrows the prices (deal graph)."""
     d = ctx.deal
@@ -86,18 +204,35 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     lines = [
         f"Deal {d.number}, stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
         _CHANNEL_STYLE.get(ctx.channel, ""),
+        _today(d),
     ]
     if d.missing_fields:
         lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")
-    lines.extend(
-        f"Requirement: {r.product_text or r.product_sku or '?'}, qty {r.quantity or '?'} {r.unit}, "
-        f"to {r.delivery_country or '?'}."
-        for r in d.requirements
-    )
+    if known := _known_contact(d):
+        # WP-H2 (live website test, 15 Dec): the AI asked again for an email the visitor had given
+        lines.append(f"We already have the buyer's {known}: never ask for it again.")
+    # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had
+    # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
+    lines.extend(_line_fact(r) for r in d.requirements)
+    if ctx.channel not in WEBSITE_CHANNELS and not channel_chosen(d):
+        # 19 Dec (Hamthan: "the user says Telegram; if he isn't saying anything we have to ask in the follow
+        # up questions about preferred channels, clearly"): writing here or tapping a link chooses nothing
+        lines.append(
+            "The buyer has NOT yet said where they want the quotation and our messages. Once the product and "
+            "quantity are known, ask them clearly, once: WhatsApp, email or Telegram? Save their answer with "
+            "set_contact preferred_channel."
+        )
+    if d.other_open_deals:
+        lines.append(
+            "The buyer's OTHER open deals (one deal per product; call switch_deal with the number before you "
+            "save or answer anything about one of them): "
+            + "; ".join(f"{o.number} ({o.products})" for o in d.other_open_deals)
+            + "."
+        )
     if prices:
         lines.append(
             "ALLOWED PRICES (state no other amount): "
-            + "; ".join(f"{p.currency} {p.amount} ({p.label})" for p in prices)
+            + "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in prices)
         )
     else:
         lines.append("ALLOWED PRICES: none. Do not state any price or amount.")
@@ -107,7 +242,43 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         )
     if ctx.summary:
         lines.append(f"Earlier in this conversation: {ctx.summary}")
+    if ctx.other_channels:
+        lines.append(
+            "The same buyer on our other channels (use it when relevant; never ask again for what they "
+            f"already told us there): {ctx.other_channels}"
+        )
+    req = ctx.deal.open_request
+    if req == "review" and d.stage in _BEFORE_QUOTE:
+        req = None  # WP-H1: our own review (a failure, a guard), nothing the buyer waits on: never mentioned
+    if req is not None:
+        lines.append(
+            f"OPEN REQUEST ({req.replace('_', ' ')}): our sales team is deciding it. Never decide, state or "
+            "negotiate a price, discount, delivery date or quantity change on it; answer every other "
+            "question."
+        )
+    if ctx.replied_before:
+        lines.append(
+            "You have already greeted this buyer: begin straight with the answer (no Hello, no welcome, no "
+            "thanks for your patience). Say only once in a conversation that prices come on the quotation."
+        )
+    if ctx.manifest is not None and ctx.manifest.families:
+        # live Telegram test, 3 Dec: "list the products" got no list (the fast model searched nothing and
+        # knew nothing of the range); the range comes from the CMS site map, never invented
+        lines.append(
+            "ARIFA'S PRODUCT RANGE (when the buyer asks what we make or for a product list, name these "
+            "plainly, then ask which one and how many): "
+            + ", ".join(f.name for f in ctx.manifest.families)
+            + ". These are families, not every product: before telling a buyer we do not make or sell "
+            "something, search for it first (live test 17 Dec: both models told a buyer asking for plastic "
+            "containers that we only make aluminium)."
+        )
     lines.extend(_site_lines(ctx))
+    lines.extend(ctx.turn_notes)  # WP-H7: what the contact reader saved from the visitor's own words
+    if ctx.confirm_question:
+        lines.append(
+            "An email or number the visitor gave is in doubt. Make this your one question this turn, word "
+            f'for word: "{ctx.confirm_question}" Never save that email or number yourself until they say yes.'
+        )
     return "\n".join(x for x in lines if x)
 
 
@@ -131,6 +302,27 @@ class RoleMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
 
 
 class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
+    async def _say_status(self, ctx: AgentContext, tool: str, args: dict[str, Any]) -> None:
+        """#313: one live line per kind of step and turn ("Looking up aluminium containers…"), shown by the
+        website until the answer replaces it. A line that would carry a price, or no product name where it
+        needs one, becomes the general "Checking the details for you…"; a lost line never fails the turn."""
+        phrase = STATUS_OF_TOOL.get(tool)
+        if ctx.on_status is None or phrase is None:
+            return
+        product = _status_product(ctx, args)
+        if product is None and phrase in (Phrase.STATUS_LOOKING_UP, Phrase.STATUS_CHECKING):
+            phrase = Phrase.STATUS_DETAILS
+        if phrase.value in ctx.log.statuses:
+            return
+        ctx.log.statuses.append(phrase.value)
+        text = ctx.prompts.phrase(phrase, ctx.language).format(product=product or "")
+        try:
+            await ctx.on_status(phrase.value, text)
+        except Exception:
+            log.warning(
+                "turn.status_failed", tool=tool, cause="status_not_sent", fix=FIXES["status_not_sent"]
+            )
+
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,
@@ -143,15 +335,22 @@ class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         started = time.perf_counter()
 
         def record(status: Any, summary: str) -> None:
-            ctx.log.tool_calls.append(
-                ToolCallRecord(
-                    name, args, status, mask_pii(summary)[:500], int((time.perf_counter() - started) * 1000)
-                )
+            ms = int((time.perf_counter() - started) * 1000)
+            ctx.log.tool_calls.append(ToolCallRecord(name, args, status, mask_pii(summary)[:500], ms))
+            # WP-G4b (8 Dec): every tool the AI used, and what came back (the result text only locally)
+            log.info(
+                "tool.call",
+                tool=name,
+                status=status,
+                ms=ms,
+                args=",".join(sorted(args)) or None,
+                **content(result=summary[:500]),
             )
 
         if name not in available_tools(ctx):
             record("denied", "tool not allowed for role")
             return ToolMessage(content=f"Tool {name} is not available.", tool_call_id=call_id, status="error")
+        await self._say_status(ctx, name, args)
         try:
             result = await handler(request)
         except DomainError as exc:  # CRM refused (rule, conflict, not found): let the model explain
@@ -162,3 +361,18 @@ class ToolAuditMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         else:
             record("ok", "command")
         return result
+
+
+def _status_product(ctx: AgentContext, args: dict[str, Any]) -> str | None:
+    """#313: the product a status line names: the site map's name for a product id, else the visitor's words
+    the AI searched for; None when there is none, or when the words carry a price (never in a status line)."""
+    pid = args.get("product_id")
+    if isinstance(pid, str) and ctx.manifest is not None:
+        name = next((p.name for p in ctx.manifest.products if p.id == pid), None)
+        if name:
+            return name[:_STATUS_CHARS]
+    query = args.get("query")
+    if not isinstance(query, str) or not query.strip():
+        return None
+    words = query.strip()[:_STATUS_CHARS]
+    return None if extract_prices(words, default_currency=ctx.deal.currency) else words

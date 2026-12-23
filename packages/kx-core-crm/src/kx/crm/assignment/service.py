@@ -38,6 +38,7 @@ from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import AssignmentRule
 from kx.crm.approvals import api as approvals
 from kx.crm.change_requests import api as change_requests
+from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, DealRequirement, Product, User
 
@@ -298,19 +299,20 @@ async def reassign(
 
 
 async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p: Principal) -> Deal:
-    """§3 / D5: the MD takes the deal: AI paused, approvals come to the MD, the salesperson keeps view
-    access only. The salesperson and the manager are notified (§17)."""
-    if p.role is not Role.MD or p.user_id is None:
-        raise Forbidden("only the MD can take a deal over")
+    """§3 / D5: the MD (or, #168 16 Dec, the manager) takes the deal: AI paused, approvals come to them,
+    the salesperson keeps view access only. The salesperson is notified, and the manager (or, for the
+    manager's own takeover, the MD) (§17)."""
+    if p.role not in (Role.MD, Role.MANAGER) or p.user_id is None:
+        raise Forbidden("only the MD or the manager can take a deal over")
     deal = await _lock_deal(session, deal_id)
     if deal.taken_over_by is not None:
         return deal
-    md = await get_or_404(session, User, p.user_id, "MD user not found")
+    md = await get_or_404(session, User, p.user_id, "the staff user taking the deal over was not found")
     deal.taken_over_by, deal.taken_over_at = md.id, deps.now()
-    if deal.ai_enabled:  # the MD negotiates personally (§23 scenario 8)
-        deal.ai_enabled, deal.ai_paused_reason, deal.ai_paused_at = False, "md_takeover", deps.now()
     await session.flush()
     actor = Actor.user(p)
+    # the MD negotiates personally (§23 scenario 8): every buyer channel (never the website chat, #113)
+    await deal_svc.take_over(session, deal, None, actor, "md_takeover", now=deps.now())
     owner = await session.get(User, deal.owner_user_id) if deal.owner_user_id else None
     await _announce(
         session,
@@ -319,7 +321,7 @@ async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p:
         previous=owner,
         reason="takeover",
         actor=actor,
-        notify=(await staff.manager_user(session),),
+        notify=(await (staff.md_user if p.role is Role.MANAGER else staff.manager_user)(session),),
     )
     await approvals.reroute_open(session, deps, deal, actor)
     await change_requests.reroute(session, deps, deal, actor)
@@ -327,13 +329,14 @@ async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p:
 
 
 async def hand_back(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p: Principal) -> Deal:
-    """The MD hands the deal back to the salesperson (for payment and the order, §23 scenario 8). The AI
-    stays as it is: the salesperson decides whether it resumes."""
+    """The person who took the deal over (the MD or, #168, the manager), or the MD, hands it back to the
+    salesperson (for payment and the order, §23 scenario 8). The AI stays as it is: the salesperson decides
+    whether it resumes."""
     deal = await _lock_deal(session, deal_id)
     if deal.taken_over_by is None:
         raise RuleViolation("this deal is not taken over")
-    if p.role is not Role.MD or p.user_id != deal.taken_over_by:
-        raise Forbidden("only the MD who took the deal over can hand it back")
+    if p.user_id != deal.taken_over_by and p.role is not Role.MD:
+        raise Forbidden("only the person who took the deal over, or the MD, can hand it back")
     md = await session.get(User, deal.taken_over_by)
     deal.taken_over_by, deal.taken_over_at = None, None
     await session.flush()
@@ -362,8 +365,10 @@ async def set_availability(
     backup_user_id: uuid.UUID | None,
     p: Principal,
 ) -> User:
-    """§9.3 away / holiday. While away, new deals skip the salesperson and the backup covers their open
-    deals (approvals and change requests move to the backup, or the manager if there is none)."""
+    """§9.3 away / holiday. While away, new deals skip the salesperson. #23 (1 Dec): going Away with a backup
+    gives the backup the open deals FOR GOOD (owner changed, both notified, on the timeline); they stay with
+    the backup when the salesperson returns (the manager reassigns any that should go back). Without a backup
+    the approvals and change requests go to the manager."""
     if not (p.has(Role.MANAGER, Role.ADMIN) or p.user_id == user_id):
         raise Forbidden("only the manager, an admin or the user can change availability")
     user = await get_or_404(session, User, user_id, f"user {user_id} not found", lock=True)
@@ -391,7 +396,22 @@ async def set_availability(
             )
         ).scalars()
     )
+    backup = await session.get(User, backup_user_id) if is_away and backup_user_id is not None else None
+    if backup is not None and not (backup.is_active and backup.role in ("sales", "manager")):
+        raise RuleViolation("the backup must be an active salesperson or the manager")
     for deal in open_deals:
+        if backup is not None and deal.taken_over_by is None:
+            deal.owner_user_id = backup.id
+            await session.flush()
+            await _announce(
+                session,
+                deal,
+                to=backup,
+                previous=user,
+                reason="backup",
+                actor=actor,
+                notify=(await staff.manager_user(session),),
+            )
         await approvals.reroute_open(session, deps, deal, actor)
         await change_requests.reroute(session, deps, deal, actor)
     return user

@@ -1,0 +1,19 @@
+....................................                                     [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.44s teardown tests/db/test_migrations_v1.py::test_agents_columns
+0.85s setup    tests/db/test_core_db.py::test_outbox_relay_in_order_once
+0.75s setup    tests/db/test_migrations_v1.py::test_versions_are_head
+0.37s call     tests/db/test_migrations_v1.py::test_sql_is_idempotent_when_rerun
+0.09s teardown tests/db/test_reporting_grants.py::test_a_new_table_is_not_readable_by_default
+0.08s call     tests/db/test_migrations_v1.py::test_settings_seeded_and_existing_values_kept
+0.04s call     tests/db/test_message_texts_db.py::test_edit_goes_live_is_translated_and_kept_in_history
+0.04s call     tests/db/test_message_burst_db.py::test_the_newest_quick_message_answers_all_of_them
+0.04s call     tests/db/test_message_texts_db.py::test_staff_texts_are_english_only_and_missing_translations_can_be_queued
+0.03s call     tests/db/test_migrations_v1.py::test_price_tiers_never_overlap_and_min_le_list
+exit=0

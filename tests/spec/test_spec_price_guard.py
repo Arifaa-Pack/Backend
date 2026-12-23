@@ -262,3 +262,23 @@ def test_currency_words_in_the_languages_the_ai_speaks(text: str, currency: str)
 @pytest.mark.parametrize("text", ["الكمية 5000 قطعة خلال 14 يوماً", "डिलीवरी 12 दिनों में", "交货 12 天"])
 def test_quantities_and_days_are_not_prices_in_other_languages(text: str) -> None:
     assert guard.check_prices(text, []).ok
+
+
+@pytest.mark.parametrize(
+    ("text", "raws"),
+    [
+        ("The price will go to ismail.39805@gmail.com shortly", []),
+        ("Your quotation price goes to muhammadhamthan660@gmail.com", []),
+        ("The price is AED 0.19, sent to a.12@gmail.com", ["AED 0.19"]),
+        ("price 450 for 39805@x.com", ["450", "39805"]),  # an address must start with a letter
+        ("best price AED 0.15@x.co", ["AED 0.15"]),  # never a way to hide an amount
+        ("Price is AED0.15@b.co", ["AED0.15"]),  # WP-H7 review: a currency glued to the amount
+        ("Price USD5@x.io", ["USD5"]),
+        ("price AED_1500@b.co", ["1500"]),
+        ("email sales@arifa.ae.0.15 AED each", ["0.15 AED"]),  # digits after a real address
+    ],
+)
+def test_the_digits_of_an_email_address_are_never_a_price(text: str, raws: list[str]) -> None:
+    """WP-H7 (live test, 15 Dec): "ismail.39805@gmail.com" next to "price" was read as the amount 39805; the
+    reply was blocked and the deal handed over. Amounts around the address are still caught."""
+    assert [m.raw for m in guard.extract_prices(text, default_currency="AED")] == raws

@@ -48,6 +48,8 @@ __all__ = [
 
 _CTX: Final = Context(prec=34, rounding=ROUND_HALF_UP)
 _Q4: Final = Decimal("0.0001")
+_FILS: Final = Decimal("0.01")  # #151: every offered price per unit has 2 decimals
+_PIECE: Final = Decimal("0.000001")  # the quote line's precision for a price per piece (UnitPrice)
 _Q6: Final = Decimal("0.000001")
 _ZERO: Final = Decimal(0)
 _TEN: Final = Decimal(10)
@@ -244,22 +246,33 @@ def evaluate_counter(
 
 # ---------------------------------------------------------------- v1: price-list negotiation (§12)
 @lru_cache(maxsize=4096)
-def ladder_between(top: Decimal, floor: Decimal, steps: int) -> tuple[Decimal, ...]:
+def ladder_between(
+    top: Decimal, floor: Decimal, steps: int, *, per_unit: Decimal = Decimal(1)
+) -> tuple[Decimal, ...]:
     """§12.1: at most ``steps`` equal steps from the list price (``top``) down to the minimum (``floor``).
 
-    Step 0 is the quoted list price as is; later steps are rounded to 4 dp half-up (0.243333 -> 0.2433),
-    the last step is the minimum rounded UP to 4 dp, and no step may sit below that floor. Steps that
-    round to the same price collapse, so the ladder is strictly decreasing (and may be shorter)."""
+    Step 0 is the quoted list price as is. #151 (16 Dec, Hamthan; SRS §12.1): prices are per UNIT (#282: the
+    ERP pack, ``per_unit`` pieces) and every later step has 2 decimals per unit (fils), rounded half-up
+    (243.333 -> 243.33); the last step is the minimum rounded UP to fils, and no step may sit below that
+    floor (before: 4 decimals per piece, "AED 0.4067"). ``top`` and ``floor`` are per piece when ``per_unit``
+    is above 1: the steps are worked out per unit and given back per piece (6 decimals, the quote line's
+    precision), so AED 0.25 down to 0.23 a piece in 3 steps of a 500-piece unit is 125.00, 121.67, 118.33 and
+    115.00 per unit (0.25, 0.24334, 0.23666, 0.23 a piece: the SRS's scenario 2). 17 Dec live test: rounding
+    a piece price to fils collapsed every step of a cheap item into one (0.1127 down to 0.1016 became 0.11,
+    above the minimum). Steps that round to the same fils collapse, so the ladder is strictly decreasing."""
     if floor > top:
         raise ValueError("the minimum is above the list price")
-    floor_up = _CEIL.quantize(floor, _Q4)
-    if steps <= 0 or floor_up >= top:
+    k = per_unit if per_unit > 0 else Decimal(1)
+    top_u, floor_u = top * k, floor * k
+    floor_up = _CEIL.quantize(floor_u, _FILS)
+    if steps <= 0 or floor_up >= top_u:
         return (top,)
-    span = top - floor
+    span = top_u - floor_u
     out = [top]
     prev = top
     for i in range(1, steps + 1):
-        p = floor_up if i == steps else max(_quant(top - _div(span * i, steps), _Q4), floor_up)
+        unit = floor_up if i == steps else max(_quant(top_u - _div(span * i, steps), _FILS), floor_up)
+        p = unit if k == 1 else max(_quant(_div(unit, k), _PIECE), floor)
         if p < prev:
             out.append(p)
             prev = p
@@ -280,6 +293,7 @@ def _verdict(
         {
             "kind": kind,
             "offer_unit_price": offer,
+            "pieces_per_unit": s.pieces_per_unit if s.pieces_per_unit > 1 else None,
             "currency": s.currency,
             "concessions_left": left,
             "traded_for": traded_for,
@@ -289,12 +303,18 @@ def _verdict(
     )
 
 
+# D67 (#9): what a concession beyond the first may be tied to, besides a bigger quantity (the AI judges it
+# from the conversation; it is recorded on the round as `traded_for`)
+CONCESSION_BASES: Final = frozenset({"repeat_order", "firm_order", "other_pitch"})
+
+
 def evaluate_ladder_counter(
     state: LadderState,
     ask_unit_price: Decimal,
     ask_quantity: Decimal | None,
     *,
     tiers: Sequence[PriceTier] = (),
+    basis: str | None = None,
 ) -> CounterVerdict:
     """Answer one buyer counter-offer by the §12.2 rules (D7). ``tiers`` are the line's price-list tiers in
     the quote currency; without them the tier checks are skipped. ``reason`` never names the minimum.
@@ -304,9 +324,12 @@ def evaluate_ladder_counter(
     1. ask >= current offer -> ACCEPT at the current offer (never raise the price).
     4. ask below the minimum: steps all used, or the buyer insists (2nd low ask) -> NEEDS_MANAGER (the AI
        pauses); the first time, the next allowed step plus a request for more quantity.
-    3. steps 2 and 3 only for a bigger quantity: without one, ask for it first (step 1 may be goodwill).
+    3. D67 (#9, 1-2 Dec): steps 2 and 3 are tied to something from the conversation: a bigger quantity, or a
+       `basis` the AI judged (a repeat order, a firm order today, another pitch). Without one the answer is
+       the current offer plus the suggestion to ask for more quantity (step 1 may be goodwill).
     2. ask between the next step and the current offer -> ACCEPT the ask (uses one step).
-    3. ask below the next step -> COUNTER with the next step."""
+    3. ask below the next step -> COUNTER with the next step. One step at a time: never a jump to the
+       minimum, whatever the buyer asks."""
     ladder = state.ladder
     last = len(ladder) - 1
     used = min(state.steps_used, last)
@@ -333,9 +356,10 @@ def evaluate_ladder_counter(
 
     nxt = used + 1
     qty_up = ask_quantity is not None and ask_quantity > state.base_quantity
-    if nxt >= 2 and not qty_up:  # rule 3: "If you can go to 70,000 pieces, I can do better."
+    judged = basis if basis in CONCESSION_BASES else None
+    if nxt >= 2 and not (qty_up or judged):  # "If you can go to 70,000 pieces, I can do better."
         return _verdict(_COUNTER, current, state, left, reason="ask_for_quantity")
-    trade = "quantity_increase" if qty_up else "goodwill"
+    trade = "quantity_increase" if qty_up else judged or "goodwill"
     step = ladder[nxt]
     if below_minimum:  # rule 4, first time: the next allowed step, and ask for more quantity
         return _verdict(_COUNTER, step, state, left - 1, traded_for=trade, reason="ask_for_quantity")

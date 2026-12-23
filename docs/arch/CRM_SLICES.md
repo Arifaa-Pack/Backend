@@ -77,12 +77,16 @@ Order = the order of the moves (least depended-on first, `_shared/` last). One c
 | | | `api/context.py` | `_shared/api_context.py` |
 | | | `api/pagination.py` | `_shared/pagination.py` |
 | | | `api/schemas.py` | `_shared/schemas.py` |
+| | | (Phase 2d, 19 Nov) `QuoteEdits` / `LineEdit` from `quotes/service.py` | `_shared/quote_edits.py` |
+| | | (Phase 2d, 19 Nov) `CompanyProfile` / `BankDetails` / `iban_ok` from `company/service.py` | `_shared/company_profile.py` |
+| | | (Phase 2d, 19 Nov, new) | `_shared/surface.py` (the lazy lookup behind each slice's `api.py`) |
 
 ## Choices worth a second look
 
 - **`_shared/`** holds what several slices import today: the journal (audit + timeline + outbox: almost
-  every service), the access checks, the staff lookups, the settings snapshot (6 slices), and the API plumbing
-  (`ApiContext`, keyset pagination, the request / response schemas). `api/schemas.py` (413 lines) is moved whole;
+  every service), the access checks, the staff lookups, the settings snapshot (6 slices), the API plumbing
+  (`ApiContext`, keyset pagination, the request / response schemas), and, since Phase 2d, the quote edits and the
+  company profile (so `_shared/` imports no slice). `api/schemas.py` (413 lines) is moved whole;
   splitting it per slice is follow-up work (a pure move of classes, but it touches most routers at once).
 - **`pdf.py` → `quotes/`** (as the brief's target shape shows). The Requirement Summary in `deals/summary.py` also
   renders through it: a service-level call between slices, which rule 5 allows.

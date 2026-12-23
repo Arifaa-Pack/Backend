@@ -13,15 +13,18 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.quotes.allowed import allowed_prices_for
+    from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
+    from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
     from kx.crm.quotes.pdf import (
+        FileRemover,
         Letterhead,
         PdfUploader,
         QuoteRenderer,
         SummaryDocument,
         SummaryLine,
+        plain_spec,
         summary_caption,
         summary_key,
         summary_phrase,
@@ -31,28 +34,33 @@ if TYPE_CHECKING:
         ManualLine,
         costs_of,
         create_final_version,
+        draft_first_quote,
         latest_version,
         manual_quote,
         request_quote,
         revise_quote,
         tiers_of,
+        warn_catalogue_gap,
     )
-
+    from kx.crm.quotes.views import approvals_out, versions_out
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "GrantPolicy": "kx.crm.quotes.grants",
     "ISSUED": "kx.crm.quotes.service",
     "Letterhead": "kx.crm.quotes.pdf",
     "ManualLine": "kx.crm.quotes.service",
+    "FileRemover": "kx.crm.quotes.pdf",
     "PdfUploader": "kx.crm.quotes.pdf",
     "QuoteRenderer": "kx.crm.quotes.pdf",
     "SendChannel": "kx.crm.quotes.grants",
     "SummaryDocument": "kx.crm.quotes.pdf",
     "SummaryLine": "kx.crm.quotes.pdf",
     "allowed_prices_for": "kx.crm.quotes.allowed",
+    "pieces_per_unit": "kx.crm.quotes.allowed",
     "buyer_country": "kx.crm.quotes.issuing",
     "costs_of": "kx.crm.quotes.service",
     "create_final_version": "kx.crm.quotes.service",
+    "draft_first_quote": "kx.crm.quotes.service",
     "issue_to_buyer": "kx.crm.quotes.issuing",
     "latest_version": "kx.crm.quotes.service",
     "lines_of": "kx.crm.quotes.issuing",
@@ -62,14 +70,21 @@ _EXPORTS: dict[str, str] = {
     "recipient_on": "kx.crm.quotes.grants",
     "request_quote": "kx.crm.quotes.service",
     "revise_quote": "kx.crm.quotes.service",
+    "set_auto_refresh": "kx.crm.quotes.expiry",
     "summary_caption": "kx.crm.quotes.pdf",
     "summary_key": "kx.crm.quotes.pdf",
     "summary_phrase": "kx.crm.quotes.pdf",
     "tiers_of": "kx.crm.quotes.service",
+    "approvals_out": "kx.crm.quotes.views",
+    "versions_out": "kx.crm.quotes.views",
+    "outdated_quotes": "kx.crm.quotes.expiry",
+    "plain_spec": "kx.crm.quotes.pdf",
+    "warn_catalogue_gap": "kx.crm.quotes.service",
 }
 
 __all__ = [
     "ISSUED",
+    "FileRemover",
     "GrantPolicy",
     "Letterhead",
     "ManualLine",
@@ -79,22 +94,30 @@ __all__ = [
     "SummaryDocument",
     "SummaryLine",
     "allowed_prices_for",
+    "approvals_out",
     "buyer_country",
     "costs_of",
     "create_final_version",
+    "draft_first_quote",
     "issue_to_buyer",
     "latest_version",
     "lines_of",
     "local_today",
     "manual_quote",
+    "outdated_quotes",
+    "pieces_per_unit",
+    "plain_spec",
     "recipient",
     "recipient_on",
     "request_quote",
     "revise_quote",
+    "set_auto_refresh",
     "summary_caption",
     "summary_key",
     "summary_phrase",
     "tiers_of",
+    "versions_out",
+    "warn_catalogue_gap",
 ]
 
 

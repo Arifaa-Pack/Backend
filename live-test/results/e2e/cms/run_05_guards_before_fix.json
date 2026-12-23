@@ -1,0 +1,928 @@
+{
+  "run": "05_guards",
+  "screen": "409-cleanup",
+  "console": [
+    {
+      "screen": "new-product [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:3300/content/products/e2e-test-product"
+    },
+    {
+      "screen": "new-product-price [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+      "url": "http://localhost:3300/content/products/e2e-test-product"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+      "url": "http://localhost:3300/content/products/e2e-test-product"
+    },
+    {
+      "screen": "new-product-family [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+      "url": "http://localhost:3300/content/products/e2e-test-product"
+    },
+    {
+      "screen": "new-product-discard [editor]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:3300/content/products/e2e-test-product"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://localhost:3300/content/stations/material-in"
+    }
+  ],
+  "pageErrors": [],
+  "failed": [
+    {
+      "screen": "new-product [editor]",
+      "method": "GET",
+      "url": "http://localhost:3300/content/products/e2e-test-product?_rsc=Yhg8S8-yzgSdgF4x",
+      "failure": "net::ERR_ABORTED"
+    }
+  ],
+  "calls": [
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.673Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.714Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.769Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.821Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.843Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.844Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.844Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.850Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.851Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.860Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.873Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.879Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.879Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.880Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "start [editor]",
+      "t": "2026-12-02T13:54:20.881Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product [editor]",
+      "t": "2026-12-02T13:54:21.998Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product [editor]",
+      "t": "2026-12-02T13:54:22.018Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product [editor]",
+      "t": "2026-12-02T13:54:22.087Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product [editor]",
+      "t": "2026-12-02T13:54:22.108Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product [editor]",
+      "t": "2026-12-02T13:54:26.260Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 404,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/not_found\",\"title\":\"Not found\",\"status\":404,\"detail\":\"products/e2e-test-product not found\",\"instance\":\"/v1/cms/collections/products/e2e-test-product\"}"
+    },
+    {
+      "screen": "new-product [editor]",
+      "t": "2026-12-02T13:54:26.453Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-price [editor]",
+      "t": "2026-12-02T13:54:28.905Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 422,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"prices never appear in website content (found at en.name); prices live only in the CRM\",\"instance\":\"/v1/cms/collections/products/e2e-test-product\",\"reason\":\"cms_price\"}"
+    },
+    {
+      "screen": "new-product-save [editor]",
+      "t": "2026-12-02T13:54:30.702Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-save [editor]",
+      "t": "2026-12-02T13:54:30.976Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-save [editor]",
+      "t": "2026-12-02T13:54:30.998Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "t": "2026-12-02T13:54:32.157Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 422,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"en.faqs.0.answer: Field required\",\"instance\":\"/v1/cms/collections/products/e2e-test-product\",\"reason\":\"cms_invalid\"}"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "t": "2026-12-02T13:54:33.543Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "t": "2026-12-02T13:54:33.560Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "t": "2026-12-02T13:54:33.615Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "t": "2026-12-02T13:54:33.629Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-invalid [editor]",
+      "t": "2026-12-02T13:54:33.669Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-family [editor]",
+      "t": "2026-12-02T13:54:35.260Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product/publish",
+      "status": 422,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"publish the family 'e2e-test-nofamily' first\",\"instance\":\"/v1/cms/collections/products/e2e-test-product/publish\",\"reason\":\"cms_family\"}"
+    },
+    {
+      "screen": "new-product-discard [editor]",
+      "t": "2026-12-02T13:54:36.436Z",
+      "method": "DELETE",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product/draft",
+      "status": 204,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [editor]",
+      "t": "2026-12-02T13:54:36.462Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products/e2e-test-product",
+      "status": 404,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/not_found\",\"title\":\"Not found\",\"status\":404,\"detail\":\"products/e2e-test-product not found\",\"instance\":\"/v1/cms/collections/products/e2e-test-product\"}"
+    },
+    {
+      "screen": "new-product-discard [editor]",
+      "t": "2026-12-02T13:54:36.588Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.176Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.192Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.260Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.332Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/site",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.364Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/pages",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.371Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/families",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.373Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/products",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.378Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/tour_chapters",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.392Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.407Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/faqs",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.421Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/clients",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.421Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/certificates",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.427Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/industries",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.429Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/leadership",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "new-product-discard [manager]",
+      "t": "2026-12-02T13:54:37.432Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stories",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:38.221Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:38.239Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:38.295Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:38.310Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:38.320Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:38.340Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:38.342Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:38.397Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:38.408Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:38.448Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:40.988Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [editor]",
+      "t": "2026-12-02T13:54:41.008Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:42.095Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-published [manager]",
+      "t": "2026-12-02T13:54:42.143Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:43.506Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:43.538Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:43.616Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:43.636Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:43.649Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:43.681Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:43.686Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:43.754Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:43.769Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:43.801Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:46.358Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [editor]",
+      "t": "2026-12-02T13:54:46.380Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:47.420Z",
+      "method": "PUT",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 409,
+      "type": "fetch",
+      "body": "{\"type\":\"https://errors.kairox.ai/conflict\",\"title\":\"Conflict with current state\",\"status\":409,\"detail\":\"someone else saved this draft (revision 3, yours 2); reload it\",\"instance\":\"/v1/cms/collections/stations/material-in\"}"
+    },
+    {
+      "screen": "409-from-draft [manager]",
+      "t": "2026-12-02T13:54:47.439Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:50.280Z",
+      "method": "POST",
+      "url": "http://localhost:3300/v1/auth/refresh",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:50.294Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/auth/me",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:50.345Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:50.358Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:50.387Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/media",
+      "status": 200,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:51.965Z",
+      "method": "DELETE",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in/draft",
+      "status": 204,
+      "type": "fetch"
+    },
+    {
+      "screen": "409-cleanup [editor]",
+      "t": "2026-12-02T13:54:51.981Z",
+      "method": "GET",
+      "url": "http://localhost:3300/v1/cms/collections/stations/material-in",
+      "status": 200,
+      "type": "fetch"
+    }
+  ],
+  "notes": [],
+  "checks": [
+    {
+      "id": "ROLE-01",
+      "ok": true,
+      "detail": "content editor token on CRM routes: {\"/v1/deals\":403,\"/v1/products\":403,\"/v1/price-list/export\":403,\"/v1/stock\":403,\"/v1/catalogue/erp-costs\":403,\"/v1/users\":403,\"/v1/dashboard/summary\":403}; no token on /v1/cms/collections: 401",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.484Z"
+    },
+    {
+      "id": "PRICE-API AED 1.20 per carton",
+      "ok": true,
+      "detail": "\"AED 1.20 per carton\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.686Z"
+    },
+    {
+      "id": "PRICE-API 1.20 AED per piece",
+      "ok": true,
+      "detail": "\"1.20 AED per piece\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.686Z"
+    },
+    {
+      "id": "PRICE-API From 3.5 dirhams a piece",
+      "ok": true,
+      "detail": "\"From 3.5 dirhams a piece\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.686Z"
+    },
+    {
+      "id": "PRICE-API Only $2 each",
+      "ok": true,
+      "detail": "\"Only $2 each\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.686Z"
+    },
+    {
+      "id": "PRICE-API Dhs 5 per pack",
+      "ok": true,
+      "detail": "\"Dhs 5 per pack\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.686Z"
+    },
+    {
+      "id": "PRICE-API ٥ درهم للقطعة",
+      "ok": true,
+      "detail": "\"٥ درهم للقطعة\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.686Z"
+    },
+    {
+      "id": "PRICE-API السعر 1.20 درهم",
+      "ok": true,
+      "detail": "\"السعر 1.20 درهم\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API SAR 4.50 delivered",
+      "ok": true,
+      "detail": "\"SAR 4.50 delivered\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API Price: 1.20 per piece",
+      "ok": true,
+      "detail": "\"Price: 1.20 per piece\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API costs 1.20 each",
+      "ok": true,
+      "detail": "\"costs 1.20 each\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API ₹ 90 per roll",
+      "ok": true,
+      "detail": "\"₹ 90 per roll\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API 1,250.00 AED for 1000 pcs",
+      "ok": true,
+      "detail": "\"1,250.00 AED for 1000 pcs\" -> 422 cms_price (expected refused)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API 80 % recycled aluminium",
+      "ok": true,
+      "detail": "\"80 % recycled aluminium\" -> 200  (expected accepted)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.688Z"
+    },
+    {
+      "id": "PRICE-API 8325 container, 1 × 1000 pcs, 22 microns, since 1997",
+      "ok": true,
+      "detail": "\"8325 container, 1 × 1000 pcs, 22 microns, since 1997\" -> 200  (expected accepted)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.689Z"
+    },
+    {
+      "id": "PRICE-API 45 cm × 150 m roll",
+      "ok": true,
+      "detail": "\"45 cm × 150 m roll\" -> 200  (expected accepted)",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.689Z"
+    },
+    {
+      "id": "PRICE-API cleanup",
+      "ok": true,
+      "detail": "throwaway stations/e2e-test-price after the probes: 404",
+      "evidence": [],
+      "t": "2026-12-02T13:54:21.689Z"
+    },
+    {
+      "id": "GUARD-price-ui",
+      "ok": true,
+      "detail": "new product \"E2E-TEST product AED 1.20 per carton\": Save -> 422 {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"prices never appear in website content (found at en.na; toast \"No prices in content: prices only appear in the CRM's approved quotes\"; nothing stored (GET 404); page said \"New: not saved yet\"",
+      "evidence": [
+        "live-test/results/e2e/cms/05_price_refused.png"
+      ],
+      "t": "2026-12-02T13:54:30.415Z"
+    },
+    {
+      "id": "NEW-01",
+      "ok": true,
+      "detail": "new product saved as a draft: 200, toast \"Draft saved\"",
+      "evidence": [],
+      "t": "2026-12-02T13:54:31.937Z"
+    },
+    {
+      "id": "GUARD-invalid-ui",
+      "ok": true,
+      "detail": "FAQ without an answer: Save -> 422 {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"en.faqs.0.answer: Field required\",\"instance\":\"/v1/cms/collections/products/e2e-test-product\",\"; toast shown to the editor \"en.faqs.0.answer: Field required\"",
+      "evidence": [
+        "live-test/results/e2e/cms/05_invalid_faq.png"
+      ],
+      "t": "2026-12-02T13:54:33.313Z"
+    },
+    {
+      "id": "GUARD-family",
+      "ok": true,
+      "detail": "publish a product whose family \"e2e-test-nofamily\" is not published -> 422 {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"publish the family 'e2e-test-nofamily' first\",\"instance\":\"/v1/cms/collections/products/e2e-test-product/publish\",\"reason\":\"cms_family\"; toast \"Publish the product's family first\"; still unpublished=true",
+      "evidence": [
+        "live-test/results/e2e/cms/05_family_refused.png"
+      ],
+      "t": "2026-12-02T13:54:36.384Z"
+    },
+    {
+      "id": "CLEAN-new-product",
+      "ok": true,
+      "detail": "Discard draft -> 204, toast \"Draft discarded\", now on /content/products, product GET 404",
+      "evidence": [],
+      "t": "2026-12-02T13:54:36.561Z"
+    },
+    {
+      "id": "CONFLICT-01",
+      "ok": false,
+      "detail": "both opened the published version; A saved (200, \"Draft saved\"), then B saved (200, \"Draft saved\"); the draft now holds \" E2E-TEST manager B\" (A's edit LOST)",
+      "evidence": [
+        "live-test/results/e2e/cms/05_conflict_from_published_B.png"
+      ],
+      "t": "2026-12-02T13:54:43.260Z"
+    },
+    {
+      "id": "CONFLICT-02",
+      "ok": true,
+      "detail": "both opened draft revision 2; A saved 200; B saved 409 {\"type\":\"https://errors.kairox.ai/conflict\",\"title\":\"Conflict with current state\",\"status\":409,\"detail\":\"someone else sa; B toast \"A colleague saved this meanwhile: it was reloaded, please make your change again\"; B's form after the reload shows \" E2E-TEST editor A2\"; stored draft \" E2E-TEST editor A2\"",
+      "evidence": [
+        "live-test/results/e2e/cms/05_conflict_from_draft_B.png"
+      ],
+      "t": "2026-12-02T13:54:50.066Z"
+    },
+    {
+      "id": "CLEAN-station",
+      "ok": true,
+      "detail": "discarded the test draft of stations/material-in: 204; no draft=true; published content unchanged=true",
+      "evidence": [],
+      "t": "2026-12-02T13:54:52.989Z"
+    }
+  ],
+  "diskEvents": []
+}

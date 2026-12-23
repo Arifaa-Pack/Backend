@@ -5,7 +5,7 @@ import pytest
 from kx.agents.evals.harness import load_scenarios, run_scenario
 from kx.agents.llm.service import AnthropicApiProvider, ModelRouter
 from kx.agents.roles.language import detect_script_language, reply_language
-from kx.agents.roles.registry import AgentRegistry, ModelTier
+from kx.agents.roles.registry import AgentRegistry, GraphName, ModelTier
 from kx.agents.router.service import route
 from kx.agents.testing import make_deal
 from kx.agents.voice.service import VoiceRouter
@@ -15,43 +15,44 @@ ISSUED = [("0.25", "line 1 unit price")]
 
 
 @pytest.mark.parametrize(
-    ("stage", "kw", "text", "first", "graph", "role"),
+    ("stage", "kw", "first", "graph", "role"),
     [
-        (DealStage.NEW, {"ai_enabled": False}, "hi", False, None, AiRole.ORCHESTRATOR),
-        (DealStage.NEW, {}, "Hello", True, "conversation", AiRole.CONCIERGE),
-        (DealStage.NEW, {"missing": ["quantity"]}, "I need jars", False, "conversation", AiRole.PRODUCT),
-        (
-            DealStage.NEW,
-            {"missing": ["quantity"]},
-            "what is your price?",
-            False,
-            "conversation",
-            AiRole.LEAD_QUALIFICATION,
-        ),
-        (DealStage.NEW, {"missing": ["contact_name"]}, "ok", False, "conversation", AiRole.CONTACT_CAPTURE),
-        (DealStage.NEW, {}, "what is your factory capacity?", False, "conversation", AiRole.MANUFACTURING),
-        (DealStage.QUALIFIED, {}, "how much for these?", False, "quotation", AiRole.QUOTATION),
-        (DealStage.QUALIFIED, {}, "do you ship to Oman?", False, "conversation", AiRole.PRODUCT),
-        (DealStage.QUOTATION, {}, "price?", False, "conversation", AiRole.QUOTATION),  # quote not issued yet
-        (DealStage.QUOTATION, {"allowed": ISSUED}, "Can you do AED 0.20?", False, "deal", AiRole.DEAL_CLOSER),
-        (DealStage.NEGOTIATION, {"allowed": ISSUED}, "كم السعر الأفضل؟", False, "deal", AiRole.DEAL_CLOSER),
-        (
-            DealStage.NEGOTIATION,
-            {"allowed": ISSUED},
-            "when can you deliver?",
-            False,
-            "conversation",
-            AiRole.COMMUNICATION,
-        ),
-        (DealStage.WON, {}, "reorder please", False, "conversation", AiRole.REPEAT_SALES),
+        (DealStage.NEW, {"ai_enabled": False}, False, None, AiRole.ORCHESTRATOR),
+        (DealStage.NEW, {}, True, "conversation", AiRole.CONCIERGE),
+        (DealStage.NEW, {"missing": ["quantity"]}, False, "conversation", AiRole.LEAD_QUALIFICATION),
+        (DealStage.NEW, {"missing": ["contact_name"]}, False, "conversation", AiRole.CONTACT_CAPTURE),
+        # #246: the quotation is prepared at qualification; no price word is needed
+        (DealStage.QUALIFIED, {}, False, "conversation", AiRole.QUOTATION),
+        (DealStage.QUOTATION, {}, False, "conversation", AiRole.QUOTATION),  # waiting for Approval 1
+        # #247: every message after a quote goes to the deal graph, which reads it
+        (DealStage.QUOTATION, {"allowed": ISSUED}, False, "deal", AiRole.DEAL_CLOSER),
+        (DealStage.NEGOTIATION, {"allowed": ISSUED}, False, "deal", AiRole.DEAL_CLOSER),
+        (DealStage.NEGOTIATION, {}, False, "deal", AiRole.DEAL_CLOSER),
+        (DealStage.READY_TO_CLOSE, {"allowed": ISSUED}, False, "deal", AiRole.DEAL_CLOSER),
+        (DealStage.WON, {}, False, "conversation", AiRole.REPEAT_SALES),
+        (DealStage.LOST, {}, False, "conversation", AiRole.CONCIERGE),
     ],
 )
 def test_routing_table(
-    stage: DealStage, kw: dict[str, object], text: str, first: bool, graph: str | None, role: AiRole
+    stage: DealStage, kw: dict[str, object], first: bool, graph: str | None, role: AiRole
 ) -> None:
-    rt = route(text, make_deal(stage, **kw), first_turn=first)  # type: ignore[arg-type]
+    """#301 (16 Dec): the router decides from the deal's state alone; no word of the buyer's message counts
+    (the graph that answers reads it)."""
+    rt = route(make_deal(stage, **kw), first_turn=first)  # type: ignore[arg-type]
     assert (rt.graph.value if rt.graph else None, rt.role) == (graph, role)
     assert (rt.action == "silent") == (graph is None)
+
+
+def test_the_router_has_no_word_lists_left() -> None:
+    """#301: the price, counter, payment, change and topic words (K-1 ... K-5) are gone from the router."""
+    import inspect
+
+    from kx.agents.router import service
+
+    assert "text" not in inspect.signature(service.route).parameters
+    assert not {"asks_price", "is_counter", "PAYMENT_TOPIC", "TopicWords", "about_open_request"} & set(
+        vars(service)
+    )
 
 
 def test_registry_has_all_twelve_roles_and_only_price_roles_quote() -> None:
@@ -124,32 +125,46 @@ async def test_eval_scenarios_scripted(scenario: object) -> None:
     assert result.passed, result.failures
 
 
-def test_handover_routes_to_the_salesperson_and_acknowledges_only_after_hours() -> None:
-    from kx.agents.router.service import route as route_
+def test_never_silent_except_opt_out_and_a_taken_over_channel() -> None:
+    """D65 (#113): opt-out -> silent everywhere; a taken-over channel -> quiet there only (holding line after
+    the fallback hours); the website chat is never taken over. #251 (16 Dec): an open request after a quote
+    goes to the deal graph on every channel, which reads whether the message is about it (the hold is there,
+    tests/test_ai_router.py)."""
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "list")])
+    assert route(deal.model_copy(update={"ai_enabled": False}), channel="web_chat").action == "silent"
+    taken = deal.model_copy(update={"quiet_channels": ("whatsapp",)})
+    assert route(taken, channel="whatsapp").reason == "taken_over"
+    assert route(taken, channel="email").action == "reply"  # other channels: as usual
+    late = deal.model_copy(update={"fallback_channels": ("whatsapp",)})
+    assert (route(late, channel="whatsapp").action, route(late, channel="whatsapp").reason) == (
+        "hold",
+        "takeover_fallback",
+    )
+    for request in ("special_price", "change_request", "review"):
+        held = deal.model_copy(update={"open_request": request})
+        for channel in ("whatsapp", "web_chat", "email"):
+            rt = route(held, channel=channel)
+            assert (rt.action, rt.graph) == ("reply", GraphName.DEAL)
 
-    deal = make_deal(DealStage.READY_TO_CLOSE).model_copy(
-        update={"ai_enabled": False, "ai_paused_reason": "handover"}
-    )
-    assert route_("Can you do 0.20?", deal).action == "silent"
-    after = deal.model_copy(update={"team_available": False})
-    assert (route_("hello?", after).action, route_("hello?", after).reason) == (
-        "acknowledge",
-        "handover_after_hours",
-    )
-    other = deal.model_copy(update={"ai_paused_reason": "below_range", "team_available": False})
-    assert route_("hello?", other).action == "silent"  # only the handover gets the morning acknowledgement
+
+@pytest.mark.parametrize("stage", [DealStage.NEW, DealStage.QUALIFIED])
+@pytest.mark.parametrize("request_", ["change_request", "review"])
+def test_an_open_request_never_holds_the_first_quotation(stage: DealStage, request_: str) -> None:
+    """Live test 2 Dec (Claude) and WP-H1 (15 Dec): a delivery wish or our own review before any quote held
+    every later "please prepare the quotation", so no quote was ever made. Before a quote the conversation
+    agent answers every message; the open request is in its deal facts (never decided by it)."""
+    deal = make_deal(stage).model_copy(update={"open_request": request_})
+    rt = route(deal, channel="whatsapp")
+    assert (rt.action, rt.graph) == ("reply", GraphName.CONVERSATION)
 
 
 def test_repeat_sales_is_v2_and_off() -> None:
     """§18 / D14: won customers are answered by the salesperson in v1."""
-    from kx.agents.roles.registry import AgentRegistry
-    from kx.agents.router.service import route as route_
-
     registry = AgentRegistry()
     assert registry.disabled() == frozenset({AiRole.REPEAT_SALES})
     won = make_deal(DealStage.WON)
-    assert route_("I want to reorder", won, disabled=registry.disabled()).action == "silent"
-    assert route_("I want to reorder", won).role is AiRole.REPEAT_SALES  # v2: switched back on
+    assert route(won, disabled=registry.disabled()).action == "silent"
+    assert route(won).role is AiRole.REPEAT_SALES  # v2: switched back on
 
 
 @pytest.mark.parametrize("tier", [ModelTier.FAST, ModelTier.SMART, ModelTier.JUDGE])
@@ -165,7 +180,12 @@ def test_claude_request_has_no_sampling_parameters_and_sets_effort(tier: ModelTi
     model = ModelRouter([AnthropicApiProvider(SecretStr("test-key"))]).for_tier(tier).primary
     payload = model._get_request_payload([HumanMessage("hello")])  # type: ignore[attr-defined]
     assert not {"temperature", "top_p", "top_k"} & set(payload)
-    assert payload["thinking"] == {"type": "adaptive"}
+    # WP-E2: a thinking block whose prefix changed mid-turn is dropped, not refused (2 Dec e2e, WEB-05)
+    assert payload["thinking"] == {
+        "type": "adaptive",
+        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+    }
+    assert payload["betas"] == ["thinking-binding-controls-2026-08-01"]
     assert payload["output_config"]["effort"] == DEFAULT_OPTIONS[tier].effort
     assert payload["max_tokens"] == DEFAULT_OPTIONS[tier].max_tokens
 

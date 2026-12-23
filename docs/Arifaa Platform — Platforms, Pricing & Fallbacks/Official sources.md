@@ -62,6 +62,7 @@ Every price in this doc was read on the vendor's own page. **VERIFIED** = read 7
 | Google Chirp 3 HD | 1M chars free, then $30 per 1M | [cloud.google.com/text-to-speech/pricing](https://cloud.google.com/text-to-speech/pricing) | VERIFIED |
 | Telnyx to UAE | mobile $0.25/min + $0.002 Voice API; minimum payment $10 | [telnyx.com/pricing/elastic-sip](https://telnyx.com/pricing/elastic-sip) | VERIFIED |
 | Twilio to UAE | mobile $0.2995/min | [twilio.com/en-us/voice/pricing/ae](https://www.twilio.com/en-us/voice/pricing/ae) | VERIFIED |
+| Telegram Bot API (added 1 Dec, #116) | free: no per-message charge | [core.telegram.org/bots/api](https://core.telegram.org/bots/api) |
 | Meta WhatsApp | service replies charged since 1 Oct 2026; 1,000 free per number a month; UAE marketing $0.0576, utility/service $0.0157 | [Meta developer docs](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing); [rates](https://business.whatsapp.com/products/platform-pricing#rates) | VERIFIED |
 
 ## AWS, Middle East (UAE) me-central-1

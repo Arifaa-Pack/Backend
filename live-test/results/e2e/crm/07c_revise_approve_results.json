@@ -1,0 +1,176 @@
+{
+ "steps": [
+  {
+   "name": "Revise form offers the quote line (quantity and unit price boxes)",
+   "ok": false,
+   "quantityBoxes": 0,
+   "unitPriceBoxes": 0
+  },
+  {
+   "name": "revise quantity to 75,000 (API, no line in the form): new version priced by the backend",
+   "ok": true,
+   "status": "pending_approval",
+   "id": "01a237a7-8c58-7421-8670-0761ead3da52",
+   "version": 2,
+   "kind": "revision",
+   "subtotal": "28500.0000",
+   "vat": "1425.0000",
+   "total": "29925.0000",
+   "summary": "Buyer asked for 75,000 pcs (e2e)",
+   "lines": [
+    "75000.00 pcs x 0.380000 = 28500.0000"
+   ]
+  },
+  {
+   "name": "v2 totals: 75,000 x 0.38 = 28,500.00; VAT 1,425.00; total 29,925.00",
+   "ok": true,
+   "subtotal": "28500.0000",
+   "total": "29925.0000",
+   "lines": [
+    "75000.00 pcs x 0.380000 = 28500.0000"
+   ]
+  },
+  {
+   "name": "revise price to 0.30 (below the 0.34 minimum): a new version waiting for the manager (D3)",
+   "ok": true,
+   "status": "pending_approval",
+   "id": "01a237a7-8cca-77d2-a69a-92ba75c9edb8",
+   "version": 3,
+   "kind": "revision",
+   "subtotal": "22500.0000",
+   "vat": "1125.0000",
+   "total": "23625.0000",
+   "summary": "Buyer insists on 0.30 for 75,000 (e2e) — special price below the minimum",
+   "lines": [
+    "75000.00 pcs x 0.300000 = 22500.0000"
+   ]
+  },
+  {
+   "name": "sales: deal page shows the version waiting for the manager, no Approve for the salesperson yet",
+   "ok": true,
+   "excerpt": " | Version 3 · Revision | Pending approval | Subtotal | AED 22,500.00 | VAT | AED 1,125.00 · 5% | Total | AED 23,625.00 | Incoterm | EXW | Delivery | 7–10 working days after order confirmation | Quote PDF | Not made yet | Concessions used | 0 | Clauses | Prices are valid for 7 days from the quotatio"
+  },
+  {
+   "name": "manager signs in with an e-mailed code",
+   "ok": true
+  },
+  {
+   "name": "e-mail-code session: approving the special price is refused (403, require_human_mfa)",
+   "ok": true,
+   "ui": {
+    "buttonShown": true,
+    "status": 403,
+    "excerpt": "{\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"multi-factor authentication required\",\"instance\":\"/v1/approvals/01a237a7-8cdb-7331-b4ea-53af8115a6e4/decision\"}",
+    "toast": "multi-factor authentication required"
+   },
+   "api": {
+    "status": 403,
+    "detail": "multi-factor authentication required"
+   },
+   "approvalKind": "special_price"
+  },
+  {
+   "name": "e-mail-code session: the screen tells the manager to sign in with the authenticator app (CRM_API.md §2)",
+   "ok": false,
+   "toast": "multi-factor authentication required"
+  },
+  {
+   "name": "manager session is an authenticator session",
+   "ok": true,
+   "mfa": true
+  },
+  {
+   "name": "manager (authenticator) approves the special price on the deal page",
+   "ok": true,
+   "buttonShown": true,
+   "status": 200,
+   "toast": "Quote approved"
+  },
+  {
+   "name": "salesperson approves the special-price version on the deal page (Approval 1)",
+   "ok": true,
+   "buttonShown": true,
+   "status": 200,
+   "toast": "Quote approved"
+  },
+  {
+   "name": "the approved version is issued (status sent / approved, PDF made)",
+   "ok": true,
+   "status": "sent",
+   "version": 3,
+   "total": "23625.0000"
+  }
+ ],
+ "reviseFormText": " 1 | New total with VAT (5%) | AED 0.00 | Delivery time | Delivery place | Payment terms | Incoterm | EXW | FCA | FOB | CFR | CIF | CPT | CIP | DAP | DDP | Currency (3 letters) | Cover note on the quote (optional) | Note for the approver (optional) | Note to the buyer (optional) | Send for approval | Cancel | Requirement | Product | 8325 aluminium container (CRM e2e main, 2 Dec) | Quantity | 60,000 pcs | Deliver to | Dubai, AE | Contact | Name | E2E Buyer Two | Phone status | Unknown | Email | e2ebuyer2@kairoxaitech.com | Prefers | Email | Language | en | AI | On | Buyer | Send | Buyer asked to stop? | I shared my personal contact | Activity | Today | User · Manual | Deal D-2026-00009 opened",
+ "shotRevise": "live-test/results/e2e/crm/07c_revise_form_no_lines.png",
+ "v2": {
+  "status": "pending_approval",
+  "id": "01a237a7-8c58-7421-8670-0761ead3da52",
+  "version": 2,
+  "kind": "revision",
+  "subtotal": "28500.0000",
+  "vat": "1425.0000",
+  "total": "29925.0000",
+  "summary": "Buyer asked for 75,000 pcs (e2e)",
+  "lines": [
+   "75000.00 pcs x 0.380000 = 28500.0000"
+  ]
+ },
+ "v3": {
+  "status": "pending_approval",
+  "id": "01a237a7-8cca-77d2-a69a-92ba75c9edb8",
+  "version": 3,
+  "kind": "revision",
+  "subtotal": "22500.0000",
+  "vat": "1125.0000",
+  "total": "23625.0000",
+  "summary": "Buyer insists on 0.30 for 75,000 (e2e) — special price below the minimum",
+  "lines": [
+   "75000.00 pcs x 0.300000 = 22500.0000"
+  ]
+ },
+ "salesInboxAfterBelowMin": [],
+ "salesDealAfterBelowMin": " | Version 3 · Revision | Pending approval | Subtotal | AED 22,500.00 | VAT | AED 1,125.00 · 5% | Total | AED 23,625.00 | Incoterm | EXW | Delivery | 7–10 working days after order confirmation | Quote PDF | Not made yet | Concessions used | 0 | Clauses | Prices are valid for 7 days from the quotation date. | Delivery dates are estimates and are confirmed by our team when the order is placed. | Ex works (EXW) factory; freight can be quoted separately. | Buyer insists on 0.30 for 75,000 (e2e) — special price below the minimum | Revise | Manual quote | v2 · AED 29,925.00 | Superseded | v1 · AED 23,940.00 | Superseded | ",
+ "shotSalesWaiting": "live-test/results/e2e/crm/07c_sales_waiting_manager.png",
+ "emailMfa": false,
+ "emailCodeApproveShown": true,
+ "emailCodeAttempt": {
+  "buttonShown": true,
+  "status": 403,
+  "excerpt": "{\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"multi-factor authentication required\",\"instance\":\"/v1/approvals/01a237a7-8cdb-7331-b4ea-53af8115a6e4/decision\"}",
+  "toast": "multi-factor authentication required"
+ },
+ "shotEmailCode": "live-test/results/e2e/crm/07c_manager_emailcode_refused.png",
+ "emailCodeApi": {
+  "status": 403,
+  "detail": "multi-factor authentication required"
+ },
+ "managerDealQuoteBox": " | Version 3 · Revision | Pending approval | Subtotal | AED 22,500.00 | VAT | AED 1,125.00 · 5% | Total | AED 23,625.00 | Incoterm | EXW | Delivery | 7–10 working days after order confirmation | Quote PDF | Not made yet | Concessions used | 0 | Clauses | Prices are valid for 7 days from the quotation date. | Delivery dates are estimates and are confirmed by our team when the order is placed. | Ex works (EXW) factory; freight can be quoted separately. | Buyer insists on 0.30 for 75,000 (e2e) — special price below the minimum | Waiting for E2E Sales Manager (Manager) · sent 2 Dec, 8:47 PM · Special price | Approve in 12h | Approve | Ask for correction | Reject | Revise | Manual quote | v2 · AED 29,925.00 | Superseded | v1 · AED 23,940.00 | Superseded | ",
+ "shotManagerBefore": "live-test/results/e2e/crm/07c_manager_special_price.png",
+ "afterApproval": {
+  "id": "01a237a7-8cca-77d2-a69a-92ba75c9edb8",
+  "version": 3,
+  "kind": "revision",
+  "status": "sent",
+  "subtotal": "22500.0000",
+  "vat": "1125.0000",
+  "total": "23625.0000",
+  "summary": "Buyer insists on 0.30 for 75,000 (e2e) — special price below the minimum",
+  "lines": [
+   "75000.00 pcs x 0.300000 = 22500.0000"
+  ]
+ },
+ "salesDealAfterApproval": " | Version 3 · Revision | Approved | Subtotal | AED 22,500.00 | VAT | AED 1,125.00 · 5% | Total | AED 23,625.00 | Incoterm | EXW | Valid until | 9 Dec 2026 · 7 days | Delivery | 7–10 working days after order confirmation | Quote PDF | Ready (sent by the backend) | Concessions used | 0 | Clauses | Prices are valid for 7 days from the quotation date. | Delivery dates are estimates and are confirmed by our team when the order is placed. | Ex works (EXW) factory; freight can be quoted separately. | Buyer insists on 0.30 for 75,000 (e2e) — special price below the minimum | Revise | Manual quote | v2 · AED 29,925.00 | Superseded | v1 · AED 23,940.00 | Superseded | ",
+ "shotSalesAfter": "live-test/results/e2e/crm/07c_sales_after_approval.png",
+ "flow": {
+  "id": "01a237a2-89c2-7357-8205-f898845c9d5c",
+  "number": "D-2026-00009",
+  "qty": 60000,
+  "email": "e2ebuyer2@kairoxaitech.com",
+  "v1": "01a237a5-5458-70c0-8799-a77cbf0d9a68",
+  "v2": "01a237a7-8c58-7421-8670-0761ead3da52",
+  "v3": "01a237a7-8cca-77d2-a69a-92ba75c9edb8",
+  "specialApproval": "01a237a7-8cdb-7331-b4ea-53af8115a6e4",
+  "approvedAt": "2026-12-02T16:48:15.408Z"
+ }
+}

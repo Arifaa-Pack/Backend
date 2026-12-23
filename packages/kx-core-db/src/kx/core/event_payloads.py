@@ -15,7 +15,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from kx.core import events as ev
-from kx.core.contracts import DealStage
+from kx.core.contracts import BuyerChannel, DealStage, OptOutScope
+from kx.core.followups import FollowUpReason
 
 
 class EventPayload(BaseModel):
@@ -30,6 +31,52 @@ class StaffContact(EventPayload):
     phone: str | None
     email: str | None
     whatsapp: str | None = None
+    # D66 (#101): where reminders go first (the 30-minute one of the below-minimum ladder)
+    preferred: Literal["whatsapp", "email"] = "whatsapp"
+    email_alerts: bool = False  # D71 (#2): the person added email to their alert channels
+    telegram: str | None = None  # #149 (16 Dec): the staff member's Telegram chat, once they started the bot
+
+
+class StaffTelegramLinked(EventPayload):
+    """#149 (16 Dec): "/start st_<token>" reached the bot: the CRM checks the token and keeps the chat as that
+    staff member's alert channel (automation never reads users)."""
+
+    payload: str  # the deep-link payload as received (the CRM verifies it)
+    chat_id: str
+    profile_name: str | None = None
+
+
+class MessageRecorded(EventPayload):
+    """#323 (16 Dec): a buyer message, AI reply or staff message on the deal timeline that may not be in
+    English. The agents write its English once (FAST model) beside the original for the salesperson."""
+
+    line_id: int  # crm.timeline_events.id
+    deal_ref: uuid.UUID | None
+    direction: Literal["in", "out"]
+    text: str  # the line as stored (the translation is kept only while the line still holds it)
+    language: str | None = None  # the buyer's stored language; the text's own script decides first
+
+
+class StaffReplied(EventPayload):
+    """19 Dec (Hamthan: "take over should not be automatic"): a salesperson wrote to the buyer from the CRM
+    inbox. The reply no longer takes the channel over, so the AI keeps answering there; it reads this line
+    as "our team said" in its history and never contradicts it."""
+
+    deal_ref: uuid.UUID
+    channel: Literal["whatsapp", "email", "telegram"]
+    text: str  # what the salesperson wrote (without the signature)
+
+
+class WinbackDue(EventPayload):
+    """#232 (16 Dec): the deal went LOST 3 days ago; the AI writes one short win-back message from the buyer's
+    own conversation for the salesperson to check and send (`task_ref`, their inbox task)."""
+
+    deal_ref: uuid.UUID
+    task_ref: uuid.UUID
+    channel: Literal["whatsapp", "email", "telegram"]
+    language: str = "en"
+    lost_reason: str | None = None  # what the salesperson recorded (staff text, never sent as written)
+    lost_note: str | None = None
 
 
 class DealQualified(EventPayload):
@@ -48,9 +95,29 @@ class DealNextActionSet(EventPayload):
     deal_ref: uuid.UUID
     contact_ref: uuid.UUID
     due_at: datetime
-    reason: Literal["followup_d2", "followup_d5", "followup_d10", "reorder", "custom"]
+    reason: FollowUpReason  # D62: followup_d2 / d5 / d10 / d17 / d24, reorder, custom
     buyer_timezone: str
-    preferred_channel: Literal["whatsapp", "email"] = "whatsapp"
+    # §16 (1 Dec) "the buyer's channel (WhatsApp, email or Telegram)": Telegram added 4 Dec (SRS review)
+    preferred_channel: Literal["whatsapp", "email", "telegram"] = "whatsapp"
+    # D64 (#100): the follow-up 2 days before the quote expires carries the expiry reminder text instead
+    theme: Literal["quote_expiry"] | None = None
+
+
+class FollowUpsStopped(EventPayload):
+    """D63: cancel the deal's queued follow-ups. `cadence_only` keeps a follow-up the buyer asked for
+    (`custom`, `reorder`: "call me next month") and cancels only the day 2/5/10/17/24 sequence."""
+
+    deal_ref: uuid.UUID
+    reason: Literal[
+        "paused",
+        "buyer_replied",
+        "sequence_used",
+        "not_awaiting",
+        "quote_expired",
+        "taken_over",
+        "open_request",
+    ]
+    cadence_only: bool = True
 
 
 class NegotiationPaused(EventPayload):
@@ -62,6 +129,12 @@ class NegotiationPaused(EventPayload):
     alert: tuple[StaffContact, ...]  # §17: the salesperson, alerted at once (WhatsApp + call)
     respond_by: datetime
     notify: tuple[StaffContact, ...] = ()  # §17: the manager, notified (WhatsApp)
+    # D66 (#101): a below-minimum request runs the reminder ladder (30 min preferred channel, 60 call,
+    # 120 the manager); `request_ref` is the open CRM task (each step asks the CRM whether it still waits)
+    request_ref: uuid.UUID | None = None
+    remind_at: tuple[datetime, ...] = ()
+    escalate_at: datetime | None = None
+    escalate_to: StaffContact | None = None
 
 
 class QuoteSubmitted(EventPayload):
@@ -96,7 +169,7 @@ class QuoteApproved(EventPayload):
     contact_ref: uuid.UUID
     kind: Literal["commercial", "final"]
     grant_ref: uuid.UUID | None  # set whenever the quote goes to the buyer
-    channel: Literal["whatsapp", "email"] | None
+    channel: BuyerChannel | None
     to_address: str | None  # from the contact record, never from the AI
     pdf_s3_key: str | None
     body: str | None
@@ -169,6 +242,17 @@ class DealAssigned(EventPayload):
     ]
 
 
+class SpecialPriceSet(EventPayload):
+    """#156 (decided 4 Dec, Hamthan): the manager's (or MD's) special price goes to the buyer straight away,
+    with no salesperson approval: the AI tells the buyer on their chat channel (WhatsApp, email, Telegram).
+    The price is already one the AI may state (an approved round), so the price guard lets it through."""
+
+    deal_ref: uuid.UUID
+    unit_price: Decimal
+    currency: str
+    quantity: Decimal | None = None  # the quantity the offer is for (the issued quote's)
+
+
 class ChangeRequestClosed(EventPayload):
     """The salesperson resolved the card (a new version was sent) or declined it with a reason the AI
     passes on politely (§13.4)."""
@@ -183,7 +267,7 @@ class ChangeRequestClosed(EventPayload):
 class MessageReceived(EventPayload):
     message_ref: uuid.UUID  # automation.inbound_messages.id
     thread_ref: uuid.UUID
-    channel: Literal["whatsapp", "email", "phone"]
+    channel: Literal["whatsapp", "email", "phone", "telegram"]
     from_address_hash: str  # recipient_hash; raw address stays in automation
     contact_ref: uuid.UUID | None
     deal_ref: uuid.UUID | None
@@ -191,17 +275,28 @@ class MessageReceived(EventPayload):
     media_s3_keys: tuple[str, ...] = ()
     received_at: datetime
     provider_message_id: str
-    opted_out: bool = False  # §8 / §17: STOP, unsubscribe, إيقاف ... (the address is already suppressed)
-    # §8.1 step 1 (rules first): a stop word inside a sentence -> the AI reads the meaning (step 6)
+    opted_out: bool = False  # §8 / §17: the address is already suppressed (no message sets it since #302)
+    # §8.1 step 1 (rules first): a stop word inside a sentence -> the AI reads the meaning (step 6); since
+    # #302 (16 Dec) the AI reads every wording itself and this is no longer set
     stop_in_sentence: bool = False
+    # #302 (16 Dec): the message is exactly STOP or UNSUBSCRIBE (or the Arabic word): nothing stopped yet, the
+    # AI asks the buyer once to confirm; only a yes stops (no answer is not a stop)
+    stop_word: bool = False
     stop_language: str | None = None  # language of the matched stop word (confirmation language)
     profile_name: str | None = None  # §8.2: the WhatsApp profile name shown when the buyer replies
+    voice_note: bool = False  # #106: `text` is the transcript of a voice note (no audio is kept)
     # M8: False = an email whose SPF/DKIM/DMARC did not pass. Stored and shown to staff flagged "sender not
     # verified"; the AI does not answer it, it never stops messages by rule and is not linked to a contact.
     sender_verified: bool = True
+    # #145 (16 Dec): an email the spam filter filed as junk: stored and shown to staff (who are alerted),
+    # never answered by the AI (it may be spam), never a stop by rule
+    junk: bool = False
+    # 4 Dec (Telegram deep link): the payload of "/start <payload>" when the buyer tapped the website's
+    # t.me link; it joins this chat to the website buyer's contact and deal (signed, expiring, kx.core.signed)
+    start_payload: str | None = None
 
 
-ConsentScope = Literal["all", "whatsapp", "email", "phone"]
+ConsentScope = OptOutScope
 StopSource = Literal["rule", "ai", "unsubscribe_link", "salesperson", "no_answer"]
 
 
@@ -263,6 +358,17 @@ class RequirementSummary(EventPayload):
     email: str | None = None
     language: str = "en"
     buyer_country: str | None = None
+    # #299 (16 Dec): the "continue the chat" link (email and Telegram; the WhatsApp template needs Meta's
+    # approval for it first)
+    continue_url: str | None = None
+
+
+class PriceListChanged(EventPayload):
+    """#131 (decided 3 Dec): a catalogue price changed (a tier added, edited or removed; a price-list import
+    or the product workbook). The CRM expires every sent list-price quote whose price it outdated and drafts
+    the re-quote. No `product_refs`: check every open quote."""
+
+    product_refs: tuple[uuid.UUID, ...] = ()
 
 
 class ProductPublished(EventPayload):
@@ -300,6 +406,15 @@ class ProductContentChanged(EventPayload):
     cms_product_id: str | None = None  # D61: the website product this CRM variant belongs to (ac-8325)
 
 
+class ErpPackingsChanged(EventPayload):
+    """4 Dec (the owner: "after the ERP import in the CRM the CMS is not updated"): the packings the ERP lists
+    for one website product's sellable items (`1*1000 PCS`, `1*1.400 KG`), after an ERP import. The CMS puts
+    them in the product's packing text as a DRAFT (a manager publishes it). Never a price, cost or stock."""
+
+    cms_product_id: str
+    packings: list[str]
+
+
 class MessageTextChanged(EventPayload):
     """18 Nov: the English text of `key` (kx.core.texts) is now `english` (edit number `en_version`); the
     translation job writes the other languages from it. `english` is None after a reset to the built-in
@@ -327,7 +442,8 @@ class QuoteNotDelivered(EventPayload):
 
 
 class QuoteResendRequested(EventPayload):
-    """D32: the CRM granted the same approved quote on email; automation sends it (nothing else reacts)."""
+    """D32: the CRM granted the same approved quote on email; automation sends it (nothing else reacts).
+    #148 (16 Dec): also the copy a buyer asked for "here and by email" (`why` also_email)."""
 
     grant_ref: uuid.UUID
     deal_ref: uuid.UUID
@@ -341,6 +457,7 @@ class QuoteResendRequested(EventPayload):
     content_sha256: str
     buyer_timezone: str | None = None
     language: str | None = None
+    why: Literal["not_delivered", "also_email"] = "not_delivered"
 
 
 class ConversationSummaryUpdated(EventPayload):
@@ -391,6 +508,7 @@ class OrderStatusChanged(EventPayload):
     note: str = ""
     # §15.3 / §17: the optional buyer WhatsApp update (client choice: notifications.order_status_to_buyer)
     notify_buyer: bool = False
+    buyer_channel: BuyerChannel = "whatsapp"  # the buyer's chat: WhatsApp, or Telegram (#116)
     buyer_address: str | None = None
     order_number: str = ""
     language: str | None = None
@@ -405,7 +523,7 @@ class DealWon(EventPayload):
     contact_ref: uuid.UUID
     notify: tuple[StaffContact, ...]
     salesperson_name: str | None = None
-    buyer_channel: Literal["whatsapp", "email"] | None = None
+    buyer_channel: BuyerChannel | None = None
     buyer_address: str | None = None
     language: str | None = None
     buyer_timezone: str | None = None
@@ -460,6 +578,7 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.DEAL_QUALIFIED: DealQualified,
     ev.DEAL_STAGE_CHANGED: DealStageChanged,
     ev.DEAL_NEXT_ACTION_SET: DealNextActionSet,
+    ev.DEAL_FOLLOWUPS_STOPPED: FollowUpsStopped,
     ev.NEGOTIATION_PAUSED: NegotiationPaused,
     ev.QUOTE_SUBMITTED: QuoteSubmitted,
     ev.QUOTE_APPROVED: QuoteApproved,
@@ -478,19 +597,26 @@ PAYLOADS: dict[str, type[EventPayload]] = {
     ev.AGENT_RUN_COMPLETED: AgentRunCompleted,
     ev.CHANGE_REQUESTED: ChangeRequested,
     ev.CHANGE_REQUEST_CLOSED: ChangeRequestClosed,
+    ev.SPECIAL_PRICE_SET: SpecialPriceSet,
     ev.DEAL_ASSIGNED: DealAssigned,
     ev.DEAL_WON: DealWon,
     ev.CONSENT_OPTED_OUT: OptedOut,
     ev.CONSENT_STOP_UNCLEAR: StopUnclear,
     ev.STAFF_NOTICE: StaffNotice,
+    ev.STAFF_TELEGRAM_LINKED: StaffTelegramLinked,
     ev.DEAL_REQUIREMENT_SUMMARY: RequirementSummary,
     ev.CATALOGUE_PRODUCT_PUBLISHED: ProductPublished,
+    ev.PRICE_LIST_CHANGED: PriceListChanged,
     ev.CATALOGUE_PRODUCT_CONTENT: ProductContentChanged,
+    ev.ERP_PACKINGS_CHANGED: ErpPackingsChanged,
     ev.MESSAGE_TEXT_CHANGED: MessageTextChanged,
     ev.CONVERSATION_SUMMARY_UPDATED: ConversationSummaryUpdated,
     ev.QUOTE_NOT_DELIVERED: QuoteNotDelivered,
     ev.QUOTE_RESEND_REQUESTED: QuoteResendRequested,
     ev.CONTENT_PUBLISHED: ContentPublished,
+    ev.MESSAGE_RECORDED: MessageRecorded,
+    ev.DEAL_WINBACK_DUE: WinbackDue,
+    ev.STAFF_REPLIED: StaffReplied,
 }
 
 

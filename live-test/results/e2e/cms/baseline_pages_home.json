@@ -1,0 +1,344 @@
+{
+  "en": {
+    "collection": "pages",
+    "key": "home",
+    "version": 3,
+    "published_at": "2026-12-02T13:52:49.264001Z",
+    "data": {
+      "path": "/",
+      "title": "Home",
+      "blocks": [
+        {
+          "kind": "hero",
+          "heading": "Considered in detail. Made to perform.",
+          "keywords": [
+            "home",
+            "start",
+            "range"
+          ],
+          "design_id": "HM-01",
+          "section_id": "top"
+        },
+        {
+          "kind": "text",
+          "eyebrow": "(01)",
+          "heading": "The company",
+          "keywords": [
+            "company",
+            "who are you",
+            "what do you make"
+          ],
+          "design_id": "HM-02",
+          "section_id": "intro"
+        },
+        {
+          "kind": "film",
+          "eyebrow": "(02)",
+          "heading": "The line",
+          "keywords": [
+            "how it is made",
+            "press",
+            "production line",
+            "making"
+          ],
+          "design_id": "HM-03",
+          "section_id": "factory"
+        },
+        {
+          "kind": "list",
+          "eyebrow": "(03)",
+          "heading": "Products",
+          "keywords": [
+            "families",
+            "range",
+            "categories"
+          ],
+          "design_id": "HM-04",
+          "section_id": "range"
+        },
+        {
+          "kind": "film",
+          "eyebrow": "(04)",
+          "heading": "Walk the floor",
+          "keywords": [
+            "factory film",
+            "video",
+            "tour",
+            "factory tour"
+          ],
+          "design_id": "HM-05",
+          "section_id": "floor"
+        },
+        {
+          "kind": "cards",
+          "eyebrow": "(05)",
+          "heading": "What we do",
+          "keywords": [
+            "services",
+            "directors",
+            "custom printing",
+            "branding"
+          ],
+          "design_id": "HM-06",
+          "section_id": "company"
+        },
+        {
+          "kind": "cta",
+          "heading": "Request a quote",
+          "keywords": [
+            "quote",
+            "quotation",
+            "enquiry"
+          ],
+          "design_id": "HM-07",
+          "section_id": "contact"
+        }
+      ]
+    },
+    "draft": false
+  },
+  "ar": {
+    "collection": "pages",
+    "key": "home",
+    "version": 3,
+    "published_at": "2026-12-02T13:52:49.264001Z",
+    "data": {
+      "path": "/",
+      "title": "الرئيسية",
+      "blocks": [
+        {
+          "kind": "hero",
+          "heading": "Considered in detail. Made to perform.",
+          "keywords": [
+            "الرئيسية",
+            "البداية"
+          ],
+          "design_id": "HM-01",
+          "section_id": "top"
+        },
+        {
+          "kind": "text",
+          "eyebrow": "(01)",
+          "heading": "الشركة",
+          "keywords": [
+            "من أنتم",
+            "ماذا تصنعون"
+          ],
+          "design_id": "HM-02",
+          "section_id": "intro"
+        },
+        {
+          "kind": "film",
+          "eyebrow": "(02)",
+          "heading": "خط الإنتاج",
+          "keywords": [
+            "كيف تصنع",
+            "خط الإنتاج",
+            "التصنيع"
+          ],
+          "design_id": "HM-03",
+          "section_id": "factory"
+        },
+        {
+          "kind": "list",
+          "eyebrow": "(03)",
+          "heading": "المنتجات",
+          "keywords": [
+            "الفئات",
+            "التشكيلة"
+          ],
+          "design_id": "HM-04",
+          "section_id": "range"
+        },
+        {
+          "kind": "film",
+          "eyebrow": "(04)",
+          "heading": "جولة في المصنع",
+          "keywords": [
+            "فيديو المصنع",
+            "جولة المصنع"
+          ],
+          "design_id": "HM-05",
+          "section_id": "floor"
+        },
+        {
+          "kind": "cards",
+          "eyebrow": "(05)",
+          "heading": "ماذا نفعل",
+          "keywords": [
+            "الخدمات",
+            "طباعة مخصصة"
+          ],
+          "design_id": "HM-06",
+          "section_id": "company"
+        },
+        {
+          "kind": "cta",
+          "heading": "اطلب عرض سعر",
+          "keywords": [
+            "عرض سعر"
+          ],
+          "design_id": "HM-07",
+          "section_id": "contact"
+        }
+      ]
+    },
+    "draft": false
+  },
+  "admin_published": {
+    "number": 3,
+    "status": "published",
+    "revision": 1,
+    "data": {
+      "ar": {
+        "title": "الرئيسية",
+        "blocks": [
+          {
+            "keywords": [
+              "الرئيسية",
+              "البداية"
+            ]
+          },
+          {
+            "heading": "الشركة",
+            "keywords": [
+              "من أنتم",
+              "ماذا تصنعون"
+            ]
+          },
+          {
+            "heading": "خط الإنتاج",
+            "keywords": [
+              "كيف تصنع",
+              "خط الإنتاج",
+              "التصنيع"
+            ]
+          },
+          {
+            "heading": "المنتجات",
+            "keywords": [
+              "الفئات",
+              "التشكيلة"
+            ]
+          },
+          {
+            "heading": "جولة في المصنع",
+            "keywords": [
+              "فيديو المصنع",
+              "جولة المصنع"
+            ]
+          },
+          {
+            "heading": "ماذا نفعل",
+            "keywords": [
+              "الخدمات",
+              "طباعة مخصصة"
+            ]
+          },
+          {
+            "heading": "اطلب عرض سعر",
+            "keywords": [
+              "عرض سعر"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "path": "/",
+        "title": "Home",
+        "blocks": [
+          {
+            "kind": "hero",
+            "heading": "Considered in detail. Made to perform.",
+            "keywords": [
+              "home",
+              "start",
+              "range"
+            ],
+            "design_id": "HM-01",
+            "section_id": "top"
+          },
+          {
+            "kind": "text",
+            "eyebrow": "(01)",
+            "heading": "The company",
+            "keywords": [
+              "company",
+              "who are you",
+              "what do you make"
+            ],
+            "design_id": "HM-02",
+            "section_id": "intro"
+          },
+          {
+            "kind": "film",
+            "eyebrow": "(02)",
+            "heading": "The line",
+            "keywords": [
+              "how it is made",
+              "press",
+              "production line",
+              "making"
+            ],
+            "design_id": "HM-03",
+            "section_id": "factory"
+          },
+          {
+            "kind": "list",
+            "eyebrow": "(03)",
+            "heading": "Products",
+            "keywords": [
+              "families",
+              "range",
+              "categories"
+            ],
+            "design_id": "HM-04",
+            "section_id": "range"
+          },
+          {
+            "kind": "film",
+            "eyebrow": "(04)",
+            "heading": "Walk the floor",
+            "keywords": [
+              "factory film",
+              "video",
+              "tour",
+              "factory tour"
+            ],
+            "design_id": "HM-05",
+            "section_id": "floor"
+          },
+          {
+            "kind": "cards",
+            "eyebrow": "(05)",
+            "heading": "What we do",
+            "keywords": [
+              "services",
+              "directors",
+              "custom printing",
+              "branding"
+            ],
+            "design_id": "HM-06",
+            "section_id": "company"
+          },
+          {
+            "kind": "cta",
+            "heading": "Request a quote",
+            "keywords": [
+              "quote",
+              "quotation",
+              "enquiry"
+            ],
+            "design_id": "HM-07",
+            "section_id": "contact"
+          }
+        ]
+      }
+    },
+    "author": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+    "saved_at": "2026-12-02T13:52:48.056039Z",
+    "published_at": "2026-12-02T13:52:49.264001Z",
+    "published_by": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+    "note": "E2E-TEST restore original"
+  }
+}

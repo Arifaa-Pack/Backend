@@ -98,8 +98,11 @@ def test_app_logs_are_forwarded_after_masking_and_never_break_a_log_line() -> No
     }
     assert log_forwarder(Otel())(None, "warning", dict(event)) == event  # unchanged for the renderer
     (rec,) = sent
-    assert (rec["body"], rec["severity_text"], rec["severity_number"].value) == ("reply.sent", "WARNING", 13)
-    assert rec["attributes"] == {"to": "+971*****67", "n": 3, "deal": str(uuid.UUID(int=1))}
+    # 10 Dec: the body is the whole readable line (like `docker logs`); the event name is also an attribute
+    deal = str(uuid.UUID(int=1))
+    assert rec["body"] == f"reply.sent to=+971*****67 n=3 deal={deal}"
+    assert (rec["severity_text"], rec["severity_number"].value) == ("WARNING", 13)
+    assert rec["attributes"] == {"event": "reply.sent", "to": "+971*****67", "n": 3, "deal": deal}
 
     class Broken:
         def emit(self, **kw: Any) -> None:
@@ -235,6 +238,7 @@ def test_forwarded_exceptions_carry_type_and_masked_stack() -> None:
     assert first["exception.message"] == "no manager for +971*****67"
     assert "test_forwarded_exceptions" in first["exception.stacktrace"] and "exc_info" not in first
     assert second == {
+        "event": "x",
         "exception.type": "ValueError",
         "exception.message": "bad",
         "exception.stacktrace": 'File "a.py", line 3, in f',
@@ -265,3 +269,27 @@ def test_gemini_standby_joins_after_claude_only_when_switched_on() -> None:
             resolve_modes("free", {}, llm_standby="gemini"),
             {"claude", "gemini"},
         )
+
+
+def test_the_signoz_body_reads_like_docker_logs() -> None:
+    """10 Dec (Hamthan): SigNoz listed only `http.refused`; the body now carries every field, text with
+    spaces quoted, the trace / span ids left to SigNoz's own columns, and the error at the end."""
+    from arifaa_pack.telemetry import body_line
+
+    attrs = {
+        "status": 401,
+        "route": "/v1/auth/login",
+        "detail": "email or password is not correct",
+        "request_id": "a0c2",
+        "trace_id": "9364",
+        "span_id": "a8f8",
+        "exception.type": "ValueError",
+        "exception.message": "bad",
+        "exception.stacktrace": "Traceback ...",
+    }
+    assert body_line("http.refused", attrs) == (
+        'http.refused status=401 route=/v1/auth/login detail="email or password is not correct" '
+        "request_id=a0c2 | ValueError: bad"
+    )
+    assert body_line("x", {"empty": ""}) == 'x empty=""'
+    assert len(body_line("x", {"t": "a" * 20000})) == 8000

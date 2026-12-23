@@ -1,0 +1,12 @@
+.                                                                        [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.22s setup    tests/db/test_debug_story_db.py::test_the_story_of_a_deal_whose_buyer_got_no_answer
+0.75s teardown tests/db/test_debug_story_db.py::test_the_story_of_a_deal_whose_buyer_got_no_answer
+0.12s call     tests/db/test_debug_story_db.py::test_the_story_of_a_deal_whose_buyer_got_no_answer
+exit=0

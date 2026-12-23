@@ -1,0 +1,49 @@
+{
+  "scenario": "units_talk",
+  "failures": [],
+  "passed": [
+    "no cartons before the packing question",
+    "talks in the item's unit",
+    "cartons come up at the packing question",
+    "no glued sentences: \"Hello, I'm the AI sales assistant for Arifa Pack. The 8325 A\"",
+    "no price before a quote: \"Hello, I'm the AI sales assistant for Arifa Pack. The 8325 A\"",
+    "answered: 'I want the 8325 aluminium container. How'",
+    "no glued sentences: \"I've noted 4 units of the 8325 Aluminium Container. To prepa\"",
+    "no price before a quote: \"I've noted 4 units of the 8325 Aluminium Container. To prepa\"",
+    "answered: 'OK, I need 4 of those units'",
+    "no glued sentences: 'The carton size for the 8325 is not something I can confirm '",
+    "no price before a quote: 'The carton size for the 8325 is not something I can confirm '",
+    "answered: 'How will it be packed for shipping?'"
+  ],
+  "turns": [
+    {
+      "buyer": "I want the 8325 aluminium container. How do you sell it?",
+      "ai": "Hello, I'm the AI sales assistant for Arifa Pack. The 8325 Aluminium Container is sold by the unit, where 1 unit is 1,000 pieces, and Arifa can supply it now. How many units would you need?",
+      "error": null
+    },
+    {
+      "buyer": "OK, I need 4 of those units",
+      "ai": "I've noted 4 units of the 8325 Aluminium Container. To prepare your quotation, could I have your phone number or email address so our sales team can reach you?",
+      "error": null
+    },
+    {
+      "buyer": "How will it be packed for shipping?",
+      "ai": "The carton size for the 8325 is not something I can confirm yet, so our team will set the shipping packing with you. Your order of 4 units (4,000 pieces) is noted, and a salesperson will confirm how it is packed when they prepare your quotation.",
+      "error": null
+    }
+  ],
+  "deals": [
+    {
+      "number": "D-2026-00035",
+      "stage": "NEW",
+      "lines": [
+        {
+          "product": "Aluminium Container & Lid (8325)",
+          "sku": "8325-01-ARF-1X1000-PCS",
+          "qty": "4000.00",
+          "unit": "pcs"
+        }
+      ]
+    }
+  ]
+}

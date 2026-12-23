@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,7 @@ from kx.core.errors import Conflict, RuleViolation
 from kx.core.event_payloads import DealWon, OrderStatusChanged
 from kx.core.identity import new_id
 from kx.crm._shared import staff
+from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
@@ -62,19 +63,27 @@ async def record_payment(
     note: str | None = None,
     proof_s3_key: str | None = None,
 ) -> Payment:
-    """§15.1: the salesperson confirms the advance received outside the system: READY_TO_CLOSE -> PAYMENT.
-    Every detail is optional (D20); an amount without a currency is refused (it could not be read back)."""
+    """§15.1: the salesperson confirms a payment received outside the system. Every detail is optional (D20);
+    an amount without a currency is refused (it could not be read back). #321 / #193 (16 Dec): there is no
+    PAYMENT stage and the stage never moves here: the advance is recorded in READY_TO_CLOSE (or with "Mark
+    WON"), and a WON deal takes later payments (a balance); before the final quote is out it is refused."""
     if actor.user_id is None:
         raise RuleViolation("a payment is confirmed by a CRM user")
     if amount is not None and not currency:
         raise RuleViolation("give the currency of the advance amount (or leave the amount empty)")
     now = deps.now()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    stage = DealStage(deal.stage)
+    if stage not in (DealStage.READY_TO_CLOSE, DealStage.WON):
+        raise RuleViolation(
+            "a payment is confirmed after the final quote is sent (READY_TO_CLOSE) or on a WON deal; "
+            "the deal "
+            f"is {stage}",
+            reason="stage",
+        )
     final = await latest_version(session, deal.id, ISSUED)
     if final is None:
         raise RuleViolation("no approved quote for this deal")
-    if DealStage(deal.stage) is DealStage.READY_TO_CLOSE:
-        await deal_svc.move_stage(session, deal, DealStage.PAYMENT, actor, now=now, reason="advance invoiced")
     payment = Payment(
         deal_id=deal.id,
         confirmed_by=actor.user_id,
@@ -115,8 +124,9 @@ async def mark_won(
     *,
     expected_reorder_date: date | None = None,
 ) -> Order:
-    """§15.2: WON needs the confirmed advance; the expected re-order date is optional (D20). The order is
-    created."""
+    """§15.2: the salesperson marks WON once the buyer confirmed (#321, 16 Dec: straight from READY_TO_CLOSE,
+    no PAYMENT stage; the advance, when there is one, is recorded with it, #193); the expected re-order date
+    is optional (D20). The order is created."""
     now = deps.now()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     if expected_reorder_date is not None and expected_reorder_date < now.date():
@@ -124,9 +134,7 @@ async def mark_won(
     final = await latest_version(session, deal.id, ISSUED)
     if final is None:
         raise RuleViolation("no approved quote for this deal")
-    await deal_svc.move_stage(
-        session, deal, DealStage.WON, actor, now=now, reason="advance payment confirmed"
-    )
+    await deal_svc.move_stage(session, deal, DealStage.WON, actor, now=now, reason="marked won")
     order = Order(
         id=new_id(),
         deal_id=deal.id,
@@ -168,10 +176,20 @@ async def update_order_status(
     on_date: date | None = None,
     tracking_ref: str | None = None,
 ) -> Order:
+    """§15.3: In production -> Ready -> Shipped (with tracking number or documents) -> Delivered, by hand.
+    WP-E28: Shipped needs its tracking number or document reference, and no status is dated in the future."""
     order = await get_or_404(session, Order, order_id, f"order {order_id} not found", lock=True)
     if status not in ORDER_FLOW.get(order.status, frozenset()):
         raise RuleViolation(f"order cannot move from {order.status} to {status}")
-    day = on_date or deps.now().date()
+    tracking_ref = (tracking_ref or "").strip() or None
+    if status == "shipped" and not (tracking_ref or order.tracking_ref):
+        raise RuleViolation(
+            "Shipped needs the tracking number or the shipping document's reference", reason="tracking_ref"
+        )
+    today = deps.now().date()
+    if on_date is not None and on_date > today:
+        raise RuleViolation("an order status cannot be dated in the future", reason="on_date")
+    day = on_date or today
     order.status = status
     if field := _DATE_FIELD.get(status):
         setattr(order, field, day)
@@ -206,7 +224,7 @@ async def _order_changed(
     """Order status history, timeline and ORDER_STATUS_CHANGED; with `buyer_update` (the client's choice,
     §15.3) the event carries the buyer's WhatsApp so automation can send the update (§17)."""
     contact = await session.get(Contact, contact_id) if buyer_update else None
-    phone = (contact.whatsapp_e164 or contact.phone_e164) if contact else None
+    chat, address = _buyer_chat(contact)
     session.add(
         OrderStatusHistory(
             order_id=order.id, status=status, on_date=day, by_user=actor.user_id, source=order.source
@@ -237,14 +255,30 @@ async def _order_changed(
                 contact_ref=contact_id,
                 status=status,
                 note=note,
-                notify_buyer=phone is not None,
-                buyer_address=phone,
+                notify_buyer=address is not None,
+                buyer_channel=chat,
+                buyer_address=address,
                 order_number=order.number,
                 language=contact.language if contact else None,
                 buyer_timezone=contact.timezone if contact else None,
             ),
         ),
     )
+
+
+def _buyer_chat(contact: Contact | None) -> tuple[Literal["whatsapp", "telegram"], str | None]:
+    """§17: the order update goes to the buyer's chat: WhatsApp for a buyer who prefers it, else the Telegram
+    bot when the buyer wrote there, else WhatsApp (#116; 3 Dec, the quote's own order, `grants.recipient`); an
+    email-only buyer gets none (it is a WhatsApp template's wording)."""
+    if contact is None:
+        return "whatsapp", None
+    chats: tuple[Literal["whatsapp", "telegram"], ...] = (
+        ("whatsapp", "telegram") if contact.preferred_channel == "whatsapp" else ("telegram", "whatsapp")
+    )
+    for chat in chats:
+        if address := address_on(contact, chat):
+            return chat, address
+    return "whatsapp", None
 
 
 async def move_stock(

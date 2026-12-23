@@ -1,0 +1,484 @@
+........................................................................ [ 60%]
+FF.............................................                          [100%]
+=================================== FAILURES ===================================
+__________________ test_scenario_1_happy_path_website_to_won ___________________
+
+world = <tests.scenarios.world.World object at 0x728d1bea28f0>
+
+    async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
+        w = world
+        w.now = dubai(2026, 11, 9, 10, 12)
+        deal = await w.new_lead(qty=50_000, name="Ahmed")  # Dubai restaurant group
+        assert ("staff_notice", SARA_WA) in w.staff_messages()  # assigned to Sara by round-robin, alerted
+        w.now = dubai(2026, 11, 9, 10, 13)
+        await request_quote(w, deal)  # v1: 50,000 x 0.25 = 12,500 + VAT 625 = 13,125
+        (row,) = await w.sql(
+            "SELECT total, cover_note FROM crm.quote_versions v JOIN crm.quotes q ON q.id = v.quote_id WHERE q.deal_id = :d",
+            d=deal,
+        )
+        assert (display(row[0], "AED"), row[1]) == (D("13125.00"), COVER)
+        assert w.scheduler.ladder[-1][1].approver.name == "Sara"  # Sara is alerted (§16)
+        w.now = dubai(2026, 11, 9, 10, 31)  # Sara changes the Incoterm to delivered Dubai and approves
+        async with w.dbs.transaction(CRM) as s:
+            await quotes.revise_quote(
+                s, w.deps, deal, quotes.QuoteEdits(incoterm="DAP", delivery_place="Dubai"), Actor.user(SARA)
+            )
+        await decide(w, deal, SARA)
+        (quote_msg,) = [r for r in w.buyer_messages() if r.kind.value == "quote"]
+        assert (
+            quote_msg.body and quote_msg.body.rstrip().endswith("— Sara, Arifa Pack") and COVER in quote_msg.body
+        )
+        w.now = dubai(2026, 11, 9, 11, 40)  # "OK, confirmed."
+        reply = await w.ai(
+            deal,
+            "OK, confirmed.",
+            [
+                BuyerAsk(intent="accept"),
+                "Confirmed: 50,000 pcs at AED 0.25 per piece, total AED 12,500.00, DAP Dubai. The final quotation follows shortly.",
+            ],
+        )
+        assert reply and "final quotation" in reply
+        w.now = dubai(2026, 11, 9, 11, 52)
+>       await decide(w, deal, SARA)  # Approval 2
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/scenarios/test_scenarios_v1.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/scenarios/test_scenarios_v1.py:59: in decide
+    a = await w.open_approval(deal_id)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/scenarios/world.py:362: in open_approval
+    ).scalar_one()
+      ^^^^^^^^^^^^
+/venv/lib/python3.14/site-packages/sqlalchemy/engine/result.py:1066: in scalar_one
+    return self._only_one_row(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   ???
+E   sqlalchemy.exc.NoResultFound: No row was found when one was required
+
+lib/sqlalchemy/engine/_result_cy.py:539: NoResultFound
+----------------------------- Captured stdout call -----------------------------
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=deal_created
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a1f3-7503-8747-f2242f3d1140 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:36 [info     ] deal.resolved                  deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 how=created
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal_requirement:01a28b0d-a200-72e7-a88f-9f27862a9db6 timeline=requirement
+2026-12-18 21:27:36 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=contact:01a28b0d-a1ea-7175-bf3e-a911768dd9ec timeline=contact
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.stage_changed actor=ai:lead_qualification changes='lost_reason: None -> None; stage: NEW -> QUALIFIED' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=stage
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a212-73e5-9847-d27359ae2a18 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.qualified actor=ai:lead_qualification changes='level: None -> full' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a215-734a-8902-ce99e7422c7e recorded_type=deal.qualified.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.assigned actor=system:assignment changes='reason: None -> round_robin; taken_over_by: None -> None' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=assignment
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a220-738e-a1e0-ecb29ddbc3ae recorded_type=deal.assigned.v1 schema=crm
+2026-12-18 21:27:36 [debug    ] event.relayed                  count=4 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=quote.version_created actor=ai:quotation changes='kind: None -> initial; version_no: None -> 1' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=quote_version:01a28b0d-a28f-75c2-b9f1-bb8a0b2a5790 timeline=quote
+2026-12-18 21:27:36 [info     ] state.changed                  action=approval.opened.initial actor=ai:quotation changes=None deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=approval:01a28b0d-a29d-768a-bcb6-e16efd5b00b9 timeline=approval
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a29f-7492-80f8-338392b61979 recorded_type=quote.submitted.v1 schema=crm
+2026-12-18 21:27:36 [info     ] tool.call                      args=None ms=64 status=ok tool=request_quote
+2026-12-18 21:27:36 [debug    ] event.relayed                  count=1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=quote.cover_note actor=ai:quotation changes=None entity=quote_version:01a28b0d-a28f-75c2-b9f1-bb8a0b2a5790 timeline=None
+2026-12-18 21:27:36 [info     ] state.changed                  action=quote.version_created actor=user:00000000-0000-7000-8000-0000000000a3 changes='kind: None -> revision; version_no: None -> 2' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=quote_version:01a28b0d-a2d5-739d-a349-282acf846d11 timeline=quote
+2026-12-18 21:27:36 [info     ] state.changed                  action=approval.opened.revision actor=user:00000000-0000-7000-8000-0000000000a3 changes=None deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=approval:01a28b0d-a2dd-757e-99b6-abb5aaee8f3d timeline=approval
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a2de-73ed-a5bd-5a040e6f51e5 recorded_type=quote.submitted.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=approval.approved actor=user:00000000-0000-7000-8000-0000000000a3 changes='status: pending -> approved' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=approval:01a28b0d-a2dd-757e-99b6-abb5aaee8f3d timeline=approval
+2026-12-18 21:27:36 [info     ] state.changed                  action=grant.issued actor=user:00000000-0000-7000-8000-0000000000a3 changes='channel: None -> whatsapp' entity=quote_send_grant:01a28b0d-a34c-7606-a166-506a49427e01 timeline=None
+2026-12-18 21:27:36 [info     ] state.changed                  action=quote.approved actor=user:00000000-0000-7000-8000-0000000000a3 changes='status: None -> approved' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=quote_version:01a28b0d-a2d5-739d-a349-282acf846d11 timeline=quote_approved
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a352-77eb-aa9a-002a3cf43abc recorded_type=quote.approved.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=grant.consumed actor=system:grant_consumer changes=None deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=quote_send_grant:01a28b0d-a34c-7606-a166-506a49427e01 timeline=quote_sent
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d2' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a380-703b-a1b2-c89497132589 recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d5' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a382-748f-ad58-e38484d3640c recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d10' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a383-760c-af90-eaf61cacc653 recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d17' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a384-722e-9916-b83ae50d73cf recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d24' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a385-758d-92f0-a83cbc9512af recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.stage_changed actor=system:grant_consumer changes='lost_reason: None -> None; stage: QUALIFIED -> QUOTATION' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=stage
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a38a-73fb-86e3-be9339b89563 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:36 [debug    ] event.relayed                  count=2 schema=crm
+2026-12-18 21:27:36 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d2 run_at=2026-11-11T06:31:00+00:00 theme=None
+2026-12-18 21:27:36 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d5 run_at=2026-11-14T06:31:00+00:00 theme=None
+2026-12-18 21:27:36 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d10 run_at=2026-11-19T06:31:00+00:00 theme=None
+2026-12-18 21:27:36 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d17 run_at=2026-11-26T06:31:00+00:00 theme=None
+2026-12-18 21:27:36 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d24 run_at=2026-12-03T06:31:00+00:00 theme=None
+2026-12-18 21:27:36 [debug    ] event.relayed                  count=6 schema=crm
+2026-12-18 21:27:36 [info     ] deal.ask                       about_open_request=False basis=none change_type=None intent=accept payment=False quantity=None
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.stage_changed actor=ai:deal_closer changes='lost_reason: None -> None; stage: QUOTATION -> NEGOTIATION' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=stage
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a3e3-7205-a0e0-c6bf6b5c9530 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=negotiation.round actor=ai:deal_closer changes=None deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=negotiation
+2026-12-18 21:27:36 [info     ] deal.verdict                   kind=accept reason= traded_for=None
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.terms_read_back actor=ai:deal_closer changes='quantity: None -> 50000.00' deal_ref=01a28b0d-a1f0-714f-b470-153a4a7e0eb3 entity=deal:01a28b0d-a1f0-714f-b470-153a4a7e0eb3 timeline=agreement
+2026-12-18 21:27:36 [debug    ] event.relayed                  count=1 schema=crm
+__________ test_scenario_2_price_negotiation_with_a_quantity_increase __________
+
+world = <tests.scenarios.world.World object at 0x728d2a321980>
+
+    async def test_scenario_2_price_negotiation_with_a_quantity_increase(world: World) -> None:
+        w = world
+        deal = await w.new_lead(qty=50_000, country="SA", city="Riyadh", name="Khalid")
+        await request_quote(w, deal)
+        (row,) = await w.sql(
+            "SELECT total, vat_rate FROM crm.quote_versions v JOIN crm.quotes q ON q.id = v.quote_id WHERE q.deal_id = :d",
+            d=deal,
+        )
+        assert (display(row[0], "AED"), row[1]) == (D("12500.00"), D(0))  # export: 0 % VAT
+        await decide(w, deal, SARA)
+        # #151 (16 Dec): the steps are whole fils, AED 0.25 -> 0.24 -> 0.23 (the SRS's 0.2433 / 0.2367 were 4 dp)
+        r1 = await w.ai(
+            deal,
+            "Too high, 0.21?",
+            [
+                BuyerAsk(intent="counter", ask_unit_price=D("0.21")),
+                "I understand. For 50,000 pieces I can offer AED 0.24 per piece. If you can increase to 70,000, I can improve it further.",
+            ],
+        )
+        assert r1 and "0.24" in r1
+        r2 = await w.ai(  # 70,000 at the last step: accepted, and the final quotation is drafted
+            deal,
+            "70,000 at 0.23.",
+            [
+                BuyerAsk(intent="counter", ask_unit_price=D("0.23"), ask_quantity=D(70_000)),
+                "Agreed: 70,000 pcs at AED 0.23, total AED 16,100.00. The final quotation follows.",
+            ],
+        )
+        assert r2 and "16,100.00" in r2
+        async with w.dbs.transaction(CRM) as s:
+            final = await quotes.latest_version(s, deal)
+>           assert final is not None and final.kind == "final" and display(final.total, "AED") == D("16100.00")
+E           AssertionError: assert (<kx.crm.models.quotes.QuoteVersion object at 0x728d1882dbd0> is not None and 'initial' == 'final'
+E             
+E             - final
+E             + initial)
+
+tests/scenarios/test_scenarios_v1.py:179: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.created actor=system:inbound:whatsapp changes='source: None -> whatsapp; stage: None -> NEW' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=deal_created
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a4c8-76db-880a-0ee6cfa60630 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:36 [info     ] deal.resolved                  deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe how=created
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.requirement_updated actor=ai:lead_qualification changes='quantity: None -> 50000' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal_requirement:01a28b0d-a4d8-76b0-88e5-1293c18df40e timeline=requirement
+2026-12-18 21:27:36 [info     ] state.changed                  action=contact.updated actor=ai:contact_capture changes='language: en -> en' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=contact:01a28b0d-a4c0-710f-8982-17d5bf9f3038 timeline=contact
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.stage_changed actor=ai:lead_qualification changes='lost_reason: None -> None; stage: NEW -> QUALIFIED' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=stage
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a4ea-7178-a7fa-328e6e6d4cc9 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.qualified actor=ai:lead_qualification changes='level: None -> full' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=None
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a4ec-7523-a384-a5855deed16f recorded_type=deal.qualified.v1 schema=crm
+2026-12-18 21:27:36 [info     ] state.changed                  action=deal.assigned actor=system:assignment changes='reason: None -> round_robin; taken_over_by: None -> None' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=assignment
+2026-12-18 21:27:36 [debug    ] event.recorded                 recorded_id=01a28b0d-a4f7-74e8-af29-d088a05e3c9f recorded_type=deal.assigned.v1 schema=crm
+2026-12-18 21:27:36 [debug    ] event.relayed                  count=4 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=quote.version_created actor=ai:quotation changes='kind: None -> initial; version_no: None -> 1' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=quote_version:01a28b0d-a564-7108-8d0a-0f21a4142327 timeline=quote
+2026-12-18 21:27:37 [info     ] state.changed                  action=approval.opened.initial actor=ai:quotation changes=None deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=approval:01a28b0d-a571-751e-97a9-47245cf27ac8 timeline=approval
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a573-75f4-946a-33fa532fdfcd recorded_type=quote.submitted.v1 schema=crm
+2026-12-18 21:27:37 [info     ] tool.call                      args=None ms=60 status=ok tool=request_quote
+2026-12-18 21:27:37 [debug    ] event.relayed                  count=1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=quote.cover_note actor=ai:quotation changes=None entity=quote_version:01a28b0d-a564-7108-8d0a-0f21a4142327 timeline=None
+2026-12-18 21:27:37 [info     ] state.changed                  action=approval.approved actor=user:00000000-0000-7000-8000-0000000000a3 changes='status: pending -> approved' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=approval:01a28b0d-a571-751e-97a9-47245cf27ac8 timeline=approval
+2026-12-18 21:27:37 [info     ] state.changed                  action=grant.issued actor=user:00000000-0000-7000-8000-0000000000a3 changes='channel: None -> whatsapp' entity=quote_send_grant:01a28b0d-a604-71cf-9555-11df47e12257 timeline=None
+2026-12-18 21:27:37 [info     ] state.changed                  action=quote.approved actor=user:00000000-0000-7000-8000-0000000000a3 changes='status: None -> approved' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=quote_version:01a28b0d-a564-7108-8d0a-0f21a4142327 timeline=quote_approved
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a60a-7194-90c8-71ec99248718 recorded_type=quote.approved.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=grant.consumed actor=system:grant_consumer changes=None deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=quote_send_grant:01a28b0d-a604-71cf-9555-11df47e12257 timeline=quote_sent
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d2' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=None
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a62f-70b6-a6fd-6ba84485684f recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d5' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=None
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a631-71c6-ad46-636271b7eeed recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d10' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=None
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a632-7735-87ca-f2c3ed08ca49 recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d17' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=None
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a633-7498-a65a-79f71c4cf8fb recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.next_action_set actor=system:grant_consumer changes='reason: None -> followup_d24' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=None
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a634-70ff-8840-1427d9afcae0 recorded_type=deal.next_action_set.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.stage_changed actor=system:grant_consumer changes='lost_reason: None -> None; stage: QUALIFIED -> QUOTATION' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=stage
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a639-722d-92b3-581c765f89e5 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:37 [debug    ] event.relayed                  count=1 schema=crm
+2026-12-18 21:27:37 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d2 run_at=2026-11-11T06:00:00+00:00 theme=None
+2026-12-18 21:27:37 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d5 run_at=2026-11-15T06:00:00+00:00 theme=None
+2026-12-18 21:27:37 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d10 run_at=2026-11-19T06:00:00+00:00 theme=None
+2026-12-18 21:27:37 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d17 run_at=2026-11-26T06:00:00+00:00 theme=None
+2026-12-18 21:27:37 [info     ] followup.scheduled             preferred_channel=whatsapp reason=followup_d24 run_at=2026-12-03T06:00:00+00:00 theme=None
+2026-12-18 21:27:37 [debug    ] event.relayed                  count=6 schema=crm
+2026-12-18 21:27:37 [info     ] deal.ask                       about_open_request=False basis=none change_type=None intent=counter payment=False quantity=None
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.stage_changed actor=ai:deal_closer changes='lost_reason: None -> None; stage: QUOTATION -> NEGOTIATION' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=stage
+2026-12-18 21:27:37 [debug    ] event.recorded                 recorded_id=01a28b0d-a69f-7715-b271-b98556fbfed8 recorded_type=deal.stage_changed.v1 schema=crm
+2026-12-18 21:27:37 [info     ] state.changed                  action=negotiation.round actor=ai:deal_closer changes=None deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=negotiation
+2026-12-18 21:27:37 [info     ] deal.verdict                   kind=counter reason=ask_for_quantity traded_for=goodwill
+2026-12-18 21:27:37 [debug    ] event.relayed                  count=1 schema=crm
+2026-12-18 21:27:37 [info     ] deal.ask                       about_open_request=False basis=none change_type=None intent=counter payment=False quantity=70000
+2026-12-18 21:27:37 [info     ] state.changed                  action=negotiation.minimum_reached actor=ai:deal_closer changes=None deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=negotiation
+2026-12-18 21:27:37 [info     ] state.changed                  action=negotiation.round actor=ai:deal_closer changes=None deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=negotiation
+2026-12-18 21:27:37 [info     ] deal.verdict                   kind=accept reason= traded_for=quantity_increase
+2026-12-18 21:27:37 [info     ] state.changed                  action=deal.terms_read_back actor=ai:deal_closer changes='quantity: None -> 70000.00' deal_ref=01a28b0d-a4c6-7689-832b-85d4682441fe entity=deal:01a28b0d-a4c6-7689-832b-85d4682441fe timeline=agreement
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+packages/kx-core-crm/tests/test_screens_db.py: 40 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 75 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 28 warnings
+tests/scenarios/test_deal_flow_d6.py: 20 warnings
+tests/scenarios/test_followups_d2.py: 78 warnings
+tests/scenarios/test_never_silent_d4.py: 69 warnings
+tests/scenarios/test_notifications_d9.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 9 warnings
+tests/scenarios/test_quote_expiry_d3.py: 128 warnings
+tests/scenarios/test_roles_d8.py: 91 warnings
+tests/scenarios/test_safety_v1.py: 84 warnings
+tests/scenarios/test_scenarios_v1.py: 149 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:252: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    raw = {k: v for k, v in (await session.execute(select(Setting.key, Setting.value))).tuples()}
+
+packages/kx-core-crm/tests/test_screens_db.py: 40 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 75 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 28 warnings
+tests/scenarios/test_deal_flow_d6.py: 20 warnings
+tests/scenarios/test_followups_d2.py: 78 warnings
+tests/scenarios/test_never_silent_d4.py: 69 warnings
+tests/scenarios/test_notifications_d9.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 9 warnings
+tests/scenarios/test_quote_expiry_d3.py: 128 warnings
+tests/scenarios/test_roles_d8.py: 91 warnings
+tests/scenarios/test_safety_v1.py: 84 warnings
+tests/scenarios/test_scenarios_v1.py: 149 warnings
+  /work/packages/kx-core-crm/src/kx/crm/_shared/settings.py:254: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    k: e for k, e in (await session.execute(select(FeatureFlag.key, FeatureFlag.enabled))).tuples()
+
+packages/kx-core-crm/tests/test_screens_db.py: 10 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 12 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 5 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_notifications_d9.py: 1 warning
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 31 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 15 warnings
+  /work/packages/kx-core-crm/src/kx/crm/catalogue/costs.py:52: SADeprecationWarning: Passing expression to ``distinct`` to generate a DISTINCT ON clause is deprecated. Use instead the ``postgresql.distinct_on`` function as an extension.
+    .distinct(ErpCost.product_id)
+
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 16 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 4 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 16 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:76: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return row.tuple()
+
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 42 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 6 warnings
+tests/scenarios/test_scenarios_v1.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:79: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return any(listed is None or price < listed for price, listed in rows.tuples())
+
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 6 warnings
+tests/scenarios/test_scenarios_v1.py: 12 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/issuing.py:98: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return {pid: (per, catalogue.brand_label(brand)) for pid, per, brand in rows.tuples()}
+
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row.tuple() method is deprecated in favor of Row._tuple(); all Row methods and library-level attributes are intended to be underscored to avoid name conflicts.  Please use Row._tuple(). (deprecated since: 2.0.19)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_screens_db.py: 3 warnings
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 2 warnings
+tests/scenarios/test_followups_d2.py: 7 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_quote_expiry_d3.py: 15 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 7 warnings
+tests/scenarios/test_scenarios_v1.py: 13 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/grants.py:154: SADeprecationWarning: The Row._tuple() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    version, deal = row.tuple()
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:121: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for a, deal_id, number, qnum, vno in (await session.execute(stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:143: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:164: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for task, number in (await session.execute(t_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:198: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(m_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[human_takeover-ai_review]
+packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_the_open_request_and_messages_on_taken_over_channels[below_range-below_minimum]
+  /work/packages/kx-core-crm/src/kx/crm/inbox/service.py:219: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for ev, number in (await session.execute(u_stmt.limit(limit))).tuples():
+
+packages/kx-core-crm/tests/test_price_list_db.py: 6 warnings
+packages/kx-core-crm/tests/test_confirm_twice_db.py: 3 warnings
+tests/scenarios/test_deal_flow_d6.py: 4 warnings
+tests/scenarios/test_followups_d2.py: 24 warnings
+tests/scenarios/test_never_silent_d4.py: 33 warnings
+tests/scenarios/test_notifications_d9.py: 4 warnings
+tests/scenarios/test_optout_d11.py: 4 warnings
+tests/scenarios/test_quote_expiry_d3.py: 36 warnings
+tests/scenarios/test_roles_d8.py: 12 warnings
+tests/scenarios/test_safety_v1.py: 41 warnings
+tests/scenarios/test_scenarios_v1.py: 63 warnings
+  /work/packages/kx-core-crm/src/kx/crm/gateway.py:577: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    .tuples()
+
+packages/kx-core-crm/tests/test_price_list_db.py::test_staleness_job_is_off_in_price_list_mode
+tests/scenarios/test_quote_expiry_d3.py::test_a_list_price_quote_has_no_end_date_and_stays_while_prices_stay
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_lasts_seven_days_then_expires_and_the_salesperson_is_told
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_a_negotiated_quote_with_changed_prices_is_re_quoted_once_unless_kept_refreshing
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:148: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+packages/kx-core-crm/tests/test_price_list_db.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 9 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:194: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    for version, deal in list((await session.execute(stmt)).tuples()):
+
+packages/kx-core-crm/tests/test_price_list_db.py: 5 warnings
+tests/scenarios/test_quote_expiry_d3.py: 40 warnings
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:105: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_deal_flow_d6.py: 1 warning
+tests/scenarios/test_followups_d2.py: 6 warnings
+tests/scenarios/test_never_silent_d4.py: 6 warnings
+tests/scenarios/test_notifications_d9.py: 1 warning
+tests/scenarios/test_optout_d11.py: 1 warning
+tests/scenarios/test_quote_expiry_d3.py: 9 warnings
+tests/scenarios/test_roles_d8.py: 3 warnings
+tests/scenarios/test_safety_v1.py: 11 warnings
+tests/scenarios/test_scenarios_v1.py: 19 warnings
+  /work/tests/scenarios/world.py:321: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:303: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_approves_the_re_quotes_a_price_change_drafted
+tests/scenarios/test_quote_expiry_d3.py::test_one_click_never_switches_the_brand
+  /work/packages/kx-core-crm/src/kx/crm/quotes/expiry.py:397: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    return list(rows.tuples())
+
+tests/scenarios/test_roles_d8.py: 30 warnings
+tests/scenarios/test_safety_v1.py: 2 warnings
+tests/scenarios/test_scenarios_v1.py: 2 warnings
+  /work/packages/kx-core-crm/src/kx/crm/approvals/service.py:348: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+tests/scenarios/test_scenarios_v1.py::test_scenario_9_the_buyer_goes_silent
+  /work/packages/kx-core-crm/src/kx/crm/deals/lost_proposals.py:68: SADeprecationWarning: The Result.tuples() method is deprecated, Row now behaves like a tuple and can unpack types directly. (deprecated since: 2.1.0)
+    ).tuples()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.87s setup    packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+1.84s call     packages/kx-core-crm/tests/test_screens_db.py::test_inbox_shows_my_approvals_and_change_requests_with_timers
+1.50s setup    tests/scenarios/test_deal_flow_d6.py::test_full_level_needs_no_name_country_or_city_on_a_verified_channel
+1.30s call     tests/scenarios/test_quote_expiry_d3.py::test_one_click_re_prices_a_rise_and_leaves_negotiated_quotes_alone
+1.28s call     tests/scenarios/test_scenarios_v1.py::test_scenario_8_md_takes_over
+1.10s call     tests/scenarios/test_deal_flow_d6.py::test_ready_to_close_only_when_approval_2_approves_the_final_quote
+1.06s call     tests/scenarios/test_scenarios_v1.py::test_scenario_10_the_buyer_tries_to_trick_the_ai
+1.02s call     tests/scenarios/test_scenarios_v1.py::test_scenario_3_buyer_insists_below_the_minimum
+1.01s call     tests/scenarios/test_quote_expiry_d3.py::test_a_price_rise_expires_the_quote_and_drafts_the_re_quote
+0.94s call     tests/scenarios/test_roles_d8.py::test_a_below_minimum_request_notifies_the_manager_and_the_md
+=========================== short test summary info ============================
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_1_happy_path_website_to_won
+FAILED tests/scenarios/test_scenarios_v1.py::test_scenario_2_price_negotiation_with_a_quantity_increase
+exit=1

@@ -4,7 +4,7 @@ site map and knowledge base are filled (they are empty until something is publis
 Inputs are the website's own data files, unchanged (github.com/rizwankairoxaitech/Arifa-Pack `src/data/`):
 
 * `catalogue.json`: `{families: [{id, name, short, clip, blurb}], products: [{id, family, ref, name, code,
-  qty, range?, href}]}` (8 families, 78 products);
+  qty, range?, href}]}` (8 families, 78 products; `qty` becomes "Pieces per unit", #353);
 * `clients.json` (optional): industries, stories and client logos, all marked "sample" until Arifa approves;
 * a `seed` (the client app's JSON): site settings, the page layouts with their section ids (= the site's DOM
   ids), the factory-tour chapters, the quality-line stations, family synonyms per language, which products
@@ -89,7 +89,7 @@ def _product_docs(
             "ref": p["ref"],
             "code": p.get("code") if p.get("code") not in (None, "", "—", "-") else None,
             "name": p["name"],
-            "qty": p.get("qty"),
+            "specs": {"pieces_per_carton": p["qty"]} if p.get("qty") else {},  # #353: the packing text
             "range": p.get("range", "trade"),
             "legacy_paths": [href if href.startswith("/") else f"/{href}"] if href else [],
             "erp_match": erp_match.get(p["id"]),  # D61: how its ERP items are recognised

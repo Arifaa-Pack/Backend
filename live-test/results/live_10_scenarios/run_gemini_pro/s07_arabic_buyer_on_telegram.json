@@ -1,0 +1,176 @@
+{
+ "key": "s07_arabic_buyer_on_telegram",
+ "title": "Arabic-speaking buyer (Telegram; WhatsApp is not live yet)",
+ "channels": [
+  "telegram",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the platform accepts Telegram's updates",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "the AI answers in Arabic",
+   "ok": true,
+   "detail": "[['أهلاً بك، أنا المساعد الذكي لشركة أريفا، ويسعدنا خدمة مطاعمكم في الرياض. نصنع حاويات الألمنيوم بعدة أحجام وأشكال. أي حجم أو شكل تبحثون عنه، وكم الكمية التي تحتاجونها؟', 'Welcome, I am the smart assistant of Arifa company, and we are happy to serve your restaurants in Riyadh. We manufacture alumin"
+  },
+  {
+   "label": "#323: the salesperson reads every Arabic line in English on the timeline",
+   "ok": true,
+   "detail": "[['message_out', 'Thank you, Mr. Khalid, I have recorded your name and the company. However, it seems the phone number has a typing error, so could you kindly review it and send it again?'], ['message_in', 'My name is Khaled Al-Otaibi, Riyadh Restaurants Company, and my phone number is +966501234567'], ['message_out', 'Okay, I have registered the round aluminum container 3180 with a quantity of 80"
+  },
+  {
+   "label": "the bot's replies went out to the real Telegram service (refused there: a test chat)",
+   "ok": true,
+   "detail": "[['failed', 'HTTP 400 Bad Request: chat not found', ''], ['failed', 'HTTP 400 Bad Request: chat not found', ''], ['failed', 'HTTP 400 Bad Request: chat not found', '']]"
+  }
+ ],
+ "steps": [
+  "19:43:22 UTC  Telegram update delivered to the platform's webhook -> 200",
+  "19:43:49 UTC  Telegram update delivered to the platform's webhook -> 200",
+  "19:44:16 UTC  Telegram update delivered to the platform's webhook -> 200",
+  "19:44:42 UTC  Telegram sends: failed/HTTP 400 Bad Request: chat not found/; failed/HTTP 400 Bad Request: chat not found/; failed/HTTP 400 Bad Request: chat not found/"
+ ],
+ "conversation": [
+  {
+   "channel": "telegram",
+   "buyer": "مرحبا، نحتاج حاويات ألمنيوم لمطاعمنا في الرياض",
+   "webhook_status": 200
+  },
+  {
+   "channel": "telegram",
+   "buyer": "نريد الحاوية الألمنيوم الدائرية 3180، الكمية 40000 قطعة",
+   "webhook_status": 200
+  },
+  {
+   "channel": "telegram",
+   "buyer": "اسمي خالد العتيبي، شركة مطاعم الرياض، ورقم هاتفي +966501234567",
+   "webhook_status": 200
+  },
+  {
+   "channel": "telegram",
+   "ai": "أهلاً بك، أنا المساعد الذكي لشركة أريفا، ويسعدنا خدمة مطاعمكم في الرياض. نصنع حاويات الألمنيوم بعدة أحجام وأشكال. أي حجم أو شكل تبحثون عنه، وكم الكمية التي تحتاجونها؟",
+   "english": "Welcome, I am the smart assistant of Arifa company, and we are happy to serve your restaurants in Riyadh. We manufacture aluminum containers in various sizes and shapes. What size or shape are you looking for, and what quantity do you need?"
+  },
+  {
+   "channel": "telegram",
+   "ai": "تمام، سجلت الحاوية الألمنيوم الدائرية 3180 بكمية 80 وحدة (40,000 قطعة)، والوحدة الواحدة 500 قطعة. الأسعار تأتيكم في عرض السعر.\nهل تحتاجون الغطاء الدائري المناسب لها أيضاً؟",
+   "english": "Okay, I have registered the round aluminum container 3180 with a quantity of 80 units (40,000 pieces), and each unit is 500 pieces. The prices will come to you in the quotation.\nDo you need the matching round lid for it as well?"
+  },
+  {
+   "channel": "telegram",
+   "ai": "شكراً لك أستاذ خالد، سجلت اسمك والشركة. لكن يبدو أن رقم الهاتف فيه خطأ في الكتابة، فهل تتفضل بمراجعته وإرساله مرة أخرى؟",
+   "english": "Thank you, Mr. Khalid, I have recorded your name and the company. However, it seems the phone number has a typing error, so could you kindly review it and send it again?"
+  }
+ ],
+ "deals": [
+  "D-2026-00051"
+ ],
+ "notes": [
+  "The test chat does not exist on Telegram (nobody was available to start the bot), so Telegram refuses the bot's replies ('chat not found'); the replies themselves are on the deal timeline."
+ ],
+ "started": "2026-12-16T19:43:20+00:00",
+ "passed": true,
+ "finished": "2026-12-16T19:44:44+00:00",
+ "models": "Gemini Pro: replies and reading both gemini-pro-latest (KX_APP_GEMINI_MODEL_FAST and _SMART); Claude is the platform's standby",
+ "ai_runs": [
+  {
+   "at": "19:43:28",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 7732,
+   "tokens_in": 17168,
+   "tokens_out": 300,
+   "cost_usd": "0.037336",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"حاويات ألمنيوم\", \"family\": \"Aluminium Containers\"}",
+     "result": "No single product matches those words. Arifa makes: Aluminium Containers, Aluminium Foil, Aluminium Platters, Cups & Trays, Aluminium Pots, Microwave Products, Cutlery, Cling Film. Tell the buyer briefly what Arifa makes (from this list) and ask which one they need. Never say that you searched or th"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"application\": \"restaurants\", \"product_text\": \"Aluminium Containers\", \"delivery_city\": \"Riyadh\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:43:55",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 17693,
+   "tokens_in": 38707,
+   "tokens_out": 473,
+   "cost_usd": "0.082144",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"3180\"}",
+     "result": "tray-3180 | Aluminium Tray | ref 3180 | cups-trays | 1 × 500 pcs | trade"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"tray-3180\"}",
+     "result": "- 3180 ALUMINIUM CONTAINER ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-01-ARF-1X500-PCS\n- 3180 LID ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-03-ARF-1X500-PCS\nTalk about q"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"units\": 80, \"product_sku\": \"3180-01-ARF-1X500-PCS\", \"product_text\": \"3180 Aluminium Container Round\", \"delivery_city\": \"Riyadh\", \"requirement_id\": \"01a28061-a2dd-71a4-beb5-555eefc5c0a0\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "19:44:22",
+   "graph": "conversation",
+   "role": "lead_qualification",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 12597,
+   "tokens_in": 19918,
+   "tokens_out": 376,
+   "cost_usd": "0.043596",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"qualified\":false,\"missing_fields\":[\"contact_phone_or_email\",\"needed_by\"],\"level\":null}"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"خالد العتيبي\", \"phone\": \"+966501234567\", \"company\": \"شركة مطاعم الرياض\"}}",
+     "result": "saved the rest, but the phone belongs to another saved buyer. Ask the visitor ONCE to check the phone (a typing slip is common); never say whose it is and never ask for it again after that. If they say it is right, say exactly: رقم الهاتف هذا مسجّل لدينا مسبقاً ببريد إلكتروني مختلف، لذلك لا يمكننا ا"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"delivery_city\": \"Riyadh\", \"requirement_id\": \"01a28061-a2dd-71a4-beb5-555eefc5c0a0\", \"delivery_country\": \"SA\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  }
+ ]
+}

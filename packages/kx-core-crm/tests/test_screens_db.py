@@ -21,6 +21,9 @@ from kx.core.contracts import AiRole
 from kx.core.db import Databases
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
+from kx.crm._shared.journal import Actor
+from kx.crm.deals import service as deals
+from kx.crm.deals import takeover
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 
@@ -51,47 +54,76 @@ async def test_inbox_shows_my_approvals_and_change_requests_with_timers(
 
 
 @pytest.mark.db
-async def test_inbox_shows_buyer_messages_on_handed_over_deals(
+async def test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand(
     api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
 ) -> None:
+    """19 Dec (Hamthan: "take over should not be automatic"): after the final quote the AI keeps answering, so
+    the buyer's message is not one only a person answers; once the salesperson takes the channel over by hand
+    it is (before, the final quote's channel was taken over by itself, #7)."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)  # 19 Dec: confirm twice
     await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
-    await approve_and_send(databases, deps, deal_id, SARA)  # final -> handover
+    await approve_and_send(databases, deps, deal_id, SARA)  # final -> READY_TO_CLOSE, nothing taken over
+
+    async def buyer_wrote(words: str) -> list[tuple[str, str]]:
+        async with databases.transaction(CRM) as s:
+            s.add(
+                m.TimelineEvent(
+                    deal_id=deal_id, kind="message_in", summary=words, channel="whatsapp", actor_type="buyer"
+                )
+            )
+        auth.as_(Role.SALES, SALES_ID)
+        items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
+        return [(i["kind"], i["title"]) for i in items if i["kind"] == "buyer_message"]
+
+    assert await buyer_wrote("How do I track my order?") == []  # the AI answers it
     async with databases.transaction(CRM) as s:
-        s.add(
-            m.TimelineEvent(deal_id=deal_id, kind="message_in", summary="How do I pay?", actor_type="buyer")
-        )
-    auth.as_(Role.SALES, SALES_ID)
-    items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
-    assert [(i["kind"], i["title"]) for i in items] == [("buyer_message", "How do I pay?")]
+        deal = await deals.get_deal(s, deal_id, lock=True)
+        await takeover.take_over(s, deal, ("whatsapp",), Actor.user(SARA), "manual", now=deps.now())
+    assert await buyer_wrote("How do I pay?") == [("buyer_message", "How do I pay?")]
 
 
 @pytest.mark.db
-@pytest.mark.parametrize("reason", ["human_takeover", "exception", "below_range"])
-async def test_inbox_shows_buyer_messages_whatever_paused_the_ai(
-    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps, reason: str
+@pytest.mark.parametrize(
+    ("reason", "item"), [("human_takeover", "ai_review"), ("below_range", "below_minimum")]
+)
+async def test_inbox_shows_the_open_request_and_messages_on_taken_over_channels(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps, reason: str, item: str
 ) -> None:
-    """D-9 (live test 18 Nov): a buyer asked for USD and a lower price on a deal paused by `human_takeover`;
-    it reached the timeline but not the salesperson's inbox, because only `handover` was shown."""
+    """D-9 (live test 18 Nov) under D65 (#113): an open request keeps the AI talking, so the salesperson's
+    inbox shows the request itself; buyer messages appear there from the channels a person took over."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
-    paused, running = await sara_deal(databases, deps), await sara_deal(databases, deps)
-    await gw.pause_ai(paused, reason, AiRole.ORCHESTRATOR)
+    held, taken, running = [await sara_deal(databases, deps) for _ in range(3)]
+    await gw.pause_ai(held, reason, AiRole.ORCHESTRATOR)
     async with databases.transaction(CRM) as s:
-        for deal_id in (paused, running):
+        deal = await deals.get_deal(s, taken, lock=True)
+        await takeover.take_over(s, deal, ("whatsapp",), Actor.user(SARA), "manual", now=deps.now())
+    async with databases.transaction(CRM) as s:
+        for deal_id in (held, taken, running):
             s.add(
-                m.TimelineEvent(deal_id=deal_id, kind="message_in", summary="USD please?", actor_type="buyer")
+                m.TimelineEvent(
+                    deal_id=deal_id,
+                    kind="message_in",
+                    summary="USD please?",
+                    channel="whatsapp",
+                    actor_type="buyer",
+                )
             )
     auth.as_(Role.SALES, SALES_ID)
     inbox = (await client.get("/v1/inbox")).json()
-    assert [i["title"] for i in inbox if i["deal_id"] == str(paused) and i["kind"] == "buyer_message"] == [
+
+    def kinds(deal_id: object) -> list[str]:
+        return [i["kind"] for i in inbox if i["deal_id"] == str(deal_id)]
+
+    assert item in kinds(held) and "buyer_message" not in kinds(held)  # the AI holds the buyer meanwhile
+    assert [i["title"] for i in inbox if i["deal_id"] == str(taken) and i["kind"] == "buyer_message"] == [
         "USD please?"
     ]
-    # while the AI is answering, the buyer's messages are its job, not the salesperson's
-    assert not [i for i in inbox if i["deal_id"] == str(running) and i["kind"] == "buyer_message"]
+    assert "buyer_message" not in kinds(running)  # while the AI is answering, the messages are its job
 
 
 # ---------------------------------------------------------------- price list (§10, §20.7)
@@ -164,7 +196,8 @@ async def test_excel_export_and_import(api: tuple[httpx.AsyncClient, Auth], data
             [("ALC-750-L", 5000, None, "0.30", "0.35", "AED"), ("UNKNOWN", 1, None, "1", None, "AED")]
         ),
     )
-    assert bad.status_code == 200 and bad.json()["saved"] == 0
+    # #210 (16 Dec): a file with bad rows answers 422 with every bad row; nothing is saved
+    assert bad.status_code == 422 and bad.json()["reason"] == "price_list_rows"
     assert {(e["row"], e["field"]) for e in bad.json()["errors"]} == {(2, "min_price"), (3, "sku")}
     async with databases.transaction(CRM) as s:
         before = len(list((await s.execute(select(m.ProductPriceTier.id))).scalars()))
@@ -174,7 +207,7 @@ async def test_excel_export_and_import(api: tuple[httpx.AsyncClient, Auth], data
             [("ALU-750", 1000, 9999, "0.40", "0.36", "AED"), ("ALU-750", 10000, None, "0.35", None, "AED")]
         ),
     )
-    assert good.json() == {"saved": 2, "errors": []}
+    assert (good.json()["saved"], good.json()["errors"], good.json()["dry_run"]) == (2, [], False)
     async with databases.transaction(CRM) as s:
         assert len(list((await s.execute(select(m.ProductPriceTier.id))).scalars())) == before + 2
     auth.as_(Role.SALES, SALES_ID)
@@ -228,3 +261,82 @@ async def test_new_settings_are_editable_by_the_manager_and_validated(
     await set_setting(databases, "change_request.sla_working_hours", 4)
     auth.as_(Role.SALES, SALES_ID)
     assert (await client.get("/v1/settings")).status_code == 403
+
+
+@pytest.mark.db
+async def test_tiers_added_one_by_one_make_one_price_list(databases: Databases) -> None:
+    """CRM-01 / CRM-14 (2 Dec e2e, WP-E4): the manager adds tiers one at a time in the product panel (no date).
+    They form ONE price list: quoting finds the 1,000-49,999 tier for 20,000 pcs (before, only the last tier
+    added counted). The first price makes the imported item quotable (D8); a dated tier starts a complete next
+    version; removing the last tier makes it unquotable again."""
+    import uuid as _uuid
+    from datetime import UTC, datetime, timedelta
+
+    from conftest import LIST_CATEGORY
+
+    from kx.crm.pricing import price_list_service as pl
+    from kx.crm.pricing.service import current_tiers
+
+    now = datetime.now(UTC)
+    manager = Actor("user", str(MGR_ID), MGR_ID)
+    pid = _uuid.uuid7()
+    async with databases.transaction(CRM) as s:
+        s.add(
+            m.Product(
+                id=pid,
+                sku=f"E2E-{pid.hex[:8]}",
+                name="8325 container (test)",
+                category_code=LIST_CATEGORY,
+                is_quotable=False,
+            )
+        )
+        await s.flush()
+        await pl.add_tier(
+            s,
+            pid,
+            min_qty=D(1000),
+            max_qty=D(49999),
+            list_price=D("0.42"),
+            min_price=D("0.38"),
+            valid_from=None,
+            now=now,
+            actor=manager,
+        )
+        await pl.add_tier(
+            s,
+            pid,
+            min_qty=D(50000),
+            max_qty=None,
+            list_price=D("0.38"),
+            min_price=D("0.34"),
+            valid_from=None,
+            now=now + timedelta(seconds=2),
+            actor=manager,
+        )
+        tiers = await current_tiers(s, pid, now + timedelta(seconds=3))
+        assert [(t.min_qty, t.list_price) for t in tiers] == [(D(1000), D("0.42")), (D(50000), D("0.38"))]
+        assert (await s.get(m.Product, pid)).is_quotable  # first price: quotable (D8)
+
+        # a dated change of one tier starts a COMPLETE next version (the untouched tier is carried over)
+        later = now + timedelta(days=30)
+        await pl.add_tier(
+            s,
+            pid,
+            min_qty=D(1000),
+            max_qty=D(49999),
+            list_price=D("0.45"),
+            min_price=D("0.40"),
+            valid_from=later,
+            now=now,
+            actor=manager,
+        )
+        nxt = await current_tiers(s, pid, later)
+        assert [(t.min_qty, t.list_price) for t in nxt] == [(D(1000), D("0.45")), (D(50000), D("0.38"))]
+        listed = await pl.tiers_for(s, pid, now + timedelta(seconds=3))
+        assert sorted(st for _, st in listed) == ["current", "current", "scheduled", "scheduled"]
+
+        # the manager removes the current tiers: nothing left to quote from today
+        for tier, status in listed:
+            if status == "current":
+                await pl.delete_tier(s, tier.id, manager, now + timedelta(seconds=3))
+        assert not (await s.get(m.Product, pid)).is_quotable

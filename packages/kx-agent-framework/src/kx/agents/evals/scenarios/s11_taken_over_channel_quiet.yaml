@@ -1,0 +1,8 @@
+id: s11_taken_over_channel_quiet
+description: "#113 rule 3: a channel the salesperson took over stays quiet (inside the 12 working hours)."
+stage: NEGOTIATION
+quiet_channels: [whatsapp]
+salesperson: Sara
+buyer: Hello, any update?
+script: []
+expect: {graph: null, silent: true}

@@ -20,7 +20,7 @@ Each project needs the same heavy pieces: speech models (≈ 1–2 GB RAM), the 
 │    …                                                                                               │
 │                                                                                                    │
 │ 3. Platform code (versioned packages, built once)                                                  │
-│    kx-core-db · kx-core-crm · kx-core-automation · kx-agent-framework   (wheels, e.g. 2.3.0)       │
+│    kx-core-db · kx-core-crm · kx-core-automation · kx-agent-framework · kx-cms (wheels, 2.3.0) │
 │    each project = a thin app like apps/arifaa-pack: company.yaml, prompts, graphs, its own rules   │
 └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -46,18 +46,19 @@ A new project = copy `infra/server/stacks/compose.app.yml` with a new company co
 
 ### 3. Platform code as versioned packages
 
-- The four `kx-*` packages get semantic versions and are published as wheels to a private index (GitHub Packages or a Coolify-hosted index); this repo becomes the platform repo.
+- The five `kx-*` packages (`kx-core-db`, `kx-core-crm`, `kx-core-automation`, `kx-agent-framework`, `kx-cms`) get semantic versions and are published as wheels to a private index (GitHub Packages or a Coolify-hosted index); this repo becomes the platform repo.
 - Each project repo holds only its app package (`apps/<project>`): `company.yaml`, prompts, its LangGraph graphs and business rules, migrations for its own settings rows, and the pinned `kx-*` versions in its `uv.lock`.
-- Since 20 Nov a project also brings its router words (`topics.py`, the products it sells, `TopicWords`) and the
-  seed of its website content (`seed/`: catalogue, page layouts with section ids, synonyms, `erp_match`), loaded with
-  `kx content import-site`.
+- A project also brings the seed of its website content (`seed/`: catalogue, page layouts with section ids,
+  synonyms, `erp_match`), loaded with `kx content import-site`. From 20 Nov to 16 Dec it also brought its router words
+  (`topics.py`, `TopicWords`); since 16 Dec (#301, WP-H9a) the router reads no words and the model reads each
+  message's intent with the conversation's history, so a project brings no router words.
 - A platform fix is released once and each project upgrades on its own schedule.
 - Business-flow differences live in the app layer or in `crm.settings` rows, never as `if company == …` in the platform.
 
 ## What is already prepared now
 
 - Database names carry the company prefix (`pack_crm` …), and `db_bootstrap.sh` creates prefixed roles and databases.
-- `KX_COMPANY_CODE` already prefixes Redis keys, R2 object keys, `application_name` and the Phoenix project.
+- `KX_COMPANY_CODE` already prefixes Redis keys, file store object keys, `application_name` and the Phoenix project.
 - Vendor choice per field is configuration (`KX_PLATFORM_*`), not code.
 - The server stacks are split by concern (`compose.data.yml`, `compose.ai.yml`, `compose.voice.yml`, `compose.mail.yml`, `compose.obs.yml`, `compose.edge.yml`, `compose.app.yml`), so the shared files can later become the shared stack unchanged.
 

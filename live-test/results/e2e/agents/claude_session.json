@@ -1,0 +1,66 @@
+{
+ "started": "2026-12-02 23:21:15",
+ "steps": [
+  {
+   "step": "enquiry",
+   "sent": "Hi, I need 20,000 pieces of the 8325 aluminium container with lids, delivery to Dubai.",
+   "reply": [
+    "Hello, thank you for reaching out. I'm the company's AI assistant, so I can help you get started and pass everything to our sales team.  The 8325 aluminium container with its matching lid is available, and Arifa can supply it. It comes in packs of 1,000 pieces, so 20,000 pieces would be 20 packs. I've noted delivery to Dubai, United Arab Emirates.  To prepare your quotation, could you tell me:  1. Is 20,000 pieces the full quantity you need, or is it a first order? 2. Do you need the containers and lids as one set, or are the lids a separate quantity? 3. When do you need the goods delivered? 4. What will the containers be used for? For example, food packaging. This helps us confirm the right fit.  Once I have these details, I can put together the quotation. A salesperson reviews every quotation before it goes out."
+   ],
+   "kinds": [
+    "reply"
+   ],
+   "deal": "NEW|true|-",
+   "spent_usd": 0.0245
+  },
+  {
+   "step": "details",
+   "sent": "My name is Ahmed Test from QA Catering LLC, email qa.catering@example.com. Please send me your quotation.",
+   "reply": [
+    "Hello Ahmed Test, this is a live-test template requirement_summary."
+   ],
+   "kinds": [
+    "summary_pdf"
+   ],
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0245
+  },
+  {
+   "step": "answers",
+   "sent": "The container with the lid together as one set. It is for hot takeaway meals, no printing. Delivery to Al Quoz, Dubai, within the next two weeks.",
+   "reply": [
+    "Our sales team is reviewing your request and will get back to you as soon as possible. Meanwhile, would you like a sample or the lid option?"
+   ],
+   "kinds": [
+    "reply"
+   ],
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0245
+  },
+  {
+   "step": "quote please",
+   "sent": "That's all. Please prepare the quotation for the 20,000 sets.",
+   "reply": [
+    "Let me check with our sales team."
+   ],
+   "kinds": [
+    "reply"
+   ],
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0245
+  },
+  {
+   "step": "quote requested, no change request before the quote",
+   "change_requests": "2",
+   "quote_versions": "0",
+   "pricing_needed_tasks": "0",
+   "deal": "QUALIFIED|true|-",
+   "spent_usd": 0.0245
+  }
+ ],
+ "buyer": "97150*******",
+ "deal_id": "01a237e1-da7a-732e-b79c-34440efaeadf",
+ "stopped": "no quote version: the salesperson prices it (basic qualification, D68)",
+ "runs": "3 runs, $0.0021, models claude-haiku-5-5,claude-sonnet-5-5",
+ "spent_usd_today": 0.0245
+}

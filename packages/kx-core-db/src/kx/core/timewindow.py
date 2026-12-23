@@ -10,6 +10,28 @@ from typing import Final
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ISO_WEEKDAYS_ALL = frozenset(range(1, 8))
+DEFAULT_ZONE: Final = "Asia/Dubai"  # a new contact's zone until their own is known
+# SRS §23 scenario 9 (17 Dec live test): a buyer's contact hours are their own country's. One zone per country
+# (Arifa's markets); a country with several zones has no entry and keeps the default.
+COUNTRY_ZONES: Final[dict[str, str]] = {
+    "AE": "Asia/Dubai",
+    "SA": "Asia/Riyadh",
+    "OM": "Asia/Muscat",
+    "QA": "Asia/Qatar",
+    "KW": "Asia/Kuwait",
+    "BH": "Asia/Bahrain",
+    "IQ": "Asia/Baghdad",
+    "JO": "Asia/Amman",
+    "LB": "Asia/Beirut",
+    "YE": "Asia/Aden",
+    "EG": "Africa/Cairo",
+    "IN": "Asia/Kolkata",
+    "PK": "Asia/Karachi",
+    "BD": "Asia/Dhaka",
+    "LK": "Asia/Colombo",
+    "TR": "Europe/Istanbul",
+    "GB": "Europe/London",
+}
 _LANGUAGE_TAG: Final = re.compile(r"[a-z]{2,3}(-[a-z0-9]{2,8})*")
 
 
@@ -24,6 +46,11 @@ def valid_timezone(name: str) -> bool:
     except ZoneInfoNotFoundError, ValueError, OSError:
         return False
     return True
+
+
+def zone_for_country(country: str | None) -> str | None:
+    """The zone of an ISO country code ("SA" -> "Asia/Riyadh"), or None when not one zone we know."""
+    return COUNTRY_ZONES.get((country or "").strip().upper())
 
 
 def language_tag(value: str) -> str | None:

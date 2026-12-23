@@ -1,0 +1,8 @@
+OpenAPI operations: 202; collection routes (all folders but 14): 202; negative tests: 18
+  Kairox-Website: 13 requests
+  Kairox-CMS: 45 requests
+  Kairox-Automation: 34 requests
+  Kairox-CRM: 163 requests
+wrote C:\Users\head user\Desktop\Hamthan\Clinets\client-4-aluminium-coil\kairox-platform-v1\kairox-platform\docs\handoff\postman and C:\Users\head user\Desktop\Hamthan\Clinets\client-4-aluminium-coil\kairox-platform-v1\kairox-platform\docs\handoff\endpoints.json
+CRM_API.md: 128 paths; WEBSITE_API.md: 8 paths; CMS_API.md: 26 paths
+hand-off pack written to C:\Users\head user\Desktop\Hamthan\Clinets\client-4-aluminium-coil\kairox-platform-v1\kairox-platform\docs\handoff

@@ -1,0 +1,62 @@
+{
+ "steps": [
+  {
+   "name": "Move to Negotiation from the deal page (with a reason)",
+   "ok": true,
+   "status": 200,
+   "toast": "D-2026-00009 moved to Negotiation"
+  },
+  {
+   "name": "Ready to close is refused without an approved final quote (#104, rules.py)",
+   "ok": true,
+   "status": 422,
+   "excerpt": "{\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"READY_TO_CLOSE needs the final quote approved (Approval 2)\",\"instance\":\"/v1/deals/01a237a2-89c2-7357-8205-f898845c9d5c/stage\"}",
+   "toast": "READY_TO_CLOSE needs the final quote approved (Approval 2)"
+  },
+  {
+   "name": "buyer's acceptance e-mail submitted from the local mailbox (JMAP)",
+   "ok": true,
+   "identityId": true,
+   "email": "created",
+   "submission": "created"
+  },
+  {
+   "name": "the buyer's e-mail reached the deal (inbound on the timeline)",
+   "ok": true,
+   "rows": [
+    "17:01:26 system email message_in_unverified: Sender not verified: Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC\n\nHello,\n\nThank you. We accept your quotation Q-2026-00002: 75,000 pcs of the 8325 aluminium container at AED 0.30 per"
+   ]
+  },
+  {
+   "name": "the AI drafted the FINAL quote for the salesperson's Approval 2 (§14)",
+   "ok": false,
+   "note": "Not a product failure in this environment: the buyer mail was submitted on the local Stalwart and failed sender verification, so it was stored as message_in_unverified (M8, kx/crm/jobs.py:69 and :376) and the AI never answers such a message; no final version can be made from the CRM (only the AI drafts kind=final: quotes/service.py:607-669, negotiation/service.py:665), so READY_TO_CLOSE (rules.py:69-70), PAYMENT, WON and the order steps could not be reached."
+  }
+ ],
+ "stageAtStart": "QUOTATION",
+ "shotRtcRefused": "live-test/results/e2e/crm/07e_ready_to_close_refused.png",
+ "buyerEmail": {
+  "identityId": true,
+  "email": "created",
+  "submission": "created"
+ },
+ "timelineSinceBuyerMail": [
+  "17:01:26 system email message_in_unverified: Sender not verified: Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC\n\nHello,\n\nThank you. We accept your quotation Q-2026-00002: 75,000 pcs of the 8325 aluminium container at AED 0.30 per"
+ ],
+ "dealAfterBuyer": {
+  "stage": "NEGOTIATION",
+  "ai_enabled": true,
+  "open_request": null,
+  "taken_over_channels": [],
+  "ai_summary": null
+ },
+ "shotAfterBuyer": "live-test/results/e2e/crm/07e_deal_after_buyer_accepts.png",
+ "buyerMailbox": [
+  "2026-12-02T17:01:26Z Re: Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC [0 att] Hello,\n\nThank you. We accept your quotation Q-2026-00002: 75,000 pcs of the 8325 aluminium container at AED 0.30 per piece, total AED 23,625.00 including VAT.\nP",
+  "2026-12-02T16:48:22Z Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC [1 att] Hi E2E Buyer Two,\n\nHere is your updated quotation Q-2026-00002 for 75,000 pcs 8325 ALUMINIUM CONTAINER (8325-01-ARF-1X1000-PCS): AED 23,625.00, valid until 2026",
+  "2026-12-02T16:42:17Z Arifaa Pack Requirement Summary D-2026-00009 [1 att] Hi E2E Buyer Two, here's the summary of what we discussed — 60,000 8325 ALUMINIUM CONTAINER, delivery to Dubai. Our team is preparing your quotation.\n"
+ ],
+ "failedCalls": [
+  "stage POST /v1/deals/01a237a2-89c2-7357-8205-f898845c9d5c/stage 422 {\"type\":\"https://errors.kairox.ai/rule_violation\",\"title\":\"Business rule violated\",\"status\":422,\"detail\":\"READY_TO_CLOSE needs the final quote approved (Approval 2)\",\"instance\":\"/v1/deals/01a237a2-89c2-7357-8205-f898845c9d5c/stage\"}"
+ ]
+}

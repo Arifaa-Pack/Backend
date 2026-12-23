@@ -1,0 +1,19 @@
+# ~/secrets/stacks.conf on the Arifa cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md step K7).
+# Read by kx-stack.sh (bash). Which stacks run, in start order, and which services of the stacks that hold more
+# than the server runs today. Add a stack or a service here when its step comes (docs/DEDICATED_SERVER_SETUP.md
+# Part 9), then run `kxs up`.
+
+# storage before data (WAL-G pushes to MinIO), data before app, mail before app (the app polls Stalwart)
+KX_STACKS="storage data ai mail app web"
+
+# app stack: add "voice" when calls start (and the voice stack above, and "speech" below)
+KX_APP_SERVICES="api worker worker-ai beat"
+
+# web stack: crm-web and cms-web first; add "web" when Arifa approves moving arifa.parts to the new website
+KX_WEB_SERVICES="crm-web cms-web"
+
+# ai stack: add "speech" when calls start
+KX_AI_SERVICES="embeddings"
+
+# the only images a deploy may run: <prefix>/app, <prefix>/website, <prefix>/crm, <prefix>/cms
+KX_IMAGE_PREFIX="ghcr.io/arifaa-pack"

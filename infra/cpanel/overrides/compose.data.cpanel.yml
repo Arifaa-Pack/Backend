@@ -1,0 +1,13 @@
+# The cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md): compose.data.yml as user kx with rootless Podman.
+# Used with the base file by infra/cpanel/kx-stack.sh, never alone.
+services:
+  postgres:
+    # Built once on the server (podman build -t localhost/kairox/postgres:18 ~/kairox/infra/server/postgres). The full
+    # name matters: Podman's Docker API completes a short name with docker.io, so `kairox/postgres:18` would look for
+    # (and could pull) someone else's image from Docker Hub instead of ours.
+    image: localhost/kairox/postgres:18
+    pull_policy: never
+    oom_score_adj: !reset null   # a user without root cannot lower it (the base file's -900)
+    logging: !override { driver: journald }
+  pgbouncer:
+    logging: !override { driver: journald }

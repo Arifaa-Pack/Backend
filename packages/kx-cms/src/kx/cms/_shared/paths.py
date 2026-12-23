@@ -54,6 +54,26 @@ def family_path(family_id: str) -> str:
     return f"/products?family={family_id}"
 
 
+def preview_path(
+    collection: str, key: str, data: dict[str, Any] | None, *, product_pages: bool, locale: str = "en"
+) -> str:
+    """WP-E10 (CMS-PREVIEW): the page an editor's preview opens on, by the same rules as the site map and the
+    publish-time revalidation. `data` = the document's English content (the draft's, so an edited page
+    `path` is honoured). A collection without a page of its own opens the first page that shows it (stations
+    and certificates -> /quality, FAQs -> /); site settings and unknown collections open the home page."""
+    if collection == "pages":
+        path = page_path(key, data)
+    elif collection == "products":
+        path = product_path(key, product_pages=product_pages)
+    elif collection == "families":
+        path = family_path(key)
+    elif collection in READ_BY:
+        path = PAGE_PATHS[READ_BY[collection][0]]
+    else:
+        path = PAGE_PATHS["home"]
+    return ar(path) if locale == "ar" else path
+
+
 def both(path: str) -> list[str]:
     return [path, ar(path)]
 

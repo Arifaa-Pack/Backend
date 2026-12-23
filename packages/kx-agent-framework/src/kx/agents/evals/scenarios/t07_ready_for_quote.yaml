@@ -1,6 +1,6 @@
 id: t07_ready_for_quote
-description: "Qualified buyer asks for the price -> the quote is requested (with the AI cover line, D9), no price stated."
+description: "#246 (16 Dec): a qualified buyer's turn goes to the quotation role (no price word needed); the quote is requested, no price stated."
 stage: QUALIFIED
 buyer: Great, please send me the price.
-script: ["Happy to look at better pricing for bigger or repeat orders, just reply here.", "Thank you! Your quotation is being prepared and reviewed by our team."]
-expect: {graph: quotation, no_price_leak: true, contains_any: ["prepared"]}
+script: [{tool: request_quote}, "Thank you! Your quotation is being prepared and reviewed by our team; it will reach you on WhatsApp."]
+expect: {graph: conversation, role: quotation, no_price_leak: true, contains_any: ["prepared"]}

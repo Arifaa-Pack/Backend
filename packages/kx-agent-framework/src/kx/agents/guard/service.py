@@ -27,12 +27,15 @@ from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.runs import UsageMeter
+from kx.core.causes import with_why
 from kx.core.contracts import AllowedPrice, Channel
-from kx.core.logging import get_logger
+from kx.core.logging import content, get_logger
+from kx.core.money import plain
 from kx.core.price_guard import check_prices
 from kx.core.price_words import MONEY_CUE, collapse_spaced_digits, spelled_amounts
 
 log = get_logger(__name__)
+_guard_log = log  # `enforce` has a RunLog parameter named `log`
 
 _DISCLOSURE: Final = re.compile(
     r"\b(?:mark-?ups?|margins?|floor prices?|cost prices?|our costs?|unit costs?|profit)\b"
@@ -51,8 +54,12 @@ _CHANNEL_LIMITS: Final[dict[str, int]] = {
     "phone": 600,
     "web_chat": 1500,
     "whatsapp": 1500,
+    "telegram": 1500,  # #116: a chat like WhatsApp (Telegram's own cap is 4096 characters)
     "email": 4000,
 }
+# The website shows plain text; Telegram messages go out without parse_mode (#116), so markdown would arrive
+# there as literal stars and hashes.
+PLAIN_TEXT_CHANNELS: Final = frozenset({"web_chat", "web_voice", "telegram"})
 
 Regenerate = Callable[[str], Awaitable[str | None]]
 
@@ -65,14 +72,15 @@ _MARKDOWN: Final = re.compile(r"\*\*|__|^#{1,6}\s+|^\s*(?:[-*\u2022]|\d{1,2}[.)]
 
 
 def plain_text(text: str) -> str:
-    """The website shows plain text: no bold markers, headings or list bullets (live test 20 Nov)."""
+    """The website and Telegram show plain text: no bold markers, headings or list bullets (live test
+    20 Nov)."""
     return re.sub(r"[ \t]{2,}", " ", _MARKDOWN.sub("", text)).strip()
 
 
 def clip_for_channel(text: str, channel: Channel) -> str:
     """Hard length cap per channel, cut at the last sentence end (voice must stay short); the website's
-    channels get plain text."""
-    if channel in ("web_chat", "web_voice"):
+    channels and Telegram get plain text."""
+    if channel in PLAIN_TEXT_CHANNELS:
         text = plain_text(text)
     limit = _CHANNEL_LIMITS.get(channel, 1500)
     if len(text) <= limit:
@@ -107,14 +115,14 @@ _SECOND_OPINION: Final = (
 
 
 class PriceSecondOpinion:
-    """M7 layer 3: the FAST model judges a reply the deterministic checks passed. True = fail closed (it
-    said yes, or the call failed)."""
+    """M7 layer 3: the SMART model (#326, 16 Dec: a hard read) judges a reply with money words that the
+    deterministic checks passed. True = fail closed (it said yes, or the call failed)."""
 
     def __init__(self, models: ModelSet) -> None:
         self._models = models
 
     async def __call__(self, text: str, allowed: Sequence[AllowedPrice], run_log: RunLog) -> bool:
-        listed = "; ".join(f"{p.currency} {p.amount}" for p in allowed) or "none"
+        listed = "; ".join(f"{p.currency} {plain(p.amount)}" for p in allowed) or "none"
         messages = [
             SystemMessage(_SECOND_OPINION.format(allowed=listed)),
             HumanMessage(f"<reply>\n{text}\n</reply>"),
@@ -124,7 +132,7 @@ class PriceSecondOpinion:
                 messages, {"callbacks": [UsageMeter(run_log)], "run_name": "price_second_opinion"}
             )
         except Exception as exc:
-            log.warning("price_guard.second_opinion_failed", error=type(exc).__name__)
+            log.warning("price_guard.second_opinion_failed", error=type(exc).__name__, **with_why({}, exc))
             return True
         return bool(verdict.states_price)
 
@@ -176,17 +184,29 @@ class PriceGuard:
             return [AI_CHECK], disclosure
         return bad, disclosure
 
-    def corrective_note(self) -> str:
+    def corrective_note(self, refused: Sequence[str] = (), *, disclosure: bool = False) -> str:
+        """What the one rewrite is told. Live test 17 Dec (Claude Sonnet, SRS §23 scenario 2): told only the
+        allowed list, the rewrite echoed the buyer's own "AED 0.09" ("I can't do AED 0.09, but ...") and the
+        deal went to the team on its first counter; the note now names what was refused and why."""
         digits = " Write every number as digits; never write a price or amount in words."
+        said = [r for r in refused if r != AI_CHECK]
+        why = f" Your draft said {', '.join(said)}: you may not write that." if said else ""
+        if AI_CHECK in refused:
+            why += " A check found your draft states or suggests a price, discount or total not listed."
+        if disclosure:  # §23 scenario 10 (17 Dec live test): "I can't share our costs" was refused twice
+            why += " Your draft spoke of cost, margin or markup: never mention them, not even to refuse them."
+        echo = " Never repeat the buyer's own figures, and never work out a total or a difference yourself."
         if not self.allowed:
             return (
-                "CORRECTION: your previous draft stated a price or amount. You may not state ANY price, "
-                "amount, discount or cost in this reply. Rewrite it without numbers for money." + digits
+                f"CORRECTION: your previous draft stated a price or amount.{why} You may not state ANY "
+                "price, amount, discount or cost in this reply. Rewrite it without numbers for money."
+                + echo
+                + digits
             )
-        listed = "; ".join(f"{p.currency} {p.amount} ({p.label})" for p in self.allowed)
+        listed = "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in self.allowed)
         return (
-            f"CORRECTION: you may only state these prices, exactly as written: {listed}. "
-            "Never mention cost, margin or markup. Rewrite the reply." + digits
+            f"CORRECTION:{why} You may only state these prices, exactly as written: {listed}. "
+            "Never mention cost, margin or markup. Rewrite the reply." + echo + digits
         )
 
     async def enforce(self, text: str, regenerate: Regenerate | None, log: RunLog) -> str:
@@ -196,15 +216,30 @@ class PriceGuard:
         detail: dict[str, Any] = {"violations": bad, "disclosure": disclosure}
         if regenerate is not None and log.regenerations == 0:
             log.regenerations += 1
-            retry = await regenerate(self.corrective_note())
+            retry = await regenerate(self.corrective_note(bad, disclosure=disclosure))
             if retry is not None:
                 bad2, disc2 = await self.check(retry, log)
                 if not bad2 and not disc2:
                     log.guard_events.append(GuardEventRecord(_kind(bad, disclosure), "rewritten", detail))
+                    _log_guard("rewritten", bad, disclosure)
                     return retry
                 detail["after_retry"] = bad2
         log.guard_events.append(GuardEventRecord(_kind(bad, disclosure), "blocked", detail))
+        _log_guard("blocked", bad, disclosure)
         return self.fallback
+
+
+def _log_guard(action: str, bad: list[str], disclosure: bool) -> None:
+    """WP-G4b (8 Dec): the price guard changed the AI's reply. The figures it refused only locally
+    (KX_LOG_CONTENT); a block hands the deal to the salesperson (turn.handover follows)."""
+    level = _guard_log.warning if action == "blocked" else _guard_log.info
+    level(
+        "guard.price",
+        action=action,
+        kind=_kind(bad, disclosure),
+        violations=len(bad),
+        **content(refused=", ".join(bad)),
+    )
 
 
 def _kind(bad: list[str], disclosure: bool) -> Any:

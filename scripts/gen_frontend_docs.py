@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from gen_tester_pack import example
 
+from arifaa_pack.logswitch_api import build_router as logging_admin_router
 from kx.agents import WebsiteDeps, website_router
 from kx.automation import admin_router as channels_admin_router
 from kx.cms import CmsDeps, ManifestCache, build_admin_router, build_media_router, build_public_router
@@ -53,6 +54,7 @@ def crm_app() -> FastAPI:
     deps = CrmDeps(uploader=_Dummy(), letterhead=Letterhead(name="Arifaa Pack", address=""))
     app.include_router(crm_router(_Dbs(), deps), prefix="/v1")  # type: ignore[arg-type]
     app.include_router(channels_admin_router(_Dummy()))  # type: ignore[arg-type]
+    app.include_router(logging_admin_router())  # WP-G11: the DEBUG log window (admin / MD)
 
     @app.get("/.well-known/jwks.json", tags=["auth"])
     async def jwks() -> dict[str, Any]:
@@ -117,7 +119,7 @@ def who(route: APIRoute) -> str:
                 names.append("md")
             text = ", ".join(names) if names else "any staff"
             if qual.startswith("require_human_mfa."):
-                text += " (signed in with the authenticator app: `mfa=true`)"
+                text += " (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)"
             found.append(text)
         elif qual == "current_principal":
             found.append("any signed-in staff")

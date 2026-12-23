@@ -18,6 +18,7 @@ two specialists, all inside one turn.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Final, Literal
 
 from langchain.tools import ToolRuntime, tool
@@ -43,7 +44,8 @@ Runtime = ToolRuntime[AgentContext]
 
 _MAX_FOUND: Final = 8
 _WORD: Final = re.compile(r"[\w؀-ۿ]+")
-_AVAILABILITY: Final = {"in_stock": "in stock", "limited": "limited stock", "made_to_order": "made to order"}
+# #91: never a stock level: "available" lets the AI say only that Arifa can supply it; "unknown" says nothing
+_AVAILABILITY: Final = {"in_stock": "available", "made_to_order": "made to order", "unknown": ""}
 
 
 async def _show(ctx: AgentContext, action: SiteAction) -> str:
@@ -102,20 +104,34 @@ async def fill_enquiry_desk(fill: EnquiryFill, runtime: Runtime) -> str:
 @tool
 async def ask_for_contact(runtime: Runtime) -> str:
     """Show the contact card in the chat (name, phone, email, with WhatsApp and email ticks). Use it once the
-    visitor has had something useful from you and wants a quotation, details or a call."""
-    result = await _show(runtime.context, AskContact())
+    visitor has had something useful from you and wants a quotation, details or a call. Not when they have
+    already given a phone or email: they never type their details twice."""
+    ctx = runtime.context
+    contact = (await ctx.gateway.deal_context(ctx.deal_id)).contact
+    if contact.has_phone or contact.has_email:
+        # WP-H2 (live website test, 15 Dec): the visitor typed name, email and phone in the chat and was still
+        # told, three times, to fill in the contact card
+        return (
+            "Not shown: we already have their details from the chat. Never ask them to fill in the card or "
+            "the enquiry form; carry on in the chat."
+        )
+    result = await _show(ctx, AskContact())
     if result.startswith("Shown"):
         return (
             "The contact card is in the chat. Ask in one friendly sentence for their name and phone or "
-            "email, and say they can tick WhatsApp or email for the quotation. Never press; never ask twice."
+            "email: they can type them right here in the chat or use the card. Never press; never ask twice."
         )
     return result
 
 
 def _score(words: set[str], product: ManifestProduct, family_words: set[str]) -> int:
+    """A word in the product's own name, reference or packing counts twice a word of its family's names and
+    synonyms. Live Telegram test, 3 Dec: "foil" is a synonym of the containers ("foil container"), so every
+    container tied with the foil rolls and the rolls fell off the list; the buyer asking for foil got
+    containers."""
     text = f"{product.id} {product.ref} {product.catalogue_code or ''} {product.name} {product.packing or ''}"
-    own = {w.lower() for w in _WORD.findall(text)} | family_words
-    return len(words & own)
+    own = {w.lower() for w in _WORD.findall(text)}
+    return 2 * len(words & own) + len(words & family_words)
 
 
 def find_in_manifest(
@@ -144,45 +160,104 @@ def _line(p: ManifestProduct) -> str:
     if p.packing:
         bits.append(p.packing)
     bits.append("retail pack" if p.range == "self" else "trade")
+    if p.specs:  # #87: the approved specifications, the only ones the AI may state
+        bits.append("; ".join(f"{k.replace('_', ' ')} {v}" for k, v in p.specs.items()))
     return " | ".join(bits)
 
 
 @tool
 async def find_products(query: str, runtime: Runtime, family: str | None = None) -> str:
     """Search the website catalogue by the visitor's words (name, reference, size, family). Returns product
-    ids to show, with name, reference, family and packing. Never prices."""
+    ids to show, with name, reference, family, packing and the approved specifications (state no other size,
+    capacity or dimension). Never prices."""
     ctx = runtime.context
     if ctx.manifest is None:
         return "The catalogue is not available right now; use search_knowledge."
     found = find_in_manifest(ctx.manifest, query, family)
     if not found:
-        return "No product on the website matches. Ask what they need it for, or say the team will check."
+        return no_match(ctx.manifest)
     return "\n".join(_line(p) for p, _ in found)
+
+
+def no_match(manifest: SiteManifest) -> str:
+    """Live Telegram test, 3 Dec: for "list the products" the AI searched "packaging", got "no product
+    matches" and told the buyer "I couldn't find a match for the general word 'packaging'". A general word
+    gets Arifa's range instead, to offer like a salesperson would."""
+    families = ", ".join(f.name for f in manifest.families)
+    return (
+        f"No single product matches those words. Arifa makes: {families}. Tell the buyer briefly what "
+        "Arifa makes (from this list) and ask which one they need. Never say that you searched or that "
+        "nothing matched."
+    )
+
+
+def _num(value: Decimal) -> str:
+    whole = value == value.to_integral_value()
+    return f"{value.to_integral_value():,}" if whole else f"{value.normalize():,f}"
+
+
+_PACK: Final = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(\d+(?:\.\d+)?)\s*(PCS|PIECES|PC|KGS?)", re.I)
+
+
+def unit_size(v: VariantView) -> Decimal:
+    """Pieces (or kg) in one unit: the CRM's figure, else read from the packing text (`4*50 PCS` -> 200)."""
+    if v.unit_size > 1 or v.packing is None or (m := _PACK.match(v.packing)) is None:
+        return v.unit_size
+    return Decimal(m.group(1)) * Decimal(m.group(2))
+
+
+def _unit_words(v: VariantView) -> str:
+    """4 Dec (the owner): the item is sold in its ERP unit (column D of the stock list). `1*1000 PCS` is ONE
+    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later."""
+    if (size := unit_size(v)) > 1:
+        return f"sold by the unit: 1 unit = {v.packing} ({_num(size)} {v.unit})"
+    return f"sold by the {'kg' if v.unit == 'kg' else 'piece'} ({v.packing or v.unit})"
 
 
 def describe_variants(variants: tuple[VariantView, ...]) -> str:
     """What the AI may say about a product's sellable items (D61): never an amount."""
     if not variants:
-        return "No packings are listed for it yet: say the sales team will confirm packing and availability."
+        return (
+            "No packings are listed for it yet: packing and availability come with the quotation; do not "
+            "guess."
+        )
     lines = []
     for v in variants:
-        parts = [v.description, f"packing {v.packing or v.unit}", _AVAILABILITY[v.availability]]
+        parts = [v.description, _unit_words(v)]
+        if word := _AVAILABILITY.get(v.availability, ""):
+            parts.append(word)
         if v.moq:
-            parts.append(f"minimum order {v.moq:,} {v.unit}")
+            size = unit_size(v)
+            in_units = f" ({_num(Decimal(v.moq) / size)} units)" if size > 1 else ""
+            parts.append(f"minimum order {v.moq:,} {v.unit}{in_units}")
         if v.quantity_breaks:
             parts.append("better pricing from " + ", ".join(f"{q:,.0f}" for q in v.quantity_breaks))
         if not v.quotable:
             parts.append("the sales team prices it")
+        parts.append(f"item code {v.sku}")
         lines.append("- " + "; ".join(parts))
-    return "\n".join(lines) + "\nNever state or estimate a price; the quotation has it."
+    return "\n".join(lines) + (
+        # live test 2 Dec: without the code the AI could save only the website product, which has several
+        # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
+        "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
+        "1,000 pieces). Save it with update_requirement units = the number of units (never quantity); use "
+        "quantity with unit pcs or kg only when the buyer gave pieces or kg. Never call a unit a carton "
+        "and never bring up cartons yourself: cartons are only the shipping packing, after the units are "
+        "agreed (shipping_cartons)."
+        "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "
+        "is for the tool only: never say it to the buyer). Never add an item the buyer did not ask for, such "
+        "as the lid: you may ask once whether they need it. Never state or estimate a price; the quotation "
+        "has it. Never mention a stock level or a brand: say only that Arifa can supply it, or that it is "
+        "made to order."
+    )
 
 
 @tool
 async def product_variants(product_id: str, runtime: Runtime) -> str:
-    """The packings / sizes Arifa sells for a website product, with availability (in stock, limited, made
-    to order) and the quantities where better pricing starts. Never amounts."""
+    """The packings / sizes Arifa sells for a website product, with availability for the buyer's quantity
+    (available, or made to order) and the quantities where better pricing starts. Never amounts."""
     ctx = runtime.context
-    return describe_variants(await ctx.gateway.product_variants(product_id))
+    return describe_variants(await ctx.gateway.product_variants(product_id, deal_id=ctx.deal_id))
 
 
 SPECIALIST_PROMPTS: Final[dict[str, str]] = {
@@ -215,10 +290,13 @@ async def _ask(ctx: AgentContext, kind: Literal["product", "manufacturing"], que
         facts += [_line(p) for p, _ in found]
         for p, _ in found[:2]:
             facts.append(
-                f"Packings of {p.id}:\n" + describe_variants(await ctx.gateway.product_variants(p.id))
+                f"Packings of {p.id}:\n"
+                + describe_variants(await ctx.gateway.product_variants(p.id, deal_id=ctx.deal_id))
             )
     if not facts:
-        return "Not in our approved content: say the team will confirm."
+        return (
+            "Not in our approved content: do not guess; leave it out or say once you will have it confirmed."
+        )
     messages = [
         SystemMessage(SPECIALIST_PROMPTS[kind]),
         HumanMessage(f"Question: {question[:500]}\n\nApproved facts:\n" + "\n\n".join(facts)),

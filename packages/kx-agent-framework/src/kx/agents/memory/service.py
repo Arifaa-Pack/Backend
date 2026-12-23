@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -96,6 +97,51 @@ class TurnStore:
         return (await s.execute(stmt.returning(Conversation.id))).scalar_one()
 
     @staticmethod
+    async def last_reply(s: AsyncSession, thread_key: str) -> tuple[str | None, str | None]:
+        """#302 / #303 (16 Dec): what our side said last in this thread (the AI's role tag and the text; a
+        staff message gives (None, text)), so the buyer's next message can be read as the answer to a confirm
+        question that is still open. (None, None) before any reply."""
+        stmt = (
+            select(Turn.speaker, Turn.ai_role, Turn.text)
+            .join(Conversation, Conversation.id == Turn.conversation_id)
+            .where(Conversation.langgraph_thread_id == thread_key, Turn.speaker.in_(("ai", "human")))
+            .order_by(Turn.turn_no.desc())
+            .limit(1)
+        )
+        row = (await s.execute(stmt)).one_or_none()
+        if row is None:
+            return None, None
+        speaker, role, text = row
+        return (role if speaker == "ai" else None), text
+
+    @staticmethod
+    async def conversation_on(s: AsyncSession, deal_ref: uuid.UUID, channel: str) -> uuid.UUID | None:
+        """19 Dec: the buyer's newest conversation about this deal on this channel (where a salesperson's
+        reply belongs), or None when the AI never talked with them there."""
+        stmt = (
+            select(Conversation.id)
+            .where(Conversation.deal_ref == deal_ref, Conversation.channel == channel)
+            .order_by(Conversation.last_activity_at.desc())
+            .limit(1)
+        )
+        return (await s.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    async def deal_of_thread(s: AsyncSession, thread_key: str) -> uuid.UUID | None:
+        """The deal this buyer thread is on now (#115: the AI may have moved it to another of the buyer's
+        deals); None before the first turn."""
+        stmt = select(Conversation.deal_ref).where(Conversation.langgraph_thread_id == thread_key)
+        return (await s.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    async def set_deal(s: AsyncSession, conversation_id: uuid.UUID, deal_ref: uuid.UUID) -> None:
+        """4 Dec: the conversation follows the deal the AI moved it to (`open_new_deal`, `switch_deal`), so
+        the buyer's next message lands on that deal, on the website as on the written channels."""
+        conv = await s.get(Conversation, conversation_id)
+        if conv is not None:
+            conv.deal_ref = deal_ref
+
+    @staticmethod
     async def append(
         s: AsyncSession,
         conversation_id: uuid.UUID,
@@ -149,8 +195,41 @@ class TurnStore:
                 messages.append(AIMessage(text, name="staff" if speaker == "human" else None))
         return History(messages, summary, count, rows[0].created_at if rows else None)
 
-    async def summarise(self, databases: Databases, models: ModelSet, conversation_id: uuid.UUID) -> bool:
-        """Fold turns older than the window into the rolling summary (one fast-model call per `step`)."""
+    @staticmethod
+    async def other_channels(
+        s: AsyncSession, deal_ref: uuid.UUID, conversation_id: uuid.UUID, limit: int = 6
+    ) -> str | None:
+        """#113 rule 7: the buyer's latest turns on the deal's OTHER channels (a quantity given on WhatsApp is
+        known on Telegram or email), oldest first, each clipped. Only conversations of the same deal count: a
+        website visitor has a deal of its own until confirmed as that buyer (phone and email both match), so
+        an unconfirmed visitor never sees another channel. Turns are what the buyer and we said to the buyer;
+        staff-only notes, cost and the minimum are not turns."""
+        rows = (
+            await s.execute(
+                select(Conversation.channel, Turn.speaker, Turn.text)
+                .join(Turn, Turn.conversation_id == Conversation.id)
+                .where(Conversation.deal_ref == deal_ref, Conversation.id != conversation_id)
+                .order_by(Turn.created_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        if not rows:
+            return None
+        who = {"buyer": "Buyer", "ai": "We", "human": "Our team"}
+        return " | ".join(
+            f"[{channel}] {who.get(speaker, speaker)}: {' '.join(text.split())[:200]}"
+            for channel, speaker, text in reversed(rows)
+        )
+
+    async def summarise(
+        self,
+        databases: Databases,
+        models: ModelSet,
+        conversation_id: uuid.UUID,
+        config: RunnableConfig | None = None,
+    ) -> bool:
+        """Fold turns older than the window into the rolling summary (one fast-model call per `step`).
+        `config` traces the call in Phoenix under the turn (WP-G15)."""
         async with databases.transaction(LogicalDb.AGENTS) as s:
             raw = (
                 await s.execute(select(Conversation.summary).where(Conversation.id == conversation_id))
@@ -186,7 +265,8 @@ class TurnStore:
                     "commitments made. Never invent prices."
                 ),
                 HumanMessage(f"Summary so far: {summary or '-'}\n\nNew turns:\n{transcript}"),
-            ]
+            ],
+            config,
         )
         async with databases.transaction(LogicalDb.AGENTS) as s:
             await s.execute(
@@ -197,7 +277,13 @@ class TurnStore:
         return True
 
     async def deal_summary(
-        self, databases: Databases, models: ModelSet, conversation_id: uuid.UUID, *, handoff: bool = False
+        self,
+        databases: Databases,
+        models: ModelSet,
+        conversation_id: uuid.UUID,
+        *,
+        handoff: bool = False,
+        config: RunnableConfig | None = None,
     ) -> str | None:
         """§7A.2 (D23): the short summary at the top of the CRM deal page, published as
         `conversation.summary_updated.v1` (the CRM stores it on the deal). Returns the text, or None when
@@ -220,7 +306,8 @@ class TurnStore:
             [
                 SystemMessage(DEAL_SUMMARY_PROMPT),
                 HumanMessage(f"Earlier: {earlier or '-'}\n\nRecent turns:\n{transcript}"),
-            ]
+            ],
+            config,
         )
         text = msg.text.strip()[:DEAL_SUMMARY_CHARS]
         if not text:

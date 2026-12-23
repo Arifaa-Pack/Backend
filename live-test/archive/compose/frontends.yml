@@ -1,0 +1,78 @@
+# End-to-end test with the three frontends (2 Dec 2026). An override on top of live.yml (and claude.yml for the
+# real Claude API):
+#   docker compose -p kxlive -f live-test/compose/live.yml -f live-test/compose/claude.yml \
+#     -f live-test/compose/frontends.yml --env-file .env up -d
+# The frontends are cloned into frontend/ (git-ignored) and run on this PC:
+#   website  http://localhost:3000  the browser calls /v1/public/* and /v1/content/* directly (no credentials)
+#   CRM      http://localhost:3100  its Next.js server forwards /v1/* to :38000 (staff cookie stays first-party)
+#   CMS      http://localhost:3300  same as the CRM
+# Runbook: live-test/FRONTEND_SETUP.md. Report: docs/handoff/E2E_LIVE_TEST_REPORT.md.
+#
+# Host names. On this PC host.docker.internal is the LAN address (192.168.1.112), which the containers reach but
+# the browser does not (connections time out). *.localhost is 127.0.0.1 in every browser (and curl), and the
+# containers get the same names through extra_hosts -> host-gateway, so one address works for both sides:
+#   kxmedia.localhost:39500  the S3 endpoint: the API signs upload URLs the editor's browser PUTs to
+#   kxsite.localhost:3000    the website: the worker's revalidate call and the editor's preview link
+# (Node on Windows does not resolve *.localhost, so the public media URL, read by the website's Node server too,
+# stays on plain localhost.)
+
+x-frontends-env: &fe
+  # M2: /v1/auth/* refuses any browser Origin not listed here (auth/router.py crm_origin_only); the CRM and CMS
+  # proxies forward the browser's Origin header unchanged
+  KX_APP_CORS_ORIGINS: '["http://localhost:3100","http://localhost:3300"]'
+  # the website, also when opened through a CMS preview link (kxsite.localhost)
+  KX_APP_CORS_PUBLIC_ORIGINS: '["http://localhost:3000","http://kxsite.localhost:3000"]'
+  KX_APP_WEBSITE_URL: http://kxsite.localhost:3000
+  KX_APP_WEBSITE_REVALIDATE_SECRET: live-test-revalidate-secret
+  # Cloudflare's published always-pass TEST secret: the real siteverify endpoint is called (no account needed)
+  KX_APP_TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+  # media: an S3-compatible store the browser can reach (MinIO standing in for R2; the fakes service has neither
+  # a browser-reachable host nor CORS, so presigned uploads from the CMS could not work against it)
+  KX_STORAGE__ENDPOINT_URL: http://kxmedia.localhost:39500
+  KX_STORAGE__ACCESS_KEY_ID: kxlive
+  KX_STORAGE__SECRET_ACCESS_KEY: kxlive-minio-secret
+  KX_STORAGE__BUCKET: kx-live
+  KX_APP_MEDIA_PUBLIC_URL: http://localhost:39500/kx-live
+  # unsubscribe and callback links in real e-mails point at the API published on this PC
+  KX_AUTO_PUBLIC_BASE_URL: http://localhost:38000
+
+x-hosts: &hosts
+  - kxmedia.localhost:host-gateway
+  - kxsite.localhost:host-gateway
+
+services:
+  minio:
+    # minio/minio is no longer on Docker Hub (and quay.io asks for a login): Bitnami's legacy build of MinIO
+    image: bitnamilegacy/minio:2025.7.23
+    environment:
+      MINIO_ROOT_USER: kxlive
+      MINIO_ROOT_PASSWORD: kxlive-minio-secret
+      MINIO_DEFAULT_BUCKETS: "kx-live:download"   # the bucket, with anonymous read (the public media URL)
+    ports: ["39500:9000", "39501:9001"]
+    volumes: [miniodata:/bitnami/minio/data]
+
+  # a fresh database for this test (Hamthan, 2 Dec): the earlier kxlive_pgdata volume stays untouched as evidence
+  postgres:
+    volumes:
+      - pgdata-e2e:/var/lib/postgresql
+
+  migrate:
+    environment: *fe
+    extra_hosts: *hosts
+  api:
+    environment: *fe
+    extra_hosts: *hosts
+    depends_on: [minio]
+  worker:
+    environment: *fe
+    extra_hosts: *hosts
+  worker-ai:
+    environment: *fe
+    extra_hosts: *hosts
+  beat:
+    environment: *fe
+    extra_hosts: *hosts
+
+volumes:
+  miniodata:
+  pgdata-e2e:

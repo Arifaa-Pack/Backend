@@ -1,0 +1,217 @@
+{
+ "key": "w03_channel_switch_link_once",
+ "title": "Website buyer moves to Telegram: the link works for one account only",
+ "channels": [
+  "web_chat",
+  "telegram",
+  "crm"
+ ],
+ "checks": [
+  {
+   "label": "the AI gives the Telegram link",
+   "ok": true,
+   "detail": "You can continue directly on Telegram using this link:\n\nhttps://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js\n\nTapping it opens our Telegram chat so we can carry on there, and the link works for 24 hours. This link is only for your own Telegram account, so please do not share i"
+  },
+  {
+   "label": "J1: the AI says the link is for the buyer's own Telegram only",
+   "ok": true,
+   "detail": "https://t.me/arifapackbot?start=aakl3qu5declt6x2o4irbwsl2nj5gutbv5jcysej0js\n\ntapping it opens our telegram chat so we can carry on there, and the link works for 24 hours. this link is only for your own telegram account, so please do not share it. would you like to tap the link now to continue there?"
+  },
+  {
+   "label": "J1: the first account that opens the link joins the website buyer's deal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "label": "J1: a second account opening the same link does NOT join that buyer",
+   "ok": true,
+   "detail": "01a28bdd-dd23-7589-9b6b-f3736c5c2d98"
+  },
+  {
+   "label": "J1: the second account is told the link was already used",
+   "ok": true,
+   "detail": "Please note: this link is already connected to another Telegram account (each link works for one account only), so we have started a new, separate chat for you here.\nHello! I am Arifa's AI sales assistant. How can I help you with your packaging needs today?"
+  },
+  {
+   "label": "J1: the website buyer keeps the first account's chat",
+   "ok": true,
+   "detail": "['01a28bdd-0bb6-7438-8756-88b830a43c00', 'telegram', '', '{}', '7016946464']"
+  }
+ ],
+ "steps": [
+  "01:14:24 UTC  buyer: Hi, I need the 3180 aluminium tray, 15,000 pieces, delivered to Ajman by 12 Febr",
+  "01:14:24 UTC  AI (14978 ms): Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00069 for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman. ",
+  "01:14:33 UTC  buyer: I am Hana Kareem, Ajman Sweets. Can we continue on Telegram? Please send me the ",
+  "01:14:33 UTC  AI (9517 ms): You can continue directly on Telegram using this link:\n\nhttps://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js\n\nTapping it opens our Telegr",
+  "01:14:36 UTC  Telegram buyer (Hana): /start AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js -> webhook 200",
+  "01:15:00 UTC  bot (1 message(s)): Hello Hana, I am Arifa's AI sales assistant. \n\nWe have your request for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman under order referenc",
+  "01:15:02 UTC  Telegram buyer (Stranger): /start AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js -> webhook 200",
+  "01:15:13 UTC  bot (2 message(s)): Please note: this link is already connected to another Telegram account (each link works for one account only), so we have started a new, separate chat for you "
+ ],
+ "conversation": [
+  {
+   "channel": "web_chat",
+   "buyer": "Hi, I need the 3180 aluminium tray, 15,000 pieces, delivered to Ajman by 12 February.",
+   "ai": "Hello, I am Arifa's AI sales assistant. I have noted your order reference D-2026-00069 for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman. Would you like to receive your quotation by WhatsApp, email, or Telegram?",
+   "statuses": [
+    "Preparing your answer…",
+    "Looking up 3180…",
+    "Checking the Aluminium Tray packing…"
+   ],
+   "error": null,
+   "ms": 14978,
+   "status": 200
+  },
+  {
+   "channel": "web_chat",
+   "buyer": "I am Hana Kareem, Ajman Sweets. Can we continue on Telegram? Please send me the Telegram link.",
+   "ai": "You can continue directly on Telegram using this link:\n\nhttps://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js\n\nTapping it opens our Telegram chat so we can carry on there, and the link works for 24 hours. This link is only for your own Telegram account, so please do not share it. Would you like to tap the link now to continue there?",
+   "statuses": [
+    "Preparing your answer…"
+   ],
+   "error": null,
+   "ms": 9517,
+   "status": 200
+  },
+  {
+   "channel": "telegram",
+   "buyer": "/start AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js",
+   "ai": "Hello Hana, I am Arifa's AI sales assistant. \n\nWe have your request for 30 units (15,000 pcs) of the 3180 aluminium tray delivered to Ajman under order reference D-2026-00069. \n\nCould you please share your email address so we can also send your quotation and documents there?",
+   "webhook_status": 200,
+   "delivery": [
+    "sending"
+   ]
+  },
+  {
+   "channel": "telegram",
+   "buyer": "/start AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js",
+   "ai": "Please note: this link is already connected to another Telegram account (each link works for one account only), so we have started a new, separate chat for you here.\nHello! I am Arifa's AI sales assistant. How can I help you with your packaging needs today?",
+   "webhook_status": 200,
+   "delivery": [
+    "queued",
+    "sending"
+   ]
+  }
+ ],
+ "deals": [
+  "D-2026-00069",
+  "D-2026-00070"
+ ],
+ "notes": [],
+ "started": "2026-12-19T01:14:07+00:00",
+ "passed": true,
+ "finished": "2026-12-19T01:15:18+00:00",
+ "ai_runs": [
+  {
+   "at": "01:14:09",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 13000,
+   "tokens_in": 31405,
+   "tokens_out": 357,
+   "cost_usd": "0.028265",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "find_products",
+     "status": "ok",
+     "args": "{\"query\": \"3180\"}",
+     "result": "tray-3180 | Aluminium Tray | ref 3180 | cups-trays | 1 × 500 pcs | trade"
+    },
+    {
+     "tool": "product_variants",
+     "status": "ok",
+     "args": "{\"product_id\": \"tray-3180\"}",
+     "result": "- 3180 ALUMINIUM CONTAINER ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-01-ARF-1X500-PCS\n- 3180 LID ROUND; sold by the unit: 1 unit = 1*500 PCS (500 pcs); available; better pricing from 5,000; item code 3180-03-ARF-1X500-PCS\nTalk about q"
+    },
+    {
+     "tool": "update_requirement",
+     "status": "ok",
+     "args": "{\"requirement\": {\"unit\": \"pcs\", \"units\": \"30\", \"quantity\": \"15000\", \"needed_by\": \"2027-02-12\", \"application\": null, \"product_sku\": \"3180-01-ARF-1X500-PCS\", \"product_text\": \"3180 aluminium tray\", \"delivery_city\": \"Ajman\", \"delivery_terms\": \"deliver\", \"delivery_country\": \"AE\"}}",
+     "result": "saved. This is the buyer's order D-20*****69: tell them its order reference with the product in one short phrase, once"
+    },
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****69\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":null,\"company\":null,\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":false,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":null,\"quote_channel\":null,\""
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:14:24",
+   "graph": "conversation",
+   "role": "contact_capture",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 9437,
+   "tokens_in": 12961,
+   "tokens_out": 570,
+   "cost_usd": "0.019976",
+   "trigger": "website.message",
+   "error": "",
+   "tools": [
+    {
+     "tool": "offer_telegram_link",
+     "status": "ok",
+     "args": "{}",
+     "result": "Give the buyer this link exactly, on its own line: https://t.me/ArifaPackbot?start=AaKL3Qu5deCLT6X2O4IRbWsl2nJ5guTBV5jcYsej0js\nSay that tapping it opens our Telegram and they can carry on there, and that the link works for 24 hours. Add one short line that the link is only for their own Telegram acc"
+    },
+    {
+     "tool": "try_qualify",
+     "status": "ok",
+     "args": "{}",
+     "result": "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact (preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram cal"
+    },
+    {
+     "tool": "set_contact",
+     "status": "ok",
+     "args": "{\"contact\": {\"name\": \"Hana Kareem\", \"company\": \"Ajman Sweets\", \"consent_via\": \"web_chat\", \"preferred_channel\": \"telegram\"}}",
+     "result": "saved"
+    }
+   ],
+   "guards": []
+  },
+  {
+   "at": "01:14:42",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.1-pro-preview + gemini-3.8-flash",
+   "status": "ok",
+   "ms": 6863,
+   "tokens_in": 5487,
+   "tokens_out": 561,
+   "cost_usd": "0.014713",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "01:15:08",
+   "graph": "conversation",
+   "role": "factory_concierge",
+   "model": "gemini-3.8-flash",
+   "status": "ok",
+   "ms": 2765,
+   "tokens_in": 10064,
+   "tokens_out": 35,
+   "cost_usd": "0.011406",
+   "trigger": "message.received.v1",
+   "error": "",
+   "tools": [
+    {
+     "tool": "get_deal_context",
+     "status": "ok",
+     "args": "{}",
+     "result": "{\"number\":\"D-20*****70\",\"stage\":\"NEW\",\"ai_enabled\":true,\"currency\":\"AED\",\"contact\":{\"name\":null,\"company\":null,\"language\":\"en\",\"timezone\":\"Asia/Dubai\",\"preferred_channel\":null,\"has_phone\":false,\"has_email\":false,\"phone_verified\":false,\"phone_status\":\"unknown\",\"phone_kind\":null,\"quote_channel\":\"teleg"
+    }
+   ],
+   "guards": []
+  }
+ ]
+}

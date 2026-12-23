@@ -4,6 +4,8 @@ Nov 16, 2026 · @Hamthan · source: *Arifaa Platform — Accounts & Server Plan 
 
 ## The answer
 
+> **23 Dec update (#360, Hamthan):** version 1 does **not** use Cloudflare R2. The files (3D models, videos, quote PDFs, mail) and the backups are kept in MinIO (the Silo build) on the dedicated server itself; R2 is added before version 2, once the server runs smoothly and Arifa's Cloudflare account exists. Until then nothing is off-site: a loss of the whole server loses its backups too (accepted). The R2 rows below keep the server plan v2 figures for that later step; v1 saves them (≈ US$2 / 3 / 6 a month). Cloudflare DNS, proxy and Turnstile are unchanged.
+
 **The platform runs on one Namecheap dedicated server that we manage (Coolify), plus a few online services on Arifa's accounts.** Everything on the server is open source. Every field has a main platform and, where one exists, a free open-source alternative on our server. Each field runs in the **paid version** or the **free version** (environment switch, `docs/PLATFORM_MODES.md`):
 
 | US$ per month, VAT excluded | Light ≈ 45 buyers a day | Normal ≈ 215 | Heavy ≈ 700 |
@@ -28,6 +30,7 @@ Nov 16, 2026 · @Hamthan · source: *Arifaa Platform — Accounts & Server Plan 
 | Live voice | LiveKit (open source, self-hosted) | Live audio between browser and voice assistant | — | LiveKit ≤ 0.1 GB; voice assistant 1.4–4.2 GB for up to 10 calls | No |
 | Staff alert calls and call-backs | Telnyx | Calls staff for approvals; calls back buyers who asked | Later: Asterisk + a UAE operator SIP line | Asterisk ≈ 50 MB RAM, < 0.2 core for 10 calls | Yes |
 | WhatsApp | Meta WhatsApp Cloud API | Quotes and replies on WhatsApp | — (direct from Meta, already the cheapest) | ≈ 2 KB per message | Yes |
+| Telegram (added 1 Dec, OPEN_QUESTIONS #116) | Telegram Bot API | Buyers chat with Arifa Pack's Telegram bot: replies, quotes and follow-ups, same rules as WhatsApp | — (free, direct from Telegram; no per-message charge, so it adds nothing to the costs below) | ≈ 1–2 KB per message, inside the application | Yes (the bot, made with @BotFather) |
 | Email | Stalwart mail server (self-hosted) | Sends quote emails, brings buyer replies into the deal | Amazon SES as the sending relay (inbox reputation) | Stalwart 0.1–0.23 GB RAM; ≈ 140 KB per email stored | Yes (AWS, SES only) |
 | Website and CRM hosting | Vercel Pro | Public website and staff CRM screens | Our Namecheap server | ≈ 0.5–1 GB RAM, ≈ 1 GB disk | Yes |
 | Server | Namecheap dedicated server + Coolify | Runs every self-hosted platform | — | ≈ 25–29 GB of 64 GB RAM, ≈ 31 GB of 960 GB disk at peak | Yes |
@@ -37,7 +40,7 @@ Nov 16, 2026 · @Hamthan · source: *Arifaa Platform — Accounts & Server Plan 
 | AI audit trail | Arize Phoenix | Records every AI answer for staff | Langfuse | Phoenix ≈ 0.5 GB; Langfuse ≈ 2.5 GB, 7 containers | No |
 | Monitoring and alerts | SigNoz + UptimeRobot (outside check) | Uptime, errors, logs, alerts | Grafana stack | SigNoz 4–8 GB RAM; Grafana 2–4 GB | No |
 | Firewall and bots | SafeLine WAF + CrowdSec + Cloudflare Turnstile | Blocks attacks and bots | — | SafeLine ≈ 1.6 GB; CrowdSec ≈ 0.16 GB | No |
-| DNS and file storage | Cloudflare (DNS, R2) | Domain records; 3D models, videos, quote PDFs, backups | — | none | Yes |
+| DNS and file storage | Cloudflare (DNS, R2; v1: MinIO on the server, #360) | Domain records; 3D models, videos, quote PDFs, backups | — | none | Yes |
 | Staff login | Built-in login + authenticator app | Password + 6-digit code | — | inside the application | No |
 
 ## Paid version: platforms to purchase (v2 §3)
@@ -54,7 +57,7 @@ Nov 16, 2026 · @Hamthan · source: *Arifaa Platform — Accounts & Server Plan 
 | ★ Telnyx | staff alert calls and call-backs | minimum payment $10 + 1 caller-ID number | 10 | 46 | 152 |
 | ★ Meta WhatsApp Business | WhatsApp messages | verified business, 2 numbers, payment method | 26 | 213 | 756 |
 | ★ Amazon SES (AWS) | email sending relay | domain verification + production access | < 1 | 2 | 6 |
-| ★ Cloudflare R2 | files and backups | card on file | 2 | 3 | 6 |
+| ★ Cloudflare R2 (before v2; v1: MinIO on the server, #360) | files and backups | card on file | 2 | 3 | 6 |
 | ★ Gemini API (Google) | standby AI, charged only when used | minimum prepay $5 | 0 | 0 | 0 |
 | **Total** |  |  | **≈ 232** | **≈ 819** | **≈ 2,459** |
 
@@ -74,7 +77,7 @@ Every field that has a free alternative runs it on our server. Still purchased: 
 | WhatsApp | ★ Meta WhatsApp Business | 26 | 213 | 756 |
 | Email mailbox | Stalwart | 0 | 0 | 0 |
 | Email sending | ★ Amazon SES | < 1 | 2 | 6 |
-| Files and backups | ★ Cloudflare R2 | 2 | 3 | 6 |
+| Files and backups | ★ Cloudflare R2 (before v2; v1: MinIO on the server, #360) | 2 | 3 | 6 |
 | Database, cache, knowledge search, AI audit trail, monitoring, firewall | PostgreSQL, Redis, BGE-M3, Phoenix, SigNoz, SafeLine, CrowdSec | 0 | 0 | 0 |
 | **Total** |  | **≈ 171** | **≈ 575** | **≈ 1,739** |
 
@@ -102,13 +105,13 @@ Claude and WhatsApp stay the biggest costs in both versions; the share of money 
 
 ## Decisions before go-live
 
-- [ ] **Arifa approves the USA server location** (or a UAE dedicated server is bought) and the processor list (Anthropic, Deepgram, ElevenLabs, Telnyx, Meta, AWS SES, Cloudflare, Google if Gemini is used).
+- [ ] **Arifa approves the USA server location** (or a UAE dedicated server is bought) and the processor list (Anthropic, Deepgram, ElevenLabs, Telnyx, Meta, Telegram, AWS SES, Cloudflare, Google if Gemini is used).
 - [ ] Which version per field at go-live (`KX_PLATFORM_PLAN`): the build defaults to **paid** with the free alternatives as fallback.
 - [ ] Gemini 3.8 Flash as standby: yes or no (needs the 50-scenario suite, D27).
 - [ ] faster-whisper Small measured on the real server before free voice is opened (OPEN #72).
 - [ ] BGE-M3 passes the retrieval test in en / ar / hi / ta / zh / si.
 - [ ] Live Telnyx test calls to du and e& from the caller ID.
-- [ ] Off-site backups (WAL-G to R2) and a tested restore; external uptime check (UptimeRobot).
+- [ ] Backups (WAL-G to the server's MinIO in v1, #360; off-site to R2 before v2) and a tested restore; external uptime check (UptimeRobot).
 - [ ] Stalwart: SES relay, DKIM / SPF / DMARC / reverse DNS, sending limits raised.
 
 ---

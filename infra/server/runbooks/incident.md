@@ -18,7 +18,7 @@ The chain already moved to the next vendor (paid → free alternative, or the la
 
 ## Disk filling up
 
-`df -h`; `docker system df`. Usual causes: SigNoz retention (lower it), Docker logs (rotation is 50 MB × 3), WAL piling up because WAL-G cannot reach R2 (check `wal-g` in the postgres logs; fix R2 credentials, archiving resumes). The Healthchecks.io alert from `backup/pg-health-check.sh` names which of these it is (archiving failing, WAL backlog, old base backup, disk %), usually well before the disk is full (M10).
+`df -h`; `docker system df`. Usual causes: SigNoz retention (lower it), Docker logs (rotation is 50 MB × 3), WAL piling up because WAL-G cannot reach the file store (check `wal-g` in the postgres logs and the `minio` container of `kx-storage`; fix the backup push key, archiving resumes), and since #360 the backups themselves: `/srv/kx-storage` holds every backup (`du -sh /srv/kx-storage/*`; the prune cron with the prune key, `runbooks/restore.md`). The Healthchecks.io alert from `backup/pg-health-check.sh` names which of these it is (archiving failing, WAL backlog, old base backup, disk %), usually well before the disk is full (M10).
 
 ## Price shown wrong / AI misbehaving
 

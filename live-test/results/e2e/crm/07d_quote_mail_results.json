@@ -1,0 +1,163 @@
+{
+ "steps": [
+  {
+   "name": "the buyer's mailbox received the quote e-mail with a PDF",
+   "ok": true,
+   "messages": 2,
+   "newest": {
+    "at": "2026-12-02T16:48:22Z",
+    "subject": "Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC",
+    "from": "Hamthan@kairoxaitech.com",
+    "attachments": [
+     "v3-be53cd5111ef3f7c.pdf (application/pdf, 55817 B)"
+    ]
+   }
+  },
+  {
+   "name": "sent from the one company address, to the buyer's address on file (§11.4)",
+   "ok": true,
+   "from": [
+    "Hamthan@kairoxaitech.com"
+   ],
+   "to": [
+    "e2ebuyer2@kairoxaitech.com"
+   ]
+  },
+  {
+   "name": "message signed with the salesperson's name (§11.4)",
+   "ok": true,
+   "fromName": null,
+   "tail": ": AED 23,625.00, valid until 2026-12-09.\n\nLet me know how often you expect to order and in what volumes, so we can make sure this works well for you.\n\n— E2E Salesperson, ARIFA PACKING & PACKAGING LLC\n"
+  },
+  {
+   "name": "message never says 'negotiable' / 'open to discuss' / 'reduce the price' (#27)",
+   "ok": true
+  },
+  {
+   "name": "no payment wording in the message (#7)",
+   "ok": true
+  },
+  {
+   "name": "v3-be53cd5111ef3f7c.pdf",
+   "ok": true,
+   "status": 200,
+   "bytes": 55817
+  },
+  {
+   "name": "the PDF opens (text extracted)",
+   "ok": true,
+   "chars": 1803,
+   "pages": 2
+  },
+  {
+   "name": "PDF: letterhead, quote number, date, valid until, buyer and company",
+   "ok": true,
+   "letterhead": true,
+   "quoteNumber": true,
+   "version": true,
+   "date": true,
+   "validUntil": true,
+   "buyer": true,
+   "item": true,
+   "quantityPcs": true,
+   "cartons": true,
+   "cartonPrice": true,
+   "unitPrice": true,
+   "subtotal": true,
+   "vat": true,
+   "total": true,
+   "delivery": true,
+   "noPayment": true,
+   "bank": false,
+   "mobileNumber": true,
+   "pricesValidOnDate": true,
+   "noMinimum": true
+  },
+  {
+   "name": "PDF: line 75,000 pcs x 0.30, subtotal 22,500.00, VAT 1,125.00, total 23,625.00 AED",
+   "ok": true
+  },
+  {
+   "name": "PDF: pieces with cartons and the carton price (#114)",
+   "ok": true,
+   "cartons": true,
+   "cartonPrice": true
+  },
+  {
+   "name": "PDF: bank details printed (§5.3 company details)",
+   "ok": false
+  },
+  {
+   "name": "PDF: quote date, 'prices valid on that date' and the team's mobile number (#125)",
+   "ok": true,
+   "pricesValidOnDate": true,
+   "mobile": true
+  },
+  {
+   "name": "PDF: no payment terms (#7), no minimum price",
+   "ok": true
+  }
+ ],
+ "mailbox": [
+  {
+   "at": "2026-12-02T16:48:22Z",
+   "subject": "Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC",
+   "from": "Hamthan@kairoxaitech.com",
+   "attachments": [
+    "v3-be53cd5111ef3f7c.pdf (application/pdf, 55817 B)"
+   ]
+  },
+  {
+   "at": "2026-12-02T16:42:17Z",
+   "subject": "Arifaa Pack Requirement Summary D-2026-00009",
+   "from": "Hamthan@kairoxaitech.com",
+   "attachments": [
+    "D-2026-00009-250e6fdaf4f1.pdf (application/pdf, 35668 B)"
+   ]
+  }
+ ],
+ "mail": {
+  "receivedAt": "2026-12-02T16:48:22Z",
+  "subject": "Quotation Q-2026-00002 from ARIFA PACKING & PACKAGING LLC",
+  "from": [
+   {
+    "name": null,
+    "email": "Hamthan@kairoxaitech.com"
+   }
+  ],
+  "to": [
+   "e2ebuyer2@kairoxaitech.com"
+  ],
+  "attachments": [
+   {
+    "name": "v3-be53cd5111ef3f7c.pdf",
+    "type": "application/pdf",
+    "size": 55817
+   }
+  ],
+  "body": "Hi E2E Buyer Two,\n\nHere is your updated quotation Q-2026-00002 for 75,000 pcs 8325 ALUMINIUM CONTAINER (8325-01-ARF-1X1000-PCS): AED 23,625.00, valid until 2026-12-09.\n\nLet me know how often you expect to order and in what volumes, so we can make sure this works well for you.\n\n— E2E Salesperson, ARIFA PACKING & PACKAGING LLC\n"
+ },
+ "pdfText": "ARIFA PACKING & PACKAGING LLC                                      Quotation\r\n\r\nAl Jurf Industrial Area 2, Ajman, United Arab Emirates             #            Q-2026-00002 � Version 3\r\nTRN REPLACE -- UAE VAT TRN (not on the website; Arifa to provide)  Date         2026-12-02\r\n+971 6 748 5384                                                    Valid until  2026-12-09\r\ninfo@arifapack.com                                                 Incoterm     EXW\r\n\r\nTo E2E Buyer Two -- E2E Packaging Trading LLC\r\ne2ebuyer2@kairoxaitech.com\r\n\r\n# Description                                  Quantity            Unit price (AED)       Amount (AED)\r\n                                                                                                 22,500.00\r\n1 8325 ALUMINIUM CONTAINER                     75,000 pcs                       0.30\r\n       (8325-01-ARF-1X1000-PCS)\r\n                                 = 75 cartons of 1000 AED 300.00 per carton of 1000\r\n        Brand: ARF\r\n\r\n                                                                   Subtotal                      22,500.00\r\n\r\n                                                                   VAT (5%)                      1,125.00\r\n\r\n                                                                                Total AED 23,625.00\r\n\r\nPrices are valid on 2026-12-02. Reading this later? Please check with our team before ordering.\r\n\r\nDelivery time 7�10 working days after order confirmation\r\n\r\nIncoterm  EXW\r\n\r\nTerms\r\n\r\n 1. Prices are valid for 7 days from the quotation date.\r\n 2. Delivery dates are estimates and are confirmed by our team when the order is placed.\r\n 3. Ex works (EXW) factory; freight can be quoted separately.\r\nYour contact E2E Salesperson � e2esales@kairoxaitech.com\r\n\r\n                                               1/1\r\n\f",
+ "pdfChecks": {
+  "letterhead": true,
+  "quoteNumber": true,
+  "version": true,
+  "date": true,
+  "validUntil": true,
+  "buyer": true,
+  "item": true,
+  "quantityPcs": true,
+  "cartons": true,
+  "cartonPrice": true,
+  "unitPrice": true,
+  "subtotal": true,
+  "vat": true,
+  "total": true,
+  "delivery": true,
+  "noPayment": true,
+  "bank": false,
+  "mobileNumber": true,
+  "pricesValidOnDate": true,
+  "noMinimum": true
+ }
+}

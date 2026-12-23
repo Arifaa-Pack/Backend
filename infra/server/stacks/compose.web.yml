@@ -1,0 +1,54 @@
+# The website and the staff screens (CRM, CMS) on our server: the self-hosted version (server plan v2 §2; the paid
+# version is Vercel Pro). Arifa runs this version (22 Dec). Its own Coolify resource (Docker Compose), so deploying a
+# screen never recreates the api or the workers of compose.app.yml.
+# Images (M1): no `latest` fallback. Each frontend repo (Arifaa-Pack/Website, /CRM, /CMS) has an image workflow
+# (.github/workflows/image.yml) that builds ghcr.io/<owner>/<website|crm|cms>, sets KX_WEB_IMAGE / KX_CRM_WEB_IMAGE /
+# KX_CMS_WEB_IMAGE in this resource to <image>:<tag>@sha256:<digest> and redeploys it: a push to main -> staging, a
+# v* tag -> production (after the production environment's reviewers approve). All three must be set before the
+# first deploy (run each repo's workflow once). The images are private: the server pulls them with a read-only
+# GitHub token (read:packages), entered once in Coolify as the ghcr.io registry login.
+# Addresses: the NEXT_PUBLIC_* values and the CRM / CMS /v1 forwarding (API_URL, default http://api:8000) are written
+# into each image when it is built (GitHub environment variables of each frontend repo), so they are not set here.
+# The CRM and CMS forward /v1 to the app stack's api over kx-proxy, so the staff's login cookie stays first-party.
+# Routing (Coolify proxy): https://www.<domain> -> web:3000, https://crm.<domain> -> crm-web:3000,
+# https://cms.<domain> -> cms-web:3000.
+# Hardening (M15): the images run as uid 10003, no capabilities. Not read-only: the website writes its page cache
+# (the 60 s CMS refresh) under .next/cache.
+name: kx-pack-web
+
+x-web: &web
+  restart: unless-stopped
+  expose: ["3000"]
+  networks: [kx-proxy]
+  labels: { traefik.docker.network: kx-proxy }
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  stop_grace_period: 15s
+  deploy:
+    resources:
+      limits: { memory: 512m, cpus: "1" }   # bench, infra/server/README.md §9
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "3", labels: "com.docker.compose.service,com.docker.compose.project" }
+
+services:
+  web:
+    <<: *web
+    image: ${KX_WEB_IMAGE:?ghcr.io/<owner>/website:<tag>@sha256:<digest>; set by the Website repo's image workflow}
+    environment:
+      # read by the website's server when it renders a page (not built in): the CMS content, over kx-proxy
+      ARIFA_CONTENT_URL: ${KX_WEB_CONTENT_URL:-http://api:8000}
+      # the same value as KX_APP_WEBSITE_REVALIDATE_SECRET in the app's env file: the CMS's publish call is signed with it
+      KX_REVALIDATE_SECRET: ${KX_APP_WEBSITE_REVALIDATE_SECRET:?the website revalidate secret, as in the app env file}
+
+  crm-web:
+    <<: *web
+    image: ${KX_CRM_WEB_IMAGE:?ghcr.io/<owner>/crm:<tag>@sha256:<digest>; set by the CRM repo's image workflow}
+
+  cms-web:
+    <<: *web
+    image: ${KX_CMS_WEB_IMAGE:?ghcr.io/<owner>/cms:<tag>@sha256:<digest>; set by the CMS repo's image workflow}
+
+networks:
+  kx-proxy:
+    external: true

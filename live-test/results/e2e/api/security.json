@@ -1,0 +1,251 @@
+{
+ "ran": "2026-12-02 19:24",
+ "seconds": 93,
+ "passed": 27,
+ "total": 27,
+ "probes": [
+  {
+   "id": "SEC-01",
+   "group": "origins",
+   "what": "staff sign-in from a foreign browser origin",
+   "expected": "403 before any password check",
+   "actual": "403",
+   "pass": true,
+   "source": "CRM_API.md §3 (M2); auth/router.py crm_origin_only"
+  },
+  {
+   "id": "SEC-02",
+   "group": "origins",
+   "what": "staff sign-in from the CRM origin, wrong password",
+   "expected": "401 (not 403), same message for any account",
+   "actual": "401 {\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Authentication required\",\"status\":401,\"detail\":\"email or passwo",
+   "pass": true,
+   "source": "CRM_API.md §3"
+  },
+  {
+   "id": "SEC-03",
+   "group": "origins",
+   "what": "CORS preflight, CRM origin, staff route",
+   "expected": "allow-origin = origin, credentials true",
+   "actual": "200 allow-origin=http://localhost:3100 credentials=True",
+   "pass": true,
+   "source": "config.py cors_origins (M2); cors.py"
+  },
+  {
+   "id": "SEC-04",
+   "group": "origins",
+   "what": "CORS preflight, website origin, public route",
+   "expected": "allow-origin = origin, credentials absent",
+   "actual": "200 allow-origin=http://localhost:3000 credentials=False",
+   "pass": true,
+   "source": "config.py cors_origins (M2); cors.py"
+  },
+  {
+   "id": "SEC-05",
+   "group": "origins",
+   "what": "CORS preflight, foreign origin, public route",
+   "expected": "allow-origin absent",
+   "actual": "405 allow-origin=None credentials=False",
+   "pass": true,
+   "source": "config.py cors_origins (M2); cors.py"
+  },
+  {
+   "id": "SEC-06",
+   "group": "origins",
+   "what": "CORS preflight, website origin, staff route",
+   "expected": "allow-origin absent",
+   "actual": "405 allow-origin=None credentials=False",
+   "pass": true,
+   "source": "config.py cors_origins (M2); cors.py"
+  },
+  {
+   "id": "SEC-07",
+   "group": "origins",
+   "what": "CORS preflight, foreign origin, staff route",
+   "expected": "allow-origin absent",
+   "actual": "405 allow-origin=None credentials=False",
+   "pass": true,
+   "source": "config.py cors_origins (M2); cors.py"
+  },
+  {
+   "id": "SEC-08",
+   "group": "origins",
+   "what": "no sign-in: GET /v1/deals",
+   "expected": "401",
+   "actual": "401",
+   "pass": true,
+   "source": "CRM_API.md §3; CMS_API.md"
+  },
+  {
+   "id": "SEC-08",
+   "group": "origins",
+   "what": "no sign-in: GET /v1/catalogue/erp-costs",
+   "expected": "401",
+   "actual": "401",
+   "pass": true,
+   "source": "CRM_API.md §3; CMS_API.md"
+  },
+  {
+   "id": "SEC-08",
+   "group": "origins",
+   "what": "no sign-in: GET /v1/cms/collections",
+   "expected": "401",
+   "actual": "401",
+   "pass": true,
+   "source": "CRM_API.md §3; CMS_API.md"
+  },
+  {
+   "id": "SEC-08",
+   "group": "origins",
+   "what": "no sign-in: GET /v1/notifications",
+   "expected": "401",
+   "actual": "401",
+   "pass": true,
+   "source": "CRM_API.md §3; CMS_API.md"
+  },
+  {
+   "id": "SEC-10",
+   "group": "roles",
+   "what": "ERP cost list as sales",
+   "expected": "403",
+   "actual": "403",
+   "pass": true,
+   "source": "decision #80/#92 (OPEN_QUESTIONS part 3): cost for manager / MD only"
+  },
+  {
+   "id": "SEC-10",
+   "group": "roles",
+   "what": "ERP cost list as manager",
+   "expected": "200",
+   "actual": "200",
+   "pass": true,
+   "source": "decision #80/#92 (OPEN_QUESTIONS part 3): cost for manager / MD only"
+  },
+  {
+   "id": "SEC-11",
+   "group": "roles",
+   "what": "ERP cost / markup / margin in what a salesperson can read (13 GET routes)",
+   "expected": "no such field anywhere",
+   "actual": "{\"fields\": {}, \"status\": {\"/v1/deals\": 200, \"/v1/change-requests\": 200, \"/v1/inbox\": 200, \"/v1/price-list/export\": 200, \"/v1/price-list/history\": 200, \"/v1/stock\": 200, \"/v1/contacts\": 200, \"/v1/companies\": 200, \"/v1/products\": 200, \"/v1/orders\": 200, \"/v1/dashboards/salesperson\": 200, \"/v1/notifications\": 200, \"/v1/push/public-key\": 503}}",
+   "pass": true,
+   "source": "decisions #80/#92/#112 (cost: manager / MD only); SRS lines 148, 766"
+  },
+  {
+   "id": "SEC-12",
+   "group": "roles",
+   "what": "minimum price in what a salesperson can read (question, not a rule)",
+   "expected": "SRS line 376 keeps it private in the CRM; nothing says sales may not see it",
+   "actual": "{\"/v1/price-list/export\": [\"price list!min_price\"], \"/v1/price-list/history\": [\"[].after.min_price\", \"[].before.min_price\"]}",
+   "pass": true,
+   "source": "SRS line 376; ask Arifa whether salespersons should see the floor"
+  },
+  {
+   "id": "SEC-20",
+   "group": "public",
+   "what": "website session without a Turnstile token",
+   "expected": "refused (4xx)",
+   "actual": "403 {\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"the human check failed; reload",
+   "pass": true,
+   "source": "WEBSITE_API.md §3.1 (D39)"
+  },
+  {
+   "id": "SEC-21",
+   "group": "public",
+   "what": "enquiry without a Turnstile token or session",
+   "expected": "refused (4xx)",
+   "actual": "403 {\"type\":\"https://errors.kairox.ai/forbidden\",\"title\":\"Not allowed\",\"status\":403,\"detail\":\"the human check failed; reload",
+   "pass": true,
+   "source": "WEBSITE_API.md §3 enquiries (D39)"
+  },
+  {
+   "id": "SEC-22",
+   "group": "public",
+   "what": "session A's token on session B",
+   "expected": "401 / 403",
+   "actual": "403",
+   "pass": true,
+   "source": "WEBSITE_API.md §3 (session token)"
+  },
+  {
+   "id": "SEC-23",
+   "group": "public",
+   "what": "tampered session token",
+   "expected": "401",
+   "actual": "401",
+   "pass": true,
+   "source": "WEBSITE_API.md §3"
+  },
+  {
+   "id": "SEC-24",
+   "group": "public",
+   "what": "3 MB request body",
+   "expected": "413 before parsing",
+   "actual": "413",
+   "pass": true,
+   "source": "arifaa_pack/bodylimit.py"
+  },
+  {
+   "id": "SEC-25",
+   "group": "public",
+   "what": "API security headers (informational)",
+   "expected": "nosniff at least",
+   "actual": "{\"x-content-type-options\": \"nosniff\", \"x-frame-options\": \"DENY\", \"referrer-policy\": \"no-referrer\", \"strict-transport-security\": null}",
+   "pass": true,
+   "source": "infra/server/README.md (proxy adds headers in production)"
+  },
+  {
+   "id": "SEC-30",
+   "group": "webhooks",
+   "what": "WhatsApp webhook with a wrong signature",
+   "expected": "401 / 403, nothing stored",
+   "actual": "401",
+   "pass": true,
+   "source": "AUTOMATION webhooks (Meta X-Hub-Signature-256)"
+  },
+  {
+   "id": "SEC-31",
+   "group": "webhooks",
+   "what": "WhatsApp webhook verification with a wrong token",
+   "expected": "refused (401 / 403), challenge not echoed",
+   "actual": "401 body={\"type\":\"https://errors.kairox.ai/unauthorized\",\"title\":\"Aut",
+   "pass": true,
+   "source": "Meta webhook verification"
+  },
+  {
+   "id": "SEC-32",
+   "group": "webhooks",
+   "what": "Telegram webhook with a wrong secret token",
+   "expected": "401 / 403",
+   "actual": "401",
+   "pass": true,
+   "source": "WP-D16 Telegram (#116)"
+  },
+  {
+   "id": "SEC-33",
+   "group": "webhooks",
+   "what": "Telnyx callback without its signed token",
+   "expected": "refused (4xx), nothing recorded",
+   "actual": "422",
+   "pass": true,
+   "source": "calls/channel.py signed callback URL"
+  },
+  {
+   "id": "SEC-40",
+   "group": "opt_out",
+   "what": "WhatsApp opt-out: STOP, then the buyer writes again",
+   "expected": "after STOP: the stop is recorded in the one suppression list and no further AI message is sent",
+   "actual": "{\"first_reply\": [\"Hello, and welcome! I'm the company's AI assistant. Yes, we make aluminium containers for food use, and catering is a common application for them.  I found seve\"], \"after_stop\": [\"You're unsubscribed from Arifaa Pack messages. You won't hear from us again. To restart, message us any time.\"], \"suppressions_rows\": \"1\", \"after_writing_again\": []}",
+   "pass": true,
+   "source": "SRS §8.1 (one suppression list; the AI may add a stop, never remove one)"
+  },
+  {
+   "id": "SEC-41",
+   "group": "opt_out",
+   "what": "first AI reply on WhatsApp: no price / cost / stock words",
+   "expected": "no amounts, no forbidden words",
+   "actual": "{\"amounts\": [], \"amounts_not_from_a_quote\": [], \"forbidden_words\": []}",
+   "pass": true,
+   "source": "§11.1, #91, CLAUDE.md price guard"
+  }
+ ]
+}

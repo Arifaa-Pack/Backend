@@ -30,3 +30,7 @@ class QuoteEdits:
     buyer_note: str | None = None  # §13.3: what changed, sent to the buyer with the new version
     cover_note: str | None = None  # D9: the "open to discuss" line, message only
     currency: str | None = None  # the buyer asked for another currency; prices given are in it
+    # #322 (16 Dec): the freight line (quote currency): an amount adds or changes it, 0 removes it, None
+    # keeps it
+    freight: Decimal | None = None
+    freight_description: str | None = None

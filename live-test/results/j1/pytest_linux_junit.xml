@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="16" time="12.820" timestamp="2026-12-18T20:52:20.941301+00:00" hostname="1b7604773ed5"><testcase classname="packages.kx-core-crm.tests.test_link_one_account_db" name="test_a_second_telegram_account_on_the_same_link_is_its_own_buyer" time="2.221" /><testcase classname="packages.kx-core-crm.tests.test_link_one_account_db" name="test_another_buyers_telegram_chat_is_never_taken" time="0.090" /><testcase classname="packages.kx-core-crm.tests.test_link_one_account_db" name="test_a_second_whatsapp_number_on_the_link_is_its_own_buyer" time="0.071" /><testcase classname="packages.kx-core-crm.tests.test_staff_lines_db" name="test_an_unmatched_line_names_itself_and_staff_pick_the_item" time="0.153" /><testcase classname="packages.kx-core-crm.tests.test_staff_lines_db" name="test_staff_add_a_line_that_never_merges" time="0.058" /><testcase classname="packages.kx-core-crm.tests.test_staff_lines_db" name="test_a_telegram_link_joins_the_chat_to_the_website_buyer" time="0.085" /><testcase classname="packages.kx-core-crm.tests.test_contact_outcome_db" name="test_one_registered_detail_leaves_the_other_as_the_main_channel" time="0.112" /><testcase classname="packages.kx-core-crm.tests.test_contact_outcome_db" name="test_both_details_of_two_other_buyers_give_the_salespersons_work_contact" time="0.095" /><testcase classname="packages.kx-core-crm.tests.test_contact_outcome_db" name="test_a_saved_buyer_keeps_their_record_and_a_new_name_is_a_note" time="0.104" /><testcase classname="packages.kx-core-crm.tests.test_contact_outcome_db" name="test_the_wa_me_message_joins_the_number_to_the_website_buyer" time="0.071" /><testcase classname="packages.kx-core-crm.tests.test_contact_outcome_db" name="test_a_wa_me_message_from_a_saved_buyers_number_moves_the_visit_to_them" time="0.399" /><testcase classname="packages.kx-core-crm.tests.test_automation_16dec_db" name="test_a_staff_member_links_their_telegram_and_is_told_there" time="0.090" /><testcase classname="packages.kx-core-crm.tests.test_automation_16dec_db" name="test_a_message_not_in_english_asks_for_its_english_which_is_kept_once" time="0.090" /><testcase classname="packages.kx-core-crm.tests.test_automation_16dec_db" name="test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it" time="0.441"><failure message="AssertionError: assert False&#10; +  where False = QualifyResult(qualified=False, missing_fields=('product_details',), level=None).qualified">api = (&lt;httpx.AsyncClient object at 0x71ceef6e2f90&gt;, &lt;test_api_db.Auth object at 0x71ceef6e2cf0&gt;)
+databases = &lt;kx.core.db.Databases object at 0x71cef13c3850&gt;
+deps = CrmDeps(uploader=&lt;conftest.FakeUploader object at 0x71cef13c0ad0&gt;, settings=&lt;kx.crm._shared.settings.SettingsService o...fx_source=None, kill_switch=None, continue_link=None, push=None, telegram_bot=None, link_secret=None, production=False)
+
+    async def test_the_timeline_and_inbox_show_the_english_and_an_erased_buyer_loses_it(
+        api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+    ) -&gt; None:
+        """#323: the salesperson reads the English next to the original on the deal timeline and in the inbox
+        (a buyer message while the AI is off); erasing the buyer (retention) removes the English with the text."""
+        client, auth = api
+        gw = CrmGatewayImpl(databases, deps)
+&gt;       deal_id = await sara_deal(databases, deps)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+packages/kx-core-crm/tests/test_automation_16dec_db.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+packages/kx-core-crm/tests/test_approvals_db.py:47: in sara_deal
+    deal_id = await list_deal(gw, **kw)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+gw = &lt;kx.crm.gateway.CrmGatewayImpl object at 0x71ceef534d70&gt;, country = 'AE'
+qty = 50000, spec = None
+
+    async def list_deal(
+        gw: CrmGatewayImpl, *, country: str = "AE", qty: int = 50_000, spec: dict[str, object] | None = None
+    ) -&gt; uuid.UUID:
+        deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+        await gw.update_requirement(
+            deal_id,
+            RequirementPatch(
+                needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+                product_sku=LIST_SKU,
+                quantity=D(qty),
+                delivery_country=country,
+                spec=spec or {"lid": "yes"},
+            ),
+            AI,
+        )
+        await gw.set_contact(deal_id, ContactPatch(name="Ahmed", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
+&gt;       assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+E       AssertionError: assert False
+E        +  where False = QualifyResult(qualified=False, missing_fields=('product_details',), level=None).qualified
+
+packages/kx-core-crm/tests/test_price_list_db.py:69: AssertionError</failure></testcase><testcase classname="packages.kx-core-crm.tests.test_automation_16dec_db" name="test_a_deal_lost_three_days_ago_gets_one_win_back_draft_the_salesperson_sends" time="0.186" /><testcase classname="packages.kx-core-crm.tests.test_automation_16dec_db" name="test_the_salesperson_may_skip_the_win_back_or_write_it_while_the_ai_is_still_drafting" time="0.711" /></testsuite></testsuites>

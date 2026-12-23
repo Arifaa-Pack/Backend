@@ -1,0 +1,433 @@
+"""Who the buyer is, as the buyer and the team see it (15-16 Dec, Hamthan: #179, #187, #180, #216, #297).
+
+* **The contact check (#179 / #187).** Once we hold the buyer's name, a phone or an email, and the country the
+  order goes to, the backend shows those details back in one message and asks the buyer to confirm. The values
+  come from here, never from the AI (the AI only reads the buyer's answer). A yes is the double tick (✓✓) in
+  the CRM. A detail that changes loses its tick and only it is shown again; the same details are never shown
+  twice; the quotation never waits for the answer.
+* **The board by buyer (#180).** Every deal row carries its buyer, the ✓✓ and whether the website visitor has
+  been identified (a way to reach them), so the board can show one card per buyer holding their deals.
+* **Staff corrections (#216 / #217) and "these details now belong to a new buyer" (#297).** Staff edit a
+  buyer's phone, email or Telegram id. An address that belongs to another buyer is refused with the reason,
+  never merged silently (D-4); moving it takes the explicit action with a note. The old value stays in the
+  buyer's history as an expired detail.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from collections.abc import Collection, Mapping
+from datetime import datetime
+from typing import Any, Final, Literal
+
+from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from kx.core.causes import FIXES
+from kx.core.contact_text import BAD_DETAIL
+from kx.core.errors import Conflict, RuleViolation
+from kx.core.identity import normalise_email, normalise_phone, normalise_telegram
+from kx.core.logging import get_logger
+from kx.crm._shared.journal import Actor, Timeline, record
+from kx.crm.models import Company, Contact, ContactExpiredDetail, Deal, DealRequirement, TimelineEvent
+
+log = get_logger(__name__)
+
+CheckKind = Literal["name", "email", "phone", "country"]
+CHECK_KINDS: Final[tuple[CheckKind, ...]] = ("name", "email", "phone", "country")
+_COLUMN: Final[dict[str, str]] = {
+    "phone": "phone_e164",
+    "email": "email",
+    "telegram": "telegram_chat_id",
+}
+_HASH_CHARS: Final = 16
+
+
+# ---------------------------------------------------------------- the contact check (#179)
+def detail_hash(kind: str, value: str) -> str:
+    """A short hash of one detail as shown (spaces and case folded): the check remembers what it showed and
+    what the buyer confirmed without a second copy of the value."""
+    folded = " ".join(value.split()).casefold()
+    return hashlib.sha256(f"{kind}:{folded}".encode()).hexdigest()[:_HASH_CHARS]
+
+
+def _details(contact: Contact, country: str | None) -> dict[str, str]:
+    values = {
+        "name": contact.full_name,
+        "email": contact.email,
+        "phone": contact.phone_e164 or contact.whatsapp_e164,
+        "country": country,
+    }
+    return {kind: value.strip() for kind, value in values.items() if value and value.strip()}
+
+
+def _state(contact: Contact) -> tuple[dict[str, str], dict[str, str]]:
+    raw: Mapping[str, Any] = contact.contact_check or {}
+    return dict(raw.get("shown") or {}), dict(raw.get("confirmed") or {})
+
+
+def is_confirmed(contact: Contact) -> bool:
+    """The double tick: the buyer confirmed every detail of theirs we hold now (name, phone, email)."""
+    if contact.confirmed_at is None:
+        return False
+    _, done = _state(contact)
+    own = _details(contact, None)
+    return bool(own) and all(done.get(kind) == detail_hash(kind, value) for kind, value in own.items())
+
+
+async def email_trusted(session: AsyncSession, contact: Contact) -> bool:
+    """19 Dec (Hamthan: "every quotation is also copied to email"): the buyer's email is theirs for sure: they
+    confirmed it in the contact check (✓✓ on the email) or sent us an email from it (their first message, or
+    an email that passed the sender checks and was linked to them)."""
+    if not contact.email:
+        return False
+    _, done = _state(contact)
+    if contact.confirmed_at is not None and done.get("email") == detail_hash("email", contact.email):
+        return True
+    if contact.source == "email":
+        return True
+    wrote = exists().where(
+        TimelineEvent.contact_id == contact.id,
+        TimelineEvent.kind == "message_in",
+        TimelineEvent.channel == "email",
+    )
+    return bool(await session.scalar(select(wrote)))
+
+
+def identified(contact: Contact) -> bool:
+    """A website visitor is identified once we can reach them (a phone, WhatsApp, email or Telegram chat of
+    their own); until then the board shows "Website visitor (not identified)"."""
+    return bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email or contact.telegram_chat_id)
+
+
+def to_check(contact: Contact, country: str | None) -> dict[str, str]:
+    """The details to show now: nothing until we know the name, a phone or an email, and the country (#179);
+    then each detail not confirmed yet and not already shown with this value (never twice; after a
+    correction only the changed detail)."""
+    details = _details(contact, country)
+    if not {"name", "country"} <= details.keys() or not {"email", "phone"} & details.keys():
+        return {}
+    shown, done = _state(contact)
+    return {
+        kind: value
+        for kind, value in details.items()
+        if done.get(kind) != (h := detail_hash(kind, value)) and shown.get(kind) != h
+    }
+
+
+async def deal_country(session: AsyncSession, deal_id: uuid.UUID) -> str | None:
+    """The country the order goes to: the first line that names one (ISO code)."""
+    stmt = (
+        select(DealRequirement.delivery_country)
+        .where(
+            DealRequirement.deal_id == deal_id,
+            DealRequirement.deleted_at.is_(None),
+            DealRequirement.delivery_country.is_not(None),
+        )
+        .order_by(DealRequirement.created_at, DealRequirement.id)
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def contact_check(session: AsyncSession, deal: Deal, contact: Contact, actor: Actor) -> dict[str, str]:
+    """#179: the details to show the buyer in this reply, in the order name, email, phone, country (empty:
+    nothing to check now). They count as shown from here, so the same details are never shown twice."""
+    show = to_check(contact, await deal_country(session, deal.id))
+    if not show:
+        return {}
+    shown, done = _state(contact)
+    shown.update({kind: detail_hash(kind, value) for kind, value in show.items()})
+    contact.contact_check = {"shown": shown, "confirmed": done}
+    await session.flush()
+    await record(session, actor, "contact.check_shown", "contact", contact.id, after={"kinds": sorted(show)})
+    log.info("contact.check_shown", deal_ref=str(deal.id), kinds=",".join(sorted(show)))
+    return {kind: show[kind] for kind in CHECK_KINDS if kind in show}
+
+
+async def confirm_contact(
+    session: AsyncSession,
+    deal: Deal,
+    contact: Contact,
+    wrong: Collection[str],
+    *,
+    actor: Actor,
+    now: datetime,
+) -> bool:
+    """The buyer answered the check: every detail shown is confirmed except those they said are wrong (a
+    correction is saved like any detail and shown again on its own). True once the buyer has the ✓✓."""
+    shown, done = _state(contact)
+    agreed = {kind: h for kind, h in shown.items() if kind not in wrong and done.get(kind) != h}
+    if not agreed and not wrong:
+        return is_confirmed(contact)
+    done.update(agreed)
+    contact.contact_check = {"shown": shown, "confirmed": done}
+    own = _details(contact, None)
+    ticked = bool(own) and all(done.get(kind) == detail_hash(kind, value) for kind, value in own.items())
+    contact.confirmed_at = now if ticked else None
+    await session.flush()
+    said_wrong = f"; they said the {' and '.join(sorted(wrong))} is not right" if wrong else ""
+    summary = (
+        "The buyer confirmed their contact details (✓✓)"
+        if ticked and not wrong
+        else f"The buyer confirmed their {', '.join(sorted(agreed)) or 'details'}{said_wrong}"
+    )
+    await record(
+        session,
+        actor,
+        "contact.confirmed",
+        "contact",
+        contact.id,
+        after={"confirmed": sorted(agreed), "wrong": sorted(wrong), "ticked": ticked},
+        timeline=Timeline("contact", summary, deal.id, contact.id),
+    )
+    return ticked
+
+
+async def note_probable_buyer(
+    session: AsyncSession, deal: Deal, contact: Contact, earlier: Collection[uuid.UUID], actor: Actor
+) -> bool:
+    """#182 (15 Dec): the same browser as an earlier website visit whose deal belongs to a saved buyer: the
+    salesperson reads "probably <buyer>" on this visit's deal, once. Nothing moves and the AI uses nothing of
+    that buyer's: a phone or email the visitor types still has to match (D-4)."""
+    if identified(contact) or not earlier:
+        return False
+    stmt = (
+        select(Deal, Contact)
+        .join(Contact, Contact.id == Deal.primary_contact_id)
+        .where(
+            Deal.id.in_(set(earlier)),
+            Deal.id != deal.id,
+            Contact.id != contact.id,
+            Contact.anonymised_at.is_(None),
+            Contact.deleted_at.is_(None),
+        )
+        .order_by(Deal.updated_at.desc())
+    )
+    found = next(((d, c) for d, c in (await session.execute(stmt)).tuples() if identified(c)), None)
+    if found is None:
+        return False
+    old_deal, buyer = found
+    noted = await session.scalar(
+        select(exists().where(TimelineEvent.deal_id == deal.id, TimelineEvent.kind == "probable_buyer"))
+    )
+    if noted:
+        return False
+    await record(
+        session,
+        actor,
+        "contact.probable_buyer",
+        "deal",
+        deal.id,
+        after={"probable_contact_id": str(buyer.id), "earlier_deal_id": str(old_deal.id)},
+        timeline=Timeline(
+            "probable_buyer",
+            f"Probably {buyer.full_name or 'a saved buyer'}: the same browser as their earlier website "
+            f"visit (deal {old_deal.number}). Not confirmed: the AI uses nothing of theirs until a phone or "
+            "email the visitor types matches.",
+            deal.id,
+            contact.id,
+            ref_type="contact",
+            ref_id=str(buyer.id),
+        ),
+    )
+    log.info("contact.probable_buyer", deal_ref=str(deal.id), earlier_deal_ref=str(old_deal.id))
+    return True
+
+
+# ---------------------------------------------------------------- the board by buyer (#180)
+def buyer_fields(contact: Contact) -> dict[str, Any]:
+    return {
+        "buyer_name": contact.full_name,
+        "buyer_confirmed": is_confirmed(contact),
+        "buyer_identified": identified(contact),
+    }
+
+
+async def buyers_of(session: AsyncSession, contact_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, Contact]:
+    """The buyers of a page of deals, read in one query (no N+1)."""
+    if not contact_ids:
+        return {}
+    rows = await session.execute(select(Contact).where(Contact.id.in_(set(contact_ids))))
+    return {c.id: c for c in rows.scalars()}
+
+
+async def buyers_by_deal(
+    session: AsyncSession, deal_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """BE-23 (the frontend team, 19 Dec): the buyer's name, whether they are identified and confirmed, and
+    their company, for a page of requests or inbox items (one query), so a screen never has to find the deal
+    in its own list to name the buyer."""
+    if not deal_ids:
+        return {}
+    rows = await session.execute(
+        select(Deal.id, Contact, Company.name)
+        .join(Contact, Contact.id == Deal.primary_contact_id)
+        .outerjoin(Company, Company.id == func.coalesce(Deal.company_id, Contact.company_id))
+        .where(Deal.id.in_(set(deal_ids)))
+    )
+    return {deal_id: {**buyer_fields(c), "company_name": name} for deal_id, c, name in rows}
+
+
+# ---------------------------------------------------------------- staff corrections (#216 / #297)
+def normalised(kind: str, raw: str) -> str:
+    """A phone, email or Telegram chat id as the CRM stores it; a clear 422 for one that is not."""
+    try:
+        if kind == "phone":
+            return normalise_phone(raw)
+        if kind == "email":
+            return normalise_email(raw)
+        return normalise_telegram(raw)
+    except ValueError as exc:  # #231 / #312: what is wrong and how to write it
+        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
+
+
+async def owner_of(session: AsyncSession, kind: str, value: str) -> Contact | None:
+    """The buyer that holds this phone (or WhatsApp number), email or Telegram chat. A deleted buyer counts
+    (4 Dec soft delete): their row still holds the address, and the database allows it on one buyer only."""
+    cond: ColumnElement[bool]
+    if kind == "phone":
+        cond = or_(Contact.phone_e164 == value, Contact.whatsapp_e164 == value)
+    elif kind == "email":
+        cond = Contact.email == value
+    else:
+        cond = Contact.telegram_chat_id == value
+    stmt = select(Contact).where(cond).order_by(Contact.created_at).limit(1)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+def _take_off(contact: Contact, kind: str, value: str) -> None:
+    """Remove one address from a buyer (the WhatsApp number too when it is the same phone)."""
+    if kind == "phone":
+        if contact.phone_e164 == value:
+            contact.phone_e164 = None
+            contact.phone_status, contact.phone_verified_at = "unknown", None
+        if contact.whatsapp_e164 == value:
+            contact.whatsapp_e164 = None
+    else:
+        setattr(contact, _COLUMN[kind], None)
+
+
+def _put_on(contact: Contact, kind: str, value: str | None) -> None:
+    """Set one address on a buyer. A new phone is not verified yet (§8.2); the WhatsApp number follows the
+    phone only when it was the same number."""
+    if kind == "phone":
+        if contact.whatsapp_e164 is not None and contact.whatsapp_e164 == contact.phone_e164:
+            contact.whatsapp_e164 = value
+        if contact.phone_e164 != value:
+            contact.phone_status, contact.phone_verified_at = "unknown", None
+        contact.phone_e164 = value
+    else:
+        setattr(contact, _COLUMN[kind], value)
+
+
+def _expire(
+    session: AsyncSession,
+    contact: Contact,
+    kind: str,
+    value: str,
+    *,
+    note: str,
+    by: Actor,
+    new_contact: Contact | None = None,
+) -> None:
+    session.add(
+        ContactExpiredDetail(
+            contact_id=contact.id,
+            kind=kind,
+            value=value,
+            note=note,
+            new_contact_id=new_contact.id if new_contact is not None else None,
+            by_user_id=by.id if by.type == "user" else None,
+        )
+    )
+
+
+async def edit_identity(
+    session: AsyncSession,
+    contact: Contact,
+    changes: Mapping[str, str | None],
+    note: str | None,
+    actor: Actor,
+) -> dict[str, Any]:
+    """#216 / #217: staff correct a buyer's phone, email or Telegram id (None clears it). An address that
+    belongs to another buyer is refused with the reason (D-4: never merged silently; "these details now
+    belong to a new buyer" moves it, `claim_details`). The old value is kept as an expired detail. Returns
+    the changes for the audit (kinds only: the values stay in the contact's columns and history)."""
+    done: dict[str, Any] = {}
+    for kind, raw in changes.items():
+        value = normalised(kind, raw) if raw else None
+        old: str | None = getattr(contact, _COLUMN[kind])
+        if value == old:
+            continue
+        other = await owner_of(session, kind, value) if value is not None else None
+        if other is not None and other.id != contact.id:
+            log.info(
+                "contact.edit_refused",
+                kind=kind,
+                cause="detail_of_other_buyer",
+                fix=FIXES["detail_of_other_buyer"],
+            )
+            raise Conflict(
+                f"This {kind} already belongs to another buyer in the CRM. If it really is this buyer's now, "
+                "use 'these details now belong to a new buyer' with a short note."
+            )
+        if old:
+            _expire(session, contact, kind, old, note=note or "Corrected by staff", by=actor)
+        _put_on(contact, kind, value)
+        done[kind] = "cleared" if value is None else ("changed" if old else "added")
+    await session.flush()
+    return done
+
+
+async def claim_details(
+    session: AsyncSession,
+    contact: Contact,
+    details: Mapping[str, str],
+    note: str,
+    actor: Actor,
+) -> dict[str, Any]:
+    """#297 step 3 (16 Dec): "these details now belong to a new buyer". The salesperson talked to the buyer:
+    each phone, email or Telegram id moves from the buyer that held it (where it is kept as an expired
+    detail, with the note) to this buyer. A detail nobody holds is simply added."""
+    moved: dict[str, Any] = {}
+    for kind, raw in details.items():
+        value = normalised(kind, raw)
+        other = await owner_of(session, kind, value)
+        if other is not None and other.id == contact.id:
+            continue
+        if other is not None:
+            _take_off(other, kind, value)
+            _expire(session, other, kind, value, note=note, by=actor, new_contact=contact)
+            await session.flush()  # the unique phone / email index: off the old buyer before onto the new
+            await record(
+                session,
+                actor,
+                "contact.detail_expired",
+                "contact",
+                other.id,
+                after={"kind": kind, "new_contact_id": str(contact.id), "note": note},
+                timeline=Timeline(
+                    "contact",
+                    f"The {kind} was marked expired: it now belongs to another buyer. Note: {note}",
+                    None,
+                    other.id,
+                ),
+            )
+        old: str | None = getattr(contact, _COLUMN[kind])
+        if old and old != value:
+            _expire(session, contact, kind, old, note=note, by=actor)
+        _put_on(contact, kind, value)
+        moved[kind] = "moved" if other is not None else "added"
+    await session.flush()
+    return moved
+
+
+async def expired_details(session: AsyncSession, contact_id: uuid.UUID) -> list[ContactExpiredDetail]:
+    stmt = (
+        select(ContactExpiredDetail)
+        .where(ContactExpiredDetail.contact_id == contact_id)
+        .order_by(ContactExpiredDetail.at.desc(), ContactExpiredDetail.id.desc())
+    )
+    return list((await session.execute(stmt)).scalars())

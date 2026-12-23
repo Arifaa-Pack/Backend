@@ -68,7 +68,7 @@ async def test_raise_builds_the_card_and_alerts_the_salesperson(databases: Datab
     assert cr.fields == [
         {
             "field": "delivery_time",
-            "current": "10–14 working days after advance payment",
+            "current": "10–14 working days after order confirmation",
             "requested": "5 days",
         }
     ]

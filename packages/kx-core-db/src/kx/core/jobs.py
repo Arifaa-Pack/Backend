@@ -20,6 +20,7 @@ Packages never import Celery: they get a `JobStore` (and the `Kicker` the app bu
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -29,12 +30,43 @@ from typing import Any, Final, Protocol
 import orjson
 from sqlalchemy import TextClause, text
 
+from kx.core.causes import explain
 from kx.core.db import Databases
 from kx.core.identity import new_id
-from kx.core.logging import get_logger
+from kx.core.logging import bound_ids, get_logger, raised_at
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
+
+# WP-G3 (8 Dec): the names a job's args or event payload use for the ids a log line carries
+_ID_NAMES: Final[dict[str, tuple[str, ...]]] = {
+    "deal_ref": ("deal_ref", "deal_id"),
+    "message_ref": ("message_ref", "inbound_id", "message_id", "outbound_id"),
+    "contact_ref": ("contact_ref", "contact_id"),
+    "conversation_id": ("conversation_id",),
+}
+
+
+def ids_of(args: Mapping[str, Any]) -> dict[str, object]:
+    """The deal / message / contact a job is about, from its args or (event jobs) the event, so every line the
+    job writes carries them and a tester can follow one deal across api, worker and worker-ai."""
+    ids: dict[str, object] = {}
+    sources: list[Mapping[str, Any]] = [args]
+    event = args.get("event")
+    if isinstance(event, Mapping):
+        ids["event_type"] = event.get("event_type")
+        ids["event_id"] = event.get("event_id")
+        if isinstance(payload := event.get("payload"), Mapping):
+            sources.insert(0, payload)
+        if event.get("aggregate_type") == "deal" and event.get("aggregate_id"):
+            ids["deal_ref"] = event["aggregate_id"]
+    for target, names in _ID_NAMES.items():
+        for source in sources:
+            found = next((source[n] for n in names if isinstance(source.get(n), str | uuid.UUID)), None)
+            if found is not None and target not in ids:
+                ids[target] = found
+    return {k: v for k, v in ids.items() if v is not None}
+
 
 _SCHEMAS: Final = frozenset({"automation"})
 DISPATCH_GRACE: Final = timedelta(seconds=60)  # a kicked job not claimed by then may be kicked again
@@ -57,6 +89,10 @@ _SQL: Final[dict[str, str]] = {
     "pull": (
         "UPDATE {t} SET run_at = :now, updated_at = :now WHERE dedup_key = :k AND status = 'todo' "
         "RETURNING id, task"
+    ),
+    "pull_prefix": (
+        "UPDATE {t} SET run_at = :now, updated_at = :now "
+        "WHERE starts_with(dedup_key, :k) AND status = 'todo' RETURNING id, task"
     ),
     "dispatched": "UPDATE {t} SET dispatched_at = :now WHERE id = ANY(:ids)",
     "due": (
@@ -207,6 +243,13 @@ class JobStore:
         job = NewJob(task, args, dedup_key, lock_key, run_at, max_attempts)
         async with self._db.transaction(self._logical) as s:
             job_id = await self._insert(s, job)
+        log.debug(
+            "job.queued",
+            new_task=task,
+            new_job_id=str(job_id) if job_id else None,
+            run_at=run_at.isoformat() if run_at else "now",
+            already_pending=job_id is None,
+        )
         await self._kick_if_due(job_id, job)
         return job_id
 
@@ -228,10 +271,14 @@ class JobStore:
         await self._kick_if_due(job_id, job)
         return job_id
 
-    async def pull_forward(self, dedup_key: str) -> int:
-        """Run the waiting job with this key now (e.g. the approver pressed 2: escalate at once)."""
+    async def pull_forward(self, dedup_key: str | None = None, *, dedup_prefix: str | None = None) -> int:
+        """Run the waiting job with this key (or key prefix) now (e.g. the approver pressed 2: escalate at
+        once; the §16 ladder's key carries the step, so its waiting step is found by the prefix)."""
+        if (dedup_key is None) == (dedup_prefix is None):
+            raise ValueError("give exactly one of dedup_key / dedup_prefix")
+        query = self._q["pull"] if dedup_key is not None else self._q["pull_prefix"]
         async with self._db.transaction(self._logical) as s:
-            rows = (await s.execute(self._q["pull"], {"k": dedup_key, "now": self._now()})).all()
+            rows = (await s.execute(query, {"k": dedup_key or dedup_prefix, "now": self._now()})).all()
         await self._kick([Kick(r.id, r.task) for r in rows])
         return len(rows)
 
@@ -379,20 +426,39 @@ class JobRunner:
     async def run(self, job_id: uuid.UUID) -> str:
         job = await self.store.claim(job_id)
         if job is None:
-            return "skipped"  # done, cancelled, not yet due, or another runner has it
+            log.debug("job.skipped", skipped_job_id=str(job_id))  # done, cancelled, not due, or taken
+            return "skipped"
+        # WP-G3: every line the handler writes carries the job, its task and the deal / message it is about
+        with bound_ids(job_id=job.id, task=job.task, **ids_of(job.args)):
+            return await self._run(job)
+
+    async def _run(self, job: Job) -> str:
         spec = self.specs.get(job.task)
         if spec is None:
-            log.error("jobs.unknown_task", task=job.task, job_id=str(job.id))
+            log.error("jobs.unknown_task")
             return await self.store.fail(job, f"unknown task {job.task}", retry=False)
         job = replace(job, max_attempts=spec.max_attempts)  # the task type owns its retry policy
+        started = time.perf_counter()
+        log.debug("job.started", attempt=job.attempts, max_attempts=job.max_attempts)
         try:
             await spec.handler(job)
         except Exception as exc:
             retry = isinstance(exc, RetryLater) or spec.retry_on is None or isinstance(exc, spec.retry_on)
-            status = await self.store.fail(
-                job, f"{type(exc).__name__}: {exc}", retry=retry, backoff_seconds=spec.backoff_seconds
-            )
-            log.warning("jobs.failed", task=job.task, job_id=str(job.id), tries=job.attempts, status=status)
+            # WP-G12: where it broke goes with the error (kx debug deal shows scheduled_jobs.last_error)
+            at = raised_at(exc)
+            why = explain(exc)  # 10 Dec: the cause and the fix go into scheduled_jobs.last_error too
+            error = f"{type(exc).__name__}: {exc}" + (f" (at {at})" if at else "") + f" | fix: {why.fix}"
+            status = await self.store.fail(job, error, retry=retry, backoff_seconds=spec.backoff_seconds)
+            ms = round((time.perf_counter() - started) * 1000)
+            fields = {"tries": job.attempts, "status": status, "error_type": type(exc).__name__, "ms": ms}
+            if status == "failed":  # given up: the stack trace says where (also in scheduled_jobs.last_error)
+                log.error("job.failed_final", **fields, error=str(exc)[:1000], exc_info=True)
+            elif isinstance(exc, RetryLater):
+                log.info("job.retry_later", **fields, error=str(exc)[:1000], cause=why.cause, fix=why.fix)
+            else:
+                # 9 Dec: the message and where it broke, so a retrying job is never a mystery
+                log.warning("job.retry", **fields, error=str(exc)[:1000], exc_info=True)
             return status
         await self.store.finish(job)
+        log.debug("job.done", ms=round((time.perf_counter() - started) * 1000))
         return "done"

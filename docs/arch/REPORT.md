@@ -88,7 +88,8 @@ on its own; map: `docs/arch/AUTOMATION_AGENTS_SLICES.md`).
   keeps it true both ways, and `docs/FEATURE_MAP.md` shows the reason. One is a real gap, the v2 stale-price
   manager alert: `OPEN_QUESTIONS.md` #78.
 - mypy covers `scripts/` in `make lint` and CI: `gen_frontend_docs.py` (7 errors) and `gen_tester_pack.py`
-  (6 errors, on `docs/tester-pack`) are fixed without changing what they write.
+  (6 errors, on `docs/tester-pack`; both scripts write into `docs/handoff/` since D60) are fixed without changing
+  what they write.
 - Docs: 12 dotted references in `REUSE_CATALOGUE.md` and `CONTRACTS.md` that stopped resolving in Phase 2c (names
   read through a folder that no longer re-exports) now name the module.
 
@@ -104,7 +105,7 @@ Each gate was run on every commit. Shown here: the final head (Phase 2d on `arch
 | `lint-imports` | PASS: Contracts: 12 kept, 0 broken; no contract has a baseline line left except the two recorded ORM imports of the app |
 | `pytest tests/unit` | PASS: 133 passed |
 | Full suite (Linux app image, own PostgreSQL) | PASS on every Phase 2d commit: tests=992 to 994 (the two new unit tests), failures=0, errors=0, skipped=4 (they need `redis-server`). Earlier: 982 tests in Phases 1–2, 992 in Phases 2b–2c; each result is in `docs/archive/ARCH_RESTRUCTURE_LOG.md` |
-| OpenAPI (`scripts/gen_frontend_docs.py` + `git diff docs/frontend`) | PASS: `openapi-crm.json` and `openapi-website.json` byte-identical on every commit (see Deviations for how) |
+| OpenAPI (`scripts/gen_frontend_docs.py` + `git diff docs/frontend`; the files are in `docs/handoff/openapi/` since D60) | PASS: `openapi-crm.json` and `openapi-website.json` byte-identical on every commit (see Deviations for how) |
 | `kx map --check docs/FEATURE_MAP.md` | PASS |
 | `kx map --format json`, compared after applying the renames | PASS: path-only on every commit, with 3 explained exceptions (below) |
 | actionlint on the new workflows | NOT RUN locally: not installed. `ci.yml` runs it on every workflow |
@@ -160,7 +161,8 @@ Phase 2d fixed every item of this list (see above). What stays, by design:
   folder.
 - The app's two ORM imports stay recorded in rule 3 (they were not on this list): `cli.py` reads `User`, and
   `container.py` writes `Product.cms_product_id` for the CMS product draft. Each could become a CRM function in
-  `kx.crm`'s public surface.
+  `kx.crm`'s public surface. **Later on 19 Nov (D54):** the container's import is gone; only `cli.py`'s line
+  is left in the baseline (`pyproject.toml`).
 - `OPEN_QUESTIONS.md` #78: the v2 stale-price alert to the manager is not built (cost mode is off in v1).
 
 ## Questions for the lead

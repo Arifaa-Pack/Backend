@@ -1,4 +1,4 @@
-"""D48 retention for the Interactions tier: batched pruning, monthly partitions, archives to R2.
+"""D48 retention for the Interactions tier: batched pruning, monthly partitions, archives to the file store.
 
 Each package calls these helpers on its OWN database from its nightly retention job (`docs/DATABASE.md`):
 
@@ -7,7 +7,8 @@ Each package calls these helpers on its OWN database from its nightly retention 
 * `ensure_month_partitions` creates the next months' partitions (+ a DEFAULT one) of a range-partitioned
 table;
 * `drop_old_partitions` detaches, archives and drops partitions older than the hot window;
-* `archive_query` streams `COPY (query) TO STDOUT` as gzipped CSV + a JSON manifest to the `BlobStore` (R2).
+* `archive_query` streams `COPY (query) TO STDOUT` as gzipped CSV + a JSON manifest to the `BlobStore` (MinIO
+  in v1, R2 later).
 
 Identifiers come from code, never from users; they are still checked against a strict pattern.
 """
@@ -64,7 +65,10 @@ class PruneRule:
 
 
 async def prune_batches(databases: Databases, db: LogicalDb, rule: PruneRule, *, batch: int = 5000) -> int:
-    """Delete in batches of `batch` rows, each batch its own transaction. Returns rows deleted."""
+    """Delete in batches of `batch` rows, each batch its own transaction. Returns rows deleted. A rule of 0
+    days keeps every row (#73, 1 Dec: nothing is deleted for now)."""
+    if rule.days <= 0:
+        return 0
     table = _qualified(rule.schema, rule.table)
     sql = text(
         f"DELETE FROM {table} WHERE ctid IN "  # noqa: S608 - identifiers checked by _ident
@@ -153,7 +157,11 @@ async def drop_old_partitions(
     store: BlobStore | None,
     company: str,
 ) -> list[str]:
-    """Archive (when `store` is given) and drop partitions whose month ended before the hot window."""
+    """Archive (when `store` is given) and drop partitions whose month ended before the hot window. A hot
+    window of 0 months drops nothing (#73: partitions still roll monthly, none is archived away or
+    dropped)."""
+    if hot_months <= 0:
+        return []
     cutoff = add_months(month_start(today), -hot_months)
     async with databases.transaction(db) as s:
         old = [(n, m) for n, m in await month_partitions(s, schema, parent) if m < cutoff]

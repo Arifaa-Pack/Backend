@@ -15,7 +15,7 @@ import pathlib
 import sys
 import uuid
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from types import ModuleType
 from typing import Any
@@ -34,11 +34,20 @@ from kx.automation._shared.settings import AutomationSettings
 from kx.automation.alerts.service import ApprovalLadder, PauseAlerts, VoiceAlerts
 from kx.automation.followups.service import FollowUps
 from kx.automation.handlers import EventHandlers
-from kx.core.contracts import PRICED_KINDS, AiRole, ContactPatch, OutboundRequest, RequirementPatch
+from kx.core.contracts import (
+    PRICED_KINDS,
+    AiRole,
+    AllowedPrice,
+    ContactPatch,
+    OutboundRequest,
+    RequirementPatch,
+)
 from kx.core.db import Databases
 from kx.core.event_payloads import DealNextActionSet, NegotiationPaused
 from kx.core.events import Event, relay_once
+from kx.core.followups import CADENCE_REASONS
 from kx.core.identity import recipient_hash
+from kx.core.money import MONEY_PLACES, q
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
@@ -126,11 +135,19 @@ class Scheduler:
         return None
 
     async def schedule_followup(self, action: DealNextActionSet, at: datetime) -> None:
+        """Like the job table: one pending follow-up per deal and reason (D62); the newest replaces it."""
+        self.followups = [
+            (a, t) for a, t in self.followups if (a.deal_ref, a.reason) != (action.deal_ref, action.reason)
+        ]
         self.followups.append((action, at))
 
-    async def cancel_followups(self, deal_ref: uuid.UUID) -> int:
+    async def cancel_followups(self, deal_ref: uuid.UUID, *, cadence_only: bool = False) -> int:
         before = len(self.followups)
-        self.followups = [(a, at) for a, at in self.followups if a.deal_ref != deal_ref]
+        self.followups = [
+            (a, at)
+            for a, at in self.followups
+            if a.deal_ref != deal_ref or (cadence_only and a.reason not in CADENCE_REASONS)
+        ]
         return before - len(self.followups)
 
     async def schedule_optout_check(self, unclear: Any, at: datetime) -> None:
@@ -246,6 +263,7 @@ class World:
         await self.gw.update_requirement(
             deal_id,
             RequirementPatch(
+                needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
                 product_sku=c.LIST_SKU,
                 quantity=D(qty),
                 delivery_country=country,
@@ -262,7 +280,7 @@ class World:
     async def ai(self, deal_id: uuid.UUID, buyer: str, script: list[Any]) -> str | None:
         """One buyer message through the real router + graph with the fake model; guard-checked."""
         deal = await self.gw.deal_context(deal_id)
-        rt = route(buyer, deal, disabled=REG.disabled())
+        rt = route(deal, channel="whatsapp", disabled=REG.disabled())  # D65: a taken channel is quiet
         if rt.action != "reply":
             return None
         assert rt.graph is not None
@@ -278,12 +296,37 @@ class World:
         reply, _ = await runner.run(rt, ctx, buyer, (), {"recursion_limit": 30})
         text_ = reply or ""
         fresh = await self.gw.deal_context(deal_id)
-        allowed = (*deal.allowed_prices, *fresh.allowed_prices)
+        allowed = (*deal.allowed_prices, *fresh.allowed_prices, *await self._accepted(deal_id, deal.currency))
         result = check_prices(text_, allowed, default_currency=deal.currency)
         assert result.ok, f"price outside allowed_prices in {text_!r}: {result.violations}"
         self.replies.append(text_)
         await self.pump()
         return reply
+
+    async def _accepted(self, deal_id: uuid.UUID, currency: str) -> tuple[AllowedPrice, ...]:
+        """A counter-offer the CRM accepted in this turn (#151: the buyer's own ask at a step, rule 2): the AI
+        confirms that price and its total, which its own guard allowed from the verdict. The deal context
+        cannot list them: agreeing drafts the final quotation, which supersedes the sent one."""
+        async with self.dbs.transaction(CRM) as s:
+            rows = (
+                await s.execute(
+                    select(
+                        m.NegotiationRound.offered_unit_price, m.NegotiationRound.buyer_ask_quantity
+                    ).where(
+                        m.NegotiationRound.deal_id == deal_id,
+                        m.NegotiationRound.verdict == "accepted",
+                        m.NegotiationRound.offered_unit_price.is_not(None),
+                    )
+                )
+            ).tuples()
+            out: list[AllowedPrice] = []
+            for price, qty in rows:
+                out.append(AllowedPrice(amount=price, currency=currency, label="accepted"))
+                if qty is not None:
+                    out.append(
+                        AllowedPrice(amount=q(price * qty, MONEY_PLACES), currency=currency, label="total")
+                    )
+            return tuple(out)
 
     # ------------------------------------------------------------ CRM reads
     async def stages(self, deal_id: uuid.UUID) -> list[str]:

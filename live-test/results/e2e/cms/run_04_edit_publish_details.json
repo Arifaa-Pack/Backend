@@ -1,0 +1,110 @@
+{
+  "timings": {
+    "about_publish": {
+      "publishStatus": 200,
+      "toast": "Published: the website updates within about a minute",
+      "revalidateAfterS": null,
+      "liveAfterS": 0.357,
+      "revalidateLog": ""
+    },
+    "about_restore": {
+      "publishStatus": 200,
+      "toast": "Published: the website updates within about a minute",
+      "revalidateAfterS": null,
+      "liveAfterS": 0.44,
+      "revalidateLog": ""
+    }
+  },
+  "baseline": {
+    "version": 3,
+    "arOld": "القيم الأساسية",
+    "manifestRevision": 138
+  },
+  "versionsAfterSaves": {
+    "text": "Versions\nVersion 4 Draft\nSaved 2 Dec, 8:00 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea\nVersion 3 Published\nPublished 2 Dec, 7:18 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST restore original”\nRestore into draft\nVersion 2 archived\nPublished 2 Dec, 7:13 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST publish”\nRestore into draft\nVersion 1 archived\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft",
+    "api": [
+      {
+        "number": 4,
+        "status": "draft",
+        "author": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+        "saved_at": "2026-12-02T14:30:38.515227Z",
+        "published_at": null,
+        "published_by": null,
+        "note": null
+      },
+      {
+        "number": 3,
+        "status": "published",
+        "author": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+        "saved_at": "2026-12-02T13:48:32.648920Z",
+        "published_at": "2026-12-02T13:48:34.638998Z",
+        "published_by": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+        "note": "E2E-TEST restore original"
+      },
+      {
+        "number": 2,
+        "status": "archived",
+        "author": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+        "saved_at": "2026-12-02T13:42:17.098692Z",
+        "published_at": "2026-12-02T13:43:09.281941Z",
+        "published_by": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+        "note": "E2E-TEST publish"
+      },
+      {
+        "number": 1,
+        "status": "archived",
+        "author": "system:import-site",
+        "saved_at": "2026-12-02T12:56:58.999034Z",
+        "published_at": "2026-12-02T12:56:59.003167Z",
+        "published_by": "system:import-site",
+        "note": "imported from the website"
+      }
+    ],
+    "draftRevision": 3,
+    "author": "user:01a236d4-8e38-70a2-8e0b-04d7aef193ea"
+  },
+  "draftAuthorShown": "Live, with unpublished changes\nLive version 3 · published 2 Dec, 7:18 PM\n· draft saved 2 Dec, 8:00 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea",
+  "preview": {
+    "status": 200,
+    "host": "kxsite.localhost:3000",
+    "path": "/api/draft",
+    "params": [
+      "token"
+    ],
+    "expires_at": "2026-12-02T15:00:47.813931Z",
+    "cookies": [
+      {
+        "name": "__prerender_bypass",
+        "secure": false,
+        "sameSite": "Lax",
+        "httpOnly": true
+      },
+      {
+        "name": "arifa-preview",
+        "secure": true,
+        "sameSite": "None",
+        "httpOnly": true
+      }
+    ],
+    "aboutShowsDraft": true
+  },
+  "evidence": {
+    "webShot": "live-test/results/e2e/cms/04_website_about_published.png",
+    "webArShot": "live-test/results/e2e/cms/04_website_ar_about_published.png"
+  },
+  "manifestAfter": {
+    "revision": 139,
+    "built_at": "2026-12-02T14:35:12.734981Z",
+    "values": {
+      "id": "values",
+      "design_id": "AB-03",
+      "title": "Core values E2E-TEST",
+      "purpose": "(02)",
+      "keywords": [
+        "values",
+        "قيمنا"
+      ]
+    }
+  },
+  "versionsAfterPublish": "Versions\nVersion 4 Published\nPublished 2 Dec, 8:00 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST publish”\nRestore into draft\nVersion 3 archived\nPublished 2 Dec, 7:18 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST restore original”\nRestore into draft\nVersion 2 archived\nPublished 2 Dec, 7:13 PM by user:01a236d4-8e38-70a2-8e0b-04d7aef193ea · “E2E-TEST publish”\nRestore into draft\nVersion 1 archived\nPublished 2 Dec, 6:26 PM by system:import-site · “imported from the website”\nRestore into draft"
+}

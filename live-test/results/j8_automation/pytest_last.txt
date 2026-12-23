@@ -1,0 +1,28 @@
+........................................................................ [ 23%]
+........................................sss.s........................... [ 47%]
+........................................................................ [ 71%]
+........................................................................ [ 95%]
+.............                                                            [100%]
+=============================== warnings summary ===============================
+../venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: 13 warnings
+  /venv/lib/python3.14/site-packages/langsmith/_internal/_beta_decorator.py:92: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(func):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 10 durations =============================
+1.63s call     packages/kx-core-automation/tests/test_auto_telegram_db.py::test_automation_0011_upgrades_downgrades_and_upgrades_again
+0.99s setup    packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.62s teardown packages/kx-core-automation/tests/test_website_ref.py::test_the_reference_is_read_from_the_prefilled_message_only
+0.15s call     packages/kx-core-automation/tests/test_auto_db.py::test_a_voice_note_becomes_text_and_its_audio_is_not_kept
+0.14s call     packages/kx-core-automation/tests/test_auto_jobs.py::test_retry_backs_off_then_fails
+0.12s setup    packages/kx-core-automation/tests/test_auto_webhooks_db.py::test_inbound_text_stored_once_and_announced_with_hash_only
+0.10s call     packages/kx-core-automation/tests/test_auto_rules.py::test_slot_respects_window_and_cap
+0.09s call     packages/kx-core-automation/tests/test_auto_outbound_db.py::test_a_reply_over_the_recipient_limit_is_held_then_refused_past_five_minutes
+0.07s call     packages/kx-core-automation/tests/test_auto_admin_db.py::test_whatsapp_template_waits_for_meta_then_is_usable
+0.05s call     packages/kx-core-automation/tests/test_auto_db.py::test_every_ladder_step_comes_through_the_job_store
+=========================== short test summary info ============================
+SKIPPED [1] packages/kx-core-automation/tests/test_auto_redis.py:25: redis-server not installed
+SKIPPED [1] packages/kx-core-automation/tests/test_auto_redis.py:36: redis-server not installed
+SKIPPED [1] packages/kx-core-automation/tests/test_auto_redis.py:43: redis-server not installed
+SKIPPED [1] packages/kx-core-automation/tests/test_auto_redis.py:57: redis-server not installed
+exit=0

@@ -103,3 +103,27 @@ async def test_exports_neutralise_formula_cells(api: Api, databases: Any, deps: 
     assert sheet is not None
     cells = [c for row in sheet.iter_rows(min_row=2) for c in row if c.value == hostile]
     assert cells and all(c.data_type == "s" for c in cells)  # a string, never a formula ("f")
+
+
+async def test_waiting_for_me_counts_what_the_inbox_shows(
+    api: Api, seed: Seed, databases: Any, deps: Any
+) -> None:
+    """CRM-04 (2 Dec e2e, WP-E5): the home screen said 3 waiting while the inbox was empty. "Waiting for me"
+    counts the tasks and approvals the inbox shows the salesperson, assigned to them; a task kind the inbox does
+    not show (phone_unreached) is not counted."""
+    from kx.core.settings import LogicalDb
+    from kx.crm import models as m
+
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await assign(databases, deal_id, SALES_ID)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        s.add(m.Task(deal_id=deal_id, kind="pricing_needed", assigned_user_id=SALES_ID, payload={}))
+        s.add(m.Task(deal_id=deal_id, kind="phone_unreached", assigned_user_id=SALES_ID, payload={}))
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    inbox = (await client.get("/v1/inbox")).json()
+    board = (await client.get("/v1/dashboards/salesperson")).json()
+    to_act = [i for i in inbox if i["kind"] not in ("buyer_message", "unverified_email")]  # not counted
+    assert board["waiting_for_me"] == len(to_act)
+    assert "pricing_needed" in [i["kind"] for i in inbox]

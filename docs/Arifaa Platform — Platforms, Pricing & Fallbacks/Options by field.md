@@ -12,10 +12,11 @@ The picks below follow *Accounts & Server Plan v2* §2 and win over the "Bold = 
 | 4 | Real-time voice | LiveKit self-hosted | (it is the free option) | infra |
 | 5 | Staff alert calls, call-backs | Telnyx | later: Asterisk + UAE SIP trunk | `calls` (paid only) |
 | 6 | WhatsApp | Meta Cloud API direct | none | `whatsapp` (paid only) |
+| 6a | Telegram (added 1 Dec, #116) | Telegram Bot API | none needed (free) | `telegram` (planned, WP-D16) |
 | 7 | SMS (v1.5) | not in v1 | none | — |
 | 8 | Email | Stalwart (self-hosted) relaying through Amazon SES | (it is the free option; SES API is the app backup) | `email` |
 | 9 | Servers | Namecheap dedicated server (E-2236, 64 GB) + Coolify | — | infra |
-| 10 | Database | PostgreSQL 18 + pgvector on the server (WAL-G to R2) | — | infra |
+| 10 | Database | PostgreSQL 18 + pgvector on the server (WAL-G to MinIO on the server in v1, #360; R2 before v2) | — | infra |
 | 11 | Cache and job broker | Redis on the server (`noeviction`, AOF) | — | infra |
 | 12 | Website and CRM screens | Vercel Pro | self-hosted on the server | infra |
 | 13 | Knowledge search | BGE-M3 on TEI `cpu-1.8` | Qwen3-Embedding-0.6B | `embeddings` |
@@ -25,7 +26,7 @@ The picks below follow *Accounts & Server Plan v2* §2 and win over the "Bold = 
 | 17 | Firewall and bots | SafeLine WAF + CrowdSec + Cloudflare Turnstile | (already free) | infra |
 | 18 | Secrets | Coolify encrypted environment variables | — | infra |
 | 19 | Background jobs | Celery 5.7 + Celery Beat, Redis broker | (already free) | — |
-| — | DNS, files | Cloudflare DNS + R2 | — | infra |
+| — | DNS, files | Cloudflare DNS + R2 (v1: files in MinIO on the server, #360) | — | infra |
 
 Removed in v2: Twilio, Postmark, Gmail API, Soniox, Google Chirp, Gemini 3.5 Flash-Lite, Better Stack, Sentry, every AWS service except SES.
 

@@ -14,6 +14,10 @@ import httpx
 from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_exponential_jitter
 from tenacity.wait import wait_base
 
+from kx.core.logging import get_logger
+
+log = get_logger(__name__)
+
 
 @dataclass(frozen=True, slots=True)
 class Attachment:
@@ -82,6 +86,9 @@ class HttpRetry:
                 wait=self.wait,
                 retry=retry_if_exception(is_transient),
                 reraise=True,
+                before_sleep=lambda state: log.debug(  # WP-G4a: a vendor answered 429 / 5xx or timed out
+                    "vendor.retry", provider=provider, attempt=state.attempt_number
+                ),
             ):
                 with attempt:
                     response = await client.request(method, url, **kwargs)

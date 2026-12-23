@@ -1,0 +1,62 @@
+{
+ "steps": [
+  {
+   "name": "manager adds the 1,000-49,999 tier with no date: 201",
+   "ok": true,
+   "status": 201,
+   "body": "{\"id\":\"01a23804-4ba5-7419-a9d9-ad70c1a92a79\",\"product_id\":\"01a236d4-7c10-73f3-8c61-c387de0c8fe8\",\"min_qty\":\"1000\",\"max_qty\":\"49999\",\"list_price\":\"0.42\",\"min_price\":\"0.38\",\"currency\":\"AED\",\"valid_from\""
+  },
+  {
+   "name": "price list: two CURRENT tiers in one version (1,000-49,999 and 50,000+), superseded ones hidden (CRM-01)",
+   "ok": true,
+   "current": [
+    "1000-49999 @ 0.420000",
+    "50000-open @ 0.380000"
+   ],
+   "statuses": [
+    "current",
+    "current"
+   ]
+  },
+  {
+   "name": "probe deal: 20,000 pcs of 8325-01 priced from the 1,000-49,999 tier (0.42), not 422 outside the tiers",
+   "ok": true,
+   "request": {
+    "status": 201,
+    "body": "{\"id\":\"01a23804-81c5-735c-8499-b1fa81835541\",\"quote_id\":\"01a23804-81bd-7630-bb3e-19bad7851acf\",\"version_no\":1,\"kind\":\"initial\",\"status\":\"pending_approval\",\"currency\":\"AED\",\"subtotal\":\"8400.0000\",\"vat_rate\":\"5\",\"vat_amount\":\"420.0000\",\"total\":\"8820.0000\",\"total_aed\":\"8820.0000\",\"incoterm\":\"EXW\",\"vali"
+   },
+   "line": {
+    "quantity": "20000.00",
+    "unit_price": "0.420000",
+    "line_total": "8400.0000"
+   }
+  },
+  {
+   "name": "dashboard 'waiting for me' = the inbox items to act on (CRM-04)",
+   "ok": true,
+   "waiting_for_me": 1,
+   "inbox": [
+    "approval",
+    "unverified_email",
+    "buyer_message"
+   ]
+  }
+ ],
+ "tiersBefore": [
+  {
+   "id": "01a237e5-bf3b-737b-ad3a-0d63cf7e4875",
+   "product_id": "01a236d4-7c10-73f3-8c61-c387de0c8fe8",
+   "min_qty": "50000.00",
+   "max_qty": null,
+   "list_price": "0.380000",
+   "min_price": "0.340000",
+   "currency": "AED",
+   "valid_from": "2026-12-02T17:55:33.236826Z",
+   "status": "current"
+  }
+ ],
+ "requestQuote": {
+  "status": 201,
+  "body": "{\"id\":\"01a23804-81c5-735c-8499-b1fa81835541\",\"quote_id\":\"01a23804-81bd-7630-bb3e-19bad7851acf\",\"version_no\":1,\"kind\":\"initial\",\"status\":\"pending_approval\",\"currency\":\"AED\",\"subtotal\":\"8400.0000\",\"vat_rate\":\"5\",\"vat_amount\":\"420.0000\",\"total\":\"8820.0000\",\"total_aed\":\"8820.0000\",\"incoterm\":\"EXW\",\"vali"
+ }
+}

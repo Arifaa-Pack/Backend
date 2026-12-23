@@ -1,0 +1,103 @@
+{
+ "key": "s06b_approval_ladder_live",
+ "title": "The §16 ladder happening: alert, reminder, the manager (minutes for the test)",
+ "channels": [
+  "web_chat",
+  "crm",
+  "email"
+ ],
+ "checks": [
+  {
+   "label": "step 1: the salesperson is alerted at once",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '00:00:25'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '00:02:31'], ['escalate', 'kx.manager@kairoxaitech.com', 'sent', '00:06:31']]"
+  },
+  {
+   "label": "step 2: the reminder goes out (2 minutes here, 30 in production)",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '00:00:25'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '00:02:31'], ['escalate', 'kx.manager@kairoxaitech.com', 'sent', '00:06:31']]"
+  },
+  {
+   "label": "step 3 runs (the alert call needs the salesperson's phone: none on the test staff)",
+   "ok": true,
+   "detail": "[['1', 'done', '00:00:25'], ['2', 'done', '00:02:24'], ['3', 'done', '00:04:24'], ['4', 'done', '00:06:24']]"
+  },
+  {
+   "label": "step 4: the manager gets the escalation (6 minutes here, 120 in production)",
+   "ok": true,
+   "detail": "[['alert', 'kx.sales@kairoxaitech.com', 'sent', '00:00:25'], ['remind', 'kx.sales@kairoxaitech.com', 'sent', '00:02:31'], ['escalate', 'kx.manager@kairoxaitech.com', 'sent', '00:06:31']]"
+  },
+  {
+   "label": "the buyer gets the quote",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "steps": [
+  "20:00:15 UTC  manager: ladder 2 / 4 / 6 minutes and alert hours 00:00-23:59 for the test (was {'approval.alert_hours': {'tz': 'Asia/Dubai', 'end': '22:00', 'start': '08:00'}, 'approval.reminder_minutes': [30, 60, 120]})",
+  "20:00:22 UTC  sales: enters deal D-2026-00056 by hand (#103); the CRM drafts the quotation",
+  "20:00:24 UTC  sales: Revise - the delivery time; the revised quote now waits for approval and nobody acts",
+  "20:00:27 UTC  the quote waits for the salesperson's approval (Quote Q-2026-00044 v2 (revision)); nobody acts",
+  "20:06:45 UTC  ladder (§16): step 1 done at 00:00:25 Dubai; step 2 done at 00:02:24 Dubai; step 3 done at 00:04:24 Dubai; step 4 done at 00:06:24 Dubai",
+  "20:06:45 UTC  ladder messages: alert/kx.sales@kairoxaitech.com/sent/00:00:25; remind/kx.sales@kairoxaitech.com/sent/00:02:31; escalate/kx.manager@kairoxaitech.com/sent/00:06:31",
+  "20:06:48 UTC  manager: approves 'Quote Q-2026-00044 v2 (revision)' (the manager approves after the escalation (SRS scenario 6 step 3))",
+  "20:06:50 UTC  buyer's mailbox: 'Quotation Q-2026-00044 from ARIFA PACKING & PACKAGING LLC' with ['v2-90b2783663a049a3.pdf']",
+  "20:06:50 UTC  manager: settings put back ({'approval.alert_hours': {'tz': 'Asia/Dubai', 'end': '22:00', 'start': '08:00'}, 'approval.reminder_minutes': [30, 60, 120]})"
+ ],
+ "conversation": [],
+ "deals": [
+  "D-2026-00056"
+ ],
+ "notes": [],
+ "started": "2026-12-16T20:00:15+00:00",
+ "passed": true,
+ "finished": "2026-12-16T20:06:52+00:00",
+ "models": "No AI needed: the salesperson enters the deal by hand; the ladder is the CRM's and automation's",
+ "ai_runs": [
+  {
+   "at": "20:00:25",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "failed",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "ResourceExhausted: 429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monito",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "20:00:25",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "failed",
+   "ms": 0,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.submitted.v1",
+   "error": "ResourceExhausted: 429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monito",
+   "tools": [],
+   "guards": []
+  },
+  {
+   "at": "20:06:49",
+   "graph": "quotation",
+   "role": "quotation",
+   "model": "models/gemini-pro-latest",
+   "status": "ok",
+   "ms": 1,
+   "tokens_in": 0,
+   "tokens_out": 0,
+   "cost_usd": "0.000000",
+   "trigger": "quote.approved.v1",
+   "error": "",
+   "tools": [],
+   "guards": []
+  }
+ ]
+}

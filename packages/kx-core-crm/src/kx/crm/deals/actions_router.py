@@ -8,13 +8,14 @@ Thin: kx.crm.deals.service does the work.
 # alias; PEP 649 (Python 3.14) lazy annotations resolve it, string annotations would not.
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role, require_role
-from kx.core.errors import Forbidden
+from kx.core.errors import Forbidden, NotFound
 from kx.crm._shared import access
 from kx.crm._shared.api_context import MANAGERS, ApiContext, HumanManager, HumanStaff, Staff
 from kx.crm._shared.journal import Actor
@@ -22,6 +23,7 @@ from kx.crm._shared.schemas import (
     CallIn,
     CallOut,
     DealDetail,
+    EraseIn,
     OptOutIn,
     OrderOut,
     OrderStatusIn,
@@ -30,20 +32,39 @@ from kx.crm._shared.schemas import (
     ReopenIn,
     StaffMessageIn,
     StaffMessageOut,
+    WinbackIn,
+    WinbackOut,
     WonIn,
 )
 from kx.crm.contacts import api as consent
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals import winback
 from kx.crm.deals.views import deal_detail
 from kx.crm.handover import api as handover
+from kx.crm.models import Task
 from kx.crm.orders import api as orders
+from kx.crm.retention import api as retention
 
 OrderStaff = Annotated[Principal, Depends(require_role(Role.SALES, *MANAGERS))]  # not Admin / IT (§3)
 
 
-def router(ctx: ApiContext) -> APIRouter:
+def _winback_out(task: Task) -> WinbackOut:
+    payload = task.payload or {}
+    lost_at = payload.get("lost_at")
+    return WinbackOut(
+        task_id=task.id,
+        status=winback.status_of(task),
+        channel=payload.get("channel"),
+        draft=payload.get("draft"),
+        sent=payload.get("sent"),
+        lost_at=datetime.fromisoformat(lost_at) if lost_at else None,
+        created_at=task.created_at,
+    )
+
+
+def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler per deal action
     r = APIRouter(prefix="/deals", tags=["deals"])
-    Session = Annotated[AsyncSession, Depends(ctx.session)]  # noqa: N806
+    Session = Annotated[AsyncSession, Depends(ctx.session, scope="function")]  # noqa: N806
     deps = ctx.deps
 
     @r.post("/{deal_id}/reopen", response_model=DealDetail)
@@ -84,6 +105,33 @@ def router(ctx: ApiContext) -> APIRouter:
         )
         return StaffMessageOut(message_id=message_id)
 
+    @r.get("/{deal_id}/winback", response_model=WinbackOut)
+    async def winback_message(deal_id: uuid.UUID, s: Session, p: Staff) -> WinbackOut:
+        """#232 (16 Dec): the newest win-back message of a LOST deal (the inbox item `winback` opens it):
+        the AI's draft to check, or what was sent or skipped. 404 when the deal never had one."""
+        deal = await deal_svc.get_deal(s, deal_id)
+        await access.check_view(s, p, deal)
+        task = await winback.open_task(s, deal)
+        if task is None:
+            raise NotFound("this deal has no win-back message")
+        return _winback_out(task)
+
+    @r.post("/{deal_id}/winback", response_model=WinbackOut)
+    async def winback_decide(deal_id: uuid.UUID, body: WinbackIn, s: Session, p: Staff) -> WinbackOut:
+        """#232: the salesperson sends the win-back message (the AI's draft, or `text` when edited) or skips
+        it. It goes through the outbound gate like a follow-up (contact hours, the weekly cap, the marketing
+        switch), on WhatsApp outside the 24-hour window as the approved win-back template. Refused: 422
+        `unapproved_price` (any amount or percentage), `opt_out`, `empty`, `drafting` (the AI is still writing
+        and no `text` was given), `template` (the window is closed and the template is not approved yet),
+        `no_address`; 404 when no win-back message waits. Who may write to the buyer: the deal's salesperson,
+        the manager, the MD."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        if body.action == "skip":
+            task = await winback.skip(s, deps, deal, p)
+        else:
+            task = await winback.send(s, deps, deal, p, text=body.text)
+        return _winback_out(task)
+
     @r.post("/{deal_id}/call", response_model=CallOut, status_code=202)
     async def call(deal_id: uuid.UUID, body: CallIn, s: Session, p: Staff) -> CallOut:
         """§14: click-to-call through the company number. The salesperson's phone rings first, then the
@@ -111,18 +159,48 @@ def router(ctx: ApiContext) -> APIRouter:
         )
         return await deal_detail(s, deal)
 
+    @r.post("/{deal_id}/buyer/erase", response_model=DealDetail)
+    async def erase_buyer(deal_id: uuid.UUID, body: EraseIn, s: Session, p: HumanManager) -> DealDetail:
+        """#124 (2 Dec): "Delete this buyer's data" (manager or MD, MFA). Every channel is stopped first, then
+        the person's details and messages are removed from the CRM, automation and the AI's records
+        (CONTACT_ANONYMISED); only the hashed stop stays, so they are never contacted again. #132 (decided
+        3 Dec): their files go too (sent quote and summary PDFs, payment proofs; payment references and notes
+        cleared); deals, quotes and orders keep only their numbers and amounts, with no personal data."""
+        deal = await deal_svc.get_deal(s, deal_id, lock=True)
+        contact = await deal_svc.contact_of(s, deal)
+        if contact.anonymised_at is not None:
+            return await deal_detail(s, deal)
+        if deal.opted_out_at is None:
+            await consent.record_opt_out(
+                s,
+                deps,
+                deal,
+                scope="all",
+                words=body.words,
+                reason="data deletion requested",
+                decided_by=f"manager:{p.user_id}",
+                source="salesperson",
+                actor=Actor.user(p),
+            )
+        await retention.anonymise_contact(s, contact, "buyer_request", deps.now())
+        await retention.erase_files(s, deps, contact, deps.now())
+        return await deal_detail(s, deal)
+
     @r.post("/{deal_id}/payments", response_model=PaymentOut, status_code=201)
     async def payment(deal_id: uuid.UUID, body: PaymentIn, s: Session, p: HumanStaff) -> PaymentOut:
-        """§15.1 / D20: the salesperson (human, MFA) confirms the advance; every detail is optional. The deal
-        moves to PAYMENT."""
+        """§15.1 / D20: the salesperson (human, MFA) confirms a payment; every detail is optional. #321 / #193
+        (16 Dec): in READY_TO_CLOSE or on a WON deal (a later balance); the stage does not move."""
         await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id))
         payment = await orders.record_payment(s, deps, deal_id, Actor.user(p), **body.model_dump())
         return PaymentOut.model_validate(payment)
 
     @r.post("/{deal_id}/won", response_model=OrderOut, status_code=201)
     async def won(deal_id: uuid.UUID, body: WonIn, s: Session, p: HumanStaff) -> OrderOut:
-        """§15.2: WON (mandatory) with an optional expected re-order date; the order record is created."""
+        """§15.2: WON (mandatory) with an optional expected re-order date; the order record is created. #321 /
+        #193 (16 Dec): straight from READY_TO_CLOSE; the advance, when given, is recorded first."""
         await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id))
+        if body.advance is not None:
+            await orders.record_payment(s, deps, deal_id, Actor.user(p), **body.advance.model_dump())
         order = await orders.mark_won(
             s, deps, deal_id, Actor.user(p), expected_reorder_date=body.expected_reorder_date
         )

@@ -1,8 +1,8 @@
-"""Live test of the Website API v2 (WP-C3 / C4) against the running live stack, with the real AI.
+"""Live test of the Website API v2 (WP-C3 / C4) against the running local stack (16 Dec: kxlocal, the real product), with the real AI.
 
     python live-test/scripts/website_live_api.py [--base http://localhost:38000]
 
-What it does, as a visitor would (one session, the real model behind the llm proxy):
+What it does, as a visitor would (one session, the real model: Gemini first, Claude as standby):
   * reads the CMS content the website shows (site, manifest, a product) and checks no price is served;
   * streams chat turns (SSE) and times them: first page action, first words, done;
   * English and Arabic, product codes, families, pages, a mixed product + factory question (specialists),
@@ -101,9 +101,15 @@ def sse_turn(http: httpx.Client, sid: str, auth: dict[str, str], turn: dict[str,
     }
 
 
+# Cloudflare Turnstile test token: the local stack uses the always-pass test secret, as the website uses the
+# matching test site key (the server uses the real keys)
+TURNSTILE_TEST_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"
+PROJECT = {"name": "kxlocal"}  # 16 Dec (#315): the authentic local stack; --project for another
+
+
 def psql(db: str, sql: str) -> str:
     out = subprocess.run(
-        ["docker", "exec", "kxlive-postgres-1", "psql", "-U", "postgres", "-d", db, "-tAc", sql],
+        ["docker", "exec", f"{PROJECT['name']}-postgres-1", "psql", "-U", "postgres", "-d", db, "-tAc", sql],
         capture_output=True,
         text=True,
         stdin=subprocess.DEVNULL,
@@ -115,10 +121,12 @@ def psql(db: str, sql: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://localhost:38000")
+    ap.add_argument("--project", default="kxlocal", help="the Docker Compose project (its postgres container)")
     args = ap.parse_args()
+    PROJECT["name"] = args.project
     OUT.mkdir(parents=True, exist_ok=True)
     report: dict[str, Any] = {"base": args.base, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
-    origin = {"Origin": "http://localhost:3100"}
+    origin = {"Origin": "http://localhost:3000"}  # 16 Dec: the website's own port
     with httpx.Client(base_url=args.base, headers=origin, timeout=60) as http:
         # 1. what the website reads from the CMS
         content = {}
@@ -142,7 +150,7 @@ def main() -> int:
         report["content"] = content
 
         # 2. a visitor's chat, streamed
-        s = http.post("/v1/public/sessions", json={"language": "en", "voice_consent": True}).json()
+        s = http.post("/v1/public/sessions", json={"language": "en", "voice_consent": True, "turnstile_token": TURNSTILE_TEST_TOKEN}).json()
         sid, auth = s["session_id"], {"Authorization": f"Bearer {s['session_token']}"}
         report["session"] = {k: s[k] for k in ("language", "voice_available")}
         turns = []

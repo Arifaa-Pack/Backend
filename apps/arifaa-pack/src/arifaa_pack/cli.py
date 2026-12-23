@@ -1,6 +1,7 @@
-"""`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | map |
-content import-site | catalogue import-erp (one image; Coolify services api, worker, beat (exactly one),
-voice, plus the one-off migrate job)."""
+"""`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | md | map |
+debug deal|recent | content import-site | catalogue import-erp | channels list|add | templates import |
+telegram info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice,
+plus the one-off migrate job)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from kx.core.settings import LogicalDb
 def _api(_: argparse.Namespace) -> None:
     import uvicorn  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.config import app_settings  # noqa: PLC0415
 
     uvicorn.run(
@@ -23,9 +25,19 @@ def _api(_: argparse.Namespace) -> None:
         proxy_headers=True,
         forwarded_allow_ips=app_settings().forwarded_allow_ips,  # the Coolify proxy only (D53)
         log_config=None,
+        loop=aio.UVICORN_LOOP,  # Windows terminal runs: a loop psycopg can use
         # infra M5: finish in-flight requests on SIGTERM, inside the stack's 30 s stop_grace_period
         timeout_graceful_shutdown=25,
     )
+
+
+def _celery_loglevel() -> str:
+    """WP-G2: Celery's own records follow KX_LOG_LEVEL, but never below INFO (DEBUG means every step of OUR
+    code, not every message the broker client sends)."""
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    level = get_settings().log_level.upper()
+    return "INFO" if level == "DEBUG" else level
 
 
 def _worker(args: argparse.Namespace) -> None:
@@ -34,7 +46,8 @@ def _worker(args: argparse.Namespace) -> None:
     from arifaa_pack.config import app_settings  # noqa: PLC0415
     from arifaa_pack.jobqueue import ALL_QUEUES  # noqa: PLC0415
 
-    argv = ["worker", "--loglevel=INFO", f"--concurrency={app_settings().worker_concurrency}"]
+    concurrency = app_settings().worker_concurrency
+    argv = ["worker", f"--loglevel={_celery_loglevel()}", f"--concurrency={concurrency}"]
     # every queue unless told otherwise (one worker serves all; production splits AI turns off, D-6)
     argv.append(f"--queues={','.join(args.queues or ALL_QUEUES)}")
     if args.pool:
@@ -47,7 +60,7 @@ def _beat(_: argparse.Namespace) -> None:
     waits are rows in automation.scheduled_jobs, so a Beat restart loses nothing."""
     from arifaa_pack.celery_app import app  # noqa: PLC0415
 
-    app.start(["beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"])
+    app.start(["beat", f"--loglevel={_celery_loglevel()}", "--schedule=/tmp/celerybeat-schedule"])
 
 
 def _voice(_: argparse.Namespace) -> None:
@@ -74,8 +87,7 @@ def _platform(_: argparse.Namespace) -> None:
 def _reindex(args: argparse.Namespace) -> None:
     """D47: re-embed every knowledge chunk whose vectors came from another model (after switching
     KX_PLATFORM__EMBEDDINGS). Search keeps working on full-text while it runs."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.container import build  # noqa: PLC0415
 
     async def run() -> None:
@@ -83,7 +95,7 @@ def _reindex(args: argparse.Namespace) -> None:
             done = await c.knowledge_indexer.reembed_stale(batch=args.batch)
         print(f"re-embedded {done} chunks with KX_PLATFORM__EMBEDDINGS={c.modes.embeddings}")
 
-    asyncio.run(run())
+    aio.run(run())
 
 
 def _migrate(args: argparse.Namespace) -> None:
@@ -100,8 +112,7 @@ def _migrate(args: argparse.Namespace) -> None:
 def _create_user(args: argparse.Namespace) -> None:
     """The first admin (and the break-glass account) before anyone can sign in to the CRM. Prints the
     one-time password once; the person changes it at first sign-in and enrols an authenticator app."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.container import build  # noqa: PLC0415
     from kx.crm import Actor, create_user  # noqa: PLC0415
 
@@ -120,17 +131,44 @@ def _create_user(args: argparse.Namespace) -> None:
         print(f"created {user.role} {user.email} ({user.id})")
         print(f"temporary password: {password}")
 
-    asyncio.run(run())
+    aio.run(run())
+
+
+def _md(args: argparse.Namespace) -> None:
+    """#169 (16 Dec): the one MD, on the server only (no screen can do this; both are in the audit):
+    `transfer --to EMAIL` makes another active staff user the MD (the old MD becomes a manager; both sign in
+    again); `reset-mfa` clears the MD's lost authenticator (the MD signs in with an email code and sets up a
+    new one)."""
+    from arifaa_pack import aio  # noqa: PLC0415
+    from arifaa_pack.container import build  # noqa: PLC0415
+    from kx.crm import Actor, reset_mfa, the_md, transfer_md  # noqa: PLC0415
+
+    async def run() -> None:
+        async with build() as c, c.databases.transaction(LogicalDb.CRM) as s:
+            if args.action == "transfer":
+                if not args.to:
+                    raise SystemExit("kx md transfer needs --to <email of the new MD>")
+                new, old = await transfer_md(s, c.crm_deps, args.to, Actor.system("cli"))
+                print(f"the MD is now {new.email}" + (f"; {old.email} is a manager" if old else ""))
+                return
+            md = await the_md(s)
+            if md is None:
+                raise SystemExit("there is no MD yet: kx first-run or kx create-user --role md")
+            await reset_mfa(s, c.crm_deps, md.id, Actor.system("cli"))
+            print(
+                f"the authenticator of {md.email} is reset: sign in with an email code and set up a new one"
+            )
+
+    aio.run(run())
 
 
 def _first_run(args: argparse.Namespace) -> None:
     """18 Nov launch-day helper (docs/GO_LIVE_CHECKLIST.md C7): checks the databases are migrated, creates
     the MD and the admin if they do not exist yet (each one-time password printed once), shows the platform
     matrix and what is still missing. Safe to run again: existing users are left alone."""
-    import asyncio  # noqa: PLC0415
-
     from sqlalchemy import func, select  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.container import build, configured_vendors  # noqa: PLC0415
     from arifaa_pack.migrations import status  # noqa: PLC0415
     from kx.core.platform import summary  # noqa: PLC0415
@@ -164,6 +202,10 @@ def _first_run(args: argparse.Namespace) -> None:
                     if found is not None:
                         print(f"   {role:<6} {email}: exists ({found.role}), left as it is")
                         continue
+                    md_there = await s.scalar(select(User.id).where(User.role == "md"))
+                    if role == "md" and md_there is not None:
+                        print("   md     another MD exists already (exactly one MD): left as it is")
+                        continue
                     user, password = await create_user(
                         s, c.crm_deps, email=email, full_name=name, role=role, actor=Actor.system("first_run")
                     )
@@ -179,9 +221,10 @@ def _first_run(args: argparse.Namespace) -> None:
                     else ""
                 )
                 print(f"   {field:<8} {value or '-'}{flag}")
-            print(f"   logo {'yes' if lh.logo else 'no'}, bank details {'yes' if lh.iban else 'no'}")
+            bank = "mock: set the real ones in the CRM" if "REPLACE" in lh.iban.upper() else "yes"  # #219
+            print(f"   logo {'yes' if lh.logo else 'no'}, bank details {bank if lh.iban else 'no'}")
 
-    asyncio.run(run())
+    aio.run(run())
     core = get_settings()
     print(f"4. platform (KX_PLATFORM_PLAN={core.platform_plan})")
     for r in summary(core.modes(), configured_vendors(core)):
@@ -192,8 +235,7 @@ def _first_run(args: argparse.Namespace) -> None:
 def _evals(args: argparse.Namespace) -> None:
     """18 Nov: run the eval scenarios live against ONE model vendor (e.g. the Gemini standby before switching
     it on). Each scenario goes through the real graphs, guards and price guard; exits 1 if any fails."""
-    import asyncio  # noqa: PLC0415
-
+    from arifaa_pack import aio  # noqa: PLC0415
     from arifaa_pack.config import app_settings  # noqa: PLC0415
     from kx.agents import (  # noqa: PLC0415
         AnthropicApiProvider,
@@ -213,7 +255,7 @@ def _evals(args: argparse.Namespace) -> None:
     else:
         provider = AnthropicApiProvider(s.anthropic_api_key)
     router = ModelRouter([provider], tier_options(s.llm_effort_fast, s.llm_effort_smart, s.llm_effort_judge))
-    results = asyncio.run(run_suite(models=router))
+    results = aio.run(run_suite(models=router))
     for r in results:
         print(
             f"{'PASS' if r.passed else 'FAIL'}  {r.id}" + ("" if r.passed else f"  {'; '.join(r.failures)}")
@@ -255,13 +297,15 @@ def _map(args: argparse.Namespace) -> None:
 
 
 def _catalogue(args: argparse.Namespace) -> None:
-    """WP-C9 (D61): load Arifa's ERP stock list (CSV or .xlsx, the ERP's own columns) into the CRM: every
-    item and its closing stock; packing / raw material kept but not sellable; new sellable items linked to
-    their website product where it is safe. Prices are never touched. `--dry-run` saves nothing."""
-    import asyncio  # noqa: PLC0415
+    """WP-C9 (D61), WP-D12 (#80, #92, #112): load Arifa's ERP stock list (CSV or .xlsx, the ERP's own columns)
+    into the CRM: every item (PartNo + Brand + Unit) and its stock; packing and raw material kept but not for
+    sale; for-sale items linked to their website product where it is safe (the admin and the manager are told
+    of the links to check); each item's cost kept for the manager and the MD only. Prices are never touched.
+    `--dry-run` saves nothing."""
     import pathlib  # noqa: PLC0415
     from datetime import UTC, datetime  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
     from kx.crm import Actor, erp_summary, import_erp  # noqa: PLC0415
@@ -281,7 +325,144 @@ def _catalogue(args: argparse.Namespace) -> None:
             print(f"{key}: {value}")
         print("dry run: nothing saved" if args.dry_run else "saved")
 
-    asyncio.run(run())
+    aio.run(run())
+
+
+def _telegram(args: argparse.Namespace) -> None:
+    """#116 (GO_LIVE_CHECKLIST A13): the Telegram bot. `info` checks the token with getMe and shows where
+    Telegram delivers updates (getWebhookInfo); `set-webhook` points Telegram at POST
+    <public base URL>/webhooks/telegram with the webhook secret, for message updates only. The token is never
+    printed (it is in every Bot API URL, so nothing here prints a URL of Telegram's)."""
+    import httpx  # noqa: PLC0415
+
+    from arifaa_pack import aio  # noqa: PLC0415
+    from kx.automation import AutomationSettings, TelegramClient  # noqa: PLC0415
+
+    auto = AutomationSettings()
+    if not auto.telegram.enabled:
+        raise SystemExit("Telegram is not configured: set KX_AUTO_TELEGRAM__BOT_TOKEN")
+
+    async def run() -> None:
+        async with httpx.AsyncClient(timeout=auto.http_timeout_seconds) as http:
+            bot = TelegramClient(http, auto.telegram)
+            if args.action == "set-webhook":
+                url = f"{auto.public_base_url.rstrip('/')}/webhooks/telegram"
+                ok = await bot.set_webhook(url, auto.telegram.webhook_secret.get_secret_value())
+                print(f"webhook {'set' if ok else 'NOT set'}: {url}")
+            me = await bot.get_me()
+            print(f"bot: @{me.get('username', '?')} (id {me.get('id', '?')})")
+            info = await bot.get_webhook_info()
+            waiting = info.get("pending_update_count", 0)
+            print(f"webhook: {info.get('url') or '(none)'}, updates waiting: {waiting}")
+            if info.get("last_error_message"):
+                print(f"last delivery error: {info['last_error_message']}")
+
+    aio.run(run())
+
+
+PROVIDER_OF: dict[str, str] = {"whatsapp": "meta_cloud", "email": "stalwart", "telegram": "telegram_bot"}
+
+
+def _channels(args: argparse.Namespace) -> None:
+    """WP-E7 (API-01, GO_LIVE_CHECKLIST): the company's sending identities on a fresh install, without SQL.
+    `list` shows them; `add` creates one: a WhatsApp number (Meta's phone_number_id and the number buyers
+    see), the sales e-mail address, or the Telegram bot. `--secret-ref` names where the token is kept (an env
+    var or a secrets entry), never the token itself. The same account twice, or a second default for the same
+    channel and purpose, is refused."""
+    from pydantic import ValidationError  # noqa: PLC0415
+
+    from arifaa_pack import aio  # noqa: PLC0415
+    from kx.automation import channel_setup  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.errors import Conflict  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    body = None
+    if args.action == "add":
+        missing = [
+            f"--{n.replace('_', '-')}"
+            for n in ("channel", "external_id", "name", "address", "secret_ref")
+            if not getattr(args, n)
+        ]
+        if missing:
+            raise SystemExit(f"kx channels add needs {', '.join(missing)}")
+        try:
+            body = channel_setup.ChannelAccountIn(
+                channel=args.channel,
+                provider=args.provider or PROVIDER_OF[args.channel],
+                external_account_id=args.external_id,
+                display_name=args.name,
+                address=args.address,
+                purpose=args.purpose,
+                secret_ref=args.secret_ref,
+                status=args.status,
+                region=args.region,
+                countries=[c for c in (args.countries or "").split(",") if c.strip()],
+                is_default=args.default,
+            )
+        except ValidationError as exc:
+            raise SystemExit(
+                "; ".join(f"{'.'.join(map(str, e['loc'])) or 'input'}: {e['msg']}" for e in exc.errors())
+            ) from None
+
+    async def run() -> None:
+        dbs = Databases(get_settings(), only={LogicalDb.AUTOMATION})
+        try:
+            async with dbs.transaction(LogicalDb.AUTOMATION) as s:
+                if body is not None:
+                    out = await channel_setup.create_channel_account(s, body)
+                    print(f"added {out.channel} {out.purpose} {out.address} ({out.id})")
+                for a in await channel_setup.list_channel_accounts(s):
+                    countries = ",".join(a.countries) or "-"
+                    default = " default" if a.is_default else ""
+                    print(
+                        f"{a.channel:<9} {a.purpose:<16} {a.address:<32} {a.status:<9} {countries}{default}"
+                    )
+        except Conflict as exc:
+            raise SystemExit(f"refused: {exc}") from None
+        finally:
+            await dbs.dispose()
+
+    aio.run(run())
+
+
+def _templates(args: argparse.Namespace) -> None:
+    """WP-E7 (GO_LIVE_CHECKLIST D): load the message templates from the Meta / SES set-up (a JSON list, or
+    `{"templates": [...]}`; each entry: channel, name, language, category, subject, body, variables and, when
+    Meta has already approved it, `"provider_status": "approved"`). Safe to run again: a template with the
+    same text is left alone; a changed text follows the version rules of the admin screen. Nothing is
+    deleted."""
+    import json  # noqa: PLC0415
+    import pathlib  # noqa: PLC0415
+
+    from arifaa_pack import aio  # noqa: PLC0415
+    from kx.automation import channel_setup  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    try:
+        entries = channel_setup.parse_templates(
+            json.loads(pathlib.Path(args.file).read_text(encoding="utf-8"))
+        )
+    except (OSError, ValueError) as exc:  # TemplateFileError and json.JSONDecodeError are ValueErrors
+        raise SystemExit(f"cannot use {args.file}: {exc}") from None
+
+    async def run() -> None:
+        dbs = Databases(get_settings(), only={LogicalDb.AUTOMATION})
+        try:
+            async with dbs.transaction(LogicalDb.AUTOMATION) as s:
+                report = await channel_setup.import_templates(s, entries, by="system:cli")
+        finally:
+            await dbs.dispose()
+        for label, names in (
+            ("created", report.created),
+            ("updated", report.updated),
+            ("approved", report.approved),
+            ("unchanged", report.unchanged),
+        ):
+            print(f"{label}: {', '.join(names) or '-'}")
+
+    aio.run(run())
 
 
 def _content(args: argparse.Namespace) -> None:
@@ -290,10 +471,10 @@ def _content(args: argparse.Namespace) -> None:
     the app (arifaa_pack/seed: the website's catalogue.json and clients.json, the page layouts with their
     section ids, tour chapters, stations, synonyms, the Arabic dictionary). Safe to run again: unchanged
     documents stay."""
-    import asyncio  # noqa: PLC0415
     import json  # noqa: PLC0415
     import pathlib  # noqa: PLC0415
 
+    from arifaa_pack import aio  # noqa: PLC0415
     from kx.cms import import_site  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
@@ -325,7 +506,122 @@ def _content(args: argparse.Namespace) -> None:
         if report.problems:
             raise SystemExit(1)
 
-    asyncio.run(run())
+    aio.run(run())
+
+
+def _debug(args: argparse.Namespace) -> None:
+    """WP-G5 (8 Dec): `kx debug deal <id or number>` prints one deal's story from the CRM, automation and
+    agents databases in time order and ends with what it is waiting for; `kx debug recent` lists the deals
+    that changed last, to find the id. Read-only."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from arifaa_pack import aio, debugstory  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    core = get_settings()
+    debugstory.check_texts_allowed(core, getattr(args, "texts", False))
+
+    async def run() -> None:
+        dbs = Databases(core, only={LogicalDb.CRM, LogicalDb.AUTOMATION, LogicalDb.AGENTS})
+        try:
+            if args.action == "recent":
+                print(
+                    debugstory.render_recent(
+                        await debugstory.recent_deals(dbs, args.limit), core.company_timezone
+                    )
+                )
+                return
+            since = timedelta(hours=args.since_hours) if args.since_hours else None
+            story = await debugstory.deal_story(dbs, args.deal, texts=args.texts, since=since)
+            if story is None:
+                raise SystemExit(f"no deal with id or number {args.deal!r} (kx debug recent lists them)")
+            print(debugstory.render(story, core.company_timezone))
+        finally:
+            await dbs.dispose()
+
+    aio.run(run())
+
+
+def _debug_parser(sub: Any) -> None:
+    dbg = sub.add_parser("debug", help="WP-G5: one deal's story and what it waits for (read-only)")
+    actions = dbg.add_subparsers(dest="action", required=True)
+    deal = actions.add_parser("deal", help="the story of one deal, by id or number")
+    deal.add_argument("deal", help="the deal id (uuid) or number, as the CRM shows it")
+    deal.add_argument("--texts", action="store_true", help="message texts too (masked; local testing only)")
+    deal.add_argument("--since-hours", type=float, default=None, help="only the last N hours")
+    recent = actions.add_parser("recent", help="the deals that changed last")
+    recent.add_argument("--limit", type=int, default=10)
+    dbg.set_defaults(fn=_debug)
+
+
+def _log(args: argparse.Namespace) -> None:
+    """WP-G11 (9 Dec): `kx log debug` opens the DEBUG window for everything (`--all`) or one deal (`--deal`,
+    id or number), for at most 4 hours, closes it (`--off`) or shows it (`--status`). Every api, worker, beat
+    and voice process picks it up within 15 s; no restart."""
+    import getpass  # noqa: PLC0415
+    import uuid  # noqa: PLC0415
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    import redis  # noqa: PLC0415
+
+    from arifaa_pack import aio, logswitch  # noqa: PLC0415
+    from arifaa_pack.debugstory import find_deal  # noqa: PLC0415
+    from kx.core.db import Databases  # noqa: PLC0415
+    from kx.core.logging import configure_from_settings  # noqa: PLC0415
+    from kx.core.settings import get_settings  # noqa: PLC0415
+
+    if not (args.status or args.off or args.all or args.deal):
+        raise SystemExit("say what to open: --all, or --deal <id or number> (or --off / --status)")
+    if not 1 <= args.minutes <= logswitch.MAX_MINUTES:
+        raise SystemExit(f"--minutes must be between 1 and {logswitch.MAX_MINUTES} (4 hours)")
+    from arifaa_pack.secrets_scan import register_app_secrets  # noqa: PLC0415
+
+    core = get_settings()
+    register_app_secrets(core)
+    configure_from_settings(core)  # the change is announced as a log line, like the API's
+    client = redis.Redis.from_url(str(core.redis_url), socket_timeout=5)
+    current = logswitch.read(client, core.company_code)
+    who = f"{getpass.getuser()} (kx log debug)"
+
+    def deal_id(ref: str) -> uuid.UUID:
+        async def find() -> uuid.UUID | None:
+            dbs = Databases(core, only={LogicalDb.CRM})
+            try:
+                async with dbs.transaction(LogicalDb.CRM) as s:
+                    row = await find_deal(s, ref)
+                return uuid.UUID(str(row["id"])) if row is not None else None
+            finally:
+                await dbs.dispose()
+
+        found = aio.run(find())
+        if found is None:
+            raise SystemExit(f"no deal with id or number {ref!r} (kx debug recent lists them)")
+        return found
+
+    if args.status:
+        print(current.live(datetime.now(UTC)).describe())
+        return
+    deal = deal_id(args.deal) if args.deal else None
+    if args.off:
+        window = logswitch.closed(current, deal=deal, who=who)
+        scope = f"closed deal {deal}" if deal else "closed everything"
+    else:
+        window = logswitch.opened(current, deal=deal, minutes=args.minutes, who=who)
+        scope = f"deal {deal} for {args.minutes} min" if deal else f"everything for {args.minutes} min"
+    print(logswitch.write(client, core.company_code, window, scope=scope).describe())
+
+
+def _log_parser(sub: Any) -> None:
+    lg = sub.add_parser("log", help="WP-G11: the runtime DEBUG log window (no restart)")
+    actions = lg.add_subparsers(dest="action", required=True)
+    dbg = actions.add_parser("debug", help="open, close or show the DEBUG window (at most 4 hours)")
+    dbg.add_argument("--all", action="store_true", help="DEBUG for every line")
+    dbg.add_argument("--deal", default=None, help="DEBUG for one deal: its id or number (D-2026-00042)")
+    dbg.add_argument("--minutes", type=int, default=60, help="how long (1-240, default 60)")
+    dbg.add_argument("--off", action="store_true", help="close it (everything, or the --deal given)")
+    dbg.add_argument("--status", action="store_true", help="show what is open now")
+    lg.set_defaults(fn=_log)
 
 
 def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser per command
@@ -366,11 +662,45 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     u.add_argument("--phone", default=None, help="E.164, for WhatsApp / call alerts")
     u.add_argument("--break-glass", action="store_true", help="emergency admin: every sign-in is alerted")
     u.set_defaults(fn=_create_user)
-    cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9)")
+    md = sub.add_parser("md", help="#169 the one MD: hand the role on, or reset its authenticator (audited)")
+    md.add_argument("action", choices=["transfer", "reset-mfa"])
+    md.add_argument("--to", default=None, help="transfer: the email of the staff user who becomes the MD")
+    md.set_defaults(fn=_md)
+    cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9, WP-D12)")
     cg.add_argument("action", choices=["import-erp"])
-    cg.add_argument("file", help="the ERP export (CSV or .xlsx): Category, Item Description, Unit, ClosStk")
+    cg.add_argument(
+        "file",
+        help="the ERP export (CSV or .xlsx): PartNo, Item Description, Brand, Unit, Quantity, CostPrice",
+    )
     cg.add_argument("--dry-run", action="store_true", help="show what would change, save nothing")
     cg.set_defaults(fn=_catalogue)
+    ch = sub.add_parser("channels", help="WP-E7: the company's WhatsApp numbers, sales e-mail, Telegram bot")
+    ch.add_argument("action", choices=["list", "add"])
+    ch.add_argument("--channel", choices=["whatsapp", "email", "telegram"])
+    ch.add_argument(
+        "--provider",
+        choices=["meta_cloud", "stalwart", "ses", "telegram_bot"],
+        help="default: meta_cloud / stalwart / telegram_bot by channel",
+    )
+    ch.add_argument("--external-id", help="Meta's phone_number_id, the e-mail identity, or the bot id")
+    ch.add_argument("--name", help="the display name staff see")
+    ch.add_argument("--address", help="what buyers see: the number (E.164), the e-mail, the @bot")
+    ch.add_argument("--purpose", choices=["customer", "internal_alerts"], default="customer")
+    ch.add_argument(
+        "--secret-ref", help="where the token is kept (env var or secrets entry), never the token"
+    )
+    ch.add_argument("--status", choices=["active", "disabled", "pending_verification"], default="active")
+    ch.add_argument("--region", default=None)
+    ch.add_argument("--countries", help="WhatsApp: ISO-2 countries this number serves, comma separated")
+    ch.add_argument("--default", action="store_true", help="the fallback account for its channel and purpose")
+    ch.set_defaults(fn=_channels)
+    tp = sub.add_parser("templates", help="WP-E7: load the approved message templates from a JSON file")
+    tp.add_argument("action", choices=["import"])
+    tp.add_argument("file")
+    tp.set_defaults(fn=_templates)
+    tg = sub.add_parser("telegram", help="#116 the Telegram bot: check it, point its webhook here")
+    tg.add_argument("action", choices=["info", "set-webhook"])
+    tg.set_defaults(fn=_telegram)
     ct = sub.add_parser("content", help="D54 CMS: import the current website's content (WP-C2)")
     ct.add_argument("action", choices=["import-site"])
     ct.add_argument(
@@ -392,9 +722,20 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     )
     out.add_argument("--check", metavar="FILE", help="exit 1 if the generated region of FILE is stale (CI)")
     mp.set_defaults(fn=_map)
+    _debug_parser(sub)
+    _log_parser(sub)
     args = p.parse_args(argv)
     args.fn(args)
 
 
-if __name__ == "__main__":
+def entrypoint() -> None:
+    """The `kx` console script: `.env` of the current folder first (never over a variable already set), then
+    the command. A terminal run (`uv run kx migrate`) now sees the values a container gets from Compose."""
+    from arifaa_pack import envfile  # noqa: PLC0415
+
+    envfile.load()
     main()
+
+
+if __name__ == "__main__":
+    entrypoint()

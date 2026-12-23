@@ -3,9 +3,10 @@
 * plumbing (published outbox, handled inbox) is pruned like the other databases;
 * `tool_calls` and `guard_events` are partitioned by month: partitions are created two months ahead and the
 ones
-  older than the hot window are archived to R2 and dropped;
-* `agent_runs` older than `agent_runs_months` are archived to R2 and then deleted (their partitioned children
-  cascade). Conversations and turns follow the §22 rules (anonymised with the contact), not this job.
+  older than the hot window are archived to the file store and dropped;
+* `agent_runs` older than `agent_runs_months` are archived to the file store and then deleted (their
+  partitioned children cascade). Conversations and turns follow the §22 rules (anonymised with the contact),
+  not this job.
 """
 
 from __future__ import annotations
@@ -54,8 +55,8 @@ async def run_retention(
             company=company,
         )
         out[f"{table}_partitions_dropped"] = len(dropped)
-    runs_days = r.agent_runs_months * 31
-    if archive is not None:
+    runs_days = r.agent_runs_months * 31  # 0: AI run logs are kept for ever (#73)
+    if archive is not None and runs_days > 0:
         out["agent_runs_archived"] = await archive_query(
             databases,
             LogicalDb.AGENTS,
