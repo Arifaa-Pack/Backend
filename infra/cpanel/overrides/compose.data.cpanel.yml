@@ -8,6 +8,6 @@ services:
     image: localhost/kairox/postgres:18
     pull_policy: never
     oom_score_adj: !reset null   # a user without root cannot lower it (the base file's -900)
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   pgbouncer:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)

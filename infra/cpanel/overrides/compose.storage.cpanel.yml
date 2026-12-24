@@ -5,4 +5,4 @@
 # with only /<bucket>/cms/media/ passed on to 127.0.0.1:9000 (docs/DEDICATED_SERVER_SETUP.md R8).
 services:
   minio:
-    logging: !override { driver: journald }   # Podman does not take Docker's json-file options
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)

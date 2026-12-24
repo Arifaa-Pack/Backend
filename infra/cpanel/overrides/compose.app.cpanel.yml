@@ -6,17 +6,17 @@
 services:
   redis:
     oom_score_adj: !reset null   # a user without root cannot lower it (the base file's -500)
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   migrate:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   api:
     ports: ["127.0.0.1:8000:8000"]   # Apache -> https://api.<domain> (docs R8)
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   worker:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   worker-ai:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   beat:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   voice:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)

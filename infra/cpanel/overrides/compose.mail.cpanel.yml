@@ -14,4 +14,8 @@ services:
       - "127.0.0.1:18080:8080"
     environment: !override
       STALWART_RECOVERY_ADMIN: ${KX_STALWART_RECOVERY_ADMIN:-}   # ~/secrets/mail.env, first set-up only
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
+    # 24 Dec: inside a rootless container the server's public address (162.0.220.29) is the container itself, so
+    # the relay to mail.<domain>:465 was refused. 169.254.1.2 is host.containers.internal: the real server.
+    # The name stays mail.<domain>, so Exim's certificate still matches. Tested: delivered, 250 OK.
+    extra_hosts: ["mail.arifa.parts:169.254.1.2"]

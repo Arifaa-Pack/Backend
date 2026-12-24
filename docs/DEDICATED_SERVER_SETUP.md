@@ -23,6 +23,21 @@ written by hand on the server, so the server and the repo cannot drift apart.
 - **Server size** (for the SigNoz plan): 62 GB RAM, 12 CPUs, 676 GB free on `/`. `kx`'s open-file hard limit is 1,073,741,816, so ClickHouse's 262,144 needs no root change.
 - On the repo side, every stack plus its override passes `docker compose config`, and the scripts pass shellcheck. CI checks both.
 
+**Where we are (24 Dec, as `kx`, without root):** C1-C5 and C8 run: api, worker, worker-ai, beat, crm-web and cms-web are up. **The app's first email went out** (app → Stalwart → Exim → Gmail, `250 OK`). Four problems came up first, each now fixed in this page and in the repo:
+1. **`kxs logs` showed nothing or refused to follow.** The overrides sent the logs to the journal, which `kx` may not read (`journalctl`: "insufficient permissions"). Now every container writes its log to a file `kx` owns (K9).
+2. **Stalwart banned the worker** (`Blocked IP … authFailure`). `pack.env` still had `sales@arifa.parts.com` and five other wrong domains (`arifapack.com`, `arifa.parts.com`), and the `sales` account had never been made because C4 had not finished. Fixed by the K6 check, `stalwart_unban.py` and C4 (all in C4 now).
+3. **`stalwart_setup.py` failed** twice: `$env:` lines typed into a Command Prompt (they are PowerShell), then a `401` from using the PC's copy of `mail.env` instead of the server's admin password (C4).
+4. **The relay to `mail.arifa.parts:465` was refused.** Inside a rootless container the server's own public address is the container itself. The mail override now points `mail.arifa.parts` at `169.254.1.2`, the real server (K9, C4).
+
+Later on 24 Dec:
+5. **The api restarted in a loop** (`Exited (1)`, 244 restarts, empty log). A foreground run (`kxs dc app run --rm --no-deps api`) started fine, so the settings were right; `kxs dc app up -d --wait api worker worker-ai beat` brought all of them up healthy. Most likely the old container still held port 8000 (not proven). If it comes back: `kxs dc app run --rm --no-deps api` shows the real error on the screen.
+6. **Website settings in `pack.env`.** `KX_APP_WEBSITE_URL` takes **one** address, not a list (it builds the links in messages and tells the website to refresh); while the website is on `web.arifa.parts` it is `https://web.arifa.parts`. `KX_APP_CORS_ORIGINS` is the staff screens only (CRM, CMS); the website's addresses go in `KX_APP_CORS_PUBLIC_ORIGINS` (`web`, `www` and the bare domain may all be listed there).
+7. **The website on `web.arifa.parts` needs Arifa IT** (Part 9 step 1). The container answers on `127.0.0.1:3000` and the DNS is right, but a `.htaccess` proxy (`RewriteRule … [P]`) is refused on this server (403, and the folder listing showed instead), so only root can add the Apache include. The block to send IT is in Part 9 step 1.
+8. **Phoenix is up** (obs stack, Part 9 step 3), opened through the `kx` tunnel. **SigNoz** is built in the repo (Part 9 step 4), not yet started on the server.
+9. **Cloudflare is not used** in v1: not in front of the site, not for DNS, not R2 (#360, #361). Only the Turnstile keys of the website's forms are needed.
+
+Still open: inbound mail (the MX is `arifa.parts`: check `dig +short A arifa.parts @8.8.8.8` = `162.0.220.29`); the website (`web.arifa.parts`, waits for IT, Part 9 step 1); Stalwart's admin web page does not load (the pinned 1.1.1 is older than the current web UI, 2.3.1 needs 1.2.4; the API works); `KX_STALWART_RECOVERY_ADMIN` stays set until Stalwart has its own admin login.
+
 ## Part 1. The architecture and why
 
 ```
@@ -47,6 +62,7 @@ the stacks of infra/server/stacks, each with its override from infra/cpanel/over
    app     : migrate, api, worker, worker-ai, beat, redis (voice later)
    web     : crm-web, cms-web (web later)
    obs     : phoenix, AI traces (optional, 127.0.0.1:6006 through a tunnel)
+   signoz  : SigNoz v0.129.0, the app's logs, traces and metrics (optional, 127.0.0.1:3301 through a tunnel)
    networks: kx-data, kx-files, kx-ai, kx-mail, kx-obs (internal, no internet), kx-proxy
 Firewall: CSF / lfd · Boot: systemd user unit · Deploys: GitHub Actions → SSH → one allowed command
 Monitoring: UptimeRobot (pages) + Healthchecks.io (backups)
@@ -60,7 +76,7 @@ Monitoring: UptimeRobot (pages) + Healthchecks.io (backups)
 | Rootless Podman, not Docker | Podman 5.8 comes with cPanel. Docker would clash with those packages and go around the CSF firewall. Containers never run as root. |
 | `docker-compose` talking to Podman | It reads the repo's compose files unchanged, and supports far more of them than `podman-compose`. |
 | A separate user `kx` | A broken container cannot touch cPanel or the client's accounts. `arifaparts` stays on Jailed Shell. |
-| Overrides in the repo (`infra/cpanel/overrides`) | The compose files stay the same as for any server. The overrides only do this: put ports on `127.0.0.1`, send logs to journald, remove what a non-root user cannot do, use the images built on the server, and move Stalwart behind Exim. CI checks them. |
+| Overrides in the repo (`infra/cpanel/overrides`) | The compose files stay the same as for any server. The overrides only do this: put ports on `127.0.0.1`, write each container's log to a file `kx` can read, remove what a non-root user cannot do, use the images built on the server, and move Stalwart behind Exim. CI checks them. |
 | MinIO on the server (#360) | The app's files and the backups stay on the server in v1. Cloudflare R2 comes back before v2. |
 | Deploys over SSH with a forced command | GitHub's key can run exactly one script. That script accepts only "deploy this image of ours by its digest" or "status". It can't open a shell or change files. |
 | No Coolify, SafeLine or CrowdSec | They need root Docker and ports 80 / 443. Apache and CSF / lfd do that job here. |
@@ -338,7 +354,7 @@ podman network create --internal --subnet 10.201.0.0/24 kx-data   # database; pg
 podman network create --internal kx-files   # MinIO's S3 API: the app and WAL-G only
 podman network create --internal kx-ai      # embeddings / speech (no auth, so no internet and not public)
 podman network create --internal kx-mail    # Stalwart's JMAP
-podman network create --internal kx-obs     # Phoenix (AI traces)
+podman network create --internal kx-obs     # Phoenix (AI traces) and the SigNoz collector
 podman network create --subnet 10.200.0.0/24 kx-proxy   # api, MinIO, the screens (the CRM / CMS reach api:8000 here)
 ```
 
@@ -399,19 +415,25 @@ Change these for this server:
   | Line | Why |
   |---|---|
   | `KX_TRUSTED_CLIENT_IP_HEADER=CF-Connecting-IP` | No Cloudflare in front. The app then takes the visitor's address from what Apache adds. |
-  | `KX_APP_OTLP_ENDPOINT` | No SigNoz on this server. The app logs to journald (`kxs logs app api`). |
-  | `KX_APP_AI_TRACE_ENDPOINT`, `KX_APP_AI_TRACE_HEADERS` | Until the obs stack (Phoenix) runs (Part 9). |
+  | `KX_APP_OTLP_ENDPOINT` | Until the signoz stack runs (Part 9 step 4). Until then the app's logs are read with `kxs logs app api`. |
+  | `KX_APP_AI_TRACE_ENDPOINT`, `KX_APP_AI_TRACE_HEADERS` | Until the obs stack (Phoenix) runs (Part 9 step 3). |
 
 - **Leave empty:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. With the free plan the email field is Stalwart only. SES is not used here.
 - **`KX_STORAGE__SECRET_ACCESS_KEY`:** the app key's secret from K12 (the same value as in `storage.env`).
 - **`KX_APP_FORWARDED_ALLOW_IPS`:** leave it for now. It is set in C7.
+- 🔍 **Check before going on** (24 Dec: six lines still had a wrong domain, and the worker was banned for it):
+  ```bash
+  grep -nE 'arifapack\.com|arifa\.parts\.com|CHANGE' ~/secrets/pack.env   # must print nothing
+  grep -E '^KX_AUTO_STALWART__USERNAME=' ~/secrets/pack.env              # must be exactly: sales
+  ```
+  The bucket name `arifapack` (in `files.arifa.parts/arifapack`) is a name, not a domain: keep it.
 
 **K7 ⚙️ `~/secrets/stacks.conf`**: which stacks and services run
 ```bash
 cp ~/kairox/infra/cpanel/env/stacks.conf.example ~/secrets/stacks.conf
 ```
 - Start: `KX_STACKS="storage data ai mail app web"`, app `api worker worker-ai beat`, web `crm-web cms-web`.
-- Add `web`, `voice` and `obs` as Part 9 says.
+- Add `web`, `voice`, `obs` and `signoz` as Part 9 says.
 - `KX_IMAGE_PREFIX` limits deploys to `ghcr.io/arifaa-pack/{app,website,crm,cms}`.
 
 **K8 ⚙️ `~/secrets/mail.env`**: Stalwart's first-start admin
@@ -422,11 +444,12 @@ sed -i "s/admin:CHANGE/admin:$(openssl rand -hex 24)/" ~/secrets/mail.env && cat
 
 **K9 🔍 The overrides and the control script** are already in the checkout. There is nothing to write.
 - [`infra/cpanel/overrides/compose.<stack>.cpanel.yml`](../infra/cpanel/overrides/) change only this:
-  - logs go to journald;
+  - each container's log goes to a file (`json-file`, at most 50 MB) that `kx` reads with `kxs logs`. Not journald: on this server only root may read the journal, so `kxs logs` showed nothing (24 Dec);
   - `oom_score_adj` is removed, because a non-root user can't lower it;
   - ports are published only on `127.0.0.1`;
   - Postgres and speech use the images built on this server (`localhost/kairox/...`, never pulled);
   - Stalwart moves to `127.0.0.1:2525` (SMTP from Exim) and `127.0.0.1:18080` (admin);
+  - inside the Stalwart container, `mail.arifa.parts` means `169.254.1.2` (`host.containers.internal`). In a rootless container the server's public address is the container itself, so the relay to Exim on 465 was refused (24 Dec). The name stays, so Exim's certificate still matches;
   - LiveKit uses the host network.
 - [`infra/cpanel/kx-stack.sh`](../infra/cpanel/kx-stack.sh) (alias `kxs`):
   - `kxs up` starts the stacks of `KX_STACKS` in order, and waits for each to be healthy before the next.
@@ -559,7 +582,10 @@ Then set it up from your PC through a tunnel. Stalwart's admin port is only on t
 ```
 ssh -i "%USERPROFILE%\.ssh\kairox_kx" -N -L 48090:127.0.0.1:18080 kx@162.0.220.29
 ```
-In a second PowerShell window, in the repo:
+In a second window, which must be **PowerShell**, not Command Prompt (24 Dec: there every `$env:` line fails with "The filename, directory name, or volume label syntax is incorrect"). Change to the repo folder first, and replace each `<…>` with the real value:
+- `KX_AUTO_STALWART__PASSWORD`: the value in the server's `~/secrets/pack.env`.
+- The admin password: the one in the **server's** `~/secrets/mail.env` (K8 made it on the server). A copy on your PC is a different password: Stalwart answers `401 Unauthorized`.
+- 🔍 Before the script, test the admin login through the tunnel: `curl.exe -s -o NUL -w "%{http_code}" -u "admin:<password>" http://localhost:48090/jmap/session` must print `200`.
 ```powershell
 $env:STALWART_URL = "http://localhost:48090/jmap"   # not 38090: that is the local test stack's Stalwart
 $env:KX_MAIL_USER = "sales@arifa.parts"           # the cPanel mailbox (P5): Stalwart sends as it
@@ -569,8 +595,21 @@ $env:KX_AUTO_STALWART__USERNAME = "sales"; $env:KX_AUTO_STALWART__PASSWORD = "<a
 uv run python live-test/scripts/stalwart_setup.py "admin:<the password in ~/secrets/mail.env>"
 ```
 - When the script asks for a restart, run 🔄 `kxs dc mail restart stalwart` on the server, then run the script again.
-- After the second run, set `KX_STALWART_RECOVERY_ADMIN=` (empty) in `~/secrets/mail.env` and run 🔄 `kxs dc mail up -d`. The recovery login is then gone. Stalwart's own new admin login is in `live-test/.local/stalwart_admin.txt` on your PC (git-ignored).
-- 🔍 Test: send a mail from any outside address to `sales@arifa.parts`. `kxs logs mail` shows it arriving from Exim.
+- The last run prints the accounts (`admin`, `sales`), the domain `arifa.parts` and the routes (`mx`, `local`, `relay` → `mail.arifa.parts:465`).
+- 🔍 Test the app's login on the server: `P=$(grep -m1 '^KX_AUTO_STALWART__PASSWORD=' ~/secrets/pack.env | cut -d= -f2-); curl -s -o /dev/null -w '%{http_code}\n' -u "sales:$P" http://127.0.0.1:18080/jmap/session` must print `200`.
+- Clear the recovery login (`KX_STALWART_RECOVERY_ADMIN=` empty in `~/secrets/mail.env`, then 🔄 `kxs dc mail up -d`) **only once you have Stalwart's own admin login** in `live-test/.local/stalwart_admin.txt` on your PC (git-ignored). The script writes that file only on a brand-new Stalwart's first run; without it you would lose admin access.
+- 🔍 Test out: send a test email from the app (CRM) to your own address. `kxs logs mail` shows `Message delivered … code = 250`.
+- 🔍 Test in: send a mail from any outside address to `sales@arifa.parts`. `kxs logs mail` shows it arriving from Exim. It can arrive only if public DNS sends `arifa.parts` mail to this server (the MX is `arifa.parts`: `dig +short A arifa.parts @8.8.8.8` must be `162.0.220.29`).
+
+*If it goes wrong (24 Dec):*
+
+| The log or the screen says | Why | Fix |
+|---|---|---|
+| `Blocked IP address … remoteIp = 10.89.x.x`, reason `authFailure` | an app container logs in with a wrong name or password, or the `sales` account does not exist yet; Stalwart then bans it | fix `pack.env` (K6 check), run the script above, then lift the ban from inside the api container: `kxs dc app exec -T api python - 'admin:<password>' < ~/kairox/live-test/scripts/stalwart_unban.py` and 🔄 `kxs dc mail restart stalwart`. It also puts the private ranges on the never-ban list. |
+| `Connection refused` to `162.0.220.29:465` (`delivery.connect-error`) | in a rootless container the server's public address is the container itself | the mail override's `extra_hosts` (K9); check: `kxs dc app exec -T api python -c "import socket; print(socket.gethostbyname('host.containers.internal'))"` must print `169.254.1.2` |
+| `401 Unauthorized` from the script | not the server's admin password | the one in the server's `~/secrets/mail.env` |
+| `Incompatible application bundle: webui version 2.3.1 requires Stalwart 1.2.4` | the admin web page cannot load on the pinned 1.1.1 | nothing to do: the API, the app and the script work without it |
+| a test mail stays in the queue | it retries by itself (every few minutes, for 3 days) | fix the cause, then watch `kxs logs mail` |
 
 *What the script sets up:*
 - the domain `arifa.parts`;
@@ -673,33 +712,72 @@ sed -i "s|/run/user/UID|/run/user/$(id -u)|" ~/secrets/kx.crontab && crontab ~/s
 | Backup watch | Every 10 minutes, [`pg-health-check.sh`](../infra/server/backup/pg-health-check.sh) checks three things: WAL archiving works, the newest full backup is under 26 h old, and the disk is under 80 %. It pings Healthchecks.io, and a missed ping alerts. |
 | Secrets | Copy `~/secrets` to an offline password manager. `WALG_LIBSODIUM_KEY`, `KX_BACKUP_PASSPHRASE` and `MINIO_ROOT_PASSWORD` are also kept on paper. |
 | Pages | UptimeRobot (free) checks `https://api.arifa.parts/healthz` and `/healthz/beat`, `https://crm.arifa.parts/` and `https://cms.arifa.parts/`, every 5 min. |
-| Logs | `kxs logs app api` and `kxs logs app worker`, or `journalctl --user -f`. Deploys are in `~/logs/deploy.log`, cron jobs in `~/logs/*.log`. |
+| Logs | `kxs logs app api` and `kxs logs app worker` (live), or `kxs dc app logs --tail 300 worker` (the last lines). Deploys are in `~/logs/deploy.log`, cron jobs in `~/logs/*.log`. |
 | Note | WHM's own backup does **not** include `/home/kx`, because `kx` is not a cPanel account. The backups sit on the same disks as the data (#360). They cover a deleted row, a bad migration or a broken mailbox. They do not cover the loss of the server. The RAID 1 is not a backup. |
 
 ## Part 9. Later steps (each a short session)
 
-1. **Website on `arifa.parts`** (Arifa approves first; it replaces the current site).
-   - First import the current site into the CMS: `kxs dc app exec api kx content import-site`.
-   - The client adds the R8 `proxy` include for `arifa.parts` → `127.0.0.1:3000`. The same include serves `www`.
-   - You add `web` to `KX_WEB_SERVICES` and run `kxs dc web up -d --wait web`. From then on, set the Website repo's `HEALTH_URL`.
+1. **Website.** First on `web.arifa.parts` (for testing, 24 Dec), later on `arifa.parts` (Arifa approves first; it replaces the current site).
+   - Import the current site into the CMS once: `kxs dc app exec api kx content import-site`.
+   - The image's public values are fixed when the Website repo builds it (repo → Settings → Actions variables): the API `https://api.arifa.parts`, the media `https://files.arifa.parts/arifapack`, the Turnstile site key, the WhatsApp number. Put its reference in `KX_WEB_IMAGE` (`compose.env`), set `KX_APP_WEBSITE_REVALIDATE_SECRET` in `pack.env` (the same value in `compose.env` if compose asks for it).
+   - You add `web` to `KX_WEB_SERVICES` and run `kxs dc web up -d --wait web`. Check: `curl -sI http://127.0.0.1:3000` gives `200`.
+   - **Root only:** Apache must forward the subdomain to `127.0.0.1:3000`. This cannot be done from cPanel or `.htaccess`: the `[P]` (proxy) flag is refused on this server (tested 24 Dec: `403`, and without it the folder listing). Until IT has done it, keep the document root's `.htaccess` to cPanel's own lines plus `Options -Indexes`, so no folder listing shows. Send IT this block (WHM → Terminal, as root):
+     ```bash
+     A=/etc/apache2/conf.d/userdata
+     mkdir -p $A/ssl/2_4/arifaparts/web.arifa.parts
+     cat > $A/ssl/2_4/arifaparts/web.arifa.parts/kairox.conf <<'EOF'
+     ProxyPreserveHost On
+     ProxyPass        /.well-known !
+     ProxyPass        /  http://127.0.0.1:3000/ timeout=300
+     ProxyPassReverse /  http://127.0.0.1:3000/
+     RequestHeader set X-Forwarded-Proto "https"
+     EOF
+     mkdir -p $A/std/2_4/arifaparts/web.arifa.parts
+     cat > $A/std/2_4/arifaparts/web.arifa.parts/kairox.conf <<'EOF'
+     RewriteEngine On
+     RewriteCond %{REQUEST_URI} !^/\.well-known/
+     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+     EOF
+     /scripts/rebuildhttpdconf && httpd -t && /scripts/restartsrv_httpd
+     ```
+     For `arifa.parts` later: the same with `arifa.parts` in place of `web.arifa.parts` (it serves `www` too).
+   - Check after IT: `curl -s https://web.arifa.parts/ | head -c 200` shows the site's HTML, `curl -sI http://web.arifa.parts/` gives `301`. Then test the product photos, the chat and one CMS publish (the page refreshes). From then on, set the Website repo's `HEALTH_URL`.
 2. **Voice.**
    - The client opens TCP 7881, UDP 3478 and UDP 50000:50100 in CSF.
    - The client adds `voice.arifa.parts` (R7) and an R8 `proxy` include → `127.0.0.1:7880`, with `upgrade=websocket` added to the `ProxyPass` line.
    - You build the speech image (`podman build -t localhost/kairox/speech:latest ~/kairox/services/speech`).
    - You add `voice` to `KX_STACKS` and `KX_APP_SERVICES`, and `speech` to `KX_AI_SERVICES`, then run `kxs up`.
-3. **AI traces (Phoenix).**
+3. **AI traces (Phoenix).** Phoenix shows each AI turn: the prompt, the tools it called, the answer, the tokens.
+   - In `~/secrets/compose.env`, set `PHOENIX_DB_PASSWORD` and `PHOENIX_SECRET` once (`openssl rand -hex 32` each; never change them later).
    - Add `obs` to `KX_STACKS` and run `kxs dc obs up -d --wait`.
-   - Open `http://localhost:6006` through `ssh -L 6006:127.0.0.1:6006 …`, and create a system API key.
-   - Put `KX_APP_AI_TRACE_ENDPOINT=http://phoenix:6006/v1/traces` and the key in `pack.env`, then run `kxs dc app up -d`.
-4. **A web application firewall.** cPanel's ModSecurity is loaded with no rules. To add the OWASP rule set (WHM → ModSecurity Vendors), turn it on first in detection-only mode: rules can block the API's JSON.
-5. **Before v2: Cloudflare R2** (#360). Files and backups move off the server ([`infra/server/README.md`](../infra/server/README.md) §7). Cloudflare can also go in front of the site then, if Arifa wants it.
+   - Open the tunnel from your PC: `ssh -i "$env:USERPROFILE\.ssh\kairox_kx" -N -L 6006:127.0.0.1:6006 kx@162.0.220.29`, then `http://localhost:6006`. Port 6006 is on the server's `127.0.0.1` only, so nobody reaches it from the internet; the tunnel needs the `kx` key.
+   - First sign-in: Phoenix's default admin (`admin@localhost` / `admin`); it asks for a new password at once.
+   - Settings → API Keys → **System key** `kairox-app`; copy it (shown once). Phoenix refuses traces without a key, because they hold buyers' texts.
+   - In `~/secrets/pack.env`: `KX_APP_AI_TRACE_ENDPOINT=http://phoenix:6006/v1/traces` and `KX_APP_AI_TRACE_HEADERS={"Authorization":"Bearer <the key>"}` (that header is how the app sends the key; there is no `PHOENIX_API_KEY` setting). Then `kxs dc app up -d --wait --force-recreate api worker worker-ai`.
+   - Check: send one test e-mail or Telegram message; the turn appears in Phoenix under project `pack`.
+4. **Logs, traces and metrics (SigNoz)** (chosen 23 Dec, option A). SigNoz shows every log line of the api and workers with its request, each request's timing, and the server's CPU, memory and disk. Files: [`infra/cpanel/signoz/`](../infra/cpanel/signoz/), SigNoz's own compose of v0.129.0 (the last release with compose files) with our changes for rootless Podman. About 1-2 GB of RAM idle, up to 8 GB at peak (ClickHouse is capped at 6 GB).
+   - Get SigNoz's files, once: `git clone --depth 1 --branch v0.129.0 https://github.com/SigNoz/signoz.git ~/signoz` and `mkdir -p ~/.kx-diskprobe` (an empty folder; the collector reads the disk's free space through it).
+   - In `~/secrets/compose.env`: `SIGNOZ_JWT_SECRET=` (`openssl rand -hex 32`, never change it later: it signs the logins) and `KX_HOST_NAME=arifa-cpanel`.
+   - Check that port 3301 is free: `ss -lnt | grep -c ':3301 '` prints `0`.
+   - Start it: `kxs dc signoz up -d`. The first start pulls about 2 GB of images and creates the tables, 5-10 minutes. `kxs dc signoz ps`: `init-clickhouse` and `signoz-telemetrystore-migrator` end with `Exited (0)`, which is right; `clickhouse`, `zookeeper-1` and `signoz` are `healthy`, `otel-collector` is `Up`.
+   - Open the tunnel: `ssh -i "$env:USERPROFILE\.ssh\kairox_kx" -N -L 3301:127.0.0.1:3301 kx@162.0.220.29` (both at once: add `-L 6006:127.0.0.1:6006`), then `http://localhost:3301`. **Create the admin account straight away**: until it exists the collector receives nothing.
+   - Settings → General → Retention: logs 30 days, traces 30, metrics 30 (WP-G14).
+   - In `~/secrets/pack.env`: `KX_APP_OTLP_ENDPOINT=http://signoz-otel-collector:4318`, then `kxs dc app up -d --wait --force-recreate api worker worker-ai beat`.
+   - Check: SigNoz → Services shows `kx-api` and `kx-worker` within a few minutes; Logs shows the api's lines; Infrastructure → Hosts shows `arifa-cpanel`.
+   - Add `signoz obs` to `KX_STACKS` before `app` (`"storage data ai mail signoz obs app web"`), so a reboot starts them.
+   - Then the saved views and alerts of [`infra/server/README.md`](../infra/server/README.md) §5 ("Saved views", "Alerts", "Silence alerts"), and a disk alert on `system.filesystem.utilization > 0.8` for `/hostfs/disk`.
+   - What this server does **not** send to SigNoz (rootless Podman, no root): per-container CPU / memory (use `podman stats --no-stream`) and the logs of the other containers (Postgres, Stalwart, MinIO: `kxs logs <stack>`). The app's own lines, which matter most, all arrive.
+5. **A web application firewall.** cPanel's ModSecurity is loaded with no rules. To add the OWASP rule set (WHM → ModSecurity Vendors), turn it on first in detection-only mode: rules can block the API's JSON.
+6. **Before v2: Cloudflare R2** (#360). Files and backups move off the server ([`infra/server/README.md`](../infra/server/README.md) §7). Cloudflare can also go in front of the site then, if Arifa wants it.
 
 ## Part 10. Everyday commands (as `kx`)
 
 | Command | Does |
 |---|---|
 | `kxs ps` | shows every container and its health |
-| `kxs logs app api` | follows the api log (also `worker`, `beat`; `kxs logs mail`, `kxs logs data postgres`) |
+| `kxs dc signoz ps` / `kxs logs signoz otel-collector` | SigNoz's containers / its collector's log (Part 9 step 4) |
+| `kxs logs app api` | follows the api log live (also `worker`, `beat`, several at once: `kxs logs app worker beat`; `kxs logs mail`, `kxs logs data postgres`); Ctrl+C stops it |
+| `kxs dc app logs --tail 300 worker` | the last 300 lines only, without following |
 | `kxs up` / `kxs stop` | starts / stops everything in order |
 | `kxs deploy app <ref@digest>` | updates the app (Part 7) |
 | `kxs dc app exec api kx platform show` | runs any `kx` command inside the app |
@@ -751,9 +829,11 @@ sed -i "s|/run/user/UID|/run/user/$(id -u)|" ~/secrets/kx.crontab && crontab ~/s
 | `kairox/postgres:18` | `localhost/kairox/postgres:18`, `pull_policy: never` | Podman would look a short name up on Docker Hub |
 | — | `registries.conf`, the `docker` → `podman` shim, rclone in `~/bin`, the GHCR login in `~/.config` | the backup scripts, cron, reboots |
 | Stalwart admin through `ssh -L 8080:<container ip>:8080` | `127.0.0.1:18080` published, tunnel to it (C4) | rootless containers' addresses can't be reached from the host |
-| delete `KX_TRUSTED_CLIENT_IP_HEADER` | also delete `KX_APP_OTLP_ENDPOINT` and the AI trace lines; leave the AWS keys empty; the full domain table (K6) | no SigNoz, no Phoenix yet, no SES |
+| delete `KX_TRUSTED_CLIENT_IP_HEADER` | also delete `KX_APP_OTLP_ENDPOINT` and the AI trace lines until SigNoz and Phoenix run (Part 9 steps 3-4); leave the AWS keys empty; the full domain table (K6) | no SES; SigNoz and Phoenix come later |
 | nightly `backup-push` cron only | the full kx cron (backup, prune, volume copy, health, restore test) | the repo's backup design (#360) |
 | UptimeRobot only | plus Healthchecks.io for the backups | a silent backup failure fills the disk |
+| logs to journald (23 Dec) | a file per container (`json-file`, 50 MB) | 24 Dec: `kx` may not read the journal, so `kxs logs` showed nothing |
+| Stalwart relays to `mail.arifa.parts` as public DNS says | `extra_hosts`: `mail.arifa.parts` = `169.254.1.2` inside the container | 24 Dec: a rootless container reaching the server's public address reaches itself |
 
 ## Appendix B. The files of this set-up
 
@@ -761,6 +841,7 @@ sed -i "s|/run/user/UID|/run/user/$(id -u)|" ~/secrets/kx.crontab && crontab ~/s
 |---|---|
 | `infra/server/stacks/compose.*.yml` | used in place (`~/kairox`) |
 | `infra/cpanel/overrides/compose.*.cpanel.yml` | used in place |
+| `infra/cpanel/signoz/compose.signoz.cpanel.yml`, `otel-collector-config.yaml` | used in place, with SigNoz's own files in `~/signoz` (v0.129.0) |
 | `infra/cpanel/kx-stack.sh`, `kx-deploy-gate.sh` | used in place (alias `kxs`; `authorized_keys`) |
 | `infra/cpanel/systemd/kx-stack.service` | `~/.config/systemd/user/` |
 | `infra/cpanel/bin/docker` | `~/bin/docker` |

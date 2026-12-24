@@ -6,10 +6,10 @@
 services:
   web:
     ports: ["127.0.0.1:3000:3000"]   # Apache -> https://<domain> and https://www.<domain> (later)
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   crm-web:
     ports: ["127.0.0.1:3001:3000"]   # Apache -> https://crm.<domain>
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   cms-web:
     ports: ["127.0.0.1:3002:3000"]   # Apache -> https://cms.<domain>
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)

@@ -4,6 +4,7 @@
 # Part 9), then run `kxs up`.
 
 # storage before data (WAL-G pushes to MinIO), data before app, mail before app (the app polls Stalwart)
+# when SigNoz and Phoenix run (Part 9): "storage data ai mail signoz obs app web"
 KX_STACKS="storage data ai mail app web"
 
 # app stack: add "voice" when calls start (and the voice stack above, and "speech" below)

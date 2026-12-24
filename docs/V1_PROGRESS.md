@@ -7,6 +7,37 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 24 Dec. First start on the cPanel server: the app's first email out, and four fixes (#361)
+
+Hamthan ran C1-C5 and C8 as `kx` (no root): api, worker, worker-ai, beat, CRM and CMS screens up. The app's first
+email went out through Stalwart and Exim (`delivery.delivered`, `250 OK`). On the way:
+
+- **Logs (`infra/cpanel/overrides/*`).** The overrides sent every log to journald, but on this server only root
+  may read the journal, so `kxs logs` showed nothing or refused to follow. Every override now writes a file per
+  container (`json-file`, `max-size: 50m`), which `kx` reads. Tested on the mail and app stacks.
+- **Stalwart banned the worker (`authFailure`).** `pack.env` still had `sales@arifa.parts.com` and five other wrong
+  domains, and C4 had never finished, so the `sales` account did not exist. Fixed on the server (`sed`,
+  `stalwart_unban.py` inside the api container, `stalwart_setup.py` from the PC). The guide's K6 now has a grep
+  check, and C4 a table of these errors.
+- **The relay to `mail.arifa.parts:465` was refused.** In a rootless container the server's public address is the
+  container itself. The mail override maps `mail.arifa.parts` to `169.254.1.2` (`host.containers.internal`, tested
+  from a container first); the name stays, so Exim's certificate matches.
+- **C4 on the PC:** PowerShell, not Command Prompt; the server's admin password, not a PC copy (`401`).
+- Every stack plus its override passes `docker compose config` (as in CI). Still open: inbound mail (DNS of
+  `arifa.parts`), the website on `web.arifa.parts`, Stalwart's admin web page (1.1.1 is older than its web UI).
+- **The website on `web.arifa.parts` waits for Arifa IT.** The container answers on 127.0.0.1:3000, but a `.htaccess`
+  proxy (`[P]`) is refused on this server; the root block for IT is in the guide's Part 9 step 1, with the
+  `pack.env` website settings (one `KX_APP_WEBSITE_URL`, the website in `KX_APP_CORS_PUBLIC_ORIGINS` only).
+- **Phoenix up** (obs stack, through the `kx` tunnel to `127.0.0.1:6006`). The guide's Part 9 step 3 now has every
+  step: the secrets, the tunnel with `-i kairox_kx`, the first sign-in, the system key in `KX_APP_AI_TRACE_HEADERS`.
+- **SigNoz for the cPanel server (option A of 23 Dec), built, not yet started on the server.**
+  `infra/cpanel/signoz/`: our changes to SigNoz v0.129.0's own compose for rootless Podman (UI on `127.0.0.1:3301`,
+  the collector on `kx-obs` only with no host port, logs to files, no `nproc` limit, the login secret from
+  `compose.env`) and a collector config without what rootless cannot do (no Docker socket, no container log files;
+  the server's CPU, memory and disk from the collector's own `/proc` and `~/.kx-diskprobe`). `kxs dc signoz …` runs
+  it; guide Part 9 step 4. Checked: the merged compose (`docker compose config`), shellcheck, and the collector
+  starting with the config (it stops only at the missing ClickHouse). Not yet checked on the server itself.
+
 ## 23 Dec. Production on Arifa's cPanel server: rootless Podman as `kx`, Apache in front, Exim for mail, deploys over SSH (#361)
 
 Hamthan's decision of 23 Dec: the production server is Arifa's cPanel server (162.0.220.29, AlmaLinux 9), as his
