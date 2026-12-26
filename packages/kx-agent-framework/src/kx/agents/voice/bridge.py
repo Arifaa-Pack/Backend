@@ -2,8 +2,8 @@
 
 A website call is the same visit as the chat (one thread, `web:{session_id}`), so a spoken turn runs the same
 website turn as a typed one (`kx.agents.website.service.WebsiteTurns.turn`, handed in by the app as
-`VisitTurn`): the instant resolver moves the page on the final speech-to-text words before the agent starts,
-the agent's site tools move it again while it answers, every action is checked against the site manifest,
+`VisitTurn`): a product number in the final speech-to-text words opens that product before the agent starts,
+the agent's site tools move the page while it answers, every action is checked against the site manifest,
 and the reply passes the price guard (and once more right before text-to-speech, `speakable`).
 
 What travels on the room's data channel (JSON, reliable):

@@ -3,9 +3,10 @@
 The router (`website/router.py`) checks the session token, the rate limits and the AI budget; this module
 does the work:
 
-* **A turn** (`WebsiteTurns.turn`). The instant resolver (`kx.agents.site.resolver`, layer 1) answers a clear
-  "show me foil" in milliseconds: its action is sent before the agent starts. The agent (layer 2) may add
-  actions with its site tools while it writes the reply; every action is checked against the site manifest,
+* **A turn** (`WebsiteTurns.turn`). The instant resolver (`kx.agents.site.resolver`, layer 1) opens a product
+  whose number the visitor wrote ("8325") in milliseconds: its action is sent before the agent starts. Every
+  other move is the agent's (layer 2, #379), with its site tools while it writes the reply; every action is
+  checked against the site manifest,
   sent once (the same intent from both layers has the same id) and at most `MAX_ACTIONS` per turn. The reply
   has passed the price guard as a whole before any of it is sent.
 * **One thread** (D58): chat and voice of one website visit share `web:{session_id}`, so a visitor who
@@ -283,7 +284,7 @@ class WebsiteTurns:
         check = await self._read_contact(session_id, deal_id, text, language, channel)
         manifest = await self.manifest()
         sink = ActionSink(emit)
-        if manifest is not None:  # layer 1: a clear request moves the page before the agent starts
+        if manifest is not None:  # layer 1: a product number moves the page before the agent starts (#379)
             for match in instant_actions(text, manifest, context):
                 await sink(match.action)
         result = await self.service.handle_turn(

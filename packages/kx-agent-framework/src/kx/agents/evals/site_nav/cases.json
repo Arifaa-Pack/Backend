@@ -1,10 +1,11 @@
 {
- "about": "D55 / D57 site navigation vectors: the visitor's words (and where they are) -> the one action the instant resolver takes, or null (leave it to the agent). Checked against the real site by tests/integration/test_site_nav_eval.py; given to the website as docs/handoff/vectors/site-nav.json for its own optimistic resolver. `expect` omits id, layer, resolved and the default view; Arifa's CMS switch `site.product_pages` is on (OPEN_QUESTIONS #90), so a product opens its page (`view: page`).",
+ "about": "D55 / D57 / #379 site navigation vectors: the visitor's words (and where they are) -> the one action the instant resolver takes, or null. Only a product number moves the page at once; `later` is the move the assistant makes with its own site tools a little later (families, pages, the factory film), so the website must not move for it by itself. Checked against the real site by tests/integration/test_site_nav_eval.py; given to the website as docs/handoff/vectors/site-nav.json for its own optimistic resolver. `expect` omits id, layer, resolved and the default view; Arifa's CMS switch `site.product_pages` is on (OPEN_QUESTIONS #90), so a product opens its page (`view: page`).",
  "cases": [
   {
    "text": "show me aluminium containers",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "containers"
    }
@@ -12,7 +13,8 @@
   {
    "text": "kitchen foil please",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "foil"
    }
@@ -20,7 +22,8 @@
   {
    "text": "do you have foil containers?",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "containers"
    }
@@ -28,7 +31,8 @@
   {
    "text": "I want to see serving platters",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "platters"
    }
@@ -36,7 +40,8 @@
   {
    "text": "show me cups",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cups-trays"
    }
@@ -44,7 +49,8 @@
   {
    "text": "baking cups",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cups-trays"
    }
@@ -52,7 +58,8 @@
   {
    "text": "cooking pots",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "pots"
    }
@@ -60,7 +67,8 @@
   {
    "text": "microwave containers",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "microwave"
    }
@@ -68,7 +76,8 @@
   {
    "text": "black containers",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "microwave"
    }
@@ -76,7 +85,8 @@
   {
    "text": "plastic cutlery",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cutlery"
    }
@@ -84,7 +94,8 @@
   {
    "text": "do you sell spoons?",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cutlery"
    }
@@ -92,7 +103,8 @@
   {
    "text": "cling film",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cling-film"
    }
@@ -100,7 +112,8 @@
   {
    "text": "food wrap",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cling-film"
    }
@@ -108,7 +121,8 @@
   {
    "text": "takeaway containers",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "containers"
    }
@@ -116,7 +130,8 @@
   {
    "text": "show me trays",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cups-trays"
    }
@@ -124,7 +139,8 @@
   {
    "text": "round pots",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "pots"
    }
@@ -211,7 +227,8 @@
   {
    "text": "where are your certificates?",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "quality",
     "section": "documents"
@@ -220,7 +237,8 @@
   {
    "text": "take me to contact",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "contact"
    }
@@ -228,7 +246,8 @@
   {
    "text": "show me your clients",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "clients",
     "section": "clients"
@@ -237,7 +256,8 @@
   {
    "text": "about the company",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "about",
     "section": "top"
@@ -246,7 +266,8 @@
   {
    "text": "how do I find you?",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "contact",
     "section": "where"
@@ -255,7 +276,8 @@
   {
    "text": "open the enquiry form",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "contact",
     "section": "enquiry"
@@ -264,21 +286,24 @@
   {
    "text": "show me the factory film",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "factory_tour"
    }
   },
   {
    "text": "factory tour",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "factory_tour"
    }
   },
   {
    "text": "show me the quality page",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "quality",
     "section": "top"
@@ -287,7 +312,8 @@
   {
    "text": "go to products",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "products"
    }
@@ -295,7 +321,8 @@
   {
    "text": "go home",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "home",
     "section": "top"
@@ -348,7 +375,8 @@
   {
    "text": "are your containers oven safe?",
    "lang": "en",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "containers"
    }
@@ -356,7 +384,8 @@
   {
    "text": "أرني حاويات ألمنيوم",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "containers"
    }
@@ -364,7 +393,8 @@
   {
    "text": "ورق ألمنيوم",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "foil"
    }
@@ -372,7 +402,8 @@
   {
    "text": "ورق القصدير",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "foil"
    }
@@ -380,7 +411,8 @@
   {
    "text": "صواني تقديم",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "platters"
    }
@@ -388,7 +420,8 @@
   {
    "text": "قدور ألمنيوم",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "pots"
    }
@@ -396,7 +429,8 @@
   {
    "text": "ملاعق",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cutlery"
    }
@@ -404,7 +438,8 @@
   {
    "text": "نايلون تغليف",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "show_family",
     "family": "cling-film"
    }
@@ -421,7 +456,8 @@
   {
    "text": "أين الشهادات؟",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "quality",
     "section": "documents"
@@ -430,7 +466,8 @@
   {
    "text": "تواصل معنا",
    "lang": "ar",
-   "expect": {
+   "expect": null,
+   "later": {
     "type": "navigate",
     "page": "contact"
    }
@@ -505,10 +542,97 @@
   {
    "text": "do you have aluminium containers for biryani takeaway?",
    "lang": "en",
+   "expect": null,
+   "later": {
+    "type": "show_family",
+    "family": "containers"
+   }
+  },
+  {
+   "text": "8389 LS",
+   "lang": "en",
+   "expect": {
+    "type": "show_product",
+    "product_id": "ac-8389-ls",
+    "view": "page"
+   }
+  },
+  {
+   "text": "do you have 8389-LS in stock?",
+   "lang": "en",
+   "expect": {
+    "type": "show_product",
+    "product_id": "ac-8389-ls",
+    "view": "page"
+   }
+  },
+  {
+   "text": "price for 8389 r please",
+   "lang": "en",
+   "expect": {
+    "type": "show_product",
+    "product_id": "ac-8389-r",
+    "view": "page"
+   }
+  },
+  {
+   "text": "83185N",
+   "lang": "en",
+   "expect": {
+    "type": "show_product",
+    "product_id": "ac-83185-n",
+    "view": "page"
+   }
+  },
+  {
+   "text": "8389",
+   "lang": "en",
    "expect": {
     "type": "show_family",
     "family": "containers"
    }
+  },
+  {
+   "text": "8389 retail pack",
+   "lang": "en",
+   "expect": {
+    "type": "show_product",
+    "product_id": "sr-con-8389",
+    "view": "page"
+   }
+  },
+  {
+   "text": "8325 is the one I want",
+   "lang": "en",
+   "expect": {
+    "type": "show_product",
+    "product_id": "ac-8325",
+    "view": "page"
+   }
+  },
+  {
+   "text": "About my other order",
+   "lang": "en",
+   "expect": null
+  },
+  {
+   "text": "can you call me at home?",
+   "lang": "en",
+   "expect": null
+  },
+  {
+   "text": "I need 500 cc containers with black lids",
+   "lang": "en",
+   "expect": null,
+   "later": {
+    "type": "show_family",
+    "family": "microwave"
+   }
+  },
+  {
+   "text": "we need 500 pieces of the 30 cm one",
+   "lang": "en",
+   "expect": null
   }
  ]
 }

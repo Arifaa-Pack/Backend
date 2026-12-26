@@ -1,10 +1,11 @@
-"""D55 / D57 eval (WP-C4): the instant resolver against the real website.
+"""D55 / D57 / #379 eval (WP-C4): the instant resolver against the real website.
 
 The current site (`arifaa_pack/seed`) is imported into the CMS, the CMS builds the site manifest, and every
 case in `kx/agents/evals/site_nav/cases.json` runs through `instant_actions`. The bar (plan §3): no wrong
-move at all, and at least 98 % of the clear requests moved at once. A case with `"expect": null` must not
-move the page (precision over recall: the agent answers those). The same cases go to the website as
-`docs/handoff/vectors/site-nav.json`, for its own optimistic resolver (layer 0).
+move at all, and at least 98 % of the product numbers moved at once. A case with `"expect": null` must not
+move the page by itself; `later` is the move the assistant makes with its own site tools, so its target must
+exist on the site. The same cases go to the website as `docs/handoff/vectors/site-nav.json`, for its own
+optimistic resolver (layer 0).
 """
 
 from __future__ import annotations
@@ -14,9 +15,11 @@ import pathlib
 from typing import Any
 
 import pytest
+from pydantic import TypeAdapter
 
 import arifaa_pack
-from kx.agents.site.models import SiteContext
+from kx.agents.site.actions import resolve_action
+from kx.agents.site.models import SiteAction, SiteContext
 from kx.agents.site.resolver import instant_actions
 from kx.cms import build_manifest, import_site
 from kx.core.contracts import SiteManifest
@@ -59,6 +62,9 @@ async def test_the_instant_resolver_on_the_real_site(databases: Any) -> None:
     cases = json.loads(CASES.read_text(encoding="utf-8"))["cases"]
     wrong, missed = [], []
     for case in cases:
+        if (later := case.get("later")) is not None:
+            action = resolve_action(TypeAdapter(SiteAction).validate_python(later), manifest)
+            assert action is not None, f"the site has no such place: {later}"
         got = _got(case["text"], manifest, case.get("context"))
         expect = case["expect"]
         if got == expect:

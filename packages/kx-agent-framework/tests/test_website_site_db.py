@@ -158,19 +158,19 @@ PRODUCTS = {"path": "/products", "page": "products"}
 
 
 @pytest.mark.db
-async def test_a_clear_request_moves_the_page_and_the_place_is_kept(env: Env) -> None:
+async def test_a_product_number_moves_the_page_and_the_place_is_kept(env: Env) -> None:
     sid, auth = await start(env)
     r = await env.client.post(
         f"/v1/public/sessions/{sid}/messages",
-        json={"text": "show me kitchen foil", "context": PRODUCTS},
+        json={"text": "show me 8325", "context": PRODUCTS},
         headers=auth,
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["reply"] == f"{INTRO} Here is our foil range. Which width do you need?"  # #229
     (action,) = body["actions"]
-    assert action["type"] == "show_family" and action["family"] == "foil" and action["layer"] == "instant"
-    assert action["resolved"]["path_ar"] == "/ar/products?family=foil" and action["id"]
+    assert (action["type"], action["product_id"], action["layer"]) == ("show_product", "ac-8325", "instant")
+    assert action["resolved"]["path_ar"] == "/ar/products?p=ac-8325" and action["id"]
     async with env.databases.transaction(LogicalDb.AGENTS) as s:
         visitor = await s.get(Visitor, uuid.UUID(sid))
         assert visitor is not None and visitor.engaged_at is not None
@@ -182,7 +182,13 @@ async def test_a_clear_request_moves_the_page_and_the_place_is_kept(env: Env) ->
 
 
 @pytest.mark.db
+@pytest.mark.parametrize(
+    "env",
+    [[tool_call("show_family", {"family": "foil"}), "Here is our foil range. Which width do you need?"]],
+    indirect=True,
+)
 async def test_the_stream_sends_the_action_before_the_words(env: Env) -> None:
+    """#379: a family is the assistant's own move (`show_family`), sent before the first word all the same."""
     sid, auth = await start(env)
     async with env.client.stream(
         "POST",
@@ -203,7 +209,8 @@ async def test_the_stream_sends_the_action_before_the_words(env: Env) -> None:
     # #313 (16 Dec): a status line shows at once; the page moves before the first word of the answer
     assert names[0] == "status" and events[0][1]["text"] == "Preparing your answer…"
     assert names.index("action") < names.index("delta") and names[-1] == "done"
-    assert events[names.index("action")][1]["family"] == "foil"
+    moved = events[names.index("action")][1]
+    assert (moved["family"], moved["layer"]) == ("foil", "agent")
     assert (
         "".join(d["text"] for n, d in events if n == "delta")
         == f"{INTRO} Here is our foil range. Which width do you need?"

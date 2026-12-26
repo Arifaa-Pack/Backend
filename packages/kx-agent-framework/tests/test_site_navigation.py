@@ -129,59 +129,60 @@ def one(text: str, context: SiteContext | None = None) -> object:
 
 
 @pytest.mark.parametrize(
-    ("text", "family"),
+    "text",
     [
-        ("show me foil containers", "containers"),
-        ("kitchen foil", "foil"),
-        ("Do you have takeaway containers?", "containers"),
-        ("أرني ورق الألمنيوم", "foil"),
-        ("ورق قصدير", "foil"),
-        ("给我看保鲜膜", "cling-film"),
+        "About my other order",  # opened the About page in the middle of an enquiry (26 Dec)
+        "can you call me at home?",
+        "show me foil containers",
+        "أرني ورق الألمنيوم",
+        "where are your certificates?",
+        "show me the factory film",
+        "contact",
     ],
 )
-def test_family_words_in_six_languages(text: str, family: str) -> None:
-    action = one(text)
-    assert isinstance(action, ShowFamily) and action.family == family
-    assert action.layer == "instant" and action.resolved is not None
-    assert action.resolved.path_en == f"/products?family={family}"
+def test_only_a_product_number_moves_the_page_at_once(text: str) -> None:
+    """#379 (26 Dec, replaces #293 / #305): families, pages and the film are the assistant's to understand; it
+    moves the page with its own tools a little later."""
+    assert instant_actions(text, MANIFEST) == []
 
 
-@pytest.mark.parametrize(
-    ("text", "family"),
-    [
-        ("foils page can you navigate", "foil"),
-        ("go to the containers", "containers"),
-        ("can you redirect me to aluminium foils", "foil"),
-        ("i want a foil roll and can u show the product", "foil"),
-    ],
-)
-def test_the_live_test_phrasings_move_the_page(text: str, family: str) -> None:
-    """WP-H4 (live website test, 15 Dec): these moved nothing ("navigate", "redirect", plurals)."""
-    action = one(text)
-    assert isinstance(action, ShowFamily) and action.family == family
+def test_the_assistant_is_told_to_move_the_page_itself() -> None:
+    from kx.agents.runtime.middleware import WEBSITE_GUIDE
 
-
-@pytest.mark.parametrize(
-    ("text", "family"),
-    [
-        (
-            "do you have aluminium containers for biryani takeaway, we need about 20,000 a month?",
-            "containers",
-        ),
-        ("we are a catering company looking for kitchen foil rolls for our branches in Dubai", "foil"),
-    ],
-)
-def test_naming_a_family_is_enough_at_any_length(text: str, family: str) -> None:
-    """#293 / #305 (15-16 Dec): whenever the visitor names a product family, the page opens it while the AI
-    answers; no "show me" word and no short-message limit."""
-    action = one(text)
-    assert isinstance(action, ShowFamily) and action.family == family
+    for words in (
+        "names one of our product families",
+        "start_factory_tour for the factory film",
+        "no such wish",
+    ):
+        assert words in WEBSITE_GUIDE
 
 
 def test_a_product_code_opens_the_product() -> None:
     action = one("I want product 8325")
     assert isinstance(action, ShowProduct) and action.product_id == "ac-8325" and action.view == "quick"
     assert one("AC-1 please").product_id == "ac-8325"  # type: ignore[attr-defined]
+
+
+def test_the_full_reference_counts_first() -> None:
+    """#380 (26 Dec): "8389 LS" opened the retail pack that is called "8389"."""
+    more = (
+        _product("ac-8389-e", "8389 E", "containers"),
+        _product("ac-8389-ls", "8389 LS", "containers"),
+        _product("sr-con-8389", "8389", "containers", "self"),
+        _product("mw-500-black", "500 cc", "microwave"),
+    )
+    site = MANIFEST.model_copy(update={"products": (*MANIFEST.products, *more)})
+
+    def moved(text: str) -> object:
+        found = instant_actions(text, site)
+        return getattr(found[0].action, "product_id", found[0].action.type) if found else None
+
+    for text in ("8389 LS", "8389-ls", "I need the 8389LS container"):
+        assert moved(text) == "ac-8389-ls"
+    assert moved("8389 e") == "ac-8389-e" and moved("8389 retail pack") == "sr-con-8389"
+    assert moved("8389 is what I need") == "show_family"  # three of them: the assistant asks which
+    assert moved("8325 is what I need") == "ac-8325"
+    assert moved("we need 500 cc") is None and moved("500 pieces") is None  # a size and a quantity
 
 
 def test_a_shared_reference_is_narrowed_or_left_to_the_family() -> None:
@@ -199,7 +200,7 @@ def test_a_shared_reference_is_narrowed_or_left_to_the_family() -> None:
         "we need 20,000 pieces delivered to Dubai every month for our restaurants please",
         "hello",
         "",
-        "i want in email",  # WP-H4 (15 Dec): a section keyword alone jumped to the contact form
+        "i want in email",
         "Please send me the quotation",
     ],
 )
@@ -207,37 +208,12 @@ def test_no_move_without_a_clear_request(text: str) -> None:
     assert instant_actions(text, MANIFEST) == []
 
 
-def test_a_section_keyword_alone_never_moves_the_page() -> None:
-    """WP-H4 (live website test, 15 Dec): the Contact page's section keywords ("email", "quotation") moved
-    "i want in email" and "Please send me the quotation" to the contact form in the middle of the chat."""
-    pages = tuple(
-        p.model_copy(
-            update={"sections": (*p.sections, ManifestSection(id="call", keywords=("email", "quotation")))}
-        )
-        if p.key == "contact"
-        else p
-        for p in MANIFEST.pages
-    )
-    site = MANIFEST.model_copy(update={"pages": pages})
-    assert instant_actions("i want in email", site) == []
-    assert instant_actions("Please send me the quotation", site) == []
-    moved = instant_actions("show me where to email you", site)[0].action
-    assert isinstance(moved, Navigate) and moved.page == "contact"
-    named = instant_actions("contact", site)[0].action  # a page the visitor names still opens
-    assert isinstance(named, Navigate) and named.page == "contact"
-
-
-def test_pages_sections_and_the_film() -> None:
-    nav = one("where are your certificates?")
-    assert isinstance(nav, Navigate) and (nav.page, nav.section) == ("quality", "documents")
-    assert nav.resolved is not None and nav.resolved.path_ar == "/ar/quality#documents"
-    tour = one("show me the factory film")
+def test_pages_sections_and_the_film_get_their_paths() -> None:
+    nav = resolve_action(Navigate(page="quality", section="documents"), MANIFEST)
+    assert nav is not None and nav.resolved is not None  # type: ignore[union-attr]
+    assert nav.resolved.path_ar == "/ar/quality#documents"  # type: ignore[union-attr]
+    tour = resolve_action(FactoryTour(), MANIFEST)
     assert isinstance(tour, FactoryTour) and tour.resolved is not None and tour.resolved.anchor == "floor"
-
-
-def test_already_on_that_family_does_not_move() -> None:
-    here = SiteContext(page="products", family="foil", path="/products?family=foil")
-    assert instant_actions("kitchen foil", MANIFEST, here) == []
 
 
 def test_unknown_targets_are_dropped() -> None:
@@ -277,9 +253,9 @@ def test_enquiry_fill_never_carries_a_price_and_keeps_known_families() -> None:
 
 
 def test_the_same_intent_has_the_same_id_in_both_layers() -> None:
-    fast = one("kitchen foil")
-    slow = resolve_action(ShowFamily(family="foil", layer="agent"), MANIFEST)
-    assert slow is not None and fast.id == slow.id == intent_id(ShowFamily(family="foil"))  # type: ignore[attr-defined]
+    fast = one("8325")
+    slow = resolve_action(ShowProduct(product_id="ac-8325", layer="agent"), MANIFEST)
+    assert slow is not None and fast.id == slow.id == intent_id(ShowProduct(product_id="ac-8325"))  # type: ignore[attr-defined]
 
 
 def test_website_ids_never_reach_the_buyer() -> None:

@@ -5,7 +5,7 @@ Postgres and Redis, through the real API (`create_app`), the real CLI and the re
    import-site`), the outbox relay and the jobs (the CRM learns the website products), Arifa's ERP stock list
    (`kx catalogue import-erp`): the ERP items become the variants of the website products (D61).
 2. The website reads the CMS: site, manifest, a product page; no price anywhere (§7).
-3. A visitor: a session, "show me kitchen foil" moves the page at once (instant layer), the agent opens the
+3. A visitor: a session, "show me 8357" opens that product at once (instant layer, #379), the agent opens the
    8325 product with its own tool (agent layer); the streamed turn sends the action before the words; the
    contact card records the WhatsApp opt-in; the enquiry desk joins the same deal and gets a salesperson.
 4. The CRM holds it all: one deal, the consent with its wording, the English enquiry note, the variants the
@@ -165,7 +165,7 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     _scripted(
         container,
         [
-            "Here is our kitchen foil range.",
+            "Here is our 8357 container.",
             ClosingRead(closing=False),  # #309: a reply that asks nothing gets the closing reading first
             tool_call("show_product", {"product_id": "ac-8325"}),
             "This is our 8325 container with its lid, 1000 pieces a carton.",
@@ -177,12 +177,12 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     sid, auth = s["session_id"], {"Authorization": f"Bearer {s['session_token']}"}
     first = await http.post(
         f"/v1/public/sessions/{sid}/messages",
-        json={"text": "show me kitchen foil", "context": {"page": "home", "path": "/"}},
+        json={"text": "show me 8357", "context": {"page": "home", "path": "/"}},
         headers=auth,
     )
     assert first.status_code == 200, first.text
-    assert [(a["type"], a.get("family"), a["layer"]) for a in first.json()["actions"]] == [
-        ("show_family", "foil", "instant")
+    assert [(a["type"], a.get("product_id"), a["layer"]) for a in first.json()["actions"]] == [
+        ("show_product", "ac-8357", "instant")
     ]
     async with http.stream(
         "POST",
