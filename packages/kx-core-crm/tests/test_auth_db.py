@@ -265,6 +265,13 @@ async def test_exactly_one_md_who_is_never_removed(env: Env) -> None:
         await patch(admin, admin_id, {"role": "manager"})
     ).status_code == 403  # nobody changes their own role
     assert (await patch(manager, sales_id, {"languages": ["en", "ar"]})).status_code == 200
+    # #369 (26 Dec): a colleague's number is checked whole and stored as E.164 (click-to-call rings it first)
+    r = await patch(manager, sales_id, {"phone_e164": "+971 050 123 4599"})
+    assert (r.status_code, r.json()["phone_e164"]) == (200, "+971501234599")
+    r = await patch(manager, sales_id, {"phone_e164": "+971 123"})
+    assert (r.status_code, r.json()["reason"], r.json()["field"]) == (422, "invalid", "phone")
+    assert "too short for United Arab Emirates (+971)" in r.json()["detail"]
+    assert (await patch(manager, sales_id, {"phone_e164": None})).json()["phone_e164"] is None
     # 21 Dec (Hamthan): the manager has the admin's power over staff accounts, an admin's included
     assert (await patch(manager, admin_id, {"full_name": "x"})).status_code == 200
     assert await create(manager, "sales") == 201 and await create(manager, "admin") == 201

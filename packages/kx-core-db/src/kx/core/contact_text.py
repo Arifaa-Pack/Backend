@@ -30,6 +30,8 @@ from typing import Final, Literal
 import phonenumbers
 from phonenumbers.geodata.locale import LOCALE_DATA
 
+from kx.core.identity import phone_fault
+
 Kind = Literal["email", "phone"]
 Doubt = Literal[
     "typo_domain", "unknown_ending", "spelled_out", "several", "no_country_code", "odd_address", "not_theirs"
@@ -791,7 +793,26 @@ BAD_TELEGRAM: Final = (
     "That Telegram chat id does not look right: it is the number of the buyer's chat with our bot "
     "(digits only)."
 )
-BAD_DETAIL: Final[dict[str, str]] = {"phone": BAD_PHONE, "email": BAD_EMAIL, "telegram": BAD_TELEGRAM}
+_BAD_DETAIL: Final[dict[str, str]] = {"email": BAD_EMAIL, "telegram": BAD_TELEGRAM}
+
+
+def bad_detail(kind: str, raw: str) -> str:
+    """The sentence for a refused phone, email or Telegram id. #369 (26 Dec): a phone says what is wrong for
+    the country its code names, with an example of that country: "This phone number is too short for India
+    (+91). Please write it in full, for example +91 81234 56789."."""
+    if kind != "phone":
+        return _BAD_DETAIL[kind]
+    fault = phone_fault(raw)
+    if fault.reason == "country_code":
+        return "We do not know this country code. Please choose the country, for example +971 50 123 4567."
+    if fault.region is None or fault.example is None:
+        return BAD_PHONE
+    where = f"{country_name(fault.region)} ({fault.dial_code})"
+    wrong = {
+        "too_short": f"This phone number is too short for {where}.",
+        "too_long": f"This phone number is too long for {where}.",
+    }.get(fault.reason, f"This does not look like a phone number of {where}.")
+    return f"{wrong} Please write it in full, for example {fault.example}."
 
 
 def country_name(code: str, language: str = "en") -> str:

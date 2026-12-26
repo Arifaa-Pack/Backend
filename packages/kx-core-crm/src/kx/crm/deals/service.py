@@ -18,7 +18,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
 from kx.core.causes import FIXES
-from kx.core.contact_text import BAD_DETAIL, name_from_email_address
+from kx.core.contact_text import name_from_email_address
 from kx.core.contracts import (
     Channel,
     ChannelLink,
@@ -36,6 +36,7 @@ from kx.core.identity import new_id, normalise_email, normalise_phone, normalise
 from kx.core.logging import get_logger
 from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
 from kx.crm._shared.buyer_channels import address_on
+from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import (
     give_up_chat,
@@ -137,12 +138,7 @@ def parse_identity(channel: Channel, address: str) -> tuple[IdentityKind, str]:
     kind: IdentityKind = (
         "telegram" if channel == "telegram" else "email" if channel == "email" or "@" in address else "phone"
     )
-    try:
-        if kind == "telegram":
-            return kind, normalise_telegram(address)
-        return kind, normalise_email(address) if kind == "email" else normalise_phone(address)
-    except ValueError as exc:  # #231: says what is wrong and how to write it
-        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
+    return kind, normalised(kind, address)
 
 
 def _hash_of(namespace: str, column: Any) -> ColumnElement[str]:
@@ -1104,12 +1100,7 @@ def _typed_kinds(contact: Contact, phone: str | None, email: str | None, name: s
 def _typed(value: str | None, kind: Literal["phone", "email"]) -> str | None:
     """#231 (16 Dec): a typed phone or email as stored; a bad one is refused with reason `invalid` and a
     plain message saying how to write it (it used to be the normaliser's own words, with no reason)."""
-    if not value:
-        return None
-    try:
-        return normalise_phone(value) if kind == "phone" else normalise_email(value)
-    except ValueError as exc:
-        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
+    return normalised(kind, value) if value else None
 
 
 def _contact_facts(contact: Contact) -> dict[str, str | None]:

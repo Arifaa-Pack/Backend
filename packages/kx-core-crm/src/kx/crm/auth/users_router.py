@@ -19,6 +19,7 @@ from kx.core.auth import Principal, Role, require_human_mfa, require_role
 from kx.core.db import get_or_404
 from kx.core.errors import Forbidden, RuleViolation
 from kx.crm._shared.api_context import ApiContext, Staff
+from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, record
 from kx.crm.auth import service as auth_svc
 from kx.crm.auth.router import StaffUserOut
@@ -65,7 +66,7 @@ class UserCreateIn(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     full_name: str = Field(min_length=1, max_length=200)
     role: StaffRole
-    phone_e164: str | None = Field(default=None, pattern=r"^\+[1-9][0-9]{6,14}$")
+    phone_e164: str | None = Field(default=None, max_length=40)  # #369: checked whole, stored as E.164
     break_glass: bool = False
 
 
@@ -77,7 +78,7 @@ class UserCreatedOut(BaseModel):
 class UserPatchIn(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=200)
     role: StaffRole | None = None
-    phone_e164: str | None = Field(default=None, pattern=r"^\+[1-9][0-9]{6,14}$")
+    phone_e164: str | None = Field(default=None, max_length=40)
     is_active: bool | None = None
     languages: list[str] | None = None  # §9 assignment rules: languages, countries, product categories
     countries: list[str] | None = None
@@ -179,7 +180,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             email=body.email,
             full_name=body.full_name,
             role=body.role,
-            phone_e164=body.phone_e164,
+            phone_e164=normalised("phone", body.phone_e164) if body.phone_e164 else None,
             break_glass=body.break_glass,
             actor=Actor.user(p),
         )
@@ -191,6 +192,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         alert channels."""
         user = await get_or_404(s, User, user_id, "user not found", lock=True)
         changes = body.model_dump(exclude_unset=True)
+        if "phone_e164" in changes:  # #369: click-to-call and the alerts need a number that exists
+            changes["phone_e164"] = normalised("phone", body.phone_e164) if body.phone_e164 else None
         _guard_md(p, user, changes)
         new_role = changes.get("role", user.role)
         if new_role != user.role and user.id == p.user_id:

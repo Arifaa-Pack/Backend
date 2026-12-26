@@ -25,10 +25,9 @@ from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.causes import FIXES
-from kx.core.contact_text import BAD_DETAIL
-from kx.core.errors import Conflict, RuleViolation
-from kx.core.identity import normalise_email, normalise_phone, normalise_telegram
+from kx.core.errors import Conflict
 from kx.core.logging import get_logger
+from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm._shared.telegram_chats import give_up_chat, telegram_of
 from kx.crm.models import (
@@ -307,18 +306,6 @@ async def buyers_by_deal(
 
 
 # ---------------------------------------------------------------- staff corrections (#216 / #297)
-def normalised(kind: str, raw: str) -> str:
-    """A phone, email or Telegram chat id as the CRM stores it; a clear 422 for one that is not."""
-    try:
-        if kind == "phone":
-            return normalise_phone(raw)
-        if kind == "email":
-            return normalise_email(raw)
-        return normalise_telegram(raw)
-    except ValueError as exc:  # #231 / #312: what is wrong and how to write it
-        raise RuleViolation(BAD_DETAIL[kind], reason="invalid", field=kind, cause=f"{kind}_invalid") from exc
-
-
 async def owner_of(session: AsyncSession, kind: str, value: str) -> Contact | None:
     """The buyer that holds this phone (or WhatsApp number), email or Telegram chat. A deleted buyer counts
     (4 Dec soft delete): their row still holds the address, and the database allows it on one buyer only."""

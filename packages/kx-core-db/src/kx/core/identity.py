@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import re
 import uuid
+from dataclasses import dataclass
 from typing import Final, Literal
 
 import phonenumbers
@@ -39,14 +40,69 @@ def priced_content_sha256(body: str, pdf_sha256_hex: str | None = None) -> str:
 
 
 def normalise_phone(raw: str, default_region: str = "AE") -> str:
-    """Return E.164 ('+971501234567') or raise ValueError for an invalid number."""
+    """Return E.164 ('+971501234567') or raise ValueError for an invalid number. #369 (26 Dec): the forms send
+    the country code chosen in the picker and the digits as typed, so a leading 0 ("+971 050 ...") and a code
+    typed again after it ("+91 917397 ...") are read as the one number they can only mean."""
     try:
         parsed = phonenumbers.parse(raw, default_region)
+        if not phonenumbers.is_valid_number(parsed):
+            parsed = _without_second_code(parsed)
     except phonenumbers.NumberParseException as exc:
         raise ValueError(f"invalid phone number: {raw!r}") from exc
     if not phonenumbers.is_valid_number(parsed):
         raise ValueError(f"invalid phone number: {raw!r}")
     return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
+
+
+def _without_second_code(number: phonenumbers.PhoneNumber) -> phonenumbers.PhoneNumber:
+    digits, code = str(number.national_number), str(number.country_code)
+    return phonenumbers.parse(f"+{digits}", None) if digits.startswith(code) else number
+
+
+@dataclass(frozen=True, slots=True)
+class PhoneFault:
+    """#369 (26 Dec): why a typed phone number is refused, for the sentence the person reads."""
+
+    reason: Literal["too_short", "too_long", "country_code", "invalid"]
+    region: str | None = None  # the country its code names ("IN"); None = no such code
+    dial_code: str | None = None  # "+91"
+    example: str | None = None  # a mobile of that country, written out: "+91 81234 56789"
+
+
+_LENGTHS: Final[dict[int, Literal["too_short", "too_long"]]] = {
+    phonenumbers.ValidationResult.TOO_SHORT: "too_short",
+    phonenumbers.ValidationResult.TOO_LONG: "too_long",
+}
+
+
+def phone_fault(raw: str, default_region: str = "AE") -> PhoneFault:
+    """What is wrong with a number `normalise_phone` refused: too short or too long for its country, an
+    unknown country code, or simply no number of that country."""
+    short = False
+    try:
+        number = phonenumbers.parse(raw, default_region)
+    except phonenumbers.NumberParseException as exc:
+        if exc.error_type == phonenumbers.NumberParseException.INVALID_COUNTRY_CODE:
+            return PhoneFault("country_code")
+        if not any(c.isdigit() for c in raw):
+            return PhoneFault("invalid")
+        try:  # one or two digits only: filled up, just to read which country the code names
+            number, short = phonenumbers.parse(f"{raw}00000", default_region), True
+        except phonenumbers.NumberParseException:
+            return PhoneFault("invalid")
+    region = phonenumbers.region_code_for_country_code(number.country_code or 0)
+    if region in (phonenumbers.UNKNOWN_REGION, phonenumbers.REGION_CODE_FOR_NON_GEO_ENTITY):
+        return PhoneFault("invalid")
+    kind = phonenumbers.PhoneNumberType.MOBILE
+    length = phonenumbers.is_possible_number_for_type_with_reason(number, kind)
+    sample = phonenumbers.example_number_for_type(region, kind)
+    written = phonenumbers.PhoneNumberFormat.INTERNATIONAL
+    return PhoneFault(
+        "too_short" if short else _LENGTHS.get(length, "invalid"),
+        region,
+        f"+{number.country_code}",
+        None if sample is None else phonenumbers.format_number(sample, written),
+    )
 
 
 def try_normalise_phone(raw: str, default_region: str = "AE") -> str | None:
