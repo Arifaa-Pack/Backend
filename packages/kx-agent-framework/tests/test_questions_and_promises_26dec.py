@@ -148,6 +148,29 @@ async def test_a_failed_reading_only_keeps_a_question_that_is_not_word_for_word_
     assert WHICH not in await _said(svc, ctx, "ok", f"Good choice. {WHICH}")
 
 
+async def test_a_question_a_tool_needs_answered_is_asked_again() -> None:
+    """Live check 27 Dec: "5 cartons" could not be counted, the AI asked for the units, and this check replaced
+    its question with "WhatsApp, email or Telegram?": the buyer's quantity was lost without a word."""
+    units = "How many units or pieces do you need?"
+    svc, ctx = _service(
+        _gateway(), asked_lately=("How many units do you need?",)
+    )  # no reading: it would fail
+    ctx.log.ask_again = True
+    out = await _said(svc, ctx, "5 cartons", f"Noted for Dubai. {units}")
+    assert out == f"Noted for Dubai. {units}"
+
+
+async def test_a_second_change_with_other_figures_is_a_new_question() -> None:
+    before = (
+        "Shall we revise your quotation for the 8325 container to 20 units, delivered by 20 January 2027?"
+    )
+    now = before.replace("20 units", "25 units")
+    svc, ctx = _service(_gateway(), QuestionRead(same=False), asked_lately=(before,))
+    assert await _said(svc, ctx, "make it 25", now) == now
+    svc, ctx = _service(_gateway(), RuntimeError("down"), asked_lately=(before,))
+    assert await _said(svc, ctx, "make it 25", now) == now  # nor when the reading fails
+
+
 async def test_a_spoken_reply_never_waits_for_a_reading() -> None:
     svc, ctx = _service(_gateway(), channel="web_voice", asked_lately=(WHICH,))
     models = svc.runner.models
@@ -166,6 +189,16 @@ def test_the_ai_reads_what_it_asked_and_our_teams_answers() -> None:
     assert WHICH in facts and "Never ask any of them again now" in facts
     assert 'answered the buyer\'s question "monthly capacity?": Two million pieces a month.' in facts
     assert 'not answered yet: "Do you have BRC?"' in facts
+
+
+async def test_a_turn_that_is_cut_off_still_says_the_quotation_is_coming() -> None:
+    """Live check 27 Dec: the buyer gave their last details, the quotation was requested, the answer passed the
+    website's 25 seconds, and they read only the safe line."""
+    svc, ctx = _service(_gateway(DealStage.QUALIFIED), tool_call("request_quote"), "On its way.")
+    assert svc._too_slow(ctx).startswith(PROMPTS.phrase(Phrase.SAFE_REPLY, "en"))
+    agent = build_conversation_agent(svc.runner.models.for_tier(ctx.spec.tier))
+    await agent.ainvoke({"messages": [HumanMessage("by email please")]}, context=ctx)
+    assert svc._too_slow(ctx).startswith(PROMPTS.phrase(Phrase.QUOTE_IN_PREPARATION, "en"))
 
 
 # ---------------------------------------------------------------- #376

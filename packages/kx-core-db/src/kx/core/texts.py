@@ -683,6 +683,13 @@ _define(
     ar="الكمية {quantity}",
 )
 _define(
+    "buyer.quote_changed_line",
+    "buyer",
+    "{quantity} of {product}",
+    "{what} in the line above, for a quotation of several products: the new quantity and its product.",
+    ar="{quantity} من {product}",
+)
+_define(
     "buyer.quote_changed_delivery",
     "buyer",
     "the delivery time",

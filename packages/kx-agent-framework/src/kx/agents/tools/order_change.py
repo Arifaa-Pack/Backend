@@ -13,7 +13,14 @@ from typing import Final
 
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
-from kx.core.contracts import DealContext, DealStage, OrderChange, OrderChangeResult, RequirementPatch
+from kx.core.contracts import (
+    DealContext,
+    DealStage,
+    LineQuantity,
+    OrderChange,
+    OrderChangeResult,
+    RequirementPatch,
+)
 from kx.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -21,15 +28,25 @@ _PIECES: Final = frozenset({"pcs", "pc", "piece", "pieces"})  # how `Requirement
 _MOVED: Final[dict[str, None]] = {"quantity": None, "unit": None, "units": None, "needed_by": None}
 
 
-def pieces_per_unit(deal: DealContext, line_no: int | None) -> int:
-    """The pieces in one unit of the quotation line a message is about (1: counted in pieces or kg, or the
-    line is not clear). While a revised quotation waits, the deal's own line says it."""
+def packs(deal: DealContext) -> list[int]:
+    """The pieces in one unit of each quotation line (1: counted in pieces or kg). While a revised quotation
+    waits, the deal's own lines say it."""
     lines = deal.latest_quote.lines if deal.latest_quote is not None else deal.requirements
-    if len(lines) == 1:
-        return lines[0].pieces_per_unit or 1
-    if line_no is not None and 1 <= line_no <= len(lines):
-        return lines[line_no - 1].pieces_per_unit or 1
-    return 1
+    return [ln.pieces_per_unit or 1 for ln in lines]
+
+
+def pieces_per_unit(deal: DealContext, line_no: int | None) -> int:
+    """The pieces in one unit of the line a message is about; no line named: what every line has in common,
+    else 1 (the unit is not clear)."""
+    sizes = packs(deal)
+    if line_no is not None and 1 <= line_no <= len(sizes):
+        return sizes[line_no - 1]
+    return sizes[0] if len(set(sizes)) == 1 else 1
+
+
+def whole_units(quantity: Decimal, per: int) -> Decimal:
+    """Pieces become the whole units that hold them, rounded up as the CRM counts them (#362)."""
+    return quantity if per <= 1 else (quantity / per).to_integral_value(rounding=ROUND_CEILING)
 
 
 def quotation_out(deal: DealContext) -> bool:
@@ -60,9 +77,25 @@ def _line_quantity(deal: DealContext, patch: RequirementPatch, line_no: int) -> 
     per = pieces_per_unit(deal, line_no)
     if patch.units is not None:
         return patch.units if per > 1 else patch.units * (deal.requirements[line_no - 1].pieces_per_unit or 1)
-    if patch.quantity is None or per <= 1 or (patch.unit or "").casefold() not in _PIECES:
+    if patch.quantity is None or (patch.unit or "").casefold() not in _PIECES:
         return patch.quantity
-    return (patch.quantity / per).to_integral_value(rounding=ROUND_CEILING)
+    return whole_units(patch.quantity, per)
+
+
+def _added(
+    so_far: OrderChange, line_no: int | None, quantity: Decimal | None, patch: RequirementPatch
+) -> OrderChange:
+    """Everything the buyer's message changes so far: the AI saves one line per call, and one yes answers
+    for all of them (live check, 27 Dec: of "15 units for both" only the line saved last was revised)."""
+    lines = {c.line_no: c for c in so_far.lines}
+    if line_no is not None and quantity is not None:
+        lines[line_no] = LineQuantity(line_no=line_no, quantity=quantity)
+    return OrderChange(
+        quantity=quantity if line_no is None and quantity is not None else so_far.quantity,
+        lines=tuple(lines[n] for n in sorted(lines)),
+        needed_by=patch.needed_by or so_far.needed_by,
+        first_mention=so_far.first_mention,
+    )
 
 
 async def change_quotation(ctx: AgentContext, patch: RequirementPatch, words: str) -> str | None:
@@ -83,25 +116,28 @@ async def change_quotation(ctx: AgentContext, patch: RequirementPatch, words: st
     if line_no is None and (patch.product_sku or patch.product_text):
         return None  # another product: its own order (open_new_deal)
     if line_no is None and asks_quantity:
+        ctx.log.ask_again = True
         return "not saved: ask the buyer which product the quantity is for, then pass its requirement_id"
     quantity = _line_quantity(deal, patch, line_no) if line_no is not None else None
-    several = len(deal.requirements) > 1
-    change = OrderChange(
-        quantity=quantity,
-        needed_by=patch.needed_by,
-        line_no=line_no if several and quantity is not None else None,
+    key = str(ctx.deal_id)
+    saved = ctx.log.order_changes.get(key)
+    so_far = (
+        OrderChange(first_mention=deal.pending_change is None)
+        if saved is None
+        else OrderChange.model_validate_json(saved)
     )
-    this = f"{ctx.deal_id} {change.model_dump_json()}"
-    if this in ctx.log.order_changes:  # saved twice in one turn: not the buyer's second word
-        return ctx.log.order_change_told
-    ctx.log.order_changes.append(this)
+    change = _added(so_far, line_no if len(deal.requirements) > 1 else None, quantity, patch)
+    if saved == change.model_dump_json():  # saved twice in one turn
+        return ctx.log.order_change_told.get(key) or "the same change is being saved: follow that answer"
+    ctx.log.order_changes[key] = change.model_dump_json()
     result = await ctx.gateway.change_order(ctx.deal_id, change, words, ctx.spec.role)
     rest = patch.model_copy(update=_MOVED)
     if rest.model_dump(exclude_none=True, exclude={"requirement_id", "product_sku", "product_text"}):
         await ctx.gateway.update_requirement(ctx.deal_id, rest, ctx.spec.role)
     log.info("tool.quotation_change", outcome=result.kind)
-    ctx.log.order_change_told = _next_step(ctx, result)
-    return ctx.log.order_change_told
+    ctx.log.ask_again = result.kind in ("ask", "bad_date")  # its question needs an answer
+    ctx.log.order_change_told[key] = _next_step(ctx, result)
+    return ctx.log.order_change_told[key]
 
 
 def _next_step(ctx: AgentContext, result: OrderChangeResult) -> str:

@@ -24,11 +24,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable, Collection, Sequence
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from langchain.agents.middleware import AgentMiddleware, AgentState, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
+from kx.agents.guard import delivery
 from kx.agents.guard.service import with_note
 from kx.agents.guard.text import CONFIRM_LINES, UNSEEN_DRAFT, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
@@ -187,17 +188,39 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         ctx = request.runtime.context
         facts = f"{facts_of(request.messages)}\n{order_facts(ctx.deal).lower()}"  # #376: the team's answers
         refs = refs_of(ctx.manifest)
+        confirmed = delivery.Confirmed.of(ctx.deal, request.messages)
         claims = unsupported(msg.text, facts, refs=refs)
-        if not claims:
+        days = delivery.promises(msg.text, confirmed)  # 27 Dec: a delivery day nobody confirmed
+        if not claims and not days:
             return response
-        note = NOTE.replace("{refused}", "; ".join(claims[:5]))
-        retry = await handler(request.override(system_message=with_note(request.system_message, note)))
+        notes = [NOTE.replace("{refused}", "; ".join(claims[:5]))] if claims else []
+        notes += [delivery.NOTE.replace("{refused}", " ".join(days[:3]))] if days else []
+        request = request.override(system_message=with_note(request.system_message, " ".join(notes)))
+        retry = await handler(request)
         again = retry.result[-1] if retry.result else None
-        clean = isinstance(again, AIMessage) and not again.tool_calls and bool(again.text)
-        if clean and isinstance(again, AIMessage) and not unsupported(again.text, facts, refs=refs):
-            ctx.log.guard_events.append(GuardEventRecord("citation", "rewritten", {"claims": claims[:10]}))
+        if (
+            isinstance(again, AIMessage)
+            and not again.tool_calls
+            and again.text
+            and not unsupported(again.text, facts, refs=refs)
+            and not delivery.promises(again.text, confirmed)
+        ):
+            _keep(ctx, "rewritten", claims, days)
             return retry
         question = next((m.text for m in reversed(request.messages) if isinstance(m, HumanMessage)), "")
-        text = without_claims(msg.text, facts, ctx.language, refs=refs, question=question)
-        ctx.log.guard_events.append(GuardEventRecord("citation", "blocked", {"claims": claims[:10]}))
+        text = str(msg.text)
+        if claims:
+            text = without_claims(text, facts, ctx.language, refs=refs, question=question)
+        if days:
+            text = delivery.without_promises(text, confirmed, ctx.language)
+        _keep(ctx, "blocked", claims, days)
         return ModelResponse(result=[AIMessage(content=text, id=msg.id)])
+
+
+def _keep(
+    ctx: AgentContext, action: Literal["rewritten", "blocked"], claims: Sequence[str], days: Sequence[str]
+) -> None:
+    if claims:
+        ctx.log.guard_events.append(GuardEventRecord("citation", action, {"claims": list(claims[:10])}))
+    if days:
+        ctx.log.guard_events.append(GuardEventRecord("commitment", action, {"promised": list(days[:5])}))

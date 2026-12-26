@@ -227,7 +227,8 @@ async def tell_buyer_what_changed(session: AsyncSession, deal: Deal, version: Qu
         )
         if not same:
             said = units_label(line.quantity, line.pieces_per_unit, line.unit)
-            parts.append(TEXTS.raw("buyer.quote_changed_quantity", lang).format(quantity=said))
+            which = "buyer.quote_changed_line" if len(new) > 1 else "buyer.quote_changed_quantity"
+            parts.append(TEXTS.raw(which, lang).format(quantity=said, product=line.description))
     if version.delivery_time_text != sent.delivery_time_text:
         parts.append(TEXTS.raw("buyer.quote_changed_delivery", lang))
     news = TEXTS.raw("buyer.quote_changed", lang).format(what=", ".join(parts)) if parts else None

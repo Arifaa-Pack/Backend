@@ -21,7 +21,9 @@ from kx.agents.site.models import SiteAction, SiteContext
 from kx.core.contracts import AllowedPrice, Channel, CrmGateway, DealContext, SiteManifest
 from kx.core.money import plain
 
-GuardKind = Literal["price_number", "injection", "disclosure", "cost_leak", "language", "citation"]
+GuardKind = Literal[
+    "price_number", "injection", "disclosure", "cost_leak", "language", "citation", "commitment"
+]
 # (reply, allowed prices, run log) -> True when the reply states or implies a price not in the allowed list
 type PriceCheck = Callable[[str, Sequence[AllowedPrice], RunLog], Awaitable[bool]]
 GuardAction = Literal["blocked", "rewritten", "flagged"]
@@ -85,11 +87,15 @@ class RunLog:
     statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
     passed_on: bool = False  # #376: a card for our team was opened this turn, so a promise is a real one
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
-    # #368 (26 Dec): the changes to the quotation the AI saved this turn, and what it was told last: a change
-    # the model saves twice in one turn is not the buyer's second word. Plain text: the tool layer dumps this
-    # log with every call
-    order_changes: list[str] = field(default_factory=list)
-    order_change_told: str = ""
+    quote_requested: bool = False  # 27 Dec: the CRM has the quotation request of this turn
+    # #368 (26 Dec): by deal, everything the buyer's message changes on its quotation, added up (the AI saves
+    # one line per call), and what the AI was told last about it. Plain text: the tool layer dumps this log
+    # with every call
+    order_changes: dict[str, str] = field(default_factory=dict)
+    order_change_told: dict[str, str] = field(default_factory=dict)
+    # 27 Dec (live check): a tool could not use the buyer's answer (cartons we cannot count, a date that has
+    # passed) or needs their yes: this reply's question stands, also when a recent reply asked much the same
+    ask_again: bool = False
     # 17 Dec live test: the models that actually answered (a standby too), not only the primary's name
     models: set[str] = field(default_factory=set)
 

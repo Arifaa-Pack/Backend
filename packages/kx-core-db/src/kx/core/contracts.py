@@ -400,16 +400,29 @@ class CounterVerdictKind(StrEnum):
     CHANGE_REQUEST = "change_request"
 
 
+class LineQuantity(_Frozen):
+    """One line of a quotation (numbered as the quotation numbers it) and the quantity the buyer wants on
+    it, in the line's own units (#362)."""
+
+    line_no: int = Field(ge=1)
+    quantity: Decimal = Field(gt=0)
+
+
 class OrderChange(_Frozen):
-    """#368 (26 Dec, Hamthan): what the buyer wants different on the quotation they have. `quantity` counts
-    the quotation line's own units; `line_no`: which line of a quotation with several; `confirmed`: they
-    clearly told us to make the change (never a question or a maybe). Nothing named and confirmed = yes to
-    the change we read back."""
+    """#368 (26 Dec, Hamthan): what the buyer wants different on the quotation they have. Quantities count
+    the quotation line's own units: `lines` on a quotation of several, every line the buyer named, so one yes
+    changes all of them (live check, 27 Dec: "15 units for both" reached the revision for one line only);
+    `quantity` when no line is named. `confirmed`: they clearly told us to make the change (never a question
+    or a maybe); nothing named and confirmed = yes to the change we read back. `instead`: they do not want
+    what we read back, only what this names ("no, only the lid"). `first_mention`: nothing waited for their
+    yes when they wrote this, so it can never be that yes, however often the AI saves it."""
 
     quantity: Decimal | None = Field(default=None, gt=0)
+    lines: tuple[LineQuantity, ...] = ()
     needed_by: date | None = None
-    line_no: int | None = None
     confirmed: bool = False
+    instead: bool = False
+    first_mention: bool = False
 
 
 class OrderChangeResult(_Frozen):

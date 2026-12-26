@@ -85,7 +85,7 @@ def test_a_specification_the_tools_gave_or_the_visitor_said_stands() -> None:
 
 def test_an_invented_size_becomes_our_team_will_confirm() -> None:
     reply = "The 8325 holds 1,200 ml. Would you like the lid too?"
-    assert without_specs(reply, "", "en") == "Would you like the lid too? Our team will confirm."
+    assert without_specs(reply, "", "en") == "Our team will confirm. Would you like the lid too?"
     assert without_specs("سعتها 1200 مل.", "", "ar") == "سيؤكد فريقنا ذلك لك."
 
 

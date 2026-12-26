@@ -11,6 +11,7 @@ not, the next thing the quotation needs is asked instead, else the reply ends wi
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Sequence
 from typing import Final
 
@@ -37,6 +38,7 @@ from kx.core.logging import content, get_logger
 log = get_logger(__name__)
 
 SAME: Final = 0.9  # word for word the same question: no model needed to see it
+_FIGURES: Final = re.compile(r"\d+")
 SHARES_WORDS: Final = 0.4  # below it two questions have too little in common to ask the same thing
 READ_SECONDS: Final = 4.0  # the buyer is waiting: a slower reading keeps the reply as it is
 MAX_CHARS: Final = 240
@@ -49,7 +51,8 @@ QUESTION_READ: Final = (
     "their quotation: {open}; else how they will use the product, its packing, or another size or product "
     "they may need. Never ask anything the assistant already asked. Never a price, amount, discount, sample, "
     "lid or payment, and never a promise. Leave `other` empty when nothing fits. When the closing question "
-    "is new, set same=false and leave `other` empty."
+    "is new, set same=false and leave `other` empty. A question that asks the buyer to confirm another "
+    "quantity, date or detail than before is new."
 )
 
 
@@ -80,8 +83,7 @@ async def with_fresh_question(
     if not asked or not closing:
         return reply
     question = closing[0]
-    alike = max(likeness(question, a) for a in asked)
-    if alike < SHARES_WORDS:
+    if max(likeness(question, a) for a in asked) < SHARES_WORDS:
         return reply
     read = None
     if ctx.channel not in _SPOKEN:
@@ -89,7 +91,7 @@ async def with_fresh_question(
             f"Buyer: {buyer_text.strip()[:600]}\nReply: {reply.strip()[:900]}\nClosing question: {question}"
         )
         read = await _read(models, ctx, said_now, still_open)
-    if alike < SAME and not (read is not None and read.same):
+    if not _word_for_word(question, asked) and not (read is not None and read.same):
         return reply
     said = (*asked, question)
     other = read.other.strip() if read is not None else ""
@@ -102,6 +104,12 @@ async def with_fresh_question(
     if head == reply.rstrip():  # the reply was only that question: never go quiet
         return other or reply
     return f"{head} {other}".rstrip()
+
+
+def _word_for_word(question: str, asked: Sequence[str]) -> bool:
+    """The very question we asked before ("... revise it to 25 units?" after "... to 20 units?" is not)."""
+    figures = _FIGURES.findall(question)
+    return any(likeness(question, a) >= SAME and _FIGURES.findall(a) == figures for a in asked)
 
 
 async def _read(

@@ -166,8 +166,8 @@ async def test_an_invented_certificate_never_reaches_telegram(databases: Any) ->
     (out,) = sender.sent
     assert out.channel == "telegram" and "ISO" not in (out.body or "") and "BRC" not in (out.body or "")
     assert out.body == (
-        f"{INTRO} How many pieces do you need? Our team will confirm the certificates and production details "
-        "for you."
+        f"{INTRO} Our team will confirm the certificates and production details for you. How many pieces do "
+        "you need?"
     )
     assert ("pause_ai", "exception") not in gw.calls  # #117: a claims rewrite never hands the deal over
 

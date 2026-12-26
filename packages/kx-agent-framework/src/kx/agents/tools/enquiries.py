@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from decimal import Decimal
 from functools import partial
 from typing import Final
 
@@ -93,13 +94,24 @@ def _question(exc: RuleViolation, patch: RequirementPatch) -> str:
     cartons = f"{num(patch.quantity)} cartons" if patch.quantity is not None else "cartons"
     what = patch.product_text or "this product"
     return (
-        f"The quantity ({cartons}) was not saved: we have no carton size on file for {what}. Ask once how "
-        "many units or pieces they need; never guess what a carton holds."
+        f"The quantity ({cartons}) was not saved: we have no carton size on file for {what}. "
+        f"{_count_question(patch.quantity, exc)}; never guess what a carton holds."
     )
 
 
+def _count_question(cartons: Decimal | None, exc: RuleViolation) -> str:
+    """27 Dec (live check: "5 cartons" of an item sold in units of 1,000 pieces): a yes / no question with the
+    figures is easier to answer than "how many units?", which the buyer has just answered."""
+    per = exc.extra.get("pieces_per_unit")
+    if exc.extra.get("unit") == "kg":
+        return "Ask once how many rolls or how many kg they need"
+    if isinstance(per, int) and per > 1 and cartons is not None and cartons == cartons.to_integral_value():
+        return f"Ask once whether they mean {num(cartons)} units ({num(cartons * per)} pcs)"
+    return "Ask once how many units or pieces they need"
+
+
 async def keep_the_rest(
-    save: Callable[[RequirementPatch], Awaitable[uuid.UUID]], patch: RequirementPatch
+    ctx: AgentContext, save: Callable[[RequirementPatch], Awaitable[uuid.UUID]], patch: RequirementPatch
 ) -> tuple[uuid.UUID | None, tuple[str, ...]]:
     """#372 / #373: save `patch`; a past date or cartons nobody can count are left out, and the AI is told
     what to ask, once. Returns the deal it was saved on (None: nothing else was said) and those questions."""
@@ -112,6 +124,7 @@ async def keep_the_rest(
             if not any(getattr(patch, f) is not None for f in fields):
                 raise
             questions.append(_question(exc, patch))
+            ctx.log.ask_again = True  # the buyer answered, and the answer cannot be used
             patch = patch.model_copy(update=dict.fromkeys(fields))
             if not patch.model_dump(exclude_none=True, exclude=_ONLY_WHERE):
                 return None, tuple(questions)
@@ -126,7 +139,7 @@ async def _save_on(ctx: AgentContext, deal_id: uuid.UUID, patch: RequirementPatc
 async def save_line(ctx: AgentContext, patch: RequirementPatch, *, all_enquiries: bool = False) -> str:
     """Save on the enquiry the conversation is on, and tell the AI what is on file now."""
     before = ctx.deal
-    saved, questions = await keep_the_rest(partial(_save_on, ctx, ctx.deal_id), patch)
+    saved, questions = await keep_the_rest(ctx, partial(_save_on, ctx, ctx.deal_id), patch)
     if saved is None:
         return " ".join(("not saved.", *questions))
     ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
@@ -221,7 +234,7 @@ async def save_all(ctx: AgentContext, products: Sequence[RequirementPatch]) -> s
     for patch in products[:MAX_PRODUCTS]:
         name = patch.product_text or patch.product_sku or "a product"
         try:
-            target, questions = await keep_the_rest(partial(_place, ctx, last, frozenset(known)), patch)
+            target, questions = await keep_the_rest(ctx, partial(_place, ctx, last, frozenset(known)), patch)
         except DomainError as exc:  # one product refused never costs the others
             why = refusal(exc) if isinstance(exc, RuleViolation) else None
             open_points.append(f"{name}: {why or f'not saved: {exc.detail}'}.")

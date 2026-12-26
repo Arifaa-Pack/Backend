@@ -24,6 +24,7 @@ from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts, line_figures
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.core.contracts import AiRole, DealStage, OtherDeal, RequirementPatch, RequirementView
+from kx.core.errors import RuleViolation
 
 REG = AgentRegistry()
 
@@ -196,6 +197,35 @@ async def test_what_cannot_be_saved_is_asked_and_the_rest_is_saved(
     assert told.startswith("saved.") and asks in told
     assert (saved.units, saved.needed_by) == (kept, None)
     assert saved.delivery_city == patch.get("delivery_city")
+
+
+@pytest.mark.parametrize(
+    ("cartons", "extra", "asks"),
+    [
+        # live check 27 Dec: "5 cartons" of the 8325 (1 unit = 1*1000 PCS), which has no carton size on file
+        (5, {"unit": "pcs", "pieces_per_unit": 1000}, "Ask once whether they mean 5 units (5,000 pcs)"),
+        (2.5, {"unit": "pcs", "pieces_per_unit": 1000}, "Ask once how many units or pieces"),
+        (4, {"unit": "kg", "pieces_per_unit": 1}, "Ask once how many rolls or how many kg"),
+        (4, {}, "Ask once how many units or pieces"),
+    ],
+)
+async def test_cartons_nobody_can_count_get_a_question_that_is_easy_to_answer(
+    cartons: float, extra: dict[str, Any], asks: str
+) -> None:
+    line = _line()
+    gw = _gateway(line)
+    save = gw.update_requirement
+
+    async def refused(deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
+        if patch.quantity is not None:
+            raise RuleViolation("no carton size", reason="carton_unknown", **extra)
+        await save(deal_id, patch, actor)
+
+    gw.update_requirement = refused  # type: ignore[method-assign]
+    body = {"requirement_id": str(line.requirement_id), "quantity": cartons, "unit": "cartons"}
+    ctx, told = await _turn(gw, "update_requirement", {"requirement": body | {"delivery_city": "Dubai"}})
+    assert asks in told and "never guess what a carton holds" in told
+    assert ctx.log.ask_again  # its question is not swapped for another one (#375)
 
 
 async def test_when_nothing_else_was_said_nothing_is_saved() -> None:

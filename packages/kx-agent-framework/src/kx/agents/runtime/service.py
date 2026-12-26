@@ -13,7 +13,7 @@ import asyncio
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Final, Literal
@@ -128,7 +128,7 @@ _QUOTE_CHANNELS: Final[dict[str, Channel]] = {
     "telegram": "telegram",
 }
 # #117: these guards rewrite one sentence; they never hand the deal over
-_NO_HANDOVER: Final = frozenset({"citation"})
+_NO_HANDOVER: Final = frozenset({"citation", "commitment"})
 Deliver = Callable[[str, str], Awaitable[None]]  # (reply text, language)
 # D27 "5xx or 429" and timeouts, after the client's own retries and any fallback model
 MODEL_ERRORS: Final = (anthropic.APIError, httpx.HTTPError, TimeoutError)
@@ -315,6 +315,13 @@ def _follow_moves(
     return send
 
 
+_ALSO_ASKED: Final = (
+    "The buyer's message also changes their quotation. That part is done, and our message about it goes out "
+    'together with your answer: "{done}" Do not save, repeat, confirm or question the change. Answer ONLY '
+    'this question of theirs, in one to three sentences: "{question}"'
+)
+
+
 class GraphRunner:
     """Compiled graphs per model tier, executed for a route."""
 
@@ -338,6 +345,10 @@ class GraphRunner:
     ) -> tuple[str | None, RunStatus]:
         if rt.graph is GraphName.DEAL:
             out = await self._deal.ainvoke({"text": text, "history": list(history)}, config, context=ctx)
+            if question := out.get("also_asked"):
+                return await self._with_answer(
+                    ctx, [*history, HumanMessage(text)], config, out, question
+                ), "ok"
             if out.get("status") != "conversation":
                 return out.get("reply"), out.get("status", "ok")
             # #247: not about the quotation (a product, the factory ...): the conversation agent answers it
@@ -374,6 +385,43 @@ class GraphRunner:
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
         return reply, "ok"
+
+    async def _with_answer(
+        self,
+        ctx: AgentContext,
+        messages: Sequence[BaseMessage],
+        config: RunnableConfig,
+        change: Mapping[str, Any],
+        question: str,
+    ) -> str:
+        """27 Dec (live check): the buyer changed their quotation and asked about something else in the same
+        message. The change is done; the conversation agent answers the question with its tools, and the buyer
+        reads both in one message, our yes / no question last. When it cannot answer, the salesperson gets the
+        question (#376): it never disappears."""
+        done = str(change.get("reply") or "")
+        ctx.spec = self.registry.get(AiRole.COMMUNICATION)
+        ctx.turn_notes = (*ctx.turn_notes, _ALSO_ASKED.format(done=done, question=question[:500]))
+        agent = self._agents[ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART]
+        answer = None
+        try:
+            out = await agent.ainvoke({"messages": list(messages)}, config, context=ctx)
+            answer = final_reply(out["messages"])
+        except Exception as exc:
+            if not (isinstance(exc, GraphRecursionError) or is_model_error(exc)):
+                raise
+            log.warning("agent.question_with_change_failed", error=type(exc).__name__)
+        if answer is None:
+            asked = ChangeField(field="question", requested=question[:500])
+            words = messages[-1].text
+            await ctx.gateway.raise_change_request(ctx.deal_id, "question", words, (asked,), ctx.spec.role)
+            ctx.log.passed_on = True
+            answer = ctx.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language).format(
+                name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
+            )
+        parts = [done, answer]
+        if done.rstrip().endswith(QUESTION_MARKS):
+            parts = [without_closing_question(answer), done]
+        return " ".join(p for p in parts if p)
 
     async def _plain_answer(self, ctx: AgentContext, text: str, config: RunnableConfig) -> str | None:
         """WP-H3 (15 Dec): the agent ended without a reply (an empty answer, or the call limit after a tool
@@ -1276,7 +1324,7 @@ class AgentService:
         buyer is only thanking us or saying goodbye. The prompt asks for the question; weaker models
         forget. #375 (26 Dec): never a question our last three replies asked: another one, else none."""
         asks = any(mark in reply for mark in QUESTION_MARKS)
-        if asks and not ctx.asked_lately:
+        if asks and (ctx.log.ask_again or not ctx.asked_lately):
             return reply
         if not asks and await self._buyer_is_closing(ctx, buyer_text, reply):
             return reply
@@ -1423,9 +1471,13 @@ class AgentService:
 
     def _fallback_line(self, ctx: AgentContext) -> str:
         """The safe line; #243 (17 Dec live test): when the CRM made a counter-offer during this turn, the
-        offer in fixed words instead, so the buyer never accepts "your last offer" without having read it."""
+        offer in fixed words instead, so the buyer never accepts "your last offer" without having read it.
+        27 Dec (live check): the same for a quotation requested in this turn; the buyer had given everything
+        and read only the safe line."""
         if ctx.log.offer is not None and not ctx.log.blocked:
             return ctx.log.offer.line(self.prompts, ctx.language)
+        if ctx.log.quote_requested:
+            return self.prompts.phrase(Phrase.QUOTE_IN_PREPARATION, ctx.language)
         return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
 
     def _with_intro(self, ctx: AgentContext, reply: str, history: Sequence[BaseMessage]) -> str:

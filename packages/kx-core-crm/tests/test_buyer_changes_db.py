@@ -12,13 +12,15 @@ from datetime import date
 from decimal import Decimal as D
 
 import pytest
+from conftest import LIST_CATEGORY, MGR_ID, PRICE_LIST_FROM
 from sqlalchemy import func, select
 from test_flow_db import MGR, SARA, approve_and_send, open_approval
 from test_price_list_db import AI, CRM, K, list_deal, units_of_500  # noqa: F401 - the units fixture
 
-from kx.core.contracts import AiRole, OrderChange, RequirementPatch
+from kx.core.contracts import AiRole, LineQuantity, OrderChange, RequirementPatch
 from kx.core.db import Databases
 from kx.core.errors import Conflict
+from kx.core.identity import new_id
 from kx.crm import models as m
 from kx.crm._shared.journal import Actor
 from kx.crm._shared.quote_edits import CHECK_DATE, LineEdit, QuoteEdits
@@ -215,6 +217,148 @@ async def test_naming_the_same_change_again_is_a_yes(databases: Databases, deps:
     change = OrderChange(quantity=D(120))
     assert (await gw.change_order(deal_id, change, "what about 120?", CLOSER)).kind == "ask"
     assert (await gw.change_order(deal_id, change, "so 120 units", CLOSER)).kind == "revision"
+
+
+async def test_saving_a_change_twice_from_one_message_is_no_yes(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent(gw, databases, deps)
+    change = OrderChange(quantity=D(120), first_mention=True)
+    for _ in range(2):
+        assert (await gw.change_order(deal_id, change, "what about 120?", CLOSER)).kind == "ask"
+    v, _ = await _latest(databases, deal_id)
+    assert (v.version_no, v.status) == (1, "sent")
+
+
+# ---------------------------------------------------------------- a quotation of several products
+async def _with_lid(gw: CrmGatewayImpl, dbs: Databases, deps: CrmDeps) -> uuid.UUID:
+    """The quotation the buyer has: 100 units of 500 pcs of the container (AED 125.00) and 12 units of 400
+    pcs of its lid (10 units and more: AED 40.00)."""
+    sku = f"LID-{uuid.uuid4().hex[:8].upper()}"
+    async with dbs.transaction(CRM) as s:
+        lid = m.Product(
+            id=new_id(),
+            sku=sku,
+            name="Lid 750 ml",
+            category_code=LIST_CATEGORY,
+            carton_qty=400,
+            moq=10,
+            default_lead_days_min=10,
+            default_lead_days_max=14,
+        )
+        s.add(lid)
+        await s.flush()
+        s.add(
+            m.ProductPriceTier(
+                product_id=lid.id,
+                min_qty=D(10),
+                max_qty=None,
+                list_price=D("40.00"),
+                min_price=D("36.00"),
+                pieces_per_unit=400,
+                valid_from=PRICE_LIST_FROM,
+                created_by=MGR_ID,
+            )
+        )
+    deal_id = await list_deal(gw)
+    await gw.update_requirement(
+        deal_id, RequirementPatch(product_sku=sku, units=D(12), same_deal=True), AiRole.LEAD_QUALIFICATION
+    )
+    await gw.request_quote(deal_id, AI)
+    await approve_and_send(dbs, deps, deal_id, MGR)
+    return deal_id
+
+
+def _lines(**quantities: int) -> tuple[LineQuantity, ...]:
+    numbers = {"container": 1, "lid": 2}
+    return tuple(LineQuantity(line_no=numbers[n], quantity=D(q)) for n, q in quantities.items())
+
+
+async def _quoted(dbs: Databases, deal_id: uuid.UUID) -> tuple[int, list[tuple[D, D]]]:
+    async with dbs.transaction(CRM) as s:
+        v = await quotes.latest_version(s, deal_id)
+        assert v is not None
+        return v.version_no, [(ln.quantity, ln.unit_price) for ln in await quotes.lines_of(s, v.id)]
+
+
+async def test_one_yes_changes_every_line_we_read_back(databases: Databases, deps: CrmDeps) -> None:
+    """The live check of 27 Dec: the buyer agreed to 15 units of both products and the revision had them on
+    one line only."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _with_lid(gw, databases, deps)
+    both = OrderChange(lines=_lines(container=120, lid=15))
+    asked = await gw.change_order(deal_id, both, "120 and 15 lids?", CLOSER)
+    assert asked.kind == "ask"
+    container, lid = asked.text.split("; ")
+    assert container.startswith("120 units (60,000 pcs) of Aluminium container")
+    assert lid.startswith("15 units (6,000 pcs) of Lid 750 ml")
+    assert lid.endswith("instead of 12 units (4,800 pcs)")
+    assert (await _quoted(databases, deal_id))[0] == 1
+
+    yes = OrderChange(confirmed=True, needed_by=date(2027, 2, 20))
+    assert (await gw.change_order(deal_id, yes, "yes, by 20 February", CLOSER)).kind == "revision"
+    assert await _quoted(databases, deal_id) == (2, [(D(120), D("125.00")), (D(15), D("40.00"))])
+    v, _ = await _latest(databases, deal_id)
+    assert v.delivery_time_text == "By 20 February 2027" and v.approver_summary is not None
+    assert "quantity 120 units (60,000 pcs) of" in v.approver_summary
+    assert "quantity 15 units (6,000 pcs) of" in v.approver_summary
+    # the buyer reads which product each new quantity is for
+    assert v.change_summary is not None and v.change_summary.endswith(", the delivery time.")
+    assert v.change_summary.startswith("Updated as you asked: 120 units (60,000 pcs) of Aluminium container")
+    assert "15 units (6,000 pcs) of Lid 750 ml" in v.change_summary
+    waiting = (await gw.deal_context(deal_id)).revision_waiting
+    assert waiting is not None and waiting.startswith("1. 120 units") and "; 2. 15 units" in waiting
+
+
+async def test_lines_named_in_two_messages_wait_for_one_yes(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _with_lid(gw, databases, deps)
+    await gw.change_order(deal_id, OrderChange(lines=_lines(container=120)), "120 containers?", CLOSER)
+    asked = await gw.change_order(deal_id, OrderChange(lines=_lines(lid=15)), "and 15 lids?", CLOSER)
+    assert asked.kind == "ask" and "120 units" in asked.text and "15 units" in asked.text
+    done = await gw.change_order(deal_id, OrderChange(confirmed=True), "yes", CLOSER)
+    assert done.kind == "revision"
+    assert await _quoted(databases, deal_id) == (2, [(D(120), D("125.00")), (D(15), D("40.00"))])
+
+
+async def test_a_yes_to_a_part_changes_nothing_they_did_not_mean(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _with_lid(gw, databases, deps)
+    both = OrderChange(lines=_lines(container=120, lid=15))
+    await gw.change_order(deal_id, both, "120 and 15 lids?", CLOSER)
+    part = OrderChange(lines=_lines(lid=15), confirmed=True)
+    again = await gw.change_order(deal_id, part, "yes, 15 for the lid", CLOSER)
+    assert again.kind == "ask" and "120 units" in again.text  # asked once more, never guessed
+    assert (await _quoted(databases, deal_id))[0] == 1
+    only = part.model_copy(update={"instead": True})
+    assert (await gw.change_order(deal_id, only, "no, only the lid", CLOSER)).kind == "revision"
+    assert await _quoted(databases, deal_id) == (2, [(D(100), D("125.00")), (D(15), D("40.00"))])
+
+
+async def test_a_quantity_without_its_line(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _with_lid(gw, databases, deps)
+    unclear = await gw.change_order(
+        deal_id, OrderChange(quantity=D(15), confirmed=True), "make it 15", CLOSER
+    )
+    assert unclear.kind == "person"  # the salesperson has the buyer's words
+    assert [c.buyer_text for c in await _cards(databases, deal_id)] == ["make it 15"]
+    assert (await _quoted(databases, deal_id))[0] == 1
+
+    deal_id = await _with_lid(gw, databases, deps)
+    await gw.change_order(deal_id, OrderChange(lines=_lines(lid=15)), "15 lids?", CLOSER)
+    done = await gw.change_order(deal_id, OrderChange(quantity=D(20), confirmed=True), "make it 20", CLOSER)
+    assert done.kind == "revision"  # about the line we had just asked them about
+    assert await _quoted(databases, deal_id) == (2, [(D(100), D("125.00")), (D(20), D("40.00"))])
+
+
+async def test_our_offer_stays_when_another_line_changes(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _with_lid(gw, databases, deps)
+    offer = await gw.evaluate_counter(deal_id, D("110.00"), None, "whatsapp")
+    assert offer.offer_unit_price == D("121.67")
+    more_lids = OrderChange(lines=_lines(lid=15), confirmed=True)
+    assert (await gw.change_order(deal_id, more_lids, "ok, and 15 lids", CLOSER)).kind == "revision"
+    assert await _quoted(databases, deal_id) == (2, [(D(100), D("121.67")), (D(15), D("40.00"))])
 
 
 async def test_a_revision_keeps_our_last_offer_never_the_buyers_price(

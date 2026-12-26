@@ -245,7 +245,7 @@ async def test_the_claims_guard_holds_on_telegram() -> None:
     reply = await _converse(model, ctx, "Are you certified?")
     assert reply is not None and "ISO" not in reply and "BRC" not in reply
     assert reply == (
-        "How many pieces do you need? Our team will confirm the certificates and production details for you."
+        "Our team will confirm the certificates and production details for you. How many pieces do you need?"
     )
 
 

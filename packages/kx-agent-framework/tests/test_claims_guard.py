@@ -110,7 +110,7 @@ def test_a_certification_claimed_without_a_name_is_a_claim_too() -> None:
     assert len(unsupported(LIVE_2DEC, "")) == 2
     text = without_claims(LIVE_2DEC, "", "en")
     assert "food-grade" not in text and "certification" not in text.replace("certificates", "")
-    assert text.startswith("Could you let me know the approximate quantity")
+    assert text.endswith("Could you let me know the approximate quantity you're looking to order?")
     assert unsupported("All our trays are certified for oven use.", "") == ["are certified"]
     # the second live answer wrote it with a non-breaking hyphen (U+2011): still a claim
     assert unsupported("The AC‑8325 is our robust, food‑grade container.", "") == ["food-grade"]

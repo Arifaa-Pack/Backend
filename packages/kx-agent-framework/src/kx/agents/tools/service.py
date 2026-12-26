@@ -152,7 +152,7 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
     async def opened_for(patch: RequirementPatch) -> uuid.UUID:
         return await ctx.gateway.open_deal(ctx.deal_id, patch, ctx.spec.role, separate_order=separate_order)
 
-    opened, questions = await keep_the_rest(opened_for, requirement)
+    opened, questions = await keep_the_rest(ctx, opened_for, requirement)
     if opened is None:
         return " ".join(("not opened.", *questions))
     if opened == ctx.deal_id:  # 4 Dec: the product is already on this deal (never a duplicate deal)
@@ -513,6 +513,7 @@ async def request_quote(runtime: Runtime) -> str:
     if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(fresh):
         return ASK_CHANNEL_FIRST
     await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
+    ctx.log.quote_requested = True
     after = await ctx.gateway.deal_context(ctx.deal_id)
     where = quote_destination(after.contact, ctx.channel)
     return (

@@ -475,6 +475,7 @@ class FakeCrmGateway:
         self.calls.append(("change_order", change))
         self.changes.append(change)
         named = [f"{change.quantity} units"] if change.quantity is not None else []
+        named += [f"{c.quantity} units of line {c.line_no}" for c in change.lines]
         if change.needed_by is not None:
             named.append(f"delivery by {change.needed_by.isoformat()}")
         text = "; ".join(named) or self.deal.pending_change or ""

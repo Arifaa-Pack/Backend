@@ -908,6 +908,8 @@ def _units_of_cartons(product: Product, cartons: Decimal, per: int) -> Decimal:
             "we have no carton size for this item: give the quantity in its units or in pieces",
             reason="carton_unknown",
             field="quantity",
+            unit=catalogue.unit_of(product.unit),  # what the buyer is asked instead: units, or rolls / kg
+            pieces_per_unit=per,
         )
     return cartons * held
 

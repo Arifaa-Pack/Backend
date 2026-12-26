@@ -188,12 +188,18 @@ def _line_fact(r: RequirementView) -> str:
         cartons = f" Shipping: {r.cartons:,} cartons of {r.carton_pcs:,} pieces ({r.carton_plan})."
     else:
         cartons = ""
-    # #238 / #322 (16 Dec): the date the buyer needs it and how it reaches them, so neither is asked again
+    # #238 / #322 (16 Dec): the date the buyer needs it and how it reaches them, so neither is asked again;
+    # #375 (live check, 27 Dec: "which city?" to a buyer who had said Sharjah): the city, what they use it
+    # for and the details they gave are said here too
     when = f" Needed by {r.needed_by.isoformat()}." if r.needed_by else ""
     terms = _TERMS.get(r.delivery_terms or "", "")
+    where = ", ".join(p for p in (r.delivery_city, r.delivery_country) if p) or "?"
+    use = f" Used for: {r.application}." if r.application else ""
+    details = "; ".join(f"{k} {v}" for k, v in r.spec.items() if v is not None)
+    said = f" Details they gave: {details}." if details else ""
     return (
         f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, qty {qty}, "
-        f"to {r.delivery_country or '?'}.{when}{terms}{cartons}"
+        f"to {where}.{when}{terms}{use}{said}{cartons}"
     )
 
 
@@ -344,7 +350,8 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "Your last messages asked these: "
             + " | ".join(ctx.asked_lately)
             + " Never ask any of them again now, also not in other words. If the buyer did not answer one, "
-            "help with what they said and ask something else that is useful to them."
+            "help with what they said and ask something else that is useful to them. Only when a tool's "
+            "answer tells you to ask for it, ask it once more."
         )
     if ctx.confirm_question:
         doubt = (

@@ -43,10 +43,10 @@ def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str, *, add_c
         return "".join(kept).strip()
     if any(line in "".join(kept) for line in CONFIRM_LINES | {confirm}):
         return "".join(kept).strip()
-    if kept[-1].strip().endswith(("?", "؟")) and len(kept) > 1:
-        sep = "\n" if "\n" in kept[-2] else " "  # a list stays a list
+    if kept[-1].strip().endswith(("?", "؟")):  # the reply still ends with its question
+        sep = "\n" if len(kept) > 1 and "\n" in kept[-2] else " "  # a list stays a list
         head = "".join(kept[:-1]).rstrip()
-        return f"{head}{sep}{confirm}{sep}{kept[-1].strip()}"
+        return f"{f'{head}{sep}' if head else ''}{confirm}{sep}{kept[-1].strip()}"
     sep = "\n" if "\n" in "".join(kept).strip() else " "
     return f"{''.join(kept).rstrip()}{sep}{confirm}"
 

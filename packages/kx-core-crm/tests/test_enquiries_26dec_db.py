@@ -202,7 +202,9 @@ async def test_cartons_without_a_carton_unknown_are_asked_about(
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _open(gw, RequirementPatch(product_sku=seed.product_sku))
     cartons = RequirementPatch(quantity=D(3), unit="cartons")
-    assert (await _refused(gw, deal_id, cartons)).extra["reason"] == "carton_unknown"
+    refused = (await _refused(gw, deal_id, cartons)).extra
+    # the AI's one question names what a unit holds: "do you mean 3 units (1,200 pcs)?"
+    assert (refused["reason"], refused["unit"], refused["pieces_per_unit"]) == ("carton_unknown", "pcs", 400)
     # an item not matched yet keeps the buyer's words, and is counted once it is matched
     loose = await _open(gw, RequirementPatch(product_text="a container", quantity=D(3), unit="cartons"))
     assert ((await _line(gw, loose)).quantity, (await _line(gw, loose)).unit) == (D(3), "cartons")
