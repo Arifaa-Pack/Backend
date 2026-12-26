@@ -51,6 +51,16 @@ Hamthan's four points and the twelve loopholes of the tester's two lists, all de
 - **Open:** #383 for Hamthan to confirm; "units per carton" is empty for all 105 priced items, so a buyer who says
   cartons is asked once; 14 priced items have no website page; the SRS lines these decisions change wait for
   Hamthan's permission.
+  The rules to confirm and the SRS lines are listed in OPEN_QUESTIONS part 1.12.
+- **Found on the way, not changed** (none is new; each needs its own small fix):
+  - the website enquiry form has no guard against a double send: without the human check (Turnstile) two quick
+    clicks make two deals;
+  - the WhatsApp webhook says "signature does not match" also when the server has no app secret at all
+    (`kx/automation/webhooks/router.py`);
+  - a Telegram message the buyer edits after sending is not read (`allowed_updates` is `message` only);
+  - a staff member who writes to the customer address or the customer bot is taken for a new buyer;
+  - there is no "send the quotation again" button after a buyer's address was corrected;
+  - a WhatsApp template Meta has not approved yet marks the buyer's number as not reached.
 
 ## 26 Dec. Units everywhere: the price list, the deal, the quote and the negotiation count units (#362)
 
