@@ -691,7 +691,7 @@ async def test_a_known_phone_alone_recognises_the_buyer_and_overwrites_nothing(
         notes = (
             await s.execute(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == web))
         ).scalars()
-        assert any("said their name is Mallory" in (n or "") for n in notes)
+        assert any("gave another name in this chat: Mallory" in (n or "") for n in notes)
 
 
 # ---------------------------------------------------------------- events in, settings, retention

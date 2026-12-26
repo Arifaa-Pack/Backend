@@ -347,9 +347,14 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "help with what they said and ask something else that is useful to them."
         )
     if ctx.confirm_question:
+        doubt = (
+            "Never save that email or number yourself until they say yes."
+            if ctx.confirm_value
+            else "The number was not saved: never say that we have it."  # #380: "+971 123"
+        )
         lines.append(
             "An email or number the visitor gave is in doubt. Make this your one question this turn, word "
-            f'for word: "{ctx.confirm_question}" Never save that email or number yourself until they say yes.'
+            f'for word: "{ctx.confirm_question}" {doubt}'
         )
     return "\n".join(x for x in lines if x)
 

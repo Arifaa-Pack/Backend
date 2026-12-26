@@ -15,6 +15,8 @@ from typing import Final, Literal
 
 import phonenumbers
 
+from kx.core.visible_text import visible_text
+
 Channel = Literal["whatsapp", "email", "phone", "sms", "telegram"]
 # #116: a buyer's Telegram address is their private chat id, a positive whole number (a group or channel id is
 # negative and is never a buyer)
@@ -149,7 +151,7 @@ def phone_region(e164: str | None) -> str | None:
 
 
 def normalise_email(raw: str) -> str:
-    email = raw.strip().lower()
+    email = visible_text(raw).strip().lower()  # #380: pasted from a contact card with hidden marks
     local, sep, domain = email.partition("@")
     if not sep or not local or "." not in domain:
         raise ValueError(f"invalid email: {raw!r}")

@@ -554,6 +554,46 @@ async def test_a_number_from_another_country_is_asked_and_saved_on_yes(env: Env)
 
 
 @pytest.mark.db
+async def test_an_incomplete_number_is_asked_for_in_full_once(env: Env) -> None:
+    """#380 (26 Dec), live test C-02: "+971 123" got no word, and the buyer believed we had the number."""
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "my number is +971 123")
+    assert reply.endswith("Could you send it in full, with the country code?"), reply
+    assert not _contacts(env.gateway)
+    again = await _say(env, sid, auth, "it is +971 123")  # the same again: the salesperson looks at it
+    assert "in full" not in again and ("add_timeline", "ai_note") in env.gateway.calls
+    shorter = await _say(env, sid, auth, "+971 50 123 45")  # another try that is not complete either
+    assert "in full" in shorter
+    await _say(env, sid, auth, "+971 50 123 4567")
+    assert [p.phone for p in _contacts(env.gateway) if p.phone] == ["+971501234567"]
+
+
+@pytest.mark.db
+async def test_a_phone_and_a_whatsapp_number_are_saved_with_no_question(env: Env) -> None:
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "phone +971501111111, my WhatsApp is +971552222222")
+    first = _contacts(env.gateway)[0]
+    assert (first.phone, first.whatsapp) == ("+971501111111", "+971552222222")
+    assert first.preferred_channel is None and not first.whatsapp_opt_in  # no choice, no consent
+    assert "confirm" not in reply
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "env",
+    [[ContactReading(sure=False), "Our sales team will look at that. Which width do you need?"]],
+    indirect=True,
+)
+async def test_the_managers_address_is_never_asked_about(env: Env) -> None:
+    """Live test C-05 (23 Dec): "Just to confirm, is boss@othercompany.com your email address?"."""
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "Send the quote to my manager, boss@othercompany.com")
+    assert "boss@othercompany.com" not in reply and not _contacts(env.gateway)
+    (raised,) = [c for c in env.gateway.calls if c[0] == "raise_change_request"]
+    assert "question" in str(raised) and "my manager" in str(raised)  # the salesperson decides
+
+
+@pytest.mark.db
 @pytest.mark.parametrize(
     "env",
     [

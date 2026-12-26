@@ -20,6 +20,7 @@ from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import buyer_zone
 from kx.agents.runtime.next_step import channel_chosen, only_what_was_said
+from kx.agents.tools.choice import nothing_left, only_chosen
 from kx.agents.tools.enquiries import (
     SAY_FIGURES,
     keep_the_rest,
@@ -32,7 +33,7 @@ from kx.agents.tools.enquiries import (
 from kx.agents.tools.order_change import change_quotation, quotation_out
 from kx.agents.tools.site import WEB_TOOLS
 from kx.agents.tracing.service import current_trail
-from kx.core.contact_text import check_email
+from kx.core.contact_text import bad_detail, check_email
 from kx.core.contracts import (
     ChangeField,
     ChangeType,
@@ -75,7 +76,11 @@ async def get_deal_context(runtime: Runtime) -> str:
     fresh = await ctx.gateway.deal_context(ctx.deal_id)
     data = fresh.model_dump(
         mode="json",
-        exclude={"deal_id": True, "number": True, "contact": {"contact_id", "email_ref", "phone_ref"}},
+        exclude={
+            "deal_id": True,
+            "number": True,
+            "contact": {"contact_id", "email_ref", "phone_ref", "whatsapp_ref"},
+        },
     )
     if product_named(fresh):  # #367 / #374: there is no number to tell before a product is saved
         data = {"enquiry_reference_id": fresh.number, **data}
@@ -97,14 +102,18 @@ async def update_requirement(
     date or way they gave is for all the products they asked about. Once the buyer has our quotation, a new
     quantity or delivery date is only noted here: the answer tells you what to ask or say (#368)."""
     ctx = runtime.context
+    requirement, which = await only_chosen(ctx, requirement, runtime.state)  # #380
+    if which is not None and nothing_left(requirement):
+        return which
     try:
         if (told := await change_quotation(ctx, requirement, _buyer_words(runtime))) is not None:
             return told
-        return await save_line(ctx, requirement, all_enquiries=all_enquiries)
+        saved = await save_line(ctx, requirement, all_enquiries=all_enquiries)
     except RuleViolation as exc:
         if (told := refusal(exc)) is None:
             raise
         return told
+    return f"{saved} {which}" if which is not None else saved
 
 
 @tool
@@ -114,7 +123,15 @@ async def save_products(products: list[RequirementPatch], runtime: Runtime) -> s
     as the buyer said it; repeat the delivery place, date and collect / deliver on every entry when they are
     the same for all. The matching lid of a product comes right after it, with same_deal=true. Never add a
     product the buyer did not name. For one product use update_requirement or open_new_deal."""
-    return await save_all(runtime.context, products)
+    ctx = runtime.context
+    chosen, asks = [], []
+    for product in products:
+        kept, which = await only_chosen(ctx, product, runtime.state)  # #380
+        if which is not None:
+            asks.append(which)
+        if which is None or kept.product_text is not None:
+            chosen.append(kept)
+    return " ".join((await save_all(ctx, chosen) if chosen else "nothing was saved.", *asks))
 
 
 @tool
@@ -127,6 +144,9 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
     buyer says this is a separate order (another branch, project or delivery) for a product they already
     asked about (#223); when that is unclear, ask them one short question first."""
     ctx = runtime.context
+    requirement, which = await only_chosen(ctx, requirement, runtime.state)  # #380
+    if which is not None and requirement.product_text is None:
+        return f"not opened. {which}"
     known = {d.number for d in ctx.deal.other_open_deals}
 
     async def opened_for(patch: RequirementPatch) -> uuid.UUID:
@@ -154,6 +174,7 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
             f"{SAY_FIGURES} Tell the buyer, in one short phrase, that this product has its own enquiry "
             f"reference ID {ctx.deal.number}, then carry on with its details.",
             *questions,
+            *((which,) if which is not None else ()),
         )
     )
 
@@ -258,13 +279,17 @@ async def switch_deal(number: str, runtime: Runtime) -> str:
 
 @tool
 async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
-    """Save the buyer's name, company, phone, email, preferred channel or language. Always pass every detail
-    the buyer has given so far, together. Set preferred_channel only when the buyer says how they want to
-    hear from us ("email it to me", "send it on WhatsApp"); a number or address they give is not a
-    preference."""
+    """Save the buyer's OWN name, company, phone, email, preferred channel or language. Always pass every
+    detail the buyer has given so far, together. Set preferred_channel only when the buyer says how they want
+    to hear from us ("email it to me", "send it on WhatsApp"); a number or address they give is not a
+    preference. The phone or email of someone else ("send the quote to my manager, ...") is never theirs:
+    save nothing and call raise_change_request with type question, so our salesperson decides."""
     ctx = runtime.context
     dropped: list[str] = []
     held: list[str] = []
+    contact, unread = _without_unreadable(contact)
+    if unread and not contact.model_dump(exclude_none=True):
+        return " ".join(("not saved.", *unread))
     if ctx.channel in WEBSITE_CHANNELS:  # WP-H2: only a channel the visitor named themselves
         contact, dropped = only_what_was_said(contact, _buyer_words(runtime))
         if dropped:
@@ -283,20 +308,58 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
         # onto this one): the visitor checks it once, then hears the fixed line, never whose it is
         log.info("tool.set_contact_registered", phone=outcome.phone, email=outcome.email)
         return registered
+    also = "".join(f" {line}" for line in (*_name_stays(contact, outcome), *unread))
     if contact.phone is not None and now.phone_kind in ("landline", "invalid"):  # §8.2 step 1
         ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
-        return f"saved, but the number is {now.phone_kind}. Ask naturally, in the buyer's language: {ask}"
+        return (
+            f"saved, but the number is {now.phone_kind}. Ask naturally, in the buyer's language: {ask}{also}"
+        )
     if held:
         return (
             f"saved the rest, but NOT the {' and '.join(held)}: it is in doubt (a slip such as gmial.com, or "
-            "being confirmed with the visitor). It is saved once they say yes; never save it yourself."
+            f"being confirmed with the visitor). It is saved once they say yes; never save it yourself.{also}"
         )
     if dropped:
         return (
             "saved, but NOT the preferred channel or opt-in: the visitor has not said which channel they "
-            "want. Ask them in one short question: WhatsApp, email or Telegram? Never choose for them."
+            f"want. Ask them in one short question: WhatsApp, email or Telegram? Never choose for them.{also}"
         )
-    return "saved" + _ask_for_the_other(ctx.channel, contact)
+    thanks = ". Thank them for the number in two or three words" if contact.phone else ""  # #380
+    return "saved" + thanks + _ask_for_the_other(ctx.channel, contact) + also
+
+
+def _name_stays(contact: ContactPatch, outcome: ContactOutcome) -> tuple[str, ...]:
+    """#380 (26 Dec): "Robert", then "I'm Ali" in the same chat: the first name stays on record."""
+    if not outcome.name_kept:
+        return ()
+    return (
+        f"The name is not changed: the first one they gave stays on record and our salesperson has a note. "
+        f"Call them {contact.name} in this chat; never ask which is right.",
+    )
+
+
+def _without_unreadable(contact: ContactPatch) -> tuple[ContactPatch, tuple[str, ...]]:
+    """#380 (26 Dec): "+971 123" is no phone number. The other details are saved all the same (one bad detail
+    refused them all), and the buyer is asked once for that one."""
+    asks: list[str] = []
+    out: dict[str, None] = {}
+    for field in ("phone", "whatsapp", "email"):
+        value = getattr(contact, field)
+        if value is None:
+            continue
+        kind = "email" if field == "email" else "phone"
+        if (check_email(value) if kind == "email" else try_normalise_phone(value)) is not None:
+            continue
+        out[field] = None
+        full = "with its country code" if kind == "phone" else "again"
+        asks.append(
+            f"The {field if field != 'whatsapp' else 'WhatsApp number'} {value} was NOT saved: "
+            f"{bad_detail(kind, value)} Ask once for it in full, {full}; never say we have it."
+        )
+    if not out:
+        return contact, ()
+    log.info("tool.set_contact_unreadable", fields=",".join(out))
+    return contact.model_copy(update=out), tuple(asks)
 
 
 def _not_in_doubt(contact: ContactPatch, confirming: str | None) -> tuple[ContactPatch, list[str]]:
@@ -357,9 +420,10 @@ def _buyer_words(runtime: Runtime) -> str:
 
 
 def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
-    """D-4 (client rule 18 Nov): a website visitor is linked to an existing buyer only when the phone AND the
-    email both match. So every website visitor who gave one is asked, casually, for the other. It depends only
-    on what the visitor typed, never on whether we know them, so the question reveals nothing."""
+    """D-4 (client rule 18 Nov): every website visitor who gave a phone or an email is asked, casually, for
+    the other, so our team can reach them on both (v2 needs both to recognise a buyer; now one is enough,
+    #366).
+    It depends only on what the visitor typed, never on whether we know them, so it reveals nothing."""
     if channel not in WEBSITE_CHANNELS or (contact.phone is None) == (contact.email is None):
         return ""
     missing = "email address" if contact.email is None else "mobile number"

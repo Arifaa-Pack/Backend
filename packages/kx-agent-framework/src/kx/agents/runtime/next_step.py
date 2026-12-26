@@ -304,7 +304,7 @@ def only_what_was_said(contact: ContactPatch, buyer_words: str) -> tuple[Contact
 
 def stored(contact: ContactView, kind: str, value: str) -> bool:
     """The CRM holds exactly this email / phone now (a hash, the AI never sees the stored address)."""
-    ref = contact.email_ref if kind == "email" else contact.phone_ref
+    ref = {"email": contact.email_ref, "whatsapp": contact.whatsapp_ref}.get(kind, contact.phone_ref)
     try:
         return ref is not None and ref == recipient_hash("email" if kind == "email" else "phone", value)
     except ValueError:

@@ -104,6 +104,7 @@ class Phrase(StrEnum):
     CONFIRM_EMAIL = "confirm_email"  # {email}
     CONFIRM_EMAIL_TYPO = "confirm_email_typo"  # {suggestion}, {email}
     CONFIRM_PHONE = "confirm_phone"  # {phone}
+    PHONE_INCOMPLETE = "phone_incomplete"  # #380: "+971 123"
 
 
 _ALL_OPEN: Final = frozenset(DealStage) - {DealStage.LOST}
@@ -405,6 +406,9 @@ _BASE_RULES: Final = (
     "example 20 units (20,000 pcs); for an item sold by the piece, just the pieces; for foil sold by weight, "
     "the rolls with the kg beside them. "
     # #372 (26 Dec, Hamthan): the CRM counts, never the AI
+    # #380 (26 Dec): "999999999999 pieces" became the first of three containers we had offered
+    "Never choose a product for the buyer: when several fit, name them shortly and ask which one; when only "
+    "one fits, offer it and ask whether it is the one. Save an item (product_sku) only once they chose it. "
     "Save a quantity exactly as the buyer said it (cartons as cartons, pieces as pieces, rolls as units): "
     "the tool answers with the figures we have, and you say those, never a sum of your own. '1.000' may "
     "mean one thousand and a buyer's 'units' may mean single pieces: take the meaning that fits the product "

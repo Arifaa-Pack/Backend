@@ -12,6 +12,8 @@ reply. This is the rule layer that reads every website message first:
   address the buyer probably meant: never corrected silently, the assistant asks.
 * **Phones.** `phonenumbers` finds valid numbers in the text; a number written with its country code ("+91",
   "00971") is sure, one without it (we assumed the country) is a doubt. Quantities and sizes are never phones.
+  Of two numbers, the one the buyer calls their WhatsApp is just that; a number that is no complete one
+  ("+971 123") is asked about once (#380).
 * **Names.** Only when said outright ("my name is ...", "name: ...", Arabic "my name is"); else the model's.
 * **Yes / no.** The answer to "is ... your email?" in the six chat languages.
 
@@ -30,11 +32,19 @@ from typing import Final, Literal
 import phonenumbers
 from phonenumbers.geodata.locale import LOCALE_DATA
 
-from kx.core.identity import phone_fault
+from kx.core.identity import phone_fault, try_normalise_phone
+from kx.core.visible_text import visible_text
 
 Kind = Literal["email", "phone"]
 Doubt = Literal[
-    "typo_domain", "unknown_ending", "spelled_out", "several", "no_country_code", "odd_address", "not_theirs"
+    "typo_domain",
+    "unknown_ending",
+    "spelled_out",
+    "several",
+    "no_country_code",
+    "odd_address",
+    "not_theirs",
+    "incomplete",  # #380: "+971 123" is written like a phone and is none
 ]
 Answer = Literal["yes", "no", "unclear"]
 
@@ -247,6 +257,22 @@ _LABEL_BEFORE: Final = re.compile(
     r"trn|vat|account|acc|iban|serial|batch|lot)\b[^\d\n]{0,12}$",
     re.IGNORECASE,
 )
+# "+971 123", "0097150", "050 123": written like a phone. Never "+100 pcs", a date or a code (#380)
+_LIKE_A_PHONE: Final = re.compile(
+    r"(?<![\w+.,/-])(?:(?:\+\s?|00)\d[\d\s().-]{2,15}\d|0\d{2}[\d\s().-]{1,12}\d)(?!\w)"
+)
+_FEWEST_DIGITS: Final = 5
+# the number next to the word WhatsApp, with only small words between ("my WhatsApp number is +971 ...",
+# "+971 ... (WhatsApp)")
+_WHATSAPP: Final = re.compile(
+    r"\bwhat'?s\s?app?\b|\bwats?\s?app\b|واتس\s?[اآأ]ب|व्हाट्सए?प|व्हाट्सऐप", re.IGNORECASE
+)
+_TO_NUMBER: Final = re.compile(
+    r"[\s:=.-]*(?:(?:number|no|nr|num|is|on|at|me|to|رقم|هو|على)\b[\s:=.-]*){0,4}", re.IGNORECASE
+)
+_FROM_NUMBER: Final = re.compile(
+    r"[\s(\[-]*(?:(?:is|it's|its|for|on|my|the|also|هو|على)\b[\s-]*){0,3}", re.IGNORECASE
+)
 # the buyers' countries for a number written without its code (the UAE is the default)
 _OTHER_REGIONS: Final = ("IN", "SA", "OM", "QA", "KW", "BH", "PK", "LK", "EG", "GB")
 _MOBILE: Final = (phonenumbers.PhoneNumberType.MOBILE, phonenumbers.PhoneNumberType.FIXED_LINE_OR_MOBILE)
@@ -451,6 +477,7 @@ class ContactText:
     emails: tuple[Found, ...] = ()
     phones: tuple[Found, ...] = ()
     name: str | None = None
+    whatsapp: Found | None = None  # #380: a second number, the one they called their WhatsApp
 
     @property
     def email(self) -> Found | None:
@@ -463,12 +490,14 @@ class ContactText:
 
     @property
     def empty(self) -> bool:
-        return not (self.emails or self.phones or self.name)
+        return not (self.emails or self.phones or self.name or self.whatsapp)
 
 
 def _plain(text: str) -> str:
-    """The full-width at sign and dot (NFKC), and the typographic dashes, as a reader sees them."""
-    return unicodedata.normalize("NFKC", text).replace("\u2011", "-").replace("\u2013", "-")
+    """The full-width at sign and dot (NFKC), and the typographic dashes, as a reader sees them (#380: an
+    address copied from a contact card carries marks nobody sees)."""
+    plain = unicodedata.normalize("NFKC", visible_text(text))
+    return plain.replace("\u2011", "-").replace("\u2013", "-")
 
 
 def _squash(s: str) -> str:
@@ -624,6 +653,41 @@ def _phones(text: str, region: str) -> list[tuple[int, Found]]:
     return sorted(out, key=lambda x: x[0])
 
 
+def _whatsapp_apart(
+    text: str, items: list[tuple[int, Found]]
+) -> tuple[Found | None, list[tuple[int, Found]]]:
+    """#380 (26 Dec): "my phone is +971 50 ... and my WhatsApp is +971 55 ...": two numbers, each with its
+    use, so there is nothing to ask. Before, two numbers were always a doubt."""
+    if len({f.value for _, f in items if f.sure}) != 2 or not all(f.sure for _, f in items):
+        return None, items
+    for word in _WHATSAPP.finditer(text):
+        mine = next(
+            (f for at, f in items if at >= word.end() and _TO_NUMBER.fullmatch(text, word.end(), at)), None
+        )
+        for at, f in reversed(items) if mine is None else ():
+            end = at + len(f.written)
+            if end <= word.start() and _FROM_NUMBER.fullmatch(text, end, word.start()):
+                mine = f
+                break
+        if mine is not None:
+            return mine, [(at, f) for at, f in items if f.value != mine.value]
+    return None, items
+
+
+def _incomplete(text: str, region: str) -> Found | None:
+    """#380 (26 Dec): "+971 123" was dropped without a word, and the buyer believed we had their number."""
+    for m in _LIKE_A_PHONE.finditer(text):
+        written = m.group(0).strip()
+        if sum(c.isdigit() for c in written) < _FEWEST_DIGITS:
+            continue
+        if _UNIT_AFTER.match(text[m.end() :]) or _labelled(text, m.start()):
+            continue
+        if (whole := try_normalise_phone(written, region)) is not None:  # "+971 050 123 4567"
+            return Found("phone", whole, written, sure=True)
+        return Found("phone", "", written, False, "incomplete")
+    return None
+
+
 def _valid_in(written: str, region: str) -> str | None:
     try:
         number = phonenumbers.parse(written, region)
@@ -676,10 +740,15 @@ def read_contact(text: str, region: str = "AE") -> ContactText:
     without = plain
     for _, f in emails:  # the digits of an address are never a phone
         without = without.replace(f.written, " " * len(f.written))
+    whatsapp, numbers = _whatsapp_apart(without, _phones(without, region))
+    phones = _kept(without, numbers)
+    if not phones and (odd := _incomplete(without, region)) is not None:
+        phones = (odd,)
     return ContactText(
         emails=_theirs(plain, _kept(plain, emails)),
-        phones=_theirs(without, _kept(without, _phones(without, region))),
+        phones=_theirs(without, phones),
         name=_name(without),
+        whatsapp=_theirs(without, (whatsapp,))[0] if whatsapp is not None else None,
     )
 
 

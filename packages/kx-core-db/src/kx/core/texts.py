@@ -320,6 +320,18 @@ _define(
     zh="确认一下\uff0c{phone} 是您的手机号码吗\uff1f",
     si="තහවුරු කිරීමට: {phone} ඔබගේ ජංගම දුරකථන අංකයද?",
 )
+_define(
+    "ai.phone_incomplete",
+    "ai",
+    "That phone number looks incomplete. Could you send it in full, with the country code?",
+    "#380 (26 Dec): the visitor wrote a number that is no complete phone number (+971 123): asked once for "
+    "that number.",
+    ar="يبدو أن رقم الهاتف غير مكتمل. هل يمكنك إرساله كاملاً مع رمز الدولة؟",
+    hi="यह फ़ोन नंबर अधूरा लगता है। क्या आप इसे देश के कोड के साथ पूरा भेज सकते हैं?",
+    ta="இந்தத் தொலைபேசி எண் முழுமையாக இல்லை போல் தெரிகிறது. நாட்டுக் குறியீட்டுடன் முழு எண்ணை அனுப்ப முடியுமா?",
+    zh="这个电话号码似乎不完整\u3002您能连同国家代码把完整号码发给我们吗\uff1f",
+    si="මෙම දුරකථන අංකය අසම්පූර්ණ බව පෙනේ. රටේ කේතය සමඟ සම්පූර්ණ අංකය එවිය හැකිද?",
+)
 # WP-H3 (15 Dec): the follow-up question after a fixed line, chosen from what the deal still needs
 _define(
     "ai.next_product",

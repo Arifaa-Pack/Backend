@@ -397,6 +397,7 @@ class FakeCrmGateway:
             "preferred_channel": patch.preferred_channel or c.preferred_channel,
             "email_ref": _ref("email", patch.email) or c.email_ref,
             "phone_ref": _ref("phone", patch.phone) or c.phone_ref,
+            "whatsapp_ref": _ref("phone", patch.whatsapp) or c.whatsapp_ref,
         }
         self.deal = self.deal.model_copy(update={"contact": c.model_copy(update=update)})
         return ContactOutcome(

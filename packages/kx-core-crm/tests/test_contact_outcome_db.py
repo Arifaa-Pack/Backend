@@ -10,11 +10,12 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from conftest import SALES_ID, assign, new_phone
-from sqlalchemy import select
+from conftest import SALES_ID, assign, ensure_seed, new_phone
+from sqlalchemy import func, select
 
 from kx.core.contracts import AiRole, ContactPatch, RequirementPatch
 from kx.core.db import Databases
+from kx.core.identity import recipient_hash
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
 from kx.crm.deps import CrmDeps
@@ -81,6 +82,7 @@ async def test_both_details_of_two_other_buyers_give_the_salespersons_work_conta
     phone, _ = await saved_buyer(gw, "Ahmed")
     _, email = await saved_buyer(gw, "Omar")
     deal = await visitor(gw)
+    await ensure_seed(databases)  # the salesperson: this file may run first
     await assign(databases, deal, SALES_ID)
     out = await gw.set_contact(deal, ContactPatch(phone=phone, email=email), ROLE)
     assert (out.phone, out.email, out.known_buyer) == ("registered", "registered", False)
@@ -131,3 +133,101 @@ async def test_a_wa_me_message_from_a_saved_buyers_number_moves_the_visit_to_the
     deal = await visitor(gw)
     await gw.link_whatsapp(deal, phone, AiRole.ORCHESTRATOR)
     assert (await gw.deal_context(deal)).contact.name == "Ahmed"  # the website buyer IS that saved buyer
+
+
+# ---------------------------------------------------------------- 26 Dec, #380
+async def _contact_of(databases: Databases, deal: uuid.UUID) -> m.Contact:
+    async with databases.transaction(LogicalDb.CRM) as s:
+        return (
+            await s.execute(
+                select(m.Contact)
+                .join(m.Deal, m.Deal.primary_contact_id == m.Contact.id)
+                .where(m.Deal.id == deal)
+            )
+        ).scalar_one()
+
+
+async def _name_notes(databases: Databases, deal: uuid.UUID) -> list[str]:
+    async with databases.transaction(LogicalDb.CRM) as s:
+        rows = await s.execute(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == deal))
+        return [t for t in rows.scalars() if t and ("another name" in t or "the name is now" in t)]
+
+
+async def test_the_first_name_stays_and_the_salesperson_has_one_note(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """Live test C-07 / C-13 (23 Dec): Robert, then "I'm Ali from ABC Trading", renamed the buyer silently."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    await gw.set_contact(deal, ContactPatch(name="Robert", phone=new_phone()), ROLE)
+    for _ in range(2):  # the AI saves every detail together each time
+        assert (await gw.set_contact(deal, ContactPatch(name="Ali", company="ABC Trading"), ROLE)).name_kept
+    assert (await gw.deal_context(deal)).contact.name == "Robert"
+    (note,) = await _name_notes(databases, deal)
+    assert "another name in this chat: Ali" in note and "Robert stays on record" in note
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "corrected", "kept"),
+    [
+        ("Robert", "Robert Smith", None, "Robert Smith"),  # the same name, more fully
+        ("Robert Smith", "robert", None, "Robert Smith"),  # and shorter
+        ("Mohamed", "Mohammed", None, "Mohammed"),  # one letter better
+        ("Ali", "Ala", None, "Ali"),
+        ("Robert", "Rupert", True, "Rupert"),  # "no, it is Rupert"
+    ],
+)
+async def test_the_same_name_or_a_correction_is_saved(
+    databases: Databases, deps: CrmDeps, first: str, then: str, corrected: bool | None, kept: str
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    await gw.set_contact(deal, ContactPatch(name=first), ROLE)
+    out = await gw.set_contact(deal, ContactPatch(name=then, name_corrected=corrected), ROLE)
+    assert (await gw.deal_context(deal)).contact.name == kept
+    assert out.name_kept is (kept == first and then == "Ala")
+    if corrected:
+        assert await _name_notes(databases, deal) == [
+            "Contact details captured: the name is now Rupert (before: Robert)"
+        ]
+
+
+async def test_a_name_read_from_the_address_gives_way_to_the_one_they_say(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("email", f"ahmed.khan@{uuid.uuid4().hex[:8]}.ae", None)
+    assert (await gw.deal_context(deal)).contact.name == "Ahmed Khan"  # #185
+    await gw.set_contact(deal, ContactPatch(name="Fatima Noor"), ROLE)
+    assert (await gw.deal_context(deal)).contact.name == "Fatima Noor"
+
+
+async def test_a_whatsapp_number_beside_the_phone_is_saved_with_no_consent(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    phone, whatsapp = new_phone(), new_phone()
+    out = await gw.set_contact(deal, ContactPatch(name="Sana", phone=phone, whatsapp=whatsapp), ROLE)
+    contact = await _contact_of(databases, deal)
+    assert (contact.phone_e164, contact.whatsapp_e164, out.phone) == (phone, whatsapp, "saved")
+    assert contact.preferred_channel is None
+    view = (await gw.deal_context(deal)).contact
+    assert view.phone_ref == recipient_hash("phone", phone)
+    assert view.whatsapp_ref == recipient_hash("phone", whatsapp)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        assert not await s.scalar(select(func.count()).where(m.Consent.contact_id == contact.id))
+
+
+async def test_another_buyers_whatsapp_number_is_never_copied(databases: Databases, deps: CrmDeps) -> None:
+    """One match is enough (#366): the visitor is recognised by it, like by a phone; with a phone of a third
+    buyer beside it, nothing is linked and the salesperson has the note."""
+    gw = CrmGatewayImpl(databases, deps)
+    whatsapp, phone = new_phone(), new_phone()
+    for name, value in (("Huda", whatsapp), ("Omar", phone)):
+        other = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+        await gw.set_contact(other, ContactPatch(name=name, phone=value), ROLE)
+    visit = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    await gw.set_contact(visit, ContactPatch(phone=phone, whatsapp=whatsapp), ROLE)
+    contact = await _contact_of(databases, visit)
+    assert (contact.phone_e164, contact.whatsapp_e164, contact.full_name) == (None, None, None)

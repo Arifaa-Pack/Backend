@@ -14,7 +14,7 @@ import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Final, Literal
 
@@ -97,6 +97,7 @@ from kx.core.metrics import emit_metric
 from kx.core.optout import CHANNEL_SCOPE, StopMatch, where_said
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
+from kx.core.visible_text import visible_text
 
 log = get_logger(__name__)
 
@@ -277,6 +278,7 @@ class InboundTurn:
     contact_notes: tuple[str, ...] = ()
     confirm_question: str | None = None
     confirm_value: str | None = None
+    passed_on: bool = False  # #380: the reader already gave our salesperson a card about this message
 
 
 def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None:
@@ -545,6 +547,7 @@ class AgentService:
         frame every turn (outcome, route, tokens, tools, guard results; the texts with KX_LOG_CONTENT), so a
         tester sees why a buyer got an answer, a holding line, a hand-over or nothing at all."""
         started = time.perf_counter()
+        turn = replace(turn, text=visible_text(turn.text))  # #380: hidden characters never reach the AI
         with (
             bound_ids(deal_ref=turn.deal_id, channel=turn.channel),
             self.tracer.turn(  # WP-G15: the whole turn as one Phoenix trace
@@ -687,6 +690,7 @@ class AgentService:
             confirm_value=turn.confirm_value,
         )
         ctx.log.site_actions.extend(turn.site_actions)
+        ctx.log.passed_on = turn.passed_on
         if looks_like_injection(turn.text):
             # D8: phones and emails are masked before the flag is stored (retention cannot reach every copy)
             flagged = mask_pii(turn.text[:200])

@@ -200,6 +200,8 @@ FIXES: Final[dict[str, str]] = {
     "connection dropped): the answer still goes out; nothing to do",
     "question_read_failed": "the FAST model did not say whether the reply repeats a question (#375), so the "
     "reply went out as the AI wrote it: only its cost of one reading; check the FAST model when it repeats",
+    "product_choice_read_failed": "the FAST model did not say whether the buyer chose the product the AI was "
+    "about to save (#380), so it was not saved and the AI asks which one; check that model when it repeats",
     "team_not_told": "the AI told the buyer that our team will answer, and the CRM did not open the card "
     "(#376): the exception above says why; raise the question on the deal by hand",
     "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "

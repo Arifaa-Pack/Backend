@@ -25,6 +25,8 @@ import unicodedata
 from dataclasses import dataclass, replace
 from typing import Final, Literal
 
+from kx.core.visible_text import visible_text
+
 Kind = Literal["opt_out", "channel_stop", "context", "none"]
 VoiceKind = Literal["wait", "end_call", "phone_stop", "unclear", "none"]
 Scope = Literal["all", "whatsapp", "email", "phone", "telegram"]
@@ -67,7 +69,8 @@ def _edge(ch: str) -> bool:
 
 def normalise(text: str) -> str:
     """Case-fold, unify apostrophes, collapse spaces, trim punctuation at the ends ("Stop." == "stop")."""
-    t = _SPACES.sub(" ", unicodedata.normalize("NFKC", text).translate(_APOSTROPHES).casefold())
+    plain = unicodedata.normalize("NFKC", visible_text(text))
+    t = _SPACES.sub(" ", plain.translate(_APOSTROPHES).casefold())
     start, end = 0, len(t)
     while start < end and _edge(t[start]):
         start += 1

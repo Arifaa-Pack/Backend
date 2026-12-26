@@ -110,7 +110,8 @@ def contact_view(c: Contact, company: Company | None) -> ContactView:
         phone_kind=phone_kind(number) if (number := c.whatsapp_e164 or c.phone_e164) else None,
         quote_channel=_quote_channel(c),
         email_ref=_ref("email", c.email),
-        phone_ref=_ref("phone", c.whatsapp_e164 or c.phone_e164),
+        phone_ref=_ref("phone", c.phone_e164 or c.whatsapp_e164),
+        whatsapp_ref=_ref("phone", c.whatsapp_e164),
         confirmed=identity.is_confirmed(c),  # #179: the double tick
     )
 

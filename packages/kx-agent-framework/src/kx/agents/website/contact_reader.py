@@ -12,6 +12,8 @@ Now every website message (chat and voice) is read first, in three layers:
    spelled out, several given, a number without its country code, or an "@" the rules could not read. Its
    answer is checked by the rules again; it is saved without a question only when both agree on exactly what
    the visitor wrote. A correction ("gmial" -> "gmail") is never saved silently.
+   Someone else's address ("send the quote to my manager, boss@firm.com", #380) is not asked about: unless
+   the model is sure it is the visitor's own, the salesperson gets it as a question to decide on.
 3. **One question.** A doubt that remains becomes the turn's question, a fixed editable text ("Just to
    confirm, is ... your email address?"), asked once. The visitor's next message is read as yes (saved), no
    (the assistant asks for the right one) or a new address (read again); no answer clears it (never asked
@@ -45,7 +47,7 @@ from kx.agents.runtime.runs import UsageMeter
 from kx.agents.tracing.service import current_trail
 from kx.core.causes import FIXES, with_why
 from kx.core.contact_text import ContactText, Found, answer_to_check, check_email, read_contact
-from kx.core.contracts import AiRole, ContactPatch, CrmGateway, DealContext
+from kx.core.contracts import AiRole, ChangeField, ContactPatch, CrmGateway, DealContext
 from kx.core.db import Databases
 from kx.core.logging import content, get_logger
 from kx.core.settings import LogicalDb
@@ -88,6 +90,7 @@ class ContactCheck:
     confirm: str | None = None  # the fixed question, when a doubt remains
     value: str | None = None  # the address or number it is about
     pending: dict[str, Any] | None = None
+    passed_on: bool = False  # #380: our salesperson got a card about someone else's address
 
 
 @dataclass
@@ -113,7 +116,9 @@ class ContactReader:
             doubt = Found(
                 "email", "", text.strip()[:200], sure=False, doubt="odd_address"
             )  # the model reads it
-        if doubt is not None and asked & {doubt.value, doubt.suggestion or doubt.value}:
+        if doubt is not None and asked & (
+            {doubt.value, doubt.suggestion or doubt.value, doubt.written} - {""}
+        ):
             await self._insisted(deal_id, doubt, notes)  # asked once this visit: never again
             doubt = None
         log.info(
@@ -175,14 +180,14 @@ class ContactReader:
         (D-4 may refuse a typed phone or email that belongs to someone else)."""
         if not details:
             return set()
-        patch = ContactPatch(email=details.get("email"), phone=details.get("phone"), name=details.get("name"))
+        patch = ContactPatch.model_validate(details)
         try:
             await self.gateway.set_contact(deal_id, patch, ROLE)
             now = (await self.gateway.deal_context(deal_id)).contact
         except Exception as exc:  # a turn never fails on this: the assistant can still save it with its tool
             log.warning("website.contact_save_failed", how=how, **with_why({}, exc))
             return set()
-        lost = [k for k in ("email", "phone") if k in details and not stored(now, k, details[k])]
+        lost = [k for k in ("email", "phone", "whatsapp") if k in details and not stored(now, k, details[k])]
         if lost:
             notes.append(
                 f"The visitor's {' and '.join(lost)} could not be attached to this conversation yet: "
@@ -193,9 +198,10 @@ class ContactReader:
         kept = {k: v for k, v in details.items() if k not in lost}
         if kept:
             said = ", ".join(f"{k} {v}" for k, v in kept.items())
+            thanks = "Thank them for the number in two or three words. " if "phone" in kept else ""  # #380
             notes.append(
-                f"Saved from the visitor's own words ({how}): {said}. Never ask for these again; you may "
-                "mention them briefly."
+                f"Saved from the visitor's own words ({how}): {said}. {thanks}Never ask for these again; you "
+                "may mention them briefly."
             )
         log.info(
             "website.contact_saved",
@@ -219,6 +225,11 @@ class ContactReader:
     ) -> ContactCheck:
         """A doubt: the stronger model reads it; saved when the model and the rules agree on exactly what the
         visitor wrote, else asked once (the question is kept only once it is shown)."""
+        if doubt.doubt == "incomplete":  # #380: "+971 123": nothing to verify, ask for the whole number
+            question = self.prompts.phrase(Phrase.PHONE_INCOMPLETE, language)
+            log.info("website.contact_doubt", kind="phone", doubt="incomplete", asked=True)
+            current_trail().set(contact_doubt="phone:incomplete")
+            return ContactCheck(tuple(notes), question, None, {"asked": sorted(asked | {doubt.written})})
         # a slip, an unknown ending or a missing country code is always asked: the model cannot settle it
         asked_anyway = doubt.doubt in ("typo_domain", "no_country_code", "unknown_ending")
         reading = None if asked_anyway else await self._verify(text, doubt)
@@ -226,6 +237,9 @@ class ContactReader:
         if agreed is not None:
             await self._save(deal_id, {doubt.kind: agreed}, notes, how="model_checked")
             return ContactCheck(tuple(notes))
+        if doubt.doubt == "not_theirs":
+            told = await self._someone_else(deal_id, text, doubt, notes)
+            return ContactCheck(tuple(notes), passed_on=told)
         candidate = _candidate(reading, doubt)
         if candidate is None:  # nothing readable: the assistant asks in its own words
             notes.append(
@@ -250,6 +264,26 @@ class ContactReader:
         )
         current_trail().set(contact_doubt=f"{doubt.kind}:{doubt.doubt}")
         return ContactCheck(tuple(notes), confirm=question, value=candidate, pending=pending)
+
+    async def _someone_else(self, deal_id: uuid.UUID, text: str, doubt: Found, notes: list[str]) -> bool:
+        """#380 (26 Dec): "Send the quote to my manager, boss@othercompany.com" was answered with "is
+        boss@othercompany.com your email address?". The salesperson decides whether anything goes there."""
+        log.info("website.contact_someone_else", kind=doubt.kind, **content(value=doubt.value))
+        asked = ChangeField(field="question", requested=text.strip()[:500])
+        whose = f"{doubt.value} is someone else's {doubt.kind}, not the visitor's"
+        try:
+            await self.gateway.raise_change_request(deal_id, "question", text.strip()[:2000], (asked,), ROLE)
+        except Exception as exc:
+            log.warning("website.contact_someone_else_failed", **with_why({}, exc))
+            notes.append(
+                f"{whose}: never save it, never ask whether it is theirs, and promise nothing about it."
+            )
+            return False
+        notes.append(
+            f"{whose}: never save it and never ask whether it is theirs. Our salesperson has the request and "
+            "decides: say so in one short sentence, then go on. Do not raise it again yourself."
+        )
+        return True
 
     async def _verify(self, text: str, doubt: Found) -> ContactReading | None:
         if self.model is None:
@@ -357,6 +391,8 @@ def _sure(found: ContactText, deal: DealContext) -> dict[str, str]:
         out["email"] = found.email.value
     if found.phone is not None and found.phone.sure:
         out["phone"] = found.phone.value
+    if found.whatsapp is not None and found.whatsapp.sure:  # #380: beside the phone; never a chosen channel
+        out["whatsapp"] = found.whatsapp.value
     if found.name and not deal.contact.name:
         out["name"] = found.name
     return out

@@ -250,3 +250,66 @@ def test_no_input_can_stall_the_website(text: str) -> None:
     started = time.perf_counter()
     read_contact(text[:2000])
     assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "+971 123",  # the live test: dropped without a word
+        "my number is +971 50 123 45",
+        "call 00971 50 12",
+        "050 123 45",
+    ],
+)
+def test_a_number_that_is_not_complete_is_asked_about(text: str) -> None:
+    """#380 (26 Dec): the buyer believed we had their number."""
+    found = read_contact(text)
+    assert found.phone is not None
+    assert (found.phone.value, found.phone.sure, found.phone.doubt) == ("", False, "incomplete")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "we need +100 pcs",
+        "deliver by 05-12-2026",
+        "order 0045001",
+        "0.25 mm foil",
+        "8325 and 83120, 20,000 pieces",
+        "the code is +971",
+    ],
+)
+def test_figures_are_no_half_phone_number(text: str) -> None:
+    assert read_contact(text).phone is None
+
+
+def test_a_number_with_a_zero_too_many_is_the_number_it_means() -> None:
+    found = read_contact("+971 050 123 4567").phone
+    assert found is not None and (found.value, found.sure) == ("+971501234567", True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "my phone is +971501111111 and my WhatsApp is +971552222222",
+        "+971552222222 (WhatsApp), office +971501111111",
+        "WhatsApp number: +971552222222\nPhone: +971501111111",
+        "+971552222222 is my whatsapp and +971501111111 is for calls",
+        "رقم الواتساب هو +971552222222 والهاتف +971501111111",
+    ],
+)
+def test_a_phone_and_a_whatsapp_number_are_two_details_not_a_doubt(text: str) -> None:
+    """#380 (26 Dec): both are saved, with no question."""
+    found = read_contact(text)
+    assert [(f.value, f.sure) for f in found.phones] == [("+971501111111", True)]
+    assert found.whatsapp is not None and (found.whatsapp.value, found.whatsapp.sure) == (
+        "+971552222222",
+        True,
+    )
+
+
+def test_one_number_or_two_without_the_word_are_read_as_before() -> None:
+    one = read_contact("my whatsapp is +971501111111")
+    assert one.whatsapp is None and one.phone is not None and one.phone.sure
+    two = read_contact("+971501111111 or +971552222222")
+    assert two.whatsapp is None and two.phone is not None and two.phone.doubt == "several"

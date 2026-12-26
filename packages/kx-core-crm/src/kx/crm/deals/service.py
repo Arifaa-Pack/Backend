@@ -19,7 +19,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from kx.core import events as ev
 from kx.core.causes import FIXES
-from kx.core.contact_text import name_from_email_address
+from kx.core.contact_text import distance, name_from_email_address
 from kx.core.contracts import (
     Channel,
     ChannelLink,
@@ -1149,23 +1149,31 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
 
     Never linked (the salesperson gets a note and merges by hand): the phone and the email belong to two
     different buyers, or this buyer proved another phone or email of their own (they write from it). The
-    existing contact is never overwritten: only its empty fields are filled."""
+    existing contact is never overwritten: only its empty fields are filled. #380: a WhatsApp number beside
+    the phone is one more detail of theirs; the first name they gave stays on record."""
     contact = await contact_of(session, deal)
     phone, email = _typed(patch.phone, "phone"), _typed(patch.email, "email")
+    whatsapp = _typed(patch.whatsapp, "phone")
     taken: dict[str, Contact] = {}
-    for kind, value in (("phone", phone), ("email", email)):
-        other = await find_contact(session, kind, value) if value else None  # type: ignore[arg-type]
+    typed: tuple[tuple[str, IdentityKind, str | None], ...] = (
+        ("phone", "phone", phone),
+        (_WHATSAPP, "phone", whatsapp),
+        ("email", "email", email),
+    )
+    for label, kind, value in typed:
+        other = await find_contact(session, kind, value) if value else None
         if other is not None and other.id != contact.id:
-            taken[kind] = other
+            taken[label] = other
     known_only = False  # merged into an existing buyer: fill blanks, never overwrite
     if taken:
-        target = taken.get("phone") or taken["email"]
+        target = taken.get("phone") or taken.get(_WHATSAPP) or taken["email"]
         if _same_buyer(contact, target, taken, phone, email):
             contact, known_only = await _merge_into(session, deal, contact, target, actor), True
             identity.recognised(contact, _typed_kinds(contact, phone, email, patch.name))
         else:
             await _note_possible_match(session, deal, stub=contact, existing=target, taken=taken, actor=actor)
             phone = None if "phone" in taken else phone  # never copied onto a second contact
+            whatsapp = None if _WHATSAPP in taken else whatsapp
             email = None if "email" in taken else email
     identity.typed_again(contact, _typed_kinds(contact, phone, email, patch.name))
     before = _contact_facts(contact)
@@ -1173,12 +1181,17 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         contact.phone_e164 = phone
         if contact.source == "whatsapp" and contact.whatsapp_e164 is None:
             contact.whatsapp_e164 = phone
+    if whatsapp and not (contact.whatsapp_e164 and (known_only or contact.phone_status == "verified")):
+        contact.whatsapp_e164 = whatsapp  # never instead of the number they write to us from
     if email and not (known_only and contact.email):
         contact.email = email
     if phone and patch.timezone is None:
         settle_zone(contact)  # SRS §23 scenario 9: a +966 number means Riyadh hours
     if patch.name is not None and not (known_only and contact.full_name):
-        contact.full_name = patch.name
+        if _takes_name(contact, patch.name, corrected=bool(patch.name_corrected)):
+            contact.full_name = patch.name
+        else:
+            await _note_typed_name(session, deal, contact, patch.name, actor)
     for attr, key in (
         ("preferred_channel", "preferred_channel"),
         ("language", "language"),
@@ -1198,6 +1211,7 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         # one chat left nine "Contact details captured" lines on the deal
         log.debug("contact.unchanged", deal_ref=str(deal.id))
         return contact
+    renamed = before["name"] and before["name"] != after["name"]
     await record(
         session,
         actor,
@@ -1206,7 +1220,13 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         contact.id,
         before=before,
         after=after,
-        timeline=Timeline("contact", "Contact details captured", deal.id, contact.id),
+        timeline=Timeline(
+            "contact",
+            "Contact details captured"
+            + (f": the name is now {after['name']} (before: {before['name']})" if renamed else ""),
+            deal.id,
+            contact.id,
+        ),
     )
     return contact
 
@@ -1223,6 +1243,33 @@ def _typed_kinds(contact: Contact, phone: str | None, email: str | None, name: s
     return kinds
 
 
+def _name_words(name: str) -> set[str]:
+    return set(name.casefold().replace(".", " ").split())
+
+
+def _other_name(on_record: str | None, typed: str | None) -> bool:
+    """Another name than the one on record; the same one written shorter ("Robert", Robert Smith) is not."""
+    return bool(on_record and typed and typed.strip()) and not _name_words(typed or "") <= _name_words(
+        on_record or ""
+    )
+
+
+def _takes_name(contact: Contact, typed: str, *, corrected: bool) -> bool:
+    """#380 (26 Dec, Hamthan): the first name the buyer gave stays on record. "Robert", then "I'm Ali from ABC
+    Trading" in the same chat, renamed the buyer without a word. It changes when the buyer says the one we
+    have is wrong, for the same name written more fully or one letter better, and when we only read the first
+    one from the email address (#185)."""
+    now = contact.full_name
+    if not now or corrected:
+        return True
+    if contact.email and name_from_email_address(contact.email) == now:
+        return True
+    if not _other_name(now, typed):
+        return False
+    close = len(now) >= _SPELLING_FROM and distance(now.casefold(), typed.strip().casefold()) <= 1
+    return close or _name_words(now) <= _name_words(typed)
+
+
 def _typed(value: str | None, kind: Literal["phone", "email"]) -> str | None:
     """#231 (16 Dec): a typed phone or email as stored; a bad one is refused with reason `invalid` and a
     plain message saying how to write it (it used to be the normaliser's own words, with no reason)."""
@@ -1233,6 +1280,7 @@ def _contact_facts(contact: Contact) -> dict[str, str | None]:
     return {
         "name": contact.full_name,
         "phone": contact.phone_e164,
+        "whatsapp": contact.whatsapp_e164,
         "email": contact.email,
         "preferred_channel": contact.preferred_channel,
         "language": contact.language,
@@ -1266,6 +1314,8 @@ def _record_opt_ins(session: AsyncSession, contact: Contact, patch: ContactPatch
 
 
 BOTH_DETAILS_MUST_MATCH: Final = False  # v2 (#366): True needs the phone AND the email to match
+_WHATSAPP: Final = "WhatsApp number"  # #380: how a note names it
+_SPELLING_FROM: Final = 5  # letters: "Mohamed" and "Mohammed" are one name, "Ali" and "Ala" two
 
 
 def _same_buyer(
@@ -1333,7 +1383,8 @@ async def contact_outcome(
             salesperson_email=owner.email if owner else None,
         )
     await session.flush()
-    return ContactOutcome(phone=p_state, email=e_state, known_buyer=moved)
+    kept = _other_name(contact.full_name, patch.name)
+    return ContactOutcome(phone=p_state, email=e_state, known_buyer=moved, name_kept=kept)
 
 
 _OTHER_DETAIL_NOTE: Final = (
@@ -1345,9 +1396,17 @@ _OTHER_DETAIL_NOTE: Final = (
 async def _note_typed_name(
     session: AsyncSession, deal: Deal, contact: Contact, typed: str | None, actor: Actor
 ) -> None:
-    """#241 (16 Dec): the saved buyer stays (phone and email proved it); the name typed in this chat, when it
-    differs, is a note for the salesperson (the contact check confirms it with the buyer, #179)."""
-    if not typed or not contact.full_name or typed.strip().casefold() == contact.full_name.strip().casefold():
+    """#241 (16 Dec): the saved buyer stays; the name typed in this chat, when it differs, is a note for the
+    salesperson. #380 (26 Dec): the same for a second name in one chat. Written once per name: the AI saves
+    every detail together each time."""
+    if typed is None or not _other_name(contact.full_name, typed):
+        return
+    summary = (
+        f"The buyer gave another name in this chat: {typed.strip()[:200]}. {contact.full_name} stays on "
+        "record: check with them which is right."
+    )
+    known = exists().where(TimelineEvent.deal_id == deal.id, TimelineEvent.summary == summary)
+    if await session.scalar(select(known)):
         return
     await record(
         session,
@@ -1356,13 +1415,7 @@ async def _note_typed_name(
         "contact",
         contact.id,
         after={"typed_name": typed.strip()[:200]},
-        timeline=Timeline(
-            "note",
-            f"The visitor said their name is {typed.strip()[:200]}; the saved buyer is {contact.full_name} "
-            "(their details matched)",
-            deal.id,
-            contact.id,
-        ),
+        timeline=Timeline("note", summary, deal.id, contact.id),
     )
 
 

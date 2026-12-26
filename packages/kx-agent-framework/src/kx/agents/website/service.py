@@ -63,6 +63,7 @@ from kx.core.logging import content, get_logger
 from kx.core.optout import confirmation_text
 from kx.core.settings import LogicalDb
 from kx.core.signed import continued_deal
+from kx.core.visible_text import visible_text
 
 log = get_logger(__name__)
 
@@ -274,6 +275,7 @@ class WebsiteTurns:
         channel: Literal["web_chat", "web_voice"] = "web_chat",
         emit: Emit | None = None,
     ) -> WebTurn:
+        text = visible_text(text)  # #380: before anything reads it
         await self._probable_buyer(session_id, deal_id)  # #182: before `remember` marks the first turn
         context = await self.remember(session_id, context, engaged=True, turn=True)
         await self._greeting_into_chat(session_id, deal_id, language or "en")  # #233
@@ -305,6 +307,7 @@ class WebsiteTurns:
                 contact_notes=check.notes,
                 confirm_question=check.confirm,
                 confirm_value=check.value,
+                passed_on=check.passed_on,
             )
         )
         if manifest is not None:

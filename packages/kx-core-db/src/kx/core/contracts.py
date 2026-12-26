@@ -101,6 +101,7 @@ class ContactView(_Frozen):
     # shown to the AI (get_deal_context leaves them out).
     email_ref: str | None = None
     phone_ref: str | None = None
+    whatsapp_ref: str | None = None  # #380: their WhatsApp number, when it is another one than the phone
     confirmed: bool = False  # #179: the buyer confirmed the contact check (✓✓ in the CRM)
 
 
@@ -298,8 +299,19 @@ class RequirementPatch(BaseModel):
 
 class ContactPatch(BaseModel):
     name: str | None = None
+    # #380 (26 Dec): the first name stays on record; another one is the salesperson's to settle
+    name_corrected: bool | None = Field(
+        default=None,
+        description="True only when the buyer says the name we have is wrong or misspelled ('no, it is "
+        "Rupert, not Robert'); another name in the same chat alone is no correction",
+    )
     company: str | None = None
     phone: str | None = None
+    whatsapp: str | None = Field(
+        default=None,
+        description="Only when they gave a WhatsApp number that is another one than their phone. Saving it "
+        "is no choice of a channel and no consent",
+    )
     email: str | None = None
     preferred_channel: Literal["whatsapp", "email", "phone", "telegram"] | None = None
     language: str | None = None
@@ -337,6 +349,7 @@ class ContactOutcome(_Frozen):
 
     phone: Literal["saved", "registered", "none"] = "none"
     email: Literal["saved", "registered", "none"] = "none"
+    name_kept: bool = False  # #380: they gave another name; the first one stays, the salesperson has a note
     known_buyer: bool = False
     salesperson_phone: str | None = None
     salesperson_email: str | None = None
