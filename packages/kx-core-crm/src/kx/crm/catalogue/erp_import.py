@@ -56,7 +56,7 @@ from kx.crm.catalogue.items import (
     website_key,
 )
 from kx.crm.catalogue.variants import link_unlinked
-from kx.crm.models import ErpCost, Product, ProductCategory, StockItem, User, WebsiteProduct
+from kx.crm.models import ErpCost, Product, ProductCategory, StockItem, WebsiteProduct
 
 COLUMNS: Final = ("PartNo", "Item Description", "Brand", "Unit", "Quantity", "CostPrice", "Category")
 # #287 (16 Dec): the columns staff see as the file has them (never CostPrice: the cost is manager / MD only)
@@ -537,9 +537,7 @@ async def _tell_admin_and_manager(session: AsyncSession, report: ErpReport, acto
     and the manager (who set links by hand), once per distinct list."""
     if not report.unlinked and not report.link_warnings:
         return
-    people = [await staff.manager_user(session)]
-    admins = await session.execute(select(User).where(User.role == "admin", User.is_active).order_by(User.id))
-    people += list(admins.scalars())
+    people = await staff.catalogue_keepers(session)
     choose = sum(u.reason.startswith("two") for u in report.unlinked)
     text = (
         f"ERP import: {len(report.unlinked)} for-sale items have no website link ({choose} fit two products: "

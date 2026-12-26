@@ -1,6 +1,6 @@
 """`kx` entrypoint: api | worker | beat | voice | migrate | reindex | platform show | create-user | md | map |
-debug deal|recent | content import-site | catalogue import-erp | channels list|add | templates import |
-telegram info|set-webhook (one image; Coolify services api, worker, beat (exactly one), voice,
+debug deal|recent | content import-site | catalogue import-erp|not-on-website | channels list|add |
+templates import | telegram info|set-webhook (one image; services api, worker, beat (exactly one), voice,
 plus the one-off migrate job)."""
 
 from __future__ import annotations
@@ -297,19 +297,37 @@ def _map(args: argparse.Namespace) -> None:
 
 
 def _catalogue(args: argparse.Namespace) -> None:
-    """WP-C9 (D61), WP-D12 (#80, #92, #112): load Arifa's ERP stock list (CSV or .xlsx, the ERP's own columns)
-    into the CRM: every item (PartNo + Brand + Unit) and its stock; packing and raw material kept but not for
-    sale; for-sale items linked to their website product where it is safe (the admin and the manager are told
-    of the links to check); each item's cost kept for the manager and the MD only. Prices are never touched.
-    `--dry-run` saves nothing."""
+    """`import-erp <file>`: WP-C9 (D61), WP-D12 (#80, #92, #112): load Arifa's ERP stock list (CSV or
+    .xlsx, the ERP's own columns) into the CRM: every item (PartNo + Brand + Unit) and its stock; packing and
+    raw material kept but not for sale; for-sale items linked to their website product where it is safe (the
+    admin and the manager are told of the links to check); each item's cost kept for the manager and the MD
+    only. Prices are never touched.
+    `--dry-run` saves nothing.
+    `not-on-website`: #381 (26 Dec): the priced items the website does not show, which the AI cannot offer."""
     import pathlib  # noqa: PLC0415
     from datetime import UTC, datetime  # noqa: PLC0415
 
     from arifaa_pack import aio  # noqa: PLC0415
     from kx.core.db import Databases  # noqa: PLC0415
     from kx.core.settings import get_settings  # noqa: PLC0415
-    from kx.crm import Actor, erp_summary, import_erp  # noqa: PLC0415
+    from kx.crm import Actor, erp_summary, import_erp, not_on_website  # noqa: PLC0415
 
+    async def gaps() -> None:
+        dbs = Databases(get_settings(), only={LogicalDb.CRM})
+        try:
+            async with dbs.transaction(LogicalDb.CRM) as s:
+                found = await not_on_website(s, datetime.now(UTC))
+        finally:
+            await dbs.dispose()
+        print(f"priced items not on the website: {len(found)}")
+        for gap in found:
+            print(f"  {gap}")
+
+    if args.action == "not-on-website":
+        aio.run(gaps())
+        return
+    if not args.file:
+        raise SystemExit("import-erp needs the ERP file")
     data = pathlib.Path(args.file).read_bytes()
 
     async def run() -> None:
@@ -666,11 +684,16 @@ def main(argv: list[str] | None = None) -> None:  # noqa: PLR0915 - one parser p
     md.add_argument("action", choices=["transfer", "reset-mfa"])
     md.add_argument("--to", default=None, help="transfer: the email of the staff user who becomes the MD")
     md.set_defaults(fn=_md)
-    cg = sub.add_parser("catalogue", help="D61 CRM: import the ERP stock list (WP-C9, WP-D12)")
-    cg.add_argument("action", choices=["import-erp"])
+    cg = sub.add_parser(
+        "catalogue",
+        help="CRM: import the ERP stock list (D61), or list priced items not on the website (#381)",
+    )
+    cg.add_argument("action", choices=["import-erp", "not-on-website"])
     cg.add_argument(
         "file",
-        help="the ERP export (CSV or .xlsx): PartNo, Item Description, Brand, Unit, Quantity, CostPrice",
+        nargs="?",
+        help="import-erp: the ERP export (CSV or .xlsx): PartNo, Item Description, Brand, Unit, Quantity, "
+        "CostPrice",
     )
     cg.add_argument("--dry-run", action="store_true", help="show what would change, save nothing")
     cg.set_defaults(fn=_catalogue)

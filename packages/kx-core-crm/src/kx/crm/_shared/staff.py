@@ -44,6 +44,12 @@ async def manager_user(session: AsyncSession) -> User:
     return await first_active(session, "manager") or await md_user(session)
 
 
+async def catalogue_keepers(session: AsyncSession) -> list[User]:
+    """#92: who sets the links between ERP items and the website: the manager and the active admins."""
+    admins = await session.execute(select(User).where(User.role == "admin", User.is_active).order_by(User.id))
+    return [await manager_user(session), *admins.scalars()]
+
+
 async def owner_of(session: AsyncSession, deal: Deal) -> User | None:
     """The deal's salesperson, if assigned and active."""
     if deal.owner_user_id is None:

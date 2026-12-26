@@ -7,7 +7,7 @@
     4. CRM: made-up TEST prices for the items that have no price yet (they become quotable)
     5. test WhatsApp / e-mail channel accounts and message templates (the e-mail account is the stack's own
        sending address, KX_AUTO_SES__FROM_ADDRESS in its .env, or -SalesEmail)
-    6. prints what is in the databases now
+    6. prints what is in the databases now, and the priced items the website does not show (#381)
   Every step is safe to run again: what is already there is left alone.
 
 .EXAMPLE
@@ -166,5 +166,14 @@ try {
 } catch {
   Write-Host "  AI site map: could not read $ApiUrl/v1/content/manifest ($($_.Exception.Message))" -ForegroundColor Yellow
 }
+# #381: a priced item without a published website page: the AI cannot offer it (the 8325 of the 23 Dec tests)
+$gaps = docker exec $api kx catalogue not-on-website
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "  Priced items not on the website: not checked (this image has no such command yet)" -ForegroundColor Yellow
+} elseif (@($gaps).Count -gt 1) {
+  Write-Host "  WARNING: the AI cannot offer these items: they have a price, but the website does not show them." -ForegroundColor Yellow
+  $gaps | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow }
+  Write-Host "  Publish the page in the CMS, or link the item to its page on the CRM's catalogue screen." -ForegroundColor Yellow
+} else { Write-Host "  $gaps" }
 Write-Host ""
 Write-Host "Done. Reload the website and start a NEW chat: the assistant can now move the pages." -ForegroundColor Green

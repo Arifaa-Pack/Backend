@@ -35,6 +35,7 @@ def beat_schedule() -> dict[str, dict[str, Any]]:
         "automation.requeue_outbound": crontab(minute="*/5"),
         "crm.lost_proposals": crontab(minute=7, hour=4),  # 08:07 Dubai, start of staff hours
         "crm.closing_reminders": crontab(minute=9, hour=4),  # 08:09 Dubai: READY_TO_CLOSE reminders (#128)
+        "crm.website_gaps": crontab(minute=17, hour=4),  # 08:17 Dubai: priced, not on the website (#381)
         "crm.winback": crontab(minute=13, hour=5),  # 09:13 Dubai: win-back drafts 3 days after LOST (#232)
         "crm.price_staleness": crontab(minute=23, hour=5),  # 09:23 Dubai: quote expiry (v1), staleness (v2)
         # D48: prune plumbing rows, month partitions, archive to the file store (Interactions tier)

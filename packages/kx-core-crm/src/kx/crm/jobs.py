@@ -50,6 +50,7 @@ from kx.crm._shared import staff, telegram_chats
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
+from kx.crm.catalogue import website_gaps
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
 from kx.crm.deals import (
@@ -129,6 +130,16 @@ async def run_lost_proposals(rt: CrmRuntime) -> int:
         await empty_deals.close_empty(s, rt.deps)
     async with rt.databases.transaction(LogicalDb.CRM) as s:
         return await lost_proposals.propose_lost(s, rt.deps)
+
+
+async def run_website_gaps(rt: CrmRuntime) -> int:
+    """Daily: #381 (26 Dec) priced items the website does not show, which the AI cannot offer: the manager and
+    the admin hear of each one once."""
+    async with rt.databases.transaction(LogicalDb.CRM) as s:
+        new = await website_gaps.tell_new_gaps(s, rt.deps.now())
+    if new:
+        log.info("crm.website_gaps", new=new)
+    return new
 
 
 async def run_winback(rt: CrmRuntime) -> int:
@@ -688,6 +699,9 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
     async def winback_(_: datetime) -> int:
         return await run_winback(rt)
 
+    async def website_gaps_(_: datetime) -> int:
+        return await run_website_gaps(rt)
+
     async def retention_(_: datetime) -> dict[str, int]:
         return await run_retention(rt)
 
@@ -704,6 +718,7 @@ def periodic_jobs(rt: CrmRuntime) -> dict[str, Periodic]:
         "crm.lost_proposals": lost,
         "crm.closing_reminders": closing_,
         "crm.winback": winback_,
+        "crm.website_gaps": website_gaps_,
         "crm.retention": retention_,
         "crm.scheduled_reports": reports,
         "crm.fx_rates": fx_rates,

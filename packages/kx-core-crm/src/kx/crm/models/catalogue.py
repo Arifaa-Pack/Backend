@@ -87,6 +87,8 @@ class Product(SoftDeleted, Base):
     for_sale_override: Mapped[bool | None] = mapped_column(Boolean)
     link_warning: Mapped[str | None] = mapped_column(Text)
     link_manual: Mapped[bool] = mapped_column(Boolean, default=False)  # a person set the link (or "no link")
+    # #381 (26 Dec, crm_0051): when staff were told this priced item is not on the website; None = it is there
+    website_warned_at: Mapped[datetime | None] = mapped_column(TZ)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 

@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from kx.crm.catalogue.costs import below_cost
     from kx.crm.catalogue.items import brand_label, pack_size, unit_of
     from kx.crm.catalogue.variants import offered_item, one_item
+    from kx.crm.catalogue.website_gaps import website_gaps
     from kx.crm.catalogue.workbook import add_product
 
 _EXPORTS: dict[str, str] = {
@@ -24,9 +25,19 @@ _EXPORTS: dict[str, str] = {
     "unit_of": "kx.crm.catalogue.items",
     "offered_item": "kx.crm.catalogue.variants",
     "one_item": "kx.crm.catalogue.variants",
+    "website_gaps": "kx.crm.catalogue.website_gaps",  # #381: priced items the website does not show
 }
 
-__all__ = ["add_product", "below_cost", "brand_label", "offered_item", "one_item", "pack_size", "unit_of"]
+__all__ = [
+    "add_product",
+    "below_cost",
+    "brand_label",
+    "offered_item",
+    "one_item",
+    "pack_size",
+    "unit_of",
+    "website_gaps",
+]
 
 
 def __getattr__(name: str) -> Any:

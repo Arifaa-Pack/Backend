@@ -225,6 +225,9 @@ class ProductRow(_Row):
     # the largest quantity) and its currency; null when it has no price. Never the minimum price or the cost.
     list_price_from: Decimal | None = None
     currency: str | None = None
+    # #381 (26 Dec): the item has a price, but the website does not show it, so the AI cannot offer it:
+    # `not_linked` no website product fits it, `not_published` its page is not published; null = nothing to do
+    website_warning: Literal["not_linked", "not_published"] | None = None
 
     @model_validator(mode="after")
     def _unit_names(self) -> Self:
@@ -556,7 +559,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def products(
         s: Session, _: Staff, category: str | None = None, quotable: bool | None = None
     ) -> list[ProductRow]:
-        """§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state."""
+        """§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state;
+        #381: `website_warning` on a priced item the website does not show."""
         stmt = (
             select(Product).where(Product.deleted_at.is_(None)).order_by(Product.category_code, Product.sku)
         )
@@ -566,7 +570,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             stmt = stmt.where(Product.is_quotable.is_(quotable))
         items = list((await s.execute(stmt)).scalars())
         tiers = await current_tiers_many(s, [x.id for x in items], ctx.deps.now())
-        return [_with_list_price(ProductRow.model_validate(x), tiers.get(x.id, ())) for x in items]
+        gaps = await catalogue.website_gaps(s, items, {pid for pid, rows in tiers.items() if rows})
+        return [
+            _with_list_price(ProductRow.model_validate(x), tiers.get(x.id, ())).model_copy(
+                update={"website_warning": gaps.get(x.id)}
+            )
+            for x in items
+        ]
 
     @r.post("/products", response_model=ProductRow, status_code=201)
     async def add_product(body: ProductCreateIn, s: Session, p: HumanManager) -> ProductRow:
@@ -606,8 +616,14 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         Category and the ERP packing items whose description names its model (the 8342's outer cartons and
         lids; not for sale, staff only)."""
         found = await get_or_404(s, Product, product_id, "product not found")
+        tiers = await current_tiers_many(s, [found.id], ctx.deps.now())
+        gaps = await catalogue.website_gaps(s, [found], {pid for pid, rows in tiers.items() if rows})
         return ProductDetail.model_validate(found).model_copy(
-            update={"erp_category": found.erp_category, "packing_items": await _packing_items(s, found)}
+            update={
+                "erp_category": found.erp_category,
+                "packing_items": await _packing_items(s, found),
+                "website_warning": gaps.get(found.id),
+            }
         )
 
     async def _packing_items(s: AsyncSession, product: Product) -> list[PackingItemOut]:
