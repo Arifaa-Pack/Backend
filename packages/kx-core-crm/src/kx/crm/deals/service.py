@@ -826,6 +826,7 @@ async def _apply(
     corrected: str | None = None,
 ) -> DealRequirement:
     before = _req_snapshot(req)
+    counted = (req.quantity, req.pieces_per_unit or 1)
     if (day := data.get("needed_by")) is not None and day != req.needed_by:
         await _refuse_past_date(session, deal, day)
     held_pieces: Decimal | None = None
@@ -852,18 +853,22 @@ async def _apply(
         req.spec = {**req.spec, **spec}
     if (country := data.pop("delivery_country", None)) is not None:
         req.delivery_country = country.upper()
-    if "quantity" not in data and req.product_id and (pending := req.spec.get("units_pending")) is not None:
-        data["units"] = Decimal(str(pending))  # the item is matched now
-        req.spec = {k: v for k, v in req.spec.items() if k != "units_pending"}
-    elif "quantity" not in data and req.product_id and req.spec.get("cartons_pending") is not None:
-        data["quantity"], data["unit"] = Decimal(req.spec["cartons_pending"]), "carton"  # #372
+    waiting = _still_waiting(req.spec or {}, data)  # a figure that waits for the item to be known
+    req.spec = {k: v for k, v in (req.spec or {}).items() if k not in _WAITING}
+    if req.product_id is None:
+        req.spec = {**req.spec, **waiting}
+    elif (units := waiting.get("units_pending")) is not None:  # the item is matched now
+        data["units"] = Decimal(str(units))
+    elif (cartons := waiting.get("cartons_pending")) is not None:
+        data["quantity"], data["unit"] = Decimal(str(cartons)), "carton"  # #372
     elif held_pieces is not None and "quantity" not in data and "units" not in data:
         data["quantity"], data["unit"] = held_pieces, "pcs"
     if "quantity" in data or "unit" in data or "units" in data:
-        req.spec = {k: v for k, v in (req.spec or {}).items() if k != "cartons_pending"}
         await _in_units(session, req, data)
     for key, value in data.items():
         setattr(req, key, value)
+    if (req.quantity, req.pieces_per_unit or 1) != counted:
+        await _recount_cartons(session, req)
     req.captured_by = actor.id
     await session.flush()
     await record(
@@ -884,6 +889,75 @@ async def _apply(
         ),
     )
     return req
+
+
+_WAITING: Final = ("units_pending", "cartons_pending")
+
+
+def _still_waiting(spec: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """#372: "3 units" or "3 cartons" waits on the line until the item is known, then it is counted. The
+    buyer's newer figure replaces it ("no, 10,000 pieces": before, the 3 units came back as soon as the item
+    was matched). Another word for the same figure keeps it waiting in that word ("I mean cartons"), except
+    pieces and kg: those need no item, so the figure is counted now (`data`)."""
+    figure = next((spec[k] for k in _WAITING if spec.get(k) is not None), None)
+    if figure is None or "quantity" in data or "units" in data:
+        return {}
+    said = data.get("unit")
+    if not said:
+        return {k: spec[k] for k in _WAITING if spec.get(k) is not None}
+    base = catalogue.unit_of(said)
+    if base in ("pcs", "kg") and catalogue.pack_size(said) <= 1:
+        data["quantity"] = Decimal(str(figure))
+        return {}
+    return {"cartons_pending" if base == "carton" else "units_pending": figure}
+
+
+async def take_quoted_quantity(
+    session: AsyncSession,
+    deal: Deal,
+    req: DealRequirement,
+    *,
+    quantity: Decimal,
+    pieces_per_unit: int,
+    unit: str,
+    actor: Actor,
+) -> None:
+    """#368 (27 Dec): the enquiry's line says what the quotation says for it, after the salesperson edited the
+    quantity, the buyer confirmed another one or traded it in the negotiation. `quantity` counts units of
+    `pieces_per_unit` pieces as quoted; the line keeps the same pieces in the item's units of today (120 units
+    of 500 are 60 units of 1,000 after the pack was corrected, never 120)."""
+    product = await session.get(Product, req.product_id) if req.product_id else None
+    per = (
+        pricing.pieces_per_unit_of(product.carton_qty) if product is not None else (req.pieces_per_unit or 1)
+    )
+    held = pricing.quantity_in_unit(quantity, pieces_per_unit, per)
+    spec = {k: v for k, v in (req.spec or {}).items() if k not in (*_WAITING, "erp_units")}
+    size = catalogue.pack_size(product.erp_packing) if product is not None and per == 1 else Decimal(1)
+    if "erp_units" in (req.spec or {}) and size > 1 and held % size == 0:  # a kg pack: "4 rolls (100 kg)"
+        spec["erp_units"] = format((held / size).normalize(), "f")
+    if (held, per) == (req.quantity, req.pieces_per_unit or 1) and spec == (req.spec or {}):
+        return
+    before = _req_snapshot(req)
+    req.quantity, req.pieces_per_unit, req.spec = held, per, spec
+    req.unit = product.unit if product is not None else unit
+    await _recount_cartons(session, req)
+    req.captured_by = actor.id
+    await session.flush()
+    await record(
+        session,
+        actor,
+        "deal.requirement_updated",
+        "deal_requirement",
+        req.id,
+        before=before,
+        after=_req_snapshot(req),
+        timeline=Timeline(
+            "requirement",
+            f"Quantity as on the quotation: {line_text(req)}",
+            deal.id,
+            deal.primary_contact_id,
+        ),
+    )
 
 
 async def _refuse_past_date(session: AsyncSession, deal: Deal, day: date) -> None:
@@ -1005,6 +1079,48 @@ def _in_pcs(req: DealRequirement) -> bool:
     return (req.pieces_per_unit or 1) > 1 or catalogue.unit_of(req.unit) == "pcs"
 
 
+def _units_to_pack(
+    req: DealRequirement, quantity: Decimal, product: Product | None
+) -> tuple[Decimal, Decimal]:
+    """What goes into the shipping cartons: (pieces or kg in one unit, units). #362: a line in units says
+    them; a line in kg says the packs the buyer asked for, or they are worked out."""
+    if (req.pieces_per_unit or 1) > 1:
+        return Decimal(req.pieces_per_unit), quantity
+    size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
+    held = (req.spec or {}).get("erp_units")
+    return size, Decimal(str(held)) if held not in (None, "") else quantity / size
+
+
+def _whole_cartons(units: Decimal, per: Decimal) -> int:
+    return int((units / per).to_integral_value(rounding=ROUND_CEILING))
+
+
+_CARTON_PLAN: Final = frozenset({"carton_units", "carton_pcs", "cartons", "carton_plan", "carton_source"})
+
+
+async def _recount_cartons(session: AsyncSession, req: DealRequirement) -> None:
+    """#284 (27 Dec): the quantity changed, so the cartons are counted again with the same carton (500 units
+    in 25 cartons became 600 units, still "in 25 cartons"). The carton stays the one that was agreed: its
+    pieces do not change when the item's units do. A carton that holds no whole unit now is asked again."""
+    spec = req.spec or {}
+    if spec.get("cartons") is None or req.quantity is None:
+        return
+    product = await session.get(Product, req.product_id) if req.product_id else None
+    size, units = _units_to_pack(req, req.quantity, product)
+    per = Decimal(str(spec["carton_units"]))
+    if (req.pieces_per_unit or 1) > 1 and (pcs := spec.get("carton_pcs")):
+        in_todays_units = Decimal(str(pcs)) / size
+        if in_todays_units != per and in_todays_units % 1 != 0:
+            req.spec = {k: v for k, v in spec.items() if k not in _CARTON_PLAN}
+            return
+        per = in_todays_units
+    req.spec = {
+        **spec,
+        "carton_units": format(per.normalize(), "f"),
+        "cartons": _whole_cartons(units, per),
+    }
+
+
 async def plan_cartons(
     session: AsyncSession,
     deal: Deal,
@@ -1028,19 +1144,14 @@ async def plan_cartons(
     if req.quantity is None:
         raise RuleViolation("the quantity is not known yet: agree the units first", reason="no_quantity")
     product = await session.get(Product, req.product_id) if req.product_id else None
-    if (req.pieces_per_unit or 1) > 1:  # #362: the line is in units
-        size, units = Decimal(req.pieces_per_unit), req.quantity
-    else:
-        size = catalogue.pack_size(product.erp_packing) if product is not None else Decimal(1)
-        held = (req.spec or {}).get("erp_units")
-        units = Decimal(str(held)) if held not in (None, "") else req.quantity / size
+    size, units = _units_to_pack(req, req.quantity, product)
     per: Decimal | None = Decimal(units_per_carton) if units_per_carton else _product_carton(product, size)
     src: str = source if units_per_carton else "product"
     if not per:
         return None
     if per <= 0:
         raise RuleViolation("units per carton must be more than 0", reason="carton_size")
-    cartons = int((units / per).to_integral_value(rounding=ROUND_CEILING))
+    cartons = _whole_cartons(units, per)
     pieces_per_carton = int(per * size)
     status = "confirmed" if confirmed else "suggested"
     before = _req_snapshot(req)

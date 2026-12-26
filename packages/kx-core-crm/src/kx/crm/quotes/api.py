@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
     from kx.crm.quotes.buyer_changes import (
         WAITING,
-        Offer,
         can_price,
         follow_order,
         order_facts,
@@ -28,6 +27,7 @@ if TYPE_CHECKING:
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
+    from kx.crm.quotes.offers import Offer, newest_offer, offer_in, quantity_traded, rounds_of
     from kx.crm.quotes.pdf import (
         FileRemover,
         Letterhead,
@@ -59,7 +59,11 @@ _EXPORTS: dict[str, str] = {
     "GrantPolicy": "kx.crm.quotes.grants",
     # #368 (26 Dec): the quotation follows what the buyer changes in the chat
     "WAITING": "kx.crm.quotes.buyer_changes",
-    "Offer": "kx.crm.quotes.buyer_changes",
+    "Offer": "kx.crm.quotes.offers",
+    "newest_offer": "kx.crm.quotes.offers",
+    "offer_in": "kx.crm.quotes.offers",
+    "quantity_traded": "kx.crm.quotes.offers",
+    "rounds_of": "kx.crm.quotes.offers",
     "can_price": "kx.crm.quotes.buyer_changes",
     "day_words": "kx.crm.quotes.delivery",
     "follow_order": "kx.crm.quotes.buyer_changes",
@@ -131,16 +135,20 @@ __all__ = [
     "lines_of",
     "local_today",
     "manual_quote",
+    "newest_offer",
+    "offer_in",
     "order_facts",
     "outdated_quotes",
     "pieces_per_unit",
     "plain_spec",
     "priced_by_hand",
+    "quantity_traded",
     "recipient",
     "recipient_on",
     "request_quote",
     "revise_for_buyer",
     "revise_quote",
+    "rounds_of",
     "set_auto_refresh",
     "summary_caption",
     "summary_key",

@@ -112,7 +112,7 @@ async def list_deal(
     await gw.update_requirement(
         deal_id,
         RequirementPatch(
-            needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+            needed_by=date(2099, 1, 31),  # #319: the delivery date, for the automatic quotation
             product_sku=LIST_SKU,
             quantity=D(qty),
             unit="pcs",
@@ -156,7 +156,7 @@ async def test_dubai_quote_from_the_price_list(databases: Databases, deps: CrmDe
         )
         assert (v.incoterm, v.delivery_time_text, v.fx_rate, v.delivery_estimate_id) == (
             "EXW",
-            "By 31 January 2027",  # #368: the date the buyer gave, for the salesperson to verify
+            "By 31 January 2099",  # #368: the date the buyer gave, for the salesperson to verify
             None,
             None,
         )
@@ -278,7 +278,7 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
             D("16566.20"),  # 140 units x AED 118.33 (the SRS's 16,569.00 rounded the piece price to 0.2367)
         )
         assert snap is not None and snap.min_price == D("115.00")
-        assert v.delivery_time_text == "By 31 January 2027"
+        assert v.delivery_time_text == "By 31 January 2099"
         deal = await deals.get_deal(s, deal_id)
         # #104: agreed in chat is not READY_TO_CLOSE; Approval 2 of the final quote moves it
         assert (deal.stage, deal.concessions_used, deal.low_ask_count) == ("NEGOTIATION", 2, 1)

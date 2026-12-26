@@ -64,10 +64,14 @@ from kx.crm.pricing.api import (
 from kx.crm.pricing.api import evaluate_counter as engine_counter
 from kx.crm.quotes.api import (
     ISSUED,
+    Offer,
     costs_of,
     create_final_version,
     latest_version,
     local_today,
+    offer_in,
+    quantity_traded,
+    rounds_of,
     tiers_of,
 )
 from kx.crm.rules import PauseReason, round_verdict
@@ -84,6 +88,7 @@ class LadderNegotiation:
     line: QuoteLine
     state: LadderState | None
     tiers: tuple[PriceTier, ...]  # the line's price-list version, list prices in the quote currency
+    offer: Offer | None = None  # our newest offer: a ladder step or the manager's price
 
 
 async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | None:
@@ -92,30 +97,14 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
     if version is None:
         return None
     line, snap = (await tiers_of(session, version.id))[0]
+    rounds = await rounds_of(session, version.id)
+    offer = offer_in(rounds, line)
     if snap is None:
-        return LadderNegotiation(version, line, None, ())
+        return LadderNegotiation(version, line, None, (), offer)
     # top = the line's own price, so a quote the salesperson edited inside the range never re-opens higher;
     # #151 / #362: the line's prices are per its unit (1,000 pcs for an item sold in packs), steps in fils
     pack = line.pieces_per_unit
     ladder = ladder_between(line.unit_price, min(snap.min_price, line.unit_price), snap.max_steps)
-    rounds = list(
-        (
-            await session.execute(
-                select(NegotiationRound)
-                .where(NegotiationRound.deal_id == deal.id, NegotiationRound.quote_version_id == version.id)
-                .order_by(NegotiationRound.round_no)
-            )
-        ).scalars()
-    )
-    offers = [r.offered_unit_price for r in rounds if r.offered_unit_price is not None]
-    # the quantity the final quote is drafted with: the quote's, or more when the buyer traded or accepted
-    # more (an accepted larger quantity in the same tier is the buyer's order, 4 Dec audit)
-    traded_qty = [
-        r.buyer_ask_quantity
-        for r in rounds
-        if (r.traded_for == "quantity_increase" or r.verdict == "accepted")
-        and r.buyer_ask_quantity is not None
-    ]
     fx = snap.fx_rate_to_aed
     # #362: the price list in the line's unit (a line issued in pieces before 26 Dec reads a list in units)
     tiers = tuple(
@@ -134,15 +123,15 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
     state = LadderState(
         ladder=ladder,
         steps_used=sum(1 for r in rounds if r.traded_for is not None),
-        current_offer=offers[-1] if offers else line.unit_price,
-        base_quantity=max([line.quantity, *traded_qty]),
+        current_offer=line.unit_price if offer is None else offer.unit_price,
+        base_quantity=quantity_traded(rounds, line),  # what the final quote is drafted with
         low_ask_count=deal.low_ask_count,
         tier_id=snap.price_tier_id,
         currency=version.currency,
         pieces_per_unit=pack,
         unit=line.unit,
     )
-    return LadderNegotiation(version, line, state, tiers)
+    return LadderNegotiation(version, line, state, tiers, offer)
 
 
 async def steps_left(session: AsyncSession, deal: Deal, s: BusinessSettings) -> int:
@@ -168,8 +157,9 @@ async def agreed_terms(
         neg = await load_ladder(session, deal)
         if neg is None:
             return None
-        if neg.state is None:
-            return neg.version, neg.line.unit_price, neg.line.quantity
+        if neg.state is None:  # priced by hand: no ladder, but the manager may have set a special price
+            offer = neg.offer or Offer(neg.line.unit_price, neg.line.quantity)
+            return neg.version, offer.unit_price, offer.quantity
         return neg.version, neg.state.current_offer, neg.state.base_quantity
     cost = await load_state(session, deal, s)
     if cost is None:

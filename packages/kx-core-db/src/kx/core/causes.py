@@ -305,6 +305,9 @@ FIXES: Final[dict[str, str]] = {
     "pick a date between its neighbours, or move that one first",
     "price_list_gap": "the item has only this price list, and the new date is in the future, so it would "
     "have no price until then (#364): keep it and add the new prices with that date (POST with valid_from)",
+    "price_list_units": "the item's pieces per unit changed, and this price list still counts the old unit "
+    "(#362): add the price with a valid-from date of its own (POST with valid_from), and the other tiers are "
+    "converted to the new unit",
     "tier_bounds": "the tier's highest quantity is below its lowest: correct max_qty (empty = no upper "
     "limit)",
     "price_list_rows": "the uploaded price list has bad rows (the answer lists row, field and error): "

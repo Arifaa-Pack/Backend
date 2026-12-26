@@ -116,7 +116,7 @@ async def test_a_price_lists_start_date_can_be_changed_for_all_its_quantities(
         s.add(product)
         await s.flush()
         url = f"/v1/products/{product.id}/price-tiers"
-    low = {"min_qty": "5", "max_qty": "9", "list_price": "320", "valid_from": "2027-02-01T00:00:00Z"}
+    low = {"min_qty": "5", "max_qty": "9", "list_price": "320", "valid_from": "2099-02-01T00:00:00Z"}
     first = (await client.post(url, json=low)).json()
     await client.post(url, json={**low, "min_qty": "10", "max_qty": None, "list_price": "300"})
 

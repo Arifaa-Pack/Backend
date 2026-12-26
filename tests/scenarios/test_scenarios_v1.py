@@ -280,7 +280,7 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
     assert cr[1] == [
         {
             "field": "delivery_time",
-            "current": "By 31 January 2027",  # #368: the quotation carries the date the buyer asked for
+            "current": "By 31 January 2099",  # #368: the quotation carries the date the buyer asked for
             "requested": "5 days",
         }
     ]
@@ -402,7 +402,7 @@ async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
         await w.gw.update_requirement(
             deal_id,
             RequirementPatch(
-                product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31), delivery_country="SA"
+                product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31), delivery_country="SA"
             ),
             AiRole.LEAD_QUALIFICATION,
         )

@@ -79,6 +79,7 @@ from kx.crm.pricing.api import (
 from kx.crm.quotes import grants
 from kx.crm.quotes.delivery import Delivery, delivery_for, wanted_by
 from kx.crm.quotes.issuing import lines_of, local_today
+from kx.crm.quotes.order_lines import save_on_deal
 from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import QUOTABLE_STAGES
 
@@ -141,7 +142,8 @@ class KeptPrice:
     """#368 (26 Dec, Q3): the price a revision the buyer asked for keeps while the quantity stays in the same
     price tier: the quotation's own price, or the last one our system offered or a manager approved for at
     least that quantity. Never the buyer's own counter-price. Per `pieces_per_unit` pieces, in the quotation's
-    currency; `quantity` counts the same units."""
+    currency; `offer_quantity` counts the same units. `before`: what the buyer was quoted before this one, for
+    a quantity that goes back to its tier."""
 
     product_id: uuid.UUID | None
     tier_id: uuid.UUID | None
@@ -150,17 +152,22 @@ class KeptPrice:
     currency: str
     offer: Decimal | None = None
     offer_quantity: Decimal | None = None
+    before: KeptPrice | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class DraftPlan:
-    """#368: how a version that follows the buyer's change is drafted. `into`: rewrite this version, which
-    still waits for approval, instead of adding another one; `keep`: per product line, in order; `change`:
-    what the buyer changed (for the approver)."""
+    """#368: how a version that follows an earlier one is drafted. `into`: rewrite this version, which still
+    waits for approval, instead of adding another one; `keep`: the prices the buyer has, per product line, in
+    order; `change`: what the buyer changed (for the approver); `currency` and `incoterm`: those of the
+    quotation it follows (before, a revision fell back to the country's currency and the standard delivery
+    terms, whatever the salesperson had quoted)."""
 
     into: QuoteVersion | None = None
     keep: tuple[KeptPrice, ...] = ()
     change: str | None = None
+    currency: str | None = None
+    incoterm: str | None = None
 
 
 def _cost_snapshot(inp: PricingInputs, pl: PricedLine) -> QuoteLineCost:
@@ -510,24 +517,43 @@ class _ListLine:
         return q(self.unit_price * self.inputs.line.quantity, MONEY_PLACES)
 
 
-async def _quoted_at(session: AsyncSession, i: ListPricingInputs, kept: KeptPrice | None) -> Decimal:
-    """#368 (Q3): the tier's list price, or the price the buyer already has from us while the quantity stays
-    in the same tier (never above today's list price). An offer made for a larger quantity is not kept for a
-    smaller one."""
-    listed = i.line.unit_price
-    if kept is None or kept.tier_id is None or kept.product_id != i.product.id:
-        return listed
-    band = await session.get(ProductPriceTier, kept.tier_id)
-    if band is None:
-        return listed
-    held = quantity_in_unit(i.line.quantity, i.pieces_per_unit, band.pieces_per_unit)
-    if held < band.min_qty or (band.max_qty is not None and held > band.max_qty):
-        return listed
-    price = kept.unit_price
-    if kept.offer is not None and kept.offer_quantity is not None:
-        asked = quantity_in_unit(i.line.quantity, i.pieces_per_unit, kept.pieces_per_unit)
-        price = kept.offer if asked >= kept.offer_quantity else price
-    return min(q(price_in_unit(price, kept.pieces_per_unit, i.pieces_per_unit), UNIT_PRICE_PLACES), listed)
+def _kept_for(keep: Sequence[KeptPrice], n: int, product_id: uuid.UUID | None) -> KeptPrice | None:
+    """The price held for the n-th product line: the one in its place when it is the same product, else the
+    only one of that product (a line was added or taken away)."""
+    if n < len(keep) and keep[n].product_id == product_id:
+        return keep[n]
+    same = [k for k in keep if k.product_id == product_id]
+    return same[0] if len(same) == 1 else None
+
+
+async def _price_held(
+    session: AsyncSession,
+    kept: KeptPrice | None,
+    *,
+    quantity: Decimal,
+    pieces_per_unit: int,
+    currency: str,
+    listed: Decimal,
+) -> Decimal | None:
+    """#368 (Q3): the price the buyer already has from us, while the quantity stays in the same price tier:
+    never above `listed`, today's list price. An offer made for a larger quantity is not kept for a smaller
+    one. None when no earlier price covers this quantity: the list price counts."""
+    while kept is not None:
+        band = await session.get(ProductPriceTier, kept.tier_id) if kept.tier_id is not None else None
+        if band is None or kept.currency != currency or not _in_band(band, quantity, pieces_per_unit):
+            kept = kept.before
+            continue
+        price = kept.unit_price
+        if kept.offer is not None and kept.offer_quantity is not None:
+            asked = quantity_in_unit(quantity, pieces_per_unit, kept.pieces_per_unit)
+            price = kept.offer if asked >= kept.offer_quantity else price
+        return min(q(price_in_unit(price, kept.pieces_per_unit, pieces_per_unit), UNIT_PRICE_PLACES), listed)
+    return None
+
+
+def _in_band(band: ProductPriceTier, quantity: Decimal, pieces_per_unit: int) -> bool:
+    held = quantity_in_unit(quantity, pieces_per_unit, band.pieces_per_unit)
+    return band.min_qty <= held and (band.max_qty is None or held <= band.max_qty)
 
 
 def _aed_warning(inputs: Sequence[ListPricingInputs], fx: Decimal, total: Decimal) -> str:
@@ -541,21 +567,28 @@ def _aed_warning(inputs: Sequence[ListPricingInputs], fx: Decimal, total: Decima
     return f" AED reference {reference:,.2f} vs AED list {q(listed, MONEY_PLACES):,.2f} (rounding, #8)."
 
 
-def _list_summary(lines: Sequence[_ListLine], currency: str, total: Decimal) -> str:
+async def _list_summary(
+    session: AsyncSession, drafts: Sequence[DraftLine], currency: str, total: Decimal
+) -> str:
     """Approval-card summary for the salesperson (staff-only: may name the minimum, §11.3). #362: in the
     item's units, prices per unit ("6 units (6,000 pcs) x ALC-750 @ AED 320.00 per unit")."""
     parts = []
-    for ln in lines:
-        i = ln.inputs
-        source = (
-            f"the price the buyer already has; list price {currency} {plain(i.line.unit_price)}"
-            if ln.kept
-            else "list price"
-        )
+    for d in drafts:
+        p, listed = d.priced, d.tier
+        if getattr(p, "line_type", "product") != "product":
+            continue
+        product = await session.get(Product, p.product_id) if p.product_id is not None else None
+        pieces = getattr(p, "pieces_per_unit", 1)
+        if listed is None:
+            source = "priced by hand"
+        else:
+            source = f"list price; minimum {currency} {plain(listed.min_price)}"
+            if p.unit_price != listed.list_price:
+                source = f"kept from the earlier quotation; list price {currency} {plain(listed.list_price)}"
+                source += f"; minimum {currency} {plain(listed.min_price)}"
         parts.append(
-            f"{units_label(i.line.quantity, i.pieces_per_unit, i.product.unit)} x {i.product.sku} @ "
-            f"{currency} {plain(ln.unit_price)} {per_words(i.pieces_per_unit, i.product.unit, short=True)} "
-            f"({source}; minimum {currency} {plain(i.snapshot_min)})"
+            f"{units_label(p.quantity, pieces, p.unit)} x {p.description if product is None else product.sku}"
+            f" @ {currency} {plain(p.unit_price)} {per_words(pieces, p.unit, short=True)} ({source})"
         )
     parts.append(f"Total {currency} {display(total, currency):,}")
     return "\n".join(parts)
@@ -575,19 +608,24 @@ async def _request_list_quote(
     """v1 (D6, §11.1): every line at its tier's list price, converted at the day's FX, VAT by country. #368:
     a change the buyer confirmed keeps the price they already have in the same tier. Returns the version and
     whether a kept price is below the minimum (the manager approves it first, D3)."""
-    currency = s.quote_currency(reqs[0].delivery_country, "AED")
+    currency = plan.currency or s.quote_currency(reqs[0].delivery_country, "AED")
     try:
         fx, fx_date = await fx_with_date(session, currency, now.date())
     except RuleViolation:  # #6: no stored rate for that currency yet: the central currency, never a guess
         currency, (fx, fx_date) = "AED", (Decimal(1), None)
     deal.currency = currency
     inputs = [await list_pricing_inputs(session, r, quote_fx=fx, now=now) for r in reqs]
-    keep = [k if k.currency == currency else None for k in plan.keep]
-    keep += [None] * (len(inputs) - len(keep))
-    lines = [
-        _ListLine(i, await _quoted_at(session, i, k))
-        for i, k in zip(inputs, keep[: len(inputs)], strict=True)
-    ]
+    lines: list[_ListLine] = []
+    for n, i in enumerate(inputs):
+        price = await _price_held(
+            session,
+            _kept_for(plan.keep, n, i.product.id),
+            quantity=i.line.quantity,
+            pieces_per_unit=i.pieces_per_unit,
+            currency=currency,
+            listed=i.line.unit_price,
+        )
+        lines.append(_ListLine(i, i.line.unit_price if price is None else price))
     special = any(ln.kept and ln.unit_price < ln.inputs.snapshot_min for ln in lines)
     drafts = [
         DraftLine(
@@ -634,11 +672,11 @@ async def _request_list_quote(
         fx=fx,
         drafts=drafts,
         vat=vat,
-        incoterm=s.default_incoterm,
+        incoterm=plan.incoterm or s.default_incoterm,
         lane_id=None,
         s=s,
         language=contact.language,
-        summary=_list_summary(lines, currency, total)
+        summary=await _list_summary(session, drafts, currency, total)
         + ("" if any(ln.kept for ln in lines) else _aed_warning(inputs, fx, total)),
         estimate_id=None,
         actor=actor,
@@ -828,6 +866,9 @@ async def create_final_version(
             )
         )
     contact = await deal_svc.contact_of(session, deal)
+    if quantity != first.quantity:  # traded in the negotiation: the enquiry says the agreed quantity too
+        products = [ln for ln, _ in priced if ln.line_type == "product"]
+        await save_on_deal(session, deal, products, {first.line_no: quantity}, actor)
     await retire_live(session, quote, now)
     version = await _insert_version(
         session,
@@ -1164,13 +1205,17 @@ async def _revised_line(
     old_snap: QuoteLineTier | None,
     e: LineEdit,
     *,
+    held: KeptPrice | None,
+    buyers_change: bool,
+    currency: str,
     old_fx: Decimal,
     fx: Decimal,
     s: BusinessSettings,
     now: datetime,
 ) -> tuple[DraftLine, bool]:
     """One product line of a revision with the salesperson's edit, and whether its price needs the manager
-    (below the minimum, or a catalogue product with no tier, D7)."""
+    (below the minimum, or a catalogue product with no tier, D7). #368: another quantity the buyer asked for
+    keeps the price they have from us (`held`) in its tier, else the list price counts."""
     rebased = fx != old_fx
     snap = old_snap
     old_price = q(line.unit_price * old_fx / fx, Decimal("0.000001")) if rebased else line.unit_price
@@ -1182,6 +1227,20 @@ async def _revised_line(
         # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
         snap = await _tier_snapshot(session, line.product_id, qty, line.pieces_per_unit, fx=fx, s=s, now=now)
     new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
+    if buyers_change and qty != line.quantity and e.unit_price is None:
+        if snap is None:
+            raise PricingNeeded(
+                f"line {line.line_no}: the price list has no price for this quantity", reason="outside_tiers"
+            )
+        kept = await _price_held(
+            session,
+            held,
+            quantity=qty,
+            pieces_per_unit=line.pieces_per_unit,
+            currency=currency,
+            listed=snap.list_price,
+        )
+        new_tier, price = True, snap.list_price if kept is None else kept
     total = (
         line.line_total
         if not rebased and (price, qty) == (line.unit_price, line.quantity)
@@ -1284,6 +1343,54 @@ def _tier_price(
     return moved, (new.list_price if moved and new is not None and not edited else price)
 
 
+@dataclass(frozen=True, slots=True)
+class _RevisedLines:
+    drafts: list[DraftLine]
+    recounted: dict[int, Decimal]  # the lines with another quantity, by the base version's line number
+    repriced: bool
+    special: bool  # a price the manager approves first
+
+
+async def _revised_lines(
+    session: AsyncSession,
+    base: QuoteVersion,
+    products: Sequence[tuple[QuoteLine, QuoteLineTier | None]],
+    edits: QuoteEdits,
+    plan: DraftPlan,
+    *,
+    currency: str,
+    fx: Decimal,
+    s: BusinessSettings,
+    now: datetime,
+) -> _RevisedLines:
+    """The product lines of `base` with the edits. In place, a line that did not change keeps the approval it
+    already had for its price."""
+    by_no = {e.line_no: e for e in edits.lines}
+    drafts: list[DraftLine] = []
+    recounted: dict[int, Decimal] = {}
+    repriced = special = False
+    for n, (line, old_snap) in enumerate(products):
+        draft, below = await _revised_line(
+            session,
+            line,
+            old_snap,
+            by_no.get(line.line_no, LineEdit(line.line_no)),
+            held=_kept_for(plan.keep, n, line.product_id),
+            buyers_change=plan.change is not None,
+            currency=currency,
+            old_fx=base.fx_rate_to_aed,
+            fx=fx,
+            s=s,
+            now=now,
+        )
+        drafts.append(draft)
+        if draft.priced.quantity != line.quantity:
+            recounted[line.line_no] = draft.priced.quantity
+        repriced = repriced or draft.priced.unit_price != line.unit_price
+        special = special or (below and (plan.into is None or line.line_no in recounted))
+    return _RevisedLines(drafts, recounted, repriced, special)
+
+
 async def revise_quote(
     session: AsyncSession,
     deps: CrmDeps,
@@ -1308,9 +1415,7 @@ async def revise_quote(
         raise RuleViolation("there is no quote to revise yet")
     quote = await session.get(Quote, base.quote_id)
     assert quote is not None
-    by_no = {e.line_no: e for e in edits.lines}
-    drafts: list[DraftLine] = []
-    special = False
+    waiting_for_manager = plan.into is not None and await _open_kind(session, plan.into.id) == "special_price"
     currency, fx, fx_date = base.currency, base.fx_rate_to_aed, base.fx_rate_date
     if edits.currency and edits.currency.upper() != base.currency:
         # The buyer asked for another currency (live test 18 Nov: "can you share me in the usd"). Before,
@@ -1320,15 +1425,11 @@ async def revise_quote(
         fx, fx_date = await fx_with_date(session, currency, now.date())
         deal.currency = currency
     based = await tiers_of(session, base.id)
-    for line, old_snap in based:
-        if line.line_type == "freight":  # #322: carried or replaced below, after the product lines
-            continue
-        e = by_no.get(line.line_no, LineEdit(line.line_no))
-        draft, below = await _revised_line(
-            session, line, old_snap, e, old_fx=base.fx_rate_to_aed, fx=fx, s=s, now=now
-        )
-        drafts.append(draft)
-        special = special or below
+    products = [(line, snap) for line, snap in based if line.line_type != "freight"]  # #322: carried below
+    revised = await _revised_lines(
+        session, base, products, edits, plan, currency=currency, fx=fx, s=s, now=now
+    )
+    drafts = revised.drafts
     if (freight := _freight_line([ln for ln, _ in based], edits, base.fx_rate_to_aed, fx)) is not None:
         drafts.append(freight)
     incoterm = edits.incoterm or base.incoterm
@@ -1341,10 +1442,17 @@ async def revise_quote(
         reqs,
     )
     cover_note = edits.cover_note or base.cover_note
+    await save_on_deal(session, deal, [line for line, _ in products], revised.recounted, actor)
     if plan.into is None:
         await retire_live(session, quote, now)
-    else:  # the same lines: the step the approval was at (the manager's or the salesperson's) starts again
-        special = await _open_kind(session, plan.into.id) == "special_price"
+    special = revised.special or waiting_for_manager  # not approved yet: the manager's step starts again
+    if plan.change is None:
+        summary = edits.note or "Revised by the salesperson"
+    elif revised.recounted or revised.repriced:
+        total = quote_totals((d.priced.line_total for d in drafts), base.vat_rate).total
+        summary = await _list_summary(session, drafts, currency, total)
+    else:
+        summary = _SAME_LINES
     version = await _insert_version(
         session,
         quote=quote,
@@ -1361,11 +1469,10 @@ async def revise_quote(
         lane_id=base.freight_lane_id,
         s=s,
         language=contact.language,
-        summary=(edits.note or ("Revised by the salesperson" if plan.change is None else _SAME_LINES))
-        + (" — special price below the minimum" if special else ""),
+        summary=summary + (" — special price below the minimum" if special else ""),
         estimate_id=base.delivery_estimate_id,
         actor=actor,
-        correction_note=edits.note,
+        correction_note=edits.note if plan.into is None else plan.into.correction_note,
         terms=VersionTerms(
             delivery_time_text=delivery.text,
             delivery_requested_date=delivery.requested,

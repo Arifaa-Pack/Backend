@@ -69,7 +69,7 @@ async def qualified_deal(
         RequirementPatch(
             product_sku=SKU,
             quantity=D(qty),
-            needed_by=date(2027, 1, 31),
+            needed_by=date(2099, 1, 31),
             delivery_country=country,
             spec={"lid": "yes"},
         ),
@@ -462,7 +462,7 @@ async def test_stale_prices_block_new_quotes(databases: Databases, seed: Seed, d
     await gw.update_requirement(
         deal_id,
         RequirementPatch(
-            product_sku=sku, quantity=D(20_000), needed_by=date(2027, 1, 31), delivery_country="AE"
+            product_sku=sku, quantity=D(20_000), needed_by=date(2099, 1, 31), delivery_country="AE"
         ),
         AI,
     )

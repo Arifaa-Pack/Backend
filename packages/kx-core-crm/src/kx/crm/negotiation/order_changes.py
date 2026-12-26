@@ -5,11 +5,14 @@ repeated questions."
 
 1. The buyer wonders ("what about 10 units?"): the change is noted on the deal (`deals.pending_change`), with
    every line of the quotation it touches, and the AI reads it back with one yes / no question.
-2. They say yes, name the same change again, or told us clearly from the start ("make it 10 units"): the
-   change is saved on the deal and ONE revision goes to the salesperson's Approval 1
-   (`quotes.revise_for_buyer`). A yes that names only a part of what we read back is asked once more: a
-   quotation never changes in a line the buyer did not mean.
-3. More changes while that revision waits go into it (`quotes.follow_order`), never into another one.
+2. They say yes, name the same change again, or told us clearly from the start ("make it 10 units"): ONE
+   revision goes to the salesperson's Approval 1 (`quotes.revise_for_buyer`) and the deal says the same. A yes
+   that names only a part of what we read back is asked once more: a quotation never changes in a line the
+   buyer did not mean.
+3. More changes while that revision waits go into it, never into another one.
+4. Our last price can be for more than the quotation says ("121.67 for 140 units"). A revision at that price
+   says that quantity too, so the AI reads both back, unless the buyer agreed those terms already or keeps the
+   quotation's quantity (27 Dec: "yes, but deliver by 20 February" made it 100 units at the price for 140).
 
 What the CRM cannot price from the list (below the minimum order, outside the tiers, priced by hand), a line
 that is not clear and a date our salesperson already answered go to the salesperson as a change request card
@@ -20,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any, Final
@@ -33,7 +36,6 @@ from kx.core.contracts import (
     DealStage,
     OrderChange,
     OrderChangeResult,
-    RequirementPatch,
 )
 from kx.core.errors import RuleViolation
 from kx.core.logging import get_logger
@@ -41,14 +43,8 @@ from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Deal, DealRequirement, QuoteLine, QuoteLineTier, QuoteVersion
-from kx.crm.negotiation.service import (
-    FALLBACK_STAGES,
-    agreed_terms,
-    ensure_discussed,
-    ensure_not_locked,
-    open_task,
-)
+from kx.crm.models import Deal, QuoteLine, QuoteLineTier, QuoteVersion
+from kx.crm.negotiation.service import FALLBACK_STAGES, ensure_discussed, ensure_not_locked, open_task
 from kx.crm.pricing.api import PricingNeeded, QuantityOutsideTiers, units_label
 from kx.crm.quotes import api as quotes
 from kx.crm.quotes.api import ISSUED, WAITING, day_words, latest_version, local_today, tiers_of
@@ -66,11 +62,14 @@ class _Wanted:
     version_id: uuid.UUID
     quantities: Mapping[int, Decimal]  # by quotation line, in the line's own units
     needed_by: date | None
+    # the lines the buyer keeps as quoted ("no, 100, only the date"): our offer for more is not put back
+    settled: frozenset[int] = field(default=frozenset(), compare=False)
 
     def as_json(self, text: str) -> dict[str, Any]:
         return {
             "version_id": str(self.version_id),
             "quantities": {str(line_no): str(q) for line_no, q in self.quantities.items()},
+            "settled": sorted(self.settled),
             "needed_by": None if self.needed_by is None else self.needed_by.isoformat(),
             "text": text,
         }
@@ -85,6 +84,7 @@ def _held(deal: Deal, version: QuoteVersion) -> _Wanted | None:
         version_id=version.id,
         quantities={int(n): Decimal(q) for n, q in (held.get("quantities") or {}).items()},
         needed_by=None if held.get("needed_by") is None else date.fromisoformat(held["needed_by"]),
+        settled=frozenset(int(n) for n in held.get("settled") or ()),
     )
 
 
@@ -190,7 +190,8 @@ async def change_order(
     ):
         return await _person(session, deps, deal, "quantity", words=words, asked=words, actor=actor)
     rows = await _product_rows(session, version)
-    held = None if change.instead else _held(deal, version)
+    waiting = _held(deal, version)
+    held = None if change.instead else waiting
     named = _named(change, held, rows)
     if not rows or named is None:  # no line to change, or which one is not clear
         return await _person(session, deps, deal, "quantity", words=words, asked=words, actor=actor)
@@ -200,6 +201,7 @@ async def change_order(
     if needed_by is not None and needed_by < local_today(deps.now(), s):
         return OrderChangeResult(kind="bad_date", text=day_words(needed_by), reason="past_date")
     as_quoted = {line.line_no: line.quantity for line, _ in rows}
+    settled = _settled(change, named, waiting, as_quoted)
     quantities = {n: q for n, q in sorted(quantities.items()) if q != as_quoted[n]}
     if needed_by is not None and needed_by == version.delivery_requested_date:
         if version.delivery_time_text and day_words(needed_by) not in version.delivery_time_text:
@@ -211,14 +213,49 @@ async def change_order(
     if not quantities and needed_by is None:
         deal.pending_change = None
         return OrderChangeResult(kind="same", text=_as_quoted(version, rows))
+    ours = await _offered(session, version, rows, quantities, settled)
+    quantities = dict(sorted({**quantities, **ours}.items()))
     text = _in_words(rows, quantities, needed_by)
     if not await _priced_from_the_list(session, deps, rows, quantities):
         return await _person(session, deps, deal, "quantity", words=words, asked=text, actor=actor)
-    wanted = _Wanted(version.id, quantities, needed_by)
-    if not _said_yes(change, named, wanted, held):
+    wanted = _Wanted(version.id, quantities, needed_by, settled)
+    unheard = bool(ours) and deal.terms_read_back_version_id != version.id  # a quantity they never said
+    if unheard or not _said_yes(change, named, wanted, held):
         await _note(session, deal, wanted, text, actor)
         return OrderChangeResult(kind="ask", text=text)
-    return await _apply(session, deps, deal, version, wanted, rows=rows, text=text, words=words, actor=actor)
+    return await _apply(session, deps, deal, version, wanted, text=text, words=words, actor=actor)
+
+
+def _settled(
+    change: OrderChange,
+    named: Mapping[int, Decimal],
+    waiting: _Wanted | None,
+    as_quoted: Mapping[int, Decimal],
+) -> frozenset[int]:
+    """The lines the buyer keeps as the quotation says: named with its own quantity ("no, 100"), or left out
+    when they replaced the change we read back ("no, only the date")."""
+    kept = {n for n, q in named.items() if q == as_quoted[n]}
+    if waiting is not None:
+        kept |= waiting.settled
+        if change.instead:
+            kept |= set(waiting.quantities) - set(named)
+    return frozenset(kept)
+
+
+async def _offered(
+    session: AsyncSession,
+    version: QuoteVersion,
+    rows: list[_Row],
+    quantities: Mapping[int, Decimal],
+    settled: frozenset[int],
+) -> dict[int, Decimal]:
+    """The quantity our newest price on the main line was made for, when it is more than the quotation says
+    and the buyer said nothing about it here."""
+    main = rows[0][0]
+    if version.status not in ISSUED or main.line_no in quantities or main.line_no in settled:
+        return {}
+    offer = await quotes.newest_offer(session, version)
+    return {main.line_no: offer.quantity} if offer is not None and offer.quantity > main.quantity else {}
 
 
 async def _priced_from_the_list(
@@ -280,36 +317,29 @@ async def _apply(
     version: QuoteVersion,
     wanted: _Wanted,
     *,
-    rows: list[_Row],
     text: str,
     words: str,
     actor: Actor,
 ) -> OrderChangeResult:
-    """The confirmed change: on the deal, then in the one revision that waits for the salesperson."""
-    reqs = await deal_svc.requirements_of(session, deal.id)
-    patches = _patches(reqs, rows, wanted)
-    if patches is None:
-        return await _person(session, deps, deal, "quantity", words=words, asked=text, actor=actor)
-    offer = await _offer(session, deps, deal, version)
-    before = await quotes.order_facts(session, deal.id)
+    """The confirmed change, in the one revision that waits for the salesperson (and on the deal). Refused by
+    the price list: nothing is written, and the salesperson gets the card."""
     try:
         async with session.begin_nested():
-            for patch in patches:
-                await deal_svc.patch_requirement(session, deal, patch, actor)
-            if version.status in WAITING:
-                revised = await quotes.follow_order(session, deps, deal, before, actor)
-            else:
-                revised = await quotes.revise_for_buyer(
-                    session, deps, deal, version, before=before, offer=offer, actor=actor
-                )
+            revised = await quotes.revise_for_buyer(
+                session,
+                deps,
+                deal,
+                version,
+                quantities=wanted.quantities,
+                needed_by=wanted.needed_by,
+                actor=actor,
+            )
     except (PricingNeeded, QuantityOutsideTiers) as exc:
-        log.info("order_change.needs_person", why=type(exc).__name__)
+        log.info("order_change.needs_person", why=type(exc).__name__, reason=exc.extra.get("reason"))
         await session.refresh(deal)
         return await _person(session, deps, deal, "quantity", words=words, asked=text, actor=actor)
     deal.pending_change = None
     deal.terms_read_back_version_id = None
-    if revised is None:  # a hand-priced quotation still waiting: the salesperson has the card
-        return OrderChangeResult(kind="person", text=text)
     await _record(
         session,
         deal,
@@ -318,44 +348,6 @@ async def _apply(
         f"The buyer confirmed the change: {text}. Revised quotation v{revised.version_no} waits for approval",
     )
     return OrderChangeResult(kind="revision", text=text)
-
-
-def _patches(reqs: list[DealRequirement], rows: list[_Row], wanted: _Wanted) -> list[RequirementPatch] | None:
-    """The change as the deal keeps it: every line it names, then the date, which is every line's. #362: a
-    line in units changes its units, a line sold loose its pieces or kg. None when a quotation line cannot be
-    matched to a line of the deal (a person changes that one)."""
-    patches = []
-    for line in [ln for ln, _ in rows if ln.line_no in wanted.quantities] or [rows[0][0]]:
-        req = _requirement_of(reqs, rows, line)
-        if req is None:
-            return None
-        quantity = wanted.quantities.get(line.line_no)
-        if quantity is not None and line.pieces_per_unit > 1:
-            patches.append(RequirementPatch(requirement_id=req.id, units=quantity))
-        elif quantity is not None:
-            patches.append(RequirementPatch(requirement_id=req.id, quantity=quantity, unit=line.unit))
-    if wanted.needed_by is not None:
-        patches.append(RequirementPatch(needed_by=wanted.needed_by))
-    return patches
-
-
-def _requirement_of(reqs: list[DealRequirement], rows: list[_Row], line: QuoteLine) -> DealRequirement | None:
-    """The deal line behind a quotation line: a draft prices the deal's lines in order; else by product."""
-    if len(reqs) == len(rows):
-        return reqs[[ln.id for ln, _ in rows].index(line.id)]
-    same = [r for r in reqs if r.product_id is not None and r.product_id == line.product_id]
-    return same[0] if len(same) == 1 else None
-
-
-async def _offer(
-    session: AsyncSession, deps: CrmDeps, deal: Deal, version: QuoteVersion
-) -> quotes.Offer | None:
-    """Q3: the newest price our side offered on the main line of the quotation they have, and for how many.
-    It stays theirs whichever line they change."""
-    if version.status not in ISSUED:
-        return None
-    terms = await agreed_terms(session, deal, await deps.settings.get(session))
-    return None if terms is None else quotes.Offer(terms[1], terms[2])
 
 
 async def _person(

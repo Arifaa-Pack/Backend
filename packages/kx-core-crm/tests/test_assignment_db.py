@@ -45,7 +45,7 @@ async def new_deal(
     await gw.update_requirement(
         deal_id,
         RequirementPatch(
-            product_sku=LIST_SKU, quantity=D(50_000), needed_by=date(2027, 1, 31), delivery_country=country
+            product_sku=LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31), delivery_country=country
         ),
         AI,
     )

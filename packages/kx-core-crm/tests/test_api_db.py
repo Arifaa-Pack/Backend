@@ -51,7 +51,7 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
         await gw.update_requirement(
             deal_id,
             RequirementPatch(
-                product_sku=SKU, quantity=D(50_000), delivery_country="AE", needed_by=date(2027, 1, 31)
+                product_sku=SKU, quantity=D(50_000), delivery_country="AE", needed_by=date(2099, 1, 31)
             ),  # #319: the delivery date too
             AiRole.QUOTATION,
         )

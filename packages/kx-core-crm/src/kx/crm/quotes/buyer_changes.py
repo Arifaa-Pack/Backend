@@ -7,17 +7,20 @@ per mention; the salesperson reviews and just approves."
 * `follow_order`: the version that still waits for approval is rewritten with the buyer's order (same number:
   they never saw it) and a fresh approval opens. Before, a change after the draft stayed on the deal only, and
   the salesperson approved the old figures.
-* `revise_for_buyer`: the one revision after the buyer's yes (`negotiation/order_changes.py` asks for it).
+* `revise_for_buyer`: the one revision after the buyer's yes (`negotiation/order_changes.py` asks for it). It
+  is the quotation they have, or the one that waits, with only what they named changed: never drafted anew
+  from the enquiry, which may say another quantity than the salesperson quoted (27 Dec).
 
 The price is only ever ours (Q3): the tier's list price, or in the same tier the last price our system offered
-or a manager approved; the buyer's own figure is never used. What the CRM may not price goes to a person.
+or a manager approved; the buyer's own figure is never used. What the CRM may not price goes to a person. The
+currency and the delivery terms stay those of the quotation.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Final
@@ -25,11 +28,12 @@ from typing import Final
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.core.contracts import ChangeField
+from kx.core.contracts import ChangeField, RequirementPatch
 from kx.core.logging import get_logger
 from kx.core.texts import TEXTS
 from kx.crm._shared.journal import Actor
 from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
+from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
@@ -46,7 +50,10 @@ from kx.crm.pricing.api import (
 )
 from kx.crm.quotes.delivery import day_words, wanted_by
 from kx.crm.quotes.expiry import PRICES_UPDATED, REPRICED
+from kx.crm.quotes.offers import newest_offer
+from kx.crm.quotes.order_lines import match_lines, save_on_deal
 from kx.crm.quotes.service import (
+    ISSUED,
     DraftPlan,
     KeptPrice,
     draft_first_quote,
@@ -91,15 +98,6 @@ class OrderFacts:
     needed_by: date | None
 
 
-@dataclass(frozen=True, slots=True)
-class Offer:
-    """The newest price our side offered on the main line (a ladder step or the manager's price) and the
-    quantity it was made for, both in the quotation line's own units."""
-
-    unit_price: Decimal
-    quantity: Decimal
-
-
 def _facts(r: DealRequirement) -> LineFacts:
     return LineFacts(
         id=r.id,
@@ -116,6 +114,20 @@ def _facts(r: DealRequirement) -> LineFacts:
 async def order_facts(session: AsyncSession, deal_id: uuid.UUID) -> OrderFacts:
     reqs = await deal_svc.requirements_of(session, deal_id)
     return OrderFacts(tuple(_facts(r) for r in reqs), wanted_by(reqs))
+
+
+def _quoted(line: QuoteLine, quantity: Decimal | None = None) -> LineFacts:
+    """A quotation line as `what_changed` compares it, with the quantity the buyer wants instead."""
+    return LineFacts(
+        id=line.id,
+        product_id=line.product_id,
+        quantity=line.quantity if quantity is None else quantity,
+        pieces_per_unit=line.pieces_per_unit,
+        unit=line.unit,
+        printed=False,
+        country=None,
+        label=line.description,
+    )
 
 
 def what_changed(before: OrderFacts, after: OrderFacts) -> str:
@@ -152,9 +164,27 @@ async def priced_by_hand(session: AsyncSession, version_id: uuid.UUID) -> bool:
     )
 
 
-async def _kept(
-    session: AsyncSession, version: QuoteVersion, offer: Offer | None = None
-) -> tuple[KeptPrice, ...]:
+async def _kept(session: AsyncSession, version: QuoteVersion) -> tuple[KeptPrice, ...]:
+    """The prices a change of this version keeps, per line. A version that still waits is no price the buyer
+    has: one the AI drafted from their change follows the quotation they received (100 units at 120, then 50
+    in another tier, then 100 again: 120 again), one a person drafted keeps that person's prices, and the
+    received ones for a quantity that goes back to them."""
+    own = await _prices_of(session, version)
+    if version.status not in WAITING:
+        return own
+    sent = await last_sent(session, version.quote_id)
+    if sent is None or sent.id == version.id or sent.status == "expired":
+        return own
+    theirs = await _prices_of(session, sent)
+    if version.created_by_type == "ai":
+        return theirs
+    received = {k.product_id: k for k in theirs}
+    return tuple(replace(k, before=received.get(k.product_id)) for k in own)
+
+
+async def _prices_of(session: AsyncSession, version: QuoteVersion) -> tuple[KeptPrice, ...]:
+    """The version's own prices, with the newest offer we made on its first line."""
+    offer = await newest_offer(session, version)
     rows = [(ln, s) for ln, s in await tiers_of(session, version.id) if ln.line_type == "product"]
     return tuple(
         KeptPrice(
@@ -252,15 +282,19 @@ async def follow_order(
     if not after.lines:  # the only product was deleted: nobody may approve a quotation for it
         await _withdraw(session, deps, version)
         return None
+    plan = DraftPlan(
+        into=version,
+        keep=await _kept(session, version),
+        change=change,
+        currency=_currency(await deps.settings.get(session), version, before, after),
+        incoterm=version.incoterm,
+    )
     if after.lines == before.lines:
-        redrafted = await revise_quote(
-            session, deps, deal.id, QuoteEdits(), actor, plan=DraftPlan(into=version, change=change)
-        )
+        redrafted = await revise_quote(session, deps, deal.id, QuoteEdits(), actor, plan=plan)
     elif await priced_by_hand(session, version.id):
         await _to_person(session, deps, deal, change, actor)
         return None
     else:
-        plan = DraftPlan(into=version, keep=await _kept(session, version), change=change)
         try:
             async with session.begin_nested():
                 redrafted = await request_quote(session, deps, deal.id, actor, plan=plan)
@@ -275,6 +309,17 @@ async def follow_order(
     await tell_buyer_what_changed(session, deal, redrafted)
     log.info("quote.followed_order", version_no=redrafted.version_no, actor=actor.type)
     return redrafted
+
+
+def _currency(
+    s: BusinessSettings, version: QuoteVersion, before: OrderFacts, after: OrderFacts
+) -> str | None:
+    """The quotation keeps its currency. Only when the goods go to another country, and the currency was the
+    first country's usual one, the new country's counts (None: the settings decide)."""
+    was, now = (facts.lines[0].country if facts.lines else None for facts in (before, after))
+    if was != now and version.currency == s.quote_currency(was, "AED"):
+        return None
+    return version.currency
 
 
 async def _withdraw(session: AsyncSession, deps: CrmDeps, version: QuoteVersion) -> None:
@@ -305,24 +350,53 @@ async def revise_for_buyer(
     deal: Deal,
     base: QuoteVersion,
     *,
-    before: OrderFacts,
-    offer: Offer | None,
+    quantities: Mapping[int, Decimal],
+    needed_by: date | None,
     actor: Actor,
 ) -> QuoteVersion:
-    """The ONE revision after the buyer confirmed the change (already saved on the deal): Approval 1, then it
-    replaces the quotation they have. Raises PricingNeeded / QuantityOutsideTiers when only a person can
-    price it."""
-    after = await order_facts(session, deal.id)
-    change = f"{what_changed(before, after)} (confirmed in the chat)"
-    if base.status == "expired":  # the earlier prices ended with it: today's list prices (#129)
-        version = await request_quote(session, deps, deal.id, actor, plan=DraftPlan(change=change))
-    elif after.lines == before.lines:
-        edits = QuoteEdits()
-        if offer is not None:
-            edits = QuoteEdits(lines=(LineEdit(1, unit_price=offer.unit_price),))
-        version = await revise_quote(session, deps, deal.id, edits, actor, plan=DraftPlan(change=change))
-    else:
-        plan = DraftPlan(keep=await _kept(session, base, offer), change=change)
+    """The ONE revision after the buyer confirmed the change: `base` (the quotation they have, the version
+    that waits, or the one that expired) with these quantities, by line number and in the line's own units,
+    and this delivery date; everything else as it was quoted. The enquiry then says the same. Approval 1
+    follows. Raises PricingNeeded / QuantityOutsideTiers when only a person can price it."""
+    lines = _products([ln for ln, _ in await tiers_of(session, base.id)])
+    reqs = await deal_svc.requirements_of(session, deal.id)
+    behind = match_lines(reqs, lines)
+    if any(n not in behind for n in quantities):
+        raise PricingNeeded("this line of the quotation is not on the enquiry", reason="line_not_on_deal")
+    wanted = wanted_by(reqs)
+    before = OrderFacts(tuple(_quoted(ln) for ln in lines), wanted)
+    after = OrderFacts(tuple(_quoted(ln, quantities.get(ln.line_no)) for ln in lines), needed_by or wanted)
+    await save_on_deal(session, deal, lines, quantities, actor)
+    if needed_by is not None:
+        await deal_svc.patch_requirement(session, deal, RequirementPatch(needed_by=needed_by), actor)
+    expired = base.status == "expired"  # the earlier prices ended with it: today's list prices (#129)
+    plan = DraftPlan(
+        into=base if base.status in WAITING else None,
+        keep=() if expired else await _kept(session, base),
+        change=f"{what_changed(before, after)} (confirmed in the chat)",
+        currency=base.currency,
+        incoterm=base.incoterm,
+    )
+    if expired or (quantities and not len(behind) == len(lines) == len(reqs)):
+        if await priced_by_hand(session, base.id):
+            raise PricingNeeded("a person priced this quotation by hand", reason="priced_by_hand")
         version = await request_quote(session, deps, deal.id, actor, plan=plan)
+    else:
+        edits = QuoteEdits(lines=await _line_edits(session, base, lines, quantities))
+        version = await revise_quote(session, deps, deal.id, edits, actor, plan=plan)
     await tell_buyer_what_changed(session, deal, version)
     return version
+
+
+async def _line_edits(
+    session: AsyncSession, base: QuoteVersion, lines: Sequence[QuoteLine], quantities: Mapping[int, Decimal]
+) -> tuple[LineEdit, ...]:
+    """The lines the buyer named, and our newest offer on the main line when they did not name it: the offer
+    stays theirs whichever line they change, unless it was made for more than the quotation says."""
+    edits = [LineEdit(n, quantity=amount) for n, amount in quantities.items()]
+    main = lines[0]
+    if base.status in ISSUED and main.line_no not in quantities:
+        offer = await newest_offer(session, base)
+        if offer is not None and offer.quantity <= main.quantity:
+            edits.append(LineEdit(main.line_no, unit_price=offer.unit_price))
+    return tuple(edits)

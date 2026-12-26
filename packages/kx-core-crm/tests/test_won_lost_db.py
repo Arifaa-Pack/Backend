@@ -84,7 +84,7 @@ async def test_won_straight_from_ready_to_close_and_never_before(databases: Data
             await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
     deal_id = await agreed_deal(databases, deps)
     async with databases.transaction(CRM) as s:
-        await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=date(2027, 1, 1))
+        await orders.mark_won(s, deps, deal_id, Actor.user(SARA), expected_reorder_date=date(2099, 1, 1))
         assert (await deals.get_deal(s, deal_id)).stage == "WON"
 
 

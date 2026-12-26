@@ -306,7 +306,7 @@ async def test_one_click_never_switches_the_brand(world: World) -> None:
     await w.gw.update_requirement(
         deal,
         RequirementPatch(
-            needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+            needed_by=date(2099, 1, 31),  # #319: the delivery date, for the automatic quotation
             product_sku=f"T{tag}-ARF",
             quantity=D(100),
             delivery_country="AE",

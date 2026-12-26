@@ -46,12 +46,14 @@ from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Approval, Deal, Product, Quote, QuoteLine, QuoteLineTier, QuoteVersion
 from kx.crm.pricing.api import (
+    PriceTier,
     PricingNeeded,
     QuantityOutsideTiers,
     TierPrice,
     category_min_pct,
     convert_tier,
     current_tiers,
+    in_pieces,
     min_price_for,
     resolve_tier,
     tier_in_unit,
@@ -108,7 +110,8 @@ async def line_changes(session: AsyncSession, version: QuoteVersion, now: dateti
     ).tuples()
     changed: list[LineChange] = []
     for line, tier, product in rows:
-        tiers = [tier_in_unit(t, line.pieces_per_unit) for t in await current_tiers(session, product.id, now)]
+        listed = await current_tiers(session, product.id, now)
+        tiers = [tier_in_unit(t, line.pieces_per_unit) for t in listed]
         if not tiers:
             continue
         try:
@@ -119,9 +122,25 @@ async def line_changes(session: AsyncSession, version: QuoteVersion, now: dateti
         now_list = convert_tier(
             TierPrice(today.list_price, floor, today.tier_id, today.pieces_per_unit), tier.fx_rate_to_aed
         ).list_price
-        if now_list != tier.list_price:
+        source = next(t for t in listed if t.tier_id == today.tier_id)
+        if now_list != tier.list_price and _really_changed(tier, line.pieces_per_unit, source):
             changed.append(LineChange(line.description, tier.list_price, now_list))
     return tuple(changed)
+
+
+def _really_changed(frozen: QuoteLineTier, pieces_per_unit: int, listed: PriceTier) -> bool:
+    """#362 (27 Dec): a price list moved from pieces to units is rounded to the fils (0.056350 a piece is
+    28.175, so 28.18 per unit of 500), and a rounding is no price change: it expired the open quotations. The
+    two are compared in the list's own unit, and only a difference beyond the rounding counts."""
+    if listed.pieces_per_unit == pieces_per_unit:
+        return True
+    per = Decimal(listed.pieces_per_unit) / pieces_per_unit * frozen.fx_rate_to_aed
+    rounding = _HALF_FILS if listed.pieces_per_unit > 1 else _HALF_PLACE
+    return abs(frozen.list_price * per - listed.list_price) > rounding + _HALF_PLACE * per
+
+
+_HALF_FILS: Final = Decimal("0.005")  # prices per unit have 2 decimals
+_HALF_PLACE: Final = Decimal("0.0000005")  # prices per piece have 6
 
 
 is_negotiated = has_negotiated_price  # #130: the name the outdated-quotes list has used since 2 Dec
@@ -162,7 +181,7 @@ async def expire_quotes(session: AsyncSession, deps: CrmDeps) -> int:
             continue
         await deal_svc.stop_followups(session, deal, "quote_expired")
         if deal.expiry_requoted_at is None or deal.auto_refresh_quote:
-            await _requote(session, deps, deal, lines, now)
+            await _requote(session, deps, deal, version, lines, now=now)
     return expired + await expire_outdated(session, deps)
 
 
@@ -201,7 +220,7 @@ async def expire_outdated(
         await _expire(session, version, now)
         expired += 1
         await deal_svc.stop_followups(session, deal, "quote_expired")
-        await _requote(session, deps, deal, lines, now, summary=PRICE_CHANGED)
+        await _requote(session, deps, deal, version, lines, now=now, summary=PRICE_CHANGED)
     return expired
 
 
@@ -245,12 +264,14 @@ async def _requote(
     session: AsyncSession,
     deps: CrmDeps,
     deal: Deal,
+    expired: QuoteVersion,
     lines: tuple[str, ...],
-    now: datetime,
     *,
+    now: datetime,
     summary: str = PRICES_UPDATED,
 ) -> None:
-    """Draft the re-quote at today's prices for the salesperson (approval 1 and its reminders). If the deal
+    """Draft the re-quote at today's prices for the salesperson (approval 1 and its reminders), in the
+    currency and on the delivery terms of the quotation that expired. If the deal
     can no longer be priced automatically, the salesperson gets a "Pricing needed" task instead. A re-quote
     at a negotiated quote's end counts for "one re-quote on expiry per deal"; one after a price change does
     not (every change is re-quoted)."""
@@ -259,7 +280,7 @@ async def _requote(
         deal.expiry_requoted_at = now
     try:
         async with session.begin_nested():
-            version = await quotes.request_quote(session, deps, deal.id, actor)
+            version = await quotes.request_quote(session, deps, deal.id, actor, plan=_same_terms(expired))
             version.change_summary = summary
     except RuleViolation as exc:
         await quotes.pricing_needed(session, deps, deal.id, f"quote expired, prices changed: {exc}", actor)
@@ -286,6 +307,10 @@ async def _requote(
             deal.primary_contact_id,
         ),
     )
+
+
+def _same_terms(quoted: QuoteVersion) -> quotes.DraftPlan:
+    return quotes.DraftPlan(currency=quoted.currency, incoterm=quoted.incoterm)
 
 
 # ---------------------------------------------------------------- price change while quotes are open
@@ -354,8 +379,12 @@ async def reprice_outdated(
             continue
         try:
             async with session.begin_nested():
-                version = await quotes.request_quote(session, deps, item.deal_id, Actor.user(principal))
-                await _same_items(session, item.version_id, version)
+                sent = await session.get(QuoteVersion, item.version_id)
+                assert sent is not None  # read by outdated_quotes in this transaction
+                version = await quotes.request_quote(
+                    session, deps, item.deal_id, Actor.user(principal), plan=_same_terms(sent)
+                )
+                await _same_items(session, sent, version)
                 version.change_summary = REPRICED
                 await _approve(session, deps, version, principal)
         except DomainError as exc:  # a rule, a permission (e.g. above the MD value limit), a conflict
@@ -400,19 +429,18 @@ async def _drafted_after_price_change(session: AsyncSession) -> list[tuple[Quote
     return list(rows.tuples())
 
 
-async def _same_items(session: AsyncSession, sent_id: uuid.UUID, new: QuoteVersion) -> None:
+async def _same_items(session: AsyncSession, sent: QuoteVersion, new: QuoteVersion) -> None:
     """#109: the one click never switches the item. The re-quote must keep every line of the sent quotation
     (the same item, so the same brand chosen when it was sent, the same quantity and currency); otherwise it
     is rolled back and the deal skipped, for a person to re-quote (the brand is chosen from today's stock
     again, which could change the item). The price itself may go up or down (#131, 3 Dec)."""
-    sent = await session.get(QuoteVersion, sent_id)
-    old, now_lines = await lines_of(session, sent_id), await lines_of(session, new.id)
+    old, now_lines = await lines_of(session, sent.id), await lines_of(session, new.id)
     same = (
-        sent is not None
-        and sent.currency == new.currency
+        sent.currency == new.currency
         and len(old) == len(now_lines)
-        and all(
-            a.product_id == b.product_id and a.quantity == b.quantity
+        and all(  # #362: 60 units of 1,000 are the 120 units of 500 quoted before the pack was corrected
+            a.product_id == b.product_id
+            and in_pieces(a.quantity, a.pieces_per_unit) == in_pieces(b.quantity, b.pieces_per_unit)
             for a, b in zip(old, now_lines, strict=True)
         )
     )

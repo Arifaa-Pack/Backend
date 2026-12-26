@@ -174,3 +174,41 @@ async def test_the_units_field_a_pack_unit_and_a_repeated_number(
         deal2, RequirementPatch(requirement_id=line.requirement_id, quantity=D(2500), unit="pcs"), AI
     )
     assert (await _line(gw, deal2)).quantity == D(3000)  # real pieces: the 3 units that hold them
+
+
+async def test_cartons_are_counted_again_when_the_quantity_changes(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """27 Dec (review): 500 units in 25 cartons became 600 units, still "in 25 cartons"."""
+    await _packed(databases, seed.product_sku, "1*1000 PCS")
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await gw.update_requirement(deal, RequirementPatch(product_sku=seed.product_sku, units=D(500)), AI)
+    line_id = (await _line(gw, deal)).requirement_id
+    await gw.plan_cartons(deal, line_id, D(20), confirmed=True, source="buyer", actor=AI)
+    await gw.update_requirement(deal, RequirementPatch(requirement_id=line_id, units=D(610)), AI)
+    line = await _line(gw, deal)
+    # the carton they agreed stays, the number of cartons follows (rounded up)
+    assert (line.carton_units, line.cartons, line.carton_plan) == (D(20), 31, "confirmed")
+
+
+async def test_a_newer_quantity_replaces_one_that_still_waits_for_its_unit(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """27 Dec (review): "10 cartons" waited for the carton size; the buyer then said "4,000 pieces", and the
+    10 came back over it when the item was matched."""
+    await _packed(databases, seed.product_sku, "1*1000 PCS")
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await gw.resolve_deal("whatsapp", new_phone(), None)
+    await gw.update_requirement(
+        deal, RequirementPatch(product_text="750 ml container", quantity=D(10), unit="units"), AI
+    )
+    line_id = (await _line(gw, deal)).requirement_id
+    await gw.update_requirement(
+        deal, RequirementPatch(requirement_id=line_id, quantity=D(4000), unit="pcs"), AI
+    )
+    await gw.update_requirement(
+        deal, RequirementPatch(requirement_id=line_id, product_sku=seed.product_sku), AI
+    )
+    line = await _line(gw, deal)
+    assert (line.units, line.quantity) == (D(4), D(4000))

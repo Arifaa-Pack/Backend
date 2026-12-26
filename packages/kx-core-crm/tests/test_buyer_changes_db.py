@@ -63,10 +63,10 @@ async def test_the_buyers_date_fills_the_quotation_with_a_warning(
     databases: Databases, deps: CrmDeps
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
-    deal_id = await list_deal(gw)  # the buyer needs it by 31 January 2027
+    deal_id = await list_deal(gw)  # the buyer needs it by 31 January 2099
     await gw.request_quote(deal_id, AI)
     v, _ = await _latest(databases, deal_id)
-    assert (v.delivery_time_text, v.delivery_from_buyer) == ("By 31 January 2027", True)
+    assert (v.delivery_time_text, v.delivery_from_buyer) == ("By 31 January 2099", True)
     assert v.approver_summary is not None and CHECK_DATE in v.approver_summary
     assert QuoteVersionOut.model_validate(v).delivery_warning == CHECK_DATE
     await approve_and_send(databases, deps, deal_id, MGR)
@@ -77,7 +77,7 @@ async def test_the_buyers_date_fills_the_quotation_with_a_warning(
             s, deps, deal_id, QuoteEdits(lines=(LineEdit(1, unit_price=D("120.00")),)), Actor.user(SARA)
         )
         # approved once: not asked again and no second warning
-        assert (again.delivery_time_text, again.delivery_from_buyer) == ("By 31 January 2027", False)
+        assert (again.delivery_time_text, again.delivery_from_buyer) == ("By 31 January 2099", False)
 
 
 async def test_the_salespersons_date_stays_until_the_buyer_names_another(
@@ -88,17 +88,17 @@ async def test_the_salespersons_date_stays_until_the_buyer_names_another(
     await gw.request_quote(deal_id, AI)
     async with databases.transaction(CRM) as s:
         v2 = await quotes.revise_quote(
-            s, deps, deal_id, QuoteEdits(delivery_time_text="By 10 February 2027"), Actor.user(SARA)
+            s, deps, deal_id, QuoteEdits(delivery_time_text="By 10 February 2099"), Actor.user(SARA)
         )
-        assert (v2.delivery_time_text, v2.delivery_from_buyer) == ("By 10 February 2027", False)
+        assert (v2.delivery_time_text, v2.delivery_from_buyer) == ("By 10 February 2099", False)
     # a change of the quantity does not bring the old date back
     await gw.update_requirement(deal_id, RequirementPatch(units=D(120)), AI)
     v, line = await _latest(databases, deal_id)
-    assert (v.version_no, line.quantity, v.delivery_time_text) == (2, D(120), "By 10 February 2027")
+    assert (v.version_no, line.quantity, v.delivery_time_text) == (2, D(120), "By 10 February 2099")
     # another date from the buyer does, with the warning
-    await gw.update_requirement(deal_id, RequirementPatch(needed_by=date(2027, 2, 20)), AI)
+    await gw.update_requirement(deal_id, RequirementPatch(needed_by=date(2099, 2, 20)), AI)
     v, _ = await _latest(databases, deal_id)
-    assert (v.version_no, v.delivery_time_text, v.delivery_from_buyer) == (2, "By 20 February 2027", True)
+    assert (v.version_no, v.delivery_time_text, v.delivery_from_buyer) == (2, "By 20 February 2099", True)
 
 
 # ---------------------------------------------------------------- before it is sent: in the waiting draft
@@ -178,9 +178,9 @@ async def test_one_revision_after_the_buyers_yes(databases: Databases, deps: Crm
         "120 units (60,000 pcs) instead of 100 units (50,000 pcs)",
     )
     more = await gw.change_order(
-        deal_id, OrderChange(needed_by=date(2027, 2, 20)), "and by 20 February?", CLOSER
+        deal_id, OrderChange(needed_by=date(2099, 2, 20)), "and by 20 February?", CLOSER
     )
-    assert more.kind == "ask" and "120 units" in more.text and "20 February 2027" in more.text
+    assert more.kind == "ask" and "120 units" in more.text and "20 February 2099" in more.text
     ctx = await gw.deal_context(deal_id)
     assert ctx.pending_change == more.text and ctx.revision_waiting is None
     v, _ = await _latest(databases, deal_id)
@@ -191,7 +191,7 @@ async def test_one_revision_after_the_buyers_yes(databases: Databases, deps: Crm
     v, line = await _latest(databases, deal_id)
     assert (v.version_no, v.kind, v.status) == (2, "revision", "pending_approval")
     assert (line.quantity, line.unit_price) == (D(120), D("125.00"))  # the same tier: the same price
-    assert (v.delivery_time_text, v.delivery_from_buyer) == ("By 20 February 2027", True)
+    assert (v.delivery_time_text, v.delivery_from_buyer) == ("By 20 February 2099", True)
     assert v.change_summary == "Updated as you asked: quantity 120 units (60,000 pcs), the delivery time."
     ctx = await gw.deal_context(deal_id)
     assert ctx.pending_change is None and ctx.revision_waiting is not None
@@ -294,11 +294,11 @@ async def test_one_yes_changes_every_line_we_read_back(databases: Databases, dep
     assert lid.endswith("instead of 12 units (4,800 pcs)")
     assert (await _quoted(databases, deal_id))[0] == 1
 
-    yes = OrderChange(confirmed=True, needed_by=date(2027, 2, 20))
+    yes = OrderChange(confirmed=True, needed_by=date(2099, 2, 20))
     assert (await gw.change_order(deal_id, yes, "yes, by 20 February", CLOSER)).kind == "revision"
     assert await _quoted(databases, deal_id) == (2, [(D(120), D("125.00")), (D(15), D("40.00"))])
     v, _ = await _latest(databases, deal_id)
-    assert v.delivery_time_text == "By 20 February 2027" and v.approver_summary is not None
+    assert v.delivery_time_text == "By 20 February 2099" and v.approver_summary is not None
     assert "quantity 120 units (60,000 pcs) of" in v.approver_summary
     assert "quantity 15 units (6,000 pcs) of" in v.approver_summary
     # the buyer reads which product each new quantity is for
@@ -371,7 +371,7 @@ async def test_a_revision_keeps_our_last_offer_never_the_buyers_price(
         assert (offer.kind, offer.offer_unit_price) == (K.COUNTER, D("121.67"))  # for 140 units
         await gw.change_order(
             deal_id,
-            OrderChange(quantity=quantity, needed_by=date(2027, 2, 20), confirmed=True),
+            OrderChange(quantity=quantity, needed_by=date(2099, 2, 20), confirmed=True),
             "ok, make it so",
             CLOSER,
         )
@@ -384,12 +384,12 @@ async def test_a_new_date_alone_keeps_the_lines(databases: Databases, deps: CrmD
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _sent(gw, databases, deps)
     await gw.change_order(
-        deal_id, OrderChange(needed_by=date(2027, 3, 1), confirmed=True), "deliver by 1 March", CLOSER
+        deal_id, OrderChange(needed_by=date(2099, 3, 1), confirmed=True), "deliver by 1 March", CLOSER
     )
     v, line = await _latest(databases, deal_id)
     assert (v.version_no, line.quantity, line.unit_price) == (2, D(100), D("125.00"))
     assert (v.delivery_time_text, v.change_summary) == (
-        "By 1 March 2027",
+        "By 1 March 2099",
         "Updated as you asked: the delivery time.",
     )
     assert (await open_approval(databases, deal_id)).kind == "revision"
@@ -410,7 +410,7 @@ async def test_what_the_crm_cannot_decide(databases: Databases, deps: CrmDeps) -
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _sent(gw, databases, deps)
     same = await gw.change_order(
-        deal_id, OrderChange(quantity=D(100), needed_by=date(2027, 1, 31)), "100 units by 31 Jan", CLOSER
+        deal_id, OrderChange(quantity=D(100), needed_by=date(2099, 1, 31)), "100 units by 31 Jan", CLOSER
     )
     assert same.kind == "same" and "100 units (50,000 pcs)" in same.text
     past = await gw.change_order(deal_id, OrderChange(needed_by=date(2024, 1, 5)), "by 5 January", CLOSER)
@@ -432,15 +432,15 @@ async def test_a_date_the_salesperson_already_answered_is_their_call(
     await gw.request_quote(deal_id, AI)
     async with databases.transaction(CRM) as s:
         await quotes.revise_quote(
-            s, deps, deal_id, QuoteEdits(delivery_time_text="By 10 February 2027"), Actor.user(SARA)
+            s, deps, deal_id, QuoteEdits(delivery_time_text="By 10 February 2099"), Actor.user(SARA)
         )
     await approve_and_send(databases, deps, deal_id, MGR)
     again = await gw.change_order(
-        deal_id, OrderChange(needed_by=date(2027, 1, 31), confirmed=True), "I said 31 January", CLOSER
+        deal_id, OrderChange(needed_by=date(2099, 1, 31), confirmed=True), "I said 31 January", CLOSER
     )
     assert again.kind == "person"
     (card,) = await _cards(databases, deal_id)
-    assert (card.type, card.fields[0]["requested"]) == ("delivery", "31 January 2027")
+    assert (card.type, card.fields[0]["requested"]) == ("delivery", "31 January 2099")
 
 
 async def test_no_revision_while_the_manager_decides_a_special_price(

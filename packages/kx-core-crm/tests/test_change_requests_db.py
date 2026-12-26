@@ -69,7 +69,7 @@ async def test_raise_builds_the_card_and_alerts_the_salesperson(databases: Datab
     assert cr.fields == [
         {
             "field": "delivery_time",
-            "current": "By 31 January 2027",
+            "current": "By 31 January 2099",
             "requested": "5 days",
         }
     ]

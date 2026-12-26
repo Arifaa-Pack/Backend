@@ -131,7 +131,7 @@ async def test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram(
         RequirementPatch(
             product_sku=SKU,
             quantity=D(50_000),
-            needed_by=date(2027, 1, 31),
+            needed_by=date(2099, 1, 31),
             delivery_country="ae",
             spec={"lid": "yes"},
         ),

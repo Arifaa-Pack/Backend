@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         patch_requirement,
         requirements_of,
         set_next_action,
+        take_quoted_quantity,
     )
     from kx.crm.deals.takeover import (
         BUYER_CHANNELS,
@@ -72,6 +73,7 @@ _EXPORTS: dict[str, str] = {
     "patch_requirement": "kx.crm.deals.service",
     "requirements_of": "kx.crm.deals.service",
     "set_next_action": "kx.crm.deals.service",
+    "take_quoted_quantity": "kx.crm.deals.service",
     "stop_followups": "kx.crm.deals.followups",
     "stopped_channels": "kx.crm.deals.reach",
     "take_over": "kx.crm.deals.takeover",
@@ -107,6 +109,7 @@ __all__ = [
     "stop_followups",
     "stopped_channels",
     "take_over",
+    "take_quoted_quantity",
     "taken_over",
     "visible_to",
 ]

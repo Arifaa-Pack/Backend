@@ -85,7 +85,7 @@ async def test_a_product_without_a_price_warns_the_manager_and_the_md(
     await gw.update_requirement(
         deal_id,
         RequirementPatch(
-            product_sku=product.sku, quantity=D(5000), needed_by=date(2027, 1, 31), delivery_country="AE"
+            product_sku=product.sku, quantity=D(5000), needed_by=date(2099, 1, 31), delivery_country="AE"
         ),
         AI,
     )

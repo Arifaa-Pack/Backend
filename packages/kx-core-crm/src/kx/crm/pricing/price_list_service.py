@@ -22,9 +22,9 @@ import uuid
 import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
@@ -37,9 +37,11 @@ from kx.core import events as ev
 from kx.core.db import get_or_404
 from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.event_payloads import PriceListChanged
+from kx.core.money import CENT, q
+from kx.core.units import per_words
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import Product, ProductPriceTier, QuoteLineTier
-from kx.crm.pricing.price_list import PriceTier
+from kx.crm.pricing.price_list import PriceTier, tier_in_unit
 from kx.crm.pricing.service import current_tiers_many
 from kx.crm.pricing.units import pieces_per_unit_of
 
@@ -226,12 +228,15 @@ async def add_tier(
     """Add one tier to the product's price list (§10). Without a date it joins the version in force, so tiers
     added one at a time make ONE complete price list; before, each became its own version and only the last
     one priced (CRM-01, 2 Dec e2e, WP-E4). A date that starts a new version copies the tiers in force on that
-    date (minus the ones the new tier replaces), so a scheduled version is complete too."""
+    date (minus the ones the new tier replaces), so a scheduled version is complete too. #362 (27 Dec): a
+    price list counts one unit; after the item's pack changed, the copies are converted to today's unit, and
+    a tier in today's unit cannot join a list in the old one."""
     product = await session.get(Product, product_id)
     if product is None:
         raise NotFound(f"product {product_id} not found")
     if min_price is not None and min_price > list_price:
         raise RuleViolation("the minimum may not exceed the list price")
+    per = pieces_per_unit_of(product.carton_qty)  # #362: in the product's units
     priced_before = await version_at(session, product_id, now) is not None
     if valid_from is None:
         valid_from = await version_at(session, product_id, now) or now
@@ -244,8 +249,9 @@ async def add_tier(
     ):
         base = await version_at(session, product_id, valid_from)
         if base is not None:
-            for old in await _tiers_of(session, product_id, base):
-                if not _overlaps(old.min_qty, old.max_qty, min_qty, max_qty):
+            for row in await _tiers_of(session, product_id, base):
+                old = _in_todays_unit(row, per)
+                if old is not None and not _overlaps(old.min_qty, old.max_qty, min_qty, max_qty):
                     session.add(
                         ProductPriceTier(
                             product_id=product_id,
@@ -253,11 +259,12 @@ async def add_tier(
                             max_qty=old.max_qty,
                             list_price=old.list_price,
                             min_price=old.min_price,
-                            pieces_per_unit=old.pieces_per_unit,
+                            pieces_per_unit=per,
                             valid_from=valid_from,
                             created_by=actor.user_id,
                         )
                     )
+    await _refuse_other_unit(session, product, valid_from, per)
     await _refuse_overlap(session, product_id, valid_from, min_qty, max_qty)
     tier = ProductPriceTier(
         product_id=product_id,
@@ -265,7 +272,7 @@ async def add_tier(
         max_qty=max_qty,
         list_price=list_price,
         min_price=min_price,
-        pieces_per_unit=pieces_per_unit_of(product.carton_qty),  # #362: in the product's units
+        pieces_per_unit=per,
         valid_from=valid_from,
         created_by=actor.user_id,
     )
@@ -283,6 +290,40 @@ async def add_tier(
         emit=_price_changed(tier.product_id),
     )
     return tier
+
+
+def _in_todays_unit(row: ProductPriceTier, per: int) -> PriceTier | None:
+    """A tier copied into a new price list, in the item's unit of today; None when it holds no whole unit of
+    it ("1 - 1 units of 500" of an item now sold per 1,000). Prices per unit have two decimals: the list price
+    rounds, the minimum rounds up and never passes it."""
+    tier = tier_in_unit(
+        PriceTier(row.id, row.min_qty, row.max_qty, row.list_price, row.min_price, row.pieces_per_unit), per
+    )
+    if row.pieces_per_unit == per:
+        return tier
+    if tier.max_qty is not None and tier.max_qty < max(tier.min_qty, Decimal(1)):
+        return None
+    if per <= 1:
+        return tier
+    price = q(tier.list_price, CENT)
+    floor = tier.min_price
+    if floor is not None:
+        floor = min(floor.quantize(CENT, rounding=ROUND_CEILING), price)
+    return replace(tier, list_price=price, min_price=floor)
+
+
+async def _refuse_other_unit(session: AsyncSession, product: Product, valid_from: datetime, per: int) -> None:
+    """#362: a tier counts the item's unit of today, so it cannot join a price list in another unit."""
+    joined = await _tiers_of(session, product.id, valid_from)
+    other = next((t for t in joined if t.pieces_per_unit != per), None)
+    if other is not None:
+        raise RuleViolation(
+            f"this price list is {per_words(other.pieces_per_unit, product.unit)}, and the item is now sold "
+            f"{per_words(per, product.unit)}: give the new price a 'valid from' date of its own, and the "
+            "other tiers are converted to the new unit",
+            reason="price_list_units",
+            field="valid_from",
+        )
 
 
 def _price_changed(product_id: uuid.UUID) -> Emit:

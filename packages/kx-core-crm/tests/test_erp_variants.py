@@ -797,7 +797,7 @@ async def test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
     await gw.update_requirement(
         deal_id,
         RequirementPatch(
-            product_sku=arf.sku, quantity=Decimal(100), needed_by=date(2027, 1, 31), delivery_country="AE"
+            product_sku=arf.sku, quantity=Decimal(100), needed_by=date(2099, 1, 31), delivery_country="AE"
         ),
         AiRole.QUOTATION,
     )

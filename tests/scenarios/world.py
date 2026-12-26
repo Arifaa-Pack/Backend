@@ -270,7 +270,7 @@ class World:
         await self.gw.update_requirement(
             deal_id,
             RequirementPatch(
-                needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
+                needed_by=date(2099, 1, 31),  # #319: the delivery date, for the automatic quotation
                 product_sku=c.LIST_SKU,
                 quantity=D(qty),
                 delivery_country=country,

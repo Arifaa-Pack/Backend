@@ -11,7 +11,7 @@ I/O that feeds it.
 from __future__ import annotations
 
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -52,6 +52,7 @@ from kx.crm.pricing.price_list import (
     list_line,
     min_price_for,
     resolve_tier,
+    tier_in_unit,
 )
 from kx.crm.pricing.types import (
     CostInputs,
@@ -465,7 +466,14 @@ async def current_tiers(session: AsyncSession, product_id: Any, now: datetime) -
             .order_by(ProductPriceTier.min_qty)
         )
     ).scalars()
-    return tuple(_tier(r) for r in rows)
+    return _in_one_unit([_tier(r) for r in rows])
+
+
+def _in_one_unit(tiers: Sequence[PriceTier]) -> tuple[PriceTier, ...]:
+    """#362 (27 Dec): every tier of a price list counts the same unit, the first tier's. A list saved before
+    a pack was corrected can hold two ("1 - 9 units of 500" beside "10 units of 1,000 and more"): reading the
+    second price in the first one's unit doubled the quotation."""
+    return tuple(tier_in_unit(t, tiers[0].pieces_per_unit) for t in tiers)
 
 
 async def current_tiers_many(
@@ -491,7 +499,7 @@ async def current_tiers_many(
     out: dict[Any, list[PriceTier]] = {pid: [] for pid in product_ids}
     for r in rows:
         out[r.product_id].append(_tier(r))
-    return {pid: tuple(tiers) for pid, tiers in out.items()}
+    return {pid: _in_one_unit(tiers) for pid, tiers in out.items()}
 
 
 async def tiers_of_version(session: AsyncSession, tier_id: Any) -> tuple[PriceTier, ...]:
