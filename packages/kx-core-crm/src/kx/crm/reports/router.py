@@ -36,7 +36,7 @@ from kx.core.auth import Role
 from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.crm._shared.api_context import ApiContext, Manager, Staff
 from kx.crm._shared.api_context import MdOnly as Md
-from kx.crm.deals.api import visible_to
+from kx.crm.deals.api import only_a_visit, visible_to
 from kx.crm.models import (
     Approval,
     ChangeRequest,
@@ -295,7 +295,8 @@ async def _escalated(s: AsyncSession, since: datetime, until: datetime) -> int:
 
 async def _website(s: AsyncSession, since: datetime, until: datetime) -> WebsiteFigures:
     """BE-25: the deals the website chat opened in the period, and how many of them are won."""
-    web = (Deal.source == "web_chat", Deal.created_at >= since, Deal.created_at < until)
+    # #367: a chat where nobody named a product is a visit, not a deal
+    web = (Deal.source == "web_chat", Deal.created_at >= since, Deal.created_at < until, ~only_a_visit())
     opened = await s.scalar(select(func.count()).where(*web))
     won = await s.scalar(select(func.count()).where(*web, Deal.stage == "WON"))
     return WebsiteFigures(website_deals=int(opened or 0), became_buyers=int(won or 0))
@@ -313,8 +314,9 @@ async def md_board(s: AsyncSession, zone: str, period: tuple[date, date, datetim
     )
     pipeline = {str(k): Decimal(v) for k, v in (await s.execute(current)).tuples().all()}
     won = await s.scalar(select(func.count()).where(Deal.won_at >= since, Deal.won_at < until)) or 0
-    lost = await s.scalar(select(func.count()).where(Deal.lost_at >= since, Deal.lost_at < until)) or 0
-    created = (Deal.created_at >= since, Deal.created_at < until)
+    gone = (Deal.lost_at >= since, Deal.lost_at < until, ~only_a_visit())  # #367: never a lost deal
+    lost = await s.scalar(select(func.count()).where(*gone)) or 0
+    created = (Deal.created_at >= since, Deal.created_at < until, ~only_a_visit())
     v1 = aliased(QuoteVersion)
     first = (
         select(v1.total_aed)

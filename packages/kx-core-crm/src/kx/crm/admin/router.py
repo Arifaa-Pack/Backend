@@ -33,6 +33,7 @@ from kx.crm._shared.settings import FLAG_INFO, RETIRED_FLAGS
 from kx.crm.admin.labels import SETTING_LABELS, SETTING_PARTS
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
+from kx.crm.deals.api import only_a_visit
 from kx.crm.models import (
     Approval,
     ChannelTakeover,
@@ -188,7 +189,13 @@ def router(ctx: ApiContext) -> APIRouter:
         """Compact pipeline summary: deals by stage, open pipeline value, approvals pending / overdue, open
         tasks. #207 (16 Dec): the material-rate list only with the v2 cost pricing."""
         by_stage = dict(
-            (await s.execute(select(Deal.stage, func.count()).group_by(Deal.stage))).tuples().all()
+            (
+                await s.execute(
+                    select(Deal.stage, func.count()).where(~only_a_visit()).group_by(Deal.stage)  # #367
+                )
+            )
+            .tuples()
+            .all()
         )
         open_stages = [st.value for st in OPEN_STAGES]
         pipeline = await s.scalar(

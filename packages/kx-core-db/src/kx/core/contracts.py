@@ -278,6 +278,13 @@ class RequirementPatch(BaseModel):
         "is its own deal (open_new_deal)",
     )
     delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
+    # #370 (26 Dec, Hamthan): "actually 45 cm" is the same enquiry with its product put right, never a second
+    corrects: bool | None = Field(
+        default=None,
+        description="True only when the buyer corrects the product of a line: they want ONE product and "
+        "named the wrong one before ('actually 45 cm', 'no, the 8345'). Pass the line's requirement_id "
+        "with it. Never for a product they want as well (open_new_deal)",
+    )
 
 
 class ContactPatch(BaseModel):

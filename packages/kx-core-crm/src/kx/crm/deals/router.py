@@ -102,6 +102,8 @@ class DealFilters(BaseModel):
     escalated: bool | None = None
     # BE-11 (frontend, 19 Dec): a deal by number, buyer name, phone or email, company or product
     q: str | None = Field(default=None, min_length=2, max_length=100)
+    # #367 (26 Dec): chats where nobody named a product yet are not on the board; true lists only those
+    visits: bool = False
     cursor: str | None = None
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -128,6 +130,10 @@ def _escalated() -> Any:
 
 
 def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
+    if f.visits:
+        stmt = stmt.where(deal_svc.only_a_visit())
+    elif not f.q:  # a search finds them too
+        stmt = stmt.where(~deal_svc.only_a_visit())
     if f.stage is not None:
         stmt = stmt.where(Deal.stage == f.stage.value)
     if f.owner_user_id is not None:
@@ -223,7 +229,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def list_deals(s: Session, p: Staff, f: Annotated[DealFilters, Query()]) -> Page[DealSummary]:
         """§20.3 deals board: by stage, with filters for salesperson, country, product and value (the
         current quote's total in AED). §7A.3 team board: `unassigned=true`, `escalated=true`. A salesperson
-        sees only their own (and covered) deals (§3)."""
+        sees only their own (and covered) deals (§3). #367: a chat where nobody named a product yet is not
+        listed (`visits=true` lists only those; a search with `q` finds them)."""
         stmt = keyset(
             filtered(visible_to(select(Deal), p), f),
             f.cursor,

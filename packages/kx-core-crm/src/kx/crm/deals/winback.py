@@ -36,7 +36,7 @@ from kx.crm._shared import access, staff
 from kx.crm._shared.buyer_channels import WrittenChannel, address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.company import api as company_svc
-from kx.crm.deals.service import contact_of
+from kx.crm.deals.service import contact_of, has_product
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Consent, Contact, Deal, Task, User
 
@@ -90,6 +90,7 @@ async def propose(session: AsyncSession, deps: CrmDeps, now: datetime | None = N
                 Deal.lost_at > now - WINBACK_UNTIL,
                 Deal.opted_out_at.is_(None),
                 Deal.deleted_at.is_(None),
+                has_product(),  # #367: a visit that never named a product has nothing to win back
                 ~asked,
             )
             .with_for_update(of=Deal, skip_locked=True)

@@ -258,7 +258,13 @@ FIXES: Final[dict[str, str]] = {
     "the page: load and publish the site content (`kx content import-site`, or data/load_data.ps1 on a test "
     "stack)",
     "which_line": "the deal has several products: send the requirement_id of the line this is about",
-    "new_product": "this product is not on the deal: one deal per product; start a deal for it",
+    "new_product": "this product is not on the deal: one deal per product; start a deal for it, or send "
+    "corrects=true with the line when the buyer corrected the product (#370)",
+    "quote_sent": "the buyer already has our quotation, so its product is changed by a person (#370): the "
+    "change request on the deal",
+    "past_date": "the delivery date is in the past (#373): ask the buyer for the date they mean, or clear it",
+    "carton_unknown": "the item has no carton size, so cartons cannot be counted (#372): give the quantity "
+    "in units or pieces, or fill the item's units per carton (Catalogue > Products)",
     "other_deal": "this product is on another deal of the buyer: switch to that deal",
     "no_quantity": "agree the quantity with the buyer first, then price it",
     "line_not_matched": "the line is not matched to a catalogue product: pick the product on the deal",

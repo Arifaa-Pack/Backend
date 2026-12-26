@@ -15,6 +15,8 @@ The per-kind rules (who may delete what is the router's):
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
@@ -27,7 +29,10 @@ from kx.core.contracts import DealStage
 from kx.core.errors import Conflict, Forbidden, NotFound, RuleViolation
 from kx.crm._shared import trash
 from kx.crm._shared.journal import Actor
+from kx.crm.deals import api as deals
+from kx.crm.deps import CrmDeps
 from kx.crm.models import AuditEvent, Deal, DealRequirement, Order, Payment, User
+from kx.crm.quotes import api as quotes
 from kx.crm.rules import OPEN_STAGES
 
 
@@ -108,6 +113,29 @@ async def restore(session: AsyncSession, kind: str, row_id: uuid.UUID, *, actor:
     if kind == "deal" and DealStage(row.stage) in OPEN_STAGES:
         row.ai_enabled = True  # the follow-ups stay paused until the salesperson resumes them
     return row
+
+
+@asynccontextmanager
+async def order_followed(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor
+) -> AsyncIterator[None]:
+    """#368 (26 Dec): a product line leaves the deal or comes back, and a quotation that still waits for
+    approval says the same. The caller holds the deal row."""
+    before = await quotes.order_facts(session, deal.id)
+    yield
+    await quotes.follow_order(session, deps, deal, before, actor)
+
+
+async def restore_item(
+    session: AsyncSession, deps: CrmDeps, kind: str, row_id: uuid.UUID, *, actor: Actor
+) -> None:
+    line = await session.get(DealRequirement, row_id) if kind == "requirement" else None
+    if line is None:
+        await restore(session, kind, row_id, actor=actor)
+        return
+    deal = await deals.get_deal(session, line.deal_id, lock=True)
+    async with order_followed(session, deps, deal, actor):
+        await restore(session, kind, row_id, actor=actor)
 
 
 _SEARCHED: Final = 2000  # BE-24: the newest deleted rows per kind that a search looks through

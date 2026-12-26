@@ -20,7 +20,7 @@ from test_handover_db import SARA
 
 from kx.core import events as ev
 from kx.core.auth import Role
-from kx.core.contracts import AiRole, ContactPatch, OutboundRequest
+from kx.core.contracts import AiRole, ContactPatch, OutboundRequest, RequirementPatch
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.events import Event
@@ -162,6 +162,7 @@ async def _lost(databases: Databases, deps: CrmDeps, *, days: int, opted_out: bo
         ContactPatch(name="Omar Haddad", email=f"omar.{phone[-7:]}@buyer.example"),
         AiRole.CONTACT_CAPTURE,
     )
+    await gw.update_requirement(deal_id, RequirementPatch(product_text="Honey jars"), AiRole.PRODUCT)  # #367
     await assign(databases, deal_id, SALES_ID)
     async with databases.transaction(CRM) as s:
         await s.execute(

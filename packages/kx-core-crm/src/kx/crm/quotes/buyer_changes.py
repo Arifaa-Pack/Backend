@@ -248,6 +248,9 @@ async def follow_order(
     if version is None or version.status not in WAITING or version.kind == "final":
         return None  # nothing waits, or the buyer already agreed these terms (Approval 2)
     change = what_changed(before, after)
+    if not after.lines:  # the only product was deleted: nobody may approve a quotation for it
+        await _withdraw(session, deps, version)
+        return None
     if after.lines == before.lines:
         redrafted = await revise_quote(
             session, deps, deal.id, QuoteEdits(), actor, plan=DraftPlan(into=version, change=change)
@@ -265,14 +268,18 @@ async def follow_order(
             log.info("quote.draft_withdrawn", why=type(exc).__name__)
             await session.refresh(version)  # the refused redraft was undone: read both rows again
             await session.refresh(deal)
-            quote = await session.get(Quote, version.quote_id)
-            assert quote is not None
-            await retire_live(session, quote, deps.now())
+            await _withdraw(session, deps, version)
             await draft_first_quote(session, deps, deal.id, actor)  # gives the same cause to a person
             return None
     await tell_buyer_what_changed(session, deal, redrafted)
     log.info("quote.followed_order", version_no=redrafted.version_no, actor=actor.type)
     return redrafted
+
+
+async def _withdraw(session: AsyncSession, deps: CrmDeps, version: QuoteVersion) -> None:
+    quote = await session.get(Quote, version.quote_id)
+    assert quote is not None
+    await retire_live(session, quote, deps.now())
 
 
 async def _to_person(session: AsyncSession, deps: CrmDeps, deal: Deal, change: str, actor: Actor) -> None:

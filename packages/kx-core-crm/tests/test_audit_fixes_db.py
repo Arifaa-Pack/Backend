@@ -84,6 +84,8 @@ async def test_product_and_price_list_change_history(api: Api, seed: Seed, price
 async def test_team_board_unassigned_and_escalated(api: Api, databases: Any, deps: Any, seed: Seed) -> None:
     client, auth = api
     nobody = await _deal(databases, deps, owner=None)
+    cups = RequirementPatch(product_text="Paper cups")  # #367: without a product it is not on the board
+    await CrmGatewayImpl(databases, deps).update_requirement(nobody, cups, AiRole.PRODUCT)
     owned = await _deal(databases, deps)
     auth.as_(Role.MANAGER, MGR_ID)
     unassigned = (await client.get("/v1/deals", params={"unassigned": "true", "limit": 100})).json()["items"]

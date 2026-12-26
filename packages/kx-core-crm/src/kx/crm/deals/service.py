@@ -7,11 +7,12 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, Text, cast, exists, func, literal, or_, select, update
+from sqlalchemy import ColumnElement, Text, and_, cast, exists, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
@@ -61,6 +62,7 @@ from kx.crm.models import (
     QuoteSendGrant,
     QuoteVersion,
     StageHistory,
+    Task,
     TimelineEvent,
     User,
     WebsiteProduct,
@@ -289,12 +291,21 @@ async def resolve_deal(
 
 
 def has_product() -> ColumnElement[bool]:
-    """#367 (26 Dec, Hamthan): the deal has a product line. A deal without one is only a visit so far: it is
-    not in the pipeline, the counts or the follow-ups, and it is closed after 30 days."""
-    return exists().where(
-        DealRequirement.deal_id == Deal.id,
-        DealRequirement.deleted_at.is_(None),
-        or_(DealRequirement.product_id.is_not(None), DealRequirement.product_text.is_not(None)),
+    """#367 (26 Dec, Hamthan): the deal has a product line."""
+    named = or_(DealRequirement.product_id.is_not(None), DealRequirement.product_text.is_not(None))
+    line = exists().where(DealRequirement.deal_id == Deal.id, DealRequirement.deleted_at.is_(None), named)
+    return line.correlate(Deal)  # also inside a query that reads the lines itself (the reports)
+
+
+def only_a_visit() -> ColumnElement[bool]:
+    """#367 (26 Dec, Hamthan: "hide orders without a product from the pipeline"): a chat opened it, nobody
+    named a product and nobody works on it. Not in the pipeline or the counts, and closed after 30 days
+    (`empty_deals`). A deal with a salesperson (the enquiry form, one entered by hand) or with an open task
+    (the buyer asked for a person) is work, so it always shows."""
+    return and_(
+        Deal.owner_user_id.is_(None),
+        ~has_product(),
+        ~exists().where(Task.deal_id == Deal.id, Task.status == "open").correlate(Deal),
     )
 
 
@@ -444,6 +455,7 @@ async def other_open_deals(session: AsyncSession, deal: Deal) -> tuple[OtherDeal
                 Deal.id != deal.id,
                 Deal.stage.in_([s.value for s in OPEN_STAGES]),
                 Deal.deleted_at.is_(None),
+                has_product(),  # #367: a visit without a product is no order to name to the buyer
             )
             .order_by(Deal.created_at)
         )
@@ -451,9 +463,7 @@ async def other_open_deals(session: AsyncSession, deal: Deal) -> tuple[OtherDeal
     out: list[OtherDeal] = []
     for other in rows:
         lines = "; ".join(line_text(r) for r in await requirements_of(session, other.id))
-        out.append(
-            OtherDeal(number=other.number, stage=DealStage(other.stage), products=lines or "no product yet")
-        )
+        out.append(OtherDeal(number=other.number, stage=DealStage(other.stage), products=lines))
     return tuple(out)
 
 
@@ -502,23 +512,28 @@ async def patch_requirement(
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
     line_id = data.pop("requirement_id", None)
     same_deal = bool(data.pop("same_deal", False))
-    req = await _line_for(
-        session,
-        deal,
-        reqs,
-        data,
-        line_id=line_id,
-        actor=actor,
-        same_deal=same_deal,
-        separate_order=separate_order,
-    )
+    req: DealRequirement | None
+    corrected = None
+    if data.pop("corrects", False) and ("product_sku" in data or "product_text" in data):
+        req, corrected = await _correct_product(session, deal, reqs, data, line_id)
+    else:
+        req = await _line_for(
+            session,
+            deal,
+            reqs,
+            data,
+            line_id=line_id,
+            actor=actor,
+            same_deal=same_deal,
+            separate_order=separate_order,
+        )
     if patch.delivery_country:
         settle_zone(await contact_of(session, deal), patch.delivery_country)
     if req is None:  # delivery details for every line of a multi-product deal
         for line in reqs:
             await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
         return reqs[0]
-    return await _apply(session, deal, req, data, patch=patch, actor=actor)
+    return await _apply(session, deal, req, data, patch=patch, actor=actor, corrected=corrected)
 
 
 async def add_line(
@@ -529,9 +544,74 @@ async def add_line(
     session.add(line)
     await session.flush()
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
-    data.pop("requirement_id", None)
-    data.pop("same_deal", None)
+    for key in ("requirement_id", "same_deal", "corrects"):
+        data.pop(key, None)
     return await _apply(session, deal, line, data, patch=patch, actor=actor)
+
+
+# #370: what a line knows only because of its product (its packing, cartons and website page)
+_OF_THE_PRODUCT: Final = frozenset(
+    {
+        "website_product",
+        "erp_units",
+        "units_pending",
+        "carton_units",
+        "carton_pcs",
+        "cartons",
+        "carton_plan",
+        "carton_source",
+    }
+)
+
+
+async def _correct_product(
+    session: AsyncSession,
+    deal: Deal,
+    reqs: list[DealRequirement],
+    data: dict[str, Any],
+    line_id: uuid.UUID | None,
+) -> tuple[DealRequirement, str | None]:
+    """#370 (26 Dec, Hamthan; replaces #161): "Aluminium foil 30 cm" ... "actually 45 cm" is one enquiry.
+    While no quotation was sent, the line's product is replaced on the same deal, with the same reference; the
+    quantity stays (counted again in the new item's units). Returns the line and the product it had. Whether
+    the buyer corrects or wants a second product is the AI's reading of the chat, never a word list (#301)."""
+    named = [r for r in reqs if r.product_id is not None or r.product_text]
+    line = next((r for r in reqs if r.id == line_id), None) if line_id is not None else None
+    if line_id is not None and line is None:
+        raise NotFound(f"requirement {line_id} is not on this deal")
+    if line is None and len(named) > 1:
+        raise RuleViolation(
+            "this deal has several products: say which one the buyer corrects (requirement_id)",
+            reason="which_line",
+        )
+    line = line or next(iter(named or reqs), None)
+    key = await _patch_key(session, data)
+    if line is None or key.same(await _line_key(session, line)):  # nothing to correct yet
+        found = await _line_for(session, deal, reqs, data, line_id=line_id, actor=Actor.system("correction"))
+        assert found is not None  # a product is named
+        return found, None
+    if DealStage(deal.stage) not in (DealStage.NEW, DealStage.QUALIFIED):  # the next stage: a quote was sent
+        raise RuleViolation(
+            "the buyer already has our quotation: another product is a change request for the salesperson",
+            reason="quote_sent",
+        )
+    if (other := await _deal_with_product(session, deal, key)) is not None:
+        raise RuleViolation(
+            f"this product is already on the buyer's deal {other.number}: switch to it first",
+            reason="other_deal",
+            deal_number=other.number,
+        )
+    product = await session.get(Product, line.product_id) if line.product_id else None
+    was = line.product_text or (product.name if product is not None else None)
+    packs = (line.spec or {}).get("erp_units")  # a kg item: the packs asked for, not the old pack's kg
+    if line.quantity is not None and (line.pieces_per_unit or 1) > 1:
+        line.quantity = pricing.in_pieces(line.quantity, line.pieces_per_unit)
+        line.pieces_per_unit, line.unit = 1, "pcs"
+    line.product_id = line.product_text = None
+    line.spec = {k: v for k, v in (line.spec or {}).items() if k not in _OF_THE_PRODUCT}
+    if packs not in (None, "") and "quantity" not in data and "units" not in data:
+        line.spec = {**line.spec, "units_pending": str(packs)}
+    return line, was
 
 
 _DELIVERY: Final = frozenset(
@@ -654,6 +734,7 @@ async def _has_other_open_deals(session: AsyncSession, deal: Deal) -> bool:
             Deal.id != deal.id,
             Deal.stage.in_([s.value for s in OPEN_STAGES]),
             Deal.deleted_at.is_(None),
+            has_product(),
         )
         .limit(1)
     )
@@ -738,8 +819,11 @@ async def _apply(
     *,
     patch: RequirementPatch,
     actor: Actor,
+    corrected: str | None = None,
 ) -> DealRequirement:
     before = _req_snapshot(req)
+    if (day := data.get("needed_by")) is not None and day != req.needed_by:
+        await _refuse_past_date(session, deal, day)
     held_pieces: Decimal | None = None
     if (sku := data.pop("product_sku", None)) is not None:
         product, website = await _product_for(session, sku)
@@ -767,9 +851,12 @@ async def _apply(
     if "quantity" not in data and req.product_id and (pending := req.spec.get("units_pending")) is not None:
         data["units"] = Decimal(str(pending))  # the item is matched now
         req.spec = {k: v for k, v in req.spec.items() if k != "units_pending"}
+    elif "quantity" not in data and req.product_id and req.spec.get("cartons_pending") is not None:
+        data["quantity"], data["unit"] = Decimal(req.spec["cartons_pending"]), "carton"  # #372
     elif held_pieces is not None and "quantity" not in data and "units" not in data:
         data["quantity"], data["unit"] = held_pieces, "pcs"
     if "quantity" in data or "unit" in data or "units" in data:
+        req.spec = {k: v for k, v in (req.spec or {}).items() if k != "cartons_pending"}
         await _in_units(session, req, data)
     for key, value in data.items():
         setattr(req, key, value)
@@ -785,12 +872,44 @@ async def _apply(
         after=_req_snapshot(req),
         timeline=Timeline(
             "requirement",
-            "Requirement updated: " + ", ".join(sorted(patch.model_fields_set)),
+            "Requirement updated: " + ", ".join(sorted(patch.model_fields_set))
+            if corrected is None
+            else f"The buyer corrected the product: {line_text(req)} instead of {corrected}",
             deal.id,
             deal.primary_contact_id,
         ),
     )
     return req
+
+
+async def _refuse_past_date(session: AsyncSession, deal: Deal, day: date) -> None:
+    """#373 (26 Dec): a delivery date that has passed is never saved, whoever types it (a buyer asked for
+    "1 January 2025" in December 2026). Today is the buyer's day or Dubai's, whichever is earlier."""
+    contact = await contact_of(session, deal)
+    now = datetime.now(UTC)
+    today = min(now.astimezone(ZoneInfo(z)).date() for z in {contact.timezone or DEFAULT_ZONE, DEFAULT_ZONE})
+    if day < today:
+        raise RuleViolation(
+            f"{day.day} {day:%B %Y} has already passed: give a delivery date from {today.day} {today:%B %Y}",
+            reason="past_date",
+            field="needed_by",
+        )
+
+
+def _units_of_cartons(product: Product, cartons: Decimal, per: int) -> Decimal:
+    """#372 (26 Dec): "2.5 cartons" of an item sold in units or pieces, by the item's own shipping carton; a
+    carton was read as one unit before. 422 `carton_unknown` when the item has none on file."""
+    if catalogue.unit_of(product.unit) == "carton":  # sold by the carton: cartons are its units
+        return cartons
+    size = Decimal(per) if per > 1 else catalogue.pack_size(product.erp_packing)
+    held = _product_carton(product, size)
+    if held is None:
+        raise RuleViolation(
+            "we have no carton size for this item: give the quantity in its units or in pieces",
+            reason="carton_unknown",
+            field="quantity",
+        )
+    return cartons * held
 
 
 async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str, Any]) -> None:
@@ -806,6 +925,7 @@ async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str,
     * `quantity` in pcs on an item sold in units: the whole units that hold them, rounded up (6,000 pcs = 6
       units of 1,000; 6,500 pcs = 7 units), except the units number written again with "pcs" (live test
       5 Dec: the AI re-saved "6" after 6 units), which changes nothing;
+    * `quantity` in cartons: the units those cartons hold (`_units_of_cartons`), never one unit a carton;
     * `quantity` in pcs / kg on an item sold loose: as written;
     * `quantity` with "units" or no unit word, on an item sold in units: units."""
     product = await session.get(Product, req.product_id) if req.product_id else None
@@ -839,6 +959,12 @@ async def _in_units(session: AsyncSession, req: DealRequirement, data: dict[str,
         if same and req.quantity is not None and req.quantity == Decimal(str(held)) * size and size > 1:
             data.pop("quantity")  # the packs number written again as kg: nothing changes
             return
+    if units is None and data.get("quantity") is not None and base == "carton":
+        if product is None:  # as the buyer said it; counted once the item is matched
+            req.spec = {**req.spec, "cartons_pending": str(data["quantity"])}
+            data["unit"], data["pieces_per_unit"] = written, 1
+            return
+        units = _units_of_cartons(product, Decimal(data["quantity"]), per)
     if units is None and data.get("quantity") is not None and base not in ("pcs", "kg"):
         units = Decimal(data["quantity"])  # "units" or no unit word: the item's units
     if units is not None:

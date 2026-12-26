@@ -29,7 +29,8 @@ from kx.core.errors import NotFound, RuleViolation
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor
-from kx.crm.models import Deal, DealRequirement, User
+from kx.crm.deals import api as deals
+from kx.crm.models import DealRequirement, User
 from kx.crm.trash import service
 
 Kind = Literal["deal", "requirement", "contact", "company", "product", "task", "user"]
@@ -107,13 +108,15 @@ def router(ctx: ApiContext) -> APIRouter:
     async def delete_line(
         deal_id: uuid.UUID, requirement_id: uuid.UUID, s: Session, p: Staff, body: DeleteIn | None = None
     ) -> DeletedResult:
-        """Soft delete one product line of a deal (whoever may edit the deal)."""
-        deal = await s.get(Deal, deal_id)
+        """Soft delete one product line of a deal (whoever may edit the deal). #368 (26 Dec): a quotation that
+        still waits for approval follows (without the line; withdrawn when it was the only one)."""
         line = await s.get(DealRequirement, requirement_id)
-        if deal is None or line is None or line.deal_id != deal_id:
+        if line is None or line.deal_id != deal_id:
             raise NotFound("requirement not found on this deal")
+        deal = await deals.get_deal(s, deal_id, lock=True)
         await access.check_edit(s, p, deal)
-        await drop(s, "requirement", requirement_id, p, body)
+        async with service.order_followed(s, deps, deal, Actor.user(p)):
+            await drop(s, "requirement", requirement_id, p, body)
         return done("requirement", requirement_id)
 
     @r.delete("/contacts/{contact_id}", response_model=DeletedResult)
@@ -204,8 +207,9 @@ def router(ctx: ApiContext) -> APIRouter:
     @r.post("/deleted/{kind}/{row_id}/restore", response_model=DeletedResult)
     async def restore(kind: Kind, row_id: uuid.UUID, s: Session, p: HumanManager) -> DeletedResult:
         """Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's
-        AI is on again, its follow-ups stay paused until the salesperson resumes them)."""
-        await service.restore(s, kind, row_id, actor=Actor.user(p))
+        AI is on again, its follow-ups stay paused until the salesperson resumes them; a product line comes
+        back into a quotation that still waits for approval)."""
+        await service.restore_item(s, deps, kind, row_id, actor=Actor.user(p))
         return DeletedResult(kind=kind, id=row_id, deleted=False)
 
     return r

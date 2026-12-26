@@ -13,7 +13,7 @@ from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 
 from kx.core.auth import Role
-from kx.core.contracts import AiRole, ChangeField, ContactPatch
+from kx.core.contracts import AiRole, ChangeField, ContactPatch, RequirementPatch
 from kx.core.db import Databases
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
@@ -34,6 +34,8 @@ async def test_a_companys_deals_and_when_each_deal_started(
         await gw.resolve_deal("whatsapp", new_phone(), None),
         await gw.resolve_deal("whatsapp", new_phone(), None),
     )
+    for deal_id in (ours, other):  # #367: a deal without a product is not listed
+        await gw.update_requirement(deal_id, RequirementPatch(product_text="Paper cups"), AiRole.PRODUCT)
     company_id = uuid.uuid4()
     async with databases.transaction(CRM) as s:
         s.add(m.Company(id=company_id, name=f"Najd Packaging {company_id.hex[:6]}"))

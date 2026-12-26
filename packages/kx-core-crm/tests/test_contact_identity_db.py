@@ -118,7 +118,9 @@ async def test_the_board_by_buyer_holds_each_buyers_deals(
     # #180 (17 Dec): each row says what the deal is for (the line's product, else the buyer's words)
     assert {d["id"]: d["products"] for d in card["deals"]}[str(second)] == ["Paper cups"]
     assert {r["id"]: r["products"] for r in rows}[str(second)] == ["Paper cups"]
-    (lone,) = (await client.get("/v1/deals/buyers", params={"contact_id": str(unknown)})).json()["items"]
+    params = {"contact_id": str(unknown)}  # #367: nobody named a product, so only `visits` lists it
+    assert (await client.get("/v1/deals/buyers", params=params)).json()["items"] == []
+    (lone,) = (await client.get("/v1/deals/buyers", params={**params, "visits": "true"})).json()["items"]
     assert lone["identified"] is False and [d["id"] for d in lone["deals"]] == [str(stranger)]
     page = await client.get("/v1/deals/buyers", params={"limit": 1})
     assert page.status_code == 200 and len(page.json()["items"]) == 1 and page.json()["next_cursor"]

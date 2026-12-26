@@ -61,6 +61,7 @@ _EXPORTS: dict[str, str] = {
     "hand_over": "kx.crm.deals.service",
     "is_confirmed": "kx.crm.deals.identity",
     "move_stage": "kx.crm.deals.service",
+    "only_a_visit": "kx.crm.deals.service",
     "on_quote_sent": "kx.crm.deals.followups",
     "open_request": "kx.crm.deals.takeover",
     "release": "kx.crm.deals.takeover",
