@@ -306,6 +306,36 @@ async def test_a_declined_change_is_told_on_telegram(monkeypatch: pytest.MonkeyP
     assert [(o.channel, o.to_address) for o in sender.sent] == [("telegram", CHAT_ID)]
 
 
+@pytest.mark.parametrize("told_already", [False, True])
+async def test_the_salespersons_answer_is_passed_on_where_the_buyer_talks_to_us(
+    monkeypatch: pytest.MonkeyPatch, told_already: bool
+) -> None:
+    """#376 (26 Dec): a promise only with a real task: the answer comes back to the buyer, once."""
+    deal = make_deal(DealStage.QUALIFIED)
+    svc, handlers, sender = wired(FakeCrmGateway(deal))
+    instructions: list[str] = []
+
+    async def tell_buyer(deal_id: uuid.UUID, instruction: str, **kw: Any) -> None:
+        instructions.append(instruction)
+        await kw["deliver"]("We make about two million pieces a month. Which size do you need?", "en")
+
+    monkeypatch.setattr(svc, "tell_buyer", tell_buyer)
+    payload = ChangeRequestClosed(
+        deal_ref=deal.deal_id,
+        change_request_ref=uuid.uuid4(),
+        status="resolved",
+        question="What is your monthly capacity?",
+        answer=None if told_already else "About two million pieces a month.",
+    )
+    event = make_event(ev.CHANGE_REQUEST_CLOSED, "change_request", payload.change_request_ref, payload)
+    await handlers._change_closed(event)
+    if told_already:  # the salesperson told the buyer: the AI sends nothing
+        assert instructions == [] and sender.sent == []
+        return
+    assert "monthly capacity?" in instructions[0] and "About two million" in instructions[0]
+    assert [(o.channel, o.to_address) for o in sender.sent] == [("telegram", CHAT_ID)]
+
+
 async def test_a_taken_over_telegram_chat_hears_nothing_about_a_declined_change(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -61,6 +61,12 @@ from kx.core.settings import LogicalDb
 log = get_logger(__name__)
 
 # #123: how the AI tells a declined change request (the salesperson's reason, then keep the buyer interested)
+ANSWER_INSTRUCTION = (  # #376 (26 Dec): the salesperson answered what the AI did not know
+    'The buyer asked us: "{question}". Our sales team\'s answer: "{answer}". Tell the buyer that answer in '
+    "one or two short, friendly sentences in your own words: change no fact, add no fact, promise nothing "
+    "more. "
+    "Then ask ONE short question that helps them go on with their enquiry. Never a price or a discount."
+)
 DECLINE_INSTRUCTION = (
     "Our sales team cannot do what the buyer asked for in their last request. Their reason: {reason}. "
     "Tell the "
@@ -428,10 +434,12 @@ class AgentHandlers:
 
     async def _change_closed(self, event: Event) -> None:
         """#123 (2 Dec): the salesperson declined a change request: the AI tells the buyer politely with the
-        salesperson's reason and keeps them interested without pushing. A resolved one needs no message (the
-        revised quote goes out with its own text). Not on a channel a person took over: they tell it there."""
+        salesperson's reason and keeps them interested without pushing. #376 (26 Dec): an answered question
+        is passed on. One resolved with a new version needs no message (the revised quote goes out with its
+        own text). Not on a channel a person took over: they tell it there. A buyer known only on the website
+        hears it at their next message (`DealContext.team_questions`)."""
         p = parse_payload(event, ChangeRequestClosed)
-        if p.status != "declined":
+        if p.status != "declined" and p.answer is None:
             return
         addr = await self.addresses.for_deal(p.deal_ref)
         if addr is None:
@@ -439,9 +447,15 @@ class AgentHandlers:
         deal = await self.service.gateway.deal_context(p.deal_ref)
         if addr.channel in (*deal.quiet_channels, *deal.fallback_channels):
             return
+        if p.answer is not None:
+            say = ANSWER_INSTRUCTION.format(question=(p.question or "")[:500], answer=p.answer[:1000])
+        else:
+            say = DECLINE_INSTRUCTION.format(
+                reason=(p.decline_reason or "it is not possible this time")[:500]
+            )
         await self.service.tell_buyer(
             p.deal_ref,
-            DECLINE_INSTRUCTION.format(reason=(p.decline_reason or "it is not possible this time")[:500]),
+            say,
             channel=addr.channel,
             trigger_event=event.event_type,
             trigger_event_id=event.event_id,

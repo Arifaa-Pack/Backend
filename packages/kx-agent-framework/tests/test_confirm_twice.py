@@ -41,7 +41,7 @@ async def test_the_buyers_yes_to_the_terms_read_back_drafts_the_final_quote() ->
     assert gw.calls == [("mark_agreed", None)]  # no new round: the price was agreed one turn before
     assert "WAITING FOR THE BUYER'S YES" in str(model.calls[0][0].content)
     instruction = str(model.calls[-1][0].content)
-    assert f"order reference is {deal.number}" in instruction and "separate new order" in instruction
+    assert f"enquiry reference ID is {deal.number}" in instruction and "separate new order" in instruction
     assert out["reply"] == thanks and out["status"] == "ok"
 
 
@@ -77,8 +77,8 @@ async def test_price_talk_on_a_locked_order_goes_to_the_salesperson_with_the_wor
     ((name, (kind, words, fields)),) = gw.calls  # no ladder round, no second final quote
     assert (name, kind, words, fields[0].field) == ("raise_change_request", "other", text, "price")
     assert out["reply"] == (
-        f"Your order {deal.number} (50,000 pcs of PET bottle 500 ml) is confirmed and locked at the agreed terms, "
-        f"and Sara from our sales team is taking care of it from here. If it is urgent, you can reach Sara from "
+        f"Your order (50,000 pcs of PET bottle 500 ml, enquiry reference ID {deal.number}) is confirmed and "
+        f"locked at the agreed terms, and Sara from our sales team is taking care of it from here. If it is urgent, you can reach Sara from "
         f"our sales team on {PHONE}. {question}"
     )
     assert "LOCKED ORDER" in str(model.calls[0][0].content)

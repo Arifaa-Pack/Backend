@@ -241,6 +241,41 @@ async def test_followup_uses_contact_thread_address(auto_db: Any) -> None:
     )
 
 
+async def test_a_reminder_the_buyer_asked_for_may_be_our_first_message_there(auto_db: Any) -> None:
+    """#378 (26 Dec): a website buyer who only left a number has no thread yet: the CRM's own address is
+    used; the day 2 / 5 / 10 follow-ups still need a thread."""
+    action = DealNextActionSet(
+        deal_ref=uuid.uuid4(),
+        contact_ref=uuid.uuid4(),
+        due_at=datetime.now(UTC),
+        reason="custom",
+        buyer_timezone="Asia/Dubai",
+        address="+971508888888",
+    )
+    sender = RecordingSender()
+    await FollowUps(auto_db, SETTINGS, sender).send(action)
+    await FollowUps(auto_db, SETTINGS, sender).send(action.model_copy(update={"address": None}))
+    assert [r.to_address for r in sender.requests] == ["+971508888888"]
+
+
+async def test_a_deleted_buyers_reminder_is_dropped_with_its_address(auto_db: Any, clock: Clock) -> None:
+    contact = uuid.uuid4()
+    for ref in (contact, uuid.uuid4()):
+        await sql(
+            auto_db,
+            "INSERT INTO scheduled_jobs (id, task, args, dedup_key, run_at) VALUES (gen_random_uuid(), "
+            "'automation.followup', jsonb_build_object('action', jsonb_build_object('contact_ref', "
+            "CAST(:c AS text), 'address', '+971508888888')), :k, now())",
+            c=str(ref),
+            k=f"followup:{ref}:custom",
+        )
+    handlers, _, _, _ = build(auto_db, clock)
+    gone = ContactAnonymised(contact_ref=contact, recipient_hashes=())
+    await handlers.dispatch(make_event(ev.CONTACT_ANONYMISED, "contact", contact, gone))
+    rows = await sql(auto_db, "SELECT status, args #>> '{action,address}' FROM scheduled_jobs ORDER BY 1")
+    assert [tuple(r) for r in rows] == [("cancelled", None), ("todo", "+971508888888")]
+
+
 async def test_anonymise_blanks_copies_and_suppresses(auto_db: Any, clock: Clock) -> None:
     contact, phone = uuid.uuid4(), "+971501234567"
     (thread,) = await sql(

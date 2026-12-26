@@ -184,6 +184,14 @@ class OtherDeal(_Frozen):
     products: str  # "8325 container x 20,000 pcs; cling film x 50 rolls"
 
 
+class TeamQuestion(_Frozen):
+    """#376 (26 Dec): a question of the buyer the AI passed to our team, and the salesperson's answer once it
+    is there (a fact the AI may repeat)."""
+
+    asked: str
+    answer: str | None = None
+
+
 class EnquiryView(_Frozen):
     """26 Dec (#365): one of the buyer's own enquiries, as the bot lists it when they open the website's
     Telegram link. `quote`: only a quotation that already went out to this buyer, so nothing here is a price
@@ -246,6 +254,7 @@ class DealContext(_Frozen):
     # what the revised quotation waiting for our salesperson's approval says (never its price); in words
     pending_change: str | None = None
     revision_waiting: str | None = None
+    team_questions: tuple[TeamQuestion, ...] = ()  # #376: with our team, or answered in the last weeks
 
 
 class RequirementPatch(BaseModel):
@@ -421,8 +430,14 @@ class CounterVerdict(_Frozen):
     change: OrderChangeResult | None = None
 
 
-# §13 change request types (D12): the AI never decides these, the salesperson does
-ChangeType = Literal["product", "spec", "printing", "quantity", "delivery", "samples", "payment", "other"]
+# §13 change request types (D12): the AI never decides these, the salesperson does. `question` (#376, 26 Dec):
+# something the buyer asked and the AI does not know; the salesperson answers it, no new quotation needed
+ChangeType = Literal[
+    "product", "spec", "printing", "quantity", "delivery", "samples", "payment", "question", "other"
+]
+# #378 (26 Dec): what became of a reminder the buyer asked for: a message goes to them then, our team was told
+# (a call, more than a month ahead, or follow-ups are off), or we have no address to write to
+FollowUpOutcome = Literal["scheduled", "team_told", "no_address"]
 
 
 class ChangeField(_Frozen):
@@ -608,7 +623,13 @@ class CrmGateway(Protocol):
         """§14: the buyer confirmed the terms read back (refused otherwise): the final quote is drafted."""
         ...
 
-    async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None: ...
+    async def schedule_follow_up(
+        self, deal_id: uuid.UUID, due_at: datetime, reason: str, *, call: bool = False
+    ) -> FollowUpOutcome:
+        """#378: a reminder the buyer asked for; the answer says what really happened. RuleViolation
+        `past_time` for a time that has passed."""
+        ...
+
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None: ...
     async def product_variants(
         self, website_product_id: str, *, deal_id: uuid.UUID | None = None

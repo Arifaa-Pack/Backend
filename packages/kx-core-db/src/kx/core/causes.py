@@ -198,6 +198,10 @@ FIXES: Final[dict[str, str]] = {
     "the turn's trace and the vendor's status",
     "status_not_sent": "a live status line could not reach the website stream (the visitor left or the "
     "connection dropped): the answer still goes out; nothing to do",
+    "question_read_failed": "the FAST model did not say whether the reply repeats a question (#375), so the "
+    "reply went out as the AI wrote it: only its cost of one reading; check the FAST model when it repeats",
+    "team_not_told": "the AI told the buyer that our team will answer, and the CRM did not open the card "
+    "(#376): the exception above says why; raise the question on the deal by hand",
     "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "
     "got the next question, as for any reply that asks nothing; the llm.error lines give the vendor's reason",
     "phone_invalid": "a typed phone number could not be read: the person was asked to write it with the "
@@ -262,6 +266,9 @@ FIXES: Final[dict[str, str]] = {
     "corrects=true with the line when the buyer corrected the product (#370)",
     "quote_sent": "the buyer already has our quotation, so its product is changed by a person (#370): the "
     "change request on the deal",
+    "past_time": "the reminder's time has passed (#378): ask the buyer for another day or time",
+    "price_in_answer": "a price goes to the buyer on a quotation only (§11.1): take the amount out of the "
+    "answer and revise the quotation",
     "past_date": "the delivery date is in the past (#373): ask the buyer for the date they mean, or clear it",
     "carton_unknown": "the item has no carton size, so cartons cannot be counted (#372): give the quantity "
     "in units or pieces, or fill the item's units per carton (Catalogue > Products)",

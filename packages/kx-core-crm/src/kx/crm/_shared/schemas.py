@@ -547,6 +547,7 @@ class ChangeRequestOut(_Out):
     escalated_at: datetime | None
     resolved_version_id: uuid.UUID | None
     decline_reason: str | None
+    answer: str | None = None  # #376: the salesperson's answer to a question
     created_at: datetime
     # BE-23 (frontend, 19 Dec): the buyer first, without looking the deal up in another list
     buyer_name: str | None = None
@@ -604,6 +605,14 @@ class ResolveIn(BaseModel):
 
 class DeclineIn(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class AnswerIn(BaseModel):
+    """#376 (26 Dec): the answer to the buyer's question. `tell_buyer` false: the salesperson told them
+    already, so the AI sends nothing (it still knows the answer)."""
+
+    answer: str = Field(min_length=1, max_length=1000)
+    tell_buyer: bool = True
 
 
 class DecisionIn(BaseModel):

@@ -15,7 +15,7 @@ from kx.crm.models.base import TOUCHED, TZ, Base, created_at, ref, updated_at, u
 
 class ChangeRequest(Base):
     """One card on the deal: the buyer's exact words, the table of what changes, an SLA timer.
-    Status: open -> in_progress -> resolved (a new version sent) | declined (with the reason)."""
+    Status: open -> in_progress -> resolved (a new version sent, or answered) | declined (with the reason)."""
 
     __tablename__ = "change_requests"
     __mapper_args__ = TOUCHED
@@ -23,7 +23,8 @@ class ChangeRequest(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     deal_id: Mapped[uuid.UUID] = mapped_column(ref("deals.id"))
     quote_version_id: Mapped[uuid.UUID | None] = mapped_column(ref("quote_versions.id"))
-    type: Mapped[str] = mapped_column(Text)  # product|spec|printing|quantity|delivery|samples|payment|other
+    # product|spec|printing|quantity|delivery|samples|payment|question|other
+    type: Mapped[str] = mapped_column(Text)
     buyer_text: Mapped[str] = mapped_column(Text)
     buyer_text_en: Mapped[str | None] = mapped_column(Text)
     fields: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
@@ -35,6 +36,7 @@ class ChangeRequest(Base):
     alert_ref: Mapped[uuid.UUID] = mapped_column()  # the current reminder ladder (new on reassignment)
     resolved_version_id: Mapped[uuid.UUID | None] = mapped_column(ref("quote_versions.id"))
     decline_reason: Mapped[str | None] = mapped_column(Text)
+    answer: Mapped[str | None] = mapped_column(Text)  # #376 (crm_0050): the salesperson's answer
     started_at: Mapped[datetime | None] = mapped_column(TZ)
     closed_at: Mapped[datetime | None] = mapped_column(TZ)
     created_at: Mapped[datetime] = created_at()

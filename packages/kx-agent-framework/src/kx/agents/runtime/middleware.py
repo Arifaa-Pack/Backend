@@ -25,9 +25,9 @@ from langgraph.types import Command
 from kx.agents.roles.language import language_name
 from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS, Phrase
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
-from kx.agents.runtime.next_step import channel_chosen
+from kx.agents.runtime.next_step import BEFORE_QUOTE, channel_chosen
 from kx.core.causes import FIXES
-from kx.core.contracts import AllowedPrice, DealContext, DealStage, RequirementView
+from kx.core.contracts import AllowedPrice, DealContext, RequirementView
 from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
 from kx.core.money import plain
@@ -48,7 +48,6 @@ _CHANNEL_STYLE = {
 log = get_logger(__name__)
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
-_BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 # #313 (16 Dec): the live line the website chat shows while a tool works (fixed, editable texts; no price)
 STATUS_OF_TOOL: Final[dict[str, Phrase]] = {
     "find_products": Phrase.STATUS_LOOKING_UP,
@@ -156,17 +155,29 @@ def _qty(quantity: Decimal | None) -> str:
     if quantity is None:
         return "?"
     whole = quantity == quantity.to_integral_value()
-    return f"{quantity.to_integral_value() if whole else quantity:,}"
+    return f"{quantity.to_integral_value():,}" if whole else f"{quantity.normalize():,f}"
+
+
+def line_figures(r: RequirementView) -> str:
+    """#372 (26 Dec): the quantity as the CRM counts it, ready to be said: "20 units (20,000 pcs)", foil by
+    weight "5 rolls of 1.5 kg (7.5 kg)" (#363), else the pieces or kg. Empty while there is none."""
+    if r.quantity is None:
+        return ""
+    amount = f"{_qty(r.quantity)} {r.unit}"
+    if r.units is None:
+        return amount
+    if r.unit == "kg":
+        return f"{_qty(r.units)} rolls of {_qty(r.quantity / r.units)} kg ({amount})"
+    return f"{_qty(r.units)} {'unit' if r.units == 1 else 'units'} ({amount})"
 
 
 def _line_fact(r: RequirementView) -> str:
     """One requirement line as the AI sees it: in the buyer's units first (4 Dec; #362, 26 Dec: units are
     what pricing counts), the pieces after, and the shipping cartons once planned."""
-    if r.units is not None:  # #331 (16 Dec): "20 units (20,000 pcs)", the unit's size after it
+    qty = line_figures(r) or f"? {r.unit}"
+    if r.units is not None and r.unit != "kg":  # #331 (16 Dec): the unit's size after it
         size = r.unit_label or (f"{r.pieces_per_unit:,} {r.unit}" if r.pieces_per_unit > 1 else r.unit)
-        qty = f"{_qty(r.units)} units ({_qty(r.quantity)} {r.unit}; 1 unit = {size})"
-    else:
-        qty = f"{_qty(r.quantity)} {r.unit}"
+        qty = f"{qty}, 1 unit = {size}"
     if r.cartons and r.carton_units:  # #284: shipping cartons counted in units
         cartons = f" Shipping: {r.cartons:,} cartons of {_qty(r.carton_units)} units ({r.carton_plan})."
     elif r.cartons and r.carton_pcs:
@@ -182,20 +193,57 @@ def _line_fact(r: RequirementView) -> str:
     )
 
 
+def order_facts(d: DealContext) -> str:
+    """What the deal itself says and a reply may state: the buyer's products and quantities (the lines and
+    the quotation), and what our sales team answered."""
+    lines = [_line_fact(r) for r in d.requirements]
+    if d.latest_quote is not None:
+        lines += [f"{ln.description}: {_qty(ln.quantity)} {ln.unit}" for ln in d.latest_quote.lines]
+    lines += [q.answer for q in d.team_questions if q.answer is not None]  # #376: our team's own words
+    return "\n".join(lines)
+
+
 _TERMS: Final = {
     "collect": " The buyer collects it from our Ajman factory.",
     "deliver": " The buyer wants it delivered or shipped (our sales team adds the freight).",
 }
 
 
-def today_fact(d: DealContext) -> str:
-    """#238: today's date where the buyer is, so "within 3 weeks" becomes the right day (needed_by)."""
+def buyer_zone(d: DealContext) -> ZoneInfo:
+    """Where the buyer's clock is; an unknown zone: the factory's."""
     try:
-        where = ZoneInfo(d.contact.timezone)
-    except ZoneInfoNotFoundError, ValueError:  # an unknown zone: the factory's
-        where = ZoneInfo("Asia/Dubai")
-    now = datetime.now(where)
-    return f"Today is {now:%A} {now.date().isoformat()} (the buyer's time)."
+        return ZoneInfo(d.contact.timezone)
+    except ZoneInfoNotFoundError, ValueError:
+        return ZoneInfo("Asia/Dubai")
+
+
+def today_fact(d: DealContext) -> str:
+    """#238: today's date where the buyer is, so "within 3 weeks" becomes the right day (needed_by); the time
+    too (#378), for "write to me in two hours"."""
+    now = datetime.now(buyer_zone(d))
+    return f"Today is {now:%A} {now.date().isoformat()}, {now:%H:%M} (the buyer's time)."
+
+
+def team_facts(d: DealContext) -> list[str]:
+    """#376 (26 Dec): the buyer's questions our team has, and the salesperson's answers (facts to repeat)."""
+    lines = []
+    for q in d.team_questions:
+        if q.answer is not None:
+            lines.append(f'Our sales team answered the buyer\'s question "{q.asked}": {q.answer}')
+        else:
+            lines.append(
+                f'With our sales team, not answered yet: "{q.asked}". Never raise it again; when the buyer '
+                "asks about it, say our team is on it, and go on with everything else."
+            )
+    return lines
+
+
+def _enquiry_fact(d: DealContext) -> str:
+    """#367 / #374 (26 Dec, Hamthan: "give no number until something is saved"; the buyer hears "enquiry
+    reference ID", never "order number")."""
+    if any(r.product_sku or r.product_text for r in d.requirements):
+        return f"This enquiry's reference ID: {d.number}."
+    return "A new enquiry: no product is saved yet, so there is no enquiry reference ID to tell the buyer."
 
 
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
@@ -203,7 +251,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     d = ctx.deal
     prices = (d.allowed_prices if ctx.spec.may_quote_prices else ()) if allowed is None else tuple(allowed)
     lines = [
-        f"Deal {d.number}, stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
+        f"{_enquiry_fact(d)} Stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
         _CHANNEL_STYLE.get(ctx.channel, ""),
         today_fact(d),
     ]
@@ -225,7 +273,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         )
     if d.other_open_deals:
         lines.append(
-            "The buyer's OTHER open deals (one deal per product; call switch_deal with the number before you "
+            "The buyer's OTHER open enquiries (one per product; call switch_deal with the number before you "
             "save or answer anything about one of them): "
             + "; ".join(f"{o.number} ({o.products})" for o in d.other_open_deals)
             + "."
@@ -260,7 +308,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "and promise no time; answer everything else as usual."
         )
     req = ctx.deal.open_request
-    if req == "review" and d.stage in _BEFORE_QUOTE:
+    if req == "review" and d.stage in BEFORE_QUOTE:
         req = None  # WP-H1: our own review (a failure, a guard), nothing the buyer waits on: never mentioned
     if req is not None:
         lines.append(
@@ -268,6 +316,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "negotiate a price, discount, delivery date or quantity change on it; answer every other "
             "question."
         )
+    lines.extend(team_facts(d))
     if ctx.replied_before:
         lines.append(
             "You have already greeted this buyer: begin straight with the answer (no Hello, no welcome, no "
@@ -286,6 +335,13 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         )
     lines.extend(_site_lines(ctx))
     lines.extend(ctx.turn_notes)  # WP-H7: what the contact reader saved from the visitor's own words
+    if ctx.asked_lately:  # #375 (26 Dec, Hamthan: "no repeated questions")
+        lines.append(
+            "Your last messages asked these: "
+            + " | ".join(ctx.asked_lately)
+            + " Never ask any of them again now, also not in other words. If the buyer did not answer one, "
+            "help with what they said and ask something else that is useful to them."
+        )
     if ctx.confirm_question:
         lines.append(
             "An email or number the visitor gave is in doubt. Make this your one question this turn, word "

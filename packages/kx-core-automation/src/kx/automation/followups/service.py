@@ -30,7 +30,8 @@ LINE_SECONDS: Final = 30.0  # the follow-up never waits longer for the AI's line
 
 class FollowUps:
     """Sends the day 2/5/10/17/24 (or reorder) reminder when its job fires. The address comes from the
-    buyer's own thread (the contact record's channel), never from an agent."""
+    buyer's own thread (the contact record's channel), or, for a reminder the buyer asked for before we ever
+    wrote to them there (#378), from the CRM's contact record: never from an agent."""
 
     def __init__(
         self,
@@ -45,7 +46,7 @@ class FollowUps:
         self._writer = writer
 
     async def send(self, action: DealNextActionSet) -> None:
-        address = await self._address(action)
+        address = await self._address(action) or action.address
         if address is None:
             log.info("followup.no_thread", deal_ref=str(action.deal_ref), channel=action.preferred_channel)
             return

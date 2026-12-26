@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final, Literal
 
 from sqlalchemy import select
@@ -26,11 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.auth import Principal
-from kx.core.contracts import ChangeField, ChangeType
+from kx.core.contracts import ChangeField, ChangeType, TeamQuestion
 from kx.core.db import get_or_404
 from kx.core.errors import Conflict, RuleViolation
-from kx.core.event_payloads import ChangeRequestClosed, ChangeRequested
+from kx.core.event_payloads import ChangeRequestClosed, ChangeRequested, StaffNotice
 from kx.core.identity import new_id
+from kx.core.no_prices import find_price
 from kx.crm._shared import access, staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deals import api as deal_svc
@@ -40,6 +41,8 @@ from kx.crm.pricing import api as pricing
 from kx.crm.quotes.api import latest_version, lines_of
 
 OPEN: Final = ("open", "in_progress")
+_ANSWERS_KEPT: Final = timedelta(days=30)  # #376: how long the AI is told an answer, and the last five
+_MAX_ANSWERS: Final = 5
 _ISSUED: Final = ("approved", "sent")
 # card fields the CRM can fill from the quote ("current value on the quote", §13.2)
 _ALIASES: Final = {"delivery": "delivery_time", "delivery_date": "delivery_time", "qty": "quantity"}
@@ -98,6 +101,10 @@ async def raise_change_request(
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     s = await deps.settings.get(session)
     now = deps.now()
+    if type == "question" and (open_card := await _open_question(session, deal.id)) is not None:
+        return await _ask_too(
+            session, deal, open_card, buyer_text=buyer_text, fields=fields, actor=actor, now=now
+        )
     version = await _quote_version(session, deal.id)
     line = (await lines_of(session, version.id))[0] if version is not None else None
     assignee = await staff.approver_for(session, deal)
@@ -154,6 +161,96 @@ async def raise_change_request(
         ),
     )
     return cr
+
+
+async def _open_question(session: AsyncSession, deal_id: uuid.UUID) -> ChangeRequest | None:
+    return await session.scalar(
+        select(ChangeRequest)
+        .where(
+            ChangeRequest.deal_id == deal_id,
+            ChangeRequest.type == "question",
+            ChangeRequest.status.in_(OPEN),
+        )
+        .order_by(ChangeRequest.created_at)
+        .limit(1)
+        .with_for_update()
+    )
+
+
+async def _ask_too(
+    session: AsyncSession,
+    deal: Deal,
+    cr: ChangeRequest,
+    *,
+    buyer_text: str,
+    fields: Sequence[ChangeField],
+    actor: Actor,
+    now: datetime,
+) -> ChangeRequest:
+    """#376 (26 Dec): one card holds every question that waits for an answer, so a buyer who asks three things
+    is one alert with three questions. The salesperson is reminded at most once an hour."""
+    asked = [f.requested for f in fields] or [buyer_text[:500]]
+    known = {str(f.get("requested", "")).casefold() for f in cr.fields}
+    new = [q for q in asked if q.casefold() not in known]
+    if new:
+        cr.fields = [*cr.fields, *({"field": "question", "current": None, "requested": q} for q in new)]
+        cr.buyer_text = f"{cr.buyer_text}\n{buyer_text}"[:4000]
+        await session.flush()
+    owner = await staff.approver_for(session, deal)
+    text = f"Deal {deal.number}: the buyer waits for our answer: {'; '.join(new or asked)[:300]}"
+    await record(
+        session,
+        actor,
+        "change_request.asked_too",
+        "change_request",
+        cr.id,
+        after={"questions": new},
+        timeline=Timeline(
+            "change_request",
+            text,
+            deal.id,
+            deal.primary_contact_id,
+            ref_type="change_request",
+            ref_id=str(cr.id),
+        ),
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "change_request",
+            cr.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=(staff.staff_contact(owner),),
+                text=text,
+                key=f"question:{cr.id}:{now:%Y%m%d%H}",
+            ),
+        ),
+    )
+    return cr
+
+
+async def team_questions(
+    session: AsyncSession, deal_id: uuid.UUID, now: datetime
+) -> tuple[TeamQuestion, ...]:
+    """#376: what the AI knows about the buyer's questions to our team: waiting, or answered lately."""
+    rows = (
+        await session.execute(
+            select(ChangeRequest)
+            .where(
+                ChangeRequest.deal_id == deal_id,
+                ((ChangeRequest.type == "question") & ChangeRequest.status.in_(OPEN))
+                | (ChangeRequest.answer.is_not(None) & (ChangeRequest.closed_at > now - _ANSWERS_KEPT)),
+            )
+            .order_by(ChangeRequest.created_at.desc())
+            .limit(_MAX_ANSWERS)
+        )
+    ).scalars()
+    return tuple(TeamQuestion(asked=_asked(cr), answer=cr.answer) for cr in rows)
+
+
+def _asked(cr: ChangeRequest) -> str:
+    return (
+        "; ".join(str(f["requested"]) for f in cr.fields if f.get("requested"))[:500] or cr.buyer_text[:500]
+    )
 
 
 async def reroute(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> int:
@@ -270,10 +367,14 @@ async def _close(
     status: Literal["resolved", "declined"],
     actor: Actor,
     now: datetime,
+    tell_buyer: bool = True,
 ) -> None:
     cr.status, cr.closed_at = status, now
     await session.flush()
-    what = f"declined: {cr.decline_reason}" if status == "declined" else "resolved (new version sent)"
+    if status == "declined":
+        what = f"declined: {cr.decline_reason}"
+    else:
+        what = f"answered: {cr.answer}" if cr.answer else "resolved (new version sent)"
     await record(
         session,
         actor,
@@ -299,6 +400,8 @@ async def _close(
                 status=status,
                 decline_reason=cr.decline_reason,
                 resolved_version_ref=cr.resolved_version_id,
+                question=_asked(cr) if cr.answer else None,
+                answer=cr.answer if tell_buyer else None,
             ),
         ),
     )
@@ -309,8 +412,8 @@ async def resolve(
 ) -> ChangeRequest:
     """Mark resolved with the version that answered it (that version must already be issued). §13.4
     "Resolved (new version sent)": WP-E28, a version newer than the one the buyer asked to change (the quote
-    the card was raised on cannot answer it); an answer that needs no new quote is a decline with its
-    reason."""
+    the card was raised on cannot answer it). A request that needs no new quote is answered (`answer`) or
+    declined with its reason."""
     cr, deal = await _card(session, cr_id)
     await access.check_edit(session, p, deal)
     _ensure_open(cr)
@@ -352,6 +455,34 @@ async def resolve_for_version(
             session, cr, await deal_svc.get_deal(session, cr.deal_id), status="resolved", actor=actor, now=now
         )
     return len(cards)
+
+
+async def answer(
+    session: AsyncSession,
+    deps: CrmDeps,
+    cr_id: uuid.UUID,
+    text: str,
+    p: Principal,
+    *,
+    tell_buyer: bool = True,
+) -> ChangeRequest:
+    """#376 (26 Dec, Hamthan: a promise only with a real task): the salesperson answers what the AI did not
+    know; the AI passes it on where the buyer talks to us and may repeat it as a fact. Never a price: that is
+    a quotation (§11.1)."""
+    if not text.strip():
+        raise RuleViolation("write the answer the buyer should get")
+    if find_price(text) is not None:
+        raise RuleViolation(
+            "a price goes to the buyer on a quotation, not in an answer", reason="price_in_answer"
+        )
+    cr, deal = await _card(session, cr_id)
+    await access.check_edit(session, p, deal)
+    _ensure_open(cr)
+    cr.answer = text.strip()[:1000]
+    await _close(
+        session, cr, deal, status="resolved", actor=Actor.user(p), now=deps.now(), tell_buyer=tell_buyer
+    )
+    return cr
 
 
 async def decline(

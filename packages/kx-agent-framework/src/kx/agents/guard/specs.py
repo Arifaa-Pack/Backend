@@ -26,8 +26,9 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from kx.agents.guard.claims import facts_of
 from kx.agents.guard.service import with_note
-from kx.agents.guard.text import CONFIRM_LINES, drop_sentences
+from kx.agents.guard.text import CONFIRM_LINES, UNSEEN_DRAFT, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
+from kx.agents.runtime.middleware import order_facts
 
 # the unit words, each mapped to one canonical unit (cc = ml, #92); longest first so "mm" wins over "m..."
 _UNITS: Final[dict[str, str]] = {
@@ -97,10 +98,10 @@ DIMENSION: Final = re.compile(
 )
 _SENTENCE: Final = re.compile(r"(?<=[.!?؟。])\s+|\n+")
 NOTE: Final = (
-    "IMPORTANT: your last answer stated a product size, capacity, weight, thickness, dimension or packing "
-    "that no tool result in this conversation gave you. Answer again without it: state only the "
-    "specifications find_products or product_variants returned. Only if the buyer asked for that detail, say "
-    "once that you will have it confirmed."
+    "IMPORTANT: the draft you just wrote for THIS reply stated {refused}, a product size, capacity, weight, "
+    f"thickness, dimension or packing that no tool gave you. {UNSEEN_DRAFT} Write this reply again without "
+    "it: state only the specifications find_products or product_variants returned. Only if the buyer asked "
+    "for that detail, say once that you will have it confirmed."
 )
 # WP-H3: the buyer's question is about a size, capacity, weight, thickness, dimension or packing
 ASKED: Final = re.compile(
@@ -191,12 +192,14 @@ class SpecGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         msg = response.result[-1] if response.result else None
         if not isinstance(msg, AIMessage) or msg.tool_calls or not msg.text:
             return response
-        facts = facts_of(request.messages)
+        ctx = request.runtime.context
+        # #372 (26 Dec): the buyer's own order as the CRM counts it ("5 rolls of 1.5 kg") is not invented
+        facts = f"{facts_of(request.messages)}\n{order_facts(ctx.deal)}"
         specs = unsupported(msg.text, facts)
         if not specs:
             return response
-        ctx = request.runtime.context
-        retry = await handler(request.override(system_message=with_note(request.system_message, NOTE)))
+        note = NOTE.replace("{refused}", ", ".join(specs[:5]))
+        retry = await handler(request.override(system_message=with_note(request.system_message, note)))
         again = retry.result[-1] if retry.result else None
         if (
             isinstance(again, AIMessage)

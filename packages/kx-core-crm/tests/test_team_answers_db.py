@@ -1,0 +1,210 @@
+"""26 Dec (Hamthan's picks) on real Postgres: what the AI promises has a task behind it.
+
+#376 a question the AI could not answer is one card per deal, the salesperson answers it and the AI passes the
+answer on; #378 a reminder the buyer asked for is a task for the salesperson, a message that goes out by itself
+within a month, and an alert to the salesperson and the manager beyond it.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from conftest import MGR_ID, SALES_ID, new_phone
+from sqlalchemy import select, update
+from test_api_db import Auth
+from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
+from test_approvals_db import sara_deal
+from test_flow_db import SARA, approve_and_send, outbox
+
+from kx.core import events as ev
+from kx.core.auth import Role
+from kx.core.contracts import AiRole, ChangeField, ContactPatch, RequirementPatch, TeamQuestion
+from kx.core.db import Databases
+from kx.core.errors import Conflict, RuleViolation
+from kx.core.settings import LogicalDb
+from kx.crm import models as m
+from kx.crm.change_requests import service as change_requests
+from kx.crm.deals import reminders, takeover
+from kx.crm.deals import service as deals
+from kx.crm.deps import CrmDeps
+from kx.crm.gateway import CrmGatewayImpl
+
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("price_list")]
+CRM = LogicalDb.CRM
+AI = AiRole.LEAD_QUALIFICATION
+CAPACITY = "What is your monthly capacity?"
+ANSWER = "We make about two million pieces a month."
+
+
+async def _ask(gw: CrmGatewayImpl, deal_id: uuid.UUID, words: str) -> uuid.UUID:
+    field = ChangeField(field="question", requested=words)
+    return await gw.raise_change_request(deal_id, "question", words, (field,), AI)
+
+
+async def _tasks(databases: Databases, deal_id: uuid.UUID) -> list[m.Task]:
+    async with databases.transaction(CRM) as s:
+        rows = await s.execute(
+            select(m.Task).where(m.Task.deal_id == deal_id, m.Task.kind == reminders.TASK_KIND)
+        )
+        return list(rows.scalars())
+
+
+async def _due_alerts(databases: Databases, deal_id: uuid.UUID, now: datetime) -> int:
+    """The alerts one sweep sends for this deal (the other tests' reminders are in the same database)."""
+    before = len(await outbox(databases, ev.STAFF_NOTICE, deal_id))
+    async with databases.transaction(CRM) as s:
+        await reminders.announce_due(s, now)
+    return len(await outbox(databases, ev.STAFF_NOTICE, deal_id)) - before
+
+
+# ---------------------------------------------------------------- #376 questions
+async def test_a_question_is_one_card_and_never_holds_the_price_talk(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    first = await _ask(gw, deal_id, CAPACITY)
+    second = await _ask(gw, deal_id, "Do you have BRC?")
+    third = await _ask(gw, deal_id, CAPACITY)  # asked again: nothing new on the card
+    assert first == second == third
+    async with databases.transaction(CRM) as s:
+        card = await s.get(m.ChangeRequest, first)
+        assert card is not None and card.assigned_to == SALES_ID
+        assert [f["requested"] for f in card.fields] == [CAPACITY, "Do you have BRC?"]
+        assert await takeover.open_request(s, await deals.get_deal(s, deal_id)) is None
+    assert len(await outbox(databases, ev.CHANGE_REQUESTED, deal_id)) == 1
+    notices = await outbox(databases, ev.STAFF_NOTICE, deal_id)
+    assert "Do you have BRC?" in notices[0]["text"]
+    assert len({n["key"] for n in notices}) == 1  # the staff hear it at most once an hour
+    waiting = (await gw.deal_context(deal_id)).team_questions
+    assert waiting == (TeamQuestion(asked=f"{CAPACITY}; Do you have BRC?"),)
+
+
+async def test_the_salespersons_answer_reaches_the_buyer_and_stays_a_fact(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    ref = await _ask(gw, deal_id, CAPACITY)
+    async with databases.transaction(CRM) as s:
+        with pytest.raises(RuleViolation) as price:
+            await change_requests.answer(s, deps, ref, "Two million, at AED 0.20 each.", SARA)
+    assert price.value.extra["reason"] == "price_in_answer"
+    async with databases.transaction(CRM) as s:
+        done = await change_requests.answer(s, deps, ref, f" {ANSWER} ", SARA)
+        assert (done.status, done.answer, done.resolved_version_id) == ("resolved", ANSWER, None)
+    closed = (await outbox(databases, ev.CHANGE_REQUEST_CLOSED, deal_id))[-1]
+    assert (closed["status"], closed["question"], closed["answer"]) == ("resolved", CAPACITY, ANSWER)
+    assert (await gw.deal_context(deal_id)).team_questions == (TeamQuestion(asked=CAPACITY, answer=ANSWER),)
+    async with databases.transaction(CRM) as s:
+        with pytest.raises(Conflict):
+            await change_requests.answer(s, deps, ref, "again", SARA)
+    later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=31))
+    assert (await CrmGatewayImpl(databases, later).deal_context(deal_id)).team_questions == ()
+
+
+async def test_an_answer_the_salesperson_gave_already_is_not_sent_again(
+    databases: Databases, deps: CrmDeps, api: tuple[httpx.AsyncClient, Auth]
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    ref = await _ask(gw, deal_id, CAPACITY)
+    client, who = api
+    who.as_(Role.SALES, SALES_ID)
+    body = {"answer": ANSWER, "tell_buyer": False}
+    done = await client.post(f"/v1/change-requests/{ref}/answer", json=body)
+    assert done.status_code == 200 and done.json()["answer"] == ANSWER
+    closed = (await outbox(databases, ev.CHANGE_REQUEST_CLOSED, deal_id))[-1]
+    assert closed["answer"] is None
+    assert (await gw.deal_context(deal_id)).team_questions[0].answer == ANSWER  # the AI knows it all the same
+
+
+# ---------------------------------------------------------------- #378 reminders
+async def test_a_reminder_within_a_month_is_a_message_and_a_task(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    for days in (7, 9):  # the buyer names another day: the reminder moves, no second one
+        due = datetime.now(UTC) + timedelta(days=days)
+        assert await gw.schedule_follow_up(deal_id, due, "wants to decide") == "scheduled"
+    (task,) = await _tasks(databases, deal_id)
+    assert (task.assigned_user_id, task.due_at, task.status) == (SALES_ID, due, "open")
+    event = (await outbox(databases, ev.DEAL_NEXT_ACTION_SET, deal_id))[-1]
+    assert event["reason"] == "custom" and event["address"]  # may be our first message on that channel
+    assert await _due_alerts(databases, deal_id, due + timedelta(minutes=5)) == 0  # it goes out by itself
+
+
+async def test_a_call_and_a_far_reminder_are_told_to_people(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    messages = len(await outbox(databases, ev.DEAL_NEXT_ACTION_SET, deal_id))
+    soon = datetime.now(UTC) + timedelta(days=2)
+    assert await gw.schedule_follow_up(deal_id, soon, "discuss lids", call=True) == "team_told"
+    notice = (await outbox(databases, ev.STAFF_NOTICE, deal_id))[-1]
+    assert "asked for a call on" in notice["text"] and [n["user_ref"] for n in notice["notify"]] == [
+        str(SALES_ID)
+    ]
+    far = datetime.now(UTC) + timedelta(days=90)
+    assert await gw.schedule_follow_up(deal_id, far, "new branch opens") == "team_told"
+    notice = (await outbox(databases, ev.STAFF_NOTICE, deal_id))[-1]
+    assert "more than a month ahead" in notice["text"]
+    assert {n["user_ref"] for n in notice["notify"]} == {str(SALES_ID), str(MGR_ID)}
+    assert len(await outbox(databases, ev.DEAL_NEXT_ACTION_SET, deal_id)) == messages  # nothing by itself
+    assert await _due_alerts(databases, deal_id, far - timedelta(minutes=1)) == 0
+    assert await _due_alerts(databases, deal_id, far + timedelta(minutes=1)) == 1  # the day has come
+    assert await _due_alerts(databases, deal_id, far + timedelta(minutes=6)) == 0  # once
+
+
+async def test_when_follow_ups_are_off_the_salesperson_is_told_instead(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    await approve_and_send(databases, deps, deal_id, SARA)
+    async with databases.transaction(CRM) as s:
+        await s.execute(
+            update(m.Deal).where(m.Deal.id == deal_id).values(followups_paused_at=datetime.now(UTC))
+        )
+    due = datetime.now(UTC) + timedelta(days=3)
+    assert await gw.schedule_follow_up(deal_id, due, "check with the boss") == "team_told"
+    notice = (await outbox(databases, ev.STAFF_NOTICE, deal_id))[-1]
+    assert "Automatic follow-ups are off" in notice["text"]
+
+
+async def test_nothing_is_set_without_an_address_or_for_a_time_that_has_passed(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    visitor = uuid.uuid4()
+    deal_id = await gw.resolve_deal("web_chat", None, visitor)
+    await gw.update_requirement(deal_id, RequirementPatch(product_text="8325 container"), AI)
+    due = datetime.now(UTC) + timedelta(days=3)
+    assert await gw.schedule_follow_up(deal_id, due, "next week") == "no_address"
+    assert await _tasks(databases, deal_id) == []
+    with pytest.raises(RuleViolation) as past:
+        await gw.schedule_follow_up(deal_id, datetime.now(UTC) - timedelta(hours=1), "x")
+    assert past.value.extra["reason"] == "past_time"
+    await gw.set_contact(deal_id, ContactPatch(phone=new_phone()), AI)
+    assert await gw.schedule_follow_up(deal_id, due, "next week") == "scheduled"
+
+
+async def test_the_inbox_shows_questions_and_reminders_and_a_reminder_is_done_by_hand(
+    databases: Databases, deps: CrmDeps, api: tuple[httpx.AsyncClient, Auth]
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    await _ask(gw, deal_id, CAPACITY)
+    await gw.schedule_follow_up(deal_id, datetime.now(UTC) + timedelta(days=2), "discuss lids", call=True)
+    client, who = api
+    who.as_(Role.SALES, SALES_ID)
+    items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
+    titles = {i["kind"]: i for i in items}
+    assert titles["change_request"]["title"].startswith(f"Question: {CAPACITY}")
+    assert titles["callback"]["title"].startswith("The buyer asked for a call, ")
+    done = await client.post(f"/v1/tasks/{titles['callback']['ref_id']}/done")
+    assert done.status_code == 200
+    (task,) = await _tasks(databases, deal_id)
+    assert task.status == "done"

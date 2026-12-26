@@ -123,5 +123,5 @@ def test_the_ai_reads_quantities_from_the_context_and_says_units_with_pieces() -
         carton_plan="suggested",
     )
     fact = _line_fact(line)
-    assert "qty 20 units (20,000 pcs; 1 unit = 1*1000 PCS)" in fact and "units of" not in fact
+    assert "qty 20 units (20,000 pcs), 1 unit = 1*1000 PCS" in fact and "units of" not in fact
     assert "Shipping: 1 cartons of 20 units (suggested)." in fact

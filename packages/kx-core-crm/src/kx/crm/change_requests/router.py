@@ -16,7 +16,14 @@ from kx.core.db import get_or_404
 from kx.crm._shared import access
 from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
-from kx.crm._shared.schemas import ChangeRequestOut, DeclineIn, QuoteEditsIn, QuoteVersionOut, ResolveIn
+from kx.crm._shared.schemas import (
+    AnswerIn,
+    ChangeRequestOut,
+    DeclineIn,
+    QuoteEditsIn,
+    QuoteVersionOut,
+    ResolveIn,
+)
 from kx.crm.change_requests import service as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deals.api import visible_to
@@ -142,9 +149,19 @@ def router(ctx: ApiContext) -> APIRouter:
     async def resolve(cr_id: uuid.UUID, body: ResolveIn, s: Session, p: Staff) -> ChangeRequestOut:
         """Close the change request as done: §13.4 "Resolved (new version sent)", so `version_id` is a version
         approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with
-        "Revise quote" resolves the card by itself; a request answered without a new quote is declined."""
+        "Revise quote" resolves the card by itself; a request that needs no new quote is answered
+        (`/answer`) or declined."""
         return ChangeRequestOut.model_validate(
             await change_requests.resolve(s, deps, cr_id, body.version_id, p)
+        )
+
+    @r.post("/{cr_id}/answer", response_model=ChangeRequestOut)
+    async def answer(cr_id: uuid.UUID, body: AnswerIn, s: Session, p: Staff) -> ChangeRequestOut:
+        """#376: answer the buyer's question (a card of type `question`, or any request that needs no new
+        quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is
+        resolved. 422 `price_in_answer`: a price goes on a quotation."""
+        return ChangeRequestOut.model_validate(
+            await change_requests.answer(s, deps, cr_id, body.answer, p, tell_buyer=body.tell_buyer)
         )
 
     @r.post("/{cr_id}/decline", response_model=ChangeRequestOut)

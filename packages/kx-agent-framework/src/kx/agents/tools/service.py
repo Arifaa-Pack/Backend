@@ -6,8 +6,9 @@ Every tool takes the deal from `ToolRuntime.context` (never from model arguments
 
 from __future__ import annotations
 
+import json
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Final
 
@@ -17,7 +18,17 @@ from langchain_core.tools import BaseTool
 
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.middleware import buyer_zone
 from kx.agents.runtime.next_step import channel_chosen, only_what_was_said
+from kx.agents.tools.enquiries import (
+    SAY_FIGURES,
+    keep_the_rest,
+    line_words,
+    product_named,
+    refusal,
+    save_all,
+    save_line,
+)
 from kx.agents.tools.order_change import change_quotation, quotation_out
 from kx.agents.tools.site import WEB_TOOLS
 from kx.agents.tracing.service import current_trail
@@ -39,7 +50,6 @@ from kx.core.optout import StopMatch, where_said
 
 Runtime = ToolRuntime[AgentContext]
 log = get_logger(__name__)
-_MAX_FOLLOW_UP: Final = timedelta(days=30)
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 # live test 2 Dec (Claude): with the product and quantity known but the exact catalogue item not matched, the
 # AI asked the buyer for "a photo or a link"; the item is ours to match (or the salesperson's), never theirs
@@ -59,92 +69,92 @@ _NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, Deal
 
 @tool
 async def get_deal_context(runtime: Runtime) -> str:
-    """Current deal: stage, requirements, missing fields, latest quote and the prices you may state."""
+    """The current enquiry: its reference ID, stage, requirements, missing fields, latest quote and the prices
+    you may state."""
     ctx = runtime.context
     fresh = await ctx.gateway.deal_context(ctx.deal_id)
-    return fresh.model_dump_json(
-        exclude={"deal_id": True, "contact": {"contact_id", "email_ref", "phone_ref"}}
+    data = fresh.model_dump(
+        mode="json",
+        exclude={"deal_id": True, "number": True, "contact": {"contact_id", "email_ref", "phone_ref"}},
     )
+    if product_named(fresh):  # #367 / #374: there is no number to tell before a product is saved
+        data = {"enquiry_reference_id": fresh.number, **data}
+    return json.dumps(data, ensure_ascii=False)
 
 
 @tool
-async def update_requirement(requirement: RequirementPatch, runtime: Runtime) -> str:
-    """Save what the buyer said about product, quantity, application or delivery country/city. A quantity in
-    the product's units goes in `units` (6 units = 6 units of 1*1000 PCS); `quantity` + `unit` only for pieces
-    or kg the buyer named. One line
-    per product (#115): pass the line's requirement_id when the buyer talks about a product already on the
-    deal. A different product is its own deal (open_new_deal), even when the buyer asks to keep it here; only
-    the matching lid of a product here stays: then set same_deal (19 Dec). Once the buyer has our quotation,
-    a new quantity or delivery date is only noted here: the answer tells you what to ask or say (#368)."""
+async def update_requirement(
+    requirement: RequirementPatch, runtime: Runtime, all_enquiries: bool = False
+) -> str:
+    """Save what the buyer said about a product, its quantity, application or delivery (country, city, date,
+    collect or deliver). Save a quantity exactly as they said it: the product's units (or rolls) in `units`
+    (6 units = 6 units of 1*1000 PCS); pieces, kg or cartons in `quantity` with that `unit`. The answer gives
+    the figures we have now: say those. One line per product (#115): pass the line's requirement_id when the
+    buyer talks about a product already here. A buyer who corrects the product ("actually 45 cm") is still on
+    the same enquiry: its requirement_id and corrects=true. Another product they want as well is its own
+    enquiry (open_new_deal; several at once: save_products), even when they ask to keep it here; only the
+    matching lid of a product here stays: then set same_deal (19 Dec). all_enquiries=true: the delivery place,
+    date or way they gave is for all the products they asked about. Once the buyer has our quotation, a new
+    quantity or delivery date is only noted here: the answer tells you what to ask or say (#368)."""
     ctx = runtime.context
-    first = (requirement.product_sku or requirement.product_text) and not any(
-        r.product_sku or r.product_text for r in ctx.deal.requirements
-    )
     try:
         if (told := await change_quotation(ctx, requirement, _buyer_words(runtime))) is not None:
             return told
-        await ctx.gateway.update_requirement(ctx.deal_id, requirement, ctx.spec.role)
+        return await save_line(ctx, requirement, all_enquiries=all_enquiries)
     except RuleViolation as exc:
-        reason = exc.extra.get("reason")
-        if reason == "which_line":
-            if (line := exc.extra.get("requirement_id")) is not None:  # 4 Dec: several open deals
-                return (
-                    f"not saved: {exc.detail}. If the buyer means this deal's product, call "
-                    f"update_requirement again with requirement_id {line}; if they mean a product of "
-                    "another deal (other_open_deals), call switch_deal with its number first; if you "
-                    "cannot tell, ask the buyer one short question"
-                )
-            return "not saved: ask the buyer which product this is for, then save it with its requirement_id"
-        if reason == "other_deal":  # 4 Dec: the product already has its own deal
-            return (
-                f"not saved: this product is already on the buyer's deal {exc.extra.get('deal_number')}. "
-                "Call switch_deal with that number, then save it there"
-            )
-        if reason == "new_product":  # #115 (D6b): one deal per product
-            return (
-                "not saved: a different product is its own deal, and a line never changes to another "
-                "product. Call open_new_deal with it, even if the buyer asked to keep it here; only when it "
-                "is the matching lid of a product here, save it again with same_deal true and no "
-                "requirement_id"
-            )
-        raise
-    if first:  # 19 Dec: the order now has its product; the buyer hears its reference once
-        return (
-            f"saved. This is the buyer's order {ctx.deal.number}: tell them its order reference with the "
-            "product in one short phrase, once"
-        )
-    return "saved"
+        if (told := refusal(exc)) is None:
+            raise
+        return told
+
+
+@tool
+async def save_products(products: list[RequirementPatch], runtime: Runtime) -> str:
+    """The buyer named TWO OR MORE different products, in one message or as a list: save them all now, each as
+    its own enquiry with its own enquiry reference ID. One entry per product, with its own quantity exactly
+    as the buyer said it; repeat the delivery place, date and collect / deliver on every entry when they are
+    the same for all. The matching lid of a product comes right after it, with same_deal=true. Never add a
+    product the buyer did not name. For one product use update_requirement or open_new_deal."""
+    return await save_all(runtime.context, products)
 
 
 @tool
 async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separate_order: bool = False) -> str:
-    """The buyer asks for a different product (not the matching lid of a product on this deal) or a separate
-    new order: open a new deal for it, with this product as its first line (#115: one deal per product, each
-    with its own quotation; 19 Dec: also when the buyer asks to keep them together). The conversation then
-    continues on the new deal. Set separate_order only when the buyer says this is a separate order (another
-    branch, project or delivery) for a product they already have a deal for (#223); when that is unclear, ask
-    them one short question first."""
+    """The buyer asks for one more product (not the matching lid of a product on this enquiry, and not a
+    correction of it) or a separate new order: open a new enquiry for it, with this product as its first line
+    (#115: one per product, each with its own quotation; 19 Dec: also when the buyer asks to keep them
+    together). The conversation then continues on the new enquiry. Pass on the delivery place, date and
+    collect / deliver they already gave, unless this product goes elsewhere. Set separate_order only when the
+    buyer says this is a separate order (another branch, project or delivery) for a product they already
+    asked about (#223); when that is unclear, ask them one short question first."""
     ctx = runtime.context
     known = {d.number for d in ctx.deal.other_open_deals}
-    opened = await ctx.gateway.open_deal(
-        ctx.deal_id, requirement, ctx.spec.role, separate_order=separate_order
-    )
+
+    async def opened_for(patch: RequirementPatch) -> uuid.UUID:
+        return await ctx.gateway.open_deal(ctx.deal_id, patch, ctx.spec.role, separate_order=separate_order)
+
+    opened, questions = await keep_the_rest(opened_for, requirement)
+    if opened is None:
+        return " ".join(("not opened.", *questions))
     if opened == ctx.deal_id:  # 4 Dec: the product is already on this deal (never a duplicate deal)
         return (
-            "not opened: this product is already on this deal; save its details with update_requirement "
+            "not opened: this product is already on this enquiry; save its details with update_requirement "
             "and its requirement_id"
         )
     ctx.deal = await ctx.gateway.deal_context(opened)
     ctx.log.moved_to = opened
     if ctx.deal.number in known:
         return (
-            f"this product already has its own deal {ctx.deal.number}: moved to it (no new deal); carry on "
+            f"this product already has its own enquiry {ctx.deal.number}: moved to it (no new one); carry on "
             "with its details"
         )
-    return (
-        f"opened order {ctx.deal.number} for this product and moved to it: tell the buyer, in one short "
-        f"phrase, that this product has its own order reference {ctx.deal.number}, then carry on with its "
-        "details"
+    on_file = "; ".join(line_words(r) for r in ctx.deal.requirements)
+    return " ".join(
+        (
+            f"opened enquiry {ctx.deal.number} for this product and moved to it. On file now: {on_file}. "
+            f"{SAY_FIGURES} Tell the buyer, in one short phrase, that this product has its own enquiry "
+            f"reference ID {ctx.deal.number}, then carry on with its details.",
+            *questions,
+        )
     )
 
 
@@ -232,18 +242,18 @@ async def offer_whatsapp_link(runtime: Runtime) -> str:
 
 @tool
 async def switch_deal(number: str, runtime: Runtime) -> str:
-    """The buyer talks about one of their other open deals (other_open_deals in get_deal_context): move to
-    that deal, by its number, before answering about it. If you cannot tell which deal they mean, ask one
-    short question instead."""
+    """The buyer talks about one of their other open enquiries (other_open_deals in get_deal_context): move
+    to it, by its number, before answering about it. If you cannot tell which one they mean, ask one short
+    question instead."""
     ctx = runtime.context
     try:
         target = await ctx.gateway.other_deal(ctx.deal_id, number)
     except NotFound:
-        return "not moved: that is not one of this buyer's other open deals; ask which product they mean"
+        return "not moved: that is not one of this buyer's other open enquiries; ask which product they mean"
     ctx.deal = await ctx.gateway.deal_context(target)
     ctx.log.moved_to = target
     products = "; ".join(r.product_text or r.product_sku or "a product" for r in ctx.deal.requirements)
-    return f"moved to deal {ctx.deal.number} ({products or 'no product yet'}); answer about it"
+    return f"moved to enquiry {ctx.deal.number} ({products or 'no product yet'}); answer about it"
 
 
 @tool
@@ -475,13 +485,14 @@ async def _other_orders_too(ctx: AgentContext, others: tuple[OtherDeal, ...]) ->
     text = ""
     if done:
         text += (
-            f" The buyer's other order(s) had everything too, and their quotation is requested as well: "
-            f"{'; '.join(done)}. Tell the buyer each order reference with its product, once."
+            f" The buyer's other enquiries had everything too, and their quotation is requested as well: "
+            f"{'; '.join(done)}. Tell the buyer each enquiry reference ID with its product, once."
         )
     if waiting:
         text += (
-            f" Their other order(s) still need details: {'; '.join(waiting)}. Ask about them next, one "
-            "question at a time (switch_deal with the number before you save anything for one)."
+            f" Their other enquiries still need details: {'; '.join(waiting)}. Ask about them next, one "
+            "question at a time (switch_deal with the number before you save anything for one). A delivery "
+            "place or date that is the same for all is one question: save it with all_enquiries true."
         )
     return text
 
@@ -531,17 +542,40 @@ def quote_destination(contact: ContactView, channel: str) -> str:
 
 
 @tool
-async def schedule_follow_up(due_at: datetime, reason: str, runtime: Runtime) -> str:
-    """Schedule a follow-up the buyer asked for (e.g. 'call me next week'). Max 30 days ahead."""
-    now = datetime.now(UTC)
-    due = due_at if due_at.tzinfo else due_at.replace(tzinfo=UTC)
-    if not now < due <= now + _MAX_FOLLOW_UP:
-        return "Choose a time within the next 30 days."
+async def schedule_follow_up(due_at: datetime, reason: str, runtime: Runtime, call: bool = False) -> str:
+    """The buyer wants to be contacted later ('write to me next week', 'remind me on Monday at 10'). due_at:
+    the buyer's own local date and time, without a time zone; when they named only a day, 10:00; when they
+    named no day at all, ask them once which day. reason: what it is about, in a few words. call=true when
+    they want a phone call: our salesperson makes it. Never schedule one the buyer did not ask for."""
     ctx = runtime.context
-    if ctx.deal.stage in _NO_FOLLOW_UPS:  # §16: none after the final quote (the salesperson is in touch)
-        return "No automatic follow-ups at this stage: the salesperson is in touch with the buyer."
-    await ctx.gateway.schedule_follow_up(ctx.deal_id, due, reason[:200])
-    return "scheduled"
+    # #378 (26 Dec): "10:00" is the buyer's 10:00; before, it was read as UTC (14:00 in Dubai)
+    due = due_at if due_at.tzinfo else due_at.replace(tzinfo=buyer_zone(ctx.deal))
+    when = f"{due.astimezone(buyer_zone(ctx.deal)):%A %d %B %Y, %H:%M}"
+    if due <= datetime.now(UTC):
+        return f"not set: {when} has already passed. Ask the buyer once for another day or time"
+    done = await ctx.gateway.schedule_follow_up(ctx.deal_id, due, reason[:200], call=call)
+    if done == "scheduled":
+        where = quote_destination((await ctx.gateway.deal_context(ctx.deal_id)).contact, ctx.channel)
+        return (
+            f"set: a message goes to the buyer {where} on {when} (their time), and it is on our "
+            "salesperson's task list. Tell them that in one short sentence; it is a message, never promise "
+            "a call."
+        )
+    if done == "team_told":
+        name = team_member(ctx.deal.salesperson_name, ctx.language)
+        return (
+            f"passed to {name}, who now knows that the buyer wants {'a call' if call else 'to be contacted'} "
+            f"on {when} (their time). Tell them that in one short sentence; no automatic message is set."
+        )
+    if ctx.asked_channel:
+        return (
+            "not set: we have no phone number or email for the buyer, and you already asked. Say in one "
+            "short sentence that you can set the reminder once they share one, and carry on."
+        )
+    return (
+        "not set yet: we have no way to reach the buyer. Ask ONE short question: on WhatsApp, by email or on "
+        "Telegram? Save the answer with set_contact (or offer_telegram_link), then call this tool again."
+    )
 
 
 @tool
@@ -577,29 +611,57 @@ async def record_stop(words: str, runtime: Runtime, delete_data: bool = False) -
 
 @tool
 async def handoff_to_human(reason: str, runtime: Runtime) -> str:
-    """Hand the conversation to a human: only when the buyer asks for a person, or complains. Never because
-    you are unsure of a fact (say you will have it checked and keep helping)."""
+    """Hand the conversation to a human, at once: only when the buyer asks for a person, or complains or is
+    upset. Never ask anything before you call it. Never because you do not know a fact
+    (raise_change_request, type question). reason: what they want, in one sentence."""
+    # #377 (26 Dec, Hamthan): the salesperson is alerted first, the question how to reach the buyer comes
+    # after. Before, a website buyer who asked for a person was asked for a channel, and nobody was told
     ctx = runtime.context
-    if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(await ctx.gateway.deal_context(ctx.deal_id)):
-        return ASK_CHANNEL_FIRST.replace(
-            "where they want the quotation", "how our salesperson should reach them"
-        )
+    asked_before = ctx.deal.open_request == "review"
     await ctx.gateway.pause_ai(ctx.deal_id, "human_takeover", ctx.spec.role)
     await ctx.gateway.add_timeline(ctx.deal_id, "ai_handoff", reason[:1000], ctx.spec.role)
+    if asked_before and not ctx.log.handoff:  # they ask again: a reminder, at most once an hour
+        await ctx.gateway.realert(ctx.deal_id, "open_request", ctx.channel, ctx.spec.role)
     ctx.log.handoff = True
-    return "handed over; tell the buyer a team member will reply shortly"
+    name = team_member(ctx.deal.salesperson_name, ctx.language)
+    sorry = (
+        "If the buyer is upset or complains, begin with one short, calm sentence that you are sorry about "
+        "it; never argue, never explain it away, never promise a solution. "
+    )
+    how = await _where_to_answer(ctx)
+    return f"{name} is alerted now. {sorry}Tell the buyer that {name} has their message. {how}"
+
+
+async def _where_to_answer(ctx: AgentContext) -> str:
+    """#376 / #377: how our team's answer reaches a website buyer: asked once, never before the team knows.
+    On every other channel it comes where they write to us."""
+    if ctx.channel not in WEBSITE_CHANNELS:
+        return "They will hear from us here."
+    if channel_chosen(await ctx.gateway.deal_context(ctx.deal_id)):
+        return "They will hear from us on the channel they chose."
+    if ctx.asked_channel:
+        return (
+            "We cannot reach them yet and you already asked how: do not ask again and promise no time. Say "
+            "in one short sentence that the answer can reach them as soon as they share a number or an "
+            "email, and carry on helping."
+        )
+    return (
+        "Then ask ONE short question: should our team reach them on WhatsApp, by email or on Telegram? Save "
+        "the answer with set_contact (preferred_channel, with their number or email) or offer_telegram_link."
+    )
 
 
 @tool
 async def raise_change_request(
     type: ChangeType, buyer_words: str, field: str, requested: str, runtime: Runtime
 ) -> str:
-    """The buyer asks for something you may not decide: printing, samples, payment or anything else
-    (certificates, credit, complaints), or, once a quotation is issued, another product or size, a
-    specification, a quantity change or faster or different delivery. Before the first quotation those last
-    four are the requirement (update_requirement). A new quantity or an exact new delivery date is always
-    update_requirement (#368). Pass the buyer's exact words and what they asked for. Promise nothing
-    yourself."""
+    """The buyer asks for something you may not decide or do not know. type question: a fact no tool gave you
+    (a certificate, our capacity, credit, a special size): our team answers it. Printing, samples, payment or
+    anything else; or, once a quotation is issued, another product or size, a specification, a quantity
+    change or faster or different delivery. Before the first quotation those last four are the requirement
+    (update_requirement). A new quantity or an exact new delivery date is always update_requirement (#368).
+    Pass the buyer's exact words and what they asked for. Promise nothing yourself. A complaint or a wish for
+    a person is handoff_to_human."""
     ctx = runtime.context
     if type == "printing" and ctx.deal.stage in _BEFORE_QUOTE:
         # §23 scenario 5 (17 Dec live test): before the first quotation a printed item is part of the
@@ -632,9 +694,19 @@ async def raise_change_request(
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, buyer_words, (ChangeField(field=field, requested=requested),), ctx.spec.role
     )
+    ctx.log.passed_on = True
     name = team_member(ctx.deal.salesperson_name, ctx.language)
     if type == "payment":  # #7 / #249: the salesperson goes through payment; no updated quotation promised
         reply = ctx.prompts.phrase(Phrase.PAYMENT_TO_SALESPERSON, ctx.language).format(name=name)
+    elif type == "question" or ctx.deal.stage in _BEFORE_QUOTE:
+        # #376 (26 Dec): an answer, not "an updated quotation", when there is no quotation to update
+        reply = ctx.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language).format(
+            name=name, hours=ctx.deal.change_request_hours
+        )
+        if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(
+            await ctx.gateway.deal_context(ctx.deal_id)
+        ):
+            return f"raised: {name} has it now. Tell the buyer so. {await _where_to_answer(ctx)}"
     else:
         reply = ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
             name=name, hours=ctx.deal.change_request_hours
@@ -650,6 +722,7 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     *WEB_TOOLS,  # D55 / D56 / D61: site, catalogue and specialist tools (tools/site.py)
     get_deal_context,
     update_requirement,
+    save_products,  # #371
     open_new_deal,
     switch_deal,
     shipping_cartons,

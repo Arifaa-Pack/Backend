@@ -23,6 +23,7 @@ from langchain.agents.middleware import AgentMiddleware, AgentState, ModelReques
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
+from kx.agents.guard.text import UNSEEN_DRAFT
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
@@ -198,14 +199,13 @@ class PriceGuard:
         echo = " Never repeat the buyer's own figures, and never work out a total or a difference yourself."
         if not self.allowed:
             return (
-                f"CORRECTION: your previous draft stated a price or amount.{why} You may not state ANY "
-                "price, amount, discount or cost in this reply. Rewrite it without numbers for money."
-                + echo
-                + digits
+                f"CORRECTION: the draft you just wrote for THIS reply stated a price or amount.{why} "
+                f"{UNSEEN_DRAFT} You may not state ANY price, amount, discount or cost here. Rewrite "
+                "it without numbers for money." + echo + digits
             )
         listed = "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in self.allowed)
         return (
-            f"CORRECTION:{why} You may only state these prices, exactly as written: {listed}. "
+            f"CORRECTION:{why} {UNSEEN_DRAFT} You may only state these prices, exactly as written: {listed}. "
             "Never mention cost, margin or markup. Rewrite the reply." + echo + digits
         )
 

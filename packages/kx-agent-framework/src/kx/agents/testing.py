@@ -42,6 +42,7 @@ from kx.core.contracts import (
     DealContext,
     DealStage,
     DeliveryEstimateView,
+    FollowUpOutcome,
     LinkOutcome,
     OptOutScope,
     OrderChange,
@@ -208,6 +209,44 @@ def _ref(kind: Literal["email", "phone"], address: str | None) -> str | None:
         return None
 
 
+def _refused(reason: str, patch: RequirementPatch) -> bool:
+    """As the CRM: a date that has passed, or cartons nobody can count, refuse only a patch that has them."""
+    if reason == "past_date":
+        return patch.needed_by is not None
+    if reason == "carton_unknown":
+        return (patch.unit or "").casefold().startswith("carton")
+    return True
+
+
+_LINE_FIELDS: Final = (
+    "product_sku",
+    "product_text",
+    "application",
+    "delivery_country",
+    "delivery_city",
+    "needed_by",
+    "delivery_terms",
+    "unit",
+)
+
+
+def _with_patch(lines: Sequence[RequirementView], patch: RequirementPatch) -> tuple[RequirementView, ...]:
+    """The deal's lines after a save: on the line it names (or the deal's only one), else a new line."""
+    given = {f: v for f in _LINE_FIELDS if (v := getattr(patch, f)) is not None}
+    old = next((r for r in lines if r.requirement_id == patch.requirement_id), None)
+    if old is None and patch.requirement_id is None and len(lines) == 1 and not patch.same_deal:
+        old = lines[0]
+    if patch.units is not None:
+        given |= {"units": patch.units, "quantity": patch.units * (old.pieces_per_unit if old else 1)}
+    elif patch.quantity is not None:
+        given |= {"units": None, "quantity": patch.quantity}
+    if old is not None:
+        return tuple(r.model_copy(update=given) if r is old else r for r in lines)
+    blank = {"product_sku": None, "product_text": None, "quantity": None, "unit": "pcs", "application": None}
+    where = {"delivery_country": None, "delivery_city": None, "needed_by": None}
+    return (*lines, RequirementView(requirement_id=uuid.uuid4(), spec={}, **(blank | where | given)))
+
+
 class FakeCrmGateway:
     """In-memory CrmGateway. `secret_unit_cost` exists only to prove nothing exposes it."""
 
@@ -232,6 +271,7 @@ class FakeCrmGateway:
         self.enquiries = BuyerEnquiries()  # #365: the list a Telegram link shows
         self.changes: list[OrderChange] = []  # #368: what the buyer wants changed on the quotation
         self.change_results: list[OrderChangeResult] = []  # what the CRM answers, in order (default: ask)
+        self.follow_up: FollowUpOutcome = "scheduled"  # #378: what became of the buyer's reminder
 
     async def resolve_deal(
         self,
@@ -250,8 +290,14 @@ class FakeCrmGateway:
 
     async def update_requirement(self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
         self.calls.append(("update_requirement", patch))
-        if self.refuse_update is not None:
+        if self.refuse_update is not None and _refused(self.refuse_update, patch):
             raise RuleViolation("refused by the CRM", reason=self.refuse_update)
+        deal = await self.deal_context(deal_id)
+        saved = deal.model_copy(update={"requirements": _with_patch(deal.requirements, patch)})
+        if deal_id in self.others:
+            self.others[deal_id] = saved
+        else:
+            self.deal = saved
 
     async def open_deal(
         self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
@@ -462,8 +508,11 @@ class FakeCrmGateway:
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("mark_agreed", None))
 
-    async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None:
+    async def schedule_follow_up(
+        self, deal_id: uuid.UUID, due_at: datetime, reason: str, *, call: bool = False
+    ) -> FollowUpOutcome:
         self.calls.append(("schedule_follow_up", due_at))
+        return "team_told" if call else self.follow_up
 
     async def website_enquiry(self, visitor_ref: uuid.UUID, enquiry: WebEnquiry) -> uuid.UUID:
         self.calls.append(("website_enquiry", enquiry))

@@ -42,6 +42,7 @@ ItemKind = Literal[
     "final_quote_needed",  # #138 (WP-E13): the buyer wrote after a sent quote and the AI did not answer
     "closing_reminder",  # #128 (WP-E17): READY_TO_CLOSE for 2 working days with no payment
     "winback",  # #232 (16 Dec): the win-back message of a LOST deal to check and send (or skip)
+    "callback",  # #378 (26 Dec): the buyer asked to be contacted, or called, at this time
     "buyer_message",
     "unverified_email",  # M8: an email that failed SPF/DKIM/DMARC, for staff to check
 ]
@@ -62,6 +63,7 @@ _TASKS: Final[dict[str, ItemKind]] = {
     "final_quote_needed": "final_quote_needed",  # #138: closes when a final version exists
     "closing_reminder": "closing_reminder",  # #128: closes on a payment or when the deal moves on
     "winback": "winback",  # #232: closes when the salesperson sends or skips it (POST /deals/{id}/winback)
+    "callback": "callback",  # #378: closed by hand once the buyer was contacted
 }
 # The task kinds the inbox shows; the salesperson's "waiting for me" counts the same ones (CRM-04, WP-E5)
 TASK_KINDS: Final = frozenset(_TASKS)
@@ -90,6 +92,13 @@ def _task_title(task: Task) -> str:
         return f"Unclear stop to review: “{str(payload.get('buyer_text') or '')[:120]}”"
     if task.kind == "closing_reminder":
         return "Waiting for payment at READY_TO_CLOSE: follow up with the buyer"
+    if task.kind == "callback":
+        wish = "asked for a call" if payload.get("call") else "asked to hear from us"
+        itself = " (our message goes out by itself)" if payload.get("by_itself") else ""
+        return (
+            f"The buyer {wish}, {payload.get('when')}{itself}: "
+            f"“{str(payload.get('buyer_reason') or '')[:120]}”"
+        )
     if task.kind == "winback":
         return _WINBACK_TITLES.get(str(payload.get("status")), _WINBACK_TITLES["drafting"])
     return task.kind.replace("_", " ")
@@ -147,7 +156,8 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
                 str(cr.id),
                 cr.deal_id,
                 number,
-                f"Change request ({cr.type}): {cr.buyer_text[:120]}",
+                f"{'Question' if cr.type == 'question' else f'Change request ({cr.type})'}: "
+                f"{cr.buyer_text[:120]}",
                 cr.sla_due_at,
                 cr.created_at,
                 cr.sla_due_at <= now,

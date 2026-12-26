@@ -14,7 +14,13 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.change_requests.service import OPEN, raise_change_request, reroute, resolve_for_version
+    from kx.crm.change_requests.service import (
+        OPEN,
+        raise_change_request,
+        reroute,
+        resolve_for_version,
+        team_questions,
+    )
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
@@ -22,6 +28,7 @@ _EXPORTS: dict[str, str] = {
     "raise_change_request": "kx.crm.change_requests.service",
     "reroute": "kx.crm.change_requests.service",
     "resolve_for_version": "kx.crm.change_requests.service",
+    "team_questions": "kx.crm.change_requests.service",
 }
 
 __all__ = [
@@ -29,6 +36,7 @@ __all__ = [
     "raise_change_request",
     "reroute",
     "resolve_for_version",
+    "team_questions",
 ]
 
 

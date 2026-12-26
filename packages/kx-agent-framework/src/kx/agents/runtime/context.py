@@ -83,6 +83,7 @@ class RunLog:
     # the reply goes with that deal, so the buyer's thread follows it
     moved_to: uuid.UUID | None = None
     statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
+    passed_on: bool = False  # #376: a card for our team was opened this turn, so a promise is a real one
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
     # #368 (26 Dec): the changes to the quotation the AI saved this turn, and what it was told last: a change
     # the model saves twice in one turn is not the buyer's second word. Plain text: the tool layer dumps this
@@ -129,6 +130,10 @@ class AgentContext:
     turn_notes: tuple[str, ...] = ()
     confirm_question: str | None = None
     confirm_value: str | None = None
+    # #375 (26 Dec): the questions of our last three replies, never asked again now, and whether we already
+    # asked how the buyer wants to be reached
+    asked_lately: tuple[str, ...] = ()
+    asked_channel: bool = False
 
     @property
     def deal_id(self) -> uuid.UUID:

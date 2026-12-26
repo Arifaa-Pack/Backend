@@ -31,8 +31,9 @@ from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import build_deal_graph
 from kx.agents.graphs.hold import holding_line
 from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph
+from kx.agents.guard.promises import promised_answer
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
-from kx.agents.guard.text import one_emoji
+from kx.agents.guard.text import enquiry_reference, one_emoji
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.memory.service import History, TurnStore
@@ -59,12 +60,20 @@ from kx.agents.runtime.contact_check import (
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.next_step import (
+    BEFORE_QUOTE,
+    QUESTION_MARKS,
+    SENTENCE_END,
     WEBSITE_CHANNELS,
     asked_details,
-    next_question,
+    channel_asked,
+    channel_chosen,
+    lately_asked,
+    new_question,
+    open_questions,
     topic_of,
     with_next_question,
 )
+from kx.agents.runtime.questions import with_fresh_question, without_closing_question
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
 from kx.agents.site.actions import usable_manifest, without_site_ids
 from kx.agents.site.models import SiteAction, SiteContext
@@ -72,6 +81,7 @@ from kx.agents.tracing.service import Tracer, current_trail
 from kx.core.causes import FIXES, with_why
 from kx.core.contracts import (
     AiRole,
+    ChangeField,
     Channel,
     CrmGateway,
     DealContext,
@@ -144,9 +154,6 @@ _HANDOVER_CAUSES: Final = {
     "price_guard": "ai_price_guard",
     "GraphRecursionError": "ai_step_limit",
 }
-# WP-H3: a reply with a question already, and a buyer message that needs none (thanks, goodbye)
-QUESTION_MARKS: Final = ("?", "\u061f", "\uff1f")
-_SENTENCE_END: Final = re.compile(r"(?<=[.!?\u061f\u3002\uff1f\u0964])\s+|\n+")
 # #309 (16 Dec, Hamthan): no word list decides that the buyer is closing; when a reply asks nothing, one FAST
 # reading of the buyer's message and our reply does
 CLOSING_READ: Final = (
@@ -171,7 +178,7 @@ def with_intro_line(reply: str, intro: str) -> str:
     """#229: the AI line in a reply that does not say it already: after a short greeting, else first."""
     if _SAYS_AI.search(reply):
         return reply
-    first, *rest = _SENTENCE_END.split(reply.strip(), maxsplit=1)
+    first, *rest = SENTENCE_END.split(reply.strip(), maxsplit=1)
     if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
         return f"{first} {intro} {rest[0]}"
     return f"{intro} {reply.strip()}"
@@ -236,16 +243,6 @@ def with_confirm_question(reply: str, question: str | None, value: str | None) -
     head = without_closing_question(head)
     log.info("turn.confirm_question_added")
     return f"{head} {question}" if head else question
-
-
-def without_closing_question(text: str) -> str:
-    """The reply without its closing question sentence, when it has other sentences: a fixed question of the
-    system (a contact in doubt, the contact check) is then the reply's one question."""
-    head = text.rstrip()
-    pieces = [p for p in _SENTENCE_END.split(head) if p.strip()]
-    if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
-        return head[: head.rfind(pieces[-1])].rstrip()
-    return head
 
 
 def is_model_error(exc: BaseException) -> bool:
@@ -370,6 +367,7 @@ class GraphRunner:
                     ctx.channel,
                     ctx.prompts,
                     ctx.language,
+                    lately=ctx.asked_lately,
                 ), "ok"
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
@@ -463,7 +461,7 @@ def _log_long(reply: str, channel: str) -> None:
     tuned."""
     if channel not in CHAT_CHANNELS:
         return
-    count = len([p for p in _SENTENCE_END.split(reply.strip()) if p.strip()])
+    count = len([p for p in SENTENCE_END.split(reply.strip()) if p.strip()])
     if count > LONG_REPLY:
         log.info("turn.reply_long", sentences=count, channel=channel)
 
@@ -662,6 +660,7 @@ class AgentService:
             await self._timeline(deal.deal_id, "out", turn.channel, ack, AiRole.ORCHESTRATOR)
             return TurnResult(ack, rt, "acknowledged", language)
 
+        said = [m.text for m in history.messages if isinstance(m, AIMessage)]
         ctx = AgentContext(
             deal=deal,
             spec=spec,
@@ -671,9 +670,11 @@ class AgentService:
             prompts=self.prompts,
             knowledge=self.knowledge,
             conversation_id=conv_id,
+            asked_lately=lately_asked(said),  # #375
+            asked_channel=channel_asked(said),
             summary=history.summary,
             other_channels=others,
-            replied_before=bool(history.summary) or any(isinstance(m, AIMessage) for m in history.messages),
+            replied_before=bool(history.summary) or bool(said),
             price_check=self.price_check,
             site=turn.site,
             manifest=turn.manifest or await self._manifest(),
@@ -1246,8 +1247,11 @@ class AgentService:
     def _with_promised_link(ctx: AgentContext, reply: str) -> str:
         """WP-H2 (live website test, 15 Dec): "get your quotation on Telegram using the link below" with no
         link (the model never called offer_telegram_link). A website reply that promises the Telegram link
-        carries it."""
+        carries it; not the answer to a stop (26 Dec, #380: it names /stop on Telegram and the unsubscribe
+        link, and promised neither)."""
         if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
+            return reply
+        if any(call.tool == "record_stop" for call in ctx.log.tool_calls):
             return reply
         if not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
             return reply
@@ -1266,10 +1270,11 @@ class AgentService:
         """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question, relevant
         to the conversation"): a reply that asks nothing gets the next question from the deal, unless the
         buyer is only thanking us or saying goodbye. The prompt asks for the question; weaker models
-        forget."""
-        if any(mark in reply for mark in QUESTION_MARKS) or await self._buyer_is_closing(
-            ctx, buyer_text, reply
-        ):
+        forget. #375 (26 Dec): never a question our last three replies asked: another one, else none."""
+        asks = any(mark in reply for mark in QUESTION_MARKS)
+        if asks and not ctx.asked_lately:
+            return reply
+        if not asks and await self._buyer_is_closing(ctx, buyer_text, reply):
             return reply
         try:
             deal = await self.gateway.deal_context(ctx.deal_id)  # a tool may have saved something this turn
@@ -1279,9 +1284,45 @@ class AgentService:
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
         said = [m.text for m in history if isinstance(m, AIMessage)]
         asked = asked_details(said, self.prompts, ctx.language)  # #183: never the same detail twice
-        question = next_question(deal, ctx.channel, self.prompts, ctx.language, topic, asked=asked)
+        questions = open_questions(deal, ctx.channel, self.prompts, ctx.language, topic, asked=asked)
+        if asks:
+            return await with_fresh_question(self.runner.models, ctx, buyer_text, reply, questions)
+        question = new_question(questions, ctx.asked_lately)
+        if question is None:
+            log.info("turn.no_new_question", role=ctx.spec.role.value)
+            return reply
         log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
         return f"{reply.rstrip()} {question}"
+
+    async def _ask_team(self, ctx: AgentContext, buyer_text: str, reply: str) -> bool:
+        """#376 (26 Dec, Hamthan: a promise only with a real task): our reply says the team will confirm or
+        come back to the buyer, and nobody was told this turn: the buyer's message becomes a question card
+        for the salesperson, who is alerted (the CRM keeps one open card per deal and adds to it). True when
+        this turn told them. The quotation the AI just asked for has its own approval."""
+        quote = any(c.tool == "request_quote" for c in ctx.log.tool_calls)
+        if ctx.log.passed_on or ctx.log.handoff or quote or not buyer_text.strip():
+            return False
+        promise = promised_answer(reply, before_quote=ctx.deal.stage in BEFORE_QUOTE)
+        if promise is None:
+            return False
+        log.info("turn.promise_needs_task", **content(promise=promise))
+        asked = ChangeField(field="question", requested=buyer_text.strip()[:500])
+        deal_id = ctx.log.moved_to or ctx.deal_id
+        try:
+            await self.gateway.raise_change_request(deal_id, "question", buyer_text, (asked,), ctx.spec.role)
+        except Exception:  # the reply still goes; the log says that nobody was told
+            log.exception("turn.promise_without_task", cause="team_not_told", fix=FIXES["team_not_told"])
+            return False
+        return True
+
+    async def _where_to_answer(self, ctx: AgentContext) -> str | None:
+        """#376: a website buyer's question went to our team and we have no way to reach them: that is the
+        reply's one question, asked once in a conversation."""
+        if ctx.channel != "web_chat" or ctx.asked_channel or ctx.confirm_question:
+            return None
+        if channel_chosen(await self.gateway.deal_context(ctx.log.moved_to or ctx.deal_id)):
+            return None
+        return self.prompts.phrase(Phrase.NEXT_CHANNEL_ANSWER, ctx.language)
 
     async def _buyer_is_closing(self, ctx: AgentContext, buyer_text: str, reply: str) -> bool:
         """#309 (16 Dec): the AI, not a word list, decides that the buyer is closing (thanks, goodbye, nothing
@@ -1372,7 +1413,9 @@ class AgentService:
         )
         line = self._fallback_line(ctx)
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
-        return with_next_question(line, ctx.deal, ctx.channel, self.prompts, ctx.language, topic=topic)
+        return with_next_question(
+            line, ctx.deal, ctx.channel, self.prompts, ctx.language, topic=topic, lately=ctx.asked_lately
+        )
 
     def _fallback_line(self, ctx: AgentContext) -> str:
         """The safe line; #243 (17 Dec live test): when the CRM made a counter-offer during this turn, the
@@ -1401,7 +1444,9 @@ class AgentService:
             deal = ctx.deal
         line = self._fallback_line(ctx)
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
-        return with_next_question(line, deal, ctx.channel, self.prompts, ctx.language, topic=topic), "handoff"
+        return with_next_question(
+            line, deal, ctx.channel, self.prompts, ctx.language, topic=topic, lately=ctx.asked_lately
+        ), "handoff"
 
     async def _execute(
         self,
@@ -1496,9 +1541,13 @@ class AgentService:
         """The graph's answer as the buyer reads it, and what the AI's history keeps (None: the same)."""
         if ctx.log.confirm is not None:  # #302 / #303: the AI read a stop or a deletion: the one question
             return self.prompts.phrase(CONFIRM_PHRASES[ctx.log.confirm], ctx.language), None
-        reply = without_site_ids(reply, ctx.manifest)
+        reply = enquiry_reference(without_site_ids(reply, ctx.manifest))  # #374
+        # #376: before the closing question is written, on the AI's own words
+        told = text is not None and await self._ask_team(ctx, text, reply)
         reply = self._with_promised_link(ctx, reply)
-        if text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
+        if told and (question := await self._where_to_answer(ctx)) is not None:
+            reply = f"{without_closing_question(reply)} {question}"
+        elif text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
             reply = await self._with_follow_up(ctx, text, reply, history)
         reply = one_emoji(reply, ctx.channel)  # #295
         if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)

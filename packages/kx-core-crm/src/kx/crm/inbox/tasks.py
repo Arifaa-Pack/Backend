@@ -33,6 +33,7 @@ MANUAL_DONE_KINDS: Final = frozenset(
         "lost_proposal",
         "final_quote_needed",
         "closing_reminder",
+        "callback",
     }
 )
 _DONE_TEXT: Final = {
@@ -43,6 +44,7 @@ _DONE_TEXT: Final = {
     # #138: the buyer's message was not an acceptance (a final version closes the task by itself)
     "final_quote_needed": "Checked the buyer's message: no final quote needed",
     "closing_reminder": "Followed up on the payment",  # #128
+    "callback": "Contacted the buyer as they asked",  # #378
 }
 
 

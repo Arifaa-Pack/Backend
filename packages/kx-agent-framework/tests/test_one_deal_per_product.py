@@ -61,20 +61,19 @@ async def test_a_new_product_opens_a_new_deal_and_the_turn_moves_to_it() -> None
     assert (name, patch.product_text) == ("open_deal", "cling film")
     assert ctx.log.moved_to is not None and ctx.log.moved_to != first
     assert ctx.deal_id == ctx.log.moved_to and ctx.deal.number == "D-NEW-1"
-    assert results[0].startswith("opened order D-NEW-1")  # 19 Dec: the buyer hears the reference
-    assert "order reference D-NEW-1" in results[0]
+    assert results[0].startswith("opened enquiry D-NEW-1")  # 19 Dec: the buyer hears its number,
+    assert "enquiry reference ID D-NEW-1" in results[0]  # #374 (26 Dec): never as an "order number"
+    assert "cling film: 50 rolls (as the buyer said it)" in results[0]  # #372: what is on file, to be said
 
 
 async def test_the_first_product_on_an_order_tells_the_ai_to_give_the_buyer_its_reference() -> None:
-    """19 Dec (Hamthan): the buyer hears their order reference with its product once, when the order gets its
-    product; later saves say only "saved"."""
+    """19 Dec (Hamthan): the buyer hears the number with its product once, when the enquiry gets its product
+    (#374, 26 Dec: as "enquiry reference ID"); later saves give only what is on file now (#372)."""
     gw = FakeCrmGateway(make_deal(DealStage.NEW))  # no line names a product yet
     box = {"product_text": "8325 container", "units": 20}
     _, results = await _turn(gw, tool_call("update_requirement", {"requirement": box}), "Noted.")
-    assert results == [
-        f"saved. This is the buyer's order {gw.deal.number}: tell them its order reference with the product in "
-        "one short phrase, once"
-    ]
+    assert results[0].startswith("saved. On file now: 8325 container: 20 units")
+    assert f"This is the buyer's enquiry {gw.deal.number}: tell them this enquiry reference ID" in results[0]
     line = RequirementView(
         requirement_id=uuid.uuid4(),
         product_sku=None,
@@ -91,13 +90,19 @@ async def test_the_first_product_on_an_order_tells_the_ai_to_give_the_buyer_its_
     _, again = await _turn(
         FakeCrmGateway(named), tool_call("update_requirement", {"requirement": box}), "Ok."
     )
-    assert again == ["saved"]
+    assert "enquiry reference ID" not in again[0] and again[0].startswith("saved. On file now: ")
+    unchanged = make_deal(DealStage.NEW).model_copy(update={"requirements": (line,)})
+    use = {"requirement_id": str(line.requirement_id), "application": "biryani"}
+    _, quiet = await _turn(
+        FakeCrmGateway(unchanged), tool_call("update_requirement", {"requirement": use}), "Ok."
+    )
+    assert quiet == ["saved."]  # no figure changed: none to repeat
 
 
-def test_the_prompt_keeps_every_other_product_apart_and_names_the_order_reference() -> None:
+def test_the_prompt_keeps_every_other_product_apart_and_names_the_enquiry_reference() -> None:
     prompt = PROMPTS.system_prompt(REG.get(AiRole.LEAD_QUALIFICATION), "en").text
     assert "even when the buyer asks to keep them together" in prompt
-    assert "only the matching lid" in prompt and "order reference" in prompt
+    assert "only the matching lid" in prompt and "enquiry reference ID" in prompt
 
 
 async def test_a_separate_order_of_the_same_product_opens_its_own_deal() -> None:
@@ -128,7 +133,7 @@ async def test_switch_deal_moves_only_to_the_buyers_other_open_deals() -> None:
         tool_call("switch_deal", {"number": "D-2026-99999"}),
         "Sure.",
     )
-    assert results[0] == "moved to deal D-NEW-1 (cling film); answer about it"
+    assert results[0] == "moved to enquiry D-NEW-1 (cling film); answer about it"
     assert results[1].startswith("not moved")
     assert ctx.log.moved_to == other and ctx.deal_id == other
 
@@ -250,7 +255,7 @@ async def test_open_new_deal_for_a_product_with_its_own_deal_moves_there() -> No
     ctx, results = await _turn(
         gw, tool_call("open_new_deal", {"requirement": {"product_text": "cling film"}}), "Noted."
     )
-    assert results[0].startswith(f"this product already has its own deal {number}")
+    assert results[0].startswith(f"this product already has its own enquiry {number}")
     assert ctx.log.moved_to == film
 
 
@@ -274,7 +279,7 @@ def test_every_turn_shows_the_line_ids_and_the_buyers_other_deals() -> None:
     gw.deal = gw.deal.model_copy(update={"other_open_deals": (other,)})
     facts = deal_facts(ctx_for(gw))
     assert f"Requirement line {line.requirement_id}: 8325 container, qty 20,000 PCS" in facts
-    assert "OTHER open deals" in facts and "D-2026-00042 (cling film x 50 rolls)" in facts
+    assert "OTHER open enquiries" in facts and "D-2026-00042 (cling film x 50 rolls)" in facts
 
 
 async def test_here_and_by_email_goes_through_the_crm() -> None:

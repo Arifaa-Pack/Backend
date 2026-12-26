@@ -13,7 +13,9 @@ no price, nothing to guard.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Sequence
+from difflib import SequenceMatcher
 from typing import Final
 
 from kx.agents.roles.registry import Phrase, PromptStore
@@ -29,13 +31,67 @@ from kx.core.contracts import (
 from kx.core.identity import recipient_hash
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
-_BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
+BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 # #183: details the AI may ask again on the website while still unknown (the quotation cannot go anywhere
 # without a channel); every other detail, and on a chat the channel too (19 Dec: the chat itself still
 # reaches the buyer), is asked at most once in a conversation
 REPEATABLE: Final = frozenset({"channel"})
 # #298: on these channels a missing email is asked once, after the Requirement Summary was sent
 _EMAIL_LATER: Final = frozenset({"whatsapp", "telegram"})
+
+
+# ------------------------------------------------------------ #375 (26 Dec): never the same question twice
+QUESTION_MARKS: Final = ("?", "\u061f", "\uff1f")
+SENTENCE_END: Final = re.compile(r"(?<=[.!?\u061f\u3002\uff1f\u0964])\s+|\n+")
+LATELY: Final = 3  # our last replies whose questions are not asked again
+ALIKE: Final = 0.6  # two of our questions share so many words that the second one repeats the first
+_WORDS: Final = re.compile(r"\w+")
+_NO_SPACES: Final = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # a script without spaces: letter by letter
+
+
+def questions_in(text: str) -> list[str]:
+    """The question sentences of one of our own messages."""
+    return [s for p in SENTENCE_END.split(text) if (s := p.strip()).endswith(QUESTION_MARKS)]
+
+
+def lately_asked(said: Sequence[str]) -> tuple[str, ...]:
+    """What our last replies in this conversation asked (`said`: our own messages, oldest first)."""
+    return tuple(q for text in said[-LATELY:] for q in questions_in(text))
+
+
+def _words(question: str) -> list[str]:
+    out: list[str] = []
+    for word in _WORDS.findall(question.casefold()):
+        out.extend(word if _NO_SPACES.search(word) else [word])
+    return out
+
+
+def likeness(one: str, other: str) -> float:
+    """0 to 1: how many words two of our questions share. A check on the AI's own replies in any language
+    (#304), never on the buyer's words."""
+    a, b = _words(one), _words(other)
+    if not a or not b:
+        return 0.0
+    shared = 2 * len(set(a) & set(b)) / (len(set(a)) + len(set(b)))
+    return max(shared, SequenceMatcher(None, a, b, autojunk=False).ratio())
+
+
+def new_question(questions: Sequence[str], lately: Sequence[str]) -> str | None:
+    """The first question our last replies did not ask; None when each one was."""
+    return next((q for q in questions if all(likeness(q, said) < ALIKE for said in lately)), None)
+
+
+# our own questions that offered a channel, in any words (a check on our replies, never the buyer's words)
+_CHANNEL_NAMES: Final = (
+    re.compile(r"whats\s?app|واتساب", re.IGNORECASE),
+    re.compile(r"e-?mail|البريد", re.IGNORECASE),
+    re.compile(r"telegram|تيليجرام|تلغرام", re.IGNORECASE),
+)
+
+
+def channel_asked(said: Sequence[str]) -> bool:
+    """We already asked this buyer how they want to be reached (a question naming two channels)."""
+    return any(sum(1 for c in _CHANNEL_NAMES if c.search(q)) > 1 for text in said for q in questions_in(text))
 
 
 def channel_chosen(deal: DealContext) -> bool:
@@ -136,11 +192,39 @@ def asked_details(said: Sequence[str], prompts: PromptStore, language: str) -> f
     return frozenset(asked)
 
 
-def _first_unasked(
+def _unasked(
     candidates: Sequence[tuple[str, Phrase] | None], asked: Collection[str], channel: str
-) -> Phrase | None:
+) -> list[Phrase]:
     once = frozenset(asked) - (REPEATABLE if channel in WEBSITE_CHANNELS else frozenset())
-    return next((phrase for c in candidates if c is not None and (phrase := c[1]) and c[0] not in once), None)
+    return [c[1] for c in candidates if c is not None and c[0] not in once]
+
+
+def open_questions(
+    deal: DealContext,
+    channel: str,
+    prompts: PromptStore,
+    language: str,
+    topic: str | None = None,
+    *,
+    asked: Collection[str] = frozenset(),
+) -> list[str]:
+    """Every fixed question that makes sense now, the most useful first (never empty). #375 (26 Dec): when the
+    first was asked a moment ago the next one is taken, so "which product, how many units?" no longer ends
+    every reply."""
+    lines = deal.requirements
+    named = next((p for r in lines if (p := _product(r))), None) or topic
+    more = more_question(deal, prompts, language, topic)
+    if deal.stage not in BEFORE_QUOTE:
+        later = _unasked([_email_for_documents(deal, channel)], asked, channel)
+        return [*(prompts.phrase(p, language) for p in later), more]
+    if named is None:
+        return [prompts.phrase(Phrase.NEXT_PRODUCT, language), more]
+    details = [prompts.phrase(p, language) for p in _unasked(_missing(deal, channel), asked, channel)]
+    unsized = next((r for r in lines if r.quantity is None and r.units is None and _product(r)), None)
+    if unsized is not None or not lines:  # not lines: only the topic is known
+        what = _product(unsized) if unsized is not None else named
+        details.insert(0, prompts.phrase(Phrase.NEXT_QUANTITY, language).format(product=what))
+    return [*details, more]
 
 
 def next_question(
@@ -151,24 +235,14 @@ def next_question(
     topic: str | None = None,
     *,
     asked: Collection[str] = frozenset(),
+    lately: Sequence[str] = (),
 ) -> str:
     """One short question for the most useful thing still missing. `topic`: the product the visitor is
     looking at (or the AI just showed) when none is saved on the deal yet, so the question fits the chat.
-    `asked`: the details the AI already asked in this conversation (#183: never twice)."""
-    lines = deal.requirements
-    named = next((p for r in lines if (p := _product(r))), None) or topic
-    if deal.stage in _BEFORE_QUOTE:
-        if named is None:
-            return prompts.phrase(Phrase.NEXT_PRODUCT, language)
-        unsized = next((r for r in lines if r.quantity is None and r.units is None and _product(r)), None)
-        if unsized is not None or not lines:  # not lines: only the topic is known
-            what = _product(unsized) if unsized is not None else named
-            return prompts.phrase(Phrase.NEXT_QUANTITY, language).format(product=what)
-        if (detail := _first_unasked(_missing(deal, channel), asked, channel)) is not None:
-            return prompts.phrase(detail, language)
-    elif (later := _first_unasked([_email_for_documents(deal, channel)], asked, channel)) is not None:
-        return prompts.phrase(later, language)
-    return more_question(deal, prompts, language, topic)
+    `asked`: the details the AI already asked in this conversation (#183: never twice). `lately`: the
+    questions of our last replies (#375); when each of ours was among them, the offer to help further."""
+    questions = open_questions(deal, channel, prompts, language, topic, asked=asked)
+    return new_question(questions, lately) or questions[-1]
 
 
 def more_question(deal: DealContext, prompts: PromptStore, language: str, topic: str | None = None) -> str:
@@ -188,9 +262,11 @@ def with_next_question(
     *,
     topic: str | None = None,
     asked: Collection[str] = frozenset(),
+    lately: Sequence[str] = (),
 ) -> str:
     """A fixed line, then the next question: the chat never stops on the fixed line."""
-    return f"{line.rstrip()} {next_question(deal, channel, prompts, language, topic, asked=asked)}"
+    question = next_question(deal, channel, prompts, language, topic, asked=asked, lately=lately)
+    return f"{line.rstrip()} {question}"
 
 
 def topic_of(

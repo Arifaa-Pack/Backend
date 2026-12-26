@@ -110,7 +110,7 @@ def test_the_ai_sees_today_the_needed_by_date_and_the_delivery_terms() -> None:
         prompts=DefaultPromptStore(),
     )
     facts = deal_facts(ctx)
-    assert re.search(r"Today is \w+ \d{4}-\d{2}-\d{2} \(the buyer's time\)\.", facts)
+    assert re.search(r"Today is \w+ \d{4}-\d{2}-\d{2}, \d{2}:\d{2} \(the buyer's time\)\.", facts)
     assert "Needed by 2027-01-20." in facts and "delivered or shipped" in facts
 
 

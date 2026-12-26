@@ -191,7 +191,7 @@ def no_match(manifest: SiteManifest) -> str:
     )
 
 
-def _num(value: Decimal) -> str:
+def num(value: Decimal) -> str:
     whole = value == value.to_integral_value()
     return f"{value.to_integral_value():,}" if whole else f"{value.normalize():,f}"
 
@@ -208,9 +208,13 @@ def unit_size(v: VariantView) -> Decimal:
 
 def _unit_words(v: VariantView) -> str:
     """4 Dec (the owner): the item is sold in its ERP unit (column D of the stock list). `1*1000 PCS` is ONE
-    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later."""
-    if (size := unit_size(v)) > 1:
-        return f"sold by the unit: 1 unit = {v.packing} ({_num(size)} {v.unit})"
+    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later. #363 (26
+    Dec): foil by weight (`1*1.500 KG`) is spoken as rolls and kg, and priced per kg."""
+    size = unit_size(v)
+    if v.unit == "kg" and size != 1:
+        return f"sold by weight, in rolls of {num(size)} kg (priced per kg)"
+    if size > 1:
+        return f"sold by the unit: 1 unit = {v.packing} ({num(size)} {v.unit})"
     return f"sold by the {'kg' if v.unit == 'kg' else 'piece'} ({v.packing or v.unit})"
 
 
@@ -226,9 +230,9 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
         parts = [v.description, _unit_words(v)]
         if word := _AVAILABILITY.get(v.availability, ""):
             parts.append(word)
-        size = unit_size(v)
+        size = Decimal(1) if v.unit == "kg" else unit_size(v)  # #363: a kg item is counted in kg
         if v.moq:  # #362 (26 Dec): the MOQ and the price breaks are in the item's units
-            in_pieces = f" ({_num(Decimal(v.moq) * size)} {v.unit})" if size > 1 else ""
+            in_pieces = f" ({num(Decimal(v.moq) * size)} {v.unit})" if size > 1 else ""
             parts.append(f"minimum order {v.moq:,} {'units' if size > 1 else v.unit}{in_pieces}")
         if v.quantity_breaks:
             word = " units" if size > 1 else f" {v.unit}"
@@ -241,8 +245,10 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
         "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
-        "1,000 pieces). Save it with update_requirement units = the number of units (never quantity); use "
-        "quantity with unit pcs or kg only when the buyer gave pieces or kg. Never call a unit a carton "
+        "1,000 pieces; for an item sold by weight: how many rolls, or how many kg?). Save it with "
+        "update_requirement exactly as the buyer said it: units = the number of units or rolls; quantity "
+        "with unit pcs, kg or cartons when they said pieces, kg or cartons (#372: the CRM counts it and its "
+        "answer has the figures to say; never do the sum yourself). Never call a unit a carton "
         "and never bring up cartons yourself: cartons are only the shipping packing, after the units are "
         "agreed (shipping_cartons)."
         "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "

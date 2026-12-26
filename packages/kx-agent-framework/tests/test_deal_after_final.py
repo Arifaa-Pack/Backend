@@ -49,7 +49,8 @@ async def test_after_the_final_quote_an_agreement_gets_the_locked_order_line_and
     question = "Do you also need any other container size for a future order?"
     model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), question])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK confirmed"}, context=ctx_for(deal, gw))
-    assert gw.calls == [] and out["reply"].startswith(f"Your order {deal.number} (")
+    assert gw.calls == [] and out["reply"].startswith("Your order (")
+    assert f"enquiry reference ID {deal.number}" in out["reply"]  # #374: never "order number"
     assert "locked at the agreed terms" in out["reply"] and out["reply"].endswith(question)
     assert "updated quotation" not in out["reply"]
     assert "separate new order" in str(model.calls[-1][0].content)  # the next order, not this one

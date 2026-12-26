@@ -60,6 +60,7 @@ BUYER_TEXT_KINDS: Final = (
     "summary",
     "ai_note",
     "ai_handoff",
+    "reminder_asked",
 )
 # keys of task payloads that hold the buyer's words (the stop review, a message nobody answered, a reason;
 # #232 the win-back message written from their conversation)

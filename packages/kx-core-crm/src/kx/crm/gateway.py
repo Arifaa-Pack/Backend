@@ -39,6 +39,7 @@ from kx.core.contracts import (
     DeliveryEstimateView,
     DeliveryTerms,
     EnquiryView,
+    FollowUpOutcome,
     OptOutScope,
     OrderChange,
     OrderChangeResult,
@@ -64,7 +65,7 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
-from kx.crm.deals import enquiries, followups, identity, takeover, winback
+from kx.crm.deals import enquiries, followups, identity, reminders, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -221,7 +222,6 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
 
 log = get_logger(__name__)
 # §16: no follow-up after the final quote (READY_TO_CLOSE stops them for good; none on PAYMENT, WON, LOST)
-_NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 # #246: a version drafted and not yet approved (a new draft would supersede it)
 _WAITING_APPROVAL: Final = ("draft", "pending_approval", "overdue")
 
@@ -479,20 +479,19 @@ class CrmGatewayImpl:
         async with self._tx() as s:
             await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor), confirmed=True)
 
-    async def schedule_follow_up(self, deal_id: uuid.UUID, due_at: datetime, reason: str) -> None:
-        """A follow-up the buyer asked for. §16 (4 Dec SRS review): never after the final quote
+    async def schedule_follow_up(
+        self, deal_id: uuid.UUID, due_at: datetime, reason: str, *, call: bool = False
+    ) -> FollowUpOutcome:
+        """A reminder the buyer asked for. §16 (4 Dec SRS review): never after the final quote
         (READY_TO_CLOSE stops them for good, none on PAYMENT or WON), on a closed deal, an opted-out buyer or
-        while the team paused follow-ups; before, the AI's request went through whatever the deal's state."""
+        while the team paused follow-ups. #378 (26 Dec): then, and more than a month ahead, the team is told
+        instead of nothing."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            if (
-                DealStage(deal.stage) in _NO_FOLLOW_UPS
-                or deal.opted_out_at is not None
-                or deal.followups_paused_at is not None
-            ):
-                log.info("gateway.follow_up_refused", deal_ref=str(deal_id), stage=deal.stage)
-                return
-            await deal_svc.set_next_action(s, deal, due_at, reason, Actor.ai(AiRole.FOLLOW_UP))
+            wish = reminders.Wish(due_at, reason, call=call)
+            return await reminders.buyer_asked(
+                s, deal, wish, Actor.ai(AiRole.FOLLOW_UP), now=self._deps.now()
+            )
 
     async def delivery_estimate(self, deal_id: uuid.UUID) -> DeliveryEstimateView | None:
         async with self._tx() as s:
@@ -679,6 +678,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
         pending_change=await order_changes.pending_text(s, deal),  # #368: read back, waits for their yes
         revision_waiting=await order_changes.revision_waiting(s, deal),
+        team_questions=await change_requests.team_questions(s, deal.id, deps.now()),  # #376
     )
 
 

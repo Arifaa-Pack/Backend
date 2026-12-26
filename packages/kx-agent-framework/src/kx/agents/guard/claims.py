@@ -30,8 +30,9 @@ from langchain.agents.middleware import AgentMiddleware, AgentState, ModelReques
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from kx.agents.guard.service import with_note
-from kx.agents.guard.text import CONFIRM_LINES, drop_sentences
+from kx.agents.guard.text import CONFIRM_LINES, UNSEEN_DRAFT, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
+from kx.agents.runtime.middleware import order_facts
 from kx.core.contracts import SiteManifest
 
 CERTIFICATES: Final = re.compile(
@@ -77,9 +78,9 @@ def ascii_punctuation(text: str) -> str:
 
 
 NOTE: Final = (
-    "IMPORTANT: your last answer named certificates, standards, food-grade claims or a production capacity "
-    "that no tool result in this conversation gave you. Answer again without them. Only if the buyer asked "
-    "about them, say once that our team will confirm them."
+    "IMPORTANT: the draft you just wrote for THIS reply said {refused}: certificates, standards, food-grade "
+    f"claims or a production capacity that no tool gave you. {UNSEEN_DRAFT} Write this reply again without "
+    "them. Only if the buyer asked about them, say once that our team will confirm them."
 )
 # WP-H3: the buyer's question is about certificates, standards, food safety or capacity
 ASKED: Final = re.compile(
@@ -183,13 +184,14 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         msg = response.result[-1] if response.result else None
         if not isinstance(msg, AIMessage) or msg.tool_calls or not msg.text:
             return response
-        facts = facts_of(request.messages)
         ctx = request.runtime.context
+        facts = f"{facts_of(request.messages)}\n{order_facts(ctx.deal).lower()}"  # #376: the team's answers
         refs = refs_of(ctx.manifest)
         claims = unsupported(msg.text, facts, refs=refs)
         if not claims:
             return response
-        retry = await handler(request.override(system_message=with_note(request.system_message, NOTE)))
+        note = NOTE.replace("{refused}", "; ".join(claims[:5]))
+        retry = await handler(request.override(system_message=with_note(request.system_message, note)))
         again = retry.result[-1] if retry.result else None
         clean = isinstance(again, AIMessage) and not again.tool_calls and bool(again.text)
         if clean and isinstance(again, AIMessage) and not unsupported(again.text, facts, refs=refs):

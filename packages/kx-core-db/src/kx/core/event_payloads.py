@@ -15,7 +15,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from kx.core import events as ev
-from kx.core.contracts import BuyerChannel, DealStage, OptOutScope
+from kx.core.contracts import BuyerChannel, ChangeType, DealStage, OptOutScope
 from kx.core.followups import FollowUpReason
 
 
@@ -101,6 +101,9 @@ class DealNextActionSet(EventPayload):
     preferred_channel: Literal["whatsapp", "email", "telegram"] = "whatsapp"
     # D64 (#100): the follow-up 2 days before the quote expires carries the expiry reminder text instead
     theme: Literal["quote_expiry"] | None = None
+    # #378 (26 Dec): a reminder the buyer asked for before we ever wrote to them on that channel (a website
+    # buyer who left a number): the contact record's own address, used when there is no thread yet
+    address: str | None = None
 
 
 class FollowUpsStopped(EventPayload):
@@ -212,7 +215,7 @@ class ChangeRequested(EventPayload):
     deal_ref: uuid.UUID
     deal_number: str = ""
     change_request_ref: uuid.UUID
-    type: Literal["product", "spec", "printing", "quantity", "delivery", "samples", "payment", "other"]
+    type: ChangeType
     assigned_to: StaffContact
     escalate_to: StaffContact | None = None
     sla_due_at: datetime
@@ -254,14 +257,18 @@ class SpecialPriceSet(EventPayload):
 
 
 class ChangeRequestClosed(EventPayload):
-    """The salesperson resolved the card (a new version was sent) or declined it with a reason the AI
-    passes on politely (§13.4)."""
+    """The salesperson resolved the card (a new version was sent), answered it (#376: `answer`, which the AI
+    passes on) or declined it with a reason the AI passes on politely (§13.4)."""
 
     deal_ref: uuid.UUID
     change_request_ref: uuid.UUID
     status: Literal["resolved", "declined"]
     decline_reason: str | None = None
     resolved_version_ref: uuid.UUID | None = None
+    # #376 (26 Dec): what the buyer asked and the salesperson's answer; None when the salesperson told the
+    # buyer already
+    question: str | None = None
+    answer: str | None = None
 
 
 class MessageReceived(EventPayload):

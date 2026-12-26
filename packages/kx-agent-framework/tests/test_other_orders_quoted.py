@@ -56,7 +56,7 @@ async def test_a_complete_other_order_gets_its_quotation_and_the_buyer_hears_its
     gw = _Gateway(complete={"D-2026-00066"})
     text = await _other_orders_too(_ctx(gw), (_other("D-2026-00066"),))
     assert gw.quoted == ["D-2026-00066"]
-    assert "D-2026-00066" in text and "order reference" in text
+    assert "D-2026-00066" in text and "enquiry reference ID" in text
 
 
 @pytest.mark.asyncio

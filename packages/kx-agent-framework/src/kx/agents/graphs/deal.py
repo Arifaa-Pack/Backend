@@ -485,11 +485,14 @@ async def _change_request(
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, text, (ChangeField(field=field, requested=requested[:500]),), ctx.spec.role
     )
-    return _Reply(_change_line(ctx), fixed=True)
+    ctx.log.passed_on = True
+    return _Reply(_change_line(ctx, type), fixed=True)
 
 
-def _change_line(ctx: AgentContext) -> str:
-    return ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
+def _change_line(ctx: AgentContext, type: ChangeType = "other") -> str:
+    """#376 (26 Dec): a question gets an answer, only a change gets an updated quotation."""
+    line = Phrase.QUESTION_PASSED if type == "question" else Phrase.CHANGE_REQUEST
+    return ctx.prompts.phrase(line, ctx.language).format(
         name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
     )
 
@@ -555,6 +558,7 @@ async def _payment(ctx: AgentContext, text: str, ask: BuyerAsk) -> str | None:
         return None
     fields = (ChangeField(field="payment_terms", requested=ask.payment[:500]),)
     await ctx.gateway.raise_change_request(ctx.deal_id, "payment", text, fields, ctx.spec.role)
+    ctx.log.passed_on = True
     name = team_member(ctx.deal.salesperson_name, ctx.language)
     return ctx.prompts.phrase(Phrase.PAYMENT_TO_SALESPERSON, ctx.language).format(name=name)
 
@@ -680,19 +684,21 @@ async def _locked_order(ctx: AgentContext, text: str, ask: BuyerAsk) -> _Reply:
         await ctx.gateway.raise_change_request(
             ctx.deal_id, "other", text, (ChangeField(field=field, requested=text[:500]),), ctx.spec.role
         )
+        ctx.log.passed_on = True
     log.info("deal.locked_order", intent=ask.intent)
     return _Reply(_lock_line(ctx), fixed=True, more=True)
 
 
 async def _confirmed(models: ModelSet, ctx: AgentContext, text: str) -> _Reply:
     """19 Dec: the buyer said yes to the terms we read back: the CRM drafts the final quote for Approval 2 and
-    the order is locked. The reply thanks them, gives the order reference and asks about their next order."""
+    the order is locked. The reply thanks them, gives the enquiry reference ID (#374) and asks about their
+    next order."""
     await ctx.gateway.mark_agreed(ctx.deal_id, ctx.spec.role)
     name = team_member(ctx.deal.salesperson_name, ctx.language)
     how = (
         "The buyer has just confirmed the agreed terms. Thank them in one or two short sentences: the final "
-        f"quotation now goes to our sales team for confirmation and {name} sends it shortly; their order "
-        f"reference is {ctx.deal.number}. State no amount. Do not mention payment. Then ask ONE short "
+        f"quotation now goes to our sales team for confirmation and {name} sends it shortly; their enquiry "
+        f"reference ID is {ctx.deal.number}. State no amount. Do not mention payment. Then ask ONE short "
         "question: whether they need another product or size from us, as a separate new order."
     )
     return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices))

@@ -190,7 +190,8 @@ async def channel_state(
 
 
 async def open_request(session: AsyncSession, deal: Deal) -> OpenRequest | None:
-    """The deal-wide request the AI cannot decide, the most binding first."""
+    """The deal-wide request the AI cannot decide, the most binding first. A question waiting for our answer
+    (#376) is none: the price talk goes on."""
     kinds = set(
         (
             await session.execute(
@@ -205,7 +206,13 @@ async def open_request(session: AsyncSession, deal: Deal) -> OpenRequest | None:
     if "below_range_review" in kinds:
         return "special_price"
     change = await session.scalar(
-        select(exists().where(ChangeRequest.deal_id == deal.id, ChangeRequest.status.in_(_CHANGE_OPEN)))
+        select(
+            exists().where(
+                ChangeRequest.deal_id == deal.id,
+                ChangeRequest.status.in_(_CHANGE_OPEN),
+                ChangeRequest.type != "question",
+            )
+        )
     )
     if change:
         return "change_request"

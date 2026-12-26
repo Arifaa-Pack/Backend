@@ -432,6 +432,23 @@ _define(
     ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
 )
 _define(
+    "ai.question_passed",
+    "ai",
+    "I've passed your question to {name}, who will answer you within {hours} working hours.",
+    "#376 (26 Dec): the buyer asks something the AI does not know (a certificate, the capacity, credit). "
+    "Said only when the salesperson really has the card. The fixed sentence only: the AI writes the "
+    "follow-up question. {name} = the salesperson, {hours} = the SLA.",
+    ar="لقد أحلت سؤالك إلى {name}، وستصلك الإجابة خلال {hours} ساعات عمل.",
+)
+_define(
+    "ai.next_channel_answer",
+    "ai",
+    "Where should we send you the answer: on WhatsApp, by email or on Telegram?",
+    "#376 (26 Dec), website chat: our team has the buyer's question and there is no way to reach them yet. "
+    "Asked once.",
+    ar="أين تود أن نرسل لك الإجابة: عبر واتساب أم البريد الإلكتروني أم تيليجرام؟",
+)
+_define(
     "ai.revised_quote",
     "ai",
     "Thank you — I'm having your quotation revised with this change; {name} will send it to you shortly.",
@@ -512,13 +529,15 @@ _define(
 _define(
     "ai.order_locked",
     "ai",
-    "Your order {reference} ({items}) is confirmed and locked at the agreed terms, and {name} is taking "
-    "care of it from here.",
+    "Your order ({items}, enquiry reference ID {reference}) is confirmed and locked at the agreed terms, "
+    "and {name} is taking care of it from here.",
     "19 Dec (Hamthan): the buyer confirmed the terms twice, so the order is locked (the final quote waits "
     "for Approval 2, or was approved). Sent when the buyer talks price or terms on it again; the AI's "
-    "question about other products follows. {reference} = the deal number, {items} = what was ordered, "
+    "question about other products follows. {reference} = the deal number, which a buyer always reads as "
+    "their enquiry reference ID (26 Dec, #374), {items} = what was ordered, "
     "{name} = the salesperson.",
-    ar="طلبك {reference} ({items}) مؤكد ومثبّت بالشروط المتفق عليها، ويتابعه {name} معك من هنا.",
+    ar="طلبك ({items}، رقم مرجع الاستفسار {reference}) مؤكد ومثبّت بالشروط المتفق عليها، ويتابعه {name} "
+    "معك من هنا.",
 )
 _define(
     "ai.order_locked_urgent",

@@ -2068,9 +2068,11 @@ async def set_next_action(
     *,
     primary: bool = True,
     theme: Literal["quote_expiry"] | None = None,
+    first_contact: bool = False,
 ) -> None:
     """Tell automation about a follow-up (it enforces the 2-in-7-days cap and buyer contact hours; one job
-    per reason, D62). `primary` also records it as the deal's next action shown to the team."""
+    per reason, D62). `primary` also records it as the deal's next action shown to the team.
+    `first_contact` (#378): the buyer asked for it, so it may be our first message on that channel."""
     contact = await contact_of(session, deal)
     kind = as_reason(reason)
     if primary:
@@ -2096,6 +2098,7 @@ async def set_next_action(
                 buyer_timezone=contact.timezone,
                 preferred_channel=channel,
                 theme=theme,
+                address=address_on(contact, channel) if first_contact else None,
             ),
         ),
     )

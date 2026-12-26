@@ -589,6 +589,15 @@ async def anonymise(s: AsyncSession, p: ContactAnonymised, now: datetime) -> Non
         ),
         {"h": hashes},
     )
+    # #378 (26 Dec): a waiting reminder may hold the contact's own address; it is dropped and never sent
+    await s.execute(
+        text(
+            "UPDATE scheduled_jobs SET args = args #- '{action,address}', "
+            "status = CASE WHEN status = 'todo' THEN 'cancelled' ELSE status END "
+            "WHERE args #>> '{action,contact_ref}' = CAST(:c AS text)"
+        ),
+        {"c": str(p.contact_ref)},
+    )
     if hashes:
         await s.execute(
             text(

@@ -52,7 +52,16 @@ from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent, phone
-from kx.crm.deals import closing, empty_deals, followups, lost_proposals, summary, takeover, winback
+from kx.crm.deals import (
+    closing,
+    empty_deals,
+    followups,
+    lost_proposals,
+    reminders,
+    summary,
+    takeover,
+    winback,
+)
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, FxRate, StageHistory, User
@@ -109,6 +118,7 @@ async def run_fx_update(rt: CrmRuntime) -> dict[str, int]:
 
 async def run_approval_sweep(rt: CrmRuntime) -> int:
     async with rt.databases.transaction(LogicalDb.CRM) as s:
+        await reminders.announce_due(s, rt.deps.now())  # #378: a call or message the buyer asked for is due
         return await approvals.sweep_overdue(s, rt.deps) + await change_requests.sweep_escalations(s, rt.deps)
 
 

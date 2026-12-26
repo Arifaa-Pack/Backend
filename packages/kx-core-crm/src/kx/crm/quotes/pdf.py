@@ -55,7 +55,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "Estimated delivery",
         "delivery_note": "estimated, confirmed by our team",
         "version": "Version",
-        "order_ref": "Order reference",  # 19 Dec: the deal number the AI tells the buyer
+        "order_ref": "Enquiry reference ID",  # the deal number, as the AI calls it to the buyer (#374)
         "delivery_time": "Delivery time",
         "place": "Delivery place",
         "payment": "Payment terms",
@@ -91,7 +91,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "موعد التسليم التقديري",
         "delivery_note": "تقديري، يؤكده فريقنا",
         "version": "الإصدار",
-        "order_ref": "مرجع الطلب",
+        "order_ref": "رقم مرجع الاستفسار",
         "delivery_time": "مدة التسليم",
         "place": "مكان التسليم",
         "payment": "شروط الدفع",

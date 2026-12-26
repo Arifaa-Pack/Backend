@@ -69,8 +69,8 @@ async def change_quotation(ctx: AgentContext, patch: RequirementPatch, words: st
     """What the AI does next with a new quantity or date for the quotation the buyer has, or None when this
     is no such change (nothing sent yet, another product, only other details): the tool saves it as usual."""
     deal = ctx.deal
-    if patch.quantity is None and patch.units is None and patch.needed_by is None:
-        return None
+    if patch.corrects or (patch.quantity is None and patch.units is None and patch.needed_by is None):
+        return None  # #370: a corrected product is refused by the CRM once the quotation went out
     if deal.agreement == "locked" or deal.stage is DealStage.READY_TO_CLOSE:
         return (
             "not saved: the buyer confirmed this order and our salesperson has it. Pass the change on with "

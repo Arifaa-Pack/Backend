@@ -83,6 +83,6 @@ async def with_question(
         )
         question = ""
     if ctx.log.blocked or not any(mark in question for mark in QUESTION_MARKS):
-        question = next_question(ctx.deal, ctx.channel, ctx.prompts, ctx.language)
+        question = next_question(ctx.deal, ctx.channel, ctx.prompts, ctx.language, lately=ctx.asked_lately)
     log.info("deal.follow_up", **content(question=question))
     return f"{line.rstrip()} {question}"

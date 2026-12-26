@@ -17,6 +17,12 @@ from typing import Final
 # a sentence and the space / line break after it (kept, so the pieces join back exactly)
 _PIECE: Final = re.compile(r".+?(?:[.!?؟。](?=\s)|\n|$)\s*", re.DOTALL)
 CONFIRM_LINES: Final[set[str]] = set()  # every guard's confirm lines, in every language (filled at import)
+# 26 Dec (live test: "I also need to correct myself ...", about a sentence the buyer never saw): the model
+# reads "your last answer" as its earlier message, so each guard's note says which text it means
+UNSEEN_DRAFT: Final = (
+    "The buyer has not seen that draft: never apologise for it, never mention a draft, a mistake or a "
+    "correction, and never take back one of your earlier messages."
+)
 
 
 def pieces(text: str) -> list[str]:
@@ -55,6 +61,32 @@ EMOJI: Final = re.compile(
 )
 _LOOSE_SPACE: Final = re.compile(r"[ \t]{2,}")
 _SPACE_BEFORE_MARK: Final = re.compile(r"[ \t]+([.,!?\u061f\u060c])")
+
+
+# #374 (26 Dec, Hamthan: "in the chat we should not say order number, it really confuses the users; instead
+# we will say enquiry reference ID"): the number a buyer hears, in the AI's own reply, whichever model wrote
+# it. A buyer's own "purchase order number" stays.
+_ORDER_NUMBER: Final = re.compile(
+    r"(?<!purchase )\b(?:order|deal|ticket)\s+"
+    r"(?:reference(?:\s+(?:id|number|no\.?))?|ref\.|number|no\.|id)(?!\w)",
+    re.IGNORECASE,
+)
+_NUMBERED: Final = re.compile(r"\b(?:order|deal|ticket)(?=\s+#?D-\d{4}-\d)", re.IGNORECASE)
+_ORDER_NUMBER_AR: Final = re.compile(r"(?:رقم\s+)?مرجع\s+(?:الطلب|طلبك)|رقم\s+(?:الطلب|طلبك)")
+
+
+def enquiry_reference(text: str) -> str:
+    """The reply with "order number", "order reference" and "deal D-2026-..." said as the enquiry reference
+    ID."""
+
+    def cased(match: re.Match[str], words: str) -> str:
+        return words[0].upper() + words[1:] if match.group(0)[0].isupper() else words
+
+    text = _ORDER_NUMBER.sub(lambda m: cased(m, "enquiry reference ID"), text)
+    text = _NUMBERED.sub(lambda m: cased(m, "enquiry"), text)
+    return _ORDER_NUMBER_AR.sub(
+        lambda m: "رقم مرجع استفسارك" if m.group(0).endswith("ك") else "رقم مرجع الاستفسار", text
+    )
 
 
 def one_emoji(text: str, channel: str) -> str:
