@@ -286,6 +286,10 @@ FIXES: Final[dict[str, str]] = {
     "meanwhile the salesperson quotes it by hand",
     "tier_overlap": "the tier's quantities overlap another tier of the same price list (the answer names "
     "it): change that tier first, or choose quantities outside it",
+    "price_list_order": "the new valid-from date would jump over another price list of the same item (#364): "
+    "pick a date between its neighbours, or move that one first",
+    "price_list_gap": "the item has only this price list, and the new date is in the future, so it would "
+    "have no price until then (#364): keep it and add the new prices with that date (POST with valid_from)",
     "tier_bounds": "the tier's highest quantity is below its lowest: correct max_qty (empty = no upper "
     "limit)",
     "price_list_rows": "the uploaded price list has bad rows (the answer lists row, field and error): "

@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Final, Literal
+from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]  # types-openpyxl not in uv.lock
 from sqlalchemy import exists, func, select
@@ -138,6 +139,7 @@ def _snapshot(t: ProductPriceTier) -> dict[str, Any]:
 
 
 TierStatus = Literal["current", "scheduled", "superseded"]
+DUBAI: Final = ZoneInfo("Asia/Dubai")  # a price list starts on a Dubai day
 
 
 async def version_at(session: AsyncSession, product_id: uuid.UUID, at: datetime) -> datetime | None:
@@ -300,14 +302,61 @@ async def _tiers_of(
     return list((await session.execute(stmt)).scalars())
 
 
+async def _move_version(session: AsyncSession, tier: ProductPriceTier, to: datetime, now: datetime) -> int:
+    """26 Dec (Hamthan, #364): a new "valid from" for the price list the tier is in; how many tiers moved.
+    All its quantities move together: one tier moved alone would start a price list with one quantity in it,
+    and every other quantity would have no price. Refused when the item would be left without a price until
+    the new date, or when the list would jump over another one (the prices in force would silently change)."""
+    product_id, old = tier.product_id, tier.valid_from
+    others = select(func.min(ProductPriceTier.valid_from)).where(
+        ProductPriceTier.product_id == product_id,
+        ProductPriceTier.valid_from != old,
+        ProductPriceTier.valid_from.between(min(old, to), max(old, to)),
+    )
+    if (between := await session.scalar(others)) is not None:
+        raise RuleViolation(
+            f"another price list of this item starts on {_day(between)}: pick a date that keeps the two in "
+            "their order, or change that price list first",
+            reason="price_list_order",
+            field="valid_from",
+        )
+    earlier = select(
+        exists().where(ProductPriceTier.product_id == product_id, ProductPriceTier.valid_from < old)
+    )
+    if old <= now < to and not await session.scalar(earlier):
+        raise RuleViolation(
+            f"this is the item's only price list, so with this date the item would have no price until "
+            f"{_day(to)}: keep it, and add the new prices with that date instead",
+            reason="price_list_gap",
+            field="valid_from",
+        )
+    rows = await _tiers_of(session, product_id, old)
+    for row in rows:
+        row.valid_from = to
+    await _flush(session)
+    if old > now >= to:  # a scheduled first price list now counts: the item can be quoted (as in add_tier)
+        product = await session.get(Product, product_id)
+        if product is not None and product.is_active:
+            product.is_quotable = True
+    return len(rows)
+
+
+def _day(at: datetime) -> str:
+    local = at.astimezone(DUBAI)
+    return f"{local.day} {local:%b %Y}"
+
+
 async def update_tier(
-    session: AsyncSession, tier_id: uuid.UUID, changes: dict[str, Any], actor: Actor
+    session: AsyncSession, tier_id: uuid.UUID, changes: dict[str, Any], actor: Actor, *, now: datetime
 ) -> ProductPriceTier:
     """Edit in place with the old and new value in the audit log (§3). Open quotes keep their snapshot.
     #192 / #197 (16 Dec): the new quantities are checked before anything is written, so an edit that would
-    overlap another tier names that tier (before, the database refused it with a generic message)."""
+    overlap another tier names that tier (before, the database refused it with a generic message). #364
+    (26 Dec): a new `valid_from` moves the whole price list the tier belongs to (`_move_version`)."""
     tier = await get_or_404(session, ProductPriceTier, tier_id, f"price tier {tier_id} not found", lock=True)
     before = _snapshot(tier)
+    to = changes.get("valid_from")
+    moved = await _move_version(session, tier, to, now) if to is not None and to != tier.valid_from else 0
     new = {k: changes.get(k, getattr(tier, k)) for k in ("min_qty", "max_qty", "list_price", "min_price")}
     if new["max_qty"] is not None and new["max_qty"] < new["min_qty"]:
         raise RuleViolation(
@@ -329,7 +378,7 @@ async def update_tier(
         "price_tier",
         tier.id,
         before=before,
-        after=_snapshot(tier),
+        after=_snapshot(tier) | ({"tiers_moved": moved} if moved else {}),
         emit=_price_changed(tier.product_id),
     )
     return tier

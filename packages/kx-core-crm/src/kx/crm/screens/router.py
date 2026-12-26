@@ -9,9 +9,10 @@ from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -102,12 +103,22 @@ class PriceTierOut(_Out):
     status: Literal["current", "scheduled", "superseded"] | None = None
 
 
+_DUBAI = ZoneInfo("Asia/Dubai")
+
+
+def _dubai_when_bare(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=_DUBAI)
+
+
+StartsAt = Annotated[datetime, AfterValidator(_dubai_when_bare)]
+
+
 class PriceTierIn(BaseModel):
     min_qty: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     max_qty: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     list_price: Decimal = Field(gt=0, max_digits=14, decimal_places=6)
     min_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=6)
-    valid_from: datetime | None = None
+    valid_from: StartsAt | None = None
 
 
 class PriceTierPatch(BaseModel):
@@ -115,6 +126,10 @@ class PriceTierPatch(BaseModel):
     max_qty: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     list_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=6)
     min_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=6)
+    # #364 (26 Dec): the date the price list starts. It belongs to the whole list, so every quantity of the
+    # item in that list moves with it (422 `price_list_order` / `price_list_gap`). A date without a time zone
+    # is Dubai time
+    valid_from: StartsAt | None = None
 
 
 class RowErrorOut(BaseModel):
@@ -459,9 +474,11 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.patch("/price-tiers/{tier_id}", response_model=PriceTierOut, tags=["price list"])
     async def edit_tier(tier_id: uuid.UUID, body: PriceTierPatch, s: Session, p: PriceEditor) -> PriceTierOut:
-        """Manager (MFA): change a tier's prices or quantities (logged with old and new value)."""
+        """Manager (MFA): change a tier's prices or quantities (logged with old and new value). #364: a new
+        `valid_from` moves the whole price list the tier belongs to (every quantity of the item in it)."""
         changes: dict[str, Any] = body.model_dump(exclude_unset=True)
-        return PriceTierOut.model_validate(await price_lists.update_tier(s, tier_id, changes, Actor.user(p)))
+        tier = await price_lists.update_tier(s, tier_id, changes, Actor.user(p), now=deps.now())
+        return PriceTierOut.model_validate(tier)
 
     @r.delete("/price-tiers/{tier_id}", status_code=204, tags=["price list"])
     async def remove_tier(tier_id: uuid.UUID, s: Session, p: PriceEditor) -> None:

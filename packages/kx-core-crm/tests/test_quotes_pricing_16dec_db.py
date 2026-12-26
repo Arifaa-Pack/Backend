@@ -96,6 +96,57 @@ async def test_an_edited_tier_that_overlaps_another_names_it(
     assert r.status_code == 422 and r.json()["reason"] == "tier_bounds"
 
 
+# ---------------------------------------------------------------- #364 (26 Dec): the date a price list starts
+async def test_a_price_lists_start_date_can_be_changed_for_all_its_quantities(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases
+) -> None:
+    """Hamthan, 26 Dec: "the valid from date cannot be edited". One date for the whole list: every quantity
+    moves with it, so none is left without a price; a date that would leave the item without a price, or jump
+    over another price list, is refused with its reason."""
+    client, auth = api
+    auth.as_(Role.MANAGER, MGR_ID)
+    async with databases.transaction(CRM) as s:
+        product = m.Product(
+            sku=f"VF-{uuid.uuid4().hex[:6]}",
+            name="Valid from",
+            category_code=LIST_CATEGORY,
+            is_quotable=False,
+        )
+        s.add(product)
+        await s.flush()
+        url = f"/v1/products/{product.id}/price-tiers"
+    low = {"min_qty": "5", "max_qty": "9", "list_price": "320", "valid_from": "2027-02-01T00:00:00Z"}
+    first = (await client.post(url, json=low)).json()
+    await client.post(url, json={**low, "min_qty": "10", "max_qty": None, "list_price": "300"})
+
+    # a scheduled list moved to a past day counts at once, both quantities, and the item can be quoted
+    r = await client.patch(f"/v1/price-tiers/{first['id']}", json={"valid_from": "2026-01-05"})
+    assert r.status_code == 200, r.text
+    rows = (await client.get(url)).json()
+    assert [(t["status"], t["valid_from"][:10]) for t in rows] == [
+        ("current", "2026-01-04")
+    ] * 2  # 00:00 Dubai
+    async with databases.transaction(CRM) as s:
+        assert (await s.get_one(m.Product, product.id)).is_quotable
+        audit = (
+            await s.execute(
+                select(m.AuditEvent.after).where(
+                    m.AuditEvent.entity_id == first["id"], m.AuditEvent.action == "price_tier.updated"
+                )
+            )
+        ).scalar_one()
+        assert audit["tiers_moved"] == 2
+
+    # the only price list cannot start later: the item would have no price until then
+    r = await client.patch(f"/v1/price-tiers/{first['id']}", json={"valid_from": "2099-01-01"})
+    assert (r.status_code, r.json()["reason"]) == (422, "price_list_gap")
+    # a second list in 2099: the first may not jump over it
+    await client.post(url, json={**low, "valid_from": "2099-01-01"})
+    r = await client.patch(f"/v1/price-tiers/{first['id']}", json={"valid_from": "2100-01-01"})
+    assert (r.status_code, r.json()["reason"]) == (422, "price_list_order")
+    assert "1 Jan 2099" in r.json()["detail"]
+
+
 # ---------------------------------------------------------------- #212 / #210 the price-list preview
 async def test_the_price_list_preview_saves_nothing_and_shows_old_new_and_expiring_quotes(
     api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
