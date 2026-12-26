@@ -184,6 +184,29 @@ class OtherDeal(_Frozen):
     products: str  # "8325 container x 20,000 pcs; cling film x 50 rolls"
 
 
+class EnquiryView(_Frozen):
+    """26 Dec (#365): one of the buyer's own enquiries, as the bot lists it when they open the website's
+    Telegram link. `quote`: only a quotation that already went out to this buyer, so nothing here is a price
+    they have not seen; None = none sent yet."""
+
+    number: str
+    stage: DealStage
+    opened_on: date
+    products: tuple[str, ...]  # "8325 container x 6 units (6,000 pcs)"
+    delivery: str | None = None  # "Dubai, AE"
+    needed_by: date | None = None
+    quote: QuoteView | None = None
+
+
+class BuyerEnquiries(_Frozen):
+    """#365: the enquiry the buyer is on, and up to five earlier ones (open or closed), the newest first.
+    `more`: earlier enquiries beyond those. Empty when no enquiry has a product yet."""
+
+    latest: EnquiryView | None = None
+    earlier: tuple[EnquiryView, ...] = ()
+    more: int = 0
+
+
 class DealContext(_Frozen):
     deal_id: uuid.UUID
     number: str
@@ -299,17 +322,16 @@ class ContactOutcome(_Frozen):
     salesperson_email: str | None = None
 
 
-LinkOutcome = Literal["linked", "link_used", "chat_taken"]
+LinkOutcome = Literal["linked", "link_used"]
 
 
 class ChannelLink(_Frozen):
-    """19 Dec (Hamthan: "one phone, one chat, one session"): what opening a website t.me / wa.me link did.
+    """What opening a website t.me / wa.me link did.
 
-    * `linked`: the chat joined the website buyer; the conversation continues on `deal_id`.
-    * `link_used`: the website buyer already has another Telegram chat (or WhatsApp number): the link was
-      opened from a second account, so nothing joined and that account goes on as its own buyer.
-    * `chat_taken`: this Telegram chat already belongs to another real buyer: it stays theirs (never moved
-      silently); staff see a note on both deals and join them by hand if it is the same person."""
+    * `linked`: the chat joined the website buyer; the conversation continues on `deal_id`. On Telegram this
+      is every phone that opens the link (26 Dec, Hamthan, #365; it replaces the 19 Dec rule of one account).
+    * `link_used` (WhatsApp only, 19 Dec): the website buyer already has another WhatsApp number, so nothing
+      joined and the new number goes on as its own buyer."""
 
     deal_id: uuid.UUID | None = None
     outcome: LinkOutcome = "linked"
@@ -464,9 +486,11 @@ class CrmGateway(Protocol):
 
     async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
         """4 Dec: the buyer tapped the website's t.me link: their Telegram chat joins this deal's contact and
-        the result names the deal the Telegram conversation continues on. 19 Dec: only the first Telegram
-        account joins (`link_used` for another one) and a chat of another real buyer never moves
-        (`chat_taken`)."""
+        the conversation continues on the deal. 26 Dec (#365): every phone that opens the link joins."""
+        ...
+
+    async def buyer_enquiries(self, deal_id: uuid.UUID) -> BuyerEnquiries:
+        """#365: the buyer's own enquiries for the list sent when the Telegram link is opened."""
         ...
 
     async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:

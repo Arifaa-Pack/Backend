@@ -26,6 +26,7 @@ from kx.core.event_payloads import ConsentScope, OptedOut, StaffNotice, StopSour
 from kx.crm._shared import staff, trash
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm._shared.telegram_chats import buyer_hashes
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Consent, Contact, Deal, Task
 from kx.crm.rules import OPEN_STAGES
@@ -223,7 +224,7 @@ async def record_opt_out(
             OptedOut(
                 contact_ref=contact.id,
                 deal_ref=deal.id,
-                address_hashes=tuple(contact.recipient_hashes or ()),
+                address_hashes=await buyer_hashes(session, contact),  # every phone of theirs (#365)
                 scope=scope,
                 source=source,
                 channel=channel,  # where the buyer said it: automation confirms there (step 3)

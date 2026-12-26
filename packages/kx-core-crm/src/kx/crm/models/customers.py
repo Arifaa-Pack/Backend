@@ -90,6 +90,22 @@ class Contact(SoftDeleted, Base):
     )
 
 
+class ContactTelegramChat(Base):
+    """26 Dec (Hamthan, #365): the other Telegram chats of a buyer. Every phone that opens the website's t.me
+    link joins the same buyer and sees the same enquiries, as many phones as open it. The phone that wrote
+    last is on the contact itself (`telegram_chat_id`: quotes and follow-ups go there), the others are here.
+    One chat belongs to one buyer at a time (crm_0048)."""
+
+    __tablename__ = "contact_telegram_chats"
+
+    chat_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ref("contacts.id"))
+    chat_hash: Mapped[str] = mapped_column(
+        Text, Computed("crm.recipient_hash_of('telegram', chat_id)", persisted=True)
+    )
+    linked_at: Mapped[datetime] = created_at()
+
+
 class Consent(Base):
     __tablename__ = "consents"
 

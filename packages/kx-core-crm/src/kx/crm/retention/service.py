@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, Exists, Select, Text, and_, cast, exists, func, select, update
+from sqlalchemy import ColumnElement, Exists, Select, Text, and_, cast, delete, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
@@ -24,6 +24,7 @@ from kx.core.settings import RetentionSettings
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm._shared.settings import BusinessSettings
+from kx.crm._shared.telegram_chats import buyer_hashes
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -32,6 +33,7 @@ from kx.crm.models import (
     Company,
     Contact,
     ContactExpiredDetail,
+    ContactTelegramChat,
     Deal,
     Payment,
     Quote,
@@ -100,7 +102,10 @@ def contact_hashes(c: Contact) -> tuple[str, ...]:
 
 
 async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str, now: datetime) -> None:
-    hashes = contact_hashes(contact)
+    hashes = tuple(
+        sorted({*contact_hashes(contact), *await buyer_hashes(session, contact)})
+    )  # #365: all phones
+    await session.execute(delete(ContactTelegramChat).where(ContactTelegramChat.contact_id == contact.id))
     for attr in IDENTIFYING:
         setattr(contact, attr, None)
     contact.anonymised_at = now

@@ -204,9 +204,9 @@ async def offer_telegram_link(runtime: Runtime) -> str:
         return "Telegram is not available here: offer WhatsApp or email instead."
     return (
         f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens our "
-        "Telegram and they can carry on there, and that the link works for 24 hours. Add one short line that "
-        "the link is only for their own Telegram account, so please do not share it (19 Dec: one account per "
-        "link). Never change the link."
+        "Telegram, shows their enquiries there (this one and their earlier ones) and lets them carry on, and "
+        "that the link works for 24 hours. Add one short line that whoever opens the link can see these "
+        "enquiries, so share it only with people who may (26 Dec, #365). Never change the link."
     )
 
 

@@ -1577,6 +1577,27 @@ class AgentService:
         except Exception:
             log.warning("agents.timeline_failed", deal_ref=str(deal_ref), direction=direction, exc_info=True)
 
+    async def keep_sent(
+        self, deal_ref: uuid.UUID, channel: Channel, thread_key: str, text: str, language: str
+    ) -> None:
+        """#365: a message the backend wrote (the enquiry list) as the AI's own turn, so a later "the second
+        one" makes sense to the model, and on the deal's timeline for staff. A redelivered event sends and
+        keeps it once."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            conv_id = await TurnStore.open_conversation(
+                s,
+                thread_key=thread_key,
+                channel=channel,
+                deal_ref=deal_ref,
+                contact_ref=None,
+                language=language,
+            )
+            last = (await self.turns.history(s, conv_id)).messages[-1:]
+            if last and isinstance(last[0], AIMessage) and last[0].text == text:
+                return
+            await TurnStore.append(s, conv_id, "ai", text, role=AiRole.ORCHESTRATOR.value, language=language)
+        await self._timeline(deal_ref, "out", channel, text, AiRole.ORCHESTRATOR)
+
     async def _refresh_deal_summary(
         self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, *, force: bool
     ) -> None:

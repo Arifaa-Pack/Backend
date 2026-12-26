@@ -57,7 +57,7 @@ async def test_the_final_quote_waits_for_the_buyers_yes_to_the_terms_read_back(
                 )
             )
         ).all()
-    assert "read the terms back (50,000 at AED 0.25 per piece)" in line.summary
+    assert "read the terms back (50,000 pcs at AED 0.25 per piece)" in line.summary
 
 
 async def test_a_new_round_replaces_the_terms_read_back(databases: Databases, deps: CrmDeps) -> None:

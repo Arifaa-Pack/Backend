@@ -87,7 +87,7 @@ async def test_a_telegram_link_joins_the_chat_to_the_website_buyer(
     old_chat = await gw.resolve_deal("telegram", "777001", None)  # the buyer wrote to the bot before
     linked = await gw.link_telegram(web, "777001", AiRole.ORCHESTRATOR)
     assert (linked.outcome, linked.deal_id) == ("linked", web)
-    assert await gw.resolve_deal("telegram", "777001", None) == web
+    assert await gw.resolve_deal("telegram", "777001", None, current=web) == web  # the thread's own deal
     ctx = await gw.deal_context(web)
     assert ctx.contact.quote_channel == "telegram"
     assert old_chat != web

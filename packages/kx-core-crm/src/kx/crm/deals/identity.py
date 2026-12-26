@@ -30,7 +30,15 @@ from kx.core.errors import Conflict, RuleViolation
 from kx.core.identity import normalise_email, normalise_phone, normalise_telegram
 from kx.core.logging import get_logger
 from kx.crm._shared.journal import Actor, Timeline, record
-from kx.crm.models import Company, Contact, ContactExpiredDetail, Deal, DealRequirement, TimelineEvent
+from kx.crm._shared.telegram_chats import give_up_chat, telegram_of
+from kx.crm.models import (
+    Company,
+    Contact,
+    ContactExpiredDetail,
+    Deal,
+    DealRequirement,
+    TimelineEvent,
+)
 
 log = get_logger(__name__)
 
@@ -65,6 +73,33 @@ def _details(contact: Contact, country: str | None) -> dict[str, str]:
 def _state(contact: Contact) -> tuple[dict[str, str], dict[str, str]]:
     raw: Mapping[str, Any] = contact.contact_check or {}
     return dict(raw.get("shown") or {}), dict(raw.get("confirmed") or {})
+
+
+def _keep(contact: Contact, shown: dict[str, str], done: dict[str, str], hidden: Collection[str]) -> None:
+    state: dict[str, Any] = {"shown": shown, "confirmed": done}
+    contact.contact_check = {**state, "hidden": sorted(hidden)} if hidden else state
+
+
+def _hidden(contact: Contact) -> set[str]:
+    return set((contact.contact_check or {}).get("hidden") or ())
+
+
+def recognised(contact: Contact, typed: Collection[str]) -> None:
+    """#366 (26 Dec): a visitor was recognised as this saved buyer by the details they typed (`typed`: name,
+    email or phone). One match is enough to go on with their enquiries, but the contact check in that chat
+    never shows a saved detail they did not type: whoever knows a buyer's phone must not read their email.
+    A detail typed later may be shown again. Phone AND email typed prove the buyer: nothing is hidden."""
+    shown, done = _state(contact)
+    given = set(typed)
+    hide = set() if {"phone", "email"} <= given else {*_hidden(contact), "name", "email", "phone"} - given
+    _keep(contact, shown, done, hide)
+
+
+def typed_again(contact: Contact, typed: Collection[str]) -> None:
+    """The buyer typed a saved detail themselves: nothing to hide about it any more."""
+    if _hidden(contact) & set(typed):
+        shown, done = _state(contact)
+        _keep(contact, shown, done, _hidden(contact) - set(typed))
 
 
 def is_confirmed(contact: Contact) -> bool:
@@ -109,10 +144,11 @@ def to_check(contact: Contact, country: str | None) -> dict[str, str]:
     if not {"name", "country"} <= details.keys() or not {"email", "phone"} & details.keys():
         return {}
     shown, done = _state(contact)
+    hidden = _hidden(contact)
     return {
         kind: value
         for kind, value in details.items()
-        if done.get(kind) != (h := detail_hash(kind, value)) and shown.get(kind) != h
+        if kind not in hidden and done.get(kind) != (h := detail_hash(kind, value)) and shown.get(kind) != h
     }
 
 
@@ -139,7 +175,7 @@ async def contact_check(session: AsyncSession, deal: Deal, contact: Contact, act
         return {}
     shown, done = _state(contact)
     shown.update({kind: detail_hash(kind, value) for kind, value in show.items()})
-    contact.contact_check = {"shown": shown, "confirmed": done}
+    _keep(contact, shown, done, _hidden(contact))
     await session.flush()
     await record(session, actor, "contact.check_shown", "contact", contact.id, after={"kinds": sorted(show)})
     log.info("contact.check_shown", deal_ref=str(deal.id), kinds=",".join(sorted(show)))
@@ -162,7 +198,7 @@ async def confirm_contact(
     if not agreed and not wrong:
         return is_confirmed(contact)
     done.update(agreed)
-    contact.contact_check = {"shown": shown, "confirmed": done}
+    _keep(contact, shown, done, _hidden(contact))
     own = _details(contact, None)
     ticked = bool(own) and all(done.get(kind) == detail_hash(kind, value) for kind, value in own.items())
     contact.confirmed_at = now if ticked else None
@@ -292,14 +328,17 @@ async def owner_of(session: AsyncSession, kind: str, value: str) -> Contact | No
     elif kind == "email":
         cond = Contact.email == value
     else:
-        cond = Contact.telegram_chat_id == value
+        cond = telegram_of(value)  # any of the buyer's phones (#365)
     stmt = select(Contact).where(cond).order_by(Contact.created_at).limit(1)
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
-def _take_off(contact: Contact, kind: str, value: str) -> None:
-    """Remove one address from a buyer (the WhatsApp number too when it is the same phone)."""
-    if kind == "phone":
+async def _take_off(session: AsyncSession, contact: Contact, kind: str, value: str) -> None:
+    """Remove one address from a buyer (the WhatsApp number too when it is the same phone; of several
+    Telegram phones only this one, #365)."""
+    if kind == "telegram":
+        await give_up_chat(session, contact, value)
+    elif kind == "phone":
         if contact.phone_e164 == value:
             contact.phone_e164 = None
             contact.phone_status, contact.phone_verified_at = "unknown", None
@@ -398,7 +437,7 @@ async def claim_details(
         if other is not None and other.id == contact.id:
             continue
         if other is not None:
-            _take_off(other, kind, value)
+            await _take_off(session, other, kind, value)
             _expire(session, other, kind, value, note=note, by=actor, new_contact=contact)
             await session.flush()  # the unique phone / email index: off the old buyer before onto the new
             await record(

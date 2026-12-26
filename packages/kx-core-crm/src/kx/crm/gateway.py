@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import (
     AiRole,
     AllowedPrice,
+    BuyerEnquiries,
     CartonPlan,
     ChangeField,
     ChangeType,
@@ -37,6 +38,7 @@ from kx.core.contracts import (
     DealStage,
     DeliveryEstimateView,
     DeliveryTerms,
+    EnquiryView,
     OptOutScope,
     QualifyResult,
     QuoteEmailCopy,
@@ -60,7 +62,7 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
-from kx.crm.deals import followups, identity, takeover, winback
+from kx.crm.deals import enquiries, followups, identity, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -172,6 +174,21 @@ def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = 
     )
 
 
+def enquiry_view(e: enquiries.Enquiry) -> EnquiryView:
+    """#365: one enquiry as the buyer reads it: products, delivery, date and the quotation they were sent."""
+    first = e.requirements[0]
+    place = ", ".join(x for x in (first.delivery_city, first.delivery_country) if x)
+    return EnquiryView(
+        number=e.deal.number,
+        stage=e.stage,
+        opened_on=e.deal.created_at.date(),
+        products=tuple(deal_svc.line_text(r) for r in e.requirements),
+        delivery=place or None,
+        needed_by=next((r.needed_by for r in e.requirements if r.needed_by), None),
+        quote=quote_view(e.quote.number, e.quote.version, e.quote.lines) if e.quote is not None else None,
+    )
+
+
 def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteView:
     return QuoteView(
         quote_number=number,
@@ -259,6 +276,16 @@ class CrmGatewayImpl:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             return await deal_svc.link_telegram(s, deal, chat_id, Actor.ai(actor))
+
+    async def buyer_enquiries(self, deal_id: uuid.UUID) -> BuyerEnquiries:
+        """#365 (26 Dec): the list a phone gets when it opens the website's Telegram link."""
+        async with self._tx() as s:
+            latest, earlier, more = await enquiries.buyer_enquiries(s, await deal_svc.get_deal(s, deal_id))
+        return BuyerEnquiries(
+            latest=enquiry_view(latest) if latest is not None else None,
+            earlier=tuple(enquiry_view(e) for e in earlier),
+            more=more,
+        )
 
     async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
         async with self._tx() as s:

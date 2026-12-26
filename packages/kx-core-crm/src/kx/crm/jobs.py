@@ -46,7 +46,7 @@ from kx.core.jobs import RetryLater
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.core.signed import read_staff_link
-from kx.crm._shared import staff
+from kx.crm._shared import staff, telegram_chats
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
@@ -322,7 +322,7 @@ async def on_opted_out(session: AsyncSession, deps: CrmDeps, event: Event) -> No
         channel=p.channel,
         actor=Actor.system(f"opt_out:{p.source}"),
     )
-    missing = set(contact.recipient_hashes or ()) - set(p.address_hashes)
+    missing = set(await telegram_chats.buyer_hashes(session, contact)) - set(p.address_hashes)
     if p.scope == "all" and (missing or p.contact_ref is None):
         # step 2 "stop at once, everywhere": automation knew one address (e.g. the email link); hand it the
         # person and every address the CRM holds
@@ -557,6 +557,8 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
 
 
 async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal | None:
+    if m.channel == "telegram":
+        await telegram_chats.telegram_wrote(session, m.from_address_hash)
     if m.deal_ref is not None and (deal := await session.get(Deal, m.deal_ref)) is not None:
         return deal
     contact_id = m.contact_ref

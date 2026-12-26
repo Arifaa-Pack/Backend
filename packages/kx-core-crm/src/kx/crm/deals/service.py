@@ -37,13 +37,22 @@ from kx.core.logging import get_logger
 from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm._shared.telegram_chats import (
+    give_up_chat,
+    move_telegram_chats,
+    other_telegram_chats,
+    telegram_of,
+    use_telegram_chat,
+)
 from kx.crm.catalogue import api as catalogue
+from kx.crm.deals import identity
 from kx.crm.models import (
     Approval,
     ChangeRequest,
     Company,
     Consent,
     Contact,
+    ContactTelegramChat,
     Deal,
     DealRequirement,
     Product,
@@ -157,7 +166,14 @@ async def contact_by_recipient_hash(session: AsyncSession, recipient_hash: str) 
         )
         .limit(1)
     )
-    return (await session.execute(stmt)).scalar_one_or_none()
+    if (contact := (await session.execute(stmt)).scalar_one_or_none()) is not None:
+        return contact
+    other_phone = (  # #365: another phone of the same buyer
+        select(Contact)
+        .join(ContactTelegramChat, ContactTelegramChat.contact_id == Contact.id)
+        .where(ContactTelegramChat.chat_hash == recipient_hash, Contact.anonymised_at.is_(None))
+    )
+    return (await session.execute(other_phone)).scalar_one_or_none()
 
 
 async def find_contact(
@@ -168,7 +184,7 @@ async def find_contact(
     elif kind == "email" and value:
         cond = Contact.email == value
     elif kind == "telegram" and value:
-        cond = Contact.telegram_chat_id == value
+        cond = telegram_of(value)
     elif visitor_ref is not None:
         cond = Contact.visitor_ref == visitor_ref
     else:
@@ -244,6 +260,8 @@ async def resolve_deal(
         contact = await _insert_contact(session, channel, kind, value, visitor_ref)
     elif visitor_ref is not None and contact.visitor_ref is None:
         contact.visitor_ref = visitor_ref
+    if kind == "telegram" and value:
+        await use_telegram_chat(session, contact, value)
     if current is not None:
         kept = await session.get(Deal, current)
         if (
@@ -261,7 +279,8 @@ async def resolve_deal(
             Deal.stage.in_([s.value for s in OPEN_STAGES]),
             Deal.deleted_at.is_(None),
         )
-        .order_by(Deal.created_at.desc())
+        # 26 Dec (#367): one with a product before an empty one (a visit that never asked for anything)
+        .order_by(has_product().desc(), Deal.created_at.desc())
         .limit(1)
     )
     if (deal := (await session.execute(stmt)).scalar_one_or_none()) is not None:
@@ -271,6 +290,16 @@ async def resolve_deal(
     created = await create_deal(session, contact, source=channel, actor=actor)
     log.info("deal.resolved", how="created", deal_ref=str(created.id))
     return created
+
+
+def has_product() -> ColumnElement[bool]:
+    """#367 (26 Dec, Hamthan): the deal has a product line. A deal without one is only a visit so far: it is
+    not in the pipeline, the counts or the follow-ups, and it is closed after 30 days."""
+    return exists().where(
+        DealRequirement.deal_id == Deal.id,
+        DealRequirement.deleted_at.is_(None),
+        or_(DealRequirement.product_id.is_not(None), DealRequirement.product_text.is_not(None)),
+    )
 
 
 WEB_FORM: Final = "web_form"  # the deal source of the website's enquiry desk (CT-01)
@@ -425,14 +454,14 @@ async def other_open_deals(session: AsyncSession, deal: Deal) -> tuple[OtherDeal
     ).scalars()
     out: list[OtherDeal] = []
     for other in rows:
-        lines = "; ".join(_line_text(r) for r in await requirements_of(session, other.id))
+        lines = "; ".join(line_text(r) for r in await requirements_of(session, other.id))
         out.append(
             OtherDeal(number=other.number, stage=DealStage(other.stage), products=lines or "no product yet")
         )
     return tuple(out)
 
 
-def _line_text(r: DealRequirement) -> str:
+def line_text(r: DealRequirement) -> str:
     """ "Container 750 ml x 6 units (6,000 pcs)" (#362: a line in units shows the pieces only beside)."""
     what = r.product_text or "a product"
     if r.quantity is None:
@@ -695,7 +724,7 @@ async def _line_for(
             # deals the AI names the line, so a quantity can only land on the product it is about.
             raise RuleViolation(
                 "this buyer has several open deals: save it with this line's requirement_id if it is about "
-                f"{_line_text(reqs[0])}, or switch_deal first if it is about another deal's product",
+                f"{line_text(reqs[0])}, or switch_deal first if it is about another deal's product",
                 reason="which_line",
                 requirement_id=str(reqs[0].id),
             )
@@ -907,7 +936,7 @@ async def plan_cartons(
         timeline=Timeline(
             "requirement",
             f"Shipping cartons {status}: {cartons:,} cartons of {per.normalize():,f} units for "
-            f"{_line_text(req)}",
+            f"{line_text(req)}",
             deal.id,
             deal.primary_contact_id,
         ),
@@ -991,13 +1020,14 @@ def _req_snapshot(r: DealRequirement) -> dict[str, object]:
 
 
 async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, actor: Actor) -> Contact:
-    """Capture buyer details. A phone or email the buyer types is a claim, not proof (D-4, live test 18 Nov:
-    an anonymous website visitor typed a real buyer's phone and took over that buyer's name and email).
+    """Capture buyer details. When a typed phone or email already belongs to another contact, the deal moves
+    to that contact: one match is enough (26 Dec, Hamthan, #366: "one match is enough", so a returning buyer
+    finds their earlier enquiries again). `BOTH_DETAILS_MUST_MATCH` brings back the 18 Nov rule (phone AND
+    email) in v2, with the guard he deferred to v2.
 
-    Client rule (18 Nov): when a typed phone or email already belongs to another contact, the deal moves to
-    that contact only if the phone AND the email both match it (the AI casually asks every visitor for the
-    missing one). The existing contact is never overwritten: only its empty fields are filled. A partial
-    match is not linked; the salesperson gets a note to check and merge by hand."""
+    Never linked (the salesperson gets a note and merges by hand): the phone and the email belong to two
+    different buyers, or this buyer proved another phone or email of their own (they write from it). The
+    existing contact is never overwritten: only its empty fields are filled."""
     contact = await contact_of(session, deal)
     phone, email = _typed(patch.phone, "phone"), _typed(patch.email, "email")
     taken: dict[str, Contact] = {}
@@ -1008,14 +1038,14 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
     known_only = False  # merged into an existing buyer: fill blanks, never overwrite
     if taken:
         target = taken.get("phone") or taken["email"]
-        claim_phone = phone or contact.phone_e164 or contact.whatsapp_e164
-        claim_email = email or contact.email
-        if claim_phone and claim_email and _has_identity(target, claim_phone, claim_email):
+        if _same_buyer(contact, target, taken, phone, email):
             contact, known_only = await _merge_into(session, deal, contact, target, actor), True
+            identity.recognised(contact, _typed_kinds(contact, phone, email, patch.name))
         else:
             await _note_possible_match(session, deal, stub=contact, existing=target, taken=taken, actor=actor)
             phone = None if "phone" in taken else phone  # never copied onto a second contact
             email = None if "email" in taken else email
+    identity.typed_again(contact, _typed_kinds(contact, phone, email, patch.name))
     before = _contact_facts(contact)
     if phone and not (known_only and contact.phone_e164):
         contact.phone_e164 = phone
@@ -1057,6 +1087,18 @@ async def patch_contact(session: AsyncSession, deal: Deal, patch: ContactPatch, 
         timeline=Timeline("contact", "Contact details captured", deal.id, contact.id),
     )
     return contact
+
+
+def _typed_kinds(contact: Contact, phone: str | None, email: str | None, name: str | None) -> set[str]:
+    """Which of the saved buyer's own details the visitor typed, value for value."""
+    kinds: set[str] = set()
+    if phone and phone in (contact.phone_e164, contact.whatsapp_e164):
+        kinds.add("phone")
+    if email and email.lower() == (contact.email or "").lower():
+        kinds.add("email")
+    if name and name.strip().casefold() == (contact.full_name or "").strip().casefold():
+        kinds.add("name")
+    return kinds
 
 
 def _typed(value: str | None, kind: Literal["phone", "email"]) -> str | None:
@@ -1106,10 +1148,25 @@ def _record_opt_ins(session: AsyncSession, contact: Contact, patch: ContactPatch
         )
 
 
-def _has_identity(contact: Contact, phone: str, email: str) -> bool:
-    """The contact's own phone (or WhatsApp number) AND email are the ones the buyer gave."""
-    same_email = (contact.email or "").lower() == email.lower()
-    return same_email and phone in (contact.phone_e164, contact.whatsapp_e164)
+BOTH_DETAILS_MUST_MATCH: Final = False  # v2 (#366): True needs the phone AND the email to match
+
+
+def _same_buyer(
+    contact: Contact, target: Contact, taken: dict[str, Contact], phone: str | None, email: str | None
+) -> bool:
+    """Is the buyer who typed these details the saved buyer `target`? See `patch_contact`."""
+    if len({c.id for c in taken.values()}) > 1:
+        return False
+    if BOTH_DETAILS_MUST_MATCH:
+        claim_phone = phone or contact.phone_e164 or contact.whatsapp_e164
+        claim_email = email or contact.email
+        same_email = bool(claim_email) and (target.email or "").lower() == (claim_email or "").lower()
+        return same_email and claim_phone in (target.phone_e164, target.whatsapp_e164)
+    own_phone = (contact.whatsapp_e164 or contact.phone_e164) if contact.phone_status == "verified" else None
+    if own_phone and target.phone_e164 and own_phone not in (target.phone_e164, target.whatsapp_e164):
+        return False  # they write from another number than the saved buyer's
+    own_email = contact.email if contact.source == "email" else None
+    return not (own_email and target.email and own_email.lower() != target.email.lower())
 
 
 async def contact_outcome(
@@ -1118,8 +1175,9 @@ async def contact_outcome(
     """#175 / #181 / #188 / #297 (15-16 Dec): what became of the phone and email the buyer typed, so the AI
     says the right thing, never whose they are. A detail that stays another buyer's leaves the other one as
     this buyer's main channel (#181); both other buyers': the deal's salesperson's work phone and email for
-    the AI to give (#300). #241: a saved buyer matched by phone AND email keeps their record; a different
-    name typed in the chat goes to the salesperson as a note."""
+    the AI to give (#300). #241: a recognised saved buyer (`moved`) keeps their record; a different name,
+    phone or email typed in the chat goes to the salesperson as a note, and the quotation goes to the detail
+    that is theirs and that they typed here (#366)."""
     try:
         phone = normalise_phone(patch.phone) if patch.phone else None
         email = normalise_email(patch.email) if patch.email else None
@@ -1134,14 +1192,20 @@ async def contact_outcome(
     )
     if moved:
         await _note_typed_name(session, deal, contact, patch.name, actor)
-        return ContactOutcome(phone=p_state, email=e_state, known_buyer=True)
+        if "registered" in (p_state, e_state):  # #366: the saved buyer has another one: staff check it
+            kind = "phone" if p_state == "registered" else "email"
+            await add_note(session, deal, "contact", _OTHER_DETAIL_NOTE.format(kind=kind), actor)
     if (
         p_state == "registered"
         and e_state == "saved"
-        and contact.preferred_channel in (None, "whatsapp", "phone")
+        and (moved or contact.preferred_channel in (None, "whatsapp", "phone"))
     ):
         contact.preferred_channel = "email"  # #181: the detail that is not registered is the main channel
-    elif e_state == "registered" and p_state == "saved" and contact.preferred_channel in (None, "email"):
+    elif (
+        e_state == "registered"
+        and p_state == "saved"
+        and (moved or contact.preferred_channel in (None, "email"))
+    ):
         contact.preferred_channel = "whatsapp"
     if p_state == e_state == "registered":  # #297 / #300
         owner = await session.get(User, deal.owner_user_id) if deal.owner_user_id else None
@@ -1152,7 +1216,13 @@ async def contact_outcome(
             salesperson_email=owner.email if owner else None,
         )
     await session.flush()
-    return ContactOutcome(phone=p_state, email=e_state)
+    return ContactOutcome(phone=p_state, email=e_state, known_buyer=moved)
+
+
+_OTHER_DETAIL_NOTE: Final = (
+    "This buyer was recognised from their earlier enquiries, but they typed another {kind} in this chat than "
+    "the saved one (it is in the chat). The saved one was kept: check with the buyer which is right."
+)
 
 
 async def _note_typed_name(
@@ -1172,7 +1242,7 @@ async def _note_typed_name(
         timeline=Timeline(
             "note",
             f"The visitor said their name is {typed.strip()[:200]}; the saved buyer is {contact.full_name} "
-            "(their phone and email matched)",
+            "(their details matched)",
             deal.id,
             contact.id,
         ),
@@ -1199,9 +1269,9 @@ async def _note_possible_match(
     )
     which = " and ".join(sorted(taken))
     summary = (
-        f"NOT linked: {owners}. A website buyer joins an existing contact only when their phone AND email "
-        f"both belong to that one contact, so the {which} is not saved on this deal and the quotation cannot "
-        "go there yet. Check with the buyer and merge by hand if it is the same person."
+        f"NOT linked: {owners}. The details point to different buyers, so the {which} is not saved on this "
+        "deal and the quotation cannot go there yet. Check with the buyer and merge by hand if it is the "
+        "same person."
     )
     already = await session.scalar(
         select(
@@ -1240,7 +1310,8 @@ async def _merge_into(
     if stub.visitor_ref is not None:
         existing.visitor_ref, stub.visitor_ref = stub.visitor_ref, None
     existing.company_id = existing.company_id or stub.company_id
-    await _move_telegram_chat(session, stub, existing)
+    await _move_details(session, stub, existing)
+    await move_telegram_chats(session, stub, existing)
     deal.primary_contact_id = existing.id
     deal.company_id = deal.company_id or existing.company_id
     await record(
@@ -1292,18 +1363,17 @@ async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Ac
     return ChannelLink(deal_id=deal.id)
 
 
-# 19 Dec (Hamthan: "one phone, one chat"): the staff notes when a website link is opened from another account
-_LINK_USED_NOTE: Final = (
+_LINK_USED_NOTE: Final = (  # 19 Dec: the wa.me link only; a t.me link is open to every phone (#365)
     "Another {channel} opened this buyer's website link: it was started as a separate buyer (each link works "
     "for one account only). If it is the same buyer on a new phone, change the contact's details by hand."
 )
-_CHAT_TAKEN_NOTE: Final = (
-    "The Telegram chat of another buyer ({number}) opened this buyer's website link: the chat stays with "
-    "that buyer. If they are the same person, merge them by hand."
+_CHAT_MOVED_NOTE: Final = (
+    "The Telegram chat of another buyer ({number}) opened this buyer's website link and now continues here. "
+    "If they are the same person, merge them by hand."
 )
-_CHAT_KEPT_NOTE: Final = (
-    "This buyer's Telegram chat opened the website link of deal {number}: the chat stays here. If they are "
-    "the same person, merge them by hand."
+_CHAT_LEFT_NOTE: Final = (
+    "This buyer's Telegram chat opened the website link of deal {number} and now continues there. If they "
+    "are the same person, merge them by hand."
 )
 
 
@@ -1313,42 +1383,28 @@ async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: 
     deal's contact. The Telegram conversation continues on this deal (or, once it is closed, the contact's
     newest open deal).
 
-    19 Dec (Hamthan: "each phone number gets its own session"): one Telegram account per link. Before, every
-    account that opened the link (forwarded, or a second phone on the same website chat) replaced the
-    buyer's chat, and a chat that belonged to another buyer was taken from them: two phones ended up in one
-    conversation and the quotation went to whichever opened the link last. Now:
+    26 Dec (Hamthan, #365: "whoever opens that link gets the chat and order details, as many phones as open
+    it"; replaces the 19 Dec rule of one account per link, #337): every phone that opens the link joins this
+    buyer. Each phone keeps its own Telegram conversation and gets its own answers; a quotation goes to the
+    phone that wrote last. No identity check in v1 (his decision; a guard comes in v2).
 
-    * the buyer already has another chat -> `link_used`: nothing changes; the new account is its own buyer;
-    * the chat is another real buyer's (a phone, WhatsApp, email, or a deal past NEW) -> `chat_taken`: it
-      stays theirs; both deals get a note;
-    * the chat is only an empty record (a first "Hello" to the bot) -> it moves here, as before."""
+    A chat that was another buyer's follows the link: a record known by nothing but this chat IS this buyer,
+    so its deals come along. A saved buyer who comes back as an unknown website visitor and opens the link
+    IS that saved buyer: the visit joins their record, so their earlier deals are there. Both known: the
+    chat moves, each keeps their own deals, and staff read a note on both."""
     chat = normalise_telegram(chat_id)
     contact = await contact_of(session, deal)
-    if contact.telegram_chat_id is not None and contact.telegram_chat_id != chat:
-        log.info("deal.telegram_link_refused", cause="telegram_link_used", fix=FIXES["telegram_link_used"])
-        await add_note(session, deal, "channel", _LINK_USED_NOTE.format(channel="Telegram account"), actor)
-        return ChannelLink(outcome="link_used")
-    if contact.telegram_chat_id != chat:
-        other = (
-            await session.execute(
-                select(Contact)
-                .where(Contact.telegram_chat_id == chat, Contact.id != contact.id)
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
-        if other is not None and await _real_buyer(session, other):
-            return await _chat_kept(session, deal, other, actor)
-        if other is not None:
-            other.telegram_chat_id = None
-            await session.flush()  # the chat id is unique: free it before it moves
-            await add_note(
-                session,
-                deal,
-                "channel",
-                "This Telegram chat moved here from an empty contact (the buyer had only greeted the bot)",
-                actor,
-            )
-        contact.telegram_chat_id = chat
+    other = (
+        await session.execute(
+            select(Contact).where(telegram_of(chat), Contact.id != contact.id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if other is not None and await _is_anonymous(session, contact) and other.deleted_at is None:
+        contact = await _merge_into(session, deal, contact, other, actor)  # a saved buyer came back
+        other = None
+    if other is not None:
+        await _chat_follows_link(session, deal, contact, other, chat=chat, actor=actor)
+    if await use_telegram_chat(session, contact, chat):
         await record(
             session,
             actor,
@@ -1365,49 +1421,55 @@ async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: 
     return ChannelLink(deal_id=(await resolve_deal(session, "telegram", chat, None, actor)).id)
 
 
-async def _real_buyer(session: AsyncSession, contact: Contact) -> bool:
-    """19 Dec: a contact with something of its own (a phone, WhatsApp, email, or a deal that went past NEW)
-    is a real buyer whose Telegram chat never moves to another buyer. A record left by a first "Hello" to the
-    bot has none of these and may give its chat up."""
-    if contact.phone_e164 or contact.whatsapp_e164 or contact.email:
-        return True
-    past_new = exists().where(
-        Deal.primary_contact_id == contact.id,
-        Deal.stage != DealStage.NEW.value,
-        Deal.deleted_at.is_(None),
-    )
-    return bool(await session.scalar(select(past_new)))
+async def _is_anonymous(session: AsyncSession, contact: Contact) -> bool:
+    """No phone, WhatsApp, email or Telegram chat: nothing but a website visit (or a chat just given up)."""
+    if contact.phone_e164 or contact.whatsapp_e164 or contact.email or contact.telegram_chat_id:
+        return False
+    return not await other_telegram_chats(session, contact)
 
 
-async def _chat_kept(session: AsyncSession, deal: Deal, other: Contact, actor: Actor) -> ChannelLink:
-    """19 Dec: the chat stays with its own buyer; staff read on both deals that it may be one person."""
-    log.info("deal.telegram_link_refused", cause="telegram_chat_taken", fix=FIXES["telegram_chat_taken"])
-    theirs = (
-        await session.execute(
-            select(Deal)
-            .where(Deal.primary_contact_id == other.id, Deal.deleted_at.is_(None))
-            .order_by(Deal.stage.in_([s.value for s in OPEN_STAGES]).desc(), Deal.created_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    await add_note(
-        session, deal, "channel", _CHAT_TAKEN_NOTE.format(number=theirs.number if theirs else "-"), actor
-    )
-    if theirs is not None:
-        await add_note(session, theirs, "channel", _CHAT_KEPT_NOTE.format(number=deal.number), actor)
-    return ChannelLink(deal_id=theirs.id if theirs else None, outcome="chat_taken")
-
-
-async def _move_telegram_chat(session: AsyncSession, stub: Contact, existing: Contact) -> None:
-    """#116: a Telegram buyer who proves to be a known buyer (phone AND email match, D-4) brings the chat
-    along, so their next Telegram message and their quote reach the existing contact. A chat id the existing
-    contact already has is never replaced. The stub lets go first: one chat belongs to one contact."""
-    chat = stub.telegram_chat_id
-    if chat is None or existing.telegram_chat_id is not None:
+async def _chat_follows_link(
+    session: AsyncSession, deal: Deal, contact: Contact, other: Contact, *, chat: str, actor: Actor
+) -> None:
+    """#365: the chat opened another buyer's link (see `link_telegram`)."""
+    await give_up_chat(session, other, chat)
+    if other.deleted_at is not None or other.anonymised_at is not None:
         return
-    stub.telegram_chat_id = None
+    stmt = select(Deal).where(Deal.primary_contact_id == other.id, Deal.deleted_at.is_(None))
+    theirs = list((await session.execute(stmt.order_by(Deal.created_at.desc()))).scalars())
+    if await _is_anonymous(session, other):
+        for moved in theirs:
+            moved.primary_contact_id = contact.id
+        await add_note(
+            session, deal, "channel", "This buyer already wrote to the Telegram bot: one record now", actor
+        )
+        return
+    number = theirs[0].number if theirs else "-"
+    await add_note(session, deal, "channel", _CHAT_MOVED_NOTE.format(number=number), actor)
+    if theirs:
+        await add_note(session, theirs[0], "channel", _CHAT_LEFT_NOTE.format(number=deal.number), actor)
+
+
+async def _move_details(session: AsyncSession, stub: Contact, existing: Contact) -> None:
+    """#366: the phone or email the visitor gave before they were recognised fills the saved buyer's empty
+    field. The stub lets go first (each address belongs to one buyer); a saved value is never replaced."""
+    phone = stub.phone_e164 if existing.phone_e164 is None else None
+    email = stub.email if existing.email is None else None
+    whatsapp = stub.whatsapp_e164 if existing.whatsapp_e164 is None else None
+    status, at = stub.phone_status, stub.phone_status_at
+    if phone:
+        stub.phone_e164, stub.phone_status = None, "unknown"
+    if email:
+        stub.email = None
+    if whatsapp:
+        stub.whatsapp_e164 = None
     await session.flush()
-    existing.telegram_chat_id = chat
+    if phone:
+        existing.phone_e164, existing.phone_status, existing.phone_status_at = phone, status, at
+    if email:
+        existing.email = email
+    if whatsapp:
+        existing.whatsapp_e164 = whatsapp
 
 
 async def _set_company(session: AsyncSession, deal: Deal, contact: Contact, name: str) -> None:

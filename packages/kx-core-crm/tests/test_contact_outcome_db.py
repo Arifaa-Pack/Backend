@@ -13,7 +13,7 @@ import pytest
 from conftest import SALES_ID, assign, new_phone
 from sqlalchemy import select
 
-from kx.core.contracts import AiRole, ContactPatch
+from kx.core.contracts import AiRole, ContactPatch, RequirementPatch
 from kx.core.db import Databases
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
@@ -37,17 +37,41 @@ async def visitor(gw: CrmGatewayImpl) -> uuid.UUID:
     return await gw.resolve_deal("web_chat", None, uuid.uuid4())
 
 
-async def test_one_registered_detail_leaves_the_other_as_the_main_channel(
+async def test_one_matching_detail_is_enough_and_the_quote_goes_where_it_matched(
     databases: Databases, deps: CrmDeps
 ) -> None:
+    """26 Dec (Hamthan, #366): the phone alone recognises the returning buyer. Another email typed with it is
+    not put on their record (whoever knows a phone could redirect the quotation): the salesperson reads a
+    note, and the quotation goes to the phone that matched."""
     gw = CrmGatewayImpl(databases, deps)
-    phone, _ = await saved_buyer(gw, "Ahmed")
+    phone, email = await saved_buyer(gw, "Ahmed")
     deal = await visitor(gw)
     new_email = f"{uuid.uuid4().hex[:8]}@other.ae"
     out = await gw.set_contact(deal, ContactPatch(phone=phone, email=new_email), ROLE)
-    assert (out.phone, out.email, out.known_buyer) == ("registered", "saved", False)
-    contact = (await gw.deal_context(deal)).contact
-    assert contact.has_email and not contact.has_phone and contact.preferred_channel == "email"  # #181
+    assert (out.phone, out.email, out.known_buyer) == ("saved", "registered", True)
+    async with databases.transaction(CRM) as s:
+        d = await s.get(m.Deal, deal)
+        assert d is not None
+        ahmed = await s.get(m.Contact, d.primary_contact_id)
+        assert ahmed is not None
+        assert (ahmed.full_name, ahmed.email, ahmed.preferred_channel) == ("Ahmed", email, "whatsapp")
+        notes = await s.scalars(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == deal))
+        assert any("typed another email in this chat" in n for n in notes if n)
+
+
+async def test_a_recognised_visitor_never_reads_a_saved_detail_they_did_not_type(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """#366: whoever knows a buyer's phone is recognised, but the contact check never shows that buyer's
+    email or name to them; typed by the visitor themselves, it may be shown."""
+    gw = CrmGatewayImpl(databases, deps)
+    phone, email = await saved_buyer(gw, "Ahmed")
+    deal = await visitor(gw)
+    await gw.update_requirement(deal, RequirementPatch(product_text="foil", delivery_country="AE"), ROLE)
+    await gw.set_contact(deal, ContactPatch(phone=phone), ROLE)
+    assert dict((await gw.contact_check(deal, ROLE)).details).keys() == {"phone", "country"}
+    await gw.set_contact(deal, ContactPatch(email=email), ROLE)
+    assert dict((await gw.contact_check(deal, ROLE)).details) == {"email": email}
 
 
 async def test_both_details_of_two_other_buyers_give_the_salespersons_work_contact(

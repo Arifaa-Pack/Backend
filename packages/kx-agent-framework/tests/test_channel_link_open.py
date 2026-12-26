@@ -1,0 +1,195 @@
+"""What the buyer reads when they open a website link. 26 Dec (Hamthan, #365): every phone that opens the
+Telegram link first gets the buyer's enquiries (up to five earlier ones, one line each, then the latest in
+full), then the AI's answer. 19 Dec: a WhatsApp link still belongs to one number; a second one reads why its chat
+is a new one. No database here; the CRM side is in test_channel_links_db.py."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from test_telegram_channel import CHAT_ID, LinkedGateway, telegram_message, wired
+
+from kx.agents.handlers import ReplyAddress
+from kx.agents.runtime.enquiry_list import ENQUIRY_LIST_SENT, enquiry_list, sent_prices, without_prices
+from kx.agents.runtime.links import ChannelLinks
+from kx.agents.runtime.service import InboundTurn
+from kx.agents.testing import FakeCrmGateway, make_deal
+from kx.core.contracts import (
+    BuyerEnquiries,
+    ChannelLink,
+    DealStage,
+    EnquiryView,
+    OutboundKind,
+    QuoteLineView,
+    QuoteView,
+)
+from kx.core.price_guard import check_prices
+from kx.core.signed import link_token
+
+SECRET = "link-secret-for-tests"
+
+
+QUOTE = QuoteView(
+    quote_number="Q-2026-0101",
+    version_no=1,
+    status="sent",
+    currency="AED",
+    total=Decimal("1920.0000"),
+    valid_until=None,
+    lines=(
+        QuoteLineView(
+            description="8325 container",
+            quantity=Decimal(6),
+            unit="units",
+            unit_price=Decimal("320.000000"),
+            line_total=Decimal("1920.0000"),
+            pieces_per_unit=1000,
+        ),
+    ),
+)
+LATEST = EnquiryView(
+    number="D-2026-000215",
+    stage=DealStage.NEGOTIATION,
+    opened_on=date(2026, 12, 24),
+    products=("8325 container x 6 units (6,000 pcs)",),
+    delivery="Dubai, AE",
+    needed_by=date(2027, 1, 5),
+    quote=QUOTE,
+)
+EARLIER = EnquiryView(
+    number="D-2026-000201",
+    stage=DealStage.LOST,
+    opened_on=date(2026, 12, 3),
+    products=("cling film x 50 rolls",),
+)
+FOUND = BuyerEnquiries(latest=LATEST, earlier=(EARLIER,), more=2)
+
+
+def test_the_list_shows_earlier_enquiries_in_one_line_and_the_latest_in_full() -> None:
+    assert enquiry_list(FOUND, "en") == (
+        "Your earlier enquiries:\n"
+        "1. D-2026-000201 (3 Dec 2026): cling film x 50 rolls - closed\n"
+        "and 2 older\n"
+        "\n"
+        "Your latest enquiry\n"
+        "Enquiry reference ID: D-2026-000215 (24 Dec 2026)\n"
+        "Products:\n"
+        "- 8325 container x 6 units (6,000 pcs)\n"
+        "Delivery to: Dubai, AE\n"
+        "Needed by: 5 Jan 2027\n"
+        "Quotation Q-2026-0101:\n"
+        "- 8325 container: 6 units x AED 320.00 = AED 1,920.00\n"
+        "Total: AED 1,920.00\n"
+        "Status: quotation sent"
+    )
+
+
+def test_the_list_without_earlier_enquiries_is_the_latest_only_and_empty_is_no_list() -> None:
+    only = enquiry_list(BuyerEnquiries(latest=LATEST), "en")
+    assert only is not None and only.startswith("Your latest enquiry")
+    assert enquiry_list(BuyerEnquiries(), "en") is None
+    arabic = enquiry_list(FOUND, "ar")
+    assert arabic is not None and "رقم مرجع الاستفسار: D-2026-000215" in arabic
+
+
+def test_the_lists_only_amounts_are_the_quotation_the_buyer_was_sent() -> None:
+    body = enquiry_list(FOUND, "en")
+    assert body is not None
+    assert check_prices(body, sent_prices(FOUND)).ok
+    assert not check_prices(body, ()).ok  # the guard does read them
+    bare = enquiry_list(without_prices(FOUND), "en")
+    assert bare is not None and "AED" not in bare and "D-2026-000215" in bare
+
+
+def _start(gw: FakeCrmGateway) -> tuple[Any, Any, Any, list[InboundTurn], Any]:
+    """The handlers with a link secret, and a turn that answers with one plain line."""
+    svc, handlers, sender = wired(gw)
+    svc.channel_links = ChannelLinks(secret=SECRET, telegram_bot="ArifaPackBot")
+    turns: list[InboundTurn] = []
+
+    async def handle_turn(turn: InboundTurn, deliver: Any) -> None:
+        turns.append(turn)
+        await deliver("Hello! What can I help you with today?", "en")
+
+    async def keep_sent(*_: Any) -> None:
+        """The list in the AI's history (needs a database: tests/integration)."""
+
+    svc.keep_sent = keep_sent
+    return svc, handlers, sender, turns, handle_turn
+
+
+async def test_the_phone_that_opens_the_link_gets_the_list_and_then_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deal = make_deal(DealStage.QUALIFIED)
+    gw = LinkedGateway(deal)
+    gw.enquiries = FOUND
+    svc, handlers, sender, turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    payload = link_token(SECRET, deal.deal_id, now=datetime.now(UTC))
+    event = telegram_message(None, "Hello", start_payload=payload)
+    await handlers._message(event)
+
+    assert ("link_telegram", (deal.deal_id, CHAT_ID)) in gw.calls
+    listed, reply = sender.sent
+    assert listed.body == enquiry_list(FOUND, "en")
+    assert (listed.channel, listed.to_address, listed.kind) == ("telegram", CHAT_ID, OutboundKind.REPLY)
+    assert listed.idempotency_key == f"enquiry-list:{event.event_id}"
+    assert reply.idempotency_key == f"agent-reply:{event.event_id}"
+    (turn,) = turns
+    assert turn.deal_id == deal.deal_id  # the conversation continues on the website buyer's deal
+    assert turn.contact_notes == (ENQUIRY_LIST_SENT,)  # the AI does not repeat it
+
+
+async def test_an_amount_that_was_never_sent_leaves_the_list_without_amounts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fail closed: if the price guard ever says no, the buyer still gets the list, with no amount in it."""
+    deal = make_deal(DealStage.QUALIFIED)
+    gw = LinkedGateway(deal)
+    gw.enquiries = FOUND
+    svc, handlers, sender, _turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    monkeypatch.setattr("kx.agents.handlers.sent_prices", lambda _found: ())
+    payload = link_token(SECRET, deal.deal_id, now=datetime.now(UTC))
+    await handlers._message(telegram_message(None, "Hello", start_payload=payload))
+    assert "AED" not in sender.sent[0].body and "D-2026-000215" in sender.sent[0].body
+
+
+async def test_a_first_visit_with_no_product_yet_gets_only_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deal = make_deal(DealStage.NEW)
+    svc, handlers, sender, turns, handle_turn = _start(LinkedGateway(deal))
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    payload = link_token(SECRET, deal.deal_id, now=datetime.now(UTC))
+    await handlers._message(telegram_message(None, "Hello", start_payload=payload))
+    assert len(sender.sent) == 1 and turns[0].contact_notes == ()
+
+
+async def test_a_second_whatsapp_number_reads_why_its_chat_is_new() -> None:
+    """The wa.me link belongs to one number (19 Dec): the note goes out before the AI's answer."""
+    gw = LinkedGateway(make_deal(DealStage.NEW))
+    _svc, handlers, sender, _turns, _handle = _start(gw)
+    event = telegram_message(None, "Hello")
+    addr = ReplyAddress(channel="whatsapp", address="+971500000001")
+    await handlers._link_notice(ChannelLink(outcome="link_used"), addr, gw.deal.deal_id, event, "Hello")
+    (notice,) = sender.sent
+    assert "already connected to another WhatsApp number" in notice.body
+    assert notice.idempotency_key == f"link-notice:{event.event_id}"
+
+
+async def test_a_forged_link_joins_nothing_and_needs_no_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    deal = make_deal(DealStage.NEW)
+    gw = LinkedGateway(deal)
+    svc, handlers, sender, _turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    forged = link_token("another-secret", uuid.uuid4(), now=datetime.now(UTC))
+    await handlers._message(telegram_message(None, "Hello", start_payload=forged))
+
+    assert not [c for c in gw.calls if c[0] == "link_telegram"]
+    assert len(sender.sent) == 1  # the AI's answer only

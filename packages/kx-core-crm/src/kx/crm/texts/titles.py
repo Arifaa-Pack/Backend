@@ -11,7 +11,6 @@ TITLES: Final[dict[str, str]] = {
     "ai.already_registered_phone": "Phone already belongs to another buyer",
     "ai.assistant_intro": "AI introduces itself",
     "ai.change_request": "Change the AI cannot decide",
-    "ai.chat_taken": "Telegram chat belongs to another buyer",
     "ai.check_country": "Contact check: country label",
     "ai.check_email": "Contact check: email label",
     "ai.check_name": "Contact check: name label",

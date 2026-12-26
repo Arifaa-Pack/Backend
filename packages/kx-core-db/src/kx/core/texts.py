@@ -522,22 +522,13 @@ _define(
 _define(
     "ai.link_used",
     "ai",
-    "Please note: this link is already connected to another {channel} account (each link works for one "
-    "account only), so we have started a new, separate chat for you here.",
-    "19 Dec (Hamthan: one phone, one chat): a website buyer's link was opened from a second Telegram account "
-    "or WhatsApp number. Sent before the AI's first answer in the new chat. {channel}: Telegram / WhatsApp.",
-    ar="يرجى الملاحظة: هذا الرابط مرتبط بالفعل بحساب {channel} آخر (كل رابط يعمل لحساب واحد فقط)، لذلك "
+    "Please note: this link is already connected to another {channel} number (each link works for one "
+    "number only), so we have started a new, separate chat for you here.",
+    "19 Dec (Hamthan: one phone, one chat): a website buyer's WhatsApp link was opened from a second number. "
+    "Sent before the AI's first answer in the new chat. {channel} = WhatsApp. A Telegram link is open to "
+    "every phone (26 Dec, #365), so this line is never sent there.",
+    ar="يرجى الملاحظة: هذا الرابط مرتبط بالفعل برقم {channel} آخر (كل رابط يعمل لرقم واحد فقط)، لذلك "
     "بدأنا لك محادثة جديدة ومنفصلة هنا.",
-)
-_define(
-    "ai.chat_taken",
-    "ai",
-    "Please note: this {channel} account is already connected to an earlier conversation with us, so we "
-    "are continuing that conversation here. The website chat stays separate.",
-    "19 Dec: a Telegram chat that already belongs to another buyer opened a website buyer's link; the chat "
-    "stays with its own buyer. Sent before the AI's answer. {channel} = Telegram.",
-    ar="يرجى الملاحظة: حساب {channel} هذا مرتبط بالفعل بمحادثة سابقة معنا، لذلك نتابع تلك المحادثة هنا. "
-    "تبقى محادثة الموقع منفصلة.",
 )
 _define(
     "ai.handover_ack",

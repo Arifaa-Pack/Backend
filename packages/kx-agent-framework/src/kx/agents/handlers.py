@@ -23,6 +23,7 @@ from kx.agents.memory.service import TurnStore
 from kx.agents.orm import SCHEMA
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
+from kx.agents.runtime.enquiry_list import ENQUIRY_LIST_SENT, enquiry_list, sent_prices, without_prices
 from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
@@ -54,6 +55,7 @@ from kx.core.event_payloads import (
 from kx.core.events import Event, inbox_once
 from kx.core.logging import bind_ids, get_logger
 from kx.core.money import plain
+from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
@@ -201,8 +203,8 @@ class AgentHandlers:
     async def _linked_deal(self, payload: str, addr: ReplyAddress) -> ChannelLink | None:
         """4 Dec: the deal a website t.me link names (signed, 24 h); the chat joins that buyer. #165 (16 Dec):
         the same for the wa.me link's reference on WhatsApp. None for an expired or forged link: the chat then
-        starts as a new buyer, as before. 19 Dec: the CRM may refuse the join (a second account, or another
-        buyer's chat); the result says which, so the buyer is told why the chat is a new one."""
+        starts as a new buyer, as before. 26 Dec (#365): every phone that opens the Telegram link joins; a
+        WhatsApp link still belongs to one number (19 Dec), and the result says when it was refused."""
         links = self.service.channel_links
         deal = links.read(payload) if links is not None else None
         if deal is None or addr.channel not in ("telegram", "whatsapp"):
@@ -215,16 +217,42 @@ class AgentHandlers:
     async def _link_notice(
         self, link: ChannelLink | None, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, text: str
     ) -> None:
-        """19 Dec (Hamthan): a buyer whose link opened a separate chat reads why, before the AI's answer, so
-        nobody thinks the earlier conversation was lost (or that it is someone else's)."""
+        """19 Dec (Hamthan): a buyer whose WhatsApp link opened a separate chat reads why, before the AI's
+        answer, so nobody thinks the earlier conversation was lost (or that it is someone else's)."""
         if link is None or link.outcome == "linked":
             return
-        phrase = Phrase.LINK_USED if link.outcome == "link_used" else Phrase.CHAT_TAKEN
-        channel = "Telegram" if addr.channel == "telegram" else "WhatsApp"
         language = reply_language(text, None)
-        line = self.service.prompts.phrase(phrase, language).format(channel=channel)
+        line = self.service.prompts.phrase(Phrase.LINK_USED, language).format(channel="WhatsApp")
         await self._deliver(addr, deal_ref, f"link-notice:{event.event_id}")(line, language)
         log.info("agents.link_notice_sent", outcome=link.outcome, channel=addr.channel)
+
+    async def _enquiry_list(
+        self, link: ChannelLink | None, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, thread_key: str
+    ) -> tuple[str, ...]:
+        """26 Dec (Hamthan, #365): the phone that opened the website's Telegram link gets the buyer's earlier
+        enquiries (up to five, one line each) and the latest one in full, before the AI's answer. The list is
+        written by the backend from the CRM, and its only amounts are of quotations this buyer was already
+        sent; the price guard checks them all the same, and without its yes the list goes out without any
+        amount. The AI is told it went out (the note returned), and its history keeps it."""
+        if link is None or link.outcome != "linked" or addr.channel != "telegram":
+            return ()
+        found = await self.service.gateway.buyer_enquiries(deal_ref)
+        language = (await self.service.gateway.deal_context(deal_ref)).contact.language or "en"
+        body = enquiry_list(found, language)
+        if body is None:
+            return ()
+        if not check_prices(body, sent_prices(found)).ok:
+            log.error(
+                "agents.enquiry_list_price_refused",
+                deal_ref=str(deal_ref),
+                cause="enquiry_list_price",
+                fix=FIXES["enquiry_list_price"],
+            )
+            body = enquiry_list(without_prices(found), language) or ""
+        await self._deliver(addr, deal_ref, f"enquiry-list:{event.event_id}")(body, language)
+        await self.service.keep_sent(deal_ref, addr.channel, thread_key, body, language)
+        log.info("agents.enquiry_list_sent", earlier=len(found.earlier), more=found.more)
+        return (ENQUIRY_LIST_SENT,)
 
     async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
         """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
@@ -262,6 +290,8 @@ class AgentHandlers:
         if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
             log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
             return
+        thread_key = f"{m.channel}:{m.thread_ref}"
+        notes = await self._enquiry_list(link, addr, deal_ref, event, thread_key) if addr is not None else ()
         text = m.text
         if self.burst is not None and self.merge_seconds > 0:
             # wait out the rest of the merge window, counted from the message: under load the queue has
@@ -286,13 +316,14 @@ class AgentHandlers:
                 channel=m.channel,
                 text=text,
                 deal_id=deal_ref,
-                thread_key=f"{m.channel}:{m.thread_ref}",
+                thread_key=thread_key,
                 trigger_event=event.event_type,
                 trigger_event_id=event.event_id,
                 contact_ref=m.contact_ref,
                 stop_word=m.stop_word or m.stop_in_sentence,  # #302: an exact STOP: the AI asks first
                 # #115 (D6b): the same reply (same key) with the deal the AI moved to
                 retarget=(lambda moved: self._deliver(addr, moved, key)) if addr else None,
+                contact_notes=notes,
             ),
             deliver,
         )

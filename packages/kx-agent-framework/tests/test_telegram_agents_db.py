@@ -320,3 +320,28 @@ def test_the_downgrade_keeps_telegram_conversations_and_refuses_new_ones(
         c.execute(str(mig.SQL).encode())
         c.execute(insert, (f"telegram:{uuid.uuid4()}",))
         c.rollback()
+
+
+async def test_the_enquiry_list_is_kept_once_in_the_ais_history(databases: Any) -> None:
+    """26 Dec (#365): the list a phone gets when it opens the link is the AI's last turn in that chat, so "the
+    second one" makes sense to the model; a redelivered event keeps it once, and staff read it on the deal."""
+    deal = make_deal(DealStage.QUALIFIED)
+    gw = FakeCrmGateway(deal)
+    svc = AgentService(
+        databases=databases, gateway=gw, models=ModelRouter.static(ScriptedChatModel(script=[]))
+    )
+    thread = f"telegram:{uuid.uuid4()}"
+    for _ in range(2):
+        await svc.keep_sent(deal.deal_id, "telegram", thread, "Your latest enquiry ...", "en")
+    async with databases.transaction(AGENTS) as s:
+        rows = (
+            await s.execute(
+                text(
+                    "SELECT t.speaker, t.text FROM agents.turns t JOIN agents.conversations c "
+                    "ON c.id = t.conversation_id WHERE c.langgraph_thread_id = :k"
+                ),
+                {"k": thread},
+            )
+        ).all()
+    assert [tuple(r) for r in rows] == [("ai", "Your latest enquiry ...")]
+    assert len([c for c in gw.calls if c[0] == "record_message"]) == 1

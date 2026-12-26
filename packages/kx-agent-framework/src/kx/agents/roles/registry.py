@@ -60,8 +60,7 @@ class Phrase(StrEnum):
     TAKEOVER_FALLBACK = "takeover_fallback"  # D65 rule 3: taken-over channel, no staff reply in time
     ORDER_LOCKED = "order_locked"  # 19 Dec: the terms were confirmed twice; the order is the salesperson's
     ORDER_LOCKED_URGENT = "order_locked_urgent"  # 19 Dec (Q1): "... reach {name} on {phone}"
-    LINK_USED = "link_used"  # 19 Dec: a website link opened from a second Telegram / WhatsApp account
-    CHAT_TAKEN = "chat_taken"  # 19 Dec: the Telegram chat belongs to another buyer and stays theirs
+    LINK_USED = "link_used"  # 19 Dec: a website WhatsApp link opened from a second number
     PAYMENT_TO_SALESPERSON = "payment_to_salesperson"  # #7: payment is the salesperson's, no promise
     # WP-H3 (15 Dec): the follow-up question after a fixed line, from what the deal still needs
     NEXT_PRODUCT = "next_product"

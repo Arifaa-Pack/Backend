@@ -181,7 +181,8 @@ async def test_orm_matches_ddl(databases: Databases) -> None:
     # + notifications, push_subscriptions (2 Dec, D71: the CRM bell and browser push, crm_0025)
     # + erp_costs, erp_link_rules (2 Dec, WP-D12: the ERP cost #112 and the client's link rules #110, crm_0026)
     # + contact_expired_details (16 Dec, #216 / #297: a buyer's old phone, email or Telegram id, crm_0034)
-    assert len(m.metadata.tables) == 59
+    # + contact_telegram_chats (26 Dec, #365: a buyer's other Telegram phones, crm_0048)
+    assert len(m.metadata.tables) == 60
     problems = []
     for table in m.metadata.tables.values():
         cols = db[table.name]
@@ -671,12 +672,12 @@ async def test_contact_merge_needs_phone_and_email(databases: Databases, seed: S
 
 
 @pytest.mark.parametrize("given", ["phone_only", "phone_and_other_email"])
-async def test_a_known_phone_alone_does_not_take_over_the_buyer(
+async def test_a_known_phone_alone_recognises_the_buyer_and_overwrites_nothing(
     databases: Databases, seed: Seed, deps: CrmDeps, given: str
 ) -> None:
     """D-4 (live test 18 Nov): an anonymous visitor typed a real buyer's phone and overwrote their name and
-    email, so the buyer's next quote would go to the attacker. Now nothing is linked or overwritten, and the
-    salesperson gets a note to check."""
+    email, so the buyer's next quote would go to the attacker. 26 Dec (Hamthan, #366): one matching detail
+    now joins the visit to the saved buyer, and still nothing on that buyer's record is overwritten."""
     gw, phone, email = CrmGatewayImpl(databases, deps), new_phone(), f"{uuid.uuid4().hex[:8]}@buyer.ae"
     known = await _known_buyer(gw, phone, email)
     web = await gw.resolve_deal("web_chat", None, uuid.uuid4())
@@ -684,19 +685,13 @@ async def test_a_known_phone_alone_does_not_take_over_the_buyer(
     await gw.set_contact(web, ContactPatch(name="Mallory", phone=phone, email=other), AiRole.CONTACT_CAPTURE)
     async with databases.transaction(CRM) as s:
         a, b = await deals.get_deal(s, known), await deals.get_deal(s, web)
-        assert a.primary_contact_id != b.primary_contact_id
+        assert a.primary_contact_id == b.primary_contact_id
         real = await deals.contact_of(s, a)
         assert (real.full_name, real.email, real.phone_e164) == ("Real Buyer", email, phone)
-        visitor = await deals.contact_of(s, b)
-        assert (visitor.full_name, visitor.phone_e164, visitor.email) == ("Mallory", None, other)
         notes = (
-            await s.execute(
-                select(m.TimelineEvent.summary).where(
-                    m.TimelineEvent.deal_id == web, m.TimelineEvent.kind == "contact_match"
-                )
-            )
+            await s.execute(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == web))
         ).scalars()
-        assert any("NOT linked" in n for n in notes)
+        assert any("said their name is Mallory" in (n or "") for n in notes)
 
 
 # ---------------------------------------------------------------- events in, settings, retention

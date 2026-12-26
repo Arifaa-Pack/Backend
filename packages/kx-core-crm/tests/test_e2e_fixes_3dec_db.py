@@ -302,13 +302,13 @@ async def test_quote_lines_carry_cartons_and_brand_and_no_payment_terms(
 ) -> None:
     """#362: the shared item's price list is per piece here (as before 26 Dec), so the 100 units of 500 the
     deal counts are quoted as 50,000 pcs and the screen works the units out from the item's pack. The item
-    is put back after: its 500 pcs a unit would make its MOQ of 5,000 read as units in later files."""
+    is put back after, for the later files."""
     client, auth = api
     async with databases.transaction(CRM) as s:
         product = await s.get(m.Product, LIST_PRODUCT_ID)
         assert product is not None
-        before = (product.carton_qty, product.brand)
-        product.carton_qty, product.brand = 500, "ARF"
+        before = (product.carton_qty, product.brand, product.moq)
+        product.carton_qty, product.brand, product.moq = 500, "ARF", 10  # the MOQ counts units (#362)
     try:
         deal_id = await sara_deal(databases, deps)
         (version,) = await versions(databases, deal_id)
@@ -324,7 +324,7 @@ async def test_quote_lines_carry_cartons_and_brand_and_no_payment_terms(
             await s.execute(
                 update(m.Product)
                 .where(m.Product.id == LIST_PRODUCT_ID)
-                .values(carton_qty=before[0], brand=before[1])
+                .values(carton_qty=before[0], brand=before[1], moq=before[2])
             )
 
 

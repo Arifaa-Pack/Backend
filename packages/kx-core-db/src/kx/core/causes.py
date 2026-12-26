@@ -248,12 +248,9 @@ FIXES: Final[dict[str, str]] = {
     "order_locked": "the final quote already waits for Approval 2, so the price is not discussed again (19 "
     "Dec: the order is locked): approve or reject the final quote, or move the deal back to NEGOTIATION to "
     "reopen the price",
-    "telegram_link_used": "a website buyer's t.me link was opened from a second Telegram account (19 Dec: "
-    "one account per link): that account was started as its own buyer and told so; if it really is the same "
-    "buyer on a new phone, a staff member gives the contact the new chat id (PATCH /v1/contacts/{id})",
-    "telegram_chat_taken": "a Telegram chat that belongs to another buyer opened a website buyer's t.me link "
-    "(19 Dec: never moved silently): the chat stays with its buyer; both deals have a note; if they are the "
-    "same person, staff merge them by hand",
+    "enquiry_list_price": "the list of enquiries sent on a Telegram link held an amount that is not on a "
+    "quotation this buyer was sent (#365): it went out without amounts; compare the deal's sent quotation "
+    "with kx.agents.runtime.enquiry_list",
     "whatsapp_link_used": "a website buyer who already has a WhatsApp number sent the wa.me message from "
     "another number (19 Dec: one number per link): the new number goes on as its own buyer; if it really is "
     "the same buyer, staff update the contact's WhatsApp number by hand",

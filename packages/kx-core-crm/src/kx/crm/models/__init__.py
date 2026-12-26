@@ -20,7 +20,13 @@ from kx.crm.models.catalogue import (
     WebsiteProduct,
 )
 from kx.crm.models.changes import ChangeRequest
-from kx.crm.models.customers import Company, Consent, Contact, ContactExpiredDetail
+from kx.crm.models.customers import (
+    Company,
+    Consent,
+    Contact,
+    ContactExpiredDetail,
+    ContactTelegramChat,
+)
 from kx.crm.models.deals import ChannelTakeover, Deal, DealRequirement, StageHistory, Task, TimelineEvent
 from kx.crm.models.fulfilment import (
     FactoryVisit,
@@ -72,6 +78,7 @@ __all__ = [
     "Consent",
     "Contact",
     "ContactExpiredDetail",
+    "ContactTelegramChat",
     "Deal",
     "DealRequirement",
     "DeliveryEstimateRow",
