@@ -52,6 +52,7 @@ TITLES: Final[dict[str, str]] = {
     "ai.price_fallback": "Reply when a price was blocked",
     "ai.quote_in_preparation": "Quotation being prepared",
     "ai.quote_rejected": "Quotation sent back for correction",
+    "ai.change_read_back": "Asking whether to revise the quotation",
     "ai.revised_quote": "Revised quotation follows",
     "ai.revision_waiting": "Revised quotation waits for approval",
     "ai.safe_reply": "AI cannot answer right now",

@@ -46,7 +46,24 @@ class GuardEventRecord:
     detail: dict[str, Any]
 
 
+_CHANGE_AR: Final = (  # the words the CRM puts a change in ("10 units (10,000 pcs) instead of 6 units ...")
+    (" instead of ", " بدلاً من "),
+    ("delivery by ", "التسليم بحلول "),
+    (" units", " وحدة"),
+    (" unit", " وحدة"),
+    (" pcs", " قطعة"),
+    (" kg", " كيلوغرام"),
+    (" of ", " من "),
+)
 _MEASURE_AR: Final = {"kg": "كيلوغرام", "roll": "رول", "carton": "كرتون", "packet": "عبوة"}
+
+
+def read_back_line(prompts: PromptStore, language: str, change: str) -> str:
+    """#368 (27 Dec): the change read back with its one yes / no question, in the fixed, editable words."""
+    if language.split("-", 1)[0].lower() == "ar":
+        for ours, theirs in _CHANGE_AR:
+            change = change.replace(ours, theirs)
+    return prompts.phrase(Phrase.CHANGE_READ_BACK, language).format(change=change)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +118,7 @@ class RunLog:
     # with every call
     order_changes: dict[str, str] = field(default_factory=dict)
     order_change_told: dict[str, str] = field(default_factory=dict)
+    read_back: str | None = None  # 27 Dec: the change of this turn that needs their yes, said in every case
     # 27 Dec (live check): a tool could not use the buyer's answer (cartons we cannot count, a date that has
     # passed) or needs their yes: this reply's question stands, also when a recent reply asked much the same
     ask_again: bool = False

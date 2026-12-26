@@ -13,7 +13,7 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from kx.agents.graphs.conversation import build_conversation_agent
 from kx.agents.graphs.deal import BuyerAsk, LineAsk, build_deal_graph
@@ -114,9 +114,12 @@ def ctx_for(gw: FakeCrmGateway, role: AiRole = AiRole.DEAL_CLOSER) -> AgentConte
     )
 
 
-async def say(gw: FakeCrmGateway, text: str, *script: Any) -> tuple[str, ScriptedChatModel]:
+async def say(
+    gw: FakeCrmGateway, text: str, *script: Any, history: list[BaseMessage] | None = None
+) -> tuple[str, ScriptedChatModel]:
     model = ScriptedChatModel(script=list(script))
-    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(gw))
+    state = {"text": text, "history": history or []}
+    out = await build_deal_graph(ModelSet(model)).ainvoke(state, context=ctx_for(gw))
     return out["reply"], model
 
 
@@ -320,7 +323,7 @@ async def test_a_figure_the_buyer_did_not_write_is_read_back(
         change_is_firm=True,
         change_lines=[LineAsk(line=2, quantity=D(quantity), quantity_in="unit")],
     )
-    await say(gw, words, ask, QUESTION)
+    await say(gw, words, ask, QUESTION, history=[AIMessage("15 units of the lid: shall we revise it?")])
     assert gw.changes == [OrderChange(lines=lines_of(lid=quantity), confirmed=confirmed)]
 
 
@@ -461,10 +464,12 @@ async def test_a_question_nobody_answered_goes_to_the_salesperson() -> None:
 
 
 # ---------------------------------------------------------------- the tool of a conversation role
-async def _tools(gw: FakeCrmGateway, words: str, *calls: tuple[str, dict[str, Any]]) -> list[str]:
+async def _tools(
+    gw: FakeCrmGateway, words: str, *calls: tuple[str, dict[str, Any]], before: tuple[BaseMessage, ...] = ()
+) -> list[str]:
     model = ScriptedChatModel(script=[*(tool_call(n, a) for n, a in calls), "Noted, thank you."])
     out = await build_conversation_agent(ModelSet(model)).ainvoke(
-        {"messages": [HumanMessage(words)]}, context=ctx_for(gw, AiRole.COMMUNICATION)
+        {"messages": [*before, HumanMessage(words)]}, context=ctx_for(gw, AiRole.COMMUNICATION)
     )
     return [str(m.content) for m in out["messages"] if isinstance(m, ToolMessage)]
 
@@ -527,7 +532,9 @@ async def test_two_lines_saved_side_by_side_are_one_change() -> None:
 
 async def test_the_save_tool_can_carry_the_buyers_yes() -> None:
     gw = FakeCrmGateway(quoted(pending_change=CHANGE))  # read back in an earlier message
-    await _tools(gw, "so 120 units", ("update_requirement", {"requirement": {"units": 120}}))
+    ours = AIMessage("That would be 120 units (60,000 pcs). Shall we revise your quotation?")
+    save = ("update_requirement", {"requirement": {"units": 120}})
+    await _tools(gw, "so 120 units", save, before=(HumanMessage("120 units?"), ours))
     assert gw.changes == [OrderChange(quantity=D(120))]
 
 

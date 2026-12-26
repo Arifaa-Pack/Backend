@@ -28,7 +28,6 @@ buyer's next order; anything else is answered as usual, so the chat never stops.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -49,7 +48,15 @@ from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext, OfferMade
 from kx.agents.runtime.middleware import today_fact
-from kx.agents.tools.order_change import packs, pieces_per_unit, whole_units
+from kx.agents.tools.order_change import (
+    Counted,
+    figures,
+    in_line_price,
+    in_line_units,
+    packs,
+    read_back_heard,
+    rolls_of,
+)
 from kx.core.causes import FIXES
 from kx.core.contracts import (
     AllowedPrice,
@@ -84,7 +91,6 @@ _TRADE: dict[str, str] = {
 # §5 / §7A.1 (4 Dec audit): the price is countered and agreed only while the quote is discussed; after the
 # final quote (READY_TO_CLOSE and later) reopening it is the salesperson's move
 _DISCUSSED: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION})
-_FIGURE: Final = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 _HISTORY_TURNS: Final = 8  # #326: the reading carries only the facts it needs
 _TURN_CHARS: Final = 400
 _SUMMARY_CHARS: Final = 600
@@ -114,12 +120,15 @@ _READ: Final = (
     "- other: anything else, such as a question about our products, factory or company.\n"
     "ask_unit_price: the price the buyer proposed for one unit or one piece, ONLY if they wrote that "
     "number; price_per: 'unit' when that price is for one unit (one pack of the quoted pieces, the way our "
-    "quotation prices it), 'piece' when it is for a single piece; ask_total: the amount the buyer proposed "
-    "for the whole order instead of a price per unit (for example 'I can pay 18 for all of it'), ONLY if "
-    "they wrote that number, and then ask_unit_price stays empty; ask_quantity: the quantity the buyer "
-    "stated, as they wrote it, only if they stated one; quantity_in: 'unit' when it counts units (packs), "
-    "'piece' when it counts single pieces. A quantity they put as a difference to our quotation ('5 more "
-    "units', 'double it', 'half of that') is worked out from the quoted one: 12 units and '5 more' is 17. "
+    "quotation prices it), 'piece' when it is for a single piece, 'kg' or 'roll' when it is for that; "
+    "ask_total: the amount the buyer proposed for the whole order instead of a price per unit (for example "
+    "'I can pay 18 for all of it'), ONLY if they wrote that number, and then ask_unit_price stays empty; "
+    "ask_quantity: the quantity the buyer stated, as they wrote it, only if they stated one; quantity_in: "
+    "'unit' when it counts units (packs), "
+    "'piece' when it counts single pieces, 'kg', 'roll' or 'carton' when it counts those; null when our "
+    "quotation counts kg and they give a bare number ('make it 60'). A quantity they put as a difference to "
+    "our quotation ('5 more units', 'double it', 'half of that') is worked out from the quoted one: 12 units "
+    "and '5 more' is 17. "
     "basis (counter only): what the buyer "
     "clearly commits to in return besides a bigger quantity: repeat_order (regular or repeat orders), "
     "firm_order (a firm "
@@ -216,8 +225,10 @@ class LineAsk(BaseModel):
 
     line: int = Field(description="The line's number in our quotation")
     quantity: Decimal = Field(description="The new quantity of this line")
-    quantity_in: Literal["unit", "piece"] | None = Field(
-        default=None, description="'unit' when quantity counts units (packs), 'piece' for single pieces"
+    quantity_in: Counted | None = Field(
+        default=None,
+        description="'unit' when quantity counts units (packs), 'piece' for single pieces, 'kg', 'roll' or "
+        "'carton' when it counts those",
     )
 
 
@@ -230,8 +241,9 @@ class BuyerAsk(BaseModel):
     )
     # #362 (26 Dec, the units standard): what the price and the quantity count, as the buyer wrote them; the
     # graph turns both into the quotation line's own unit (`_in_line_unit`), never the model
-    price_per: Literal["unit", "piece"] | None = Field(
-        default=None, description="'unit' when ask_unit_price is for one unit (pack), 'piece' for one piece"
+    price_per: Literal["unit", "piece", "kg", "roll"] | None = Field(
+        default=None,
+        description="'unit' when ask_unit_price is for one unit (pack), 'piece' for one piece, 'kg', 'roll'",
     )
     # 19 Dec (live test: the buyer's target "18" never reached the ladder): a total for the whole order; the
     # graph turns it into a price per unit (`_from_total`), never the model
@@ -239,8 +251,10 @@ class BuyerAsk(BaseModel):
         default=None, description="The amount the buyer proposed for the whole order, if written as a total"
     )
     ask_quantity: Decimal | None = Field(default=None, description="The quantity the buyer stated, if any")
-    quantity_in: Literal["unit", "piece"] | None = Field(
-        default=None, description="'unit' when ask_quantity counts units (packs), 'piece' for single pieces"
+    quantity_in: Counted | None = Field(
+        default=None,
+        description="'unit' when ask_quantity counts units (packs), 'piece' for single pieces, 'kg', 'roll' "
+        "or 'carton' when it counts those",
     )
     currency: str | None = None
     change_type: ChangeType | None = Field(
@@ -353,7 +367,7 @@ def _worked_out(ask: BuyerAsk, text: str, ctx: AgentContext) -> bool:
     """A quantity the buyer did not write ("5 more units", "double it", "fifteen"): the model worked it out,
     so it is read back before it changes a quotation, as a price they never wrote is dropped (`_grounded`).
     The figures of our quotation and of the change we read back are known to both sides."""
-    known = {_figure(m.group()) for m in _FIGURE.finditer(f"{text}\n{ctx.deal.pending_change or ''}")}
+    known = figures(f"{text}\n{ctx.deal.pending_change or ''}")
     if (quote := ctx.deal.latest_quote) is not None:
         known |= {ln.quantity for ln in quote.lines}
     named = [c.quantity for c in ask.change_lines]
@@ -362,36 +376,68 @@ def _worked_out(ask: BuyerAsk, text: str, ctx: AgentContext) -> bool:
     return any(quantity not in known for quantity in named)
 
 
-def _figure(written: str) -> Decimal:
-    return Decimal(written.replace(",", ""))
+def _kg_or_rolls(ask: BuyerAsk, ctx: AgentContext) -> bool:
+    """#363 (27 Dec): a bare figure ("make it 60") for foil quoted in kg that was asked for in rolls: read
+    back before it changes anything."""
+    if ask.change_lines:
+        return any(c.quantity_in is None and rolls_of(ctx.deal, c.line) for c in ask.change_lines)
+    return ask.ask_quantity is not None and ask.quantity_in is None and bool(rolls_of(ctx.deal, None))
 
 
 def _in_line_unit(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
-    """#362 (26 Dec, the units standard): the CRM judges a price per unit of the quotation line and a
-    quantity in its units. Units of N pieces: a price the buyer named per piece is multiplied by N (exact
-    Decimal), a quantity in pieces becomes the whole units that hold it (rounded up, as the CRM counts it).
-    A line in pieces (issued before): as read. Several lines count each in its own unit; without a line, in
-    the unit they all share, else as read (`_for_a_person`)."""
-    ask = _of_the_only_line(ask, ctx)
-    per = pieces_per_unit(ctx.deal, None)
+    """#362 (26 Dec, the units standard) / #363: the CRM judges a price per unit of the quotation line and a
+    quantity in its units (`in_line_units`, `in_line_price`: exact Decimal, never the model). Several lines
+    count each in its own unit; without a line, in the unit they all share, else as read (`_for_a_person`).
+    What our own figures cannot turn into it goes to the salesperson in the buyer's words (§13)."""
+    ask, deal = _of_the_only_line(ask, ctx), ctx.deal
     update: dict[str, Any] = {}
-    if per > 1 and ask.ask_unit_price is not None and ask.price_per == "piece":
-        update["ask_unit_price"] = ask.ask_unit_price * per
-    if per > 1 and ask.ask_quantity is not None and ask.quantity_in == "piece":
-        update["ask_quantity"] = whole_units(ask.ask_quantity, per)
+    if ask.ask_unit_price is not None:
+        update["ask_unit_price"] = in_line_price(deal, ask.ask_unit_price, ask.price_per)
+    if ask.ask_quantity is not None:
+        update["ask_quantity"] = in_line_units(deal, None, ask.ask_quantity, ask.quantity_in)
+    lines = [in_line_units(deal, c.line, c.quantity, c.quantity_in) for c in ask.change_lines]
+    if None in update.values() or None in lines:
+        return _in_their_words(ask)
+    update = {key: value for key, value in update.items() if value != getattr(ask, key)}
+    if "ask_quantity" in update:
         update["quantity_in"] = "unit"
-    if ask.change_lines:
-        update["change_lines"] = [_line_in_units(c, ctx) for c in ask.change_lines]
+    if any(line.quantity != quantity for line, quantity in zip(ask.change_lines, lines, strict=True)):
+        update["change_lines"] = [
+            line.model_copy(update={"quantity": quantity, "quantity_in": "unit"})
+            for line, quantity in zip(ask.change_lines, lines, strict=True)
+        ]
     if update:
-        log.info("deal.ask_in_units", pieces_per_unit=per, converted=sorted(update))
+        log.info("deal.ask_in_units", converted=sorted(update))
     return ask.model_copy(update=update) if update else ask
 
 
-def _line_in_units(c: LineAsk, ctx: AgentContext) -> LineAsk:
-    if c.quantity_in != "piece":
-        return c
-    quantity = whole_units(c.quantity, pieces_per_unit(ctx.deal, c.line))
-    return c.model_copy(update={"quantity": quantity, "quantity_in": "unit"})
+def _in_their_words(ask: BuyerAsk) -> BuyerAsk:
+    """ "5 cartons" of an item whose carton nobody counted yet, a price per roll without its weight: the whole
+    message is a change request for the salesperson. A message that changes nothing is read as it is."""
+    if ask.intent not in ("counter", "accept", "change") and ask.change_answer != "yes":
+        return ask
+    log.info("deal.count_not_known", quantity_in=ask.quantity_in, price_per=ask.price_per)
+    counted = ask.ask_quantity is not None or bool(ask.change_lines)
+    return BuyerAsk(
+        intent="change",
+        change_type="quantity" if counted else "other",
+        change_field="quantity" if counted else "price",
+        payment=ask.payment,
+        about_open_request=ask.about_open_request,
+    )
+
+
+def _yes_to_the_change(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
+    """27 Dec: "yes ok, go ahead" to the change we read back, filed as an agreement: it agrees to the change,
+    never to the quotation the change replaces (the old terms were read back instead)."""
+    if not ctx.deal.pending_change or ask.change_answer != "yes" or ask.intent not in ("accept", "change"):
+        return ask
+    ours = {ctx.deal.latest_offer}
+    if (quote := ctx.deal.latest_quote) is not None:
+        ours |= {ln.unit_price for ln in quote.lines}
+    if ask.ask_unit_price is not None and ask.ask_unit_price not in ours:
+        return ask  # another price in the same breath: the CRM judges it
+    return ask.model_copy(update={"intent": "change", "ask_unit_price": None})
 
 
 def _of_the_only_line(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
@@ -455,8 +501,8 @@ def _quote_facts(ctx: AgentContext) -> str:
     out = [today_fact(d), f"Deal currency: {d.currency}."]
     if (quote := d.latest_quote) is not None:
         lines = "; ".join(  # #362: a line in units names its pieces and is priced per unit
-            f"{n}. {ln.description}: {_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} at "
-            f"{quote.currency} {plain(ln.unit_price)} {per_words(ln.pieces_per_unit, ln.unit)}"
+            f"{n}. {ln.description}: {_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)}{_rolls(ctx, n)} "
+            f"at {quote.currency} {plain(ln.unit_price)} {per_words(ln.pieces_per_unit, ln.unit)}"
             for n, ln in enumerate(quote.lines, start=1)
         )
         out.append(f"Our quotation has {len(quote.lines)} line(s): {lines}.")
@@ -469,6 +515,12 @@ def _quote_facts(ctx: AgentContext) -> str:
         seen = "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in d.allowed_prices)
         out.append(f"Amounts the buyer has seen from us: {seen}.")
     return " ".join(out)
+
+
+def _rolls(ctx: AgentContext, line_no: int) -> str:
+    """ " (50 rolls)" beside the kg of a foil line, so "5 rolls more" can be worked out."""
+    rolls = rolls_of(ctx.deal, line_no)
+    return "" if rolls is None else f" ({quantity_words(rolls, 1, 'rolls')})"
 
 
 def _reading_prompt(ctx: AgentContext, history: Sequence[BaseMessage]) -> str:
@@ -495,12 +547,24 @@ def _locked(ctx: AgentContext) -> bool:
 
 
 def _confirming(ctx: AgentContext, ask: BuyerAsk) -> bool:
-    """19 Dec: the buyer says yes to the terms we read back (the same price, or none named)."""
+    """19 Dec: the buyer says yes to the terms we read back: the same price and quantity, or none named
+    (27 Dec: "yes, but make it 120 units" locked the order at 100)."""
     return (
         ctx.deal.agreement == "to_confirm"
         and ask.intent == "accept"
         and ask.ask_unit_price in (None, ctx.deal.latest_offer)
+        and (ask.ask_quantity is None or ask.ask_quantity in _agreed(ctx))
     )
+
+
+def _agreed(ctx: AgentContext) -> set[Decimal]:
+    """The quantity of the terms we read back: what our newest offer was made for, else the quotation's (of
+    several lines, any of theirs)."""
+    quote = ctx.deal.latest_quote
+    quoted = {ln.quantity for ln in quote.lines} if quote is not None else set()
+    if (offered := ctx.deal.latest_offer_quantity) is None:
+        return quoted
+    return quoted | {offered} if len(quoted) > 1 else {offered}
 
 
 def _on_hold(ctx: AgentContext, ask: BuyerAsk) -> bool:
@@ -524,17 +588,18 @@ def _order_change(ctx: AgentContext, ask: BuyerAsk) -> OrderChange | None:
     if with_price and ask.needed_by is None and not ask.change_lines:
         return None if quote is not None else _named(ask)
     if ask.intent == "accept":
-        if quote is not None and ask.needed_by is None and not _but_another_quantity(quote, ask):
+        if quote is not None and ask.needed_by is None and not _but_another_quantity(ctx, quote, ask):
             return None  # the CRM judges the price and the larger quantity together
         return _named(ask, firm=True)
     return _named(ask)
 
 
-def _but_another_quantity(quote: QuoteView, ask: BuyerAsk) -> bool:
-    """ "OK, but ..." with another quantity than quoted: a smaller one on a quotation of one line (a larger
-    one is a trade), any other one on a quotation of several."""
+def _but_another_quantity(ctx: AgentContext, quote: QuoteView, ask: BuyerAsk) -> bool:
+    """ "OK, but ..." with another quantity than quoted (or than the terms we read back): a smaller one on a
+    quotation of one line (a larger one is a trade), any other one on a quotation of several."""
     if len(quote.lines) == 1:
-        return ask.ask_quantity is not None and ask.ask_quantity < quote.lines[0].quantity
+        ours = min(_agreed(ctx)) if ctx.deal.agreement == "to_confirm" else quote.lines[0].quantity
+        return ask.ask_quantity is not None and ask.ask_quantity < ours
     if ask.change_lines:
         return True  # the CRM knows when these are the quoted quantities
     return ask.ask_quantity is not None and ask.ask_quantity not in {ln.quantity for ln in quote.lines}
@@ -549,6 +614,17 @@ def _for_a_person(ctx: AgentContext, ask: BuyerAsk) -> bool:
     if ask.ask_quantity is None or ask.change_lines:
         return False
     return ask.ask_quantity <= 0 or (ask.quantity_in == "piece" and len(set(packs(ctx.deal))) > 1)
+
+
+def _as_they_know_it(ctx: AgentContext, change: OrderChange, state: DealState) -> OrderChange:
+    """27 Dec: a figure they did not write is no clear order, and naming a change once more is no yes to a
+    question that never reached them."""
+    if state.get("worked_out"):
+        change = change.model_copy(update={"confirmed": False})
+    waits = ctx.deal.pending_change
+    if waits and not change.confirmed and not read_back_heard(waits, state.get("history") or []):
+        change = change.model_copy(update={"first_mention": True})
+    return change
 
 
 def _with_price(ctx: AgentContext, ask: BuyerAsk) -> bool:
@@ -566,8 +642,15 @@ async def _also_change(
         return None
     settled = v.kind is CounterVerdictKind.ACCEPT or (v.change is not None and v.change.kind == "revision")
     change = change.model_copy(update={"confirmed": settled})
-    result = await ctx.gateway.change_order(ctx.deal_id, change, text, ctx.spec.role)
+    result = await _changed(ctx, change, text)
     return None if result.kind == "same" else result
+
+
+async def _changed(ctx: AgentContext, change: OrderChange, text: str) -> OrderChangeResult:
+    """The CRM's answer to a change; one that needs the buyer's yes is said in every case (`read_back`)."""
+    result = await ctx.gateway.change_order(ctx.deal_id, change, text, ctx.spec.role)
+    ctx.log.read_back = result.text if result.kind == "ask" else None
+    return result
 
 
 def _named(ask: BuyerAsk, *, firm: bool = False) -> OrderChange:
@@ -653,9 +736,24 @@ async def _and_the_rest(ctx: AgentContext, text: str, ask: BuyerAsk, reply: str)
     return f"{card.text} {reply}"
 
 
-async def _drop(models: ModelSet, ctx: AgentContext, text: str) -> _Reply:
+def _asks_more(ask: BuyerAsk, state: DealState) -> bool:
+    """27 Dec: "no, keep 100 units, but can you do AED 115?" got only the "no" answered: the CRM's offer never
+    reached the buyer, nor did a question, an agreement, a stop or another change in the same message."""
+    if state.get("verdict") is not None or state.get("confirmed"):
+        return True
+    if ask.intent == "change":
+        return bool(ask.change_else) or ask.change_type not in (None, "quantity", "delivery")
+    return ask.intent in ("counter", "accept", "question", "stop")
+
+
+async def _keep_as_sent(ctx: AgentContext) -> None:
     """#368: no to the change we read back: the quotation stays as we sent it."""
     await ctx.gateway.drop_change(ctx.deal_id, ctx.spec.role)
+    ctx.deal = ctx.deal.model_copy(update={"pending_change": None})
+
+
+async def _drop(models: ModelSet, ctx: AgentContext, text: str) -> _Reply:
+    """The message says only that "no"."""
     how = (
         "The buyer does not want the change: their quotation stays as we sent it. Confirm that in one short "
         "sentence and ask whether they would like to go ahead with it."
@@ -943,7 +1041,9 @@ async def _answer(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk,
             return await _by_verdict(models, ctx, text, ask, v, also=change)
         return await _by_change(models, ctx, text, ask, change)
     if ctx.deal.pending_change and ask.change_answer == "no":
-        return await _drop(models, ctx, text)
+        await _keep_as_sent(ctx)
+        if not _asks_more(ask, state):
+            return await _drop(models, ctx, text)
     if ctx.deal.revision_waiting and ask.intent in ("counter", "accept"):
         name = team_member(ctx.deal.salesperson_name, ctx.language)
         return _Reply(ctx.prompts.phrase(Phrase.REVISION_WAITING, ctx.language).format(name=name), fixed=True)
@@ -992,10 +1092,11 @@ def build_deal_graph(
         ctx = runtime.context
         text = state["text"]
         raw = await _reading(extract_model, ctx, text, state.get("history") or [])
-        worked_out = _worked_out(raw, text, ctx)
+        worked_out = _worked_out(raw, text, ctx) or _kg_or_rolls(raw, ctx)
         if worked_out:
             raw = raw.model_copy(update={"change_is_firm": False})
-        ask = _from_total(_in_line_unit(_normalised(_grounded(raw, text, ctx.deal.currency), text), ctx), ctx)
+        ask = _in_line_unit(_normalised(_grounded(raw, text, ctx.deal.currency), text), ctx)
+        ask = _yes_to_the_change(_from_total(ask, ctx), ctx)
         quote = ctx.deal.latest_quote
         if ask.intent == "accept" and ask.ask_unit_price is None and quote and len(quote.lines) == 1:
             # 19 Dec (live test, Q-2026-00003 v3): "ok" agrees to our LATEST offer, not the first quoted price
@@ -1026,10 +1127,10 @@ def build_deal_graph(
         if _locked(ctx) or _on_hold(ctx, ask):  # 19 Dec: no new round on a locked order
             return {"verdict": None}
         change = _order_change(ctx, ask)  # #368: one revision, after the buyer's yes
-        if change is not None and state.get("worked_out"):
-            change = change.model_copy(update={"confirmed": False})
+        if change is not None:
+            change = _as_they_know_it(ctx, change, state)
         if change is not None and not _with_price(ctx, ask):
-            result = await ctx.gateway.change_order(ctx.deal_id, change, state["text"], ctx.spec.role)
+            result = await _changed(ctx, change, state["text"])
             if result.kind != "same" or ask.intent == "change":
                 return {"verdict": None, "change": result.model_dump(mode="json")}
         return await _judge(ctx, state["text"], ask, change)

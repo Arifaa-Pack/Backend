@@ -111,6 +111,28 @@ async def test_a_yes_with_a_date_keeps_the_quantity_the_price_was_for(
     assert await _on_deal(gw, deal_id) == [(D(140), D(70_000))]
 
 
+async def test_a_yes_with_the_first_quantity_is_our_salespersons_call(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec: "yes, but only 100 units" to 140 units at AED 121.67: no price of ours fits it, and a later
+    "yes" must not lock the 140."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _accepted_140(gw, databases, deps)
+    ctx = await gw.deal_context(deal_id)
+    assert (ctx.latest_offer, ctx.latest_offer_quantity) == (D("121.67"), D(140))
+    await gw.read_back_terms(deal_id, CLOSER)
+    first = OrderChange(quantity=D(100), confirmed=True)
+    told = await gw.change_order(deal_id, first, "yes, but only 100 units", CLOSER)
+    assert told.kind == "person"
+    assert told.text == "100 units (50,000 pcs), not the 140 units (70,000 pcs) of our last offer"
+    ((card, _),) = [(c, None) for c in await _cards(databases, deal_id)]
+    assert card is not None and (await _quoted(databases, deal_id))[0] == 1
+    assert (await gw.deal_context(deal_id)).agreement is None
+    with pytest.raises(RuleViolation) as refused:
+        await gw.mark_agreed(deal_id, CLOSER)
+    assert refused.value.extra["reason"] == "terms_not_read_back"
+
+
 async def test_a_quantity_they_did_not_repeat_is_read_back_first(databases: Databases, deps: CrmDeps) -> None:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _accepted_140(gw, databases, deps)  # the terms were not read back yet

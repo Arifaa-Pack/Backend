@@ -250,6 +250,9 @@ class DealContext(_Frozen):
     # the newest offer per piece the CRM made on the issued quote (a price the buyer was already told); an
     # agreement in words ("ok, deal") is to this price, never to the first quoted one
     latest_offer: Decimal | None = None
+    # 27 Dec: the quantity that offer was made for, as the quotation line counts it ("121.67 for 140 units"):
+    # a yes that names another quantity is no yes to it
+    latest_offer_quantity: Decimal | None = None
     salesperson_phone: str | None = None  # 19 Dec (Q1): the salesperson's work phone from the CRM
     # #368 (26 Dec): the change to the quotation we read back to the buyer and that waits for their yes, and
     # what the revised quotation waiting for our salesperson's approval says (never its price); in words
@@ -415,7 +418,8 @@ class OrderChange(_Frozen):
     `quantity` when no line is named. `confirmed`: they clearly told us to make the change (never a question
     or a maybe); nothing named and confirmed = yes to the change we read back. `instead`: they do not want
     what we read back, only what this names ("no, only the lid"). `first_mention`: nothing waited for their
-    yes when they wrote this, so it can never be that yes, however often the AI saves it."""
+    yes when they wrote this, or our question never reached them (27 Dec), so it can never be that yes,
+    however often the AI saves it."""
 
     quantity: Decimal | None = Field(default=None, gt=0)
     lines: tuple[LineQuantity, ...] = ()

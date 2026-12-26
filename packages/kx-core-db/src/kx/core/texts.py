@@ -477,6 +477,15 @@ _define(
     ar="شكراً لك — نقوم بتحديث عرض الأسعار بهذا التغيير، وسيرسله لك {name} قريباً.",
 )
 _define(
+    "ai.change_read_back",
+    "ai",
+    "You would like to change your quotation: {change}. Shall we revise it for you?",
+    "#368 (27 Dec): the question before a quotation is revised, in fixed words, when the AI's own reply did "
+    "not come within the website's time limit or every model failed: the buyer always reads the change "
+    "before a yes counts. {change} = the new quantity or date.",
+    ar="تودّ تعديل عرض الأسعار: {change}. هل نحدّثه لك؟",
+)
+_define(
     "ai.revision_waiting",
     "ai",
     "Your revised quotation is with {name} for approval; you'll get it shortly, with its price.",

@@ -15,8 +15,8 @@ repeated questions."
    quotation's quantity (27 Dec: "yes, but deliver by 20 February" made it 100 units at the price for 140).
 
 What the CRM cannot price from the list (below the minimum order, outside the tiers, priced by hand), a line
-that is not clear and a date our salesperson already answered go to the salesperson as a change request card
-(§13). The buyer's own price is never used (Q3).
+that is not clear, a date our salesperson already answered and the quotation's own quantity after an offer
+made for more go to the salesperson as a change request card (§13). The buyer's own price is never used (Q3).
 """
 
 from __future__ import annotations
@@ -211,6 +211,8 @@ async def change_order(
             )
         needed_by = None
     if not quantities and needed_by is None:
+        if (less := await _less_than_offered(session, version, rows, named)) is not None:
+            return await _person(session, deps, deal, "quantity", words=words, asked=less, actor=actor)
         deal.pending_change = None
         return OrderChangeResult(kind="same", text=_as_quoted(version, rows))
     ours = await _offered(session, version, rows, quantities, settled)
@@ -256,6 +258,21 @@ async def _offered(
         return {}
     offer = await quotes.newest_offer(session, version)
     return {main.line_no: offer.quantity} if offer is not None and offer.quantity > main.quantity else {}
+
+
+async def _less_than_offered(
+    session: AsyncSession, version: QuoteVersion, rows: list[_Row], named: Mapping[int, Decimal]
+) -> str | None:
+    """The buyer wants the quantity of the quotation, but our newest price was made for more ("yes, but only
+    100 units" to 140 units at a better price): neither that price nor a plain yes fits, so our salesperson
+    decides (27 Dec: the order was locked at 140)."""
+    main = rows[0][0]
+    if version.status not in ISSUED or named.get(main.line_no) != main.quantity:
+        return None
+    offer = await quotes.newest_offer(session, version)
+    if offer is None or offer.quantity <= main.quantity:
+        return None
+    return f"{_amount(main, main.quantity)}, not the {_amount(main, offer.quantity)} of our last offer"
 
 
 async def _priced_from_the_list(
@@ -360,8 +377,10 @@ async def _person(
     asked: str,
     actor: Actor,
 ) -> OrderChangeResult:
-    """§13: the salesperson gets the card with the buyer's words; the AI promises nothing itself."""
+    """§13: the salesperson gets the card with the buyer's words; the AI promises nothing itself. Terms read
+    back before are no longer what a later "yes" agrees to."""
     deal.pending_change = None
+    deal.terms_read_back_version_id = None
     if not words.strip():
         raise RuleViolation("a change request needs the buyer's words", reason="no_words")
     field = "quantity" if type == "quantity" else "delivery_time"

@@ -33,6 +33,14 @@ _FIGURE: Final = re.compile(
     r"\d[\d,.]*\s*(?:pcs|pieces?|units?|rolls?|cartons?|kgs?|g|ml|cc|cm|mm|قطعة|وحدة)\b|\d{1,3}(?:,\d{3})+",
     re.IGNORECASE,
 )
+# 27 Dec: "1000 pieces" matched the packing in "83120-ARF-1X1000-PCS" and counted as the buyer's choice. How a
+# unit is packed ("1*1000 PCS") and how many they want are no product numbers; a size ("750 ml") may be one
+_PACKED: Final = re.compile(r"\d+(?:\.\d+)?\s*[x\u00d7*]\s*\d+(?:\.\d+)?", re.IGNORECASE)
+_COUNTED: Final = re.compile(
+    r"\d[\d,.]*\s*-?\s*(?:pcs|pieces?|units?|rolls?|cartons?|kgs?|قطعة|قطع|وحدة|وحدات|كرتون|كراتين|رول|كيلو|كجم)\b"
+    r"|\d{1,3}(?:,\d{3})+",
+    re.IGNORECASE,
+)
 _TURNS: Final = 6  # how much of the chat the reading sees
 CHOICE_READ: Final = (
     "You read a chat between a sales assistant and a buyer. The assistant is about to save this product as "
@@ -76,8 +84,8 @@ def nothing_left(patch: RequirementPatch) -> bool:
 
 
 async def _chosen(ctx: AgentContext, patch: RequirementPatch, messages: Sequence[BaseMessage]) -> bool:
-    numbers = _numbers(f"{patch.product_sku} {patch.product_text or ''}")
-    if numbers & (_numbers(_said(messages)) | _on_their_screen(ctx)):
+    numbers = _product_numbers(f"{patch.product_sku} {patch.product_text or ''}")
+    if numbers & (_product_numbers(_said(messages)) | _on_their_screen(ctx)):
         return True
     offered = _offered(messages)
     if numbers and numbers == numbers & offered and len(offered) == 1:
@@ -94,6 +102,11 @@ def _digits(text: str) -> str:
 
 def _numbers(text: str) -> set[str]:
     return set(_NUMBER.findall(_digits(text)))
+
+
+def _product_numbers(text: str) -> set[str]:
+    """The numbers in a text without its packings and quantities."""
+    return _numbers(_COUNTED.sub(" ", _PACKED.sub(" ", _digits(text))))
 
 
 def _said(messages: Sequence[BaseMessage]) -> str:

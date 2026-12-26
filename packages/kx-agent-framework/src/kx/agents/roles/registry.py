@@ -47,6 +47,7 @@ class Phrase(StrEnum):
     QUOTE_REJECTED = "quote_rejected"
     CHANGE_REQUEST = "change_request"  # §13.1: "... updated quotation within {hours} working hours"
     QUESTION_PASSED = "question_passed"  # #376: a fact the AI does not know, with the salesperson now
+    CHANGE_READ_BACK = "change_read_back"  # #368: the change read back, when the AI's reply never came
     REVISED_QUOTE = "revised_quote"  # #368: the buyer confirmed a change, one revised quote after approval
     REVISION_WAITING = "revision_waiting"  # #368: price talk while the revised quote waits for approval
     HANDOVER_ACK = "handover_ack"  # §14.6: outside working hours on a handed-over deal

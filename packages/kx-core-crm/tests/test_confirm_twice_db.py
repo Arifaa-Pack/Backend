@@ -41,6 +41,7 @@ async def test_the_final_quote_waits_for_the_buyers_yes_to_the_terms_read_back(
     await gw.read_back_terms(deal_id, AI)
     ctx = await gw.deal_context(deal_id)
     assert (ctx.agreement, ctx.latest_offer) == ("to_confirm", D("0.25"))
+    assert ctx.latest_offer_quantity == D(50_000)
     assert ctx.salesperson_phone == "+971501110003"  # the deal's salesperson's work phone (Q1)
 
     await gw.mark_agreed(deal_id, AI)  # the buyer's yes

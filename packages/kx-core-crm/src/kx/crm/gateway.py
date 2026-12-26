@@ -691,6 +691,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         other_open_deals=await deal_svc.other_open_deals(s, deal),  # #115 (D6b)
         agreement=await negotiation.agreement_state(s, deal),  # 19 Dec: confirm twice, then locked
         latest_offer=terms[1] if terms is not None else None,
+        latest_offer_quantity=terms[2] if terms is not None else None,
         salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
         pending_change=await order_changes.pending_text(s, deal),  # #368: read back, waits for their yes
         revision_waiting=await order_changes.revision_waiting(s, deal),

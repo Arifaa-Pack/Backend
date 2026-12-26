@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Final
 
 from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.tools import BaseTool
 
 from kx.agents.roles.registry import Phrase, team_member
@@ -105,8 +105,14 @@ async def update_requirement(
     requirement, which = await only_chosen(ctx, requirement, runtime.state)  # #380
     if which is not None and nothing_left(requirement):
         return which
+    if which is not None and any(r.product_sku for r in ctx.deal.requirements):
+        # 27 Dec: "5 units please" to two products we offered went to the product they already had
+        return (
+            f"{which} Nothing else was saved either: save what they said together with the one they choose."
+        )
     try:
-        if (told := await change_quotation(ctx, requirement, _buyer_words(runtime))) is not None:
+        words, before = _buyer_words(runtime), _before(runtime)
+        if (told := await change_quotation(ctx, requirement, words, before)) is not None:
             return told
         saved = await save_line(ctx, requirement, all_enquiries=all_enquiries)
     except RuleViolation as exc:
@@ -417,6 +423,13 @@ def _buyer_words(runtime: Runtime) -> str:
     """The buyer's latest message in this turn (the agent state's last human message)."""
     messages = runtime.state.get("messages", []) if isinstance(runtime.state, dict) else []
     return next((m.text for m in reversed(messages) if isinstance(m, HumanMessage)), "")
+
+
+def _before(runtime: Runtime) -> list[BaseMessage]:
+    """The chat before the buyer's latest message: what they have read of us (a draft of this turn is not)."""
+    messages = runtime.state.get("messages", []) if isinstance(runtime.state, dict) else []
+    latest = max((n for n, m in enumerate(messages) if isinstance(m, HumanMessage)), default=0)
+    return list(messages[:latest])
 
 
 def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:

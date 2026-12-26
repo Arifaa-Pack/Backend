@@ -57,7 +57,13 @@ from kx.agents.runtime.contact_check import (
     history_line,
     shown_in,
 )
-from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
+from kx.agents.runtime.context import (
+    AgentContext,
+    GuardEventRecord,
+    PriceCheck,
+    RunLog,
+    read_back_line,
+)
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.next_step import (
     BEFORE_QUOTE,
@@ -1461,19 +1467,31 @@ class AgentService:
             cause="website_turn_slow",
             fix=FIXES["website_turn_slow"],
         )
+        return self._fallback(ctx, ctx.deal)
+
+    def _fallback(self, ctx: AgentContext, deal: DealContext) -> str:
+        """The fallback line and the next question; a change read back asks its own (#368)."""
         line = self._fallback_line(ctx)
+        if ctx.log.read_back is not None:
+            return line
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
         return with_next_question(
-            line, ctx.deal, ctx.channel, self.prompts, ctx.language, topic=topic, lately=ctx.asked_lately
+            line, deal, ctx.channel, self.prompts, ctx.language, topic=topic, lately=ctx.asked_lately
         )
 
     def _fallback_line(self, ctx: AgentContext) -> str:
         """The safe line; #243 (17 Dec live test): when the CRM made a counter-offer during this turn, the
         offer in fixed words instead, so the buyer never accepts "your last offer" without having read it.
         27 Dec (live check): the same for a quotation requested in this turn; the buyer had given everything
-        and read only the safe line."""
+        and read only the safe line. And for a change noted on their quotation: it waits for their yes, so
+        they must have read it."""
+        change = ctx.log.read_back
+        asked = read_back_line(self.prompts, ctx.language, change) if change is not None else None
         if ctx.log.offer is not None and not ctx.log.blocked:
-            return ctx.log.offer.line(self.prompts, ctx.language)
+            offer = ctx.log.offer.line(self.prompts, ctx.language)
+            return f"{offer} {asked}" if asked is not None else offer
+        if asked is not None:
+            return asked
         if ctx.log.quote_requested:
             return self.prompts.phrase(Phrase.QUOTE_IN_PREPARATION, ctx.language)
         return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
@@ -1496,11 +1514,7 @@ class AgentService:
         except Exception:  # the safe reply must not fail: the deal as the turn started
             log.warning("agents.safe_reply_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
             deal = ctx.deal
-        line = self._fallback_line(ctx)
-        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
-        return with_next_question(
-            line, deal, ctx.channel, self.prompts, ctx.language, topic=topic, lately=ctx.asked_lately
-        ), "handoff"
+        return self._fallback(ctx, deal), "handoff"
 
     async def _execute(
         self,
