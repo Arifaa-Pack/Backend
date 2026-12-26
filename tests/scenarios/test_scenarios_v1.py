@@ -280,7 +280,7 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
     assert cr[1] == [
         {
             "field": "delivery_time",
-            "current": "10–14 working days after order confirmation",
+            "current": "By 31 January 2027",  # #368: the quotation carries the date the buyer asked for
             "requested": "5 days",
         }
     ]
