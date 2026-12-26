@@ -111,6 +111,7 @@ async def test_a_price_lists_start_date_can_be_changed_for_all_its_quantities(
             name="Valid from",
             category_code=LIST_CATEGORY,
             is_quotable=False,
+            carton_qty=500,
         )
         s.add(product)
         await s.flush()
@@ -136,6 +137,7 @@ async def test_a_price_lists_start_date_can_be_changed_for_all_its_quantities(
             )
         ).scalar_one()
         assert audit["tiers_moved"] == 2
+        assert audit["pieces_per_unit"] == 500  # #362: the history knows its quantities are units
 
     # the only price list cannot start later: the item would have no price until then
     r = await client.patch(f"/v1/price-tiers/{first['id']}", json={"valid_from": "2099-01-01"})

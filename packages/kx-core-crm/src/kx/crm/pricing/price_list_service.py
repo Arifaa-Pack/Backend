@@ -134,6 +134,7 @@ def _snapshot(t: ProductPriceTier) -> dict[str, Any]:
         "max_qty": t.max_qty,
         "list_price": t.list_price,
         "min_price": t.min_price,
+        "pieces_per_unit": t.pieces_per_unit,  # #362: the history says "10 units", not a bare 10
         "valid_from": t.valid_from,
     }
 
