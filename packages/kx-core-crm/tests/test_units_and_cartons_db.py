@@ -12,12 +12,15 @@ from decimal import Decimal as D
 import pytest
 from conftest import Seed, new_phone
 from sqlalchemy import select
+from test_flow_db import SARA
 
 from kx.core.contracts import AiRole, RequirementPatch
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.settings import LogicalDb
+from kx.crm._shared.journal import Actor
 from kx.crm.catalogue.items import pieces_per_pack
+from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 from kx.crm.models import DealRequirement, Product
@@ -190,6 +193,35 @@ async def test_cartons_are_counted_again_when_the_quantity_changes(
     line = await _line(gw, deal)
     # the carton they agreed stays, the number of cartons follows (rounded up)
     assert (line.carton_units, line.cartons, line.carton_plan) == (D(20), 31, "confirmed")
+
+
+async def test_a_deal_entered_by_hand_says_what_its_quantity_counts(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """27 Dec (review): the New deal form asked for pieces and sent the bare number, read as units: 5,000
+    pieces became 5,000 units (2,500,000 pieces) as soon as the salesperson picked the item."""
+    await _packed(databases, seed.product_sku, "1*500 PCS")
+    gw = CrmGatewayImpl(databases, deps)
+    by_hand = {"name": "Walk-in", "company": None, "email": None, "product_sku": None}
+    place = {"delivery_country": "AE", "delivery_city": "Dubai"}
+    for unit, units in (("pcs", D(10)), ("units", D(5000)), (None, D(5000))):
+        async with databases.transaction(LogicalDb.CRM) as s:
+            deal, _ = await deals.create_manual_deal(
+                s,
+                product_text="750 ml container",
+                phone=new_phone(),
+                quantity=D(5000),
+                unit=unit,
+                actor=Actor.user(SARA),
+                now=deps.now(),
+                **by_hand,
+                **place,
+            )
+            deal_id = deal.id
+        line_id = (await _line(gw, deal_id)).requirement_id
+        patch = RequirementPatch(requirement_id=line_id, product_sku=seed.product_sku)
+        await gw.update_requirement(deal_id, patch, AI)
+        assert await _stored(databases, line_id) == (units, 500), unit
 
 
 async def test_a_newer_quantity_replaces_one_that_still_waits_for_its_unit(

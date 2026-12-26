@@ -42,6 +42,7 @@ from kx.crm.deals import followups, reminders, takeover
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
+from kx.crm.quotes import service as quotes
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("price_list")]
 CRM = LogicalDb.CRM
@@ -93,6 +94,28 @@ async def test_a_question_is_one_card_and_never_holds_the_price_talk(
     assert len({n["key"] for n in notices}) == 1  # the staff hear it at most once an hour
     waiting = (await gw.deal_context(deal_id)).team_questions
     assert waiting == (TeamQuestion(asked=f"{CAPACITY}; Do you have BRC?"),)
+
+
+async def test_a_new_quotation_never_closes_a_question(databases: Databases, deps: CrmDeps) -> None:
+    """27 Dec (review): "Revise" on the deal page took the open question as the card it answers; approving the
+    revision closed it, and the buyer never got the answer the AI had promised."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    await approve_and_send(databases, deps, deal_id)
+    ref = await _ask(gw, deal_id, CAPACITY)
+    async with databases.transaction(CRM) as s:
+        edits = quotes.QuoteEdits(delivery_place="Dubai")
+        revised = await quotes.revise_quote(s, deps, deal_id, edits, SARA_ACTOR)
+        for close in (change_requests.link_revision, change_requests.resolve):
+            with pytest.raises(RuleViolation) as refused:
+                await close(s, deps, ref, revised.id, SARA)
+            assert refused.value.extra["reason"] == "question_needs_answer"
+    await approve_and_send(databases, deps, deal_id)
+    async with databases.transaction(CRM) as s:
+        card = await s.get(m.ChangeRequest, ref)
+        assert card is not None and card.status == "open"
+        answered = await change_requests.answer(s, deps, ref, ANSWER, SARA)
+        assert answered.status == "resolved"
 
 
 async def test_the_salespersons_answer_reaches_the_buyer_and_stays_a_fact(

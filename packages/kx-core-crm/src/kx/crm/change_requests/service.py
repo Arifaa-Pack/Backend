@@ -305,6 +305,16 @@ def _ensure_open(cr: ChangeRequest) -> None:
         raise Conflict(f"change request is already {cr.status}")
 
 
+def _ensure_quote_answers(cr: ChangeRequest) -> None:
+    """#376: the buyer was told our team will answer the question. A new quotation that closed the card would
+    end its reminders with the buyer still waiting, so a question is answered or declined."""
+    if cr.type == "question":
+        raise RuleViolation(
+            "this card is the buyer's question: answer it or decline it; a new quotation does not answer it",
+            reason="question_needs_answer",
+        )
+
+
 async def start(session: AsyncSession, deps: CrmDeps, cr_id: uuid.UUID, p: Principal) -> ChangeRequest:
     """Open -> In progress (the salesperson picked it up)."""
     cr, deal = await _card(session, cr_id)
@@ -332,6 +342,7 @@ async def link_revision(
     cr, deal = await _card(session, cr_id)
     await access.check_edit(session, p, deal)
     _ensure_open(cr)
+    _ensure_quote_answers(cr)
     version = await session.get(QuoteVersion, version_id)
     quote = await session.get(Quote, version.quote_id) if version else None
     if version is None or quote is None or quote.deal_id != deal.id:
@@ -417,6 +428,7 @@ async def resolve(
     cr, deal = await _card(session, cr_id)
     await access.check_edit(session, p, deal)
     _ensure_open(cr)
+    _ensure_quote_answers(cr)
     version = await session.get(QuoteVersion, version_id)
     quote = await session.get(Quote, version.quote_id) if version else None
     if version is None or quote is None or quote.deal_id != deal.id or version.status not in _ISSUED:

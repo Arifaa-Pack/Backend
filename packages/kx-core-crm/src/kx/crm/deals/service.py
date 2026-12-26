@@ -1866,6 +1866,7 @@ async def create_manual_deal(
     company: str | None,
     product_sku: str | None,
     quantity: Decimal | None,
+    unit: str | None = None,
     delivery_country: str | None,
     delivery_city: str | None,
     actor: Actor,
@@ -1874,7 +1875,8 @@ async def create_manual_deal(
     """#103: a deal a salesperson enters by hand (a walk-in, a phone call, an exhibition) needs only a product
     description and one way to reach the buyer: it qualifies at once, BASIC (the salesperson prices it) or
     FULL when the product is a catalogue item with its quantity. A known phone or email finds the existing
-    contact; the deal is always a new one (a buyer may have several deals, #115)."""
+    contact; the deal is always a new one (a buyer may have several deals, #115). `unit` says what the
+    quantity counts: 5,000 pieces typed before the item is picked are not 5,000 units of 500 (#362)."""
     if not (phone or email):
         raise RuleViolation("give the buyer's phone or email", reason="channel")
     channel: Channel = "phone"  # contacts.source 'manual' (the person typed it, so it is not verified)
@@ -1893,6 +1895,7 @@ async def create_manual_deal(
             product_sku=product_sku,
             product_text=product_text,
             quantity=quantity,
+            unit=unit if quantity is not None else None,
             delivery_country=delivery_country,
             delivery_city=delivery_city,
         ),

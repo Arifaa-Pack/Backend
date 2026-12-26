@@ -332,6 +332,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             company=body.company,
             product_sku=body.product_sku,
             quantity=body.quantity,
+            unit=body.unit,
             delivery_country=body.delivery_country,
             delivery_city=body.delivery_city,
             actor=actor,

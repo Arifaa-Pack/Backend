@@ -137,7 +137,8 @@ def router(ctx: ApiContext) -> APIRouter:
 
     @r.post("/{cr_id}/revise", response_model=QuoteVersionOut, status_code=201)
     async def revise(cr_id: uuid.UUID, body: QuoteEditsIn, s: Session, p: Staff) -> QuoteVersionOut:
-        """ "Revise quote": a new version with the edits; approving it resolves the card (§13.3-4)."""
+        """ "Revise quote": a new version with the edits; approving it resolves the card (§13.3-4). 422
+        `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376)."""
         cr = await get_or_404(s, ChangeRequest, cr_id, f"change request {cr_id} not found")
         await access.check_edit(s, p, await deal_svc.get_deal(s, cr.deal_id))
         edits = body.to_edits(note=body.note or f"Change request ({cr.type})")

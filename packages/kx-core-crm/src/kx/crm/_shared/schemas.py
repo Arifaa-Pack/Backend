@@ -263,6 +263,12 @@ class ManualDealIn(BaseModel):
     company: str | None = Field(default=None, max_length=200)
     product_sku: str | None = Field(default=None, max_length=100, description="the catalogue code, if known")
     quantity: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    unit: str | None = Field(
+        default=None,
+        max_length=40,
+        description="what `quantity` counts: `pcs`, `units` (the item's packing) or `kg`; left out, it is "
+        "read as the item's units (#362)",
+    )
     delivery_country: str | None = Field(default=None, min_length=2, max_length=2)
     delivery_city: str | None = Field(default=None, max_length=200)
 

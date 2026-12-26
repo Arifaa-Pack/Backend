@@ -271,6 +271,8 @@ FIXES: Final[dict[str, str]] = {
     "past_time": "the reminder's time has passed (#378): ask the buyer for another day or time",
     "price_in_answer": "a price goes to the buyer on a quotation only (§11.1): take the amount out of the "
     "answer and revise the quotation",
+    "question_needs_answer": "the card is a buyer's question (#376): answer it on the card (POST /answer) or "
+    "decline it; to change the quotation, revise it on the deal, without this card",
     "past_date": "the delivery date is in the past (#373): ask the buyer for the date they mean, or clear it",
     "carton_unknown": "the item has no carton size, so cartons cannot be counted (#372): give the quantity "
     "in units or pieces, or fill the item's units per carton (Catalogue > Products)",
