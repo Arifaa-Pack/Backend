@@ -94,7 +94,7 @@ Quotes are built by the backend (§11.1); the AI never calculates or types a pri
 router's price, counter, agreement, payment and change words go; the model reads each message with the
 conversation's history and context (#301). What stays fixed: a message that is exactly STOP / UNSUBSCRIBE, with
 one confirm question before the stop (#302); the guards on the AI's own replies (#304, #311); the instant page
-moves (#305); the voice pause words (#307); the Telegram link check (#310); reading contact details. A money turn
+moves on a product number (#305, #379); the voice pause words (#307); the Telegram link check (#310); reading contact details. A money turn
 makes one strong-model call to read the buyer's intent and numbers, the backend's ladder sets the price and the
 fast model writes the reply (#326, target under 10 s); a website turn stops waiting after 25 s (#243).
 
@@ -155,7 +155,7 @@ one follow-up question (WP-H3); an empty site map counts as none and the instant
 card, form or tick boxes, and the buyer's own typed words are the channel consent (WP-H8, #176, #177, #306); one
 contact check in words, shown in the CRM as ✓✓ (#179); returning visitors known by a browser key (90 days) or a
 "continue the chat" link (30 days) (#182, #299). A product or family named opens its page and up to five products
-are listed (WP-H9, #293, #296, #305); short "thinking steps" stream while the AI works (#313); one AI-written
+are listed (WP-H9, #293, #296, #305; since 26 Dec a product number at once, the rest by the AI a little later, #379); short "thinking steps" stream while the AI works (#313); one AI-written
 greeting for a new visitor after about 40 s (#233, #308).
 
 ## 6. Paid / free switch

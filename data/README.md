@@ -27,6 +27,9 @@ pwsh data/load_data.ps1 -Project kxlocal          # PowerShell 7 on macOS / Linu
 | `-SkipChannels` | leave the channel accounts and templates out |
 | `-SalesEmail you@your-test-domain` | the test sales e-mail account (default: the stack's own sending address, `KX_AUTO_SES__FROM_ADDRESS` in its `.env`) |
 
+**On an empty stack create the staff first** (`live-test/RUN_FROM_SCRATCH.md` section 5): the ERP import tells the MD what
+it changed and stops with "no active MD user is configured" when there is none.
+
 Safe to run again: unchanged content stays, existing items are updated, an item that has a price keeps it, an
 existing channel or template is left alone. It takes about two minutes, most of it waiting for the worker.
 
@@ -65,10 +68,12 @@ was empty, and every page move the AI asked for was dropped ("unknown family").
 ### TEST data: replace before go-live
 
 - **Prices are made up, not Arifa's.** No real price list exists yet, so each for-sale item gets one of a few
-  fixed prices per piece (kg, roll, carton, packet), chosen by a hash of its PartNo without the variant number
-  (the clear and the black container share it): 1 to 9 packs that price, minimum 90% of it; 10 packs or more 94% of
-  it, minimum 84.6%. Nothing in them comes from a cost (#259). The 650 ml container keeps the figures the live
-  scenarios use (5,000 pcs or more: list 0.1127, minimum 0.1016 per piece; `live-test/scripts/live_scenarios.py`).
+  fixed prices, chosen by a hash of its PartNo without the variant number (the clear and the black container share
+  it). Since 26 Dec (#362) an item sold in packs of pieces is priced per unit of one pack, with tiers in units; a kg
+  pack (foil) or an item sold loose stays per kg or per piece. 1 to 9 units: that price, minimum 90% of it; 10 units
+  or more: 94% of it, minimum 84.6%. Nothing in them comes from a cost (#259). The 650 ml container (units of 500
+  pcs) keeps the figures the live scenarios use: 1 to 9 units AED 60.00, minimum 54.00; from 10 units AED 56.35,
+  minimum 50.80 (`live-test/scripts/live_scenarios.py`).
   For real prices, put Arifa's list in the same columns A-F (`sku, min_qty, max_qty, list_price, min_price,
   currency`) and run the loader; or a manager prices items in the CRM. The loader only prices items that have no
   price, so to replace test prices on a stack, change them in the CRM (or start from a fresh database).

@@ -2165,6 +2165,12 @@
                   "disabled": true
                 },
                 {
+                  "key": "visits",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
                   "key": "cursor",
                   "value": "",
                   "description": "optional",
@@ -2177,7 +2183,7 @@
                 }
               ]
             },
-            "description": "§20.3 deals board: by stage, with filters for salesperson, country, product and value (the current quote's total in AED). §7A.3 team board: `unassigned=true`, `escalated=true`. A salesperson sees only their own (and covered) deals (§3).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "§20.3 deals board: by stage, with filters for salesperson, country, product and value (the current quote's total in AED). §7A.3 team board: `unassigned=true`, `escalated=true`. A salesperson sees only their own (and covered) deals (§3). #367: a chat where nobody named a product yet is not listed (`visits=true` lists only those; a search with `q` finds them).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -2427,6 +2433,12 @@
                   "disabled": true
                 },
                 {
+                  "key": "visits",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                },
+                {
                   "key": "cursor",
                   "value": "",
                   "description": "optional",
@@ -2610,7 +2622,7 @@
                 "{{requirement_id}}"
               ]
             },
-            "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a quotation that still waits for approval follows the change (new figures, a fresh approval).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"units\": 1,\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\",\n  \"delivery_terms\": \"collect\",\n  \"units_per_carton\": 1\n}",
@@ -2656,7 +2668,7 @@
                 "{{requirement_id}}"
               ]
             },
-            "description": "Soft delete one product line of a deal (whoever may edit the deal).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "Soft delete one product line of a deal (whoever may edit the deal). #368 (26 Dec): a quotation that still waits for approval follows (without the line; withdrawn when it was the only one).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"QA test\"\n}",
@@ -4246,7 +4258,7 @@
                 "restore"
               ]
             },
-            "description": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them).\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200"
+            "description": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them; a product line comes back into a quotation that still waits for approval).\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -4498,7 +4510,7 @@
                 }
               ]
             },
-            "description": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -4636,7 +4648,7 @@
                 "{{tier_id}}"
               ]
             },
-            "description": "Manager (MFA): change a tier's prices or quantities (logged with old and new value).\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200\n\n**Changes data that cannot be put back** (changes a price tier): it runs only when `run_destructive` = yes, on a test stack.",
+            "description": "Manager (MFA): change a tier's prices or quantities (logged with old and new value). #364: a new `valid_from` moves the whole price list the tier belongs to (every quantity of the item in it).\n\n**Who may call it:** manager, md, admin + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200\n\n**Changes data that cannot be put back** (changes a price tier): it runs only when `run_destructive` = yes, on a test stack.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"list_price\": \"0.39\",\n  \"min_price\": \"0.34\"\n}",
@@ -6779,7 +6791,7 @@
                 "revise"
               ]
             },
-            "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (§13.3-4).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
+            "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (§13.3-4). 422 `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"lines\": [],\n  \"delivery_time_text\": \"10 working days (express, as the buyer asked)\"\n}",
@@ -6836,7 +6848,7 @@
                 "resolve"
               ]
             },
-            "description": "Close the change request as done: §13.4 \"Resolved (new version sent)\", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with \"Revise quote\" resolves the card by itself; a request answered without a new quote is declined.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "Close the change request as done: §13.4 \"Resolved (new version sent)\", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with \"Revise quote\" resolves the card by itself; a request that needs no new quote is answered (`/answer`) or declined.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"version_id\": \"{{version_id}}\"\n}",
@@ -6860,6 +6872,51 @@
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Answer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/change-requests/{{cr_id}}/answer",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "change-requests",
+                "{{cr_id}}",
+                "answer"
+              ]
+            },
+            "description": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is resolved. 422 `price_in_answer`: a price goes on a quotation.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answer\": \"QA test\",\n  \"tell_buyer\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
             {
               "listen": "test",
               "script": {

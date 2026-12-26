@@ -1511,7 +1511,7 @@
           "deals"
         ],
         "summary": "List Deals",
-        "description": "\u00a720.3 deals board: by stage, with filters for salesperson, country, product and value (the\ncurrent quote's total in AED). \u00a77A.3 team board: `unassigned=true`, `escalated=true`. A salesperson\nsees only their own (and covered) deals (\u00a73).",
+        "description": "\u00a720.3 deals board: by stage, with filters for salesperson, country, product and value (the\ncurrent quote's total in AED). \u00a77A.3 team board: `unassigned=true`, `escalated=true`. A salesperson\nsees only their own (and covered) deals (\u00a73). #367: a chat where nobody named a product yet is not\nlisted (`visits=true` lists only those; a search with `q` finds them).",
         "operationId": "list_deals_v1_deals_get",
         "parameters": [
           {
@@ -1734,6 +1734,16 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "visits",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Visits"
             }
           },
           {
@@ -2122,6 +2132,16 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "visits",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Visits"
             }
           },
           {
@@ -2889,7 +2909,7 @@
           "deals"
         ],
         "summary": "Edit Line",
-        "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line,\nincluding picking its exact catalogue item when the AI only knew the website product (422\n`line_not_matched` on a quote lists the candidates). Only the fields sent change.",
+        "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line,\nincluding picking its exact catalogue item when the AI only knew the website product (422\n`line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a\nquotation that still waits for approval follows the change (new figures, a fresh approval).",
         "operationId": "edit_line_v1_deals__deal_id__requirements__requirement_id__patch",
         "parameters": [
           {
@@ -2982,7 +3002,7 @@
           "deleted items"
         ],
         "summary": "Delete Line",
-        "description": "Soft delete one product line of a deal (whoever may edit the deal).",
+        "description": "Soft delete one product line of a deal (whoever may edit the deal). #368 (26 Dec): a quotation that\nstill waits for approval follows (without the line; withdrawn when it was the only one).",
         "operationId": "delete_line_v1_deals__deal_id__requirements__requirement_id__delete",
         "parameters": [
           {
@@ -6189,7 +6209,7 @@
           "change-requests"
         ],
         "summary": "Revise",
-        "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (\u00a713.3-4).",
+        "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (\u00a713.3-4). 422\n`question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376).",
         "operationId": "revise_v1_change_requests__cr_id__revise_post",
         "parameters": [
           {
@@ -6274,7 +6294,7 @@
           "change-requests"
         ],
         "summary": "Resolve",
-        "description": "Close the change request as done: \u00a713.4 \"Resolved (new version sent)\", so `version_id` is a version\napproved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with\n\"Revise quote\" resolves the card by itself; a request answered without a new quote is declined.",
+        "description": "Close the change request as done: \u00a713.4 \"Resolved (new version sent)\", so `version_id` is a version\napproved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with\n\"Revise quote\" resolves the card by itself; a request that needs no new quote is answered\n(`/answer`) or declined.",
         "operationId": "resolve_v1_change_requests__cr_id__resolve_post",
         "parameters": [
           {
@@ -6310,6 +6330,91 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ResolveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/change-requests/{cr_id}/answer": {
+      "post": {
+        "tags": [
+          "change-requests"
+        ],
+        "summary": "Answer",
+        "description": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new\nquotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is\nresolved. 422 `price_in_answer`: a price goes on a quotation.",
+        "operationId": "answer_v1_change_requests__cr_id__answer_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
               }
             }
           }
@@ -6847,7 +6952,7 @@
           "price list"
         ],
         "summary": "Edit Tier",
-        "description": "Manager (MFA): change a tier's prices or quantities (logged with old and new value).",
+        "description": "Manager (MFA): change a tier's prices or quantities (logged with old and new value). #364: a new\n`valid_from` moves the whole price list the tier belongs to (every quantity of the item in it).",
         "operationId": "edit_tier_v1_price_tiers__tier_id__patch",
         "parameters": [
           {
@@ -10234,7 +10339,7 @@
           "records"
         ],
         "summary": "Products",
-        "description": "\u00a720.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state.",
+        "description": "\u00a720.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state;\n#381: `website_warning` on a priced item the website does not show.",
         "operationId": "products_v1_products_get",
         "parameters": [
           {
@@ -12625,7 +12730,7 @@
           "deleted items"
         ],
         "summary": "Restore",
-        "description": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's\nAI is on again, its follow-ups stay paused until the salesperson resumes them).",
+        "description": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's\nAI is on again, its follow-ups stay paused until the salesperson resumes them; a product line comes\nback into a quotation that still waits for approval).",
         "operationId": "restore_v1_deleted__kind___row_id__restore_post",
         "parameters": [
           {
@@ -13452,6 +13557,27 @@
         "title": "AiToggleIn",
         "description": "Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be resumed here: the AI\nmay never remove a stop (\u00a78.1 step 6); only a fresh, logged consent from the buyer lifts it."
       },
+      "AnswerIn": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Answer"
+          },
+          "tell_buyer": {
+            "type": "boolean",
+            "title": "Tell Buyer",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerIn",
+        "description": "#376 (26 Dec): the answer to the buyer's question. `tell_buyer` false: the salesperson told them\nalready, so the AI sends nothing (it still knows the answer)."
+      },
       "AppliedOut": {
         "properties": {
           "products_created": {
@@ -14153,6 +14279,17 @@
               }
             ],
             "title": "Decline Reason"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
           },
           "created_at": {
             "type": "string",
@@ -17802,6 +17939,19 @@
             ],
             "title": "Quantity"
           },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "what `quantity` counts: `pcs`, `units` (the item's packing) or `kg`; left out, it is read as the item's units (#362)"
+          },
           "delivery_country": {
             "anyOf": [
               {
@@ -19434,6 +19584,18 @@
               }
             ],
             "title": "Min Price"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
           }
         },
         "type": "object",
@@ -19875,6 +20037,21 @@
             ],
             "title": "Currency"
           },
+          "website_warning": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_linked",
+                  "not_published"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Warning"
+          },
           "erp_category": {
             "anyOf": [
               {
@@ -20199,6 +20376,21 @@
               }
             ],
             "title": "Currency"
+          },
+          "website_warning": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_linked",
+                  "not_published"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Warning"
           }
         },
         "type": "object",
@@ -20656,6 +20848,23 @@
             ],
             "title": "Delivery Place"
           },
+          "delivery_requested_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Requested Date"
+          },
+          "delivery_from_buyer": {
+            "type": "boolean",
+            "title": "Delivery From Buyer",
+            "default": false
+          },
           "payment_terms_text": {
             "anyOf": [
               {
@@ -20766,6 +20975,19 @@
             "type": "array",
             "title": "Sent Channels",
             "default": []
+          },
+          "delivery_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Warning",
+            "description": "#368: the line to show the salesperson beside the delivery time, until the version is approved.",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -20787,7 +21009,8 @@
           "clauses",
           "approver_summary",
           "pdf_s3_key",
-          "created_at"
+          "created_at",
+          "delivery_warning"
         ],
         "title": "QuoteVersionOut"
       },
@@ -23087,7 +23310,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\+[1-9][0-9]{6,14}$"
+                "maxLength": 40
               },
               {
                 "type": "null"
@@ -23242,7 +23465,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\+[1-9][0-9]{6,14}$"
+                "maxLength": 40
               },
               {
                 "type": "null"

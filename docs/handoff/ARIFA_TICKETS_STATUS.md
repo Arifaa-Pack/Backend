@@ -169,7 +169,8 @@ tester, these are new behaviours to re-test (Postman or the screens):
 | A salesperson opens a NEW deal that has no salesperson | `403`, `reason: "not_assigned"`, a text saying it is assigned when qualified; a colleague's deal: `reason: "other_salesperson"` | e6b5cde | 348 |
 | A buyer with a quotation (also a locked order) asks to stop messages | The one question "Do you want us to stop messaging you here?"; on yes only that channel stops; no change request is raised | bb697e5 | 350 |
 
-Re-test the 18 Dec items (J1-J8: one Telegram account per link, no automatic takeover, the terms confirmed twice and
+Re-test the 18 Dec items (J1-J8: one Telegram account per link (**replaced on 26 Dec by #365**: every phone that
+opens the website's Telegram link gets the enquiries), no automatic takeover, the terms confirmed twice and
 the order locked, one order per product with its reference, the channel asked) with
 `docs/handoff/FRONTEND_CHANGES_16DEC.md` "19 Dec". **Nothing on this page is closed until the whole application passes
 the end-to-end scenarios (#316)**; the final test is one of them.

@@ -1274,6 +1274,24 @@
     },
     {
       "folder": "05 Quotes, approvals and change requests",
+      "name": "Answer",
+      "method": "POST",
+      "path": "/v1/change-requests/{cr_id}/answer",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
       "name": "Decline a change request",
       "method": "POST",
       "path": "/v1/change-requests/{cr_id}/decline",
@@ -2181,7 +2199,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state.",
+      "purpose": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -2632,7 +2650,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them).",
+      "purpose": "Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them; a product line comes back into a quotatio",
       "expected_status": 200,
       "package": "CRM"
     },

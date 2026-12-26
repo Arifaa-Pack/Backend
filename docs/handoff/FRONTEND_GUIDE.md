@@ -65,7 +65,8 @@ Keep doing:
 **Check (live test 20 Nov):** "show me kitchen foil" on the home page opens `/products?family=foil`; "do you
 have 8325?" opened the 8325 quick view (with `product_pages` on, #90, it opens the 8325 product page); "where are your certificates?" goes to `/quality#documents`; Arabic
 "أرني حاويات ألمنيوم" on `/ar` opens the containers in Arabic. Test cases for every phrase:
-`vectors/site-nav.json`.
+`vectors/site-nav.json`. **Since 26 Dec (#379)** only a product number ("do you have 8325?") moves the page at once; the
+other examples move it some seconds later, when the assistant has read them (`expect` and `later` in the test cases).
 
 ---
 

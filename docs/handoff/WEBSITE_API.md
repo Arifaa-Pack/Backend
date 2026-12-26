@@ -10,8 +10,14 @@ comes from), `CRM_API.md` (staff app).
 
 ---
 
+> **26-27 Dec (branch `Debug_Logs`, #379, #365, #374):** only a **product number** moves the page at once; a family, a
+> page, a section and the factory film are moved by the assistant itself, a little later (the test cases say which:
+> `vectors/site-nav.json`). Every phone that opens the Telegram link gets the enquiries. The assistant says
+> "enquiry reference ID", never "order number". No endpoint and no field changed for the website; the phone's country
+> picker is on your `Hamthan_Fix` branch: `FRONTEND_CHANGES_27DEC.md` §1.
+>
 > **16 Dec decisions (built 16-17 Dec on branch `Debug_Logs`, owner of the website: Rizwan):** no contact card (the
-> `ask_contact` action is retired when step WP-H8a is built), Telegram on the enquiry card, the `status` event while
+> `ask_contact` action is never sent any more), Telegram on the enquiry card, the `status` event while
 > the assistant works, one greeting for a new visitor, the browser remembered for 90 days, the continue link, the
 > real error instead of "I'm not available", units and cartons: see `FRONTEND_CHANGES_16DEC.md` §1. Each item says
 > the backend step it waits for; the endpoints below show what is built today.
@@ -76,7 +82,7 @@ functions it already has.
 | `factory_tour` | `chapter?` (arrival, forming, lids, foil, packing, moulding, warehouse), `seconds?` | `goFactory()`, then seek the film to `seconds` |
 | `add_to_enquiry` | `product_ids[]` | add them to the enquiry list |
 | `fill_enquiry` | `fill` with the desk's own field names (`family[]`, `detail`, `size`, `quantity`, `often`, `region`, `city`, `name`, `company`, `trade`, `channel`, `message`) | `goQuote(fill)` / `arifa:quote-fill` |
-| `ask_contact` | `fields[]`, `consents[]` | show the contact card in the chat (name, phone, email, two separate unticked ticks: WhatsApp, email), then `POST /sessions/{id}/contact` |
+| `ask_contact` | `fields[]`, `consents[]` | **not sent since 16 Dec** (#176: contact details by chat text only). The type stays in the API so an old page does not break; build nothing for it |
 
 Every action has `id` (a hash of the intent: **do an id once**, even if it arrives twice), `layer`
 (`instant` or `agent`) and `resolved` (`path_en`, `path_ar`, `anchor`: use the one of the page's locale, not
@@ -87,9 +93,9 @@ product, family, page or section is never sent. No action carries a CSS selector
 
 | Layer | Where | Time | What |
 |---|---|---|---|
-| 0, optimistic | the browser, from the site map | ~0 ms | optional: the same matching rules (test cases: `vectors/site-nav.json`) move the page before the request is sent |
-| 1, instant | the backend, before the AI | under 100 ms (live: 15-150 ms) | product codes, family words in English and Arabic, pages and sections, the factory film |
-| 2, agent | the AI's own tools | 1-8 s | unclear needs ("a container for 1 kg of biryani"): it finds the product and opens it |
+| 0, optimistic | the browser, from the site map | ~0 ms | optional: the same rule as layer 1 (test cases: the `expect` of `vectors/site-nav.json`) moves the page before the request is sent |
+| 1, instant | the backend, before the AI | under 100 ms (live: 15-150 ms) | **product numbers only** (26 Dec, #379): "8325", "8389 LS"; two numbers of one family open that family |
+| 2, agent | the AI's own tools | 1-8 s | everything else: a family ("show me kitchen foil"), a page or a section ("where are your certificates?"), the factory film, an unclear need ("a container for 1 kg of biryani"); the `later` of the same test cases |
 
 Send `Accept: text/event-stream` so the page moves as soon as an action is known (the JSON answer comes only
 when the whole reply is written: live, 3-19 s later). Queue the actions; run the next only when the current
@@ -147,7 +153,7 @@ room until its token expires); a visitor who opted out gets none (#86, built 2 D
      `quick_view_id`, `section`, `enquiry_list`, `input`). Send it with every message; omitted, the last one
      sent is used.
    * `actions` (at most 3, in order): what the assistant asks the page to do: `show_family`, `show_product`,
-     `navigate`, `scroll_to`, `factory_tour`, `add_to_enquiry`, `fill_enquiry`, `ask_contact`. Each has an
+     `navigate`, `scroll_to`, `factory_tour`, `add_to_enquiry`, `fill_enquiry` (`ask_contact` is never sent since 16 Dec). Each has an
      `id` (the same intent always has the same id: do it once, even if it arrives twice), `layer` (`instant`
      or `agent`) and `resolved` (`path_en`, `path_ar`, `anchor`; use the one of the **page** locale; `null` for
      `add_to_enquiry` and `ask_contact`). Map them
@@ -171,7 +177,7 @@ room until its token expires); a visitor who opted out gets none (#86, built 2 D
 4. Identify: `POST /v1/public/sessions/{id}/identify` `{phone?, email?, name?}` -> `{ok: true}` always (it does
    not reveal whether the buyer was known). `422 reason: "empty"` = neither a phone nor an email;
    `422 reason: "invalid"` = the phone or email does not look right.
-5. Contact card (the `ask_contact` action): `POST /v1/public/sessions/{id}/contact`
+5. Contact details from a form of the page, if you have one (the chat asks in words, #176): `POST /v1/public/sessions/{id}/contact`
    `{name?, company?, phone?, email?, whatsapp_opt_in, email_opt_in, consent_wording?}` -> `{ok: true}`
    (the same `422` reasons as identify). The two ticks are separate and never pre-ticked; send the words shown
    next to them as `consent_wording`.

@@ -9,6 +9,8 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Deploy settings, DSNs | `kx.core.settings`: `get_settings`, `CoreSettings`, `LogicalDb` | env prefix `KX_` |
 | DB engines / transactions | `kx.core.db`: `Databases.transaction(LogicalDb.X)`, `.dependency()`, `make_base(schema)` | one engine per logical DB |
 | Money (never float) | `kx.core.money`: `d`, `q`, `pct`, `display`, `to_currency`, `MONEY_PLACES`, `UNIT_PRICE_PLACES` | ROUND_HALF_UP |
+| Quantities and prices in words (#362, #363, 27 Dec) | `kx.core.units`: `quantity_words`, `per_words` (`short=True` for staff cards), `measure_word` | the CRM's `units_label` uses it; one wording for the AI and the CRM |
+| Hidden characters (#380, 26 Dec) | `kx.core.visible_text` | cleaned before anything reads a buyer's message |
 | IDs, hashing | `kx.core.identity`: `new_id` (UUIDv7), `sha256_hex`, `hmac_sha256_hex`, `constant_time_equals` | |
 | Contacts | `normalise_phone` (E.164), `normalise_email`, `normalise_address`, `recipient_hash` | grant check depends on these |
 | Priced-content hash | `kx.core.identity.priced_content_sha256(body, pdf_sha)` | CRM issues, automation verifies — one function |
@@ -77,6 +79,9 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | Who may act on a deal (approve, edit, view; MD takeover read-only) | `kx.crm._shared.access`: `ensure_can_approve`, `ensure_can_edit`, `ensure_can_view` |
 | Approvals (salesperson, manager any deal, MD on takeover; special price; 120-min escalation) | `kx.crm.approvals.service`: `open_approval`, `decide`, `sweep_overdue`, `initial_role` |
 | Edit then approve / revise a quote (special price below the minimum) | `kx.crm.quotes.service.revise_quote` (`QuoteEdits`, `LineEdit` in `kx.crm._shared.quote_edits`) |
+| One revision for what the buyer confirmed in the chat (#368, 27 Dec) | `kx.crm.quotes.service.revise_for_buyer` (it starts from the quotation itself); `kx.crm.quotes.offers` (`newest_offer`, `quantity_traded`: an offer goes only with the quantity it was made for); `kx.crm.quotes.order_lines.save_on_deal` → `deals.api.take_quoted_quantity` (a quantity set on a quotation goes back to the deal) |
+| A reminder the buyer asked for (#378, #383, 27 Dec) | `kx.crm.deals.reminders.buyer_asked`; the salesperson's task `kx.crm.deals.reminder_task` (`open_reminder`, `reminder_by_hand`); told apart from our own follow-ups by its key: `kx.core.followups` (`message_key`, `buyer_asked`), `kx.automation._shared.outbox.status_kind` |
+| How a buyer is reached, and a message that never arrived (#382, 27 Dec) | `kx.crm.deals.reach` (`buyer_reach`, `stopped_channels`); `kx.crm.contacts.delivery.tell_not_delivered` (the salesperson's task, with the reason in plain words) |
 | The amounts a buyer may be told (§11.1; AI context and staff replies) | `kx.crm.quotes.allowed`: `allowed_prices`, `issued_offer`, `allowed_prices_for` |
 | What one CRM slice offers the others (rule 5) | `kx/crm/<slice>/api.py`; lazy lookup `kx.crm._shared.surface.resolve` |
 | Change requests (raise, start, revise link, resolve, decline, 120-min sweep) | `kx.crm.change_requests.service`; HTTP `kx.crm.change_requests.router`; contract `CrmGateway.raise_change_request`, `ChangeField`, `ChangeType` |
@@ -146,7 +151,11 @@ owning package (and this file), not to your app. Enforced by import-linter (pack
 | AI audit trail | `kx.agents.tracing.service.Tracer` (Phoenix or Langfuse over OTLP, PII-masked, D46) |
 | Website conversation API (§6; D55 / D57: context in, actions out, SSE, events, contact, enquiries) | `kx.agents.website.router.build_router(WebsiteDeps)`; the turn logic `kx.agents.website.service.WebsiteTurns`; the enquiry mapping `kx.agents.website.enquiry` |
 | Site map resolver and site actions (D55) | `kx.agents.site`: `resolver.instant_actions`, `actions.resolve_action`, `models` (`SiteContext`, the actions, `visit_thread`) |
-| Site, catalogue and specialist tools (D55, D56, D61) | `kx.agents.tools.site`: `show_family` … `ask_for_contact`, `find_products` / `find_in_manifest`, `product_variants` / `describe_variants`, `ask_product_specialist`, `ask_manufacturing_specialist` (`ask_for_contact` and `fill_enquiry_desk` go in WP-H8, #176) |
+| Site, catalogue and specialist tools (D55, D56, D61) | `kx.agents.tools.site`: `show_family` … `add_to_enquiry_list`, `find_products` / `find_in_manifest`, `product_variants` / `describe_variants`, `ask_product_specialist`, `ask_manufacturing_specialist` (`ask_for_contact` and `fill_enquiry_desk` are offered to no role since WP-H8, #176) |
+| What a buyer orders, by chat (#370-#373, 26 Dec) | `kx.agents.tools.enquiries` (`save_line`, `save_all`, the CRM's exact figures in words), `tools.order_change` (a change after the quotation), `tools.choice` (did the buyer choose this item?) |
+| The buyer's figures in the line's own unit (#362, #363, #368, 27 Dec) | `kx.agents.tools.order_change`: `in_line_units`, `in_line_price`, `rolls_of` (pieces, units, kg, rolls, cartons), `read_back_heard`; the fixed read-back sentence: `kx.agents.runtime.context.read_back_line` |
+| A reply's last question (#375, 26 Dec) | `kx.agents.runtime.questions`, `next_step`: a question of the last three replies is replaced or dropped |
+| Checks on what the AI promises (#368, #376) | `kx.agents.guard.delivery` (no delivery day of its own), `guard.promises` (no "our team will answer" without a card) |
 | Claims and language guards (live test 20 Nov) | `kx.agents.guard.claims.ClaimsGuardMiddleware` (`unsupported`, `without_claims`), `kx.agents.guard.language.LanguageGuardMiddleware`; plain text `kx.agents.guard.service.plain_text` |
 | Voice = chat over LiveKit data (WP-C5) | `kx.agents.voice.bridge.VoiceBridge` (topics `kx.site.actions`, `kx.captions`, `kx.chat.in`, `kx.site.context`) |
 | What the buyer means after a quote (#301, 16 Dec): ONE reading on the SMART tier with the history (intent, numbers, payment part, about the open request), replies on the FAST tier (#326) | `kx.agents.graphs.deal` (`BuyerAsk`); the fixed lines with the AI's question after them: `kx.agents.graphs.hold` (`holding_line`, `with_question`) |

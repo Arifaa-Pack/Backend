@@ -1,7 +1,8 @@
 # Units everywhere (26 Dec, #362): what changes on the CRM screens
 
 For Nishath (CRM and CMS screens) and the tester. The website (Rizwan) shows no prices and no quantities, so
-nothing changes there.
+nothing changes there. The CRM screens are built on the `Hamthan_Fix` branch
+([FRONTEND_CHANGES_27DEC.md](FRONTEND_CHANGES_27DEC.md) 2.1 to 2.3).
 
 ## The rule
 
@@ -12,7 +13,8 @@ Pieces are shown only beside units, never in their place:
 > **100 units** (50,000 pcs) × **AED 125.00** per unit of 500 pcs = AED 12,500.00
 
 Items sold loose (pieces, kg, cartons, packets, litres) have `pieces_per_unit` 1 and do not change. Packs sold by
-weight (`1*25 KG`, the 1.5 kg foil rolls) stay in kg for now (#363).
+weight (`1*25 KG`, the 1.5 kg foil rolls) stay in kg and are priced per kg; the rolls the buyer named are said beside
+the kg (#363, decided 26 Dec).
 
 Every price tier, deal line and quote line says which unit it is in, through its own `pieces_per_unit`:
 
@@ -29,6 +31,7 @@ Read that field on each row. Never take it from the product.
 | Add or edit a tier (`PriceTierIn`, `PriceTierPatch`) | No new field: the tier takes the item's "Pieces per unit". Type quantities in units and prices per unit. | The same headings on the form. |
 | Products (`pieces_per_unit`, `moq`) | The MOQ is in units. The workbook column always said "Whole number of units", but the old code compared it with pieces. | "MOQ 10 units (5,000 pcs)". |
 | Deal lines (`RequirementOut` in the deal detail) | New `pieces_per_unit` and `pieces`. Above 1, `quantity` is in units and `pieces` is the same quantity in pieces. `unit` is still the piece word ("pcs"). | "100 units (50,000 pcs)" when `pieces_per_unit` > 1, else "50,000 pcs". Don't print `quantity` followed by `unit` for a line in units. |
+| New deal by hand (`POST /v1/deals`, `ManualDealIn`) | New optional `unit`: `pcs`, `units` or `kg`. A quantity sent without it is read as units. | "Quantity" with "Counted in" beside it. |
 | Quote lines (`QuoteLineOut`) | New `priced_per_unit` (true when the line is in units) and `pieces`. `quantity` is in units and `unit_price` is per unit. `pieces_per_unit`, `units` and `unit_pack_price` are as before. | `priced_per_unit` true: "100 units (50,000 pcs)" and "AED 125.00 per unit of 500 pcs", the same as the PDF. False (older quotes): as now. |
 | Hand-priced lines (`ManualLineIn`) | New optional `pieces_per_unit`. If left out, a line with a catalogue item takes that item's units; a line with no item is in pieces. | Ask for the quantity in units and the price per unit when the item has `pieces_per_unit` > 1. |
 | ERP cost (`GET /v1/catalogue/erp-costs`, `ErpCostOut`; manager and MD only) | `cost_per_unit` is now per sale unit (one unit of `pieces_per_unit` pieces), not per piece. New `pieces_per_unit`. `lowest_minimum` is per unit too. | "Cost per unit (AED)" beside "Lowest minimum per unit". |

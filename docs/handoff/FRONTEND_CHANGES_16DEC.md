@@ -165,6 +165,10 @@ the form on this page and our sales team will reply.": show it and the form.
 
 ### 1.8 The page follows the product named (#293, #296, #305)
 
+> **Changed 26 Dec (#379):** only a **product number** moves the page at once. A family, a page and the factory film are
+> moved by the assistant a little later, so the check below now shows the containers page after some seconds, not at
+> once. The website needs no change; a layer 0 of your own follows the `expect` of `vectors/site-nav.json`.
+
 The assistant moves the page when a product or a family is named, without "show me": a code opens that product, a
 family name opens the family page and the reply lists up to five products. The website's own copy of the move rules
 (layer 0) must follow `docs/handoff/vectors/site-nav.json` (backend: **built 16 Dec, step 5**; the new vector: "do you

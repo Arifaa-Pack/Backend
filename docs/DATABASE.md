@@ -187,3 +187,15 @@ plan", OPEN_QUESTIONS part 3; a row says when it is built).** Built on 15 Dec: `
 | the four retired feature flags | crm | a revision deletes the rows `price_scraping`, `news_digest`, `indicative_price_range`, `ai_outbound_calls_uae` (#142, #264) | WP-H12 |
 | English translations | agents | one English translation per non-English buyer message and AI reply, stored once (#323) | WP-H12 |
 
+**Added 26–27 Dec (OPEN_QUESTIONS #362–#383):**
+
+| Change | Database | What | Revision |
+| --- | --- | --- | --- |
+| `pieces_per_unit` on price tiers, quote lines and deal lines | crm | what the row's quantity and price count: units of this many pieces, 1 = pieces or kg (#362). A quote issued before keeps 1 | crm_0047 |
+| `contact_telegram_chats` | crm | the buyer's other phones on Telegram (chat id, its address hash, the contact): every phone that opened the link (#365). `contacts.telegram_chat_id` stays the one that wrote last. Erased with the buyer; grows by one row per phone | crm_0048 |
+| `quote_versions.delivery_requested_date`, `delivery_from_buyer` | crm | the date the buyer asked for, printed on the quotation, and whether it is theirs (the warning on the approval, #368) | crm_0049 |
+| `deals.pending_change` (json) | crm | a change to the quotation that waits for the buyer's yes: `version_id` (another version voids it), `quantities` by quotation line in the line's own units, `needed_by`, `text` (what was read back). Empty once applied (#368) | crm_0049 |
+| `change_requests.answer`, type `question` | crm | the salesperson's answer to a buyer's question; the AI passes it on (#376) | crm_0050 |
+| `products.website_warned_at` | crm | when the staff were told that a priced item is not on the website; empty again once it is (#381) | crm_0051 |
+| `threads.deal_ref` of staff chats cleared | automation | a notice to our own staff leaves no deal on their chat (#382); the update only takes the deal off threads that got a staff notice | automation_0012 |
+

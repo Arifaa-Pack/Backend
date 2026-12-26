@@ -7,6 +7,51 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 26-27 Dec. The Telegram link, the phone's country, delivery dates and revisions, the twelve loopholes (#363-#383)
+
+Hamthan's four points and the twelve loopholes of the tester's two lists, all decided 26 Dec (OPEN_QUESTIONS part 3,
+#363-#383; every row says what was built and where). Committed on `Debug_Logs`; the screens on `Hamthan_Fix` of the CRM
+(372fb64) and the website (785c7c4). **Not pushed.**
+
+| What | # | Commit |
+|---|---|---|
+| Units everywhere (next section) | 362 | fc878ee |
+| Every phone that opens the Telegram link gets the enquiries; one matching detail recognises a buyer | 365, 366 | 78e38d3 |
+| The price list's start date can be edited | 364 | 7a5a6a0 |
+| The buyer's date on the quotation; one revision per confirmed change | 368 | c0c33cf |
+| The phone's country picker; the whole number is checked | 369 | 31ada01 |
+| Enquiries: corrected on the same deal, counted by the item's carton, empty ones hidden and closed | 367, 370, 372, 373 | 3069351 |
+| The AI's side: several products at once, no repeated question, promises with a real card, reminders | 370-378 | 21ed344 |
+| Only product numbers move the page at once | 379 | ca12c2f |
+| The ten small chat fixes | 380 | e0daa78 |
+| Priced items the website does not show | 381 | a319e56 |
+| What the live check found | 368, 372, 375, 376 | 16890cf |
+| Special prices and offers said per unit or per kg | 362, 363 | f150fb5 |
+| What our team decided reaches the buyer, never our own staff | 382 | 9de9f20 |
+| The review's 26 faults | 362-383 | 0ec36c2, 5d81ab2, 82d9571, 8ca51f4 |
+
+- **Migrations:** crm_0047 to crm_0051, automation_0012.
+- **Live check, 27 Dec (small).** The website chat with the real AI (Gemini) on a throwaway copy of the product with a
+  closed test mailbox. It was not the `kxlocal` stack and had no Telegram or WhatsApp. 27 AI turns: products by
+  number, pieces into units, foil in kg and rolls, cartons, a past date, a quotation with the buyer's date, a change
+  read back and made into one revision, a question answered by the salesperson, a reminder, a returning buyer. It found
+  the faults of 16890cf and the wrong addressee of #382; after the fix, the salesperson's answer was seen in the
+  buyer's mailbox. AI cost: $0.65 by the backend's own counter. The longest answers took 20 to 26 seconds, and the
+  limit is 25.
+- **Review, 27 Dec.** Four reviewers (money, a deal's life, the AI, the screens) and four checkers read the whole
+  change: 26 faults, all real, all fixed. The serious ones: a quantity typed in pieces on "New deal" was read as units;
+  a revision could take the wrong quantity, price or currency; an offer made for 140 units was given for 100; a
+  reminder could be dropped with nobody told; approving a revision closed the buyer's open question.
+- **Tests, 27 Dec, on the last commit:** CRM 676; agents 714; automation 319 (4 skipped);
+  spec, unit and scenario tests 801; database and integration 51 (1 skipped); CMS 37. ruff, mypy --strict (443
+  files) and import-linter (13 kept) are clean. Both frontends type-check, lint and build. About 15 test files had
+  fixed dates in early 2027, which #373 would have refused from February on: they are in 2099 now.
+- **Not checked yet:** the SRS's ten scenarios on `kxlocal` with this code; the Telegram link and list on a real
+  phone; the review's fixes with the real AI; the 8325 chat on the live website (its human check needs a person).
+- **Open:** #383 for Hamthan to confirm; "units per carton" is empty for all 105 priced items, so a buyer who says
+  cartons is asked once; 14 priced items have no website page; the SRS lines these decisions change wait for
+  Hamthan's permission.
+
 ## 26 Dec. Units everywhere: the price list, the deal, the quote and the negotiation count units (#362)
 
 Hamthan: "a standard: all places use units instead of pieces" (SRS §10, #282, #151). Before, the price tiers were
@@ -37,10 +82,10 @@ per piece, the deal kept pieces, and the ladder multiplied up to a unit and divi
   container AED 60.00 / 54.00 and 56.35 / 50.80); `data/crm/test-prices.xlsx` rebuilt; the live scenarios' figures
   per unit (`MIN_650` 50.80, the 140 x 500 final quote, the manual quote of 200 units at 82.50).
 - **Checked:** ruff, ruff format, mypy --strict, import-linter (13 kept); the CRM, AI, automation, spec and unit
-  tests pass; the changed DB tests load. **Not yet run:** the DB tests (updated by reading: the §23 price list per
-  unit of 500, the ERP cost per unit, the units and cartons tests, three tests that left a pack size on a shared
-  item now put it back) and the live scenarios: Docker hung on the PC (as on 23 Dec), to run after a restart.
-- **Open:** kg packs stay in kg (#363, Hamthan); Arifa to confirm per-unit pricing (part 1.10, #362).
+  tests pass. The database tests were run on 26 and 27 Dec, after the PC's restart, and pass (section above). The live
+  scenarios of `live-test/scripts/live_scenarios.py` have not been run with units yet.
+- **Decided since:** kg packs stay in kg and are priced per kg (#363). **Open:** Arifa to confirm per-unit pricing
+  (part 1.10, #362).
 
 ## 24 Dec. First start on the cPanel server: the app's first email out, and four fixes (#361)
 

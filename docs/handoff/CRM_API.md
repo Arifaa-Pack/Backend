@@ -1830,6 +1830,7 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
     "escalated_at": "2026-12-15T09:00:00+04:00",
     "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decline_reason": "<decline_reason>",
+    "answer": "<answer>",
     "created_at": "2026-12-15T09:00:00+04:00",
     "buyer_name": "<buyer_name>",
     "buyer_identified": false,
@@ -1912,6 +1913,7 @@ BE-21 (19 Dec): how many open and closed cards the list has with these filters (
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
   "created_at": "2026-12-15T09:00:00+04:00",
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
@@ -1960,6 +1962,7 @@ Take the change request (starts work; the SLA keeps running).
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
   "created_at": "2026-12-15T09:00:00+04:00",
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
@@ -1976,7 +1979,7 @@ Take the change request (starts work; the SLA keeps running).
 
 #### `POST /v1/change-requests/{cr_id}/revise`
 
-"Revise quote": a new version with the edits; approving it resolves the card (§13.3-4).
+"Revise quote": a new version with the edits; approving it resolves the card (§13.3-4). 422 `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376).
 
 **Who:** sales, manager, admin, md
 
@@ -2048,6 +2051,8 @@ Take the change request (starts work; the SLA keeps running).
   "approver_summary": "<approver_summary>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
+  "delivery_requested_date": "2026-12-15",
+  "delivery_from_buyer": false,
   "payment_terms_text": "<payment_terms_text>",
   "fx_rate": "<fx_rate>",
   "fx_rate_date": "2026-12-15",
@@ -2065,7 +2070,8 @@ Take the change request (starts work; the SLA keeps running).
     "decision_note": "<decision_note>"
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
-  "sent_channels": []
+  "sent_channels": [],
+  "delivery_warning": "<delivery_warning>"
 }
 ```
 
@@ -2077,7 +2083,7 @@ Take the change request (starts work; the SLA keeps running).
 
 #### `POST /v1/change-requests/{cr_id}/resolve`
 
-Close the change request as done: §13.4 "Resolved (new version sent)", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with "Revise quote" resolves the card by itself; a request answered without a new quote is declined.
+Close the change request as done: §13.4 "Resolved (new version sent)", so `version_id` is a version approved and sent after the request (422 `no_new_version` otherwise). Approving the revision made with "Revise quote" resolves the card by itself; a request that needs no new quote is answered (`/answer`) or declined.
 
 **Who:** sales, manager, admin, md
 
@@ -2125,6 +2131,74 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/change-requests/{cr_id}/answer`
+
+#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is resolved. 422 `price_in_answer`: a price goes on a quotation.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `cr_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `AnswerIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `answer` | string | yes | min length 1; max length 1000 |
+| `tell_buyer` | boolean | no | default `true` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "answer": "<answer>",
+  "tell_buyer": true
+}
+```
+
+</details>
+
+**Response 200:** `ChangeRequestOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "type": "<type>",
+  "buyer_text": "<buyer_text>",
+  "buyer_text_en": "<buyer_text_en>",
+  "fields": [
+    {}
+  ],
+  "ai_notes": "<ai_notes>",
+  "status": "<status>",
+  "assigned_to": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "sla_due_at": "2026-12-15T09:00:00+04:00",
+  "escalated_at": "2026-12-15T09:00:00+04:00",
+  "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
   "created_at": "2026-12-15T09:00:00+04:00",
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
@@ -2189,6 +2263,7 @@ Decline the change request with a reason the buyer is told.
   "escalated_at": "2026-12-15T09:00:00+04:00",
   "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
   "created_at": "2026-12-15T09:00:00+04:00",
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
@@ -2552,7 +2627,7 @@ Remove the logo from quotes.
 
 #### `GET /v1/deals`
 
-§20.3 deals board: by stage, with filters for salesperson, country, product and value (the current quote's total in AED). §7A.3 team board: `unassigned=true`, `escalated=true`. A salesperson sees only their own (and covered) deals (§3).
+§20.3 deals board: by stage, with filters for salesperson, country, product and value (the current quote's total in AED). §7A.3 team board: `unassigned=true`, `escalated=true`. A salesperson sees only their own (and covered) deals (§3). #367: a chat where nobody named a product yet is not listed (`visits=true` lists only those; a search with `q` finds them).
 
 **Who:** sales, manager, admin, md
 
@@ -2573,6 +2648,7 @@ Remove the logo from quotes.
 | `unassigned` | query | boolean or null | no |  |
 | `escalated` | query | boolean or null | no |  |
 | `q` | query | string or null | no |  |
+| `visits` | query | boolean | no | default `false` |
 | `cursor` | query | string or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
 
@@ -2638,6 +2714,7 @@ Remove the logo from quotes.
 | `company` | string or null | no |  |
 | `product_sku` | string or null | no | the catalogue code, if known |
 | `quantity` | number or string or null | no |  |
+| `unit` | string or null | no | what `quantity` counts: `pcs`, `units` (the item's packing) or `kg`; left out, it is read as the item's units (#362) |
 | `delivery_country` | string or null | no |  |
 | `delivery_city` | string or null | no |  |
 
@@ -2652,6 +2729,7 @@ Remove the logo from quotes.
   "company": "Gulf Kitchens LLC",
   "product_sku": "<product_sku>",
   "quantity": 50000,
+  "unit": "<unit>",
   "delivery_country": "AE",
   "delivery_city": "<delivery_city>"
 }
@@ -2773,6 +2851,7 @@ Remove the logo from quotes.
 | `unassigned` | query | boolean or null | no |  |
 | `escalated` | query | boolean or null | no |  |
 | `q` | query | string or null | no |  |
+| `visits` | query | boolean | no | default `false` |
 | `cursor` | query | string or null | no |  |
 | `limit` | query | integer | no | ≥ 1; ≤ 100; default `50` |
 
@@ -3050,6 +3129,8 @@ BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals
     "approver_summary": "<approver_summary>",
     "delivery_time_text": "<delivery_time_text>",
     "delivery_place": "<delivery_place>",
+    "delivery_requested_date": "2026-12-15",
+    "delivery_from_buyer": false,
     "payment_terms_text": "<payment_terms_text>",
     "fx_rate": "<fx_rate>",
     "fx_rate_date": "2026-12-15",
@@ -3067,7 +3148,8 @@ BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals
       "decision_note": null
     },
     "sent_at": "2026-12-15T09:00:00+04:00",
-    "sent_channels": []
+    "sent_channels": [],
+    "delivery_warning": "<delivery_warning>"
   }
 ]
 ```
@@ -3116,6 +3198,8 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
   "approver_summary": "<approver_summary>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
+  "delivery_requested_date": "2026-12-15",
+  "delivery_from_buyer": false,
   "payment_terms_text": "<payment_terms_text>",
   "fx_rate": "<fx_rate>",
   "fx_rate_date": "2026-12-15",
@@ -3133,7 +3217,8 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
     "decision_note": "<decision_note>"
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
-  "sent_channels": []
+  "sent_channels": [],
+  "delivery_warning": "<delivery_warning>"
 }
 ```
 
@@ -3411,7 +3496,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 
 #### `PATCH /v1/deals/{deal_id}/requirements/{requirement_id}`
 
-4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change.
+4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a quotation that still waits for approval follows the change (new figures, a fresh approval).
 
 **Who:** sales, manager, admin, md
 
@@ -3623,6 +3708,8 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "approver_summary": "<approver_summary>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
+  "delivery_requested_date": "2026-12-15",
+  "delivery_from_buyer": false,
   "payment_terms_text": "<payment_terms_text>",
   "fx_rate": "<fx_rate>",
   "fx_rate_date": "2026-12-15",
@@ -3640,7 +3727,8 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
     "decision_note": "<decision_note>"
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
-  "sent_channels": []
+  "sent_channels": [],
+  "delivery_warning": "<delivery_warning>"
 }
 ```
 
@@ -4421,6 +4509,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "approver_summary": "<approver_summary>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
+  "delivery_requested_date": "2026-12-15",
+  "delivery_from_buyer": false,
   "payment_terms_text": "<payment_terms_text>",
   "fx_rate": "<fx_rate>",
   "fx_rate_date": "2026-12-15",
@@ -4438,7 +4528,8 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     "decision_note": "<decision_note>"
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
-  "sent_channels": []
+  "sent_channels": [],
+  "delivery_warning": "<delivery_warning>"
 }
 ```
 
@@ -5693,6 +5784,8 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
   "approver_summary": "<approver_summary>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
+  "delivery_requested_date": "2026-12-15",
+  "delivery_from_buyer": false,
   "payment_terms_text": "<payment_terms_text>",
   "fx_rate": "<fx_rate>",
   "fx_rate_date": "2026-12-15",
@@ -5710,7 +5803,8 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
     "decision_note": "<decision_note>"
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
-  "sent_channels": []
+  "sent_channels": [],
+  "delivery_warning": "<delivery_warning>"
 }
 ```
 
@@ -5808,7 +5902,7 @@ Soft delete a deal (manager / MD, MFA). 409 `has_order` when it has an order or 
 
 #### `DELETE /v1/deals/{deal_id}/requirements/{requirement_id}`
 
-Soft delete one product line of a deal (whoever may edit the deal).
+Soft delete one product line of a deal (whoever may edit the deal). #368 (26 Dec): a quotation that still waits for approval follows (without the line; withdrawn when it was the only one).
 
 **Who:** sales, manager, admin, md
 
@@ -6144,7 +6238,7 @@ Manager / MD: the item's whole history, oldest first: who changed what, its dele
 
 #### `POST /v1/deleted/{kind}/{row_id}/restore`
 
-Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them).
+Manager / MD (MFA): bring a deleted item back (a product and a user are switched on again; a deal's AI is on again, its follow-ups stay paused until the salesperson resumes them; a product line comes back into a quotation that still waits for approval).
 
 **Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
@@ -6763,7 +6857,7 @@ Manager (MFA): add a quantity tier (every change is logged, §3).
 
 #### `PATCH /v1/price-tiers/{tier_id}`
 
-Manager (MFA): change a tier's prices or quantities (logged with old and new value).
+Manager (MFA): change a tier's prices or quantities (logged with old and new value). #364: a new `valid_from` moves the whole price list the tier belongs to (every quantity of the item in it).
 
 **Who:** manager, admin, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
@@ -6781,6 +6875,7 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
 | `max_qty` | number or string or null | no |  |
 | `list_price` | number or string or null | no |  |
 | `min_price` | number or string or null | no |  |
+| `valid_from` | string (date-time) or null | no |  |
 
 <details><summary>Example request</summary>
 
@@ -6789,7 +6884,8 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
   "min_qty": 50000,
   "max_qty": 50000,
   "list_price": 1,
-  "min_price": 1
+  "min_price": 1,
+  "valid_from": "2026-12-15T09:00:00+04:00"
 }
 ```
 
@@ -7455,6 +7551,8 @@ The sellable variants of a website product, as the AI describes them: availabili
   "approver_summary": "<approver_summary>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
+  "delivery_requested_date": "2026-12-15",
+  "delivery_from_buyer": false,
   "payment_terms_text": "<payment_terms_text>",
   "fx_rate": "<fx_rate>",
   "fx_rate_date": "2026-12-15",
@@ -7472,7 +7570,8 @@ The sellable variants of a website product, as the AI describes them: availabili
     "decision_note": "<decision_note>"
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
-  "sent_channels": []
+  "sent_channels": [],
+  "delivery_warning": "<delivery_warning>"
 }
 ```
 
@@ -8179,7 +8278,7 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
 
 #### `GET /v1/products`
 
-§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state.
+§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show.
 
 **Who:** sales, manager, admin, md
 
@@ -8216,7 +8315,8 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
     "pieces_per_unit": 1,
     "units_per_carton": 1,
     "list_price_from": "<list_price_from>",
-    "currency": "AED"
+    "currency": "AED",
+    "website_warning": "not_linked"
   }
 ]
 ```
@@ -8314,7 +8414,8 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
   "pieces_per_unit": 1,
   "units_per_carton": 1,
   "list_price_from": "<list_price_from>",
-  "currency": "AED"
+  "currency": "AED",
+  "website_warning": "not_linked"
 }
 ```
 
@@ -8390,6 +8491,7 @@ One product with its specification (from the CMS) and CRM-owned fields; #283 (16
   "units_per_carton": 1,
   "list_price_from": "<list_price_from>",
   "currency": "AED",
+  "website_warning": "not_linked",
   "erp_category": "<erp_category>",
   "packing_items": []
 }
@@ -8472,7 +8574,8 @@ Manager (MFA): MOQ for quoting, default delivery time, quotable/active (D22: CRM
   "pieces_per_unit": 1,
   "units_per_carton": 1,
   "list_price_from": "<list_price_from>",
-  "currency": "AED"
+  "currency": "AED",
+  "website_warning": "not_linked"
 }
 ```
 
@@ -9150,6 +9253,15 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `enabled` | boolean | yes |  |
 | `reason` | `human_takeover` \| `md_takeover` \| `opt_out` \| `exception` | no | default `"human_takeover"` |
 
+### `AnswerIn`
+
+#376 (26 Dec): the answer to the buyer's question. `tell_buyer` false: the salesperson told them already, so the AI sends nothing (it still knows the answer).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `answer` | string | yes | min length 1; max length 1000 |
+| `tell_buyer` | boolean | no | default `true` |
+
 ### `AppliedOut`
 
 | Field | Type | Required | Notes |
@@ -9304,6 +9416,7 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `escalated_at` | string (date-time) or null | yes |  |
 | `resolved_version_id` | string (uuid) or null | yes |  |
 | `decline_reason` | string or null | yes |  |
+| `answer` | string or null | no |  |
 | `created_at` | string (date-time) | yes |  |
 | `buyer_name` | string or null | no |  |
 | `buyer_identified` | boolean | no | default `false` |
@@ -9971,6 +10084,7 @@ MD only.
 | `company` | string or null | no |  |
 | `product_sku` | string or null | no | the catalogue code, if known |
 | `quantity` | number or string or null | no |  |
+| `unit` | string or null | no | what `quantity` counts: `pcs`, `units` (the item's packing) or `kg`; left out, it is read as the item's units (#362) |
 | `delivery_country` | string or null | no |  |
 | `delivery_city` | string or null | no |  |
 
@@ -10290,6 +10404,7 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 | `max_qty` | number or string or null | no |  |
 | `list_price` | number or string or null | no |  |
 | `min_price` | number or string or null | no |  |
+| `valid_from` | string (date-time) or null | no |  |
 
 ### `Problem`
 
@@ -10368,6 +10483,7 @@ One product with its ERP packing items (outer cartons, lids ...; staff only, #28
 | `units_per_carton` | integer or null | no |  |
 | `list_price_from` | string or null | no |  |
 | `currency` | string or null | no |  |
+| `website_warning` | `not_linked` \| `not_published` or null | no |  |
 | `erp_category` | string or null | no |  |
 | `packing_items` | list of `PackingItemOut` | no | default `[]` |
 
@@ -10412,6 +10528,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `units_per_carton` | integer or null | no |  |
 | `list_price_from` | string or null | no |  |
 | `currency` | string or null | no |  |
+| `website_warning` | `not_linked` \| `not_published` or null | no |  |
 
 ### `PublicKeyOut`
 
@@ -10494,6 +10611,8 @@ D64: "keep refreshing this quote" (manager / MD).
 | `approver_summary` | string or null | yes |  |
 | `delivery_time_text` | string or null | no |  |
 | `delivery_place` | string or null | no |  |
+| `delivery_requested_date` | string (date) or null | no |  |
+| `delivery_from_buyer` | boolean | no | default `false` |
 | `payment_terms_text` | string or null | no | Always null on new v1 quotes (#7); kept for older versions and v2 |
 | `fx_rate` | string or null | no |  |
 | `fx_rate_date` | string (date) or null | no |  |
@@ -10505,6 +10624,7 @@ D64: "keep refreshing this quote" (manager / MD).
 | `approval` | `ApprovalBrief` or null | no |  |
 | `sent_at` | string (date-time) or null | no |  |
 | `sent_channels` | list of string | no | default `[]` |
+| `delivery_warning` | string or null | yes | #368: the line to show the salesperson beside the delivery time, until the version is approved. |
 
 ### `ReadIn`
 

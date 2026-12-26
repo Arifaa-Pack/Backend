@@ -58,6 +58,7 @@ is implemented.
 | Engine, session, transaction | `kx.core.db.Databases` → `.transaction(LogicalDb.X)`, `.dependency(LogicalDb.X)`; ORM bases via `make_base("crm")` |
 | Money | `kx.core.money`: `d`, `q`, `pct`, `display`, `to_currency`, `MONEY_PLACES` (4 dp), `UNIT_PRICE_PLACES` (6 dp). **Never float.** |
 | Ids, hashes | `kx.core.identity`: `new_id` (UUIDv7), `sha256_hex`, `hmac_sha256_hex`, `constant_time_equals` |
+| Quantities and prices in words | `kx.core.units`: `quantity_words` ("6 units (6,000 pcs)", "7.5 kg"), `per_words` ("per unit of 1,000 pcs", "per kg"), `measure_word`; never your own "per piece" (#362, #363) |
 | Phone / email / recipient | `normalise_phone` (E.164, default AE), `phone_kind` (mobile / landline / invalid / unknown), `normalise_email`, `normalise_address`, `recipient_hash(channel, address)` |
 | Business hours, approval timer | `kx.core.timewindow.Window` (`contains`, `next_open`, `add_open_minutes`) |
 | Events | `Event`, `Outbox.add`, `relay_once`, `inbox_once`, `InMemoryBus`, event-name constants |
@@ -93,7 +94,7 @@ several end-to-end scenarios (#316).
   and topic words are gone (built 16 Dec, WP-H9a: the router reads the deal's state, the deal graph makes one SMART
   reading of each message after a quote); the model reads each message with the conversation's history and context. Kept fixed: a
   message that is exactly STOP / UNSUBSCRIBE (and the Arabic words), answered with one confirm question before that
-  channel stops (#302); the checks on the AI's own replies (#304, #311); the instant page moves (#305); the voice
+  channel stops (#302); the checks on the AI's own replies (#304, #311); the instant page moves on a product number (#305, #379); the voice
   pause words (#307); the Telegram link check (#310); reading contact details.
 - **Opt-out and deletion** (WP-H9): every other wording ("cancel", "email only", "don't call me") is read by the AI;
   "email only" is a channel preference, not a stop (#302). A deletion request is read in any wording and confirmed
@@ -116,6 +117,22 @@ several end-to-end scenarios (#316).
   goes, never on a stopped channel (#232, WP-H9; changes §16).
 - **Replies** (WP-H9): one to three sentences, then one follow-up question (#292); at most one emoji, none in emails,
   quotations or price messages (#295, WP-H8); a website turn stops waiting after 25 s (#243).
+
+**[26–27 Dec] Built** (Hamthan's answers, `docs/OPEN_QUESTIONS.md` part 3, #362–#383). Where they differ, these win over
+the older rules:
+
+- **Units** (#362, #363): every price tier, deal line and quote line has its own `pieces_per_unit`; above 1 its quantity
+  and price count units, 1 = pieces or kg. Never read one without the other.
+- **After a quotation is out** (#368, #370): a change the buyer names goes through `CrmGateway.change_order`; it waits for
+  their yes, then drafts ONE revision for Approval 1, priced from the list, our own offer or a manager's price, never
+  from the buyer's figure.
+- **A promise needs a record** (#376, #378): the AI may say that the team will answer only when the question card exists,
+  and that a reminder is set only as the tool's result says. A new quotation never closes a question card.
+- **A quantity says what it counts** (#362): every API call that sends `quantity` sends `unit` with it; alone it is read
+  as the item's units.
+- **What the AI starts by itself** (an answer, a special price, an outcome) is addressed by the app's address book from
+  the CRM's record of the buyer, never from a staff member's thread; a message that never left is told to the
+  salesperson (#382). `MessageSender` refusals in `TRANSIENT_REFUSALS` may be tried again, every other one is final.
 
 **[1 Dec] Decided, built 2 Dec** (Hamthan's answers, `docs/OPEN_QUESTIONS.md` part 3; WP-D1 … WP-D16 in
 `docs/V1_CHANGE_PLAN.md`, commit `7592d84`; corrected 16 Dec: this said "not built yet"). These rules apply:
