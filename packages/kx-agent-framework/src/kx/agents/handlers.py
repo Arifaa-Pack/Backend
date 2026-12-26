@@ -59,6 +59,7 @@ from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 
 log = get_logger(__name__)
+from kx.core.units import per_words, quantity_words
 
 # #123: how the AI tells a declined change request (the salesperson's reason, then keep the buyer interested)
 ANSWER_INSTRUCTION = (  # #376 (26 Dec): the salesperson answered what the AI did not know
@@ -81,8 +82,8 @@ EventHandler = Callable[[Event], Awaitable[None]]
 # #156 (decided 4 Dec, Hamthan): the manager's special price goes to the buyer straight away (no salesperson
 # approval); the AI says it once, in its own words, and only that price (the price guard checks the reply)
 SPECIAL_PRICE_INSTRUCTION = (
-    "Good news for the buyer: our manager has approved a special price of {currency} {price} per "
-    "piece{quantity} for their request. Tell the buyer this price clearly and warmly, in your own words, and "
+    "Good news for the buyer: our manager has approved a special price of {currency} {price} {per}"
+    "{quantity} for their request. Tell the buyer this price clearly and warmly, in your own words, and "
     "ask whether they would like to go ahead with it, so that we can prepare the final quotation. State only "
     "this price; never offer any other price, discount, delivery date or payment term."
 )
@@ -475,11 +476,14 @@ class AgentHandlers:
         deal = await self.service.gateway.deal_context(p.deal_ref)
         if addr.channel in (*deal.quiet_channels, *deal.fallback_channels):
             return
-        quantity = f" for {p.quantity.normalize():,f} pieces" if p.quantity else ""
+        quantity = f" for {quantity_words(p.quantity, p.pieces_per_unit, p.unit)}" if p.quantity else ""
         await self.service.tell_buyer(
             p.deal_ref,
             SPECIAL_PRICE_INSTRUCTION.format(
-                currency=p.currency, price=plain(p.unit_price), quantity=quantity
+                currency=p.currency,
+                price=plain(p.unit_price),
+                per=per_words(p.pieces_per_unit, p.unit),  # #362: per unit, or per kg (it said "per piece")
+                quantity=quantity,
             ),
             channel=addr.channel,
             trigger_event=event.event_type,

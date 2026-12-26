@@ -254,6 +254,9 @@ class SpecialPriceSet(EventPayload):
     unit_price: Decimal
     currency: str
     quantity: Decimal | None = None  # the quantity the offer is for (the issued quote's)
+    # #362: what the price and the quantity count: units of this many pieces, or (1) `unit` itself, pcs or kg
+    pieces_per_unit: int = 1
+    unit: str = "pcs"
 
 
 class ChangeRequestClosed(EventPayload):

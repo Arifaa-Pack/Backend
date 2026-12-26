@@ -287,6 +287,7 @@ def _verdict(
             "kind": kind,
             "offer_unit_price": offer,
             "pieces_per_unit": s.pieces_per_unit if s.pieces_per_unit > 1 else None,
+            "unit": s.unit,
             "currency": s.currency,
             "concessions_left": left,
             "traded_for": traded_for,

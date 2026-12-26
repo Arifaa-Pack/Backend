@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from decimal import ROUND_CEILING, Decimal
 
+from kx.core.units import quantity_words
+
 __all__ = [
     "in_pieces",
     "pieces_per_unit_of",
@@ -62,12 +64,6 @@ def price_in_unit(price: Decimal, from_pieces: int, to_pieces: int) -> Decimal:
 
 
 def units_label(quantity: Decimal, pieces_per_unit: int, unit: str = "pcs") -> str:
-    """How a quantity reads to people: "6 units (6,000 pcs)" for an item sold in packs, "6,000 pcs" else."""
-    if pieces_per_unit <= 1:
-        return f"{_num(quantity)} {unit}"
-    word = "unit" if quantity == 1 else "units"
-    return f"{_num(quantity)} {word} ({_num(in_pieces(quantity, pieces_per_unit))} {unit})"
-
-
-def _num(value: Decimal) -> str:
-    return f"{value:,.0f}" if value == value.to_integral_value() else f"{value.normalize():,f}"
+    """How a quantity reads to people: "6 units (6,000 pcs)" for an item sold in packs, "6,000 pcs" else (the
+    AI says it in the same words, `kx.core.units`)."""
+    return quantity_words(quantity, pieces_per_unit, unit)

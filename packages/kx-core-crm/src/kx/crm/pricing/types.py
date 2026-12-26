@@ -102,7 +102,8 @@ class LadderState:
     low_ask_count: int = 0
     tier_id: uuid.UUID | None = None
     currency: str = "AED"
-    pieces_per_unit: int = 1  # #151 / #362: pieces in the line unit the ladder counts (1 = per piece / kg)
+    pieces_per_unit: int = 1  # #151 / #362: pieces in the line unit the ladder counts (1 = per `unit`)
+    unit: str = "pcs"  # #363: what the line counts then (pcs, kg)
 
 
 @dataclass(frozen=True, slots=True)

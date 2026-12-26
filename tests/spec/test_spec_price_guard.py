@@ -207,6 +207,13 @@ CONTEST_ALLOWED = [AED_UNIT, AED_TOTAL, USD_FREIGHT]
         ("I could go to 0.21 if you confirm today", False),  # bare 2-decimal number: fail closed
         ("AED 0.22 or 0.21", False),
         ("AED 0.21-0.23", False),
+        # #363 (27 Dec): foil is priced by weight, some items by the roll: a bare number is a price there too
+        ("Our best is 12 per kg", False),
+        ("12/kg", False),
+        ("12 a kilo", False),
+        ("40 per roll", False),
+        ("0.2278 per kg", True),
+        ("50 per carton, 75 kg in all", True),  # a packing and a weight, not prices
     ],
 )
 def test_fail_closed_cases(text: str, ok: bool) -> None:

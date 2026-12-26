@@ -439,8 +439,9 @@ class CounterVerdict(_Frozen):
     kind: CounterVerdictKind
     offer_unit_price: Decimal | None  # per unit of the quote line (#362): per unit, or per piece / kg
     # #151 / #362 (26 Dec): the pieces in the unit the offer is priced in; the AI states it per unit with the
-    # pieces beside ("AED 54.00 per unit of 500 pcs"). None = the line is priced per piece (or kg)
+    # pieces beside ("AED 54.00 per unit of 500 pcs"). None = the line is priced per `unit` itself
     pieces_per_unit: int | None = None
+    unit: str = "pcs"  # #363: what the line counts then: pcs, or kg for foil ("AED 12.50 per kg")
     currency: str
     concessions_left: int
     # D67 (#9): a step is tied to more quantity, goodwill (step 1), or what the AI judged from the chat

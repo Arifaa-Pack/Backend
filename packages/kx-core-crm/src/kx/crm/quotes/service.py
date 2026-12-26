@@ -25,6 +25,7 @@ from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
 from kx.core.logging import content, get_logger
 from kx.core.money import MONEY_PLACES, UNIT_PRICE_PLACES, display, plain, q
+from kx.core.units import per_words
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.quote_edits import CHECK_DATE, LineEdit, QuoteEdits
@@ -553,8 +554,8 @@ def _list_summary(lines: Sequence[_ListLine], currency: str, total: Decimal) -> 
         )
         parts.append(
             f"{units_label(i.line.quantity, i.pieces_per_unit, i.product.unit)} x {i.product.sku} @ "
-            f"{currency} {plain(ln.unit_price)} {_per(i.pieces_per_unit)} ({source}; minimum {currency} "
-            f"{plain(i.snapshot_min)})"
+            f"{currency} {plain(ln.unit_price)} {per_words(i.pieces_per_unit, i.product.unit, short=True)} "
+            f"({source}; minimum {currency} {plain(i.snapshot_min)})"
         )
     parts.append(f"Total {currency} {display(total, currency):,}")
     return "\n".join(parts)
@@ -765,20 +766,16 @@ async def _after_draft(
     return version
 
 
-def _per(pieces_per_unit: int) -> str:
-    return "per unit" if pieces_per_unit > 1 else "per piece"
-
-
-def _agreed_summary(quantity: Decimal, unit_price: Decimal, per: int, currency: str) -> str:
+def _agreed_summary(quantity: Decimal, unit_price: Decimal, line: QuoteLine, currency: str) -> str:
     """The approver's line for an agreement (staff only). 19 Dec (#355): an item sold per unit of N pieces
     reads as the buyer heard it, "120 units (60,000 pcs) @ AED 56.35 per unit" (#151, #282; #362: the line
-    counts units and its price is per unit)."""
-    if per > 1:
-        return (
-            f"Agreed with buyer: {units_label(quantity, per)} @ {currency} {display(unit_price, currency)}"
-            " per unit"
-        )
-    return f"Agreed with buyer: {quantity:,.0f} @ {currency} {plain(unit_price)}"
+    counts units and its price is per unit); foil "75 kg @ AED 12.50 per kg" (#363)."""
+    pieces = line.pieces_per_unit
+    price = display(unit_price, currency) if pieces > 1 else plain(unit_price)
+    return (
+        f"Agreed with buyer: {units_label(quantity, pieces, line.unit)} @ {currency} {price} "
+        f"{per_words(pieces, line.unit, short=True)}"
+    )
 
 
 async def create_final_version(
@@ -800,7 +797,7 @@ async def create_final_version(
     costs = {line.id: cost for line, cost in await costs_of(session, issued.id)}
     drafts: list[DraftLine] = []
     priced = await tiers_of(session, issued.id)
-    per = priced[0][0].pieces_per_unit if priced else 1  # #362: the agreed price is per this unit
+    first = priced[0][0]  # the primary line: the agreed price and quantity are its own (#362)
     for idx, (line, tier) in enumerate(priced):
         price, qty = (unit_price, quantity) if idx == 0 else (line.unit_price, line.quantity)
         total = q(price * qty, MONEY_PLACES)
@@ -845,7 +842,7 @@ async def create_final_version(
         lane_id=issued.freight_lane_id,
         s=s,
         language=contact.language,
-        summary=_agreed_summary(quantity, unit_price, per, issued.currency),
+        summary=_agreed_summary(quantity, unit_price, first, issued.currency),
         estimate_id=issued.delivery_estimate_id,
         actor=actor,
         correction_note=None,

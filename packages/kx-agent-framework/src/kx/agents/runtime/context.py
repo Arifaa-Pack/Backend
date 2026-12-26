@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelSet
@@ -20,6 +20,7 @@ from kx.agents.runtime.links import ChannelLinks
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.core.contracts import AllowedPrice, Channel, CrmGateway, DealContext, SiteManifest
 from kx.core.money import plain
+from kx.core.units import measure_word
 
 GuardKind = Literal[
     "price_number", "injection", "disclosure", "cost_leak", "language", "citation", "commitment"
@@ -45,24 +46,31 @@ class GuardEventRecord:
     detail: dict[str, Any]
 
 
+_MEASURE_AR: Final = {"kg": "كيلوغرام", "roll": "رول", "carton": "كرتون", "packet": "عبوة"}
+
+
 @dataclass(frozen=True, slots=True)
 class OfferMade:
     """#243 (17 Dec live test): the counter-offer the CRM made during this turn (a ladder step). The buyer
     must hear it before they can accept it, also when the AI's own reply never comes (`amount` is per unit
-    when `pieces` > 1, else per piece; the CRM's figure, never the AI's)."""
+    when `pieces` > 1, else per piece or kg, as `unit` says; the CRM's figure, never the AI's)."""
 
     amount: Decimal
     currency: str
     pieces: int = 1
+    unit: str = "pcs"
 
     def line(self, prompts: PromptStore, language: str) -> str:
         """The offer in the fixed, editable words: "Our offer is AED 52.65 per unit of 500 pcs."."""
+        measure = measure_word(self.unit)
         if self.pieces > 1:
-            return prompts.phrase(Phrase.OFFER_PER_UNIT, language).format(
-                currency=self.currency, amount=plain(self.amount), pieces=f"{self.pieces:,}"
-            )
-        return prompts.phrase(Phrase.OFFER_PER_PIECE, language).format(
-            currency=self.currency, amount=plain(self.amount)
+            key = Phrase.OFFER_PER_UNIT
+        else:
+            key = Phrase.OFFER_PER_PIECE if measure == "piece" else Phrase.OFFER_PER_MEASURE
+        if language.split("-", 1)[0].lower() == "ar":
+            measure = _MEASURE_AR.get(measure, measure)
+        return prompts.phrase(key, language).format(
+            currency=self.currency, amount=plain(self.amount), pieces=f"{self.pieces:,}", measure=measure
         )
 
 

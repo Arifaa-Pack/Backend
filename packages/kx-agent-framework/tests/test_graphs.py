@@ -286,7 +286,7 @@ async def test_agreed_terms_show_plain_prices_and_the_total_before_vat() -> None
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
     await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK we accept"}, context=ctx)
     prompt = str(model.calls[-1][0].content)
-    assert "unit price AED 0.4067;" in prompt and "0.406700" not in prompt
+    assert "unit price AED 0.4067 per piece;" in prompt and "0.406700" not in prompt
     assert "total before VAT AED" in prompt and "(say 'before VAT')" in prompt
 
 

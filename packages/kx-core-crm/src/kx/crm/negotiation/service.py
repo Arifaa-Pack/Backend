@@ -31,6 +31,7 @@ from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import NegotiationPaused, SpecialPriceSet, StaffNotice
 from kx.core.money import display, plain
+from kx.core.units import per_words
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
@@ -139,6 +140,7 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
         tier_id=snap.price_tier_id,
         currency=version.currency,
         pieces_per_unit=pack,
+        unit=line.unit,
     )
     return LadderNegotiation(version, line, state, tiers)
 
@@ -244,14 +246,11 @@ async def load_state(session: AsyncSession, deal: Deal, s: BusinessSettings) -> 
     return Negotiation(version, line, state)
 
 
-async def _primary_unit(session: AsyncSession, version: QuoteVersion) -> int:
-    """#362: the pieces in one unit of the version's primary line (its prices and quantity count it)."""
+async def _counted_in(session: AsyncSession, version: QuoteVersion) -> tuple[int, str]:
+    """#362 / #363: what the version's primary line counts and prices: units of this many pieces, or (1) the
+    line's own unit, pcs or kg."""
     priced = await tiers_of(session, version.id)
-    return priced[0][0].pieces_per_unit if priced else 1
-
-
-async def _per_word(session: AsyncSession, version: QuoteVersion) -> str:
-    return "per unit" if await _primary_unit(session, version) > 1 else "per piece"
+    return (priced[0][0].pieces_per_unit, priced[0][0].unit) if priced else (1, "pcs")
 
 
 async def _next_round_no(session: AsyncSession, deal_id: uuid.UUID) -> int:
@@ -521,13 +520,12 @@ def _round_line(v: CounterVerdict, ask: Decimal, deal: Deal) -> Timeline:
 
 def _round_summary(v: CounterVerdict, ask: Decimal) -> str:
     """#151 / #282 / #362: per unit with 2 decimals and the pieces beside, the way the buyer is told it (the
-    prices are per unit already); an item sold by the piece keeps its piece price."""
+    prices are per unit already); an item sold by the piece or kg keeps that price."""
+    n = v.pieces_per_unit or 1
 
     def priced(amount: Decimal) -> str:
-        n = v.pieces_per_unit or 1
-        if n > 1:
-            return f"{v.currency} {display(amount, v.currency):,} per unit of {n:,} pcs"
-        return f"{v.currency} {plain(amount)} per piece"
+        figure = f"{display(amount, v.currency):,}" if n > 1 else plain(amount)
+        return f"{v.currency} {figure} {per_words(n, v.unit)}"
 
     offer = f"; we offered {priced(v.offer_unit_price)}" if v.offer_unit_price is not None else ""
     return f"Negotiation round: the buyer asked {priced(ask)}; the CRM's answer: {v.kind.value}{offer}"
@@ -659,7 +657,8 @@ async def manager_offer(
     if terms is None:
         raise RuleViolation("no approved quote to negotiate on")
     issued, offer, quantity = terms
-    per = await _per_word(session, issued)
+    pieces, unit = await _counted_in(session, issued)
+    per = per_words(pieces, unit)
     if unit_price > offer:
         raise RuleViolation(
             f"a special price may not be above the current offer ({issued.currency} {plain(offer)} {per})",
@@ -695,7 +694,12 @@ async def manager_offer(
             "deal",
             deal.id,
             SpecialPriceSet(
-                deal_ref=deal.id, unit_price=unit_price, currency=issued.currency, quantity=quantity
+                deal_ref=deal.id,
+                unit_price=unit_price,
+                currency=issued.currency,
+                quantity=quantity,
+                pieces_per_unit=pieces,
+                unit=unit,
             ),
         )
         if resume
@@ -792,7 +796,7 @@ async def read_back_terms(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UU
     if terms is None:
         raise RuleViolation("no approved quote to agree on")
     issued, price, qty = terms
-    pack = await _primary_unit(session, issued)
+    pieces, unit = await _counted_in(session, issued)
     deal.terms_read_back_version_id = issued.id
     await record(
         session,
@@ -803,9 +807,9 @@ async def read_back_terms(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UU
         after={"version_id": issued.id, "unit_price": price, "quantity": qty},
         timeline=Timeline(
             "agreement",
-            f"The buyer agreed: the AI read the terms back ({units_label(qty, pack)} at {issued.currency} "
-            f"{plain(price)} {'per unit' if pack > 1 else 'per piece'}) and asked the buyer to confirm "
-            "before the final quote",
+            f"The buyer agreed: the AI read the terms back ({units_label(qty, pieces, unit)} at "
+            f"{issued.currency} {plain(price)} {per_words(pieces, unit, short=True)}) and asked the buyer to "
+            "confirm before the final quote",
             deal.id,
             deal.primary_contact_id,
         ),

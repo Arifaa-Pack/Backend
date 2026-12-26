@@ -494,10 +494,12 @@ def _compound(t: str, lt: str, n: int, s: int, e: int) -> list[tuple[str, int, _
 _NOT_A_PRICE: Final = "\0"  # sentinel currency: the bare number is not a price
 
 
-# "0.21 each", "0.21 per piece", "8.50/-": a per-piece phrase right after a bare number makes it a price.
+# "0.21 each", "0.21 per piece", "8.50/-": a per-piece phrase right after a bare number makes it a price;
+# #363: so does "12 per kg" (foil is priced by weight). "50 per carton" stays a packing.
 _PRICE_SUFFIX: Final = re.compile(
-    r"[ \t]*(?:each\b|apiece\b|a piece\b|per (?:piece|pc|pcs|unit|item|container)\b"
-    r"|/(?:-|=|pcs|pc|piece|unit))"
+    r"[ \t]*(?:each\b|apiece\b|a piece\b|(?:per|a) (?:kg|kgs|kilo|kilogram|roll)\b"
+    r"|per (?:piece|pc|pcs|unit|item|container)\b"
+    r"|/(?:-|=|pcs|pc|piece|unit|kg|kilo|roll))"
 )
 
 

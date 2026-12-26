@@ -42,6 +42,7 @@ TITLES: Final[dict[str, str]] = {
     "ai.next_quantity": "Ask the quantity",
     "ai.next_transport": "Ask collection or delivery",
     "ai.next_whatsapp": "Ask the WhatsApp number",
+    "ai.offer_per_measure": "Counter-offer per kg or roll",
     "ai.offer_per_piece": "Counter-offer per piece",
     "ai.offer_per_unit": "Counter-offer per unit",
     "ai.order_locked": "Order locked",

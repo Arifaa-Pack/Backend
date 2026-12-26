@@ -66,6 +66,7 @@ from kx.core.contracts import (
 from kx.core.logging import content, get_logger
 from kx.core.money import MONEY_PLACES, UNIT_PRICE_PLACES, display, plain, q
 from kx.core.price_guard import extract_prices
+from kx.core.units import per_words, quantity_words
 
 log = get_logger(__name__)
 _RULES = (
@@ -425,10 +426,8 @@ def _from_total(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
 
 
 def _qty_words(quantity: Decimal, unit: str, pieces_per_unit: int) -> str:
-    """ "6 units (6,000 pcs)" for a line in units (#362), else "6,000 pcs"."""
-    if pieces_per_unit > 1:
-        return f"{quantity:,.0f} units ({quantity * pieces_per_unit:,.0f} pcs)"
-    return f"{quantity:,.0f} {unit}"
+    """ "6 units (6,000 pcs)" for a line in units (#362), else "6,000 pcs" or "7.5 kg"."""
+    return quantity_words(quantity, pieces_per_unit, unit)
 
 
 def _normalised(ask: BuyerAsk, text: str) -> BuyerAsk:
@@ -457,8 +456,7 @@ def _quote_facts(ctx: AgentContext) -> str:
     if (quote := d.latest_quote) is not None:
         lines = "; ".join(  # #362: a line in units names its pieces and is priced per unit
             f"{n}. {ln.description}: {_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} at "
-            f"{quote.currency} {plain(ln.unit_price)} "
-            + (f"per unit of {ln.pieces_per_unit:,} pcs" if ln.pieces_per_unit > 1 else "each")
+            f"{quote.currency} {plain(ln.unit_price)} {per_words(ln.pieces_per_unit, ln.unit)}"
             for n, ln in enumerate(quote.lines, start=1)
         )
         out.append(f"Our quotation has {len(quote.lines)} line(s): {lines}.")
@@ -688,8 +686,7 @@ def _confirm_terms(
     line = quote.lines[0] if quote and quote.lines else None
     # the CRM's quantity (the final quote's), never the buyer's words alone (4 Dec audit, §12.3)
     qty = v.quantity or ask.ask_quantity or (line.quantity if line else None)
-    priced = _offer_words(v) if (v.pieces_per_unit or 1) > 1 else f"{v.currency} {plain(v.offer_unit_price)}"
-    parts = [f"unit price {priced}"]
+    parts = [f"unit price {_offer_words(v)}"]
     agreed: tuple[AllowedPrice, ...] = ()
     if qty is not None:
         total = q(v.offer_unit_price * qty, MONEY_PLACES)  # #362: units x the price per unit
@@ -735,19 +732,16 @@ def _offer_price(v: CounterVerdict) -> AllowedPrice:
     """#151 / #362 (26 Dec): the CRM's offer is already per unit of the line (in fils), the way its ladder
     counts it; the AI states exactly that figure."""
     assert v.offer_unit_price is not None
-    label = (
-        f"offer per unit of {v.pieces_per_unit} pcs" if (v.pieces_per_unit or 1) > 1 else "offer per piece"
-    )
+    label = f"offer {per_words(v.pieces_per_unit or 1, v.unit)}"
     return AllowedPrice(amount=v.offer_unit_price, currency=v.currency, label=label)
 
 
 def _offer_words(v: CounterVerdict) -> str:
     """#151 / #282 / #362: an offer is stated per unit with the pieces beside ("AED 54.00 per unit of 500
-    pcs"), never as a piece price with five decimals; an item sold by the piece keeps its piece price."""
+    pcs"), never as a piece price with five decimals; an item sold by the piece keeps its piece price, foil
+    its price per kg (#363)."""
     assert v.offer_unit_price is not None
-    if (v.pieces_per_unit or 1) <= 1:
-        return f"{v.currency} {plain(v.offer_unit_price)} per piece"
-    return f"{v.currency} {plain(v.offer_unit_price)} per unit of {v.pieces_per_unit:,} pcs"
+    return f"{v.currency} {plain(v.offer_unit_price)} {per_words(v.pieces_per_unit or 1, v.unit)}"
 
 
 def _confirm_items(ctx: AgentContext) -> str:
@@ -863,8 +857,9 @@ async def _by_verdict(
     """`also` (#368): the date that came with the price, asked in the same question."""
     if v.kind is CounterVerdictKind.CHANGE_REQUEST:  # quantity outside the tiers, or a custom item (D8)
         quote = ctx.deal.latest_quote
-        per = quote.lines[0].pieces_per_unit if quote and len(quote.lines) == 1 else 1
-        qty = _qty_words(ask.ask_quantity, "pcs", per) if ask.ask_quantity is not None else text
+        line = quote.lines[0] if quote and len(quote.lines) == 1 else None
+        per, unit = (line.pieces_per_unit, line.unit) if line else (1, "pcs")
+        qty = _qty_words(ask.ask_quantity, unit, per) if ask.ask_quantity is not None else text
         kind: ChangeType = "quantity" if v.reason == "quantity_outside_tiers" else "other"
         return await _change_request(ctx, text, kind, "quantity" if kind == "quantity" else "price", qty)
     if v.kind is CounterVerdictKind.REQUOTE:  # §12.2 rule 5: no new price until the salesperson approves
@@ -908,9 +903,9 @@ async def _by_verdict(
 
 
 def _offer_made(v: CounterVerdict) -> OfferMade:
-    """The CRM's counter-offer as the buyer is told it: per unit with its pieces, else per piece."""
+    """The CRM's counter-offer as the buyer is told it: per unit with its pieces, else per piece or kg."""
     assert v.offer_unit_price is not None
-    return OfferMade(v.offer_unit_price, v.currency, v.pieces_per_unit or 1)
+    return OfferMade(v.offer_unit_price, v.currency, v.pieces_per_unit or 1, v.unit)
 
 
 def _says_offer(reply: str, v: CounterVerdict) -> bool:

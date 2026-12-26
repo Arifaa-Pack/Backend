@@ -56,7 +56,9 @@ from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.identity import phone_kind, recipient_hash
 from kx.core.logging import get_logger
+from kx.core.money import plain
 from kx.core.settings import LogicalDb
+from kx.core.units import per_words, quantity_words
 from kx.crm._shared import english as message_english
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor
@@ -150,6 +152,13 @@ def _delivery_terms(value: str | None) -> DeliveryTerms | None:
 
 def _int(value: object) -> int | None:
     return int(str(value)) if value not in (None, "") else None
+
+
+def _requote_words(v: CounterVerdict, quantity: Decimal | None, price: Decimal) -> str:
+    """The buyer's counter-offer that needs a new quotation, as the salesperson's card says it."""
+    pieces = v.pieces_per_unit or 1
+    asked = f"{quantity_words(quantity, pieces, v.unit)} at " if quantity is not None else ""
+    return f"The buyer asks for {asked}{v.currency} {plain(price)} {per_words(pieces, v.unit)}"
 
 
 def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = None) -> RequirementView:
@@ -428,7 +437,7 @@ class CrmGatewayImpl:
                 self._deps,
                 deal_id,
                 OrderChange(quantity=ask_quantity, confirmed=change_confirmed),
-                words=f"The buyer asks for {ask_quantity} at {verdict.currency} {ask_unit_price} per unit",
+                words=_requote_words(verdict, ask_quantity, ask_unit_price),
                 actor=actor,
             )
         return verdict.model_copy(update={"offer_unit_price": None, "change": change})

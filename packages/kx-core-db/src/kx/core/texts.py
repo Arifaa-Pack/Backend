@@ -110,6 +110,14 @@ _define(
     ar="عرضنا هو {amount} {currency} للقطعة.",
 )
 _define(
+    "ai.offer_per_measure",
+    "ai",
+    "Our offer is {currency} {amount} per {measure}.",
+    "#363: the same for foil sold by weight, or an item sold by the roll. {measure} = kg, roll or carton, in "
+    "the buyer's language.",
+    ar="عرضنا هو {amount} {currency} لكل {measure}.",
+)
+_define(
     "ai.assistant_intro",
     "ai",
     "I'm {company}'s AI assistant.",
