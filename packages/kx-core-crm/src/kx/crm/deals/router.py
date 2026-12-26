@@ -455,7 +455,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             raise RuleViolation(
                 "a new line needs a product (product_sku or product_text)", reason="no_product"
             )
+        before = await quotes.order_facts(s, deal.id)
         await deal_svc.add_line(s, deal, body.to_patch(), Actor.user(p))
+        await quotes.follow_order(s, deps, deal, before, Actor.user(p))
         return await detail(s, deal)
 
     @r.patch("/{deal_id}/requirements/{requirement_id}", response_model=DealDetail)
@@ -464,11 +466,14 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     ) -> DealDetail:
         """4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line,
         including picking its exact catalogue item when the AI only knew the website product (422
-        `line_not_matched` on a quote lists the candidates). Only the fields sent change."""
+        `line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a
+        quotation that still waits for approval follows the change (new figures, a fresh approval)."""
         deal = await deal_svc.get_deal(s, deal_id, lock=True)
         await access.check_edit(s, p, deal)
         patch = body.to_patch().model_copy(update={"requirement_id": requirement_id})
+        before = await quotes.order_facts(s, deal.id)
         await deal_svc.patch_requirement(s, deal, patch, Actor.user(p))
+        await quotes.follow_order(s, deps, deal, before, Actor.user(p))
         if body.units_per_carton is not None:  # #284: the salesperson's carton plan, confirmed and recounted
             await deal_svc.plan_cartons(
                 s,

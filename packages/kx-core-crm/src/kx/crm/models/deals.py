@@ -47,6 +47,9 @@ class Deal(SoftDeleted, Base):
     # 19 Dec (crm_0045): the issued version whose agreed terms the AI read back; the buyer's yes drafts the
     # final quote (nothing else may)
     terms_read_back_version_id: Mapped[uuid.UUID | None] = mapped_column(ref("quote_versions.id"))
+    # #368 (26 Dec, crm_0049): the change to the sent quotation (quantity, delivery date) the AI read back to
+    # the buyer and that waits for their yes; one revision is drafted on it (`negotiation/order_changes.py`)
+    pending_change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # D5 / §3: MD takeover; the owner is read-only until hand-back
     taken_over_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     taken_over_at: Mapped[datetime | None] = mapped_column(TZ)

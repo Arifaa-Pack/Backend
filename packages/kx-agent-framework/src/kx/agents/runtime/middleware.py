@@ -188,7 +188,7 @@ _TERMS: Final = {
 }
 
 
-def _today(d: DealContext) -> str:
+def today_fact(d: DealContext) -> str:
     """#238: today's date where the buyer is, so "within 3 weeks" becomes the right day (needed_by)."""
     try:
         where = ZoneInfo(d.contact.timezone)
@@ -205,7 +205,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     lines = [
         f"Deal {d.number}, stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
         _CHANNEL_STYLE.get(ctx.channel, ""),
-        _today(d),
+        today_fact(d),
     ]
     if d.missing_fields:
         lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")
@@ -247,6 +247,17 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         lines.append(
             "The same buyer on our other channels (use it when relevant; never ask again for what they "
             f"already told us there): {ctx.other_channels}"
+        )
+    if d.pending_change:  # #368: asked once; the deal graph reads the buyer's yes or no
+        lines.append(
+            f"We asked the buyer to confirm a change to their quotation ({d.pending_change}) and wait for "
+            "their yes. Never ask it again unless they bring it up."
+        )
+    if d.revision_waiting:
+        lines.append(
+            f"A REVISED QUOTATION is with {d.salesperson_name or 'our salesperson'} for approval "
+            f"({d.revision_waiting}); the buyer gets it shortly, with its price. Until then state no price "
+            "and promise no time; answer everything else as usual."
         )
     req = ctx.deal.open_request
     if req == "review" and d.stage in _BEFORE_QUOTE:

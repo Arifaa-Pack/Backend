@@ -8,6 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Final
+
+# #368 (26 Dec, Hamthan): shown to the salesperson while the delivery time on a version that waits for
+# approval is the date the buyer asked for
+CHECK_DATE: Final = (
+    "Customer-requested timing: verify it, and update it if we can't meet the delivery date the customer "
+    "asked for."
+)
 
 
 @dataclass(frozen=True, slots=True)

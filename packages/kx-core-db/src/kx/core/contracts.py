@@ -242,6 +242,10 @@ class DealContext(_Frozen):
     # agreement in words ("ok, deal") is to this price, never to the first quoted one
     latest_offer: Decimal | None = None
     salesperson_phone: str | None = None  # 19 Dec (Q1): the salesperson's work phone from the CRM
+    # #368 (26 Dec): the change to the quotation we read back to the buyer and that waits for their yes, and
+    # what the revised quotation waiting for our salesperson's approval says (never its price); in words
+    pending_change: str | None = None
+    revision_waiting: str | None = None
 
 
 class RequirementPatch(BaseModel):
@@ -367,6 +371,28 @@ class CounterVerdictKind(StrEnum):
     CHANGE_REQUEST = "change_request"
 
 
+class OrderChange(_Frozen):
+    """#368 (26 Dec, Hamthan): what the buyer wants different on the quotation they have. `quantity` counts
+    the quotation line's own units; `line_no`: which line of a quotation with several; `confirmed`: they
+    clearly told us to make the change (never a question or a maybe). Nothing named and confirmed = yes to
+    the change we read back."""
+
+    quantity: Decimal | None = Field(default=None, gt=0)
+    needed_by: date | None = None
+    line_no: int | None = None
+    confirmed: bool = False
+
+
+class OrderChangeResult(_Frozen):
+    """What the CRM did with it: `ask` = noted, the AI reads `text` back and asks one yes / no question;
+    `revision` = one revised quotation with it waits for the salesperson's approval; `same` = the quotation
+    already says it (`text`); `bad_date` = a date that has passed; `person` = the salesperson has a card."""
+
+    kind: Literal["ask", "revision", "same", "bad_date", "person"]
+    text: str = ""
+    reason: str | None = None
+
+
 class CounterVerdict(_Frozen):
     kind: CounterVerdictKind
     offer_unit_price: Decimal | None  # per unit of the quote line (#362): per unit, or per piece / kg
@@ -384,6 +410,8 @@ class CounterVerdict(_Frozen):
     # §12.3 / §14.2 (4 Dec audit): the quantity this answer is for, the one the final quote is drafted with;
     # the AI confirms exactly this quantity and total (before, it could confirm the buyer's or the quote's)
     quantity: Decimal | None = None
+    # #368: on a requote, what happened to the new quantity (noted for the buyer's yes, or revised)
+    change: OrderChangeResult | None = None
 
 
 # §13 change request types (D12): the AI never decides these, the salesperson does
@@ -549,7 +577,20 @@ class CrmGateway(Protocol):
         channel: Channel,
         # D67: what a further step is tied to (repeat_order, firm_order, other_pitch)
         basis: str | None = None,
+        *,
+        # #368: the buyer clearly ordered that quantity, so a new price tier is revised without asking
+        change_confirmed: bool = False,
     ) -> CounterVerdict: ...
+    async def change_order(
+        self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
+    ) -> OrderChangeResult:
+        """#368: another quantity or date for the quotation the buyer has: one revision, after their yes."""
+        ...
+
+    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """#368: the buyer said no to the change read back: the quotation stays as it was sent."""
+        ...
+
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None: ...
     async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None: ...
     async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:

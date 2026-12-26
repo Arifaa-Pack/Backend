@@ -40,6 +40,8 @@ from kx.core.contracts import (
     DeliveryTerms,
     EnquiryView,
     OptOutScope,
+    OrderChange,
+    OrderChangeResult,
     QualifyResult,
     QuoteEmailCopy,
     QuoteLineView,
@@ -77,6 +79,7 @@ from kx.crm.models import (
     QuoteVersion,
     Task,
 )
+from kx.crm.negotiation import order_changes
 from kx.crm.negotiation import service as negotiation
 from kx.crm.pricing.service import (
     best_lane,
@@ -84,7 +87,7 @@ from kx.crm.pricing.service import (
     current_costing,
     lead_time_text,
 )
-from kx.crm.quotes import grants, issuing
+from kx.crm.quotes import buyer_changes, grants, issuing
 from kx.crm.quotes import service as quotes
 from kx.crm.quotes.allowed import issued_offer
 from kx.crm.rules import pause_reason
@@ -252,9 +255,12 @@ class CrmGatewayImpl:
 
     async def update_requirement(self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
         async with self._tx() as s:
-            await deal_svc.patch_requirement(
-                s, await deal_svc.get_deal(s, deal_id, lock=True), patch, Actor.ai(actor)
-            )
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            before = await buyer_changes.order_facts(s, deal.id)
+            await deal_svc.patch_requirement(s, deal, patch, Actor.ai(actor))
+            # #368: a quotation that waits for approval follows the buyer's order (before, the salesperson
+            # approved the figures from before the change)
+            await buyer_changes.follow_order(s, self._deps, deal, before, Actor.ai(actor))
 
     async def open_deal(
         self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
@@ -397,7 +403,10 @@ class CrmGatewayImpl:
         ask_quantity: Decimal | None,
         channel: Channel,
         basis: str | None = None,
+        *,
+        change_confirmed: bool = False,
     ) -> CounterVerdict:
+        actor = Actor.ai(AiRole.DEAL_CLOSER)
         async with self._tx() as s:
             verdict = await negotiation.evaluate_counter(
                 s,
@@ -406,13 +415,38 @@ class CrmGatewayImpl:
                 ask_unit_price=ask_unit_price,
                 ask_quantity=ask_quantity,
                 channel=channel,
-                actor=Actor.ai(AiRole.DEAL_CLOSER),
+                actor=actor,
                 basis=basis,
             )
-        if verdict.kind is CounterVerdictKind.REQUOTE:
-            # §12.2 rule 5: the new tier price is not approved yet, so the AI must not state it
-            verdict = verdict.model_copy(update={"offer_unit_price": None})
-        return verdict
+            if verdict.kind is not CounterVerdictKind.REQUOTE:
+                return verdict
+            # §12.2 rule 5: the new tier price is not approved yet, so the AI must not state it. #368: one
+            # revised quote, once the buyer confirmed the quantity (never one per mention)
+            change = await order_changes.change_order(
+                s,
+                self._deps,
+                deal_id,
+                OrderChange(quantity=ask_quantity, confirmed=change_confirmed),
+                words=f"The buyer asks for {ask_quantity} at {verdict.currency} {ask_unit_price} per unit",
+                actor=actor,
+            )
+        return verdict.model_copy(update={"offer_unit_price": None, "change": change})
+
+    async def change_order(
+        self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
+    ) -> OrderChangeResult:
+        async with self._tx() as s:
+            result = await order_changes.change_order(
+                s, self._deps, deal_id, change, words=buyer_words, actor=Actor.ai(actor)
+            )
+        log.info(
+            "gateway.order_change", deal_ref=str(deal_id), outcome=result.kind, confirmed=change.confirmed
+        )
+        return result
+
+    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        async with self._tx() as s:
+            await order_changes.drop_change(s, deal_id, Actor.ai(actor))
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
         """D65 (#113): an open request on the deal (the AI is never turned off here): below the minimum ->
@@ -643,6 +677,8 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         agreement=await negotiation.agreement_state(s, deal),  # 19 Dec: confirm twice, then locked
         latest_offer=terms[1] if terms is not None else None,
         salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
+        pending_change=await order_changes.pending_text(s, deal),  # #368: read back, waits for their yes
+        revision_waiting=await order_changes.revision_waiting(s, deal),
     )
 
 

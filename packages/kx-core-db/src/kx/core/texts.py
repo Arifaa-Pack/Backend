@@ -434,9 +434,18 @@ _define(
 _define(
     "ai.revised_quote",
     "ai",
-    "Thank you — for that quantity I'm preparing a revised quotation; {name} will send it to you shortly.",
-    "A quantity in another price tier: a revised quote follows. {name} = the salesperson.",
-    ar="شكراً لك — أقوم بإعداد عرض أسعار محدّث لهذه الكمية، وسيرسله لك {name} قريباً.",
+    "Thank you — I'm having your quotation revised with this change; {name} will send it to you shortly.",
+    "The buyer confirmed a new quantity or delivery date (#368): one revised quote follows. {name} = the "
+    "salesperson.",
+    ar="شكراً لك — نقوم بتحديث عرض الأسعار بهذا التغيير، وسيرسله لك {name} قريباً.",
+)
+_define(
+    "ai.revision_waiting",
+    "ai",
+    "Your revised quotation is with {name} for approval; you'll get it shortly, with its price.",
+    "#368 (26 Dec): the buyer talks price or agrees while the revised quotation waits for approval: nothing "
+    "is negotiated on the earlier one. {name} = the salesperson.",
+    ar="عرض الأسعار المحدّث لدى {name} للموافقة، وسيصلك قريباً مع السعر.",
 )
 _define(
     "ai.payment_to_salesperson",
@@ -625,6 +634,29 @@ _define(
     "quotation",
     "{what} in the quote message, first quote.",
     ar="عرض السعر",
+)
+# #368 (26 Dec): what is new in a revision the buyer asked for, in the message with the quotation. The new
+# date itself is not repeated here: the quotation says it, as the salesperson approved it.
+_define(
+    "buyer.quote_changed",
+    "buyer",
+    "Updated as you asked: {what}.",
+    "The line in the message of a revised quotation the buyer asked for in chat. {what} = the list below.",
+    ar="تم التحديث حسب طلبك: {what}.",
+)
+_define(
+    "buyer.quote_changed_quantity",
+    "buyer",
+    "quantity {quantity}",
+    "{what} in the line above: the new quantity, e.g. 10 units (10,000 pcs).",
+    ar="الكمية {quantity}",
+)
+_define(
+    "buyer.quote_changed_delivery",
+    "buyer",
+    "the delivery time",
+    "{what} in the line above: the delivery time is a new one.",
+    ar="موعد التسليم",
 )
 # #219 (16 Dec, Hamthan): the terms printed under "Terms" on every quotation, edited by the manager (the
 # quotation prints in English or Arabic); Arifa's own extra terms are the setting quote.extra_terms

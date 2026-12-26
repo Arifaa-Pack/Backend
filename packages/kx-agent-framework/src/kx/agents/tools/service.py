@@ -18,6 +18,7 @@ from langchain_core.tools import BaseTool
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.next_step import channel_chosen, only_what_was_said
+from kx.agents.tools.order_change import change_quotation, quotation_out
 from kx.agents.tools.site import WEB_TOOLS
 from kx.agents.tracing.service import current_trail
 from kx.core.contact_text import check_email
@@ -73,12 +74,15 @@ async def update_requirement(requirement: RequirementPatch, runtime: Runtime) ->
     or kg the buyer named. One line
     per product (#115): pass the line's requirement_id when the buyer talks about a product already on the
     deal. A different product is its own deal (open_new_deal), even when the buyer asks to keep it here; only
-    the matching lid of a product here stays: then set same_deal (19 Dec)."""
+    the matching lid of a product here stays: then set same_deal (19 Dec). Once the buyer has our quotation,
+    a new quantity or delivery date is only noted here: the answer tells you what to ask or say (#368)."""
     ctx = runtime.context
     first = (requirement.product_sku or requirement.product_text) and not any(
         r.product_sku or r.product_text for r in ctx.deal.requirements
     )
     try:
+        if (told := await change_quotation(ctx, requirement, _buyer_words(runtime))) is not None:
+            return told
         await ctx.gateway.update_requirement(ctx.deal_id, requirement, ctx.spec.role)
     except RuleViolation as exc:
         reason = exc.extra.get("reason")
@@ -593,8 +597,9 @@ async def raise_change_request(
     """The buyer asks for something you may not decide: printing, samples, payment or anything else
     (certificates, credit, complaints), or, once a quotation is issued, another product or size, a
     specification, a quantity change or faster or different delivery. Before the first quotation those last
-    four are the requirement (update_requirement). Pass the buyer's exact words and what they asked for.
-    Promise nothing yourself."""
+    four are the requirement (update_requirement). A new quantity or an exact new delivery date is always
+    update_requirement (#368). Pass the buyer's exact words and what they asked for. Promise nothing
+    yourself."""
     ctx = runtime.context
     if type == "printing" and ctx.deal.stage in _BEFORE_QUOTE:
         # §23 scenario 5 (17 Dec live test): before the first quotation a printed item is part of the
@@ -618,6 +623,11 @@ async def raise_change_request(
             "not raised: no quotation has been issued yet, so this is part of the requirement, not a change "
             "request. Save it with update_requirement (needed_by for a delivery date), promise nothing about "
             "it (the salesperson sees it when approving the quotation) and carry on towards the quotation"
+        )
+    if type == "quantity" and quotation_out(ctx.deal):  # #368: one revision, after the buyer's yes
+        return (
+            "not raised: save the new quantity with update_requirement (units); its answer tells you what to "
+            "ask the buyer before our team revises the quotation"
         )
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, buyer_words, (ChangeField(field=field, requested=requested),), ctx.spec.role

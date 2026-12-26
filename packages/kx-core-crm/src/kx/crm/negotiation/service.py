@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
-from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage, RequirementPatch
+from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealStage
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import NegotiationPaused, SpecialPriceSet, StaffNotice
 from kx.core.money import display, plain
@@ -61,7 +61,6 @@ from kx.crm.pricing.api import (
     units_label,
 )
 from kx.crm.pricing.api import evaluate_counter as engine_counter
-from kx.crm.quotes import api as quotes
 from kx.crm.quotes.api import (
     ISSUED,
     costs_of,
@@ -269,7 +268,7 @@ async def _next_round_no(session: AsyncSession, deal_id: uuid.UUID) -> int:
     )
 
 
-def _ensure_discussed(deal: Deal) -> None:
+def ensure_discussed(deal: Deal) -> None:
     """§5 / §7A.1 (4 Dec audit): the price is negotiated and agreed only while the quote is discussed
     (QUOTATION or NEGOTIATION). After the final quote (READY_TO_CLOSE, PAYMENT) a new ladder step or a second
     final quote would supersede the approved final the order is made from; the salesperson reopens the price
@@ -294,11 +293,11 @@ async def evaluate_counter(
     """Answer a buyer's counter-offer; every answer is a recorded round (the deal row is locked). `basis`
     (D67): what the AI tied a further step to (a repeat order, a firm order today, another pitch)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    _ensure_discussed(deal)
-    await _ensure_not_locked(session, deal)
+    ensure_discussed(deal)
+    await ensure_not_locked(session, deal)
     deal.terms_read_back_version_id = None  # 19 Dec: a new round replaces terms read back earlier
     s = await deps.settings.get(session)
-    if not deal.ai_enabled or await _open_task(session, deal, "below_range_review") is not None:
+    if not deal.ai_enabled or await open_task(session, deal, "below_range_review") is not None:
         # opted out, or a special price is open (#113): the manager decides; the AI holds, never negotiates
         return CounterVerdict(
             kind=CounterVerdictKind.NEEDS_MANAGER,
@@ -500,16 +499,7 @@ async def _evaluate_ladder(
                     "ask_quantity": str(ask_quantity) if ask_quantity else None,
                 },
             )
-        case _K.REQUOTE if ask_quantity is not None:  # §12.2 rule 5: revised quote for the salesperson
-            # #362: the ask counts the line's units (the item's units, or pieces on a line issued before)
-            patch = (
-                RequirementPatch(units=ask_quantity)
-                if neg.line.pieces_per_unit > 1
-                else RequirementPatch(quantity=ask_quantity, unit=neg.line.unit)
-            )
-            await deal_svc.patch_requirement(session, deal, patch, actor)
-            await quotes.request_quote(session, deps, deal.id, actor)
-        case _:
+        case _:  # #368: a requote (§12.2 rule 5) is drafted by `order_changes`, once the buyer confirms it
             pass
     await session.flush()
     return verdict
@@ -563,7 +553,7 @@ async def pause_ai(
     now = deps.now()
     s = await deps.settings.get(session)
     kind = "below_range_review" if event_reason in ("below_range", "concessions_exhausted") else "ai_review"
-    if await _open_task(session, deal, kind) is not None:
+    if await open_task(session, deal, kind) is not None:
         return
     owner, manager = await staff.approver_for(session, deal), await staff.manager_user(session)
     window = s.alert_window()
@@ -620,7 +610,7 @@ async def pause_ai(
     )
 
 
-async def _open_task(session: AsyncSession, deal: Deal, kind: str) -> Task | None:
+async def open_task(session: AsyncSession, deal: Deal, kind: str) -> Task | None:
     return (
         await session.execute(
             select(Task).where(Task.deal_id == deal.id, Task.kind == kind, Task.status == "open").limit(1)
@@ -771,7 +761,7 @@ async def mark_agreed(
     AI's path): only after the AI read these terms back and the buyer said yes (`read_back_terms`), else
     refused; the staff's own fallback (`staff_final_quote`) needs no read-back."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    _ensure_discussed(deal)
+    ensure_discussed(deal)
     s = await deps.settings.get(session)
     terms = await agreed_terms(session, deal, s)
     if terms is None:
@@ -796,8 +786,8 @@ async def read_back_terms(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UU
     on the issued version, so only the buyer's yes on the same terms drafts the final quote
     (`mark_agreed`)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    _ensure_discussed(deal)
-    await _ensure_not_locked(session, deal)
+    ensure_discussed(deal)
+    await ensure_not_locked(session, deal)
     terms = await agreed_terms(session, deal, await deps.settings.get(session))
     if terms is None:
         raise RuleViolation("no approved quote to agree on")
@@ -842,7 +832,7 @@ async def agreement_state(session: AsyncSession, deal: Deal) -> Literal["to_conf
     return "to_confirm" if issued is not None and issued.id == deal.terms_read_back_version_id else None
 
 
-async def _ensure_not_locked(session: AsyncSession, deal: Deal) -> None:
+async def ensure_not_locked(session: AsyncSession, deal: Deal) -> None:
     """19 Dec: the final quote waits for Approval 2: no new price round and no second agreement (the order is
     locked; the salesperson moves the deal back to NEGOTIATION to reopen the price)."""
     if await final_pending(session, deal.id) is not None:
@@ -939,7 +929,7 @@ async def final_quote_needed(
     final version exists (`mark_agreed`). Nothing after an opt-out (no quote may go to that buyer, §8.1)."""
     if deal.opted_out_at is not None or await fallback_quote(session, deal) is None:
         return None
-    if (existing := await _open_task(session, deal, FINAL_QUOTE_TASK)) is not None:
+    if (existing := await open_task(session, deal, FINAL_QUOTE_TASK)) is not None:
         return existing
     s = await deps.settings.get(session)
     owner = await staff.approver_for(session, deal)

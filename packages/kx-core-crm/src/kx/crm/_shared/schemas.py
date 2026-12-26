@@ -11,7 +11,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field,
 
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
-from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
+from kx.crm._shared.quote_edits import CHECK_DATE, LineEdit, QuoteEdits
 from kx.crm.rules import LostReason
 
 
@@ -416,6 +416,10 @@ class QuoteVersionOut(_Out):
     approver_summary: str | None
     delivery_time_text: str | None = None
     delivery_place: str | None = None
+    # #368 (26 Dec): the buyer's own date this version was drafted with; `delivery_from_buyer`: the delivery
+    # time above IS that date and nobody approved it yet (show `delivery_warning` beside it)
+    delivery_requested_date: date | None = None
+    delivery_from_buyer: bool = False
     payment_terms_text: str | None = Field(
         default=None, description="Always null on new v1 quotes (#7); kept for older versions and v2"
     )
@@ -431,6 +435,13 @@ class QuoteVersionOut(_Out):
     approval: ApprovalBrief | None = None
     sent_at: datetime | None = None
     sent_channels: list[str] = []
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def delivery_warning(self) -> str | None:
+        """#368: the line to show the salesperson beside the delivery time, until the version is approved."""
+        waiting = self.status in ("draft", "pending_approval", "overdue", "correction_requested")
+        return CHECK_DATE if self.delivery_from_buyer and waiting else None
 
 
 class LineCostOut(_Out):

@@ -44,7 +44,12 @@ def quote_issued(deal: DealContext) -> bool:
     version's prices or lines must be on the deal; every later open stage had one sent."""
     if deal.stage in _BEFORE_QUOTE or deal.stage in _CLOSED:
         return False
-    return deal.stage is not DealStage.QUOTATION or bool(deal.allowed_prices) or deal.latest_quote is not None
+    return (
+        deal.stage is not DealStage.QUOTATION
+        or bool(deal.allowed_prices)
+        or deal.latest_quote is not None
+        or deal.revision_waiting is not None  # #368: the sent one is being replaced
+    )
 
 
 def _qualification_role(deal: DealContext) -> AiRole:

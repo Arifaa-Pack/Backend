@@ -12,8 +12,10 @@ amounts actually present in the buyer's text, and (b) phrases a reply around the
 deterministic negotiation policy returned (§12.2).
 
 The AI negotiates price only (§12, D12). Anything else the buyer asks to change (product, specification,
-printing, a quantity outside the tiers, delivery, samples, other) becomes a change request for the
-salesperson with the fixed §13.1 sentence, never a promise (#250). Payment goes to the salesperson too (§13
+printing, a quantity outside the tiers, a place, samples, other) becomes a change request for the
+salesperson with the fixed §13.1 sentence, never a promise (#250). A new quantity or delivery date is the
+buyer's to give (#368, 26 Dec): the CRM notes it, the reply asks them once to confirm it, and their yes drafts
+ONE revised quotation for the salesperson's approval. Payment goes to the salesperson too (§13
 "Payment", D13), also when it comes with an agreement, which is still recorded (#249). A question that is not
 about the quotation goes to the conversation agent, with its tools and approved content.
 
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal, TypedDict
 
@@ -42,6 +45,8 @@ from kx.agents.graphs.hold import FOLLOW_UP, FOLLOW_UP_MORE, holding_line, with_
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext, OfferMade
+from kx.agents.runtime.middleware import today_fact
+from kx.agents.tools.order_change import pieces_per_unit
 from kx.core.causes import FIXES
 from kx.core.contracts import (
     AllowedPrice,
@@ -50,6 +55,8 @@ from kx.core.contracts import (
     CounterVerdict,
     CounterVerdictKind,
     DealStage,
+    OrderChange,
+    OrderChangeResult,
 )
 from kx.core.logging import content, get_logger
 from kx.core.money import MONEY_PLACES, UNIT_PRICE_PLACES, display, plain, q
@@ -89,9 +96,9 @@ _READ: Final = (
     "quotation of several lines, agreeing to the quotation agrees to all of its lines.\n"
     "- question: a question about the quotation as sent: its prices, total, quantities, validity, delivery "
     "time or Incoterm.\n"
-    "- change: the buyer asks for something different from the quotation, which only our salesperson can "
-    "decide: another product or size, a specification, printing, a different quantity, a delivery time, "
-    "date, place or Incoterm, samples, documents or certificates, or a complaint.\n"
+    "- change: the buyer asks for something different from the quotation: another product or size, a "
+    "specification, printing, a different quantity (also when they only ask what another quantity would "
+    "cost), a delivery time, date, place or Incoterm, samples, documents or certificates, or a complaint.\n"
     "- reject: the buyer declines the quotation.\n"
     "- stop: the buyer asks us to stop messaging them (here or anywhere) or to delete their data, in any "
     "words or language. Not a stop: 'stop, let me check', or a wish to be contacted on another channel. "
@@ -112,6 +119,15 @@ _READ: Final = (
     "change_type, change_field and requested (change only): the kind (product, spec, printing, quantity, "
     "delivery, samples or other), the field (e.g. delivery_time, product, printing, incoterm) and what the "
     "buyer asked for.\n"
+    "needed_by: the date the buyer now wants the goods by, as YYYY-MM-DD, worked out from today's date (for "
+    "example 'in two weeks' or 'the end of January'); only if they named one.\n"
+    "change_line: when our quotation has several lines, the number of the line the new quantity is for; null "
+    "when they did not say which.\n"
+    "change_is_firm (a new quantity or date): true when the buyer tells us to make the change or orders that "
+    "quantity ('make it 10 units', 'please change the delivery to 20 January', 'I will take 10'); false when "
+    "they ask, wonder or compare ('what about 10?', 'could you do 10 units?').\n"
+    "change_else (change only): anything they want changed besides the quantity and the date (a place, an "
+    "Incoterm, a product, printing ...), in their words; null when there is nothing else.\n"
     "payment: the part of the message about paying us (an advance or deposit, credit, a bank transfer or "
     "bank details, a letter of credit, cash, instalments, payment terms), copied in the buyer's words; null "
     "when the message says nothing about payment. A message can agree AND speak about payment: then "
@@ -152,6 +168,19 @@ _AGREEMENT: Final[dict[str, str]] = {
         "company)."
     ),
 }
+# #368 (26 Dec): the change we read back, and the revised quotation our salesperson is approving
+_CHANGE_WAITS: Final = (
+    "CHANGE WAITING FOR THE BUYER'S YES: we read this change to our quotation back to the buyer and asked "
+    "whether to revise the quotation with it: {text}. change_answer=yes when this message agrees to it, in "
+    "any wording or language (also when they ask us to go ahead with it or to send the new quotation), and "
+    "then intent=change, never accept; change_answer=no when they no longer want it or want the quotation as "
+    "we sent it; null when the message does not answer it. When they now name another quantity or date, read "
+    "it in ask_quantity / needed_by."
+)
+_REVISION_WAITS: Final = (
+    "REVISED QUOTATION IN PREPARATION, with our salesperson for approval; the buyer gets it shortly with its "
+    "price. It says: {text}. Read the intent as usual; another quantity or date than this is a change."
+)
 # how the FAST tier answers an intent that needs no CRM verdict
 _HOW: Final[dict[str, str]] = {
     "counter": "The buyer wants a better price but named no figure: ask warmly what quantity or target they "
@@ -195,6 +224,24 @@ class BuyerAsk(BaseModel):
         default=None, description="intent=change only: e.g. delivery_time, product, printing, incoterm"
     )
     requested: str | None = Field(default=None, description="intent=change only: what the buyer asked for")
+    # #368 (26 Dec, Hamthan: "one new revision, after the customer confirms it, not on every mention"): the
+    # change to the quantity or the date, read by meaning; the CRM decides what happens to the quotation
+    needed_by: date | None = Field(
+        default=None, description="The date the buyer now wants the goods by (YYYY-MM-DD), if they named one"
+    )
+    change_line: int | None = Field(
+        default=None, description="Several lines only: the quotation line the new quantity is for"
+    )
+    change_is_firm: bool = Field(
+        default=False,
+        description="True when the buyer tells us to make this change of quantity or date, not when they ask",
+    )
+    change_else: str | None = Field(
+        default=None, description="intent=change only: what else changes besides the quantity and the date"
+    )
+    change_answer: Literal["yes", "no"] | None = Field(
+        default=None, description="Only when the instructions name a change waiting for the buyer's yes"
+    )
     # D67 (#9): what the buyer gives in return besides more quantity; the CRM allows a further step for it
     basis: Literal["none", "repeat_order", "firm_order", "other_pitch"] = Field(
         default="none",
@@ -220,6 +267,7 @@ class DealState(TypedDict, total=False):
     history: list[BaseMessage]  # #247: the conversation so far, for the reading
     ask: dict[str, Any]
     verdict: dict[str, Any] | None
+    change: dict[str, Any] | None  # #368: what the CRM did with a new quantity or date
     confirmed: bool  # 19 Dec: the buyer said yes to the terms we read back
     reply: str
     status: Status  # "conversation": not about the quotation, the conversation agent answers (GraphRunner)
@@ -254,8 +302,8 @@ def _in_line_unit(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
     quantity in its units. A one-line quotation in units of N pieces: a price the buyer named per piece is
     multiplied by N (exact Decimal), a quantity in pieces becomes the whole units that hold it (rounded up,
     as the CRM counts it). A line in pieces (issued before) or several lines: as read."""
-    quote = ctx.deal.latest_quote
-    if quote is None or len(quote.lines) != 1 or (per := quote.lines[0].pieces_per_unit) <= 1:
+    per = pieces_per_unit(ctx.deal, ask.change_line)
+    if per <= 1:
         return ask
     update: dict[str, Any] = {}
     if ask.ask_unit_price is not None and ask.price_per == "piece":
@@ -311,15 +359,17 @@ def _transcript(history: Sequence[BaseMessage]) -> str:
 def _quote_facts(ctx: AgentContext) -> str:
     """What the buyer was quoted, as the buyer saw it: never a cost, a minimum or a ladder step."""
     d = ctx.deal
-    out = [f"Deal currency: {d.currency}."]
+    out = [today_fact(d), f"Deal currency: {d.currency}."]
     if (quote := d.latest_quote) is not None:
         lines = "; ".join(  # #362: a line in units names its pieces and is priced per unit
-            f"{ln.description}: {_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} at {quote.currency} "
-            f"{plain(ln.unit_price)} "
+            f"{n}. {ln.description}: {_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} at "
+            f"{quote.currency} {plain(ln.unit_price)} "
             + (f"per unit of {ln.pieces_per_unit:,} pcs" if ln.pieces_per_unit > 1 else "each")
-            for ln in quote.lines
+            for n, ln in enumerate(quote.lines, start=1)
         )
         out.append(f"Our quotation has {len(quote.lines)} line(s): {lines}.")
+        if quote.delivery_time_text:
+            out.append(f"Its delivery time: {quote.delivery_time_text}.")
         if quote.freight is not None:  # #322: priced by our salesperson, never by the AI
             freight = f"{quote.currency} {plain(quote.freight)}"
             out.append(f"Freight, a separate line priced by our salesperson: {freight}.")
@@ -335,6 +385,10 @@ def _reading_prompt(ctx: AgentContext, history: Sequence[BaseMessage]) -> str:
         parts.append(_AGREEMENT[ctx.deal.agreement or "locked"])
     if ctx.deal.open_request is not None:
         parts.append(_OPEN_REQUEST[ctx.deal.open_request])
+    if ctx.deal.pending_change:
+        parts.append(_CHANGE_WAITS.format(text=ctx.deal.pending_change))
+    if ctx.deal.revision_waiting:
+        parts.append(_REVISION_WAITS.format(text=ctx.deal.revision_waiting))
     if ctx.summary:
         parts.append(f"Earlier in this conversation: {ctx.summary[:_SUMMARY_CHARS]}")
     if turns := _transcript(history):
@@ -362,6 +416,62 @@ def _on_hold(ctx: AgentContext, ask: BuyerAsk) -> bool:
     return ctx.deal.open_request is not None and ask.about_open_request and ask.intent != "stop"
 
 
+def _order_change(ctx: AgentContext, ask: BuyerAsk) -> OrderChange | None:
+    """#368: the change of quantity or date this message makes to the quotation the buyer has, or None. A yes
+    to the change we read back carries nothing new; an agreement to a smaller quantity or another date is not
+    an agreement to the quotation as it is; a larger quantity in the same price tier stays a trade (§12.2)."""
+    named = ask.ask_quantity is not None or ask.needed_by is not None
+    if ctx.deal.pending_change and ask.change_answer == "yes" and ask.ask_unit_price is None:
+        return OrderChange(
+            quantity=ask.ask_quantity, needed_by=ask.needed_by, line_no=ask.change_line, confirmed=True
+        )
+    if not named or ask.intent in ("question", "reject", "stop", "closing", "other"):
+        return None
+    quote = ctx.deal.latest_quote
+    if ask.intent == "counter" and ask.ask_unit_price is not None and ask.needed_by is None:
+        return None if quote is not None else _named(ask)
+    if ask.intent == "accept":
+        smaller = (
+            quote is not None
+            and len(quote.lines) == 1
+            and ask.ask_quantity is not None
+            and ask.ask_quantity < quote.lines[0].quantity
+        )
+        if quote is not None and ask.needed_by is None and not smaller:
+            return None  # the CRM judges the price and the larger quantity together
+        return _named(ask, firm=True)
+    return _named(ask)
+
+
+def _with_price(ctx: AgentContext, ask: BuyerAsk) -> bool:
+    """A price and a new date in one counter-offer: the CRM judges the price first."""
+    return ask.intent == "counter" and ask.ask_unit_price is not None and ctx.deal.latest_quote is not None
+
+
+async def _also_change(
+    ctx: AgentContext, text: str, change: OrderChange, v: CounterVerdict
+) -> OrderChangeResult | None:
+    """#368: the date that came with a price. Their price is ours too (accept), or its quantity was already
+    revised: the revision takes the date as well; a counter-offer: price and date are asked in one question.
+    None while a person decides the price."""
+    if v.kind not in (CounterVerdictKind.ACCEPT, CounterVerdictKind.COUNTER, CounterVerdictKind.REQUOTE):
+        return None
+    settled = v.kind is CounterVerdictKind.ACCEPT or (v.change is not None and v.change.kind == "revision")
+    change = change.model_copy(update={"confirmed": settled})
+    result = await ctx.gateway.change_order(ctx.deal_id, change, text, ctx.spec.role)
+    return None if result.kind == "same" else result
+
+
+def _named(ask: BuyerAsk, *, firm: bool = False) -> OrderChange:
+    quantity = ask.ask_quantity if ask.ask_quantity is not None and ask.ask_quantity > 0 else None
+    return OrderChange(
+        quantity=quantity,
+        needed_by=ask.needed_by,
+        line_no=ask.change_line,
+        confirmed=firm or ask.change_is_firm,
+    )
+
+
 def _several_lines(ctx: AgentContext) -> bool:
     quote = ctx.deal.latest_quote
     return quote is None or len(quote.lines) != 1
@@ -375,10 +485,66 @@ async def _change_request(
     await ctx.gateway.raise_change_request(
         ctx.deal_id, type, text, (ChangeField(field=field, requested=requested[:500]),), ctx.spec.role
     )
-    reply = ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
+    return _Reply(_change_line(ctx), fixed=True)
+
+
+def _change_line(ctx: AgentContext) -> str:
+    return ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
         name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
     )
-    return _Reply(reply, fixed=True)
+
+
+async def _by_change(
+    models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk, r: OrderChangeResult
+) -> _Reply:
+    """#368: the answer to a new quantity or date. The question is asked once, only when the buyer has not
+    told us clearly; a confirmed change gets the fixed line, and nothing about a price before the salesperson
+    approved it (§12.2 rule 5)."""
+    name = team_member(ctx.deal.salesperson_name, ctx.language)
+    if r.kind == "revision":
+        fixed = ctx.prompts.phrase(Phrase.REVISED_QUOTE, ctx.language).format(name=name)
+        return _Reply(await _and_the_rest(ctx, text, ask, fixed), fixed=True)
+    if r.kind == "person":  # the CRM raised the card with the buyer's words
+        return _Reply(_change_line(ctx), fixed=True)
+    if r.kind == "bad_date":
+        how = (
+            f"The delivery date the buyer named ({r.text}) has already passed. Say so politely and ask ONE "
+            "question: by which date they need the order. Promise no date."
+        )
+    elif r.kind == "same":
+        how = (
+            f"The buyer's quotation already says this: {r.text}. Tell them so in one short sentence and ask "
+            "whether they would like to go ahead with it. State no new amount."
+        )
+    else:
+        how = (
+            f"The buyer asks about a change to their quotation: {r.text}. Read exactly this change back in "
+            "one sentence, then ask ONE short yes / no question: whether we should revise the quotation with "
+            f"it. If the quantity changes, say {name} sends the revised quotation with its price. State no "
+            "price and no total, promise no delivery date, and ask nothing else."
+        )
+    reply = await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices)
+    return _Reply(await _and_the_rest(ctx, text, ask, reply))
+
+
+async def _and_the_rest(ctx: AgentContext, text: str, ask: BuyerAsk, reply: str) -> str:
+    """The same message also asks for something only the salesperson decides (a place, printing ...): it goes
+    to them as a card, and the buyer hears that too."""
+    if ask.intent != "change" or not ask.change_else:
+        return reply
+    kind: ChangeType = "other" if ask.change_type in (None, "quantity") else ask.change_type
+    card = await _change_request(ctx, text, kind, ask.change_field or kind, ask.change_else)
+    return f"{card.text} {reply}"
+
+
+async def _drop(models: ModelSet, ctx: AgentContext, text: str) -> _Reply:
+    """#368: no to the change we read back: the quotation stays as we sent it."""
+    await ctx.gateway.drop_change(ctx.deal_id, ctx.spec.role)
+    how = (
+        "The buyer does not want the change: their quotation stays as we sent it. Confirm that in one short "
+        "sentence and ask whether they would like to go ahead with it."
+    )
+    return _Reply(await compose(models, ctx, text, f"{how} {_RULES}", ctx.deal.allowed_prices))
 
 
 async def _payment(ctx: AgentContext, text: str, ask: BuyerAsk) -> str | None:
@@ -565,8 +731,15 @@ async def _hold(models: ModelSet, ctx: AgentContext, text: str, history: Sequenc
 
 
 async def _by_verdict(
-    models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk, v: CounterVerdict
+    models: ModelSet,
+    ctx: AgentContext,
+    text: str,
+    ask: BuyerAsk,
+    v: CounterVerdict,
+    *,
+    also: OrderChangeResult | None = None,
 ) -> _Reply:
+    """`also` (#368): the date that came with the price, asked in the same question."""
     if v.kind is CounterVerdictKind.CHANGE_REQUEST:  # quantity outside the tiers, or a custom item (D8)
         quote = ctx.deal.latest_quote
         per = quote.lines[0].pieces_per_unit if quote and len(quote.lines) == 1 else 1
@@ -574,8 +747,7 @@ async def _by_verdict(
         kind: ChangeType = "quantity" if v.reason == "quantity_outside_tiers" else "other"
         return await _change_request(ctx, text, kind, "quantity" if kind == "quantity" else "price", qty)
     if v.kind is CounterVerdictKind.REQUOTE:  # §12.2 rule 5: no new price until the salesperson approves
-        name = team_member(ctx.deal.salesperson_name, ctx.language)
-        return _Reply(ctx.prompts.phrase(Phrase.REVISED_QUOTE, ctx.language).format(name=name), fixed=True)
+        return await _by_change(models, ctx, text, ask, v.change or OrderChangeResult(kind="revision"))
     if v.kind is CounterVerdictKind.NEEDS_MANAGER or v.offer_unit_price is None:
         ctx.log.handoff = True  # the CRM paused the AI and alerted the salesperson when it returned this
         return _Reply(ctx.prompts.phrase(Phrase.MANAGER_60, ctx.language), "handoff", fixed=True)
@@ -597,6 +769,12 @@ async def _by_verdict(
             if v.reason == "ask_for_quantity"
             else ""
         )
+        if also is not None and also.kind == "ask":
+            ask_more = (
+                f" The buyer also asks for this change to the quotation: {also.text}. Read it back and ask "
+                "ONE yes / no question: whether we should revise their quotation with this price and this "
+                "change. Promise no delivery date."
+            )
         offer_text = f"Offer exactly {_offer_words(v)}{trade}."
         how = f"{offer_text} Be warm and brief.{ask_more}"
     reply = await compose(models, ctx, text, f"{how} {_RULES}", allowed)
@@ -637,15 +815,54 @@ async def _by_intent(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerA
 
 
 async def _answer(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk, state: DealState) -> _Reply:
-    """The main part of the reply: a locked order (19 Dec), the buyer's yes to the terms read back, the CRM's
-    verdict on a price, or the reading's intent."""
+    """The main part of the reply: a locked order (19 Dec), a new quantity or date (#368), the buyer's yes to
+    the terms read back, the CRM's verdict on a price, or the reading's intent."""
     if _locked(ctx) and ask.intent in ("counter", "accept", "reject"):
         return await _locked_order(ctx, text, ask)
+    if (raw := state.get("change")) is not None:
+        change = OrderChangeResult.model_validate(raw)
+        verdict = state.get("verdict")
+        v = CounterVerdict.model_validate(verdict) if verdict is not None else None
+        if v is not None and v.kind is CounterVerdictKind.COUNTER:
+            return await _by_verdict(models, ctx, text, ask, v, also=change)
+        return await _by_change(models, ctx, text, ask, change)
+    if ctx.deal.pending_change and ask.change_answer == "no":
+        return await _drop(models, ctx, text)
+    if ctx.deal.revision_waiting and ask.intent in ("counter", "accept"):
+        name = team_member(ctx.deal.salesperson_name, ctx.language)
+        return _Reply(ctx.prompts.phrase(Phrase.REVISION_WAITING, ctx.language).format(name=name), fixed=True)
     if state.get("confirmed"):
         return await _confirmed(models, ctx, text)
     if (verdict := state.get("verdict")) is not None:
         return await _by_verdict(models, ctx, text, ask, CounterVerdict.model_validate(verdict))
     return await _by_intent(models, ctx, text, ask)
+
+
+async def _judge(ctx: AgentContext, text: str, ask: BuyerAsk, change: OrderChange | None) -> DealState:
+    """The CRM's verdict on a price or an agreement; nothing while the quotation they have is being replaced
+    (#368) or when no price is on the table."""
+    if ctx.deal.revision_waiting:
+        return {"verdict": None}
+    if _confirming(ctx, ask):
+        return {"verdict": None, "confirmed": True}
+    if ask.intent not in ("counter", "accept") or ask.ask_unit_price is None:
+        return {"verdict": None}
+    basis = None if ask.basis == "none" else ask.basis  # D67: the AI's judgement, the CRM's rules
+    verdict = await ctx.gateway.evaluate_counter(
+        ctx.deal_id,
+        ask.ask_unit_price,
+        ask.ask_quantity,
+        ctx.channel,
+        basis,
+        change_confirmed=ask.change_is_firm,
+    )
+    if verdict.kind is CounterVerdictKind.COUNTER and verdict.offer_unit_price is not None:
+        ctx.log.offer = _offer_made(verdict)  # #243: said in fixed words if the reply never comes
+    out: DealState = {"verdict": _logged(verdict).model_dump(mode="json")}
+    also = await _also_change(ctx, text, change, verdict) if change is not None else None
+    if also is not None:
+        out["change"] = also.model_dump(mode="json")
+    return out
 
 
 def build_deal_graph(
@@ -675,6 +892,9 @@ def build_deal_graph(
             change_type=ask.change_type,
             payment=ask.payment is not None,
             about_open_request=ask.about_open_request,
+            needed_by=None if ask.needed_by is None else ask.needed_by.isoformat(),
+            change_is_firm=ask.change_is_firm,
+            change_answer=ask.change_answer,
             **content(ask_unit_price=ask.ask_unit_price),
         )
         return {"ask": ask.model_dump(mode="json")}
@@ -684,17 +904,12 @@ def build_deal_graph(
         ask = BuyerAsk.model_validate(state["ask"])
         if _locked(ctx) or _on_hold(ctx, ask):  # 19 Dec: no new round on a locked order
             return {"verdict": None}
-        if _confirming(ctx, ask):
-            return {"verdict": None, "confirmed": True}
-        if ask.intent not in ("counter", "accept") or ask.ask_unit_price is None:
-            return {"verdict": None}
-        basis = None if ask.basis == "none" else ask.basis  # D67: the AI's judgement, the CRM's rules
-        verdict = await ctx.gateway.evaluate_counter(
-            ctx.deal_id, ask.ask_unit_price, ask.ask_quantity, ctx.channel, basis
-        )
-        if verdict.kind is CounterVerdictKind.COUNTER and verdict.offer_unit_price is not None:
-            ctx.log.offer = _offer_made(verdict)  # #243: said in fixed words if the reply never comes
-        return {"verdict": _logged(verdict).model_dump(mode="json")}
+        change = _order_change(ctx, ask)  # #368: one revision, after the buyer's yes
+        if change is not None and not _with_price(ctx, ask):
+            result = await ctx.gateway.change_order(ctx.deal_id, change, state["text"], ctx.spec.role)
+            if result.kind != "same" or ask.intent == "change":
+                return {"verdict": None, "change": result.model_dump(mode="json")}
+        return await _judge(ctx, state["text"], ask, change)
 
     async def respond(state: DealState, runtime: Runtime[AgentContext]) -> DealState:
         ctx = runtime.context

@@ -44,6 +44,8 @@ from kx.core.contracts import (
     DeliveryEstimateView,
     LinkOutcome,
     OptOutScope,
+    OrderChange,
+    OrderChangeResult,
     OutboundRequest,
     QualifyResult,
     QuoteEmailCopy,
@@ -228,6 +230,8 @@ class FakeCrmGateway:
         self.check: ContactCheckView = ContactCheckView()
         self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_whatsapp answers
         self.enquiries = BuyerEnquiries()  # #365: the list a Telegram link shows
+        self.changes: list[OrderChange] = []  # #368: what the buyer wants changed on the quotation
+        self.change_results: list[OrderChangeResult] = []  # what the CRM answers, in order (default: ask)
 
     async def resolve_deal(
         self,
@@ -396,6 +400,8 @@ class FakeCrmGateway:
         ask_quantity: Decimal | None,
         channel: Channel,
         basis: str | None = None,
+        *,
+        change_confirmed: bool = False,
     ) -> CounterVerdict:
         self.calls.append(("evaluate_counter", ask_unit_price))
         self.asks.append((ask_unit_price, ask_quantity))
@@ -413,6 +419,33 @@ class FakeCrmGateway:
         if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:  # as kx.crm does: an open request (D65)
             self.deal = self.deal.model_copy(update={"open_request": "special_price"})
         return verdict
+
+    async def change_order(
+        self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
+    ) -> OrderChangeResult:
+        """#368: as the CRM, a change that waits for the buyer's yes shows on the deal; a confirmed one is a
+        revised quotation waiting for approval."""
+        self.calls.append(("change_order", change))
+        self.changes.append(change)
+        named = [f"{change.quantity} units"] if change.quantity is not None else []
+        if change.needed_by is not None:
+            named.append(f"delivery by {change.needed_by.isoformat()}")
+        text = "; ".join(named) or self.deal.pending_change or ""
+        result = (
+            self.change_results.pop(0)
+            if self.change_results
+            else OrderChangeResult(kind="revision" if change.confirmed else "ask", text=text)
+        )
+        state = {
+            "pending_change": result.text if result.kind == "ask" else None,
+            "revision_waiting": result.text if result.kind == "revision" else self.deal.revision_waiting,
+        }
+        self.deal = self.deal.model_copy(update=state)
+        return result
+
+    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        self.calls.append(("drop_change", None))
+        self.deal = self.deal.model_copy(update={"pending_change": None})
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
         """D65: an open request on the deal; the AI is never turned off here (only an opt-out does that)."""

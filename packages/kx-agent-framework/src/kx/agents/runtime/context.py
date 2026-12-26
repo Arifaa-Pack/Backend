@@ -84,6 +84,11 @@ class RunLog:
     moved_to: uuid.UUID | None = None
     statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
+    # #368 (26 Dec): the changes to the quotation the AI saved this turn, and what it was told last: a change
+    # the model saves twice in one turn is not the buyer's second word. Plain text: the tool layer dumps this
+    # log with every call
+    order_changes: list[str] = field(default_factory=list)
+    order_change_told: str = ""
     # 17 Dec live test: the models that actually answered (a standby too), not only the primary's name
     models: set[str] = field(default_factory=set)
 

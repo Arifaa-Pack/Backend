@@ -127,7 +127,7 @@ async def test_tier_change_promises_a_revised_quote_without_a_price() -> None:
     out = await build_deal_graph(ModelSet(model)).ainvoke(
         {"text": "What about 50,000 at AED 0.24?"}, context=ctx_for(deal, gw)
     )
-    assert "revised quotation" in out["reply"] and "Sara from our sales team" in out["reply"]
+    assert "quotation revised" in out["reply"] and "Sara from our sales team" in out["reply"]
     assert check_prices(out["reply"], ()).ok
 
 

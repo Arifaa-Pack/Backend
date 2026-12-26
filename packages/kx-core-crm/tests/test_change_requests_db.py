@@ -64,11 +64,12 @@ async def test_raise_builds_the_card_and_alerts_the_salesperson(databases: Datab
     deal_id = await issued_deal(databases, at_10)
     cr = await raise_delivery(databases, at_10, deal_id)
     assert (cr.type, cr.status, cr.buyer_text, cr.assigned_to) == ("delivery", "open", WORDS, SALES_ID)
-    # §23 scenario 4: current "10-14 working days", requested "5 days", with the buyer's words
+    # §23 scenario 4: the quotation's delivery time (#368: the date the buyer gave), requested "5 days", with
+    # the buyer's words
     assert cr.fields == [
         {
             "field": "delivery_time",
-            "current": "10–14 working days after order confirmation",
+            "current": "By 31 January 2027",
             "requested": "5 days",
         }
     ]

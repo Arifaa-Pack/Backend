@@ -45,7 +45,8 @@ class Phrase(StrEnum):
     QUOTE_IN_PREPARATION = "quote_in_preparation"
     QUOTE_REJECTED = "quote_rejected"
     CHANGE_REQUEST = "change_request"  # §13.1: "... updated quotation within {hours} working hours"
-    REVISED_QUOTE = "revised_quote"  # §12.2 rule 5: new tier, revised quote after the salesperson approves
+    REVISED_QUOTE = "revised_quote"  # #368: the buyer confirmed a change, one revised quote after approval
+    REVISION_WAITING = "revision_waiting"  # #368: price talk while the revised quote waits for approval
     HANDOVER_ACK = "handover_ack"  # §14.6: outside working hours on a handed-over deal
     OPTOUT_CHECK = "optout_check"  # §8.1 step 6: the one question on an unclear stop (live conversation)
     VOICE_STOP_CHECK = "voice_stop_check"  # §8.1 step 10: unclear "stop" on a call
@@ -355,8 +356,11 @@ _BASE_RULES: Final = (
     "wants it delivered or shipped, and save the answer with update_requirement delivery_terms 'collect' or "
     "'deliver'. Never price freight, delivery or shipping: our sales team adds it to the quotation as a "
     "separate line. Printing, sample and payment "
-    "requests, and once a quotation is issued every product, specification, quantity or delivery change, "
-    "go to the salesperson with raise_change_request. If the buyer asks for a person, or is upset or "
+    "requests, and once a quotation is issued every change of product, specification or delivery place, "
+    # #368 (26 Dec, Hamthan): one revision per confirmed change, never a question asked twice
+    "go to the salesperson with raise_change_request. Once a quotation is issued, save a new quantity or "
+    "delivery date with update_requirement: its answer says whether the buyer must first confirm it; ask "
+    "that once, never again. If the buyer asks for a person, or is upset or "
     "complaining, hand over to the salesperson. When you are only unsure of a fact, never hand over: say "
     "you will have it confirmed and keep helping. "
     # 19 Dec (Hamthan): one order per product, kept apart even when the buyer asks; only the matching lid

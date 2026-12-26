@@ -65,6 +65,7 @@ if TYPE_CHECKING:
         pricing_inputs,
         tiers_of_version,
         vat_pct,
+        wants_printing,
     )
     from kx.crm.pricing.types import CostInputs, LadderState, MarginBand, NegotiationState, PricedLine
     from kx.crm.pricing.units import (
@@ -123,6 +124,7 @@ _EXPORTS: dict[str, str] = {
     "unit_cost_per_1000": "kx.crm.pricing.engine",
     "update_tier": "kx.crm.pricing.price_list_service",
     "vat_pct": "kx.crm.pricing.service",
+    "wants_printing": "kx.crm.pricing.service",
     "PreparedImport": "kx.crm.pricing.price_list_service",
     "TierMove": "kx.crm.pricing.price_list_service",
     "prepare_import": "kx.crm.pricing.price_list_service",
@@ -196,6 +198,7 @@ __all__ = [
     "units_label",
     "update_tier",
     "vat_pct",
+    "wants_printing",
     "whole_units",
 ]
 

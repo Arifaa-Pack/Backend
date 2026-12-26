@@ -23,7 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from test_flow_db import MGR, approve_and_send, open_approval, outbox
 
 from kx.core import events as ev
-from kx.core.contracts import AiRole, ContactPatch, CounterVerdictKind, DealStage, RequirementPatch
+from kx.core.contracts import (
+    AiRole,
+    ContactPatch,
+    CounterVerdictKind,
+    DealStage,
+    OrderChange,
+    RequirementPatch,
+)
 from kx.core.db import Databases
 from kx.core.money import display
 from kx.core.settings import LogicalDb
@@ -149,7 +156,7 @@ async def test_dubai_quote_from_the_price_list(databases: Databases, deps: CrmDe
         )
         assert (v.incoterm, v.delivery_time_text, v.fx_rate, v.delivery_estimate_id) == (
             "EXW",
-            "10–14 working days after order confirmation",
+            "By 31 January 2027",  # #368: the date the buyer gave, for the salesperson to verify
             None,
             None,
         )
@@ -271,7 +278,7 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
             D("16566.20"),  # 140 units x AED 118.33 (the SRS's 16,569.00 rounded the piece price to 0.2367)
         )
         assert snap is not None and snap.min_price == D("115.00")
-        assert v.delivery_time_text == "10–14 working days after order confirmation"
+        assert v.delivery_time_text == "By 31 January 2027"
         deal = await deals.get_deal(s, deal_id)
         # #104: agreed in chat is not READY_TO_CLOSE; Approval 2 of the final quote moves it
         assert (deal.stage, deal.concessions_used, deal.low_ask_count) == ("NEGOTIATION", 2, 1)
@@ -324,16 +331,21 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
         assert task.payload["reason"] == "concessions_exhausted"
 
 
-async def test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval(
+async def test_quantity_into_a_higher_tier_is_revised_once_the_buyer_confirms(
     databases: Databases, deps: CrmDeps
 ) -> None:
+    """§12.2 rule 5 with #368 (26 Dec): the new tier is not drafted on the mention, only on the buyer's yes."""
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await list_deal(gw, qty=20_000)  # 40 units: the 20-99 units tier, AED 140.00 a unit
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
     v = await gw.evaluate_counter(deal_id, D("120.00"), D(100), "whatsapp")
-    # the AI gets no price: the 125.00 revision waits for the salesperson (§12.2 rule 5)
+    # the AI gets no price: the 125.00 revision is the salesperson's to approve (§12.2 rule 5)
     assert (v.kind, v.offer_unit_price, v.requires_approval) == (K.REQUOTE, None, True)
+    assert v.change is not None and v.change.kind == "ask"
+    assert (await _version(databases, deal_id)).version_no == 1
+    yes = await gw.change_order(deal_id, OrderChange(confirmed=True), "yes", AiRole.DEAL_CLOSER)
+    assert yes.kind == "revision"
     async with databases.transaction(CRM) as s:
         rev = await quotes.latest_version(s, deal_id)
         assert rev is not None and (rev.kind, rev.status, rev.version_no) == (

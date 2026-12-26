@@ -14,6 +14,17 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
+    from kx.crm.quotes.buyer_changes import (
+        WAITING,
+        Offer,
+        can_price,
+        follow_order,
+        order_facts,
+        priced_by_hand,
+        revise_for_buyer,
+        what_changed,
+    )
+    from kx.crm.quotes.delivery import day_words, wanted_by
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
@@ -46,6 +57,17 @@ if TYPE_CHECKING:
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "GrantPolicy": "kx.crm.quotes.grants",
+    # #368 (26 Dec): the quotation follows what the buyer changes in the chat
+    "WAITING": "kx.crm.quotes.buyer_changes",
+    "Offer": "kx.crm.quotes.buyer_changes",
+    "can_price": "kx.crm.quotes.buyer_changes",
+    "day_words": "kx.crm.quotes.delivery",
+    "follow_order": "kx.crm.quotes.buyer_changes",
+    "order_facts": "kx.crm.quotes.buyer_changes",
+    "priced_by_hand": "kx.crm.quotes.buyer_changes",
+    "revise_for_buyer": "kx.crm.quotes.buyer_changes",
+    "wanted_by": "kx.crm.quotes.delivery",
+    "what_changed": "kx.crm.quotes.buyer_changes",
     "ISSUED": "kx.crm.quotes.service",
     "Letterhead": "kx.crm.quotes.pdf",
     "ManualLine": "kx.crm.quotes.service",
@@ -84,10 +106,12 @@ _EXPORTS: dict[str, str] = {
 
 __all__ = [
     "ISSUED",
+    "WAITING",
     "FileRemover",
     "GrantPolicy",
     "Letterhead",
     "ManualLine",
+    "Offer",
     "PdfUploader",
     "QuoteRenderer",
     "SendChannel",
@@ -96,20 +120,26 @@ __all__ = [
     "allowed_prices_for",
     "approvals_out",
     "buyer_country",
+    "can_price",
     "costs_of",
     "create_final_version",
+    "day_words",
     "draft_first_quote",
+    "follow_order",
     "issue_to_buyer",
     "latest_version",
     "lines_of",
     "local_today",
     "manual_quote",
+    "order_facts",
     "outdated_quotes",
     "pieces_per_unit",
     "plain_spec",
+    "priced_by_hand",
     "recipient",
     "recipient_on",
     "request_quote",
+    "revise_for_buyer",
     "revise_quote",
     "set_auto_refresh",
     "summary_caption",
@@ -117,7 +147,9 @@ __all__ = [
     "summary_phrase",
     "tiers_of",
     "versions_out",
+    "wanted_by",
     "warn_catalogue_gap",
+    "what_changed",
 ]
 
 

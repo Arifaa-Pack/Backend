@@ -36,7 +36,7 @@ from kx.crm.inbox import service as inbox
 from kx.crm.jobs import CrmRuntime, dispatch
 from kx.crm.retention.service import anonymise_contact
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("price_list")]
 CRM = LogicalDb.CRM
 SECRET = "link-secret-for-tests"
 ARABIC = "نحتاج ٥٠٠٠٠ زجاجة ٥٠٠ مل، ما هو السعر؟"

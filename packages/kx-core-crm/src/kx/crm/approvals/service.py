@@ -188,6 +188,16 @@ async def decide(
     decision: Decision,
     note: str | None = None,
 ) -> Approval:
+    # #368 (26 Dec): the deal row first, as the buyer's change takes it, so a change arriving in the same
+    # second either finds this decision made (and becomes a revision) or replaces the approval first
+    await session.execute(
+        select(Deal.id)
+        .join(Quote, Quote.deal_id == Deal.id)
+        .join(QuoteVersion, QuoteVersion.quote_id == Quote.id)
+        .join(Approval, Approval.quote_version_id == QuoteVersion.id)
+        .where(Approval.id == approval_id)
+        .with_for_update(of=Deal)
+    )
     approval = await get_or_404(
         session, Approval, approval_id, f"approval {approval_id} not found", lock=True
     )
