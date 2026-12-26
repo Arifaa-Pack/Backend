@@ -234,13 +234,14 @@ class ErpCostOut(BaseModel):
     packing: str
     unit: str
     cost_per_pack: Decimal  # AED per ERP unit (the ERP's CostPrice)
-    cost_per_unit: Decimal  # AED per piece (or kg)
+    cost_per_unit: Decimal  # AED per sale unit (#362: one unit of `pieces_per_unit` pieces, or a piece / kg)
     stock: Decimal  # in the ERP unit
     stock_value: Decimal  # AED
-    lowest_minimum: Decimal | None  # AED per piece (or kg) on the current price list
+    lowest_minimum: Decimal | None  # AED per sale unit on the current price list
     below_cost: bool
     imported_at: datetime
     imported_by: str
+    pieces_per_unit: int = 1  # #362: pieces in one sale unit (1 = sold loose)
 
 
 class ErpCostsOut(BaseModel):

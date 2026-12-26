@@ -96,6 +96,20 @@ def test_a_quote_line_names_the_brand_of_the_item() -> None:
     assert "Brand:" not in QuoteRenderer().html(DOC)  # no brand, no line
 
 
+def test_a_line_in_units_prints_the_units_the_price_per_unit_and_the_pieces_beside() -> None:
+    """#362 (26 Dec, Hamthan: "6 units (6,000 pcs) x AED 320.00 per unit", no piece price on the PDF): a line
+    counted in units of 500 pcs. 26 Dec review: the template's "per unit of 500" passed an int to the qty
+    filter, which failed for every such line."""
+    line = DocLine(
+        1, "Aluminium container 750 ml + lid", D(100), "pcs", D("125.00"), D("12500.00"), None, "ARF", 500
+    )
+    html = QuoteRenderer().html(replace(DOC, lines=(line,)))
+    assert "100 units" in html and "(50,000 pcs)" in html and "per unit of 500 pcs" in html
+    assert "0.25" not in html  # never a price per piece
+    arabic = QuoteRenderer().html(replace(DOC, lines=(line,), language="ar"))
+    assert "100 وحدة" in arabic and "للوحدة من 500 pcs" in arabic
+
+
 def test_the_quote_prints_the_order_reference_the_ai_tells_the_buyer() -> None:
     """19 Dec (Hamthan: "tell the buyer this deal is 003 and has this product"): one order per product, and
     its reference (the deal number) is on its quotation."""

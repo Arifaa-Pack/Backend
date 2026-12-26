@@ -50,8 +50,13 @@
     <tr>
       <td class="n">{{ line.line_no }}</td>
       <td>{{ line.description }}{% if line.brand %}<br><small>{{ t.brand }}: {{ line.brand }}</small>{% endif %}</td>
+      {% if line.pieces_per_unit > 1 %}{# #362: a line in units, priced per unit; the pieces only beside #}
+      <td class="num" dir="ltr">{{ line.quantity | qty }} {{ t.units_word }}<br><small>({{ (line.quantity * line.pieces_per_unit) | qty }} {{ line.unit }})</small></td>
+      <td class="num" dir="ltr">{{ line.unit_price | unit_price }}<br><small>{{ t.per_carton }} {{ line.pieces_per_unit | qty }} {{ line.unit }}</small></td>
+      {% else %}
       <td class="num" dir="ltr">{{ line.quantity | qty }} {{ line.unit }}{% if line.carton_qty %}<br><small>= {{ (line.quantity / line.carton_qty) | qty }} {{ t.cartons }} {{ line.carton_qty }}</small>{% endif %}</td>
       <td class="num" dir="ltr">{{ line.unit_price | unit_price }}{% if line.carton_qty %}<br><small>{{ doc.currency }} {{ (line.unit_price * line.carton_qty) | money(doc.currency) }} {{ t.per_carton }} {{ line.carton_qty }}</small>{% endif %}</td>
+      {% endif %}
       <td class="num" dir="ltr">{{ line.line_total | money(doc.currency) }}</td>
     </tr>
   {% endfor %}

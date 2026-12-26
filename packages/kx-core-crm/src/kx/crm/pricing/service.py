@@ -14,7 +14,7 @@ import math
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 from typing import Any, Final
 
 from sqlalchemy import func, select
@@ -61,6 +61,7 @@ from kx.crm.pricing.types import (
     MarginRule,
     QuoteLineInput,
 )
+from kx.crm.pricing.units import in_pieces, pieces_per_unit_of, quantity_in_unit, units_label
 from kx.crm.rules import Staleness, days_since, staleness
 
 BASE = "AED"
@@ -431,7 +432,8 @@ def wants_printing(spec: dict[str, Any]) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class ListPricingInputs:
-    """One requirement priced from the price list, with the snapshot negotiation needs (staff-only)."""
+    """One requirement priced from the price list, with the snapshot negotiation needs (staff-only). #362:
+    the line counts units of `pieces_per_unit` pieces (the price list's unit) and its prices are per unit."""
 
     requirement: DealRequirement
     product: Product
@@ -441,10 +443,11 @@ class ListPricingInputs:
     snapshot_list: Decimal  # quote currency
     snapshot_min: Decimal  # quote currency, rounded up
     description: str
+    pieces_per_unit: int = 1
 
 
 def _tier(r: ProductPriceTier) -> PriceTier:
-    return PriceTier(r.id, r.min_qty, r.max_qty, r.list_price, r.min_price)
+    return PriceTier(r.id, r.min_qty, r.max_qty, r.list_price, r.min_price, r.pieces_per_unit)
 
 
 async def current_tiers(session: AsyncSession, product_id: Any, now: datetime) -> tuple[PriceTier, ...]:
@@ -551,8 +554,12 @@ async def list_pricing_inputs(
     product = await session.get(Product, req.product_id)
     assert product is not None
     # #109 (1 Dec): Arifa's own item first; when it has not enough stock for the quantity, the same item of
-    # another brand that has (and has a price) is quoted, and the quote line names its brand
-    product = await catalogue.offered_item(session, product, req.quantity, now)
+    # another brand that has (and has a price) is quoted, and the quote line names its brand. #362: the deal
+    # counts the item's units; another brand's item is judged on the same pieces
+    product = await catalogue.offered_item(
+        session, product, in_pieces(req.quantity, req.pieces_per_unit), now
+    )
+    per_unit = pieces_per_unit_of(product.carton_qty)
     # #206 (16 Dec): every refusal names the line, the exact cause and what the salesperson can do
     line = f"line '{req.product_text or product.sku}'"
     where = {"requirement_id": str(req.id)}
@@ -577,10 +584,11 @@ async def list_pricing_inputs(
             sku=product.sku,
             **where,
         )
-    if product.moq is not None and req.quantity < product.moq:
+    units = quantity_in_unit(req.quantity, req.pieces_per_unit, per_unit)
+    if product.moq is not None and units < product.moq:  # #362: the MOQ is in the item's units
         raise QuantityOutsideTiers(
-            f"{line}: {req.quantity:,.0f} {product.unit} is below the minimum order of {product.sku} "
-            f"({product.moq:,} {product.unit})",
+            f"{line}: {units_label(units, per_unit, product.unit)} is below the minimum order of "
+            f"{product.sku} ({units_label(Decimal(product.moq), per_unit, product.unit)})",
             product,
             reason="below_moq",
             **where,
@@ -594,19 +602,23 @@ async def list_pricing_inputs(
             reason="price_missing",
             **where,
         )
-    qty = cartons_up(req.quantity, product.carton_qty)  # #114: the quote is in whole cartons
+    # #362: the quote counts the price list's units (whole units, rounded up) and prices per unit; every tier
+    # of one price-list version has the same unit
+    tier_unit = tiers[0].pieces_per_unit
+    qty = quantity_in_unit(req.quantity, req.pieces_per_unit, tier_unit)
     try:
         tier = resolve_tier(tiers, qty)
     except LookupError as exc:
         raise QuantityOutsideTiers(
-            f"{line}: {qty:,.0f} {product.unit} is outside the price tiers of {product.sku}: {BY_HAND}; the "
-            "manager is told to add a tier",
+            f"{line}: {units_label(qty, tier_unit, product.unit)} is outside the price tiers of "
+            f"{product.sku}: "
+            f"{BY_HAND}; the manager is told to add a tier",
             product,
             reason="outside_tiers",
             **where,
         ) from exc
     floor = min_price_for(tier, await category_min_pct(session, product.category_code))
-    tier = TierPrice(list_price=tier.list_price, min_price=floor, tier_id=tier.tier_id)
+    tier = TierPrice(tier.list_price, floor, tier.tier_id, tier.pieces_per_unit)
     in_quote = convert_tier(tier, quote_fx)
     assert in_quote.min_price is not None
     return ListPricingInputs(
@@ -618,16 +630,8 @@ async def list_pricing_inputs(
         snapshot_list=in_quote.list_price,
         snapshot_min=min(in_quote.min_price, in_quote.list_price),
         description=_describe(product, req),
+        pieces_per_unit=tier_unit,
     )
-
-
-def cartons_up(pieces: Decimal, per_carton: int | None) -> Decimal:
-    """#114 (28 Nov): pieces rounded UP to whole cartons ("50,200 pcs" -> 101 cartons of 500 = 50,500)."""
-    if not per_carton or per_carton <= 0:
-        return pieces
-    # Decimal's // truncates toward zero, so -(-a // b) does NOT round up: use an explicit ceiling
-    cartons = (pieces / per_carton).to_integral_value(rounding=ROUND_CEILING)
-    return cartons * per_carton
 
 
 def lead_time_text(product: Product) -> str | None:

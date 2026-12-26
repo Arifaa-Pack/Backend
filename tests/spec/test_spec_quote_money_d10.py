@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from kx.core.currencies import COUNTRY_CURRENCY, currency_of
 from kx.crm._shared.settings import parse_settings
 from kx.crm.pricing.price_list import TierPrice, list_line
-from kx.crm.pricing.service import cartons_up
+from kx.crm.pricing.units import in_pieces, quantity_in_unit, units_label
 
 
 def test_the_country_sets_the_currency_and_the_manager_may_override_one() -> None:
@@ -47,8 +47,18 @@ def test_the_line_total_is_always_the_printed_unit_price_times_the_quantity(unit
 
 
 @given(pieces=st.integers(min_value=1, max_value=10_000_000), per=st.integers(min_value=1, max_value=5_000))
-def test_quantities_round_up_to_whole_cartons(pieces: int, per: int) -> None:
-    """#114: '50,200 pcs' with 500 per carton is quoted as 101 cartons = 50,500 pcs."""
-    q = cartons_up(D(pieces), per)
-    assert q % per == 0 and D(pieces) <= q < D(pieces) + per
-    assert cartons_up(D(pieces), None) == D(pieces)
+def test_quantities_round_up_to_whole_units(pieces: int, per: int) -> None:
+    """#114 / #362 (26 Dec): '50,200 pcs' of an item sold in units of 500 is quoted as 101 units (50,500
+    pcs); an item sold loose keeps its pieces."""
+    units = quantity_in_unit(D(pieces), 1, per)
+    assert units == units.to_integral_value()
+    assert D(pieces) <= in_pieces(units, per) < D(pieces) + per
+    assert quantity_in_unit(D(pieces), 1, 1) == D(pieces)
+    assert quantity_in_unit(units, per, 1) == in_pieces(units, per)  # back to pieces: exact
+
+
+def test_a_line_in_units_shows_the_pieces_beside() -> None:
+    """#362 Q3: "6 units (6,000 pcs)"; an item sold loose shows its pieces only."""
+    assert units_label(D(6), 1000) == "6 units (6,000 pcs)"
+    assert units_label(D(6000), 1) == "6,000 pcs"
+    assert quantity_in_unit(D(50_200), 1, 500) == 101 and quantity_in_unit(D(3), 1000, 500) == 6

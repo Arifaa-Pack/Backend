@@ -300,19 +300,32 @@ async def test_done_closes_a_task_for_its_people_only(api: Api, databases: Datab
 async def test_quote_lines_carry_cartons_and_brand_and_no_payment_terms(
     api: Api, databases: Databases, deps: CrmDeps
 ) -> None:
+    """#362: the shared item's price list is per piece here (as before 26 Dec), so the 100 units of 500 the
+    deal counts are quoted as 50,000 pcs and the screen works the units out from the item's pack. The item
+    is put back after: its 500 pcs a unit would make its MOQ of 5,000 read as units in later files."""
     client, auth = api
     async with databases.transaction(CRM) as s:
-        await s.execute(
-            update(m.Product).where(m.Product.id == LIST_PRODUCT_ID).values(carton_qty=500, brand="ARF")
-        )
-    deal_id = await sara_deal(databases, deps)
-    (version,) = await versions(databases, deal_id)
-    assert version.payment_terms_text is None  # #7: never on a v1 quote
-    auth.as_(Role.SALES, SALES_ID)
-    body = (await client.get(f"/v1/quote-versions/{version.id}")).json()
-    (line,) = body["lines"]
-    assert (line["brand"], line["carton_qty"], D(line["cartons"])) == ("ARF", 500, D(100))
-    assert D(line["carton_price"]) == D(line["unit_price"]) * 500
+        product = await s.get(m.Product, LIST_PRODUCT_ID)
+        assert product is not None
+        before = (product.carton_qty, product.brand)
+        product.carton_qty, product.brand = 500, "ARF"
+    try:
+        deal_id = await sara_deal(databases, deps)
+        (version,) = await versions(databases, deal_id)
+        assert version.payment_terms_text is None  # #7: never on a v1 quote
+        auth.as_(Role.SALES, SALES_ID)
+        body = (await client.get(f"/v1/quote-versions/{version.id}")).json()
+        (line,) = body["lines"]
+        assert (line["brand"], line["carton_qty"], D(line["cartons"])) == ("ARF", 500, D(100))
+        assert D(line["carton_price"]) == D(line["unit_price"]) * 500
+        assert (line["priced_per_unit"], D(line["pieces"])) == (False, D(50_000))
+    finally:
+        async with databases.transaction(CRM) as s:
+            await s.execute(
+                update(m.Product)
+                .where(m.Product.id == LIST_PRODUCT_ID)
+                .values(carton_qty=before[0], brand=before[1])
+            )
 
 
 async def test_staff_open_the_pdf_that_was_sent(

@@ -1,9 +1,10 @@
 """v1 price-list pricing (pure, no I/O). Business rules: the SRS §10 and §11.1, D6.
 
 In v1 the manager enters prices: per product and quantity tier a **list price** (the AI always quotes it
-first) and a **minimum** (the AI never goes below it). A category may set a minimum % below list instead;
-a per-tier minimum overrides it. Prices are entered in AED; quotes in another currency convert at the
-day's FX rate, and the negotiation range converts at the same rate (§10).
+first) and a **minimum** (the AI never goes below it). #362 (26 Dec): a tier of an item sold in packs is in
+units (its `pieces_per_unit`): the quantities count units and the prices are per unit. A category may set
+a minimum % below list instead; a per-tier minimum overrides it. Prices are entered in AED; quotes in another
+currency convert at the day's FX rate, and the negotiation range converts at the same rate (§10).
 
 Rounding: unit prices 6 dp (numeric(14,6)), money 4 dp (numeric(14,4)), ROUND_HALF_UP, except a
 *minimum*, which is always rounded UP so a rounded floor can never sit below the true one.
@@ -14,7 +15,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Context, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Context, Decimal
 from typing import Final
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "list_line",
     "min_price_for",
     "resolve_tier",
+    "tier_in_unit",
 ]
 
 _CTX: Final = Context(prec=34, rounding=ROUND_HALF_UP)
@@ -38,13 +40,15 @@ _ONE: Final = Decimal(1)
 
 @dataclass(frozen=True, slots=True)
 class PriceTier:
-    """One row of crm.product_price_tiers (AED). `max_qty` None = no upper limit ("50,000+")."""
+    """One row of crm.product_price_tiers (AED). `max_qty` None = no upper limit ("50+"). #362: quantities in
+    units of `pieces_per_unit` pieces, prices per unit."""
 
     tier_id: uuid.UUID | None
     min_qty: Decimal
     max_qty: Decimal | None
     list_price: Decimal
     min_price: Decimal | None = None  # None: the category minimum % applies
+    pieces_per_unit: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +58,7 @@ class TierPrice:
     list_price: Decimal
     min_price: Decimal | None
     tier_id: uuid.UUID | None
+    pieces_per_unit: int = 1  # #362: the prices are per unit of this many pieces
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,14 +73,37 @@ class ListLine:
 
 
 def resolve_tier(tiers: Iterable[PriceTier], qty: Decimal) -> TierPrice:
-    """§11.1 step 1: the tier that contains `qty` (bounds inclusive).
+    """§11.1 step 1: the tier that contains `qty` (bounds inclusive; `qty` in the tiers' units, #362).
 
     Raises LookupError when no tier fits: below the lowest tier (MOQ) or in a gap between tiers. That is
     not the AI's call: the caller raises a change request for the salesperson (§13 "Quantity", D12)."""
     for t in tiers:
         if t.min_qty <= qty and (t.max_qty is None or qty <= t.max_qty):
-            return TierPrice(list_price=t.list_price, min_price=t.min_price, tier_id=t.tier_id)
+            return TierPrice(t.list_price, t.min_price, t.tier_id, t.pieces_per_unit)
     raise LookupError(f"no price tier for quantity {qty}")
+
+
+def tier_in_unit(t: PriceTier, to_pieces: int) -> PriceTier:
+    """#362 (26 Dec): a tier read in another unit, e.g. for a quote line issued in pieces before 26 Dec
+    against a price list now in units: the whole quantities of that unit the tier holds (a quantity of units
+    rounds up, so "1 - 9 units of 500" holds 1 - 4,500 pcs) and its prices per that unit (6 dp; the minimum
+    rounded up)."""
+    a, b = t.pieces_per_unit, max(to_pieces, 1)
+    if a == b:
+        return t
+    lo = (((t.min_qty - 1) * a + 1) / b).to_integral_value(rounding=ROUND_CEILING) if a > 1 else t.min_qty / b
+    hi = None if t.max_qty is None else t.max_qty * a / b
+    if b > 1:
+        lo = lo.to_integral_value(rounding=ROUND_CEILING)
+        hi = None if hi is None else hi.to_integral_value(rounding=ROUND_FLOOR)
+    return PriceTier(
+        tier_id=t.tier_id,
+        min_qty=lo,
+        max_qty=hi,
+        list_price=_CTX.quantize(t.list_price * b / a, _Q6),
+        min_price=None if t.min_price is None else _UP.quantize(t.min_price * b / a, _Q6),
+        pieces_per_unit=b,
+    )
 
 
 def min_price_for(tier: TierPrice, category_min_pct: Decimal | None) -> Decimal:
@@ -104,6 +132,7 @@ def convert_tier(tier: TierPrice, fx_to_aed: Decimal) -> TierPrice:
         if tier.min_price is None
         else _UP.quantize(_UP.divide(tier.min_price, fx_to_aed), _Q6),
         tier_id=tier.tier_id,
+        pieces_per_unit=tier.pieces_per_unit,
     )
 
 

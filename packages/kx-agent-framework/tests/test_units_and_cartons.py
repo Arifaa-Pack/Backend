@@ -26,7 +26,7 @@ def _variant(packing: str, size: str, unit: str = "pcs") -> VariantView:
         packing=packing,
         unit=unit,
         availability="in_stock",
-        moq=5000,
+        moq=5,  # #362: in units
         unit_size=Decimal(size),
     )
 
@@ -34,7 +34,7 @@ def _variant(packing: str, size: str, unit: str = "pcs") -> VariantView:
 def test_a_pack_is_a_unit_never_a_carton() -> None:
     text = describe_variants((_variant("1*1000 PCS", "1000"),))
     assert "sold by the unit: 1 unit = 1*1000 PCS (1,000 pcs)" in text
-    assert "minimum order 5,000 pcs (5 units)" in text
+    assert "minimum order 5 units (5,000 pcs)" in text
     assert "Never call a unit a carton" in text and "shipping_cartons" in text
     assert "sold by the kg" in describe_variants((_variant("KILO GRAM", "1", "kg"),))
 

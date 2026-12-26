@@ -226,12 +226,13 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
         parts = [v.description, _unit_words(v)]
         if word := _AVAILABILITY.get(v.availability, ""):
             parts.append(word)
-        if v.moq:
-            size = unit_size(v)
-            in_units = f" ({_num(Decimal(v.moq) / size)} units)" if size > 1 else ""
-            parts.append(f"minimum order {v.moq:,} {v.unit}{in_units}")
+        size = unit_size(v)
+        if v.moq:  # #362 (26 Dec): the MOQ and the price breaks are in the item's units
+            in_pieces = f" ({_num(Decimal(v.moq) * size)} {v.unit})" if size > 1 else ""
+            parts.append(f"minimum order {v.moq:,} {'units' if size > 1 else v.unit}{in_pieces}")
         if v.quantity_breaks:
-            parts.append("better pricing from " + ", ".join(f"{q:,.0f}" for q in v.quantity_breaks))
+            word = " units" if size > 1 else f" {v.unit}"
+            parts.append("better pricing from " + ", ".join(f"{q:,.0f}{word}" for q in v.quantity_breaks))
         if not v.quotable:
             parts.append("the sales team prices it")
         parts.append(f"item code {v.sku}")

@@ -389,58 +389,90 @@ async def test_a_message_the_system_starts_never_sends_the_model_an_empty_buyer_
 
 
 async def test_an_offer_is_stated_per_unit_with_the_pieces_beside() -> None:
-    """#151 (17 Dec live test): a counter-offer worked out per ERP unit is told per unit (2 decimals), with
-    the pieces beside; the per-unit amount is one the price guard allows."""
-    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.1127", "unit")], unit_price="0.1127")
+    """#151 / #362 (26 Dec): the CRM's counter-offer is per unit (2 decimals) and is told so, with the
+    pieces beside; the amount is one the price guard allows. A price the buyer named per unit reaches the
+    CRM as it is."""
+    deal = make_deal(
+        DealStage.NEGOTIATION, allowed=[("56.35", "unit")], unit_price="56.35", pieces_per_unit=500
+    )
     verdict = CounterVerdict(
         kind=CounterVerdictKind.COUNTER,
-        offer_unit_price=Decimal("0.10904"),
+        offer_unit_price=Decimal("54.52"),
         pieces_per_unit=500,
         currency="AED",
         concessions_left=2,
     )
     gw = FakeCrmGateway(deal, [verdict])
-    model = ScriptedChatModel(
-        script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.09")), "AED 54.52 per unit (500 pcs)."]
-    )
+    ask = BuyerAsk(intent="counter", ask_unit_price=Decimal("45"), price_per="unit")
+    model = ScriptedChatModel(script=[ask, "AED 54.52 per unit (500 pcs)."])
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
-    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "Can you do 0.09?"}, context=ctx)
+    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "Can you do AED 45 a unit?"}, context=ctx)
     prompt = str(model.calls[-1][0].content)
-    assert "Offer exactly AED 54.52 per unit of 500 pcs" in prompt and "0.10904 per piece" not in prompt
+    assert "Offer exactly AED 54.52 per unit of 500 pcs" in prompt and "per piece" not in prompt
     assert "54.52" in out["reply"] and out["status"] == "ok"
+    assert gw.asks == [(Decimal("45"), None)]
+
+
+async def test_a_piece_price_and_pieces_reach_the_crm_in_units() -> None:
+    """#362 (26 Dec, the units standard): the buyer writes "0.09 a piece for 60,000 pcs" on a quotation in
+    units of 500; the graph, never the model, turns it into AED 45 per unit for 120 units."""
+    deal = make_deal(
+        DealStage.NEGOTIATION, allowed=[("56.35", "unit")], unit_price="56.35", pieces_per_unit=500
+    )
+    verdict = CounterVerdict(
+        kind=CounterVerdictKind.COUNTER,
+        offer_unit_price=Decimal("54.52"),
+        pieces_per_unit=500,
+        currency="AED",
+        concessions_left=2,
+    )
+    gw = FakeCrmGateway(deal, [verdict])
+    ask = BuyerAsk(
+        intent="counter",
+        ask_unit_price=Decimal("0.09"),
+        price_per="piece",
+        ask_quantity=Decimal(60_250),
+        quantity_in="piece",
+    )
+    model = ScriptedChatModel(script=[ask, "AED 54.52 per unit (500 pcs)."])
+    ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
+    await build_deal_graph(ModelSet(model)).ainvoke({"text": "0.09 a piece for 60,250 pcs?"}, context=ctx)
+    assert gw.asks == [(Decimal("45"), Decimal(121))]  # 60,250 pcs = 121 whole units, rounded up
 
 
 async def test_an_offer_the_reply_left_out_is_said_in_fixed_words_first() -> None:
     """#243 (17 Dec live test): the CRM recorded a counter-offer, but the model's reply did not say it; the
     buyer then accepted "your last offer" without having read it. The fixed offer line now goes first."""
-    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.1127", "unit")], unit_price="0.1127")
+    deal = make_deal(
+        DealStage.NEGOTIATION, allowed=[("56.35", "unit")], unit_price="56.35", pieces_per_unit=500
+    )
     verdict = CounterVerdict(
         kind=CounterVerdictKind.COUNTER,
-        offer_unit_price=Decimal("0.10530"),
+        offer_unit_price=Decimal("52.65"),
         pieces_per_unit=500,
         currency="AED",
         concessions_left=1,
     )
     model = ScriptedChatModel(
         script=[
-            BuyerAsk(intent="counter", ask_unit_price=Decimal("0.102")),
+            BuyerAsk(intent="counter", ask_unit_price=Decimal("51"), price_per="unit"),
             "I see. Anything else I can help with?",
         ]
     )
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, FakeCrmGateway(deal, [verdict]))
-    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "70,000 at 0.102?"}, context=ctx)
+    out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "140 units at AED 51?"}, context=ctx)
     assert out["reply"] == "Our offer is AED 52.65 per unit of 500 pcs. I see. Anything else I can help with?"
     assert ctx.log.offer is not None and (ctx.log.offer.amount, ctx.log.offer.pieces) == (
         Decimal("52.65"),
         500,
     )
 
-    said = ScriptedChatModel(  # a reply that states the offer (here per piece) is left as it is
+    said = ScriptedChatModel(  # a reply that states the offer (per unit, #362) is left as it is
         script=[
-            BuyerAsk(intent="counter", ask_unit_price=Decimal("0.102")),
-            "We can do AED 0.1053 per piece.",
+            BuyerAsk(intent="counter", ask_unit_price=Decimal("51"), price_per="unit"),
+            "We can do AED 52.65 per unit of 500 pcs.",
         ]
     )
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, FakeCrmGateway(deal, [verdict]))
-    out = await build_deal_graph(ModelSet(said)).ainvoke({"text": "70,000 at 0.102?"}, context=ctx)
-    assert out["reply"] == "We can do AED 0.1053 per piece."
+    out = await build_deal_graph(ModelSet(said)).ainvoke({"text": "140 units at AED 51?"}, context=ctx)
+    assert out["reply"] == "We can do AED 52.65 per unit of 500 pcs."

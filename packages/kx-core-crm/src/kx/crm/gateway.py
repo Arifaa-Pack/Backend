@@ -146,22 +146,25 @@ def _int(value: object) -> int | None:
 
 
 def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = None) -> RequirementView:
+    """The line as the AI reads it: the units first, the pieces (or kg) beside them (#362, 26 Dec: a line
+    in units holds the units; the pieces are worked out here)."""
     spec = r.spec or {}
-    units = spec.get("erp_units")
+    pieces, units = deal_svc.quantity_in_pieces(r)
     return RequirementView(
         requirement_id=r.id,
         product_sku=sku,
         product_text=r.product_text,
         spec=r.spec,
-        quantity=r.quantity,
+        quantity=pieces,
         unit=r.unit,
         application=r.application,
         delivery_country=r.delivery_country,
         delivery_city=r.delivery_city,
         needed_by=r.needed_by,
         delivery_terms=_delivery_terms(r.delivery_terms),
-        units=Decimal(str(units)) if units is not None else None,
+        units=units,
         unit_label=packing,
+        pieces_per_unit=r.pieces_per_unit or 1,
         carton_pcs=_int(spec.get("carton_pcs")),
         cartons=_int(spec.get("cartons")),
         carton_plan=spec.get("carton_plan"),
@@ -183,9 +186,10 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
             QuoteLineView(
                 description=ln.description,
                 quantity=ln.quantity,
-                unit=ln.unit,
+                unit="units" if ln.pieces_per_unit > 1 else ln.unit,  # #362: a line in units
                 unit_price=ln.unit_price,
                 line_total=ln.line_total,
+                pieces_per_unit=ln.pieces_per_unit,
             )
             for ln in lines
             if ln.line_type != "freight"

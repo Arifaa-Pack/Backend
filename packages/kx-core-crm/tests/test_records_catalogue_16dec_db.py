@@ -200,8 +200,10 @@ async def test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan(
     )
     gw = CrmGatewayImpl(databases, deps)
     deal = await gw.resolve_deal("whatsapp", new_phone(), None)
-    await gw.update_requirement(
-        deal, RequirementPatch(product_sku=code, quantity=Decimal(100), unit="pcs"), AiRole.LEAD_QUALIFICATION
+    await gw.update_requirement(  # #362: the item comes in units of 500 pcs, so the line counts units
+        deal,
+        RequirementPatch(product_sku=code, quantity=Decimal(100), unit="units"),
+        AiRole.LEAD_QUALIFICATION,
     )
     line = (await gw.deal_context(deal)).requirements[0]
     r = await client.patch(
@@ -212,13 +214,14 @@ async def test_pieces_per_unit_units_per_carton_and_a_salespersons_carton_plan(
         req = await s.get(m.DealRequirement, line.requirement_id)
         assert req is not None
         spec = req.spec
-    # an item sold by the piece: a unit is one piece; 100 pieces at 30 a carton = 4 cartons, the salesperson's
+    # 100 units (50,000 pcs) at 30 units a carton = 4 cartons, the salesperson's
     assert (spec["carton_units"], spec["cartons"], spec["carton_plan"], spec["carton_source"]) == (
         "30",
         4,
         "confirmed",
         "staff",
     )
+    assert spec["carton_pcs"] == 15_000  # 30 units of 500 pcs
 
 
 # ---------------------------------------------------------------- part 2: #173 ERP items into the CMS

@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -98,10 +98,13 @@ _READ: Final = (
     "A request to stop messages is stop, never reject.\n"
     "- closing: only thanks, a goodbye or 'I will get back to you', with nothing to answer.\n"
     "- other: anything else, such as a question about our products, factory or company.\n"
-    "ask_unit_price: the price per piece the buyer proposed, ONLY if they wrote that number; ask_total: "
-    "the amount the buyer proposed for the whole order instead of a price per piece (for example 'I can "
-    "pay 18 for all of it'), ONLY if they wrote that number, and then ask_unit_price stays empty; "
-    "ask_quantity: the quantity in pieces, only if they stated one. basis (counter only): what the buyer "
+    "ask_unit_price: the price the buyer proposed for one unit or one piece, ONLY if they wrote that "
+    "number; price_per: 'unit' when that price is for one unit (one pack of the quoted pieces, the way our "
+    "quotation prices it), 'piece' when it is for a single piece; ask_total: the amount the buyer proposed "
+    "for the whole order instead of a price per unit (for example 'I can pay 18 for all of it'), ONLY if "
+    "they wrote that number, and then ask_unit_price stays empty; ask_quantity: the quantity the buyer "
+    "stated, as they wrote it, only if they stated one; quantity_in: 'unit' when it counts units (packs), "
+    "'piece' when it counts single pieces. basis (counter only): what the buyer "
     "clearly commits to in return besides a bigger quantity: repeat_order (regular or repeat orders), "
     "firm_order (a firm "
     "order now or today), other_pitch (another concrete commitment, such as a long-term supply or a "
@@ -166,13 +169,23 @@ class BuyerAsk(BaseModel):
     """The ONE model reading of a buyer message after a quote (#247, #301)."""
 
     intent: Intent
-    ask_unit_price: Decimal | None = Field(default=None, description="Per-piece price the buyer proposed")
+    ask_unit_price: Decimal | None = Field(
+        default=None, description="The price the buyer proposed for one unit or one piece (see price_per)"
+    )
+    # #362 (26 Dec, the units standard): what the price and the quantity count, as the buyer wrote them; the
+    # graph turns both into the quotation line's own unit (`_in_line_unit`), never the model
+    price_per: Literal["unit", "piece"] | None = Field(
+        default=None, description="'unit' when ask_unit_price is for one unit (pack), 'piece' for one piece"
+    )
     # 19 Dec (live test: the buyer's target "18" never reached the ladder): a total for the whole order; the
-    # graph turns it into a price per piece (`_per_piece`), never the model
+    # graph turns it into a price per unit (`_from_total`), never the model
     ask_total: Decimal | None = Field(
         default=None, description="The amount the buyer proposed for the whole order, if written as a total"
     )
-    ask_quantity: Decimal | None = Field(default=None, description="Quantity in pieces, if stated")
+    ask_quantity: Decimal | None = Field(default=None, description="The quantity the buyer stated, if any")
+    quantity_in: Literal["unit", "piece"] | None = Field(
+        default=None, description="'unit' when ask_quantity counts units (packs), 'piece' for single pieces"
+    )
     currency: str | None = None
     change_type: ChangeType | None = Field(
         default=None,
@@ -236,19 +249,44 @@ def _grounded(ask: BuyerAsk, text: str, currency: str) -> BuyerAsk:
     return ask.model_copy(update=update) if update else ask
 
 
-def _per_piece(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
+def _in_line_unit(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
+    """#362 (26 Dec, the units standard): the CRM judges a price per unit of the quotation line and a
+    quantity in its units. A one-line quotation in units of N pieces: a price the buyer named per piece is
+    multiplied by N (exact Decimal), a quantity in pieces becomes the whole units that hold it (rounded up,
+    as the CRM counts it). A line in pieces (issued before) or several lines: as read."""
+    quote = ctx.deal.latest_quote
+    if quote is None or len(quote.lines) != 1 or (per := quote.lines[0].pieces_per_unit) <= 1:
+        return ask
+    update: dict[str, Any] = {}
+    if ask.ask_unit_price is not None and ask.price_per == "piece":
+        update["ask_unit_price"] = ask.ask_unit_price * per
+    if ask.ask_quantity is not None and ask.quantity_in == "piece":
+        update["ask_quantity"] = (ask.ask_quantity / per).to_integral_value(rounding=ROUND_CEILING)
+    if update:
+        log.info("deal.ask_in_units", pieces_per_unit=per, converted=sorted(update))
+    return ask.model_copy(update=update) if update else ask
+
+
+def _from_total(ask: BuyerAsk, ctx: AgentContext) -> BuyerAsk:
     """19 Dec (Hamthan's live test: "18" for the whole order never reached the ladder): a total the buyer
-    wrote for a one-line quotation becomes the price per piece the CRM's rules judge: the total divided by
-    the buyer's quantity, else the quoted quantity (exact Decimal, the per-piece places). Several lines: no
-    split is guessed; the reading's intent is answered without a CRM verdict."""
+    wrote for a one-line quotation becomes the price per line unit the CRM's rules judge (#362: per unit):
+    the total divided by the buyer's quantity, else the quoted quantity (exact Decimal, the unit-price
+    places). Several lines: no split is guessed; the reading's intent is answered without a CRM verdict."""
     quote = ctx.deal.latest_quote
     if ask.ask_unit_price is not None or ask.ask_total is None or quote is None or len(quote.lines) != 1:
         return ask
-    pieces = ask.ask_quantity or quote.lines[0].quantity
-    if not pieces or pieces <= 0:
+    quantity = ask.ask_quantity or quote.lines[0].quantity
+    if not quantity or quantity <= 0:
         return ask
-    log.info("deal.total_to_piece", quantity=str(pieces), **content(ask_total=ask.ask_total))
-    return ask.model_copy(update={"ask_unit_price": q(ask.ask_total / pieces, UNIT_PRICE_PLACES)})
+    log.info("deal.total_to_unit_price", quantity=str(quantity), **content(ask_total=ask.ask_total))
+    return ask.model_copy(update={"ask_unit_price": q(ask.ask_total / quantity, UNIT_PRICE_PLACES)})
+
+
+def _qty_words(quantity: Decimal, unit: str, pieces_per_unit: int) -> str:
+    """ "6 units (6,000 pcs)" for a line in units (#362), else "6,000 pcs"."""
+    if pieces_per_unit > 1:
+        return f"{quantity:,.0f} units ({quantity * pieces_per_unit:,.0f} pcs)"
+    return f"{quantity:,.0f} {unit}"
 
 
 def _normalised(ask: BuyerAsk, text: str) -> BuyerAsk:
@@ -275,8 +313,10 @@ def _quote_facts(ctx: AgentContext) -> str:
     d = ctx.deal
     out = [f"Deal currency: {d.currency}."]
     if (quote := d.latest_quote) is not None:
-        lines = "; ".join(
-            f"{ln.description}: {ln.quantity:,.0f} {ln.unit} at {quote.currency} {plain(ln.unit_price)} each"
+        lines = "; ".join(  # #362: a line in units names its pieces and is priced per unit
+            f"{ln.description}: {_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} at {quote.currency} "
+            f"{plain(ln.unit_price)} "
+            + (f"per unit of {ln.pieces_per_unit:,} pcs" if ln.pieces_per_unit > 1 else "each")
             for ln in quote.lines
         )
         out.append(f"Our quotation has {len(quote.lines)} line(s): {lines}.")
@@ -363,15 +403,15 @@ def _confirm_terms(
     line = quote.lines[0] if quote and quote.lines else None
     # the CRM's quantity (the final quote's), never the buyer's words alone (4 Dec audit, §12.3)
     qty = v.quantity or ask.ask_quantity or (line.quantity if line else None)
-    priced = _offer_words(v) if _per_unit_offer(v) else f"{v.currency} {plain(v.offer_unit_price)}"
+    priced = _offer_words(v) if (v.pieces_per_unit or 1) > 1 else f"{v.currency} {plain(v.offer_unit_price)}"
     parts = [f"unit price {priced}"]
     agreed: tuple[AllowedPrice, ...] = ()
     if qty is not None:
-        total = q(v.offer_unit_price * qty, MONEY_PLACES)
+        total = q(v.offer_unit_price * qty, MONEY_PLACES)  # #362: units x the price per unit
         agreed = (AllowedPrice(amount=total, currency=v.currency, label="agreed total before VAT"),)
-        parts.insert(
-            0, f"{qty:,.0f} {line.unit if line else 'pcs'}" + (f" of {line.description}" if line else "")
-        )
+        per = line.pieces_per_unit if line else (v.pieces_per_unit or 1)
+        words = _qty_words(qty, line.unit if line else "pcs", per)
+        parts.insert(0, words + (f" of {line.description}" if line else ""))
         # live Telegram test, 3 Dec: "Total: AED 1,500.00" next to a quotation of AED 1,575.00 (VAT included)
         # read as two different prices; the price times the quantity is the amount before VAT
         parts.append(f"total before VAT {v.currency} {display(total, v.currency):,} (say 'before VAT')")
@@ -406,24 +446,23 @@ def _incoterm_words(ctx: AgentContext, incoterm: str) -> str:
     )
 
 
-def _per_unit_offer(v: CounterVerdict) -> tuple[AllowedPrice, ...]:
-    """#151 (17 Dec live test): the offer per ERP unit, in fils, the way the CRM's ladder counts it."""
-    if v.offer_unit_price is None or not v.pieces_per_unit or v.pieces_per_unit <= 1:
-        return ()
-    unit = q(v.offer_unit_price * v.pieces_per_unit, MONEY_PLACES)
-    return (
-        AllowedPrice(amount=unit, currency=v.currency, label=f"offer per unit of {v.pieces_per_unit} pcs"),
+def _offer_price(v: CounterVerdict) -> AllowedPrice:
+    """#151 / #362 (26 Dec): the CRM's offer is already per unit of the line (in fils), the way its ladder
+    counts it; the AI states exactly that figure."""
+    assert v.offer_unit_price is not None
+    label = (
+        f"offer per unit of {v.pieces_per_unit} pcs" if (v.pieces_per_unit or 1) > 1 else "offer per piece"
     )
+    return AllowedPrice(amount=v.offer_unit_price, currency=v.currency, label=label)
 
 
 def _offer_words(v: CounterVerdict) -> str:
-    """#151 / #282: an offer is stated per unit (2 decimals) with the pieces beside, never as a piece price
-    with five decimals; an item sold by the piece keeps its piece price."""
+    """#151 / #282 / #362: an offer is stated per unit with the pieces beside ("AED 54.00 per unit of 500
+    pcs"), never as a piece price with five decimals; an item sold by the piece keeps its piece price."""
     assert v.offer_unit_price is not None
-    per_unit = _per_unit_offer(v)
-    if not per_unit:
+    if (v.pieces_per_unit or 1) <= 1:
         return f"{v.currency} {plain(v.offer_unit_price)} per piece"
-    return f"{v.currency} {plain(per_unit[0].amount)} per unit of {v.pieces_per_unit:,} pcs"
+    return f"{v.currency} {plain(v.offer_unit_price)} per unit of {v.pieces_per_unit:,} pcs"
 
 
 def _confirm_items(ctx: AgentContext) -> str:
@@ -431,7 +470,9 @@ def _confirm_items(ctx: AgentContext) -> str:
     (the agreed total comes with the final quotation the CRM drafts for Approval 2, §14.3)."""
     quote = ctx.deal.latest_quote
     lines = quote.lines if quote else ()
-    items = "; ".join(f"{ln.quantity:,.0f} {ln.unit} of {ln.description}" for ln in lines)
+    items = "; ".join(
+        f"{_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} of {ln.description}" for ln in lines
+    )
     head = f"Read back the agreed items: {items}. " if items else ""
     return (
         f"{head}Ask the buyer to confirm them with a clear yes; the final quotation with the agreed prices "
@@ -443,7 +484,10 @@ def _items(ctx: AgentContext) -> str:
     """What the buyer ordered, as the locked-order line names it ("20,000 pcs of 8325 container")."""
     quote = ctx.deal.latest_quote
     if quote is not None and quote.lines:
-        return "; ".join(f"{ln.quantity:,.0f} {ln.unit} of {ln.description}" for ln in quote.lines)
+        return "; ".join(
+            f"{_qty_words(ln.quantity, ln.unit, ln.pieces_per_unit)} of {ln.description}"
+            for ln in quote.lines
+        )
     return "; ".join(r.product_text or r.product_sku or "" for r in ctx.deal.requirements) or ctx.deal.number
 
 
@@ -524,7 +568,9 @@ async def _by_verdict(
     models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk, v: CounterVerdict
 ) -> _Reply:
     if v.kind is CounterVerdictKind.CHANGE_REQUEST:  # quantity outside the tiers, or a custom item (D8)
-        qty = f"{ask.ask_quantity:,.0f} pcs" if ask.ask_quantity is not None else text
+        quote = ctx.deal.latest_quote
+        per = quote.lines[0].pieces_per_unit if quote and len(quote.lines) == 1 else 1
+        qty = _qty_words(ask.ask_quantity, "pcs", per) if ask.ask_quantity is not None else text
         kind: ChangeType = "quantity" if v.reason == "quantity_outside_tiers" else "other"
         return await _change_request(ctx, text, kind, "quantity" if kind == "quantity" else "price", qty)
     if v.kind is CounterVerdictKind.REQUOTE:  # §12.2 rule 5: no new price until the salesperson approves
@@ -533,8 +579,8 @@ async def _by_verdict(
     if v.kind is CounterVerdictKind.NEEDS_MANAGER or v.offer_unit_price is None:
         ctx.log.handoff = True  # the CRM paused the AI and alerted the salesperson when it returned this
         return _Reply(ctx.prompts.phrase(Phrase.MANAGER_60, ctx.language), "handoff", fixed=True)
-    offer = AllowedPrice(amount=v.offer_unit_price, currency=v.currency, label="offer per piece")
-    allowed: tuple[AllowedPrice, ...] = (offer, *_per_unit_offer(v))
+    offer = _offer_price(v)
+    allowed: tuple[AllowedPrice, ...] = (offer,)
     if v.kind is CounterVerdictKind.ACCEPT:  # 19 Dec: read the terms back; the buyer's yes drafts the final
         await ctx.gateway.read_back_terms(ctx.deal_id, ctx.spec.role)
         agreed: tuple[AllowedPrice, ...] = ()
@@ -542,7 +588,7 @@ async def _by_verdict(
             how = _confirm_items(ctx)
         else:
             how, agreed = _confirm_terms(ctx, v, ask)
-        allowed = (offer, *_per_unit_offer(v), *agreed, *ctx.deal.allowed_prices)
+        allowed = (offer, *agreed, *ctx.deal.allowed_prices)
     else:
         trade = _TRADE.get(v.traded_for or "", "")
         ask_more = (  # 19 Dec (live test: "3 units (228 pcs)" from nowhere): the AI names no quantity
@@ -564,17 +610,14 @@ async def _by_verdict(
 
 def _offer_made(v: CounterVerdict) -> OfferMade:
     """The CRM's counter-offer as the buyer is told it: per unit with its pieces, else per piece."""
-    per_unit = _per_unit_offer(v)
-    if per_unit:
-        return OfferMade(per_unit[0].amount, v.currency, v.pieces_per_unit or 1)
     assert v.offer_unit_price is not None
-    return OfferMade(v.offer_unit_price, v.currency)
+    return OfferMade(v.offer_unit_price, v.currency, v.pieces_per_unit or 1)
 
 
 def _says_offer(reply: str, v: CounterVerdict) -> bool:
-    """The reply states the offer: per piece or per unit, in any script the price guard reads."""
+    """The reply states the offer, in any script the price guard reads."""
     said = {m.amount for m in extract_prices(reply, default_currency=v.currency)}
-    return bool(said & {v.offer_unit_price, *(p.amount for p in _per_unit_offer(v))})
+    return v.offer_unit_price in said
 
 
 async def _by_intent(models: ModelSet, ctx: AgentContext, text: str, ask: BuyerAsk) -> _Reply:
@@ -617,7 +660,7 @@ def build_deal_graph(
         text = state["text"]
         prompt = _reading_prompt(ctx, state.get("history") or [])
         raw = await extract_model.ainvoke([SystemMessage(prompt), HumanMessage(text)])
-        ask = _per_piece(_normalised(_grounded(raw, text, ctx.deal.currency), text), ctx)
+        ask = _from_total(_in_line_unit(_normalised(_grounded(raw, text, ctx.deal.currency), text), ctx), ctx)
         quote = ctx.deal.latest_quote
         if ask.intent == "accept" and ask.ask_unit_price is None and quote and len(quote.lines) == 1:
             # 19 Dec (live test, Q-2026-00003 v3): "ok" agrees to our LATEST offer, not the first quoted price

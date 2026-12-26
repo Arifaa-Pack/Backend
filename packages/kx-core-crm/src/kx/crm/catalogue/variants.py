@@ -305,15 +305,27 @@ async def one_item(session: AsyncSession, products: Sequence[Product]) -> Produc
 
 
 def _quotable_for(p: Product, tiers: Sequence[pricing.PriceTier], quantity: Decimal) -> bool:
-    """The item can be quoted for the quantity: at or above its MOQ, and its current price list has a tier for
-    the quantity in whole cartons (the same checks the quote makes)."""
-    if p.moq is not None and quantity < p.moq:
+    """The item can be quoted for the quantity (in pieces or kg): at or above its MOQ, and its current price
+    list has a tier for it (the same checks the quote makes). #362: the MOQ and the tiers count whole
+    units."""
+    if (
+        p.moq is not None
+        and pricing.quantity_in_unit(quantity, 1, pricing.pieces_per_unit_of(p.carton_qty)) < p.moq
+    ):
         return False
     try:
-        pricing.resolve_tier(tiers, pricing.cartons_up(quantity, p.carton_qty))
+        unit = tiers[0].pieces_per_unit if tiers else 1
+        pricing.resolve_tier(tiers, pricing.quantity_in_unit(quantity, 1, unit))
     except LookupError:
         return False
     return True
+
+
+def _in_whole_units(pieces: Decimal, carton_qty: int | None) -> Decimal:
+    """The pieces of the whole units that hold `pieces` (#114 / #362: an item sold in units of 500 is sold
+    500 at a time: 50,200 pcs needs 101 units = 50,500 pcs of stock)."""
+    per = pricing.pieces_per_unit_of(carton_qty)
+    return pricing.in_pieces(pricing.quantity_in_unit(pieces, 1, per), per)
 
 
 async def offered_item(session: AsyncSession, product: Product, quantity: Decimal, now: datetime) -> Product:
@@ -344,13 +356,13 @@ async def offered_item(session: AsyncSession, product: Product, quantity: Decima
     if not others:
         return product
     stock = await free_stock(session, [product, *others])
-    if own_for_sale and stock.get(product.id, Decimal(0)) >= pricing.cartons_up(quantity, product.carton_qty):
+    if own_for_sale and stock.get(product.id, Decimal(0)) >= _in_whole_units(quantity, product.carton_qty):
         return product
     tiers = await pricing.current_tiers_many(session, [o.id for o in others], now)
     able = [
         o
         for o in others
-        if stock.get(o.id, Decimal(0)) >= pricing.cartons_up(quantity, o.carton_qty)
+        if stock.get(o.id, Decimal(0)) >= _in_whole_units(quantity, o.carton_qty)
         and _quotable_for(o, tiers.get(o.id, ()), quantity)
     ]
     return max(able, key=lambda o: (stock[o.id], o.sku)) if able else product
@@ -359,7 +371,8 @@ async def offered_item(session: AsyncSession, product: Product, quantity: Decima
 @dataclass(frozen=True, slots=True)
 class Demand:
     """What the buyer asked for on a deal (#91): the item (None: the website product, or no product named
-    yet), the quantity and its unit (pcs, kg; None when the line has none)."""
+    yet), the quantity in pieces or kg (#362: a line kept in units is counted out here) and its unit (pcs,
+    kg; None when the line has none)."""
 
     product_id: uuid.UUID | None
     quantity: Decimal
@@ -379,6 +392,7 @@ async def demand_for(
                 DealRequirement.quantity,
                 DealRequirement.unit,
                 DealRequirement.spec,
+                DealRequirement.pieces_per_unit,
             )
             .add_columns(Product.cms_product_id)
             .outerjoin(Product, Product.id == DealRequirement.product_id)
@@ -388,13 +402,14 @@ async def demand_for(
     ).all()
     key = website_product_id.lower()
     out: list[Demand] = []
-    for product_id, quantity, unit, spec, linked in rows:
+    for product_id, quantity, unit, spec, per, linked in rows:
         named = str((spec or {}).get("website_product") or "").lower()
+        pieces = pricing.in_pieces(Decimal(quantity), per or 1)  # #362: a line in units, in pieces
         if product_id is not None:
             if (linked or "").lower() == key:
-                out.append(Demand(product_id, Decimal(quantity), unit))
+                out.append(Demand(product_id, pieces, unit))
         elif named in (key, ""):
-            out.append(Demand(None, Decimal(quantity), unit))
+            out.append(Demand(None, pieces, unit))
     return tuple(out)
 
 
@@ -417,7 +432,13 @@ def _needed(
     general = [d for d in demand if d.product_id is None and _same_unit(d.unit, main.unit)]
     if len(general) == 1:
         return general[0].quantity, main
-    return (Decimal(main.moq), main) if main.moq else None
+    # #362: the MOQ is in units; the stock is checked in pieces
+    moq = (
+        pricing.in_pieces(Decimal(main.moq), pricing.pieces_per_unit_of(main.carton_qty))
+        if main.moq
+        else None
+    )
+    return (moq, main) if moq else None
 
 
 async def variants_of(
@@ -458,7 +479,7 @@ async def variants_of(
             offered = await offered_item(session, named, needed, now)  # the brand the quote would take
             if offered.id not in stock:  # another brand's item not on this page: its stock still counts
                 stock |= await free_stock(session, [offered])
-            word = availability(stock.get(offered.id), pricing.cartons_up(needed, offered.carton_qty))
+            word = availability(stock.get(offered.id), _in_whole_units(needed, offered.carton_qty))
         current = await pricing.current_tiers_many(session, [offered.id], now)
         steps = sorted({t.min_qty for t in current.get(offered.id, [])})
         out.append(

@@ -81,13 +81,14 @@ def _line(req: DealRequirement, name: str | None, sku: str | None) -> SummaryLin
     spec = req.spec or {}
     cartons, per = _number(spec.get("cartons")), _number(spec.get("carton_pcs"))
     per_units = _number(spec.get("carton_units"))  # #284: cartons counted in units
+    pieces, units = deal_svc.quantity_in_pieces(req)  # #362: a line in units holds the units
     return SummaryLine(
         description=name or req.product_text or "",
         code=sku,
-        quantity=req.quantity,
+        quantity=pieces,
         unit=req.unit,
         spec=plain_spec(spec),
-        units=_number(spec.get("erp_units")),
+        units=units,
         cartons=int(cartons) if cartons else None,
         carton_pcs=int(per) if per else None,
         carton_units=per_units,

@@ -66,6 +66,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "contact": "Your contact",
         "cartons": "units of",  # 4 Dec: an ERP pack is a "unit" (1 unit = 1*1000 PCS), not a carton
         "per_carton": "per unit of",
+        "units_word": "units",  # #362 (26 Dec): a line counted in units ("6 units (6,000 pcs)")
         "brand": "Brand",
         "aed_ref": "For reference",
         "valid_on": "Prices are valid on {date}. Reading this later? "
@@ -101,6 +102,7 @@ LABELS: Final[dict[str, dict[str, str]]] = {
         "contact": "جهة الاتصال",
         "cartons": "وحدة من",
         "per_carton": "للوحدة من",
+        "units_word": "وحدة",
         "brand": "العلامة التجارية",
         "aed_ref": "للمرجع",
         "valid_on": "الأسعار صالحة بتاريخ {date}. إذا قرأت هذا العرض لاحقاً، يرجى التأكد مع فريقنا قبل الطلب",
@@ -177,15 +179,25 @@ class DocLine:
     line_total: Decimal
     carton_qty: int | None = None  # #114: pieces per carton (the quantity is in whole cartons)
     brand: str | None = None  # #109: the item's brand (ARF is Arifa's own; NJM, NESTO ... other companies')
+    # #362 (26 Dec): pieces in one unit of the line. Above 1, the quantity is in units and the price is per
+    # unit ("6 units (6,000 pcs)", "320.00 per unit of 1,000 pcs"); 1 = a line in pieces (or kg), as before
+    pieces_per_unit: int = 1
 
 
 def carton_figures(
-    quantity: Decimal, unit_price: Decimal, carton_qty: int | None, currency: str
+    quantity: Decimal,
+    unit_price: Decimal,
+    carton_qty: int | None,
+    currency: str,
+    *,
+    pieces_per_unit: int = 1,
 ) -> tuple[Decimal | None, Decimal | None]:
-    """#114 (1 Dec) "50,000 pcs = 100 cartons of 500" and "AED 0.25 / pc (AED 125.00 per carton of 500)":
-    the number of cartons and the carton price exactly as quote.html.j2 prints them, so the CRM's approval
-    screen (CRM-03) and the buyer's PDF cannot disagree. (None, None) when the item has no pieces per
-    carton."""
+    """The number of units and the price of one unit exactly as quote.html.j2 prints them, so the CRM's
+    approval screen (CRM-03) and the buyer's PDF cannot disagree. #362 (26 Dec): a line in units already
+    holds both (its quantity and its price). #114 (1 Dec), a line in pieces issued before then: "50,000 pcs =
+    100 units of 500" and "AED 125.00 per unit of 500". (None, None) when the item is sold loose."""
+    if pieces_per_unit > 1:
+        return quantity, unit_price
     if not carton_qty:
         return None, None
     return quantity / carton_qty, display(unit_price * carton_qty, currency)
@@ -257,7 +269,10 @@ def fmt_rate(rate: Decimal) -> str:
     return f"{whole}.{frac.ljust(2, '0')}"
 
 
-def fmt_qty(quantity: Decimal) -> str:
+def fmt_qty(quantity: Decimal | int) -> str:
+    """A quantity as printed: whole numbers with thousands separators. #362: the pieces in one unit (an int,
+    "per unit of 1,000 pcs") use it too."""
+    quantity = Decimal(quantity)
     return f"{quantity:,.0f}" if quantity == quantity.to_integral_value() else f"{quantity:,}"
 
 

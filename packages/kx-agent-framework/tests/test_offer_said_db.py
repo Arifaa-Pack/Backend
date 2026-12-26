@@ -1,6 +1,8 @@
 """#243 / #151 (17 Dec live test, SRS §23 scenario 2): the CRM recorded a counter-offer, the website turn then
 passed its time limit, and the visitor read only "Let me check that for you." plus a question; the buyer's
-next "we accept your last offer" bought a price they had never seen. The fallback now says the offer."""
+next "we accept your last offer" bought a price they had never seen. The fallback now says the offer.
+#362 (26 Dec): the quotation is per unit of 500 pcs and the CRM's offer is per unit; the buyer still names a
+piece price, which the graph turns into a unit price."""
 
 from __future__ import annotations
 
@@ -40,18 +42,19 @@ class SlowReplies(ScriptedChatModel):
 
 
 async def test_the_offer_made_before_the_time_limit_is_said_in_fixed_words(databases: Any) -> None:
-    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.1127", "unit")], unit_price="0.1127")
+    deal = make_deal(
+        DealStage.NEGOTIATION, allowed=[("56.35", "unit")], unit_price="56.35", pieces_per_unit=500
+    )
     verdict = CounterVerdict(
         kind=CounterVerdictKind.COUNTER,
-        offer_unit_price=Decimal("0.10530"),
+        offer_unit_price=Decimal("52.65"),
         pieces_per_unit=500,
         currency="AED",
         concessions_left=1,
     )
     gw = FakeCrmGateway(deal, [verdict])
-    model = SlowReplies(
-        script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.102")), "never read: too late"] * 3
-    )
+    ask = BuyerAsk(intent="counter", ask_unit_price=Decimal("0.102"), price_per="piece")
+    model = SlowReplies(script=[ask, "never read: too late"] * 3)
     svc = AgentService(
         databases=databases,
         gateway=gw,
@@ -62,7 +65,7 @@ async def test_the_offer_made_before_the_time_limit_is_said_in_fixed_words(datab
     out = await svc.handle_turn(
         InboundTurn(
             channel="web_chat",
-            text="If we increase to 70,000 pieces, can you do AED 0.102?",
+            text="If we increase to 70,000 pieces, can you do AED 0.102 a piece?",
             deal_id=deal.deal_id,
             thread_key=f"web_chat:{uuid.uuid7()}",
             trigger_event="website.message",
@@ -72,3 +75,4 @@ async def test_the_offer_made_before_the_time_limit_is_said_in_fixed_words(datab
     assert out.reply is not None
     assert "Our offer is AED 52.65 per unit of 500 pcs." in out.reply, out.reply
     assert "Let me check that for you" not in out.reply and out.reply.rstrip().endswith("?")
+    assert gw.asks[0][0] == Decimal("51.00")  # 0.102 a piece x 500: the CRM hears a unit price

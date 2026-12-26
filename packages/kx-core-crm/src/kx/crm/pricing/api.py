@@ -22,7 +22,14 @@ if TYPE_CHECKING:
         unit_cost_per_1000,
     )
     from kx.crm.pricing.fx import FxSource
-    from kx.crm.pricing.price_list import PriceTier, TierPrice, convert_tier, min_price_for, resolve_tier
+    from kx.crm.pricing.price_list import (
+        PriceTier,
+        TierPrice,
+        convert_tier,
+        min_price_for,
+        resolve_tier,
+        tier_in_unit,
+    )
     from kx.crm.pricing.price_list_service import (
         PreparedImport,
         RowError,
@@ -48,7 +55,6 @@ if TYPE_CHECKING:
         PricingNeeded,
         QuantityOutsideTiers,
         build_delivery_estimate,
-        cartons_up,
         category_min_pct,
         current_tiers,
         current_tiers_many,
@@ -61,6 +67,14 @@ if TYPE_CHECKING:
         vat_pct,
     )
     from kx.crm.pricing.types import CostInputs, LadderState, MarginBand, NegotiationState, PricedLine
+    from kx.crm.pricing.units import (
+        in_pieces,
+        pieces_per_unit_of,
+        price_in_unit,
+        quantity_in_unit,
+        units_label,
+        whole_units,
+    )
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "CostInputs": "kx.crm.pricing.types",
@@ -80,7 +94,6 @@ _EXPORTS: dict[str, str] = {
     "add_tier": "kx.crm.pricing.price_list_service",
     "approve_rate": "kx.crm.pricing.proposals",
     "build_delivery_estimate": "kx.crm.pricing.service",
-    "cartons_up": "kx.crm.pricing.service",
     "category_min_pct": "kx.crm.pricing.service",
     "check_xlsx": "kx.crm.pricing.price_list_service",
     "convert_tier": "kx.crm.pricing.price_list",
@@ -104,6 +117,7 @@ _EXPORTS: dict[str, str] = {
     "quote_totals": "kx.crm.pricing.engine",
     "reject_rate": "kx.crm.pricing.proposals",
     "resolve_tier": "kx.crm.pricing.price_list",
+    "tier_in_unit": "kx.crm.pricing.price_list",
     "tiers_for": "kx.crm.pricing.price_list_service",
     "tiers_of_version": "kx.crm.pricing.service",
     "unit_cost_per_1000": "kx.crm.pricing.engine",
@@ -115,6 +129,13 @@ _EXPORTS: dict[str, str] = {
     "refuse_bad_rows": "kx.crm.pricing.price_list_service",
     "refuse_unconfirmed": "kx.crm.pricing.price_list_service",
     "save_import": "kx.crm.pricing.price_list_service",
+    # #362 (26 Dec): units everywhere, one rule for moving a quantity or a price between units
+    "in_pieces": "kx.crm.pricing.units",
+    "pieces_per_unit_of": "kx.crm.pricing.units",
+    "price_in_unit": "kx.crm.pricing.units",
+    "quantity_in_unit": "kx.crm.pricing.units",
+    "units_label": "kx.crm.pricing.units",
+    "whole_units": "kx.crm.pricing.units",
 }
 
 __all__ = [
@@ -137,7 +158,6 @@ __all__ = [
     "add_tier",
     "approve_rate",
     "build_delivery_estimate",
-    "cartons_up",
     "category_min_pct",
     "check_xlsx",
     "convert_tier",
@@ -150,26 +170,33 @@ __all__ = [
     "fx_to_aed",
     "fx_with_date",
     "import_xlsx",
+    "in_pieces",
     "ladder_between",
     "lead_time_text",
     "list_pricing_inputs",
     "material_freshness",
     "min_price_for",
     "parse_rows",
+    "pieces_per_unit_of",
     "prepare_import",
+    "price_in_unit",
     "price_line",
     "pricing_inputs",
+    "quantity_in_unit",
     "quote_totals",
     "refuse_bad_rows",
     "refuse_unconfirmed",
     "reject_rate",
     "resolve_tier",
     "save_import",
+    "tier_in_unit",
     "tiers_for",
     "tiers_of_version",
     "unit_cost_per_1000",
+    "units_label",
     "update_tier",
     "vat_pct",
+    "whole_units",
 ]
 
 

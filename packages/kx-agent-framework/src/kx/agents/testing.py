@@ -141,23 +141,28 @@ def make_deal(
     missing: Sequence[str] = (),
     language: str = "en",
     unit_price: str | None = None,
+    pieces_per_unit: int = 1,
 ) -> DealContext:
+    """A deal for the tests; with `unit_price` a sent one-line quote of 50,000 pieces (#362: with
+    `pieces_per_unit` above 1, in units of that many pieces, priced per unit)."""
     quote = None
     if unit_price is not None:
+        qty = Decimal(50_000) / pieces_per_unit
         quote = QuoteView(
             quote_number="Q-1001",
             version_no=1,
             status="sent",
             currency=currency,
-            total=Decimal(unit_price) * 50_000,
+            total=Decimal(unit_price) * qty,
             valid_until=None,
             lines=(
                 QuoteLineView(
                     description="PET bottle 500 ml",
-                    quantity=Decimal(50_000),
-                    unit="pcs",
+                    quantity=qty,
+                    unit="units" if pieces_per_unit > 1 else "pcs",
                     unit_price=Decimal(unit_price),
-                    line_total=Decimal(unit_price) * 50_000,
+                    line_total=Decimal(unit_price) * qty,
+                    pieces_per_unit=pieces_per_unit,
                 ),
             ),
         )
@@ -208,6 +213,7 @@ class FakeCrmGateway:
         self.verdicts = list(verdicts)
         self.secret_unit_cost = Decimal("0.1234")  # never part of any DTO
         self.calls: list[tuple[str, Any]] = []
+        self.asks: list[tuple[Decimal, Decimal | None]] = []  # (price, quantity) each counter reached the CRM
         self.english: dict[int, str] = {}  # #323: the English saved per timeline line
         self.bases: list[str | None] = []  # D67: what each counter was tied to
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
@@ -387,6 +393,7 @@ class FakeCrmGateway:
         basis: str | None = None,
     ) -> CounterVerdict:
         self.calls.append(("evaluate_counter", ask_unit_price))
+        self.asks.append((ask_unit_price, ask_quantity))
         self.bases.append(basis)
         verdict = (
             self.verdicts.pop(0)

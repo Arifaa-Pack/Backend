@@ -73,6 +73,7 @@ const MANIFEST = [
   ["docs/handoff/WEBSITE_API.md", "06 Hand-off - frontend, CMS, CRM, tester", "Website API (AI assistant)", "Site actions, streaming, voice topics, enquiries; every endpoint"],
   ["docs/handoff/CMS_API.md", "06 Hand-off - frontend, CMS, CRM, tester", "CMS API", "The content model, publish to the website, preview, media; every endpoint"],
   ["docs/handoff/CRM_API.md", "06 Hand-off - frontend, CMS, CRM, tester", "CRM API (staff screens)", "Sign-in, conventions and every CRM endpoint"],
+  ["docs/handoff/PRODUCT_FLOW_DIAGRAMS.md", "06 Hand-off - frontend, CMS, CRM, tester", "Product flow diagrams (low fidelity)", "One small diagram per feature, first visit to delivered order: sign-in, authorization, website, CRM, CMS, with the endpoints"],
   ["docs/handoff/FRONTEND_CHANGES_16DEC.md", "06 Hand-off - frontend, CMS, CRM, tester", "Frontend changes 15-17 Dec", "What the website, CRM and CMS screens must change for the 15-17 Dec decisions, per owner, with the API and a check"],
   ["docs/handoff/BUGFIX1_FRONTEND_CHANGES.md", "06 Hand-off - frontend, CMS, CRM, tester", "Frontend changes 4-5 Dec", "The screen changes of the 4 Dec bug report"],
   ["docs/handoff/ARIFA_TICKETS_STATUS.md", "06 Hand-off - frontend, CMS, CRM, tester", "Tester tickets and their state", "Every tester ticket and 5 Dec list item: the decision and its state on 17 Dec"],

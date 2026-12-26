@@ -2,6 +2,10 @@
 
 Done when (V1_CHANGE_PLAN WP2): quotes are built from tiers with FX and VAT, the staleness block is skipped,
 and the negotiation state is no longer built from cost in price-list mode.
+
+#362 (26 Dec, Hamthan: "a standard: all places use units instead of pieces"): the §23 product comes in units of
+500 pcs, so its price list, the deal, the quote and the ladder all count units and price per unit. The SRS's
+§23 figures per piece read here per unit of 500: AED 0.25 a piece = 125.00 a unit, 50,000 pcs = 100 units.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from decimal import Decimal as D
 import pytest
 from conftest import LIST_PRODUCT_ID, LIST_SKU, MGR_ID, PRICE_LIST_FROM, new_phone, set_setting
 from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_flow_db import MGR, approve_and_send, open_approval, outbox
 
 from kx.core import events as ev
@@ -35,24 +40,67 @@ AI = AiRole.QUOTATION
 K = CounterVerdictKind
 
 
+# #362: the §23 tiers (conftest TIERS_23, per piece) as the units migration (crm_0047) leaves them for an item
+# of 500 pcs a unit: (from, to) in whole units, (list, minimum) per unit, in fils
+UNITS_23: dict[D, tuple[D, D | None, D, D]] = {
+    D(5_000): (D(10), D(19), D("160.00"), D("145.00")),
+    D(10_000): (D(20), D(99), D("140.00"), D("127.50")),
+    D(50_000): (D(100), None, D("125.00"), D("115.00")),
+}
+
+
+async def _list_tiers(s: AsyncSession) -> list[m.ProductPriceTier]:
+    rows = await s.execute(
+        select(m.ProductPriceTier)
+        .where(
+            m.ProductPriceTier.product_id == LIST_PRODUCT_ID,
+            m.ProductPriceTier.valid_from == PRICE_LIST_FROM,
+        )
+        .order_by(m.ProductPriceTier.min_qty)
+    )
+    return list(rows.scalars())
+
+
 @pytest.fixture(autouse=True)
-async def cartons_of_500(databases: Databases, price_list: str) -> AsyncIterator[None]:
-    """#151 (17 Dec live test): the §23 product comes in cartons of 500 pcs, so its ladder is worked out per
-    unit of 500 (the SRS's own steps). Set for each test here, and put back after: before, these tests saw
-    whatever another file had left on the shared product (`test_e2e_fixes_3dec_db` sets 500)."""
+async def units_of_500(databases: Databases, price_list: str) -> AsyncIterator[None]:
+    """#151 (17 Dec live test) and #362 (26 Dec): the §23 product is sold in units of 500 pcs, so its price
+    list is per unit (10-19 units AED 160.00, 20-99 AED 140.00, 100 and more AED 125.00; minimums 145.00,
+    127.50, 115.00), its MOQ is 10 units, and the ladder steps are the SRS's own (125.00 -> 121.67 -> 118.33 ->
+    115.00). Set for each test here and put back after: the shared fixture keeps the per-piece list other
+    files use (an item sold loose). One tier at a time, so the tiers never overlap on the way."""
     async with databases.transaction(CRM) as s:
         product = await s.get(m.Product, LIST_PRODUCT_ID)
         assert product is not None
-        before = product.carton_qty
-        product.carton_qty = 500
+        before = (product.carton_qty, product.moq)
+        product.carton_qty, product.moq = 500, 10
+        saved = []
+        for t in await _list_tiers(s):
+            saved.append((t.id, t.min_qty, t.max_qty, t.list_price, t.min_price, t.pieces_per_unit))
+            if t.pieces_per_unit == 1:
+                t.min_qty, t.max_qty, t.list_price, t.min_price = UNITS_23[t.min_qty]
+                t.pieces_per_unit = 500
+                await s.flush()
     yield
     async with databases.transaction(CRM) as s:
-        await s.execute(update(m.Product).where(m.Product.id == LIST_PRODUCT_ID).values(carton_qty=before))
+        for tier_id, lo, hi, lp, mp, per in reversed(saved):
+            await s.execute(
+                update(m.ProductPriceTier)
+                .where(m.ProductPriceTier.id == tier_id)
+                .values(min_qty=lo, max_qty=hi, list_price=lp, min_price=mp, pieces_per_unit=per)
+            )
+        await s.execute(
+            update(m.Product)
+            .where(m.Product.id == LIST_PRODUCT_ID)
+            .values(carton_qty=before[0], moq=before[1])
+        )
 
 
 async def list_deal(
     gw: CrmGatewayImpl, *, country: str = "AE", qty: int = 50_000, spec: dict[str, object] | None = None
 ) -> uuid.UUID:
+    """A qualified deal for `qty` pieces, as the buyer says them. #362: the CRM counts them in the item's units,
+    so here (500 pcs a unit) 50,000 pcs is a line of 100 units; other files, where the shared item is sold by
+    the piece, keep 50,000 pcs."""
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
         deal_id,
@@ -60,6 +108,7 @@ async def list_deal(
             needed_by=date(2027, 1, 31),  # #319: the delivery date, for the automatic quotation
             product_sku=LIST_SKU,
             quantity=D(qty),
+            unit="pcs",
             delivery_country=country,
             spec=spec or {"lid": "yes"},
         ),
@@ -86,7 +135,13 @@ async def test_dubai_quote_from_the_price_list(databases: Databases, deps: CrmDe
         v = await quotes.latest_version(s, deal_id)
         assert v is not None and v.status == "pending_approval" and v.kind == "initial"
         ((line, snap),) = await quotes.tiers_of(s, v.id)
-        assert (line.unit_price, line.line_total) == (D("0.25"), D("12500.0000"))
+        # #362: 100 units (50,000 pcs) x AED 125.00 per unit of 500 pcs
+        assert (line.quantity, line.pieces_per_unit, line.unit_price, line.line_total) == (
+            D(100),
+            500,
+            D("125.00"),
+            D("12500.0000"),
+        )
         assert (display(v.subtotal, "AED"), display(v.vat_amount, "AED"), display(v.total, "AED")) == (
             D("12500.00"),
             D("625.00"),
@@ -100,12 +155,13 @@ async def test_dubai_quote_from_the_price_list(databases: Databases, deps: CrmDe
         )
         assert v.payment_terms_text is None  # #7: no payment terms on quotes in v1
         assert snap is not None and (snap.list_price, snap.min_price, snap.max_steps) == (
-            D("0.25"),
-            D("0.23"),
+            D("125.00"),
+            D("115.00"),
             3,
         )
         assert await quotes.costs_of(s, v.id) == []  # no cost snapshot in price-list mode
-        assert v.approver_summary and "minimum AED 0.23" in v.approver_summary
+        assert v.approver_summary and "minimum AED 115.00" in v.approver_summary
+        assert "100 units (50,000 pcs)" in v.approver_summary
     submitted = (await outbox(databases, ev.QUOTE_SUBMITTED, deal_id))[-1]
     assert submitted["total_display"] == "AED 13,125.00"
 
@@ -117,8 +173,9 @@ async def test_riyadh_export_in_usd_at_the_printed_rate(databases: Databases, de
         deal_id = await list_deal(gw, country="SA")
         await gw.request_quote(deal_id, AI)
         v = await _version(databases, deal_id)
-        # #8: the line is the printed unit price x quantity (0.068074 x 50,000)
-        assert (v.currency, v.vat_rate, display(v.total, "USD")) == ("USD", D(0), D("3403.70"))
+        # #8: the line is the printed unit price x quantity (34.036760 x 100 units; #362: per unit of 500 pcs,
+        # where it was 0.068074 x 50,000 pcs = 3,403.70 per piece)
+        assert (v.currency, v.vat_rate, display(v.total, "USD")) == ("USD", D(0), D("3403.68"))
         assert (v.fx_rate, v.fx_rate_to_aed, v.fx_rate_date) == (
             D("3.6725"),
             D("3.6725"),
@@ -126,7 +183,7 @@ async def test_riyadh_export_in_usd_at_the_printed_rate(databases: Databases, de
         )
         async with databases.transaction(CRM) as s:
             ((line, snap),) = await quotes.tiers_of(s, v.id)
-            assert line.unit_price == D("0.068074") and snap is not None and snap.min_price == D("0.062628")
+            assert line.unit_price == D("34.036760") and snap is not None and snap.min_price == D("31.313819")
             assert (await deals.get_deal(s, deal_id)).currency == "USD"
     finally:
         await set_setting(databases, "quote.currency_by_country", {})
@@ -145,7 +202,7 @@ async def test_no_staleness_block_in_price_list_mode(databases: Databases, deps:
 @pytest.mark.parametrize(
     ("qty", "spec", "error"),
     [
-        (3_000, None, QuantityOutsideTiers),  # below the MOQ / lowest tier (D12)
+        (3_000, None, QuantityOutsideTiers),  # 6 units: below the MOQ / lowest tier of 10 units (D12, #362)
         (50_000, {"printing": "2-colour logo on the lid"}, PricingNeeded),  # §23 scenario 5 (D8)
     ],
 )
@@ -174,7 +231,7 @@ async def test_quotes_the_ai_may_not_price(
             (cr,) = (
                 await s.execute(select(m.ChangeRequest).where(m.ChangeRequest.deal_id == deal_id))
             ).scalars()
-            assert (cr.type, cr.fields[0]["requested"]) == ("quantity", "3,000 pcs")
+            assert (cr.type, cr.fields[0]["requested"]) == ("quantity", "6 units (3,000 pcs)")
 
 
 # ---------------------------------------------------------------- §12 negotiation on the ladder
@@ -184,20 +241,20 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
     ctx = await gw.deal_context(deal_id)
-    # #151 (17 Dec live test): the steps in whole fils per unit of 500 pcs, AED 125.00 -> 121.67 -> 118.33 ->
-    # 115.00 (0.25 -> 0.24334 -> 0.23666 -> 0.23 per piece): the SRS's own §23 scenario 2 ladder, 3 steps
+    # #151 / #362: the steps in whole fils per unit of 500 pcs, AED 125.00 -> 121.67 -> 118.33 -> 115.00: the
+    # SRS's own §23 scenario 2 ladder, 3 steps; the asks are per unit too (the AI turns a piece price into one)
     assert ctx.concessions_left == 3
-    assert {p.amount for p in ctx.allowed_prices} >= {D("0.25"), D("12500.0000")}
-    for secret in (D("0.23"), D("0.24334"), D("0.23666")):  # minimum and steps: not before they are offered
+    assert {p.amount for p in ctx.allowed_prices} >= {D("125.00"), D("12500.0000")}
+    for secret in (D("115.00"), D("121.67"), D("118.33")):  # minimum and steps: not before they are offered
         assert secret not in {p.amount for p in ctx.allowed_prices}
 
-    v1 = await gw.evaluate_counter(deal_id, D("0.21"), None, "whatsapp")  # below the minimum, 1st time
-    assert (v1.kind, v1.offer_unit_price, v1.reason) == (K.COUNTER, D("0.24334"), "ask_for_quantity")
+    v1 = await gw.evaluate_counter(deal_id, D("105.00"), None, "whatsapp")  # below the minimum, 1st time
+    assert (v1.kind, v1.offer_unit_price, v1.reason) == (K.COUNTER, D("121.67"), "ask_for_quantity")
     assert (await gw.deal_context(deal_id)).stage is DealStage.NEGOTIATION
-    v2 = await gw.evaluate_counter(deal_id, D("0.23"), D(70_000), "whatsapp")  # 70,000 at 0.23: step 2
-    assert (v2.kind, v2.offer_unit_price) == (K.COUNTER, D("0.23666"))
-    v3 = await gw.evaluate_counter(deal_id, D("0.23666"), D(70_000), "whatsapp")  # the buyer accepts it
-    assert (v3.kind, v3.offer_unit_price) == (K.ACCEPT, D("0.23666"))
+    v2 = await gw.evaluate_counter(deal_id, D("115.00"), D(140), "whatsapp")  # 140 units at 115.00: step 2
+    assert (v2.kind, v2.offer_unit_price) == (K.COUNTER, D("118.33"))
+    v3 = await gw.evaluate_counter(deal_id, D("118.33"), D(140), "whatsapp")  # the buyer accepts it
+    assert (v3.kind, v3.offer_unit_price) == (K.ACCEPT, D("118.33"))
     ctx = await gw.deal_context(deal_id)
     assert ctx.ai_enabled and ctx.concessions_left == 1
 
@@ -207,12 +264,13 @@ async def test_scenario_2_negotiation_with_a_quantity_increase(databases: Databa
         v = await quotes.latest_version(s, deal_id)
         assert v is not None and v.kind == "final"
         ((line, snap),) = await quotes.tiers_of(s, v.id)
-        assert (line.quantity, line.unit_price, display(line.line_total, "AED")) == (
-            D(70_000),
-            D("0.23666"),
+        assert (line.quantity, line.pieces_per_unit, line.unit_price, display(line.line_total, "AED")) == (
+            D(140),
+            500,
+            D("118.33"),
             D("16566.20"),  # 140 units x AED 118.33 (the SRS's 16,569.00 rounded the piece price to 0.2367)
         )
-        assert snap is not None and snap.min_price == D("0.23")
+        assert snap is not None and snap.min_price == D("115.00")
         assert v.delivery_time_text == "10–14 working days after order confirmation"
         deal = await deals.get_deal(s, deal_id)
         # #104: agreed in chat is not READY_TO_CLOSE; Approval 2 of the final quote moves it
@@ -227,8 +285,8 @@ async def test_scenario_3_insisting_below_the_minimum_pauses_the_ai(
     deal_id = await list_deal(gw)
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
-    assert (await gw.evaluate_counter(deal_id, D("0.21"), None, "whatsapp")).kind is K.COUNTER
-    v = await gw.evaluate_counter(deal_id, D("0.20"), None, "whatsapp")  # insists below the minimum
+    assert (await gw.evaluate_counter(deal_id, D("105.00"), None, "whatsapp")).kind is K.COUNTER
+    v = await gw.evaluate_counter(deal_id, D("100.00"), None, "whatsapp")  # insists below the minimum
     assert (v.kind, v.offer_unit_price, v.reason) == (K.NEEDS_MANAGER, None, "below_range")
     paused = (await outbox(databases, ev.NEGOTIATION_PAUSED, deal_id))[-1]
     assert paused["reason"] == "below_range"
@@ -246,14 +304,14 @@ async def test_all_steps_used_then_lower_pauses_with_concessions_exhausted(
     deal_id = await list_deal(gw, qty=50_000)
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
-    for ask, qty, offer in (  # #151 (17 Dec): the three steps per unit of 500 pcs (§23 scenario 3: "all 3")
-        (D("0.235"), 50_000, "0.24334"),
-        (D("0.232"), 55_000, "0.23666"),
-        (D("0.225"), 60_000, "0.23"),
+    for ask, qty, offer in (  # #151 / #362: the three steps per unit of 500 pcs (§23 scenario 3: "all 3")
+        (D("117.50"), 100, "121.67"),
+        (D("116.00"), 110, "118.33"),
+        (D("112.50"), 120, "115.00"),
     ):
         v = await gw.evaluate_counter(deal_id, ask, D(qty), "whatsapp")
         assert v.offer_unit_price == D(offer)
-    v = await gw.evaluate_counter(deal_id, D("0.20"), D(70_000), "whatsapp")  # §23 scenario 3, step 1
+    v = await gw.evaluate_counter(deal_id, D("100.00"), D(140), "whatsapp")  # §23 scenario 3, step 1
     assert (v.kind, v.reason, v.concessions_left) == (K.NEEDS_MANAGER, "concessions_exhausted", 0)
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id)
@@ -270,11 +328,11 @@ async def test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval(
     databases: Databases, deps: CrmDeps
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
-    deal_id = await list_deal(gw, qty=20_000)  # 10,000-49,999 tier: AED 0.28
+    deal_id = await list_deal(gw, qty=20_000)  # 40 units: the 20-99 units tier, AED 140.00 a unit
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
-    v = await gw.evaluate_counter(deal_id, D("0.24"), D(50_000), "whatsapp")
-    # the AI gets no price: the 0.25 revision waits for the salesperson (§12.2 rule 5)
+    v = await gw.evaluate_counter(deal_id, D("120.00"), D(100), "whatsapp")
+    # the AI gets no price: the 125.00 revision waits for the salesperson (§12.2 rule 5)
     assert (v.kind, v.offer_unit_price, v.requires_approval) == (K.REQUOTE, None, True)
     async with databases.transaction(CRM) as s:
         rev = await quotes.latest_version(s, deal_id)
@@ -284,7 +342,7 @@ async def test_quantity_into_a_higher_tier_drafts_a_revised_quote_for_approval(
             2,
         )
         ((line, _),) = await quotes.tiers_of(s, rev.id)
-        assert (line.quantity, line.unit_price) == (D(50_000), D("0.25"))
+        assert (line.quantity, line.unit_price) == (D(100), D("125.00"))
         assert (await deals.get_deal(s, deal_id)).stage == "NEGOTIATION"  # #327: a revised quote keeps it
     ctx = await gw.deal_context(deal_id)
     assert ctx.latest_quote is None and ctx.allowed_prices == ()  # nothing issued until approved
@@ -302,24 +360,26 @@ async def test_open_quote_keeps_its_prices_when_the_price_list_changes(
         s.add(
             m.ProductPriceTier(
                 product_id=LIST_PRODUCT_ID,
-                min_qty=D(50_000),
-                list_price=D("0.26"),
-                min_price=D("0.20"),
+                min_qty=D(100),
+                list_price=D("130.00"),
+                min_price=D("100.00"),
+                pieces_per_unit=500,
                 valid_from=datetime.now(UTC),
                 created_by=MGR_ID,
             )
         )
     try:
-        v = await gw.evaluate_counter(deal_id, D("0.235"), None, "whatsapp")
-        # still the 0.25 / 0.23 ladder of the open quote (step 0.24334); the new 0.26 / 0.20 list would accept
-        assert (v.kind, v.offer_unit_price) == (K.COUNTER, D("0.24334"))
+        v = await gw.evaluate_counter(deal_id, D("117.50"), None, "whatsapp")
+        # still the 125.00 / 115.00 ladder of the open quote (step 121.67); the new 130.00 / 100.00 list
+        # would accept
+        assert (v.kind, v.offer_unit_price) == (K.COUNTER, D("121.67"))
         new_deal = await list_deal(gw)
         await gw.request_quote(new_deal, AI)
         async with databases.transaction(CRM) as s:
             nv = await quotes.latest_version(s, new_deal)
             assert nv is not None
             ((line, _),) = await quotes.tiers_of(s, nv.id)
-            assert line.unit_price == D("0.26")
+            assert line.unit_price == D("130.00")
     finally:  # quotes reference the tier now, so park that price-list version in the far future
         async with databases.transaction(CRM) as s:
             await s.execute(
@@ -337,11 +397,11 @@ async def test_deal_context_never_carries_the_minimum(databases: Databases, deps
     deal_id = await list_deal(gw)
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
-    await gw.evaluate_counter(deal_id, D("0.24"), None, "whatsapp")
+    await gw.evaluate_counter(deal_id, D("120.00"), None, "whatsapp")
     dumped = (await gw.deal_context(deal_id)).model_dump_json().lower()
     for word in ("minimum", "min_price", "floor", "ladder", "tier", "cost", "markup"):
         assert word not in dumped, word
-    for secret in ('"0.23"', '"0.2300"', '"0.230000"'):
+    for secret in ('"115"', '"115.00"', '"115.000000"', '"0.23"', '"0.230000"'):  # per unit, and per piece
         assert secret not in dumped, secret
 
 

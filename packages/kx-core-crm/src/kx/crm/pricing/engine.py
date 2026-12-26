@@ -49,7 +49,6 @@ __all__ = [
 _CTX: Final = Context(prec=34, rounding=ROUND_HALF_UP)
 _Q4: Final = Decimal("0.0001")
 _FILS: Final = Decimal("0.01")  # #151: every offered price per unit has 2 decimals
-_PIECE: Final = Decimal("0.000001")  # the quote line's precision for a price per piece (UnitPrice)
 _Q6: Final = Decimal("0.000001")
 _ZERO: Final = Decimal(0)
 _TEN: Final = Decimal(10)
@@ -246,33 +245,27 @@ def evaluate_counter(
 
 # ---------------------------------------------------------------- v1: price-list negotiation (§12)
 @lru_cache(maxsize=4096)
-def ladder_between(
-    top: Decimal, floor: Decimal, steps: int, *, per_unit: Decimal = Decimal(1)
-) -> tuple[Decimal, ...]:
+def ladder_between(top: Decimal, floor: Decimal, steps: int) -> tuple[Decimal, ...]:
     """§12.1: at most ``steps`` equal steps from the list price (``top``) down to the minimum (``floor``).
 
-    Step 0 is the quoted list price as is. #151 (16 Dec, Hamthan; SRS §12.1): prices are per UNIT (#282: the
-    ERP pack, ``per_unit`` pieces) and every later step has 2 decimals per unit (fils), rounded half-up
-    (243.333 -> 243.33); the last step is the minimum rounded UP to fils, and no step may sit below that
-    floor (before: 4 decimals per piece, "AED 0.4067"). ``top`` and ``floor`` are per piece when ``per_unit``
-    is above 1: the steps are worked out per unit and given back per piece (6 decimals, the quote line's
-    precision), so AED 0.25 down to 0.23 a piece in 3 steps of a 500-piece unit is 125.00, 121.67, 118.33 and
-    115.00 per unit (0.25, 0.24334, 0.23666, 0.23 a piece: the SRS's scenario 2). 17 Dec live test: rounding
-    a piece price to fils collapsed every step of a cheap item into one (0.1127 down to 0.1016 became 0.11,
-    above the minimum). Steps that round to the same fils collapse, so the ladder is strictly decreasing."""
+    Step 0 is the quoted list price as is. #151 (16 Dec, Hamthan; SRS §12.1) and #362 (26 Dec): the prices are
+    per unit of the quote line (the price list's unit: 1,000 pcs for an item sold in packs of 1,000) and every
+    later step has 2 decimals (fils), rounded half-up (243.333 -> 243.33); the last step is the minimum
+    rounded UP to fils, and no step may sit below it. AED 250.00 down to 230.00 a unit in 3 steps is 250.00,
+    243.33, 236.67 and 230.00 (the SRS's §12.1). Before 26 Dec the line kept a price per piece and the steps
+    were worked out per unit and divided back into 6-decimal piece prices; now nothing is divided back. Steps
+    that round to the same fils collapse, so the ladder is strictly decreasing (an item sold by the piece
+    below one fils a step has fewer steps)."""
     if floor > top:
         raise ValueError("the minimum is above the list price")
-    k = per_unit if per_unit > 0 else Decimal(1)
-    top_u, floor_u = top * k, floor * k
-    floor_up = _CEIL.quantize(floor_u, _FILS)
-    if steps <= 0 or floor_up >= top_u:
+    floor_up = _CEIL.quantize(floor, _FILS)
+    if steps <= 0 or floor_up >= top:
         return (top,)
-    span = top_u - floor_u
+    span = top - floor
     out = [top]
     prev = top
     for i in range(1, steps + 1):
-        unit = floor_up if i == steps else max(_quant(top_u - _div(span * i, steps), _FILS), floor_up)
-        p = unit if k == 1 else max(_quant(_div(unit, k), _PIECE), floor)
+        p = floor_up if i == steps else max(_quant(top - _div(span * i, steps), _FILS), floor_up)
         if p < prev:
             out.append(p)
             prev = p

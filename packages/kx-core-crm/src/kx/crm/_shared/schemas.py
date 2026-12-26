@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
@@ -64,6 +64,21 @@ class RequirementOut(_Out):
     delivery_city: str | None
     needed_by: date | None
     delivery_terms: str | None = None  # #322: 'collect' or 'deliver'
+    # #362 (26 Dec): pieces in one unit of the line. Above 1 the quantity is in units and `pieces` is the same
+    # quantity in pieces, to show beside it ("100 units (50,000 pcs)"); 1 = pieces (or kg), as `unit` says
+    pieces_per_unit: int = 1
+
+    @field_validator("pieces_per_unit", mode="before")
+    @classmethod
+    def _one_when_unset(cls, value: object) -> object:
+        return 1 if value is None else value  # a line not yet saved has no value: one piece a unit
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def pieces(self) -> Decimal | None:
+        if self.quantity is None or self.pieces_per_unit <= 1:
+            return None
+        return self.quantity * self.pieces_per_unit
 
 
 class CompanyRef(_Out):
@@ -364,6 +379,11 @@ class QuoteLineOut(_Out):
     pieces_per_unit: int | None = None
     units: Decimal | None = None
     unit_pack_price: Decimal | None = None
+    # #362 (26 Dec): true when `quantity` is in units and `unit_price` is per unit (every line issued since
+    # then for an item sold in packs); false for a line in pieces or kg. `pieces` is the quantity in pieces,
+    # to show beside the units ("6 units (6,000 pcs)"); null when the item is sold loose
+    priced_per_unit: bool = False
+    pieces: Decimal | None = None
 
 
 class ApprovalBrief(BaseModel):
@@ -530,6 +550,9 @@ class ManualLineIn(BaseModel):
     unit_price: Decimal = Field(gt=0, max_digits=14, decimal_places=6)
     unit: str = "pcs"
     product_id: uuid.UUID | None = None
+    # #362 (26 Dec): pieces in one unit of the line. Left out for a catalogue item sold in packs: the
+    # quantity is in its units and the price per unit (its "Pieces per unit"). 1 = the line is in pieces.
+    pieces_per_unit: int | None = Field(default=None, ge=1)
 
 
 class ManualQuoteIn(BaseModel):

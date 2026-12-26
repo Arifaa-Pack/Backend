@@ -163,9 +163,13 @@ async def test_apply_refuses_a_stale_preview_or_a_file_with_errors(databases: An
     assert pv.plan.ok
     async with databases.transaction(LogicalDb.CRM) as s:  # someone else changes the catalogue meanwhile
         prod = (await s.execute(select(m.Product).where(m.Product.sku == seed.product_sku))).scalar_one()
+        before = prod.carton_qty
         prod.carton_qty = (prod.carton_qty or 0) + 1
     with pytest.raises(Conflict):
         await apply(databases, data, pv.token)
+    async with databases.transaction(LogicalDb.CRM) as s:  # #362: a pack size would make it count units
+        prod = (await s.execute(select(m.Product).where(m.Product.sku == seed.product_sku))).scalar_one()
+        prod.carton_qty = before
 
     bad = edit(
         await download(databases),

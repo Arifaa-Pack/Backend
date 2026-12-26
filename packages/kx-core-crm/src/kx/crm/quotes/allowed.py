@@ -38,9 +38,10 @@ def allowed_prices(
     offers: list[NegotiationRound],
     packs: Mapping[int, int] | None = None,
 ) -> tuple[AllowedPrice, ...]:
-    """Closed list of amounts the AI may state, all in the quote currency. #151 (17 Dec live test): with the
-    pieces per ERP unit of each line (`packs`, by line number), a line's price and each offer may also be
-    stated per unit (2 decimals), the way the negotiation counts them."""
+    """Closed list of amounts the AI may state, all in the quote currency. A line issued since #362 (26 Dec)
+    is already priced per unit, so its own figures are the per-unit ones. #151 (17 Dec live test): a line
+    issued before then priced per piece (`packs`, by line number, the pieces per ERP unit) may also be stated
+    per unit (2 decimals), the way the negotiation counts it."""
     cur = v.currency
     packs = packs or {}
     out = [
@@ -111,7 +112,8 @@ async def issued_offer(s: AsyncSession, deal_id: uuid.UUID) -> IssuedOffer | Non
 
 
 def per_unit(price_per_piece: Decimal, pieces: int) -> Decimal:
-    """#151: a piece price as the price of one ERP unit, in fils (the way the ladder counts it)."""
+    """#151: a piece price (a line issued before #362) as the price of one ERP unit, in fils (the way the
+    ladder counts it)."""
     return q(price_per_piece * pieces, MONEY_PLACES)
 
 
@@ -121,8 +123,13 @@ async def allowed_prices_for(s: AsyncSession, deal_id: uuid.UUID) -> tuple[Allow
 
 
 async def pieces_per_unit(s: AsyncSession, line: QuoteLine) -> int:
-    """#151 / #282: the pieces in one ERP unit of the line's product when the line is priced per piece."""
-    if line.product_id is None or line.unit not in ("pcs", "pc", "piece", "pieces"):
+    """#151 / #282: the pieces in one ERP unit of the line's product when the line is priced per piece (a
+    line issued before #362). 1 for a line in units (#362: its price is already per unit) or sold loose."""
+    if (
+        line.pieces_per_unit > 1
+        or line.product_id is None
+        or line.unit not in ("pcs", "pc", "piece", "pieces")
+    ):
         return 1
     pack = await s.scalar(select(Product.carton_qty).where(Product.id == line.product_id))
     return int(pack) if pack and pack > 1 else 1

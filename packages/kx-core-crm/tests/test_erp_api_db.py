@@ -21,7 +21,7 @@ from kx.crm.models import Product, ProductPriceTier
 
 pytestmark = pytest.mark.db
 SAMPLE = (pathlib.Path(__file__).parent / "erp_sample.tsv").read_bytes()
-CONTAINER = "8325-01-ARF-1X1000-PCS"  # 40.00 a carton of 1,000 in the sample: 0.04 a piece
+CONTAINER = "8325-01-ARF-1X1000-PCS"  # 40.00 a unit of 1,000 pcs in the sample (#362: the sale unit too)
 
 
 async def _import(client: httpx.AsyncClient, auth: Auth) -> dict[str, Any]:
@@ -54,14 +54,15 @@ async def test_the_erp_cost_is_for_the_manager_and_the_md_only(
     await _import(client, auth)
     async with databases.transaction(LogicalDb.CRM) as s:  # a price list whose minimum is below the ERP cost
         product = (await s.execute(select(Product).where(Product.sku == CONTAINER))).scalar_one()
-        s.add(
+        s.add(  # #362: per unit of 1,000 pcs, as the price list import saves it
             ProductPriceTier(
                 product_id=product.id,
                 min_qty=Decimal(1),
                 max_qty=None,
-                list_price=Decimal("0.05"),
-                min_price=Decimal("0.035"),
+                list_price=Decimal("50.00"),
+                min_price=Decimal("35.00"),
                 currency="AED",
+                pieces_per_unit=1000,
             )
         )
     for role, user in ((Role.SALES, SALES_ID), (Role.ADMIN, uuid.uuid4())):
@@ -76,9 +77,11 @@ async def test_the_erp_cost_is_for_the_manager_and_the_md_only(
         assert r.status_code == 200, r.text
         body = r.json()
         line = next(i for i in body["items"] if i["sku"] == CONTAINER)
-        assert Decimal(line["cost_per_pack"]) == 40 and Decimal(line["cost_per_unit"]) == Decimal("0.04")
+        # #362: the cost per sale unit (1,000 pcs) beside the price list's minimum per unit
+        assert Decimal(line["cost_per_pack"]) == 40 and Decimal(line["cost_per_unit"]) == 40
+        assert line["pieces_per_unit"] == 1000
         assert Decimal(line["stock"]) == 50 and Decimal(line["stock_value"]) == 2000
-        assert Decimal(line["lowest_minimum"]) == Decimal("0.035") and line["below_cost"] is True
+        assert Decimal(line["lowest_minimum"]) == 35 and line["below_cost"] is True
         assert body["below_cost"] >= 1 and Decimal(body["stock_value"]) >= 2000
     only = (await client.get("/v1/catalogue/erp-costs", params={"below_cost_only": True})).json()
     assert only["items"] and all(i["below_cost"] for i in only["items"])

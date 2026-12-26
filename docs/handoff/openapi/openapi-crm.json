@@ -16349,6 +16349,11 @@
           "imported_by": {
             "type": "string",
             "title": "Imported By"
+          },
+          "pieces_per_unit": {
+            "type": "integer",
+            "title": "Pieces Per Unit",
+            "default": 1
           }
         },
         "type": "object",
@@ -17878,6 +17883,18 @@
               }
             ],
             "title": "Product Id"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
           }
         },
         "type": "object",
@@ -19321,6 +19338,11 @@
             "format": "date-time",
             "title": "Valid From"
           },
+          "pieces_per_unit": {
+            "type": "integer",
+            "title": "Pieces Per Unit",
+            "default": 1
+          },
           "status": {
             "anyOf": [
               {
@@ -20483,6 +20505,22 @@
               }
             ],
             "title": "Unit Pack Price"
+          },
+          "priced_per_unit": {
+            "type": "boolean",
+            "title": "Priced Per Unit",
+            "default": false
+          },
+          "pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces"
           }
         },
         "type": "object",
@@ -21136,6 +21174,23 @@
               }
             ],
             "title": "Delivery Terms"
+          },
+          "pieces_per_unit": {
+            "type": "integer",
+            "title": "Pieces Per Unit",
+            "default": 1
+          },
+          "pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces",
+            "readOnly": true
           }
         },
         "type": "object",
@@ -21148,7 +21203,8 @@
           "unit",
           "delivery_country",
           "delivery_city",
-          "needed_by"
+          "needed_by",
+          "pieces"
         ],
         "title": "RequirementOut"
       },

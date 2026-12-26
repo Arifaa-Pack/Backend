@@ -36,6 +36,7 @@ from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import ChangeRequest, Deal, Quote, QuoteLine, QuoteVersion
+from kx.crm.pricing import api as pricing
 from kx.crm.quotes.api import latest_version, lines_of
 
 OPEN: Final = ("open", "in_progress")
@@ -52,7 +53,10 @@ def _current_values(version: QuoteVersion | None, line: QuoteLine | None) -> dic
         "incoterm": version.incoterm,
         "delivery_place": version.delivery_place,
         "payment_terms": version.payment_terms_text,
-        "quantity": None if line is None else f"{line.quantity:,.0f} {line.unit}",
+        # #362: "140 units (70,000 pcs)" for a line in units, else "70,000 pcs"
+        "quantity": None
+        if line is None
+        else pricing.units_label(line.quantity, line.pieces_per_unit, line.unit),
         "product": None if line is None else line.description,
         "unit_price": None if line is None else f"{version.currency} {line.unit_price}",
     }

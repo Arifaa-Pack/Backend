@@ -147,6 +147,9 @@ class ProductPriceTier(Base):
     max_qty: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     list_price: Mapped[Decimal] = mapped_column(UnitPrice)
     min_price: Mapped[Decimal | None] = mapped_column(UnitPrice)
+    # #362 (26 Dec): the pieces in one counted unit of this tier (crm_0047): the quantities are in these units
+    # and the prices per unit; 1 = an item sold by the piece (kg, roll ...)
+    pieces_per_unit: Mapped[int] = mapped_column(Integer, default=1)
     currency: Mapped[str] = mapped_column(CHAR(3), default="AED")
     valid_from: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))

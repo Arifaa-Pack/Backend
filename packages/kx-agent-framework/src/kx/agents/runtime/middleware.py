@@ -160,10 +160,11 @@ def _qty(quantity: Decimal | None) -> str:
 
 
 def _line_fact(r: RequirementView) -> str:
-    """One requirement line as the AI sees it: in the buyer's units first (4 Dec), the pieces after, and the
-    shipping cartons once planned."""
+    """One requirement line as the AI sees it: in the buyer's units first (4 Dec; #362, 26 Dec: units are
+    what pricing counts), the pieces after, and the shipping cartons once planned."""
     if r.units is not None:  # #331 (16 Dec): "20 units (20,000 pcs)", the unit's size after it
-        qty = f"{_qty(r.units)} units ({_qty(r.quantity)} {r.unit}; 1 unit = {r.unit_label})"
+        size = r.unit_label or (f"{r.pieces_per_unit:,} {r.unit}" if r.pieces_per_unit > 1 else r.unit)
+        qty = f"{_qty(r.units)} units ({_qty(r.quantity)} {r.unit}; 1 unit = {size})"
     else:
         qty = f"{_qty(r.quantity)} {r.unit}"
     if r.cartons and r.carton_units:  # #284: shipping cartons counted in units

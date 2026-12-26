@@ -94,6 +94,9 @@ class PriceTierOut(_Out):
     min_price: Decimal | None
     currency: str
     valid_from: datetime
+    # #362 (26 Dec): the unit the tier is written in: above 1, min / max count units of that many pieces and
+    # the prices are per unit; 1 = pieces (or kg). New tiers take the item's "Pieces per unit".
+    pieces_per_unit: int = 1
     # current = quotes use it now; scheduled = a later valid_from; superseded = history (CRM-01). Set on the
     # price-list read; None on the answer to a single tier change.
     status: Literal["current", "scheduled", "superseded"] | None = None

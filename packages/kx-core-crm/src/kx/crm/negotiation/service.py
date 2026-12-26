@@ -55,8 +55,10 @@ from kx.crm.pricing.api import (
     convert_tier,
     evaluate_ladder_counter,
     ladder_between,
+    tier_in_unit,
     tiers_of_version,
     unit_cost_per_1000,
+    units_label,
 )
 from kx.crm.pricing.api import evaluate_counter as engine_counter
 from kx.crm.quotes import api as quotes
@@ -66,7 +68,6 @@ from kx.crm.quotes.api import (
     create_final_version,
     latest_version,
     local_today,
-    pieces_per_unit,
     tiers_of,
 )
 from kx.crm.rules import PauseReason, round_verdict
@@ -94,11 +95,9 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
     if snap is None:
         return LadderNegotiation(version, line, None, ())
     # top = the line's own price, so a quote the salesperson edited inside the range never re-opens higher;
-    # #151: worked out per ERP unit (the product's pieces per unit) when the line is priced per piece
-    pack = await pieces_per_unit(session, line)
-    ladder = ladder_between(
-        line.unit_price, min(snap.min_price, line.unit_price), snap.max_steps, per_unit=Decimal(pack)
-    )
+    # #151 / #362: the line's prices are per its unit (1,000 pcs for an item sold in packs), steps in fils
+    pack = line.pieces_per_unit
+    ladder = ladder_between(line.unit_price, min(snap.min_price, line.unit_price), snap.max_steps)
     rounds = list(
         (
             await session.execute(
@@ -118,14 +117,19 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
         and r.buyer_ask_quantity is not None
     ]
     fx = snap.fx_rate_to_aed
+    # #362: the price list in the line's unit (a line issued in pieces before 26 Dec reads a list in units)
     tiers = tuple(
         PriceTier(
             t.tier_id,
             t.min_qty,
             t.max_qty,
             convert_tier(TierPrice(t.list_price, None, t.tier_id), fx).list_price,
+            pieces_per_unit=t.pieces_per_unit,
         )
-        for t in (await tiers_of_version(session, snap.price_tier_id) if snap.price_tier_id else ())
+        for t in (
+            tier_in_unit(row, pack)
+            for row in (await tiers_of_version(session, snap.price_tier_id) if snap.price_tier_id else ())
+        )
     )
     state = LadderState(
         ladder=ladder,
@@ -157,7 +161,8 @@ async def steps_left(session: AsyncSession, deal: Deal, s: BusinessSettings) -> 
 async def agreed_terms(
     session: AsyncSession, deal: Deal, s: BusinessSettings
 ) -> tuple[QuoteVersion, Decimal, Decimal] | None:
-    """The issued version, the current offer per piece and the quantity it was made for."""
+    """The issued version, the current offer per unit of its primary line (#362) and the quantity in those
+    units it was made for."""
     if s.pricing_mode == "price_list":
         neg = await load_ladder(session, deal)
         if neg is None:
@@ -238,6 +243,16 @@ async def load_state(session: AsyncSession, deal: Deal, s: BusinessSettings) -> 
         currency=version.currency,
     )
     return Negotiation(version, line, state)
+
+
+async def _primary_unit(session: AsyncSession, version: QuoteVersion) -> int:
+    """#362: the pieces in one unit of the version's primary line (its prices and quantity count it)."""
+    priced = await tiers_of(session, version.id)
+    return priced[0][0].pieces_per_unit if priced else 1
+
+
+async def _per_word(session: AsyncSession, version: QuoteVersion) -> str:
+    return "per unit" if await _primary_unit(session, version) > 1 else "per piece"
 
 
 async def _next_round_no(session: AsyncSession, deal_id: uuid.UUID) -> int:
@@ -486,7 +501,13 @@ async def _evaluate_ladder(
                 },
             )
         case _K.REQUOTE if ask_quantity is not None:  # §12.2 rule 5: revised quote for the salesperson
-            await deal_svc.patch_requirement(session, deal, RequirementPatch(quantity=ask_quantity), actor)
+            # #362: the ask counts the line's units (the item's units, or pieces on a line issued before)
+            patch = (
+                RequirementPatch(units=ask_quantity)
+                if neg.line.pieces_per_unit > 1
+                else RequirementPatch(quantity=ask_quantity, unit=neg.line.unit)
+            )
+            await deal_svc.patch_requirement(session, deal, patch, actor)
             await quotes.request_quote(session, deps, deal.id, actor)
         case _:
             pass
@@ -509,13 +530,13 @@ def _round_line(v: CounterVerdict, ask: Decimal, deal: Deal) -> Timeline:
 
 
 def _round_summary(v: CounterVerdict, ask: Decimal) -> str:
-    """#151 / #282: per unit with 2 decimals and the pieces beside, the way the buyer is told it; an item sold
-    by the piece keeps its piece price."""
+    """#151 / #282 / #362: per unit with 2 decimals and the pieces beside, the way the buyer is told it (the
+    prices are per unit already); an item sold by the piece keeps its piece price."""
 
     def priced(amount: Decimal) -> str:
         n = v.pieces_per_unit or 1
         if n > 1:
-            return f"{v.currency} {display(amount * n, v.currency):,} per unit of {n:,} pcs"
+            return f"{v.currency} {display(amount, v.currency):,} per unit of {n:,} pcs"
         return f"{v.currency} {plain(amount)} per piece"
 
     offer = f"; we offered {priced(v.offer_unit_price)}" if v.offer_unit_price is not None else ""
@@ -648,9 +669,10 @@ async def manager_offer(
     if terms is None:
         raise RuleViolation("no approved quote to negotiate on")
     issued, offer, quantity = terms
+    per = await _per_word(session, issued)
     if unit_price > offer:
         raise RuleViolation(
-            f"a special price may not be above the current offer ({issued.currency} {offer}/pc)",
+            f"a special price may not be above the current offer ({issued.currency} {plain(offer)} {per})",
             reason="above_offer",
         )
     session.add(
@@ -673,7 +695,7 @@ async def manager_offer(
         after={"unit_price": unit_price},
         timeline=Timeline(
             "negotiation",
-            f"Manager approved {issued.currency} {unit_price}/pc"
+            f"Manager approved {issued.currency} {plain(unit_price)} {per}"
             + (" (the AI tells the buyer now)" if resume else ""),
             deal.id,
             deal.primary_contact_id,
@@ -780,6 +802,7 @@ async def read_back_terms(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UU
     if terms is None:
         raise RuleViolation("no approved quote to agree on")
     issued, price, qty = terms
+    pack = await _primary_unit(session, issued)
     deal.terms_read_back_version_id = issued.id
     await record(
         session,
@@ -790,8 +813,9 @@ async def read_back_terms(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UU
         after={"version_id": issued.id, "unit_price": price, "quantity": qty},
         timeline=Timeline(
             "agreement",
-            f"The buyer agreed: the AI read the terms back ({qty:,.0f} at {issued.currency} {plain(price)} "
-            "per piece) and asked the buyer to confirm before the final quote",
+            f"The buyer agreed: the AI read the terms back ({units_label(qty, pack)} at {issued.currency} "
+            f"{plain(price)} {'per unit' if pack > 1 else 'per piece'}) and asked the buyer to confirm "
+            "before the final quote",
             deal.id,
             deal.primary_contact_id,
         ),

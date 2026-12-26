@@ -7,6 +7,41 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 26 Dec. Units everywhere: the price list, the deal, the quote and the negotiation count units (#362)
+
+Hamthan: "a standard: all places use units instead of pieces" (SRS §10, #282, #151). Before, the price tiers were
+per piece, the deal kept pieces, and the ladder multiplied up to a unit and divided back.
+
+- **One rule, one place.** `kx/crm/pricing/units.py` (pure): pieces per unit from the item's "Pieces per unit"
+  (`carton_qty`), quantities into whole units (rounded up, #362 Q4), prices from one unit to another, and the label
+  "6 units (6,000 pcs)". Each price tier, quote line and deal line keeps its own `pieces_per_unit` (crm_0047), so a
+  quote issued before 26 Dec keeps its pieces and nothing frozen is rewritten.
+- **Migration crm_0047.** Existing tiers of pack items to whole units and prices per unit (list rounded to fils,
+  minimum rounded up, never above the list); a tier narrower than one unit is dropped; open deals' piece
+  quantities to whole units. Items of 1 piece a unit and kg packs are not touched.
+- **CRM.** Pricing resolves the tier in the price list's unit and checks the MOQ in units; the quote line, the PDF
+  ("6 units / (6,000 pcs)", "AED 320.00 / per unit of 1,000 pcs"), the approval summary, the change requests and the
+  agreed-terms note in units; the ladder in fils per unit; the ERP cost screen per sale unit (`pieces_per_unit` added);
+  the workbook and the price list import stamp the item's unit; the expiry check compares in the line's unit.
+- **API for the screens.** `RequirementOut` (deal lines) and `PriceTierOut` gain `pieces_per_unit` (deal lines also
+  `pieces`); `QuoteLineOut.priced_per_unit` and `pieces`; `ManualLineIn.pieces_per_unit` (left out = the item's
+  units); `ErpCostOut.cost_per_unit` is per sale unit, with `pieces_per_unit`; tiers and MOQ in units. The hand-off
+  note is in `docs/handoff/UNITS_STANDARD_26DEC.md`.
+- **Found by rendering the quotation** (English and Arabic, in a browser): the PDF's "per unit of 500 pcs" passed
+  an int to the `qty` filter, so every quote with a line in units failed to render. `fmt_qty` takes an int now, and
+  `test_quote_document.py` renders such a line (English and Arabic).
+- **AI.** The reading model says whether the buyer named a price per piece or per unit and pieces or units; the graph
+  (never the model) turns them into the line's unit before the CRM judges them; offers and read-backs say "AED 52.65
+  per unit of 500 pcs" and "140 units (70,000 pcs)".
+- **Test data.** `data/build/build_data.py` prices pack items per unit with tiers of 1-9 and 10+ units (the 650 ml
+  container AED 60.00 / 54.00 and 56.35 / 50.80); `data/crm/test-prices.xlsx` rebuilt; the live scenarios' figures
+  per unit (`MIN_650` 50.80, the 140 x 500 final quote, the manual quote of 200 units at 82.50).
+- **Checked:** ruff, ruff format, mypy --strict, import-linter (13 kept); the CRM, AI, automation, spec and unit
+  tests pass; the changed DB tests load. **Not yet run:** the DB tests (updated by reading: the §23 price list per
+  unit of 500, the ERP cost per unit, the units and cartons tests, three tests that left a pack size on a shared
+  item now put it back) and the live scenarios: Docker hung on the PC (as on 23 Dec), to run after a restart.
+- **Open:** kg packs stay in kg (#363, Hamthan); Arifa to confirm per-unit pricing (part 1.10, #362).
+
 ## 24 Dec. First start on the cPanel server: the app's first email out, and four fixes (#361)
 
 Hamthan ran C1-C5 and C8 as `kx` (no root): api, worker, worker-ai, beat, CRM and CMS screens up. The app's first

@@ -89,6 +89,9 @@ class DealRequirement(SoftDeleted, Base):
     spec: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     unit: Mapped[str] = mapped_column(Text, default="pcs")
+    # #362 (26 Dec, crm_0047): the pieces in one counted unit: `quantity` is in the item's units (6 units of
+    # 1,000 pcs); 1 = counted in `unit` itself (an item sold by the piece, kg ..., or not matched yet)
+    pieces_per_unit: Mapped[int] = mapped_column(Integer, default=1)
     application: Mapped[str | None] = mapped_column(Text)
     delivery_country: Mapped[str | None] = mapped_column(CHAR(2))
     delivery_city: Mapped[str | None] = mapped_column(Text)

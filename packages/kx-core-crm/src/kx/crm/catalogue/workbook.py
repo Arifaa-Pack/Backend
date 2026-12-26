@@ -47,7 +47,14 @@ from kx.core.price_guard import extract_prices
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.catalogue.items import website_key
 from kx.crm.models import Product, ProductCategory, ProductPriceTier
-from kx.crm.pricing.api import RowError, check_xlsx, current_tiers, current_tiers_many, parse_rows
+from kx.crm.pricing.api import (
+    RowError,
+    check_xlsx,
+    current_tiers,
+    current_tiers_many,
+    parse_rows,
+    pieces_per_unit_of,
+)
 
 PRODUCTS: Final = "Products"
 TIERS: Final = "Price tiers"
@@ -122,9 +129,15 @@ PRODUCT_COLUMNS: Final = (
 )
 TIER_COLUMNS: Final = (
     Column("code", "Code", "code", "key", "Required. One row per quantity tier."),
-    Column("min_qty", "From quantity", "int", "crm", "Required."),
-    Column("max_qty", "To quantity", "int", "crm", "Blank = no upper limit (last tier)."),
-    Column("list_price", "List price (AED)", "pct", "crm", "Required. Per unit."),
+    Column(
+        "min_qty",
+        "From quantity",
+        "int",
+        "crm",
+        "Required. In units (an item with Pieces per unit counts units).",
+    ),
+    Column("max_qty", "To quantity", "int", "crm", "Blank = no upper limit (last tier). In units."),
+    Column("list_price", "List price (AED)", "pct", "crm", "Required. Per unit (not per piece)."),
     Column(
         "min_price", "Minimum price (AED)", "pct", "crm", "Lowest the team may accept. Never shown to buyers."
     ),
@@ -615,6 +628,7 @@ async def apply(
                 max_qty=hi,
                 list_price=lp,
                 min_price=mp,
+                pieces_per_unit=pieces_per_unit_of(prod.carton_qty),  # #362: the product's units
                 currency="AED",
                 valid_from=now,
                 created_by=actor.user_id,
@@ -896,6 +910,8 @@ _HELP_LINES: Final = (
     "- Price tiers: list ALL tiers of a product (one row each).",
     "  A product not in this sheet keeps its prices.",
     "  Tiers may not overlap; the minimum price may not be above the list price; prices are in AED per unit.",
+    "  Quantities and prices are per UNIT, never per piece: an item with Pieces per unit 1,000 counts",
+    "  units of 1,000 pieces (From quantity 10 = 10,000 pieces; List price 60.00 = AED 60.00 for 1,000).",
     "- No prices in any text column (they go to the website).",
     "- Yes / No columns accept Yes, No, Y, N.",
     "- Photos and videos are added in the CMS, never here.",

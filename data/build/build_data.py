@@ -32,7 +32,7 @@ import json
 import re
 import shutil
 from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +40,7 @@ from openpyxl import Workbook, load_workbook  # type: ignore[import-untyped]
 from openpyxl.styles import Font  # type: ignore[import-untyped]
 
 from kx.crm.catalogue.erp_import import parse
-from kx.crm.catalogue.items import for_sale, is_retail, item_code, measure, pack_size
+from kx.crm.catalogue.items import for_sale, is_retail, item_code, measure, pack_size, pieces_per_pack
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
@@ -58,20 +58,24 @@ TEST_POINTS: dict[str, tuple[str, ...]] = {
     "carton": ("35.00", "48.00", "62.00", "80.00", "105.00"),
     "packet": ("2.25", "3.50", "5.00", "7.50", "10.00"),
 }
-#   (from how many ERP packs, list price = point x, minimum price = point x): room for the §12.2 price ladder
+#   (from how many ERP packs, list price = point x, minimum price = point x): room for the §12.2 price ladder.
+#   #362 (26 Dec, the units standard): an item sold in packs of pieces (`1*500 PCS`) is priced per unit
+#   (the piece point x the pieces, in fils) with tiers in units (1-9 units, 10 units and more); a kg pack
+#   or an item sold loose keeps tiers in kg or pieces, priced per kg or piece.
 TIERS: tuple[tuple[int, Decimal, Decimal], ...] = (
     (1, Decimal("1.00"), Decimal("0.90")),
     (10, Decimal("0.94"), Decimal("0.846")),
 )
 # The live scenarios (live-test/scripts/live_scenarios.py: MIN_650 and the buyers' asks in s02 and s03)
-# quote the 650 ml clear container at these TEST figures, the ones the test stacks were loaded with:
-# (list, minimum) per tier.
+# quote the 650 ml clear container at these TEST figures: (list, minimum) per tier, per unit of 500 pcs
+# (#362; per piece they were 0.1200 / 0.1080 and 0.1127 / 0.1016, the ones the test stacks were loaded with).
 PINNED: dict[str, tuple[tuple[str, str], ...]] = {
-    "650ML|1*500 PCS": (("0.1200", "0.1080"), ("0.1127", "0.1016")),
+    "650ML|1*500 PCS": (("60.00", "54.00"), ("56.35", "50.80")),
 }
 _VARIANT = re.compile(r"-\d{1,2}$")  # 500ML-01 / 500ML-02: one product in two colours
 COST_HEADER = re.compile(r"cost", re.IGNORECASE)  # CostPrice, CostValue: never in the committed copy
-PRICE_STEP = Decimal("0.0001")  # AED per piece, 4 decimals
+PRICE_STEP = Decimal("0.0001")  # AED per piece (or kg), 4 decimals
+FILS = Decimal("0.01")  # AED per unit of an item sold in packs (#362)
 PRICE_COLUMNS = (
     "sku",
     "min_qty",
@@ -148,11 +152,20 @@ def _test_point(family: str, kind: str) -> Decimal:
 
 def _test_prices(part_no: str, description: str, unit: str) -> list[tuple[Decimal, Decimal]]:
     """(list, minimum) per tier of TIERS: the pinned figures of the live scenarios, else a made-up point
-    shared by the item's colour and brand variants (same PartNo without its variant number, same unit)."""
+    shared by the item's colour and brand variants (same PartNo without its variant number, same unit).
+    #362: per unit (in fils, the minimum rounded up) for an item sold in packs of pieces, else per piece or
+    kg."""
     family = f"{_VARIANT.sub('', part_no.strip().upper())}|{unit}"
     if family in PINNED:
         return [(Decimal(lst), Decimal(mn)) for lst, mn in PINNED[family]]
     point = _test_point(family, "retail" if is_retail(part_no, description, unit) else measure(unit))
+    if (per := pieces_per_pack(unit) or 1) > 1:
+        out = []
+        for _, lst, mn in TIERS:
+            list_price = (point * lst * per).quantize(FILS, rounding=ROUND_HALF_UP)
+            minimum = (point * mn * per).quantize(FILS, rounding=ROUND_CEILING)
+            out.append((list_price, min(minimum, list_price)))
+        return out
     return [(_price(point * lst), _price(point * mn)) for _, lst, mn in TIERS]
 
 
@@ -175,7 +188,8 @@ def build_prices(erp_file: Path) -> dict[str, int]:
             not_for_sale += 1
             continue
         code = item_code(r.part_no, r.brand, r.unit)
-        pack = pack_size(r.unit)
+        # #362: an item sold in packs of pieces counts units (1 unit = one pack); else pieces or kg
+        pack = Decimal(1) if (pieces_per_pack(r.unit) or 1) > 1 else pack_size(r.unit)
         step = Decimal(1) if pack == pack.to_integral_value() else Decimal("0.01")
         prices = _test_prices(r.part_no, r.description, r.unit)
         tiers = [(_qty(pack * n), lst, mn) for (n, _, _), (lst, mn) in zip(TIERS, prices, strict=True)]
@@ -207,7 +221,9 @@ def build_prices(erp_file: Path) -> dict[str, int]:
         " minimum 84.6%.",
         "The 650 ml container keeps the figures the live scenarios use"
         " (live-test/scripts/live_scenarios.py).",
-        "Quantities are in pieces (or kg), like the quotes. Every for-sale item is listed.",
+        "Quantities and prices are in UNITS, like the quotes (#362, 26 Dec): an item sold in packs of pieces"
+        " (1*500 PCS) counts units of one pack and is priced per unit; a kg pack or an item sold loose counts"
+        " kg or pieces. Every for-sale item is listed.",
         "Columns A-F are the CRM's price-list import format; G-K only help people and the loader find"
         " the item.",
         "Replace this file with Arifa's real price list when it exists (same columns A-F).",

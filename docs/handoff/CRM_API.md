@@ -2722,7 +2722,9 @@ Remove the logo from quotes.
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -2880,7 +2882,9 @@ Remove the logo from quotes.
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -3238,7 +3242,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -3375,7 +3381,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -3513,7 +3521,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -3733,7 +3743,9 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -3852,7 +3864,9 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -3971,7 +3985,9 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -4072,7 +4088,9 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -4173,7 +4191,9 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -4290,7 +4310,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -4552,7 +4574,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -4653,7 +4677,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -4954,7 +4980,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -5071,7 +5099,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -5362,7 +5392,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -5463,7 +5495,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -5564,7 +5598,9 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
       "delivery_country": "AE",
       "delivery_city": "<delivery_city>",
       "needed_by": "2026-12-15",
-      "delivery_terms": "<delivery_terms>"
+      "delivery_terms": "<delivery_terms>",
+      "pieces_per_unit": 1,
+      "pieces": "<pieces>"
     }
   ],
   "missing_fields": [
@@ -5620,7 +5656,8 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
       "quantity": 50000,
       "unit_price": 1,
       "unit": "pcs",
-      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "pieces_per_unit": 1
     }
   ],
   "delivery_time_text": "<delivery_time_text>",
@@ -6651,6 +6688,7 @@ Unsubscribe
     "min_price": "<min_price>",
     "currency": "AED",
     "valid_from": "2026-12-15T09:00:00+04:00",
+    "pieces_per_unit": 1,
     "status": "current"
   }
 ]
@@ -6712,6 +6750,7 @@ Manager (MFA): add a quantity tier (every change is logged, §3).
   "min_price": "<min_price>",
   "currency": "AED",
   "valid_from": "2026-12-15T09:00:00+04:00",
+  "pieces_per_unit": 1,
   "status": "current"
 }
 ```
@@ -6770,6 +6809,7 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
   "min_price": "<min_price>",
   "currency": "AED",
   "valid_from": "2026-12-15T09:00:00+04:00",
+  "pieces_per_unit": 1,
   "status": "current"
 }
 ```
@@ -7287,7 +7327,8 @@ WP-D12: the ERP items for the catalogue screen: link, link warning, for-sale sta
       "lowest_minimum": "<lowest_minimum>",
       "below_cost": false,
       "imported_at": "2026-12-15T09:00:00+04:00",
-      "imported_by": "<imported_by>"
+      "imported_by": "<imported_by>",
+      "pieces_per_unit": 1
     }
   ],
   "stock_value": "<stock_value>",
@@ -9624,6 +9665,7 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `below_cost` | boolean | yes |  |
 | `imported_at` | string (date-time) | yes |  |
 | `imported_by` | string | yes |  |
+| `pieces_per_unit` | integer | no | default `1` |
 
 ### `ErpCostsOut`
 
@@ -9941,6 +9983,7 @@ MD only.
 | `unit_price` | number or string | yes |  |
 | `unit` | string | no | default `"pcs"` |
 | `product_id` | string (uuid) or null | no |  |
+| `pieces_per_unit` | integer or null | no |  |
 
 ### `ManualQuoteIn`
 
@@ -10236,6 +10279,7 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 | `min_price` | string or null | yes |  |
 | `currency` | string | yes |  |
 | `valid_from` | string (date-time) | yes |  |
+| `pieces_per_unit` | integer | no | default `1` |
 | `status` | `current` \| `scheduled` \| `superseded` or null | no |  |
 
 ### `PriceTierPatch`
@@ -10417,6 +10461,8 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `pieces_per_unit` | integer or null | no |  |
 | `units` | string or null | no |  |
 | `unit_pack_price` | string or null | no |  |
+| `priced_per_unit` | boolean | no | default `false` |
+| `pieces` | string or null | no |  |
 
 ### `QuoteRefreshIn`
 
@@ -10536,6 +10582,8 @@ BE-21: the totals of the requests list with its filters.
 | `delivery_city` | string or null | yes |  |
 | `needed_by` | string (date) or null | yes |  |
 | `delivery_terms` | string or null | no |  |
+| `pieces_per_unit` | integer | no | default `1` |
+| `pieces` | string or null | yes |  |
 
 ### `ResetFinishIn`
 

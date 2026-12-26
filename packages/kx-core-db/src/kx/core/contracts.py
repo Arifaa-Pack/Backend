@@ -119,10 +119,13 @@ class RequirementView(_Frozen):
     delivery_country: str | None
     delivery_city: str | None
     needed_by: date | None
-    # 4 Dec (the owner): quantities are talked in the item's ERP unit (1 unit = 1*1000 PCS); `quantity`
-    # stays in pieces / kg for pricing, `units` is what the buyer asked for and `unit_label` names one unit
+    # 4 Dec (the owner) and #362 (26 Dec, the units standard): quantities are talked in the item's unit
+    # (1 unit = 1*1000 PCS). `units` is what the buyer asked for and what pricing counts, `unit_label` names
+    # one unit and `pieces_per_unit` says how many pieces it holds; `quantity` is the same in pieces (or kg),
+    # shown only beside the units. An item sold loose: `units` empty, `pieces_per_unit` 1
     units: Decimal | None = None
     unit_label: str | None = None
+    pieces_per_unit: int = 1
     # the shipping packing (cartons) once discussed: pieces per carton, cartons, suggested | confirmed;
     # #284 (16 Dec): counted in units (units per carton), the pieces kept beside
     carton_pcs: int | None = None
@@ -153,6 +156,9 @@ class QuoteLineView(_Frozen):
     unit: str
     unit_price: Decimal
     line_total: Decimal
+    # #362 (26 Dec, the units standard): above 1, `quantity` is in units of this many pieces, `unit` says
+    # "units" and `unit_price` is the price of one unit; 1 = a line in pieces or kg (issued before, or loose)
+    pieces_per_unit: int = 1
 
 
 class QuoteView(_Frozen):
@@ -221,9 +227,11 @@ class RequirementPatch(BaseModel):
     product_sku: str | None = None
     product_text: str | None = None
     spec: dict[str, str | int | float | bool | None] | None = None
-    quantity: Decimal | None = Field(default=None, gt=0)  # pieces or kg (with `unit`)
+    # pieces or kg with `unit` ("pcs", "kg"), else the item's units; #362: the CRM keeps an item sold in packs
+    # in whole units (pieces round up to the units that hold them)
+    quantity: Decimal | None = Field(default=None, gt=0)
     unit: str | None = None
-    # 4 Dec: how many of the item's own units the buyer wants (1 unit = 1*1000 PCS), multiplied out by the CRM
+    # 4 Dec / #362: how many of the item's own units the buyer wants (1 unit = 1*1000 PCS); the line keeps it
     units: Decimal | None = Field(default=None, gt=0)
     application: str | None = None
     # WP-H5 (15 Dec): the model wrote "India" / "UAE"; the description is in the tool schema it reads
@@ -339,9 +347,9 @@ class CounterVerdictKind(StrEnum):
 
 class CounterVerdict(_Frozen):
     kind: CounterVerdictKind
-    offer_unit_price: Decimal | None  # per piece
-    # #151 (17 Dec live test): the ERP unit the offer was worked out in; the AI states the price per unit (2
-    # decimals) with the pieces beside, never a 5-decimal piece price. None = per piece only
+    offer_unit_price: Decimal | None  # per unit of the quote line (#362): per unit, or per piece / kg
+    # #151 / #362 (26 Dec): the pieces in the unit the offer is priced in; the AI states it per unit with the
+    # pieces beside ("AED 54.00 per unit of 500 pcs"). None = the line is priced per piece (or kg)
     pieces_per_unit: int | None = None
     currency: str
     concessions_left: int
@@ -395,8 +403,9 @@ class VariantView(_Frozen):
     unit: str
     unit_size: Decimal = Decimal(1)  # 4 Dec: pieces (or kg) in ONE unit of this item: 1*1000 PCS -> 1000
     availability: Availability
-    moq: int | None = None
-    quantity_breaks: tuple[Decimal, ...] = ()  # e.g. (10000, 50000): better pricing starts there
+    moq: int | None = None  # in units of this item (#362)
+    # #362 (26 Dec): in units of this item, e.g. (10, 50): better pricing starts at 10 units (10,000 pcs)
+    quantity_breaks: tuple[Decimal, ...] = ()
     quotable: bool = True  # False: the salesperson prices it (no approved price list yet)
 
 

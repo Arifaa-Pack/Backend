@@ -139,6 +139,7 @@ async def build_document(
                 ln.line_total,
                 cartons.get(ln.product_id) if ln.product_id else None,
                 brands.get(ln.product_id) if ln.product_id else None,
+                ln.pieces_per_unit,  # #362: a line in units prints "6 units (6,000 pcs)"
             )
             for ln in lines
         ),

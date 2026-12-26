@@ -117,17 +117,26 @@ async def versions_out(session: AsyncSession, versions: Sequence[QuoteVersion]) 
 def line_out(
     line: QuoteLine, packs: dict[uuid.UUID, tuple[int | None, str | None]], currency: str
 ) -> QuoteLineOut:
-    """CRM-03: the line as the PDF prints it, with the brand, pieces per carton, cartons and carton price."""
+    """CRM-03: the line as the PDF prints it, with the brand, the pieces in one unit, the units and the price
+    of one unit. #362 (26 Dec): a line in units (`priced_per_unit`) has its quantity in units and its price
+    per unit; `pieces` is the same quantity in pieces, shown only beside. A line issued before then is in
+    pieces, with the units worked out from the item's pack, as before."""
     per, brand = packs.get(line.product_id, (None, None)) if line.product_id else (None, None)
-    cartons, carton_price = carton_figures(line.quantity, line.unit_price, per, currency)
+    in_units = line.pieces_per_unit > 1
+    size = line.pieces_per_unit if in_units else per
+    units, unit_price = carton_figures(
+        line.quantity, line.unit_price, per, currency, pieces_per_unit=line.pieces_per_unit
+    )
     return QuoteLineOut.model_validate(line).model_copy(
         update={
             "brand": brand,
-            "carton_qty": per,
-            "cartons": cartons,
-            "carton_price": carton_price,
-            "pieces_per_unit": per,  # #282: the unit names
-            "units": cartons,
-            "unit_pack_price": carton_price,
+            "carton_qty": size,
+            "cartons": units,
+            "carton_price": unit_price,
+            "pieces_per_unit": size,  # #282: the unit names
+            "units": units,
+            "unit_pack_price": unit_price,
+            "priced_per_unit": in_units,
+            "pieces": line.quantity * line.pieces_per_unit if in_units or per else None,
         }
     )

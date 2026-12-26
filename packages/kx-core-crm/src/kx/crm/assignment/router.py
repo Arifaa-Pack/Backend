@@ -50,7 +50,9 @@ def router(ctx: ApiContext) -> APIRouter:
             deps,
             deal_id,
             [
-                quotes.ManualLine(x.description, x.quantity, x.unit_price, x.unit, x.product_id)
+                quotes.ManualLine(
+                    x.description, x.quantity, x.unit_price, x.unit, x.product_id, x.pieces_per_unit
+                )
                 for x in body.lines
             ],
             delivery_time_text=body.delivery_time_text,

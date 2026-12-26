@@ -18,7 +18,9 @@
   end date. Nothing is deleted: an expired or replaced quote stays as AI context (#100 point 6, #73).
 
 A line's price is "changed" when today's tier for its quantity, converted at the line's own FX rate, differs
-from the list price frozen on the line. The same rate on both sides keeps the comparison exact.
+from the list price frozen on the line. The same rate on both sides keeps the comparison exact. #362 (26 Dec):
+today's tiers are read in the line's own unit (units since then, pieces on a line issued before), so a
+price list now kept per unit still compares like for like.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ from kx.crm.pricing.api import (
     current_tiers,
     min_price_for,
     resolve_tier,
+    tier_in_unit,
 )
 from kx.crm.quotes import grants
 from kx.crm.quotes import service as quotes
@@ -105,7 +108,7 @@ async def line_changes(session: AsyncSession, version: QuoteVersion, now: dateti
     ).tuples()
     changed: list[LineChange] = []
     for line, tier, product in rows:
-        tiers = await current_tiers(session, product.id, now)
+        tiers = [tier_in_unit(t, line.pieces_per_unit) for t in await current_tiers(session, product.id, now)]
         if not tiers:
             continue
         try:
@@ -114,7 +117,7 @@ async def line_changes(session: AsyncSession, version: QuoteVersion, now: dateti
             continue
         floor = min_price_for(today, await category_min_pct(session, product.category_code))
         now_list = convert_tier(
-            TierPrice(today.list_price, floor, today.tier_id), tier.fx_rate_to_aed
+            TierPrice(today.list_price, floor, today.tier_id, today.pieces_per_unit), tier.fx_rate_to_aed
         ).list_price
         if now_list != tier.list_price:
             changed.append(LineChange(line.description, tier.list_price, now_list))

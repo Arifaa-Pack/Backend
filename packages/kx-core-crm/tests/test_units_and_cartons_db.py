@@ -1,6 +1,8 @@
 """4 Dec (the owner): quantities are talked in the item's ERP unit (column D of the stock list: `1*1000 PCS` =
-one unit of 1,000 pieces); the line keeps pieces for pricing. Cartons are only the shipping packing: suggested,
-then confirmed or chosen by the buyer, and counted by the backend (whole cartons, rounded up)."""
+one unit of 1,000 pieces). #362 (26 Dec, "a standard: all places use units instead of pieces"): the line keeps
+those units (whole units, rounded up) with the pieces in one unit beside them, and pricing counts the same units;
+the deal view still shows the pieces (`quantity`) beside the units. Cartons are only the shipping packing:
+suggested, then confirmed or chosen by the buyer, and counted by the backend (whole cartons, rounded up)."""
 
 from __future__ import annotations
 
@@ -15,9 +17,10 @@ from kx.core.contracts import AiRole, RequirementPatch
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.settings import LogicalDb
+from kx.crm.catalogue.items import pieces_per_pack
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
-from kx.crm.models import Product
+from kx.crm.models import DealRequirement, Product
 
 pytestmark = pytest.mark.db
 AI = AiRole.LEAD_QUALIFICATION
@@ -33,6 +36,7 @@ async def _packed(
     async with databases.transaction(LogicalDb.CRM) as s:
         p = (await s.execute(select(Product).where(Product.sku == sku))).scalar_one()
         p.erp_packing, p.unit, p.units_per_carton = packing, "pcs", units_per_carton
+        p.carton_qty = pieces_per_pack(packing)  # "Pieces per unit", as the ERP import sets it (#362)
         spec = {k: v for k, v in (p.spec or {}).items() if k != "shipping_carton_pcs"}
         p.spec = {**spec, **({"shipping_carton_pcs": carton_hint} if carton_hint else {})}
 
@@ -41,7 +45,17 @@ async def _line(gw: CrmGatewayImpl, deal_id: uuid.UUID):  # type: ignore[no-unty
     return (await gw.deal_context(deal_id)).requirements[0]
 
 
-async def test_units_are_multiplied_out_to_pieces(databases: Databases, seed: Seed, deps: CrmDeps) -> None:
+async def _stored(databases: Databases, requirement_id: uuid.UUID) -> tuple[D, int]:
+    """The line as the database keeps it: (quantity, pieces per unit)."""
+    async with databases.transaction(LogicalDb.CRM) as s:
+        r = await s.get(DealRequirement, requirement_id)
+        assert r is not None and r.quantity is not None
+        return r.quantity, r.pieces_per_unit
+
+
+async def test_units_stay_units_with_the_pieces_beside(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
     await _packed(databases, seed.product_sku, "1*1000 PCS")
     gw = CrmGatewayImpl(databases, deps)
     deal = await gw.resolve_deal("whatsapp", new_phone(), None)
@@ -50,12 +64,15 @@ async def test_units_are_multiplied_out_to_pieces(databases: Databases, seed: Se
     )
     line = await _line(gw, deal)
     assert (line.quantity, line.unit, line.units, line.unit_label) == (D(8000), "pcs", D(8), "1*1000 PCS")
-    # pieces stay pieces, and the units note goes
+    assert line.pieces_per_unit == 1000
+    assert await _stored(databases, line.requirement_id) == (D(8), 1000)  # #362: the line keeps units
+    # pieces go to the whole units that hold them, rounded up: 2,500 pcs = 3 units
     await gw.update_requirement(
         deal, RequirementPatch(requirement_id=line.requirement_id, quantity=D(2500), unit="pcs"), AI
     )
     line = await _line(gw, deal)
-    assert (line.quantity, line.units) == (D(2500), None)
+    assert (line.quantity, line.units) == (D(3000), D(3))
+    assert await _stored(databases, line.requirement_id) == (D(3), 1000)
 
 
 async def test_units_given_before_the_item_is_matched_count_once_it_is(
@@ -72,6 +89,7 @@ async def test_units_given_before_the_item_is_matched_count_once_it_is(
         deal, RequirementPatch(requirement_id=line.requirement_id, product_sku=seed.product_sku), AI
     )
     assert (await _line(gw, deal)).quantity == D(3000)
+    assert await _stored(databases, line.requirement_id) == (D(3), 1000)
 
 
 async def test_cartons_are_suggested_confirmed_and_counted_by_the_backend(
@@ -135,7 +153,8 @@ async def test_the_units_field_a_pack_unit_and_a_repeated_number(
     databases: Databases, seed: Seed, deps: CrmDeps
 ) -> None:
     """Live test 5 Dec: the AI wrote the unit as "1 x 1000 pcs" on an unmatched line (kept as 3), then re-saved
-    "6" with pcs after 6 units = 6,000 pcs (the line became 6 pieces)."""
+    "6" with pcs after 6 units = 6,000 pcs (the line became 6 pieces). #362: real pieces count as the whole
+    units that hold them."""
     await _packed(databases, seed.product_sku, "1*1000 PCS")
     gw = CrmGatewayImpl(databases, deps)
     deal = await gw.resolve_deal("whatsapp", new_phone(), None)
@@ -154,4 +173,4 @@ async def test_the_units_field_a_pack_unit_and_a_repeated_number(
     await gw.update_requirement(
         deal2, RequirementPatch(requirement_id=line.requirement_id, quantity=D(2500), unit="pcs"), AI
     )
-    assert (await _line(gw, deal2)).quantity == D(2500)  # real pieces still work
+    assert (await _line(gw, deal2)).quantity == D(3000)  # real pieces: the 3 units that hold them

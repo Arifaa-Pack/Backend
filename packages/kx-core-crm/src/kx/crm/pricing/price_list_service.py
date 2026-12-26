@@ -8,6 +8,9 @@
 * #212 / #210 (16 Dec, Hamthan): the upload is first previewed (`prepare_import`, nothing saved): every tier
   with its old and new price; a price moving more than `pricing.big_change_pct` (30 %) needs an extra
   confirm; saving a file with bad rows answers 422 with every bad row (as the product workbook does).
+* #362 (26 Dec, the units standard): quantities and prices are in the product's unit (its "Pieces per unit":
+  a `1*1000 PCS` item counts units of 1,000 pieces, priced per unit; an item sold loose counts pieces or
+  kg). Each tier keeps the pieces of the unit it was written in (`pieces_per_unit`).
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import Product, ProductPriceTier, QuoteLineTier
 from kx.crm.pricing.price_list import PriceTier
 from kx.crm.pricing.service import current_tiers_many
+from kx.crm.pricing.units import pieces_per_unit_of
 
 COLUMNS: Final = ("sku", "min_qty", "max_qty", "list_price", "min_price", "currency")
 
@@ -246,6 +250,7 @@ async def add_tier(
                             max_qty=old.max_qty,
                             list_price=old.list_price,
                             min_price=old.min_price,
+                            pieces_per_unit=old.pieces_per_unit,
                             valid_from=valid_from,
                             created_by=actor.user_id,
                         )
@@ -257,6 +262,7 @@ async def add_tier(
         max_qty=max_qty,
         list_price=list_price,
         min_price=min_price,
+        pieces_per_unit=pieces_per_unit_of(product.carton_qty),  # #362: in the product's units
         valid_from=valid_from,
         created_by=actor.user_id,
     )
@@ -517,6 +523,12 @@ async def save_import(
 ) -> ImportResult:
     """Save a checked upload as the products' next price-list version (one `valid_from` for the file)."""
     parsed, products = prepared.rows, prepared.products
+    ids = {products[r.sku] for r in parsed}
+    packs = dict(
+        (await session.execute(select(Product.id, Product.carton_qty).where(Product.id.in_(ids))))
+        .tuples()
+        .all()
+    )
     for r in parsed:
         session.add(
             ProductPriceTier(
@@ -525,6 +537,7 @@ async def save_import(
                 max_qty=r.max_qty,
                 list_price=r.list_price,
                 min_price=r.min_price,
+                pieces_per_unit=pieces_per_unit_of(packs.get(products[r.sku])),  # #362: the product's units
                 currency=r.currency,
                 valid_from=valid_from,
                 created_by=actor.user_id,

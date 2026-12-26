@@ -24,7 +24,7 @@ from kx.core.errors import RuleViolation
 from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
 from kx.core.logging import content, get_logger
-from kx.core.money import MONEY_PLACES, display, q
+from kx.core.money import MONEY_PLACES, display, plain, q
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
@@ -63,14 +63,17 @@ from kx.crm.pricing.api import (
     lead_time_text,
     list_pricing_inputs,
     min_price_for,
+    pieces_per_unit_of,
     price_line,
     pricing_inputs,
     quote_totals,
     resolve_tier,
+    tier_in_unit,
+    units_label,
     vat_pct,
 )
 from kx.crm.quotes import grants
-from kx.crm.quotes.issuing import line_packs, lines_of
+from kx.crm.quotes.issuing import lines_of
 from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import QUOTABLE_STAGES
 
@@ -99,6 +102,8 @@ class LineValues:
     line_total: Decimal
     product_id: uuid.UUID | None = None
     line_type: str = "product"  # #322: or "freight", the transport line the salesperson prices
+    # #362 (26 Dec): `quantity` counts units of this many pieces and `unit_price` is per unit (1 = pieces)
+    pieces_per_unit: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,6 +355,7 @@ async def _insert_version(
             unit_price=p.unit_price,
             line_total=p.line_total,
             line_type=getattr(p, "line_type", "product"),
+            pieces_per_unit=getattr(p, "pieces_per_unit", 1),
         )
         session.add(line)
         await session.flush()
@@ -393,10 +399,12 @@ async def _check_erp_cost(
 ) -> None:
     """#112 (27 Nov): a line priced below the item's ERP cost per piece (the cost per pack / pieces per pack)
     alerts the manager and the MD before anyone approves it. The figures stay in their cost view: the
-    salesperson's approval card never shows a cost."""
+    salesperson's approval card never shows a cost. #362: the line's price is per its unit."""
     fx = version.fx_rate_to_aed
     lines = [
-        (d.priced.product_id, d.priced.unit_price * fx) for d in drafts if d.priced.product_id is not None
+        (d.priced.product_id, d.priced.unit_price * fx, getattr(d.priced, "pieces_per_unit", 1))
+        for d in drafts
+        if d.priced.product_id is not None
     ]
     below = set(await catalogue.below_cost(session, lines))
     if not below:
@@ -439,10 +447,12 @@ def _aed_warning(inputs: Sequence[ListPricingInputs], fx: Decimal, total: Decima
 
 
 def _list_summary(inputs: Sequence[ListPricingInputs], currency: str, total: Decimal) -> str:
-    """Approval-card summary for the salesperson (staff-only: may name the minimum, §11.3)."""
+    """Approval-card summary for the salesperson (staff-only: may name the minimum, §11.3). #362: in the
+    item's units, prices per unit ("6 units (6,000 pcs) x ALC-750 @ AED 320.00 per unit")."""
     parts = [
-        f"{i.line.quantity:,.0f} x {i.product.sku} @ {currency} {i.line.unit_price} (list price; "
-        f"minimum {currency} {i.snapshot_min})"
+        f"{units_label(i.line.quantity, i.pieces_per_unit, i.product.unit)} x {i.product.sku} @ {currency} "
+        f"{plain(i.line.unit_price)} {_per(i.pieces_per_unit)} (list price; minimum {currency} "
+        f"{plain(i.snapshot_min)})"
         for i in inputs
     ]
     parts.append(f"Total {currency} {display(total, currency):,}")
@@ -476,6 +486,7 @@ async def _request_list_quote(
                 i.line.unit_price,
                 i.line.line_total,
                 i.product.id,
+                pieces_per_unit=i.pieces_per_unit,
             ),
             tier=QuoteLineTier(
                 price_tier_id=i.tier.tier_id,
@@ -620,16 +631,20 @@ async def _after_draft(
     return version
 
 
-def _agreed_summary(quantity: Decimal, unit_price: Decimal, per: int | None, currency: str) -> str:
+def _per(pieces_per_unit: int) -> str:
+    return "per unit" if pieces_per_unit > 1 else "per piece"
+
+
+def _agreed_summary(quantity: Decimal, unit_price: Decimal, per: int, currency: str) -> str:
     """The approver's line for an agreement (staff only). 19 Dec (#355): an item sold per unit of N pieces
-    reads as the buyer heard it, "120 units of 500 pcs (60,000 pcs) @ AED 56.35 per unit" (#151, #282)."""
-    if per and per > 1 and quantity % per == 0:
-        pack_price = display(unit_price * per, currency)
+    reads as the buyer heard it, "120 units (60,000 pcs) @ AED 56.35 per unit" (#151, #282; #362: the line
+    counts units and its price is per unit)."""
+    if per > 1:
         return (
-            f"Agreed with buyer: {quantity / per:,.0f} units of {per:,} pcs ({quantity:,.0f} pcs)"
-            f" @ {currency} {pack_price} per unit"
+            f"Agreed with buyer: {units_label(quantity, per)} @ {currency} {display(unit_price, currency)}"
+            " per unit"
         )
-    return f"Agreed with buyer: {quantity:,.0f} @ {currency} {unit_price}"
+    return f"Agreed with buyer: {quantity:,.0f} @ {currency} {plain(unit_price)}"
 
 
 async def create_final_version(
@@ -651,9 +666,7 @@ async def create_final_version(
     costs = {line.id: cost for line, cost in await costs_of(session, issued.id)}
     drafts: list[DraftLine] = []
     priced = await tiers_of(session, issued.id)
-    first = priced[0][0] if priced else None
-    packs = await line_packs(session, [first]) if first is not None else {}
-    per = packs[first.product_id][0] if first is not None and first.product_id in packs else None
+    per = priced[0][0].pieces_per_unit if priced else 1  # #362: the agreed price is per this unit
     for idx, (line, tier) in enumerate(priced):
         price, qty = (unit_price, quantity) if idx == 0 else (line.unit_price, line.quantity)
         total = q(price * qty, MONEY_PLACES)
@@ -670,7 +683,16 @@ async def create_final_version(
         tier_snap = None if tier is None else QuoteLineTier(**{c: getattr(tier, c) for c in _TIER_COLS})
         drafts.append(
             DraftLine(
-                LineValues(line.description, qty, line.unit, price, total, line.product_id, line.line_type),
+                LineValues(
+                    line.description,
+                    qty,
+                    line.unit,
+                    price,
+                    total,
+                    line.product_id,
+                    line.line_type,
+                    line.pieces_per_unit,
+                ),
                 tier=tier_snap,
             )
         )
@@ -720,13 +742,16 @@ async def create_final_version(
 # ---------------------------------------------------------------- §11.3 "Edit then approve"
 @dataclass(frozen=True, slots=True)
 class ManualLine:
-    """A line the salesperson prices by hand (custom, printed or unpriced product, D8)."""
+    """A line the salesperson prices by hand (custom, printed or unpriced product, D8). #362 (26 Dec): for a
+    catalogue item sold in packs the quantity is in its units and the price per unit, unless
+    `pieces_per_unit` says otherwise (1 = counted in pieces)."""
 
     description: str
     quantity: Decimal
     unit_price: Decimal
     unit: str = "pcs"
     product_id: uuid.UUID | None = None
+    pieces_per_unit: int | None = None  # None: the item's own pieces per unit
 
 
 async def manual_quote(
@@ -764,10 +789,21 @@ async def manual_quote(
         if ln.quantity <= 0 or ln.unit_price <= 0:
             raise RuleViolation("quantity and unit price must be positive")
         total = q(ln.unit_price * ln.quantity, MONEY_PLACES)
+        per = await _manual_unit(session, ln)
         drafts.append(
-            DraftLine(LineValues(ln.description, ln.quantity, ln.unit, ln.unit_price, total, ln.product_id))
+            DraftLine(
+                LineValues(
+                    ln.description,
+                    ln.quantity,
+                    ln.unit,
+                    ln.unit_price,
+                    total,
+                    ln.product_id,
+                    pieces_per_unit=per,
+                )
+            )
         )
-        special = special or await _below_minimum(session, ln, fx=fx, s=s, now=now)
+        special = special or await _below_minimum(session, ln, per, fx=fx, s=s, now=now)
     contact = await deal_svc.contact_of(session, deal)
     quote = await quote_for(session, deal)
     await _supersede_live(session, quote, now)
@@ -810,14 +846,30 @@ async def manual_quote(
     )
 
 
+async def _manual_unit(session: AsyncSession, line: ManualLine) -> int:
+    """#362: the pieces in one counted unit of a hand-priced line: as sent, else the catalogue item's own
+    pieces per unit when its quantity is in pieces (or units), else 1."""
+    if line.pieces_per_unit is not None:
+        return max(line.pieces_per_unit, 1)
+    if line.product_id is None or line.unit not in _PIECE_WORDS:
+        return 1
+    return pieces_per_unit_of(
+        await session.scalar(select(Product.carton_qty).where(Product.id == line.product_id))
+    )
+
+
+_PIECE_WORDS: Final = frozenset({"pcs", "pc", "piece", "pieces", "unit", "units"})
+
+
 async def _below_minimum(
-    session: AsyncSession, line: ManualLine, *, fx: Decimal, s: BusinessSettings, now: datetime
+    session: AsyncSession, line: ManualLine, per: int, *, fx: Decimal, s: BusinessSettings, now: datetime
 ) -> bool:
     """#209: a hand price needs the manager when it is below the item's minimum for that quantity (in the
-    quote currency), or when no minimum is known: no catalogue item, or no price tier holds the quantity."""
+    quote currency), or when no minimum is known: no catalogue item, or no price tier holds the quantity.
+    #362: the quantity and price are in units of `per` pieces."""
     if line.product_id is None:
         return True
-    snap = await _tier_snapshot(session, line.product_id, line.quantity, fx=fx, s=s, now=now)
+    snap = await _tier_snapshot(session, line.product_id, line.quantity, per, fx=fx, s=s, now=now)
     return snap is None or line.unit_price < snap.min_price
 
 
@@ -927,14 +979,20 @@ async def draft_first_quote(
         log.info("quote.needs_person", why=str(exc.extra.get("reason") or "quantity_outside_tiers"))
         await warn_catalogue_gap(session, deps, deal_id, exc, actor)  # #206: tiers that do not cover it
         reqs = await deal_svc.requirements_of(session, deal_id)
-        qty = reqs[0].quantity if reqs else None
+        req = reqs[0] if reqs else None
+        # #362: the line counts units for an item sold in packs: "6 units (3,000 pcs)", else "3,000 pcs"
+        asked = (
+            units_label(req.quantity, req.pieces_per_unit or 1, req.unit or "pcs")
+            if req is not None and req.quantity
+            else "?"
+        )
         await change_requests.raise_change_request(
             session,
             deps,
             deal_id,
             type="quantity",
             buyer_text=str(exc),
-            fields=(ChangeField(field="quantity", requested=f"{qty:,.0f} pcs" if qty else "?"),),
+            fields=(ChangeField(field="quantity", requested=asked),),
             actor=actor,
         )
     return None
@@ -982,7 +1040,7 @@ async def _revised_line(
         raise RuleViolation(f"line {line.line_no}: price and quantity must be positive")
     if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
         # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
-        snap = await _tier_snapshot(session, line.product_id, qty, fx=fx, s=s, now=now)
+        snap = await _tier_snapshot(session, line.product_id, qty, line.pieces_per_unit, fx=fx, s=s, now=now)
     new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
     total = (
         line.line_total
@@ -1000,7 +1058,9 @@ async def _revised_line(
         new_snap = QuoteLineTier(**{c: getattr(snap, c) for c in _TIER_COLS})
     elif line.product_id is not None:
         special = True  # D7: a catalogue product with no tier is priced by hand -> the manager approves
-    values = LineValues(line.description, qty, line.unit, price, total, line.product_id)
+    values = LineValues(
+        line.description, qty, line.unit, price, total, line.product_id, pieces_per_unit=line.pieces_per_unit
+    )
     return DraftLine(values, tier=new_snap), special
 
 
@@ -1030,20 +1090,23 @@ async def _tier_snapshot(
     session: AsyncSession,
     product_id: uuid.UUID,
     qty: Decimal,
+    pieces_per_unit: int,
     *,
     fx: Decimal,
     s: BusinessSettings,
     now: datetime,
 ) -> QuoteLineTier | None:
-    """Price-list snapshot for `qty` in the quote currency, or None when no tier contains it."""
+    """Price-list snapshot for `qty` in the quote currency, or None when no tier contains it. #362: `qty`
+    counts units of `pieces_per_unit` pieces (the line's unit); the snapshot's prices are per that unit."""
     product = await session.get(Product, product_id)
+    tiers = tuple(tier_in_unit(t, pieces_per_unit) for t in await current_tiers(session, product_id, now))
     try:
-        tier = resolve_tier(await current_tiers(session, product_id, now), qty)
+        tier = resolve_tier(tiers, qty)
     except LookupError:
         return None
     assert product is not None
     floor = min_price_for(tier, await category_min_pct(session, product.category_code))
-    conv = convert_tier(TierPrice(tier.list_price, floor, tier.tier_id), fx)
+    conv = convert_tier(TierPrice(tier.list_price, floor, tier.tier_id, tier.pieces_per_unit), fx)
     assert conv.min_price is not None
     return QuoteLineTier(
         price_tier_id=tier.tier_id,
