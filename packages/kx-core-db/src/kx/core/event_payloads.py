@@ -119,8 +119,10 @@ class FollowUpsStopped(EventPayload):
         "quote_expired",
         "taken_over",
         "open_request",
+        "reminder_moved",
     ]
     cadence_only: bool = True
+    reminder_only: bool = False  # #378: only the reminder the buyer asked for (they moved it); the rest stays
 
 
 class NegotiationPaused(EventPayload):
@@ -494,7 +496,7 @@ class MessageStatus(EventPayload):
     contact_ref: uuid.UUID | None = None
     deal_ref: uuid.UUID | None = None
     channel: str | None = None
-    kind: str | None = None
+    kind: str | None = None  # an OutboundKind, or "buyer_reminder": the reminder the buyer asked for (#378)
 
 
 class PriceProposed(EventPayload):

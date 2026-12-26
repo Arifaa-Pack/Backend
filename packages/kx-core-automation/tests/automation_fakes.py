@@ -102,6 +102,10 @@ class FakeScheduler:
         self.calls.append(("cancel_followups", {"deal_ref": deal_ref, "cadence_only": cadence_only}))
         return sum(1 for kw in self.named("followup") if kw["action"].deal_ref == deal_ref)
 
+    async def cancel_reminder(self, deal_ref: uuid.UUID) -> int:
+        self.calls.append(("cancel_reminder", {"deal_ref": deal_ref}))
+        return 1
+
     async def schedule_optout_check(self, unclear: Any, at: datetime) -> None:
         self.calls.append(("optout_check", {"unclear": unclear, "at": at}))
 

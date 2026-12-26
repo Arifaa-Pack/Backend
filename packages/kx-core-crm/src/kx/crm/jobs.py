@@ -64,6 +64,7 @@ from kx.crm.deals import (
     winback,
 )
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals.reminder_task import reminder_by_hand
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, FxRate, StageHistory, User
 from kx.crm.models.base import SCHEMA
@@ -400,6 +401,8 @@ async def on_message_status(session: AsyncSession, deps: CrmDeps, event: Event) 
         await summary.summary_not_delivered(session, deps, deal)
     else:
         await delivery.tell_not_delivered(session, deal, p)
+        if p.kind == delivery.BUYER_REMINDER:
+            await reminder_by_hand(session, deal, told_at=p.at)  # its task is now the salesperson's
 
 
 @once("crm.requirement_summary")

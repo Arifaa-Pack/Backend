@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.deals.followups import on_quote_sent, restart_if_waiting, stop_followups
+    from kx.crm.deals.followups import on_quote_sent, pause, restart_if_waiting, stop_followups
     from kx.crm.deals.identity import (
         buyers_by_deal,
         claim_details,
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
         is_confirmed,
     )
     from kx.crm.deals.reach import stopped_channels
+    from kx.crm.deals.reminder_task import reminder_by_hand
     from kx.crm.deals.service import (
         add_note,
         contact_of,
@@ -64,7 +65,9 @@ _EXPORTS: dict[str, str] = {
     "only_a_visit": "kx.crm.deals.service",
     "on_quote_sent": "kx.crm.deals.followups",
     "open_request": "kx.crm.deals.takeover",
+    "pause": "kx.crm.deals.followups",
     "release": "kx.crm.deals.takeover",
+    "reminder_by_hand": "kx.crm.deals.reminder_task",
     "restart_if_waiting": "kx.crm.deals.followups",
     "patch_requirement": "kx.crm.deals.service",
     "requirements_of": "kx.crm.deals.service",
@@ -95,7 +98,9 @@ __all__ = [
     "on_quote_sent",
     "open_request",
     "patch_requirement",
+    "pause",
     "release",
+    "reminder_by_hand",
     "requirements_of",
     "restart_if_waiting",
     "set_next_action",

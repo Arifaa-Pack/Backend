@@ -36,7 +36,7 @@ from kx.core.followups import as_reason
 from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram, phone_region
 from kx.core.logging import get_logger
 from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
-from kx.crm._shared.buyer_channels import address_on, addresses
+from kx.crm._shared.buyer_channels import WrittenChannel, address_on, addresses
 from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import (
@@ -48,6 +48,7 @@ from kx.crm._shared.telegram_chats import (
 )
 from kx.crm.catalogue import api as catalogue
 from kx.crm.deals import identity
+from kx.crm.deals.reminder_task import NO_FOLLOW_UPS, reminder_by_hand
 from kx.crm.models import (
     Approval,
     ChangeRequest,
@@ -300,12 +301,15 @@ def has_product() -> ColumnElement[bool]:
 def only_a_visit() -> ColumnElement[bool]:
     """#367 (26 Dec, Hamthan: "hide orders without a product from the pipeline"): a chat opened it, nobody
     named a product and nobody works on it. Not in the pipeline or the counts, and closed after 30 days
-    (`empty_deals`). A deal with a salesperson (the enquiry form, one entered by hand) or with an open task
-    (the buyer asked for a person) is work, so it always shows."""
+    (`empty_deals`). A deal with a salesperson (the enquiry form, one entered by hand), with an open task
+    (the buyer asked for a person) or with a card nobody has closed (the buyer's question, #376) is work, so
+    it always shows."""
+    card = exists().where(ChangeRequest.deal_id == Deal.id, ChangeRequest.status.in_(("open", "in_progress")))
     return and_(
         Deal.owner_user_id.is_(None),
         ~has_product(),
         ~exists().where(Task.deal_id == Deal.id, Task.status == "open").correlate(Deal),
+        ~card.correlate(Deal),
     )
 
 
@@ -1484,6 +1488,7 @@ async def _merge_into(
     existing.company_id = existing.company_id or stub.company_id
     await _move_details(session, stub, existing)
     await move_telegram_chats(session, stub, existing)
+    await _move_deals(session, stub, existing)
     deal.primary_contact_id = existing.id
     deal.company_id = deal.company_id or existing.company_id
     await record(
@@ -1497,6 +1502,20 @@ async def _merge_into(
         timeline=Timeline("contact_merged", "Buyer matched an existing contact", deal.id, existing.id),
     )
     return existing
+
+
+async def _move_deals(session: AsyncSession, stub: Contact, existing: Contact) -> None:
+    """Every enquiry of the visit goes with the buyer, not only the one of this message: a buyer who named
+    three products has three deals (#371), and those left on the empty stub could reach nobody."""
+    stmt = (
+        select(Deal)
+        .where(Deal.primary_contact_id == stub.id, Deal.deleted_at.is_(None))
+        .order_by(Deal.id)
+        .with_for_update()
+    )
+    for moved in (await session.execute(stmt)).scalars():
+        moved.primary_contact_id = existing.id
+        moved.company_id = moved.company_id or existing.company_id
 
 
 async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Actor) -> ChannelLink:
@@ -1887,6 +1906,8 @@ async def move_stage(
             closed = await _close_open_work(session, deal, now)
         case _:
             pass
+    if target in NO_FOLLOW_UPS:  # automation cancels the queued messages on this event, the buyer's own too
+        await reminder_by_hand(session, deal)
     try:
         await session.flush()
     except StaleDataError as exc:
@@ -2113,15 +2134,17 @@ async def set_next_action(
     primary: bool = True,
     theme: Literal["quote_expiry"] | None = None,
     first_contact: bool = False,
+    channel: WrittenChannel | None = None,
 ) -> None:
     """Tell automation about a follow-up (it enforces the 2-in-7-days cap and buyer contact hours; one job
     per reason, D62). `primary` also records it as the deal's next action shown to the team.
-    `first_contact` (#378): the buyer asked for it, so it may be our first message on that channel."""
+    `first_contact` (#378): the buyer asked for it, so it may be our first message on that channel.
+    `channel`: the one the caller found open; else the buyer's first one."""
     contact = await contact_of(session, deal)
     kind = as_reason(reason)
     if primary:
         deal.next_action_at, deal.next_action_kind, deal.next_action_reason = due_at, "followup", reason
-    channel = followup_channel(contact)
+    channel = channel or followup_channel(contact)
     await session.flush()
     await record(
         session,

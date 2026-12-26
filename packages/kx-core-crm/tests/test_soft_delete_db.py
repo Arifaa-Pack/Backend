@@ -9,7 +9,9 @@ from decimal import Decimal as D
 import pytest
 from conftest import MD_ID, MGR_ID, SALES_ID, Seed, new_phone
 from sqlalchemy import select
+from test_flow_db import outbox
 
+from kx.core import events as ev
 from kx.core.contracts import AiRole, RequirementPatch
 from kx.core.db import Databases
 from kx.core.errors import Conflict, NotFound, RuleViolation
@@ -37,6 +39,9 @@ async def test_a_deleted_deal_is_hidden_listed_and_restored(
     )
     async with databases.transaction(CRM) as s:
         await trash.delete(s, "deal", deal_id, actor=MANAGER, reason="duplicate enquiry", now=deps.now())
+    # 27 Dec: its queued follow-ups are cancelled as well; before, the buyer still got them
+    (stopped,) = await outbox(databases, ev.DEAL_FOLLOWUPS_STOPPED, deal_id)
+    assert (stopped["reason"], stopped["cadence_only"]) == ("paused", False)
     assert await gw.resolve_deal("whatsapp", phone, None) != deal_id  # the AI never lands on it again
     async with databases.transaction(CRM) as s:
         items = await trash.deleted_items(s, "deal", 50)

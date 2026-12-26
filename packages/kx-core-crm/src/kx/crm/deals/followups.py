@@ -31,6 +31,7 @@ from kx.core.logging import get_logger
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import service as deal_svc
+from kx.crm.deals.reminder_task import reminder_by_hand
 from kx.crm.models import ChangeRequest, ChannelTakeover, Deal, Quote, QuoteSendGrant, QuoteVersion, Task
 from kx.crm.rules import next_working_day
 
@@ -160,6 +161,7 @@ async def pause(session: AsyncSession, deal: Deal, actor: Actor, now: datetime) 
     if deal.followups_paused_at is not None:
         return
     deal.followups_paused_at, deal.followups_paused_by = now, actor.user_id
+    await reminder_by_hand(session, deal)
     await session.flush()
     await record(
         session,

@@ -18,6 +18,7 @@ from kx.core.event_payloads import (
     make_event,
 )
 from kx.core.events import Outbox
+from kx.core.followups import buyer_asked
 
 # The only events automation produces (everything else it consumes).
 AutomationPayload = (
@@ -30,6 +31,13 @@ AutomationPayload = (
     | QuoteNotDelivered
     | StaffTelegramLinked
 )
+
+
+def status_kind(kind: str, idempotency_key: str) -> str:
+    """The `MessageStatus.kind` the CRM reads: a reminder the buyer asked for is told apart from our own
+    follow-ups, because somebody has to do it when it does not arrive (#378)."""
+    return "buyer_reminder" if buyer_asked(idempotency_key) else kind
+
 
 _EVENT: dict[type[AutomationPayload], tuple[str, str]] = {
     MessageReceived: (ev.MESSAGE_RECEIVED, "inbound_message"),

@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 
 from kx.automation._shared.channels import ChannelError
 from kx.automation._shared.ladder import LadderTicket
-from kx.automation._shared.outbox import emit
+from kx.automation._shared.outbox import emit, status_kind
 from kx.automation._shared.ports import MediaStore, SweepCallback, TaskScheduler
 from kx.automation._shared.settings import AutomationSettings
 from kx.automation.alerts.service import ApprovalLadder, PauseAlerts
@@ -300,7 +300,7 @@ async def expire_stuck_sending(rt: AutomationRuntime, now: datetime) -> int:
                     contact_ref=row.contact_ref,
                     deal_ref=row.deal_ref,
                     channel=channel,
-                    kind=row.kind,
+                    kind=status_kind(row.kind, row.idempotency_key),
                 ),
             )
             log.error("outbound.stuck_sending", message_id=str(row.id), kind=row.kind, channel=channel)
@@ -436,6 +436,11 @@ class JobScheduler:
         for reason in followups.CADENCE_REASONS:
             n += await self.store.cancel(dedup_key=followups.job_key(deal_ref, reason))
         return n
+
+    async def cancel_reminder(self, deal_ref: uuid.UUID) -> int:
+        """#378: only the reminder the buyer asked for: they moved it to a call or a far day, which a person
+        does. The day 2/5/10/17/24 sequence and a re-order message stay."""
+        return await self.store.cancel(dedup_key=followups.job_key(deal_ref, "custom"))
 
     async def schedule_pause_alert(self, paused: NegotiationPaused, at: datetime) -> None:
         await self.store.enqueue(

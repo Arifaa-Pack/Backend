@@ -21,7 +21,14 @@ from test_price_list_db import list_deal
 from test_units_and_cartons_db import _packed
 
 from kx.core.auth import Role
-from kx.core.contracts import AiRole, ContactPatch, DealStage, RequirementPatch, RequirementView
+from kx.core.contracts import (
+    AiRole,
+    ChangeField,
+    ContactPatch,
+    DealStage,
+    RequirementPatch,
+    RequirementView,
+)
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.settings import LogicalDb
@@ -241,6 +248,41 @@ async def test_a_past_delivery_date_is_refused_for_everyone(
         assert line.delivery_city == "Dubai"
 
 
+# ---------------------------------------------------------------- a returning buyer with several products
+@pytest.mark.parametrize("known_by", ["phone", "telegram"])
+async def test_every_enquiry_of_the_visit_goes_with_the_recognised_buyer(
+    databases: Databases, seed: Seed, deps: CrmDeps, known_by: str
+) -> None:
+    """27 Dec: a returning buyer named three products (#371: three enquiries) and then gave the phone we have.
+    Only the last enquiry moved to them; the two others stayed on an empty visitor nobody could reach."""
+    gw, phone, chat = CrmGatewayImpl(databases, deps), new_phone(), str(uuid.uuid4().int)[:10]
+    if known_by == "phone":
+        old = await gw.resolve_deal("whatsapp", phone, None)
+    else:
+        old = await gw.resolve_deal("telegram", chat, None)
+    await gw.update_requirement(old, FOIL_30, AI)
+    visitor = uuid.uuid4()
+    first = await gw.resolve_deal("web_chat", None, visitor)
+    await gw.update_requirement(first, RequirementPatch(product_text="8325 container", quantity=D(10)), AI)
+    others = [
+        await gw.open_deal(first, RequirementPatch(product_text=text, quantity=D(5)), AI)
+        for text in ("8389 container", "baking paper")
+    ]
+    if known_by == "phone":
+        await gw.set_contact(first, ContactPatch(phone=phone), AI)
+    else:
+        async with databases.transaction(CRM) as s:
+            deal = await deals.get_deal(s, first, lock=True)
+            await deals.link_telegram(s, deal, chat, Actor.system("telegram_link"))
+    async with databases.transaction(CRM) as s:
+        buyer = (await deals.get_deal(s, old)).primary_contact_id
+        assert {(await deals.get_deal(s, d)).primary_contact_id for d in (first, *others)} == {buyer}
+    listed = {o.products for o in (await gw.deal_context(first)).other_open_deals}
+    assert any("8389" in p for p in listed) and any("baking paper" in p for p in listed)
+    number = (await gw.deal_context(others[0])).number
+    assert await gw.other_deal(first, number) == others[0]  # the AI can go to it again
+
+
 # ---------------------------------------------------------------- #367 enquiries without a product
 async def test_an_enquiry_without_a_product_is_not_on_the_board(
     api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
@@ -273,8 +315,11 @@ async def test_a_buyer_who_asks_for_a_person_is_on_the_board_without_a_product(
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("web_chat", None, uuid.uuid4())
     await gw.pause_ai(deal_id, "human_requested", AI)
+    question = await gw.resolve_deal("web_chat", None, uuid.uuid4())  # 27 Dec: only our answer is missing
+    asked = ChangeField(field="question", requested="Do you hold ISO 22000?")
+    await gw.raise_change_request(question, "question", asked.requested, (asked,), AI)
     rows = (await client.get("/v1/deals", params={"limit": "100"})).json()["items"]
-    assert str(deal_id) in [r["id"] for r in rows]
+    assert {str(deal_id), str(question)} <= {r["id"] for r in rows}
 
 
 async def test_empty_enquiries_close_after_30_quiet_days(
@@ -287,17 +332,21 @@ async def test_empty_enquiries_close_after_30_quiet_days(
     form = await gw.resolve_deal("web_chat", None, uuid.uuid4())
     asked = await gw.resolve_deal("web_chat", None, uuid.uuid4())
     await gw.pause_ai(asked, "human_requested", AI)
+    card = await gw.resolve_deal("web_chat", None, uuid.uuid4())  # its question still waits for our answer
+    words = ChangeField(field="question", requested="Do you hold ISO 22000?")
+    await gw.raise_change_request(card, "question", words.requested, (words,), AI)
     await gw.set_contact(form, ContactPatch(name="Omar"), AI)
     old = datetime.now(UTC) - timedelta(days=31)
     async with databases.transaction(CRM) as s:
         await s.execute(update(m.Deal).where(m.Deal.id == form).values(owner_user_id=SALES_ID))
-        for deal_id in (hello, named, form, asked):
+        for deal_id in (hello, named, form, asked, card):
             await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values(created_at=old))
             await s.execute(update(m.TimelineEvent).where(m.TimelineEvent.deal_id == deal_id).values(at=old))
         assert await empty_deals.close_empty(s, deps) >= 1
     async with databases.transaction(CRM) as s:
-        stages = {i: (await deals.get_deal(s, i)).stage for i in (hello, named, fresh, form, asked)}
-        assert stages == {hello: "LOST", named: "NEW", fresh: "NEW", form: "NEW", asked: "NEW"}
+        kept = (named, fresh, form, asked, card)
+        stages = {i: (await deals.get_deal(s, i)).stage for i in (hello, *kept)}
+        assert stages == {hello: "LOST", **dict.fromkeys(kept, "NEW")}
         # nothing to win back three days later, and the visitor who returns gets a new one
         later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=4))
         await winback.propose(s, later)

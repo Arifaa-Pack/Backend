@@ -340,3 +340,8 @@ async def test_the_crm_stops_followups_by_event(auto_db: Any, clock: Clock) -> N
         {"deal_ref": DEAL, "cadence_only": False},
         {"deal_ref": DEAL, "cadence_only": True},
     ]
+    # 27 Dec: the buyer moved their reminder to a call: only that message is cancelled, our own days stay
+    moved = FollowUpsStopped(deal_ref=DEAL, reason="reminder_moved", cadence_only=False, reminder_only=True)
+    assert await handlers.dispatch(make_event(ev.DEAL_FOLLOWUPS_STOPPED, "deal", DEAL, moved))
+    assert scheduler.named("cancel_reminder") == [{"deal_ref": DEAL}]
+    assert len(scheduler.named("cancel_followups")) == 2

@@ -34,6 +34,7 @@ from kx.automation.outbound.service import (
 )
 from kx.core.contracts import OutboundKind, OutboundRequest
 from kx.core.errors import RuleViolation
+from kx.core.followups import message_key
 from kx.core.identity import recipient_hash
 from kx.core.settings import LogicalDb
 
@@ -293,6 +294,36 @@ async def test_followup_weekly_cap_and_window(env: Env) -> None:
     assert all(
         c["lock"] is None for c in env.scheduler.named("delivery")
     )  # future jobs never hold the thread
+
+
+async def test_a_reminder_the_buyer_asked_for_is_not_moved_by_the_weekly_cap(env: Env) -> None:
+    """#383 (27 Dec): "remind me next Monday" went out on Wednesday, because two of our own follow-ups were
+    sent that week. The day the buyer named holds; it waits only for their contact hours, and it still counts
+    for our next follow-up."""
+    env.clock.now = env.clock.now.replace(hour=16)  # 20:00 Dubai: outside 09-18
+    common = {"body": None, "template_name": "followup_1", "buyer_timezone": "Asia/Dubai"}
+    ours = [await env.service.send(req(OutboundKind.FOLLOWUP, **common)) for _ in range(2)]
+    asked_key = message_key(uuid.uuid4(), "custom", env.clock.now)
+    asked = await env.service.send(req(OutboundKind.FOLLOWUP, idempotency_key=asked_key, **common))
+    next_one = await env.service.send(req(OutboundKind.FOLLOWUP, **common))
+    slots = {r.id: r.not_before for r in await env.rows()}
+    morning = "2026-11-04T05:00:00+00:00"  # the next 09:00 in Dubai
+    assert [slots[i].isoformat() for i in (*ours, asked)] == [morning] * 3
+    assert slots[next_one].isoformat() == "2026-11-11T05:00:00+00:00"
+
+
+async def test_a_refused_buyer_reminder_says_so_and_our_own_follow_up_does_not(env: Env) -> None:
+    """#378: the CRM hands a reminder that did not go out to the salesperson, so its status names it."""
+    await env.sql(
+        "INSERT INTO suppressions VALUES ('whatsapp', :h, 'stop_keyword', now())",
+        h=recipient_hash("whatsapp", BUYER),
+    )
+    common = {"body": None, "template_name": "followup_1", "buyer_timezone": "Asia/Dubai"}
+    for key in (message_key(uuid.uuid4(), "custom", env.clock.now), "ours"):
+        with pytest.raises(RuleViolation):
+            await env.service.send(req(OutboundKind.FOLLOWUP, idempotency_key=key, **common))
+    rows = await env.sql("SELECT payload->>'kind' FROM outbox_events WHERE event_type = 'message.status.v1'")
+    assert sorted(kind for (kind,) in rows) == ["buyer_reminder", "followup"]
 
 
 async def test_staff_alert_waits_for_alert_window(env: Env) -> None:

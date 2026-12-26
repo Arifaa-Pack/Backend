@@ -20,20 +20,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import DealStage, FollowUpOutcome
 from kx.core.errors import RuleViolation
-from kx.core.event_payloads import StaffNotice
+from kx.core.event_payloads import FollowUpsStopped, StaffNotice
 from kx.core.logging import get_logger
 from kx.crm._shared import staff
 from kx.crm._shared.buyer_channels import addresses
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm.deals.reach import reach
+from kx.crm.deals.reminder_task import NO_FOLLOW_UPS, TASK_KIND, open_reminder
 from kx.crm.deals.service import contact_of, set_next_action
 from kx.crm.models import Contact, Deal, Task, User
 
 log = get_logger(__name__)
 ONE_MONTH: Final = timedelta(days=31)  # "the same day next month" always fits
-# §16: no automatic follow-up after the final quote (the salesperson has the buyer) or on a closed deal
-NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
-TASK_KIND: Final = "callback"  # the salesperson's inbox task, closed by hand
 _FAR: Final = " That is more than a month ahead, so no automatic message is set: please plan it."
+_STOPPED: Final = " They stopped our messages on every channel we have for them: please plan it."
 _OFF: Final = " Automatic follow-ups are off for this deal: please plan it."
 
 
@@ -63,29 +63,31 @@ async def buyer_asked(
         or deal.opted_out_at is not None
         or deal.followups_paused_at is not None
     )
-    by_itself = not (far or off or wish.call)
-    await _task(session, deal, contact, wish, owner, by_itself=by_itself)
+    channel = await reach(session, contact)  # a channel the buyer stopped would refuse it on the day (#147)
+    by_itself = not (far or off or wish.call or channel is None)
+    ours_before = await _task(session, deal, contact, wish, owner, by_itself=by_itself)
     if by_itself:
-        await set_next_action(session, deal, wish.due_at, wish.reason, actor, first_contact=True)
+        await set_next_action(
+            session, deal, wish.due_at, wish.reason, actor, first_contact=True, channel=channel
+        )
         return "scheduled"
+    if ours_before:
+        await _cancel_message(session, deal, actor)
     deal.next_action_at, deal.next_action_kind = wish.due_at, "call" if wish.call else "contact"
     deal.next_action_reason = wish.reason
     people = (owner, await staff.manager_user(session)) if far else (owner,)
-    why = _FAR if far else _OFF if off and not wish.call else ""
+    why = _FAR if far else "" if wish.call else _OFF if off else _STOPPED
     await _tell(session, deal, contact, wish, actor, notify=people, why=why)
     return "team_told"
 
 
 async def _task(
     session: AsyncSession, deal: Deal, contact: Contact, wish: Wish, owner: User, *, by_itself: bool
-) -> None:
-    """One open reminder per deal: the buyer who names another day moves it."""
-    task = await session.scalar(
-        select(Task)
-        .where(Task.deal_id == deal.id, Task.kind == TASK_KIND, Task.status == "open")
-        .limit(1)
-        .with_for_update()
-    )
+) -> bool:
+    """One open reminder per deal: the buyer who names another day moves it. True when the one it replaces
+    was to go out by itself."""
+    task = await open_reminder(session, deal)
+    ours_before = task is not None and bool(task.payload.get("by_itself"))
     if task is None:
         task = Task(deal_id=deal.id, kind=TASK_KIND)
         session.add(task)
@@ -97,11 +99,27 @@ async def _task(
         "by_itself": by_itself,  # our message goes out by itself: no alert when it is due
     }
     await session.flush()
+    return ours_before
+
+
+async def _cancel_message(session: AsyncSession, deal: Deal, actor: Actor) -> None:
+    """The buyer moved the reminder to a call or a far day: the message of the old day must not go out."""
+    stopped = FollowUpsStopped(
+        deal_ref=deal.id, reason="reminder_moved", cadence_only=False, reminder_only=True
+    )
+    await record(
+        session,
+        actor,
+        "deal.reminder_moved",
+        "deal",
+        deal.id,
+        emit=Emit(ev.DEAL_FOLLOWUPS_STOPPED, "deal", deal.id, stopped),
+    )
 
 
 async def announce_due(session: AsyncSession, now: datetime) -> int:
     """The salesperson hears it when the time has come for a call, or for a message the system may not send
-    by itself. Once per task (`announced` in its payload)."""
+    by itself (any more: `reminder_by_hand`). Once per task (`announced` in its payload)."""
     rows = await session.execute(
         select(Task, Deal)
         .join(Deal, Deal.id == Task.deal_id)
@@ -111,6 +129,8 @@ async def announce_due(session: AsyncSession, now: datetime) -> int:
             Task.due_at <= now,
             Task.payload["by_itself"].as_boolean().is_(False),
             Task.payload["announced"].is_(None),
+            Deal.deleted_at.is_(None),  # nobody is asked to call about a deleted enquiry
+            Deal.opted_out_at.is_(None),  # nor a buyer who asked us to stop (§8.1)
         )
         .limit(100)
         .with_for_update(skip_locked=True, of=Task)
@@ -126,7 +146,7 @@ async def announce_due(session: AsyncSession, now: datetime) -> int:
             text,
             Actor.system("reminders"),
             notify=(await staff.approver_for(session, deal),),
-            key=f"reminder-due:{task.id}",
+            key=f"reminder-due:{task.id}:{task.due_at:%Y%m%d%H%M}",  # a moved reminder is told again
         )
         done += 1
     return done

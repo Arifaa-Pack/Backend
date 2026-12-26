@@ -60,7 +60,9 @@ async def delete(
                 "a deal with an order or a payment is never deleted: cancel the order", reason="has_order"
             )
         row.ai_enabled = False
-        row.followups_paused_at = row.followups_paused_at or now
+        # the follow-ups already in the queue are cancelled too: before 27 Dec only the mark was set, so the
+        # buyer still got "any update on our quotation?" for an enquiry that no longer existed
+        await deals.pause(session, row, actor, now)
     elif kind == "contact":
         open_deal = await session.scalar(
             select(Deal.id).where(

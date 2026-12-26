@@ -18,11 +18,12 @@ from kx.core.event_payloads import MessageStatus
 from kx.crm.contacts.phone import tell_salesperson
 from kx.crm.models import Deal
 
+BUYER_REMINDER: Final = "buyer_reminder"  # #378: `MessageStatus.kind` of a reminder the buyer asked for
 _OURS: Final = frozenset({"blocked", "cancelled"})
 _NEVER_LEFT: Final = ("blocked:", "cancelled:", "not_sent:")
 _PRICED: Final = frozenset({"quote", "final_quote", "counter_offer"})
-# The messages somebody counts on. Not a follow-up or a reorder message (nobody waits for them), nor the
-# confirmation of a stop
+# The messages somebody counts on. Not one of our own follow-ups or a reorder message (nobody waits for them),
+# nor the confirmation of a stop
 _WHAT: Final[dict[str, str]] = {
     "quote": "the quotation",
     "final_quote": "the final quotation",
@@ -32,6 +33,7 @@ _WHAT: Final[dict[str, str]] = {
     "summary_pdf": "the Requirement Summary",
     "order_update": "the order update",
     "notification": "our message",
+    BUYER_REMINDER: "the reminder the buyer asked for",
 }
 _WHERE: Final[dict[str, str]] = {"whatsapp": "on WhatsApp", "telegram": "on Telegram", "email": "by email"}
 # our own gate's reasons (`kx.core.causes` has the technical words and the fix, for the log)
@@ -69,8 +71,8 @@ def plain_reason(ending: str, reason: str | None, channel: str) -> str:
 
 async def tell_not_delivered(session: AsyncSession, deal: Deal, p: MessageStatus) -> None:
     """The buyer did not get this message: the salesperson hears which one, on which channel, and why. A
-    message the buyer's own stop held back is not told (§8.1: the stop is on the deal), except a quotation:
-    whoever approved it believes it went out."""
+    message the buyer's own stop held back is not told (§8.1: the stop is on the deal), except a quotation
+    (whoever approved it believes it went out) and a reminder the buyer asked for (somebody has to do it)."""
     what = _WHAT.get(p.kind or "")
     if what is None:
         return
@@ -79,7 +81,7 @@ async def tell_not_delivered(session: AsyncSession, deal: Deal, p: MessageStatus
     if p.kind in _PRICED:
         if channel == "whatsapp" and ending == p.status:
             return  # it left: the D32 check sends the same quotation by email, or tells the salesperson
-    elif reason == "opt_out":
+    elif reason == "opt_out" and p.kind != BUYER_REMINDER:
         return
     where = _WHERE.get(channel, "")
     await tell_salesperson(

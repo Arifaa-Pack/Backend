@@ -19,16 +19,26 @@ from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 from test_approvals_db import sara_deal
 from test_flow_db import SARA, approve_and_send, outbox
+from test_not_delivered_db import email_of, report, stop, unreached
 
 from kx.core import events as ev
 from kx.core.auth import Role
-from kx.core.contracts import AiRole, ChangeField, ContactPatch, RequirementPatch, TeamQuestion
+from kx.core.contracts import (
+    AiRole,
+    ChangeField,
+    ContactPatch,
+    DealStage,
+    RequirementPatch,
+    TeamQuestion,
+)
 from kx.core.db import Databases
 from kx.core.errors import Conflict, RuleViolation
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
+from kx.crm._shared.journal import Actor
 from kx.crm.change_requests import service as change_requests
-from kx.crm.deals import reminders, takeover
+from kx.crm.contacts import consent
+from kx.crm.deals import followups, reminders, takeover
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
@@ -36,6 +46,7 @@ from kx.crm.gateway import CrmGatewayImpl
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("price_list")]
 CRM = LogicalDb.CRM
 AI = AiRole.LEAD_QUALIFICATION
+SARA_ACTOR = Actor.user(SARA)
 CAPACITY = "What is your monthly capacity?"
 ANSWER = "We make about two million pieces a month."
 
@@ -156,6 +167,110 @@ async def test_a_call_and_a_far_reminder_are_told_to_people(databases: Databases
     assert await _due_alerts(databases, deal_id, far - timedelta(minutes=1)) == 0
     assert await _due_alerts(databases, deal_id, far + timedelta(minutes=1)) == 1  # the day has come
     assert await _due_alerts(databases, deal_id, far + timedelta(minutes=6)) == 0  # once
+
+
+async def test_a_reminder_moved_to_a_call_cancels_the_message_of_the_old_day(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec: "write to me on Tuesday", then "no, call me instead": the message still went out on Tuesday."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    now = datetime.now(UTC)
+    assert await gw.schedule_follow_up(deal_id, now + timedelta(days=5), "decide") == "scheduled"
+    assert await outbox(databases, ev.DEAL_FOLLOWUPS_STOPPED, deal_id) == []
+    assert await gw.schedule_follow_up(deal_id, now + timedelta(days=3), "decide", call=True) == "team_told"
+    (stopped,) = await outbox(databases, ev.DEAL_FOLLOWUPS_STOPPED, deal_id)
+    assert (stopped["reminder_only"], stopped["reason"]) == (True, "reminder_moved")  # our own days stay
+    assert await gw.schedule_follow_up(deal_id, now + timedelta(days=4), "decide", call=True) == "team_told"
+    assert len(await outbox(databases, ev.DEAL_FOLLOWUPS_STOPPED, deal_id)) == 1  # no message left to cancel
+
+
+async def test_the_salesperson_hears_every_new_day_of_the_same_reminder(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec: the call on Monday was not answered and moved to Thursday. Thursday's alert had Monday's key,
+    so it was dropped as a repeat."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    monday, thursday = (datetime.now(UTC) + timedelta(days=d) for d in (2, 5))
+    keys = []
+    for due in (monday, thursday):
+        await gw.schedule_follow_up(deal_id, due, "discuss lids", call=True)
+        assert await _due_alerts(databases, deal_id, due + timedelta(minutes=1)) == 1
+        keys.append((await outbox(databases, ev.STAFF_NOTICE, deal_id))[-1]["key"])
+    assert len(set(keys)) == 2
+
+
+async def test_nobody_is_asked_to_call_about_a_deleted_or_stopped_deal(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    due = datetime.now(UTC) + timedelta(days=2)
+    for gone in ("deleted_at", "opted_out_at"):
+        deal_id = await sara_deal(databases, deps)
+        await gw.schedule_follow_up(deal_id, due, "discuss lids", call=True)
+        async with databases.transaction(CRM) as s:
+            await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values({gone: datetime.now(UTC)}))
+        assert await _due_alerts(databases, deal_id, due + timedelta(minutes=1)) == 0
+
+
+async def test_a_reminder_goes_on_a_channel_the_buyer_did_not_stop(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec: the AI promised a message on WhatsApp, which the buyer had stopped; on the day it was refused
+    and nobody knew (#147: a stop counts only on the channel it was said on)."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    await stop(databases, deal_id, "whatsapp")
+    due = datetime.now(UTC) + timedelta(days=3)
+    assert await gw.schedule_follow_up(deal_id, due, "check with the boss") == "team_told"
+    notice = (await outbox(databases, ev.STAFF_NOTICE, deal_id))[-1]
+    assert "stopped our messages on every channel" in notice["text"]
+    email = await email_of(databases, deps, deal_id)
+    assert await gw.schedule_follow_up(deal_id, due, "check with the boss") == "scheduled"
+    event = (await outbox(databases, ev.DEAL_NEXT_ACTION_SET, deal_id))[-1]
+    assert (event["preferred_channel"], event["address"]) == ("email", email)
+
+
+async def test_a_reminder_that_did_not_arrive_becomes_the_salespersons(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec: the buyer was promised a message; when it is refused the salesperson hears it, once."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    due = datetime.now(UTC) + timedelta(days=3)
+    assert await gw.schedule_follow_up(deal_id, due, "check with the boss") == "scheduled"
+    await report(databases, deps, deal_id, "whatsapp", "followup", "blocked:template")  # our own: no alert
+    assert await unreached(databases, deal_id) == []
+    await report(databases, deps, deal_id, "whatsapp", "buyer_reminder", "blocked:opt_out")
+    (task,) = await unreached(databases, deal_id)
+    assert "the reminder the buyer asked for on WhatsApp did not arrive" in task.payload["why"]
+    (asked,) = await _tasks(databases, deal_id)
+    assert (asked.status, asked.payload["by_itself"]) == ("open", False)
+    assert await _due_alerts(databases, deal_id, due + timedelta(minutes=5)) == 0  # told already
+
+
+@pytest.mark.parametrize("how", ["paused", "unclear_stop", "closed"])
+async def test_a_reminder_whose_message_was_cancelled_is_told_when_it_is_due(
+    databases: Databases, deps: CrmDeps, how: str
+) -> None:
+    """27 Dec: a pause, an unclear stop or a closed deal cancels every queued message, the buyer's own too.
+    The day the buyer named then passed in silence."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    due = datetime.now(UTC) + timedelta(days=3)
+    assert await gw.schedule_follow_up(deal_id, due, "check with the boss") == "scheduled"
+    async with databases.transaction(CRM) as s:
+        deal = await deals.get_deal(s, deal_id, lock=True)
+        if how == "paused":
+            await followups.pause(s, deal, SARA_ACTOR, deps.now())
+        elif how == "unclear_stop":
+            await consent.flag_unclear_stop(s, deps, deal, words="not now", live=True, actor=SARA_ACTOR)
+        else:
+            await deals.move_stage(
+                s, deal, DealStage.LOST, SARA_ACTOR, now=deps.now(), lost_reason="price_too_high"
+            )
+    assert await _due_alerts(databases, deal_id, due + timedelta(minutes=5)) == 1
 
 
 async def test_when_follow_ups_are_off_the_salesperson_is_told_instead(

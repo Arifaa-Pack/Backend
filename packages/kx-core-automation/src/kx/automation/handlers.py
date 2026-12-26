@@ -229,7 +229,10 @@ class EventHandlers:
         """D63: the CRM stopped the deal's follow-ups (a manual pause, a buyer reply with no fresh sequence
         left, a deal no longer waiting for the buyer)."""
         p = parse_payload(event, FollowUpsStopped)
-        cancelled = await self.scheduler.cancel_followups(p.deal_ref, cadence_only=p.cadence_only)
+        if p.reminder_only:
+            cancelled = await self.scheduler.cancel_reminder(p.deal_ref)
+        else:
+            cancelled = await self.scheduler.cancel_followups(p.deal_ref, cadence_only=p.cadence_only)
         log.info("followups.stopped", deal_ref=str(p.deal_ref), reason=p.reason, cancelled=cancelled)
 
     async def _negotiation_paused(self, _: AsyncSession, event: Event) -> None:

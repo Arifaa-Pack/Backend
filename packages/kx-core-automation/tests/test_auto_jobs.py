@@ -196,6 +196,9 @@ async def test_every_followup_day_stays_scheduled_and_opt_out_cancels_all(
     assert sorted(j.args["action"]["reason"] for j in pending if j.args["action"]) == sorted(
         reason_for_day(d) for d in FOLLOWUP_DAYS
     )
+    asked = action(deal, 2).model_copy(update={"reason": "custom"})  # #378: the buyer's own reminder
+    await scheduler.schedule_followup(asked, NOW + timedelta(days=6))
+    assert await scheduler.cancel_reminder(deal) == 1  # they moved it: our own days stay
     assert await scheduler.cancel_followups(deal) == 6  # §8.1 step 2: all five + the old-key job
     left = [j for j in await rows(databases, FOLLOWUP) if j.status == "todo"]
     assert [j.dedup_key for j in left] == [f"followup:{other}:followup_d2"]  # another deal untouched

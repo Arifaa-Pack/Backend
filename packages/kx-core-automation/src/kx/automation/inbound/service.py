@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.automation._shared.outbox import emit
+from kx.automation._shared.outbox import emit, status_kind
 from kx.automation._shared.settings import TelegramSettings
 from kx.automation.email.channel import InboundEmail
 from kx.automation.email.feedback import MailFeedback, candidate_ids
@@ -460,6 +460,7 @@ async def advance_status(
                     OutboundMessage.contact_ref,
                     OutboundMessage.deal_ref,
                     OutboundMessage.kind,
+                    OutboundMessage.idempotency_key,
                     ChannelAccount.channel,
                 )
                 .join(ChannelAccount, ChannelAccount.id == OutboundMessage.channel_account_id)
@@ -476,7 +477,7 @@ async def advance_status(
                 at=at,
                 contact_ref=who.contact_ref if who else None,
                 deal_ref=who.deal_ref if who else None,
-                kind=who.kind if who else None,
+                kind=status_kind(who.kind, who.idempotency_key) if who else None,
                 channel=who.channel if who else None,
             ),
         )

@@ -64,7 +64,7 @@ from kx.core.contracts import (
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import MessageStatus, QuoteNotDelivered
-from kx.core.followups import MAX_PER_WEEK
+from kx.core.followups import MAX_PER_WEEK, buyer_asked
 from kx.core.identity import new_id, normalise_address, priced_content_sha256, recipient_hash, sha256_hex
 from kx.core.logging import bind_ids, bound_ids, content, get_logger
 from kx.core.settings import LogicalDb
@@ -479,11 +479,17 @@ class OutboundService:
             return opens if opens > now else None
         if request.kind not in PROACTIVE_KINDS:
             return None
+        window = self._settings.followup_window(request.buyer_timezone)
+        if buyer_asked(request.idempotency_key):
+            # #383 (27 Dec): the buyer named this day, so the "2 in 7 days" cap of our own follow-ups (§16)
+            # never moves it; it still counts for the next ones, and still waits for the contact hours
+            opens = window.next_open(now)
+            return opens if opens > now else None
         await advisory_lock(s, f"followup:{p.rhash}")  # two schedulers must not both take the last slot
         slot = next_followup_slot(
             now,
             await self._proactive_times(s, p.address, now),
-            self._settings.followup_window(request.buyer_timezone),
+            window,
             MAX_PER_WEEK,
         )
         return slot if slot > now else None

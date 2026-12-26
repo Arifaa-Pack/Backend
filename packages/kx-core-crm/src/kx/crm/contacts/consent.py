@@ -27,6 +27,7 @@ from kx.crm._shared import staff, trash
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import buyer_hashes
+from kx.crm.deals import api as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Consent, Contact, Deal, Task
 from kx.crm.rules import OPEN_STAGES
@@ -282,8 +283,8 @@ async def _hide_for_deletion(
     the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays."""
     now = deps.now()
     erase_at = now + timedelta(days=ERASE_DAYS)
-    deals = select(Deal).where(Deal.primary_contact_id == contact.id, Deal.deleted_at.is_(None))
-    for deal in (await session.execute(deals)).scalars().all():
+    theirs = select(Deal).where(Deal.primary_contact_id == contact.id, Deal.deleted_at.is_(None))
+    for deal in (await session.execute(theirs)).scalars().all():
         await trash.soft_delete(session, "deal", deal, actor=actor, reason=trash.DELETION_REASON, now=now)
     if contact.deleted_at is None:
         await trash.soft_delete(
@@ -313,6 +314,7 @@ async def flag_unclear_stop(
             )
         )
         await session.flush()
+    await deals.reminder_by_hand(session, deal)  # its message is cancelled with the other follow-ups
     answer_by = now + settings.optout_unclear_answer if live else None
     await record(
         session,

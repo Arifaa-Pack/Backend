@@ -18,6 +18,7 @@ from kx.automation.models import ChannelAccount, Thread
 from kx.core.contracts import FollowUpWriter, MessageSender, OutboundKind, OutboundRequest
 from kx.core.db import Databases
 from kx.core.event_payloads import DealNextActionSet
+from kx.core.followups import message_key
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.core.texts import TEXTS
@@ -64,7 +65,7 @@ class FollowUps:
                 contact_ref=action.contact_ref,
                 buyer_timezone=action.buyer_timezone,
                 requested_by="system:followup",
-                idempotency_key=f"followup:{action.deal_ref}:{action.reason}:{action.due_at:%Y%m%d}",
+                idempotency_key=message_key(action.deal_ref, action.reason, action.due_at),
             ),
         )
 

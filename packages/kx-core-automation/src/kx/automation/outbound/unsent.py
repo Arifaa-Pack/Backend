@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final, Literal
 
+from kx.automation._shared.outbox import status_kind
 from kx.automation.models import OutboundMessage
 from kx.core.contracts import PRICED_KINDS, OutboundKind, OutboundRequest
 from kx.core.event_payloads import MessageStatus, QuoteNotDelivered
@@ -43,6 +44,7 @@ class Unsent:
     subject: str | None
     pdf_s3_key: str | None
     content_sha256: str | None
+    idempotency_key: str
 
     @classmethod
     def of_request(cls, request: OutboundRequest, message_ref: uuid.UUID) -> Unsent:
@@ -57,6 +59,7 @@ class Unsent:
             subject=request.subject,
             pdf_s3_key=request.media_s3_key,
             content_sha256=request.content_sha256,
+            idempotency_key=request.idempotency_key,
         )
 
     @classmethod
@@ -72,6 +75,7 @@ class Unsent:
             subject=row.subject,
             pdf_s3_key=row.media_s3_key,
             content_sha256=row.content_sha256,
+            idempotency_key=row.idempotency_key,
         )
 
     def event(self, ending: Ending, why: str, at: datetime) -> MessageStatus | QuoteNotDelivered:
@@ -104,5 +108,5 @@ class Unsent:
             contact_ref=self.contact_ref,
             deal_ref=self.deal_ref,
             channel=self.channel,
-            kind=self.kind.value,
+            kind=status_kind(self.kind.value, self.idempotency_key),
         )

@@ -150,6 +150,13 @@ class Scheduler:
         ]
         return before - len(self.followups)
 
+    async def cancel_reminder(self, deal_ref: uuid.UUID) -> int:
+        before = len(self.followups)
+        self.followups = [
+            (a, at) for a, at in self.followups if (a.deal_ref, a.reason) != (deal_ref, "custom")
+        ]
+        return before - len(self.followups)
+
     async def schedule_optout_check(self, unclear: Any, at: datetime) -> None:
         self.optout_checks.append((unclear, at))
 

@@ -71,6 +71,18 @@ def job_key(deal_ref: uuid.UUID, reason: str) -> str:
     return f"followup:{deal_ref}:{reason}"
 
 
+def message_key(deal_ref: uuid.UUID, reason: str, due_at: datetime) -> str:
+    """The idempotency key of the follow-up message itself: one per deal, reason and day."""
+    return f"{job_key(deal_ref, reason)}:{due_at:%Y%m%d}"
+
+
+def buyer_asked(idempotency_key: str) -> bool:
+    """#378: the message is the reminder the buyer asked for ("call me on the 12th"), not our own sequence.
+    Read from its key, so it holds for a stored message as well as for one still being sent."""
+    parts = idempotency_key.split(":")
+    return len(parts) == 4 and parts[0] == "followup" and parts[2] == "custom"
+
+
 def job_prefix(deal_ref: uuid.UUID) -> str:
     """Cancels every follow-up of a deal. No trailing colon, so jobs written before 1 Dec under the old
     single key `followup:<deal>` are cancelled too (a UUID has a fixed length: no other deal matches)."""
