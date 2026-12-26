@@ -33,45 +33,21 @@ from kx.core.errors import NotFound, RuleViolation, Unavailable
 from kx.core.event_payloads import StaffNotice, WinbackDue
 from kx.core.price_guard import check_prices
 from kx.crm._shared import access, staff
-from kx.crm._shared.buyer_channels import WrittenChannel, address_on
+from kx.crm._shared.buyer_channels import WRITTEN_CHANNELS, WrittenChannel, address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.company import api as company_svc
+from kx.crm.deals.reach import reach, stopped_channels
 from kx.crm.deals.service import contact_of, has_product
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Consent, Contact, Deal, Task, User
+from kx.crm.models import Contact, Deal, Task, User
 
 KIND: Final = "winback"
 WINBACK_AFTER: Final = timedelta(days=3)
 WINBACK_UNTIL: Final = timedelta(days=10)
 TEXT_CHARS: Final = 1000
-_ORDER: Final[tuple[WrittenChannel, ...]] = ("telegram", "whatsapp", "email")  # as the follow-ups (#127)
 _ACTOR: Final = Actor.system("winback")
 
 Status = Literal["drafting", "ready", "write", "sent", "skipped"]
-
-
-async def stopped_channels(session: AsyncSession, contact_id: uuid.UUID) -> set[str]:
-    """The channels whose latest consent record is a stop (#147: a stop counts only where it was said)."""
-    rows = (
-        await session.execute(
-            select(Consent.channel, Consent.status)
-            .where(Consent.contact_id == contact_id)
-            .order_by(Consent.at, Consent.id)
-        )
-    ).all()
-    latest = {channel: status for channel, status in rows}  # the newest record of each channel wins
-    return {channel for channel, status in latest.items() if status == "revoked"}
-
-
-async def reach(session: AsyncSession, contact: Contact) -> WrittenChannel | None:
-    """The buyer's first written channel that still reaches them: their preference, then Telegram, WhatsApp,
-    email (the follow-ups' order); None when every channel is stopped or has no address."""
-    stopped = await stopped_channels(session, contact.id)
-    preferred = next((c for c in _ORDER if c == contact.preferred_channel), None)
-    for channel in ((preferred,) if preferred else ()) + _ORDER:
-        if channel not in stopped and address_on(contact, channel):
-            return channel
-    return None
 
 
 async def propose(session: AsyncSession, deps: CrmDeps, now: datetime | None = None) -> int:
@@ -280,7 +256,7 @@ async def send(session: AsyncSession, deps: CrmDeps, deal: Deal, p: Principal, *
     _no_amounts(message, deal.currency)
     contact = await contact_of(session, deal)
     channel = (task.payload or {}).get("channel")
-    if channel not in _ORDER or channel in await stopped_channels(session, contact.id):
+    if channel not in WRITTEN_CHANNELS or channel in await stopped_channels(session, contact.id):
         channel = await reach(session, contact)
     if channel is None or not (address := address_on(contact, channel)):
         raise RuleViolation("no channel reaches this buyer any more", reason="no_address")

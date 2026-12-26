@@ -619,6 +619,15 @@ _define(
     ar="تابع محادثتنا على الموقع من حيث توقفت: {url}",
 )
 _define(
+    "buyer.enquiry_subject",
+    "buyer",
+    "Your enquiry {number}",
+    "#382 (27 Dec): the subject of an email the AI starts itself (our team's answer to a question, a special "
+    "price) to a buyer who has not emailed us; a reply keeps the buyer's own subject. {number} = the enquiry "
+    "reference ID.",
+    ar="استفسارك رقم {number}",
+)
+_define(
     "buyer.quote_subject",
     "buyer",
     "Quotation {number} from {seller}",

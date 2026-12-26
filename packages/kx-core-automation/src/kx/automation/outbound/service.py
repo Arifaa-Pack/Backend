@@ -6,7 +6,8 @@
 1. idempotency: a replayed `idempotency_key` returns the original message id, nothing else happens;
 2. kill switch and per-recipient rate limit: transient refusals, nothing recorded, caller may retry;
 3. suppression, WhatsApp 24 h window, send grant: permanent refusals, recorded as a `blocked` row
-   (when the DDL allows) plus a MESSAGE_STATUS event the CRM writes to its audit log;
+   (when the DDL allows), and the CRM hears that nothing left (`outbound.unsent`, #382): it sends an
+   approved chat quotation by email instead, or tells the salesperson;
 4. contact hours: alerts to staff wait for 08:00-22:00 Dubai, follow-ups for 09:00-18:00 buyer time
    and the weekly cap;
 5. insert `queued` row, commit, enqueue delivery (ordered per thread via the job store's lock key).
@@ -27,7 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, Final, Literal, Protocol
+from typing import Final, Literal, Protocol
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -48,11 +49,18 @@ from kx.automation.models import (
 )
 from kx.automation.outbound.contact_hours import WEEK, next_followup_slot
 from kx.automation.outbound.ratelimit import Bucket, Decision
+from kx.automation.outbound.unsent import Unsent
 from kx.automation.repo import ThreadRef, advisory_lock, channel_account, suppressed_since, upsert_thread
 from kx.automation.telegram.channel import PROVIDER as TELEGRAM_PROVIDER
 from kx.automation.whatsapp.channel import DocumentRef
 from kx.core.causes import with_why
-from kx.core.contracts import PRICED_KINDS, GrantConsumer, OutboundKind, OutboundRequest
+from kx.core.contracts import (
+    PRICED_KINDS,
+    TRANSIENT_REFUSALS,
+    GrantConsumer,
+    OutboundKind,
+    OutboundRequest,
+)
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import MessageStatus, QuoteNotDelivered
@@ -228,7 +236,19 @@ class OutboundService:
                         reason=exc.extra.get("reason"),
                         **with_why({}, exc),
                     )
+                    await self._announce_refusal(request, str(exc.extra.get("reason")))
                 raise
+
+    async def _announce_refusal(self, request: OutboundRequest, reason: str) -> None:
+        """#382 (27 Dec): a message to a buyer refused before it was stored (no account for the channel, a
+        template that is not approved ...) is final too, and was only a log line: the CRM hears it like a
+        stored block. Not a refusal the caller tries again. The reference comes from the idempotency key, so
+        a caller that runs twice reports the same message."""
+        if reason in TRANSIENT_REFUSALS or _refusal_seen(request):
+            return
+        message_ref = uuid.uuid5(uuid.NAMESPACE_OID, request.idempotency_key)
+        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
+            await emit(s, Unsent.of_request(request, message_ref).event("blocked", reason, self._now()))
 
     async def _send(self, request: OutboundRequest) -> uuid.UUID:
         if (existing := await self._existing(request.idempotency_key)) is not None:
@@ -255,8 +275,16 @@ class OutboundService:
                 address=address,
                 country=request.buyer_country,
             )
+            # #382 (27 Dec): a notice to our own staff puts no deal on the staff member's thread. It did, so
+            # an answer the AI started for that deal went to the salesperson instead of the buyer, and a staff
+            # member's reply to the notice was read as the buyer's message on that deal
+            to_staff = request.kind in STAFF_KINDS
             thread = await upsert_thread(
-                s, account, address, contact_ref=request.contact_ref, deal_ref=request.deal_ref
+                s,
+                account,
+                address,
+                contact_ref=None if to_staff else request.contact_ref,
+                deal_ref=None if to_staff else request.deal_ref,
             )
             template = await self._template(s, request)
             await self._template_cap(request, template)
@@ -281,17 +309,8 @@ class OutboundService:
             )
             if stored is not None and stored != message_id:
                 return stored  # lost an idempotency race: the winner's id
-            if reason:
-                await emit(
-                    s,
-                    MessageStatus(
-                        message_ref=message_id,
-                        status="failed",
-                        provider_message_id=None,
-                        error=f"blocked:{reason}",
-                        at=self._now(),
-                    ),
-                )
+            if reason and not _refusal_seen(request):
+                await emit(s, Unsent.of_request(request, message_id).event("blocked", reason, self._now()))
         if reason:
             log.warning(
                 "outbound.blocked", message_id=str(message_id), reason=reason, kind=request.kind.value
@@ -569,11 +588,11 @@ class OutboundService:
                 error=exc.detail,
                 **with_why({}, exc),
             )
-            await self._finish(message_id, "failed", None, exc.detail)
+            await self._failed(row, channel, exc.detail)
             return
         except Exception as exc:
             log.exception("outbound.failed", outbound_id=str(message_id), kind=row.kind)
-            await self._finish(message_id, "failed", None, type(exc).__name__)
+            await self._failed(row, channel, type(exc).__name__)
             raise
         log.info(
             "outbound.sent",
@@ -584,7 +603,7 @@ class OutboundService:
             ms=round((time.perf_counter() - started) * 1000),
         )
         log.debug("outbound.body", **content(subject=row.subject, body=row.body))
-        await self._finish(message_id, "sent", provider_id, None)
+        await self._sent(message_id, provider_id)
         if template is not None and channel == "whatsapp" and self._spend is not None:
             await self._spend.add("wa_templates", Decimal(1))  # D34: every template sent costs money
         if channel == "whatsapp" and row.kind in {k.value for k in PRICED_KINDS} and row.grant_ref:
@@ -613,14 +632,14 @@ class OutboundService:
             row, channel = found
             if await self._kill.engaged(channel):  # the switch also stops what was already queued
                 log.warning("outbound.cancelled", outbound_id=str(message_id), reason="kill_switch")
-                await self._mark(s, row, "cancelled", block_reason="kill_switch")
+                await self._mark(s, row, channel, "cancelled", block_reason="kill_switch")
                 return None
             if not (await self._limiter.take("channel", channel, self._channel_bucket)).allowed:
                 raise TransientDeliveryError("channel rate limit")
             template = await s.get(MessageTemplate, row.template_id) if row.template_id else None
             if channel == "whatsapp" and template is None and not await self._thread_open(s, row):
                 log.warning("outbound.blocked", outbound_id=str(message_id), reason="window_closed")
-                await self._mark(s, row, "blocked", block_reason="window_closed")
+                await self._mark(s, row, channel, "blocked", block_reason="window_closed")
                 return None
             row.status, row.sending_at = "sending", self._now()  # D6: the stuck-send sweep reads sending_at
             in_reply_to = None
@@ -732,40 +751,55 @@ class OutboundService:
                 .values(status=status, error=error)
             )
 
-    async def _finish(
-        self, message_id: uuid.UUID, status: OutboundStatus, provider_id: str | None, error: str | None
-    ) -> None:
+    async def _sent(self, message_id: uuid.UUID, provider_id: str) -> None:
         now = self._now()
-        values: dict[str, Any] = {"status": status, "provider_message_id": provider_id, "error": error}
-        if status == "sent":
-            values["sent_at"] = now
         async with self._db.transaction(LogicalDb.AUTOMATION) as s:
-            await s.execute(update(OutboundMessage).where(OutboundMessage.id == message_id).values(**values))
+            await s.execute(
+                update(OutboundMessage)
+                .where(OutboundMessage.id == message_id)
+                .values(status="sent", provider_message_id=provider_id, error=None, sent_at=now)
+            )
             await emit(
                 s,
-                MessageStatus(
-                    message_ref=message_id,
-                    status="sent" if status == "sent" else "failed",
-                    provider_message_id=provider_id,
-                    error=error,
-                    at=now,
-                ),
+                MessageStatus(message_ref=message_id, status="sent", provider_message_id=provider_id, at=now),
             )
 
+    async def _failed(self, row: OutboundMessage, channel: str, error: str) -> None:
+        """The provider refused it for good: the CRM hears it with the deal and the buyer (#382: it was a
+        status nobody could place, so nobody heard that the buyer got nothing)."""
+        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
+            await s.execute(
+                update(OutboundMessage)
+                .where(OutboundMessage.id == row.id)
+                .values(status="failed", provider_message_id=None, error=error)
+            )
+            if row.kind not in {k.value for k in STAFF_KINDS}:
+                await emit(s, Unsent.of_row(row, channel).event("not_sent", error, self._now()))
+
     async def _mark(
-        self, s: AsyncSession, row: OutboundMessage, status: OutboundStatus, *, block_reason: str
+        self,
+        s: AsyncSession,
+        row: OutboundMessage,
+        channel: str,
+        status: Literal["blocked", "cancelled"],
+        *,
+        block_reason: str,
     ) -> None:
+        """A queued message stopped at the last moment (the kill switch, a window that closed meanwhile)."""
         row.status, row.block_reason = status, block_reason
-        await emit(
-            s,
-            MessageStatus(
-                message_ref=row.id,
-                status="failed",
-                provider_message_id=None,
-                error=f"{status}:{block_reason}",
-                at=self._now(),
-            ),
-        )
+        if row.kind not in {k.value for k in STAFF_KINDS}:
+            await emit(s, Unsent.of_row(row, channel).event(status, block_reason, self._now()))
+
+
+def _refusal_seen(request: OutboundRequest) -> bool:
+    """#382: refused at the gate, these need no word to the CRM: a notice to our own staff is not a message to
+    a buyer, a staff member who writes to a buyer reads the refusal on the screen, and the handler of a
+    WhatsApp Requirement Summary reports it itself (the CRM then sends the summary by email)."""
+    return (
+        request.kind in STAFF_KINDS
+        or request.kind is OutboundKind.STAFF_REPLY
+        or (request.kind is OutboundKind.SUMMARY_PDF and request.channel == "whatsapp")
+    )
 
 
 def _recipient(request: OutboundRequest) -> tuple[str, str]:

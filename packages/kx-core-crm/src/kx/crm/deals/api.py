@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         expired_details,
         is_confirmed,
     )
+    from kx.crm.deals.reach import stopped_channels
     from kx.crm.deals.service import (
         add_note,
         contact_of,
@@ -42,7 +43,6 @@ if TYPE_CHECKING:
         taken_over,
     )
     from kx.crm.deals.views import deal_detail, visible_to
-    from kx.crm.deals.winback import stopped_channels
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
@@ -70,7 +70,7 @@ _EXPORTS: dict[str, str] = {
     "requirements_of": "kx.crm.deals.service",
     "set_next_action": "kx.crm.deals.service",
     "stop_followups": "kx.crm.deals.followups",
-    "stopped_channels": "kx.crm.deals.winback",
+    "stopped_channels": "kx.crm.deals.reach",
     "take_over": "kx.crm.deals.takeover",
     "taken_over": "kx.crm.deals.takeover",
     "visible_to": "kx.crm.deals.views",

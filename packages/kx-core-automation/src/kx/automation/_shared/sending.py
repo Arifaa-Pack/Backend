@@ -7,15 +7,13 @@ import uuid
 from typing import Final
 
 from kx.core.causes import with_why
-from kx.core.contracts import MessageSender, OutboundRequest
+from kx.core.contracts import TRANSIENT_REFUSALS, MessageSender, OutboundRequest
 from kx.core.errors import RuleViolation
 from kx.core.logging import get_logger
 
 log = get_logger(__name__)
 
-# OutboundService refusals that clear by themselves (switch turned back on, bucket refilled): callers may
-# retry. Defined here, in the shared send step, so the step needs nothing from the outbound slice.
-TRANSIENT_REASONS: Final = frozenset({"kill_switch", "rate_limited", "spend_cap"})
+TRANSIENT_REASONS: Final = TRANSIENT_REFUSALS  # callers may retry: the shared contract's list
 
 
 async def _send_or_skip(sender: MessageSender, request: OutboundRequest) -> uuid.UUID | None:

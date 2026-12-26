@@ -23,7 +23,7 @@ from kx.core.errors import RuleViolation
 from kx.core.event_payloads import StaffNotice
 from kx.core.logging import get_logger
 from kx.crm._shared import staff
-from kx.crm._shared.buyer_channels import address_on
+from kx.crm._shared.buyer_channels import addresses
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.deals.service import contact_of, set_next_action
 from kx.crm.models import Contact, Deal, Task, User
@@ -33,7 +33,6 @@ ONE_MONTH: Final = timedelta(days=31)  # "the same day next month" always fits
 # §16: no automatic follow-up after the final quote (the salesperson has the buyer) or on a closed deal
 NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 TASK_KIND: Final = "callback"  # the salesperson's inbox task, closed by hand
-_WRITTEN: Final = ("telegram", "whatsapp", "email")
 _FAR: Final = " That is more than a month ahead, so no automatic message is set: please plan it."
 _OFF: Final = " Automatic follow-ups are off for this deal: please plan it."
 
@@ -55,7 +54,7 @@ async def buyer_asked(
     if wish.due_at <= now:
         raise RuleViolation("that time has already passed", reason="past_time")
     contact = await contact_of(session, deal)
-    if not any(address_on(contact, c) for c in _WRITTEN):
+    if not addresses(contact):
         return "no_address"
     owner = await staff.approver_for(session, deal)
     far = wish.due_at > now + ONE_MONTH

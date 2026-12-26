@@ -15,7 +15,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, Final
 
@@ -638,7 +638,9 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             databases=dbs,
             service=agent_service,
             sender=outbound,
-            addresses=ThreadAddressBook(dbs),
+            addresses=ThreadAddressBook(
+                dbs, gateway, whatsapp_window=timedelta(hours=auto_s.whatsapp.session_hours)
+            ),
             indexer=indexer,
             checkpointer=checkpointer,
             burst=ThreadBurst(dbs) if s.reply_merge_seconds > 0 else None,  # merge quick buyer messages

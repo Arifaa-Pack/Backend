@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from datetime import datetime, timedelta
-from typing import Final, Literal
+from typing import Literal
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,29 +21,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
 from kx.core.identity import new_id, recipient_hash
-from kx.crm._shared.buyer_channels import WrittenChannel, address_on
+from kx.crm._shared.buyer_channels import WrittenChannel, address_on, addresses
 from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
 from kx.crm.models import Contact, Deal, Quote, QuoteSendGrant, QuoteVersion
 
 SendChannel = WrittenChannel  # whatsapp | email | telegram (#116: a Telegram buyer is quoted on Telegram)
-# without a usable preference (none, or "phone": calls are not a written channel): the chat channels first,
-# Telegram before WhatsApp, then email. A Telegram chat exists only when the buyer wrote to the bot, so it is
-# their channel (#116, #127 Telegram first). Live Telegram test, 3 Dec: a Telegram buyer who wrote "my mobile
-# +971..." got preferred_channel "phone"; WhatsApp came first (its address falls back to the phone) and the
-# quote went to a WhatsApp the buyer never used, blocked (window closed): the buyer got no quotation.
-_DEFAULT_ORDER: Final[tuple[SendChannel, ...]] = ("telegram", "whatsapp", "email")
 _CONSUME = text("SELECT crm.consume_send_grant(:g, :s, :m, :r)")
 
 
 def recipient(contact: Contact) -> tuple[SendChannel, str]:
     """Channel + address from the contact record: the buyer's preference (WhatsApp, Telegram or email) when
-    the record has an address for it, else WhatsApp, else Telegram, else email."""
-    preferred = next((c for c in _DEFAULT_ORDER if c == contact.preferred_channel), None)
-    for channel in ((preferred,) if preferred else ()) + _DEFAULT_ORDER:
-        if address := address_on(contact, channel):
-            return channel, address
+    the record has an address for it, else Telegram, else WhatsApp, else email."""
+    if found := addresses(contact):
+        return found[0]
     raise RuleViolation("contact has no WhatsApp number, Telegram chat or email to send the quote to")
 
 

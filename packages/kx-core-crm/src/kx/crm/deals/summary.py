@@ -24,6 +24,7 @@ from kx.core.identity import phone_kind, sha256_hex
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.company import api as company_svc
 from kx.crm.contacts import api as phone
+from kx.crm.deals import reach
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Company, Contact, Deal, DealRequirement, Product
@@ -151,9 +152,10 @@ async def send_requirement_summary(
 
 
 async def summary_not_delivered(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
-    """The WhatsApp summary failed: email if we have it, else the salesperson is told."""
+    """The WhatsApp summary failed: email if we have it (and the buyer did not stop our emails), else the
+    salesperson is told."""
     contact = await deal_svc.contact_of(session, deal)
-    if contact.email:
+    if contact.email and "email" not in await reach.stopped_channels(session, contact.id):
         await send_requirement_summary(session, deps, deal, only="email")
     else:
         await phone.tell_salesperson(session, deal, "the Requirement Summary did not reach WhatsApp")

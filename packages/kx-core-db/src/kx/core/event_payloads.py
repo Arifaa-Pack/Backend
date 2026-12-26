@@ -437,7 +437,9 @@ class MessageTextChanged(EventPayload):
 
 class QuoteNotDelivered(EventPayload):
     """D32: a priced WhatsApp message was not delivered within the wait. Automation reports the exact content
-    it sent (body, subject, PDF key, content hash) so the CRM can grant the same bytes on email."""
+    it sent (body, subject, PDF key, content hash) so the CRM can grant the same bytes on email.
+    #382 (27 Dec): also a priced chat message (WhatsApp, Telegram) that never left; `why` says why (a closed
+    WhatsApp window, no account for the channel, the provider's words)."""
 
     message_ref: uuid.UUID
     grant_ref: uuid.UUID
@@ -449,6 +451,7 @@ class QuoteNotDelivered(EventPayload):
     subject: str | None
     pdf_s3_key: str | None
     content_sha256: str
+    why: str | None = None  # None = it left, and was not delivered within the wait (D32)
 
 
 class QuoteResendRequested(EventPayload):
@@ -482,6 +485,9 @@ class MessageStatus(EventPayload):
     message_ref: uuid.UUID  # automation.outbound_messages.id
     status: Literal["queued", "sent", "delivered", "read", "failed", "bounced", "complained"]
     provider_message_id: str | None
+    # "blocked:<reason>" / "cancelled:<reason>": our own gate stopped it; "not_sent:<detail>": the provider
+    # refused it. Nothing left, so the CRM tells the salesperson (#382). "unknown:<why>": nobody knows whether
+    # it arrived (D6). Anything else: the provider's words about a message that did leave
     error: str | None = None
     at: datetime
     # §8.2: which buyer and channel the status is about (phone status is read from WhatsApp signals)

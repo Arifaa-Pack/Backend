@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from kx.crm.catalogue.erp_import import summary as erp_summary
     from kx.crm.catalogue.website_gaps import not_on_website
     from kx.crm.company.service import letterhead as company_letterhead
+    from kx.crm.deals.reach import BuyerReach
     from kx.crm.deps import CrmDeps
     from kx.crm.gateway import ApprovalStatusReaderImpl, CrmGatewayImpl, GrantConsumerImpl
     from kx.crm.quotes.pdf import (
@@ -45,6 +46,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "CrmGatewayImpl": ("kx.crm.gateway", "CrmGatewayImpl"),
     "ApprovalStatusReaderImpl": ("kx.crm.gateway", "ApprovalStatusReaderImpl"),
     "GrantConsumerImpl": ("kx.crm.gateway", "GrantConsumerImpl"),
+    "BuyerReach": ("kx.crm.deals.reach", "BuyerReach"),  # #382 the app's address book
     "jobs": ("kx.crm.jobs", ""),
     "retention_rules": ("kx.crm.retention.service", "plumbing_rules"),
     # HTTP
@@ -78,6 +80,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
 __all__ = [
     "Actor",
     "ApprovalStatusReaderImpl",
+    "BuyerReach",
     "ChromiumEngine",
     "CrmDeps",
     "CrmGatewayImpl",

@@ -52,7 +52,7 @@ from kx.crm.approvals import service as approvals
 from kx.crm.catalogue import service as catalogue
 from kx.crm.catalogue import website_gaps
 from kx.crm.change_requests import service as change_requests
-from kx.crm.contacts import consent, phone
+from kx.crm.contacts import consent, delivery, phone
 from kx.crm.deals import (
     closing,
     empty_deals,
@@ -81,6 +81,7 @@ from kx.crm.rules import OPEN_STAGES
 log = get_logger(__name__)
 _STAFF_KINDS: Final = frozenset({"approval_alert", "md_notice"})
 _SIGNAL: Final[dict[str, phone.Signal]] = {"delivered": "delivered", "read": "read", "failed": "failed"}
+_NOT_DELIVERED: Final = frozenset({"failed", "bounced"})
 EventHandler = Callable[[AsyncSession, CrmDeps, Event], Awaitable[None]]
 SUMMARY_CHARS: Final = 500
 AI_SUMMARY_CHARS: Final = 1200
@@ -377,27 +378,28 @@ async def on_opted_out(session: AsyncSession, deps: CrmDeps, event: Event) -> No
 @once("crm.phone_status")
 async def on_message_status(session: AsyncSession, deps: CrmDeps, event: Event) -> None:
     """§8.2 step 3: read WhatsApp's signals silently (Delivered, Read, failed) for messages to the buyer. A
-    message our own gate refused (blocked, cancelled) says nothing about the number."""
+    message that never left (our gate, the kill switch, the provider's refusal) says nothing about the number.
+    #382 (27 Dec): a message the buyer did not get, on any channel, is told to the salesperson; a WhatsApp
+    Requirement Summary goes by email instead (§8.2 step 4)."""
     p = parse_payload(event, MessageStatus)
+    if p.kind in _STAFF_KINDS:
+        return
+    deal = await session.get(Deal, p.deal_ref) if p.deal_ref is not None else None
     if p.error and p.error.startswith("unknown:"):  # D6: delivery unknown (any channel): tell, never a signal
-        if p.deal_ref is not None and p.kind not in _STAFF_KINDS:
-            deal = await session.get(Deal, p.deal_ref)
-            if deal is not None:
-                await phone.delivery_unknown(session, deal, p.kind or "message", p.channel or "")
-        return
-    if p.channel != "whatsapp" or p.contact_ref is None or p.kind in _STAFF_KINDS:
-        return
-    if p.error and p.error.startswith(("blocked:", "cancelled:")):
-        return
-    signal = _SIGNAL.get(p.status)
-    contact = await session.get(Contact, p.contact_ref)
-    if signal is None or contact is None:
-        return
-    await phone.apply_signal(session, contact, signal, p.at)
-    if signal == "failed" and p.kind == "summary_pdf" and p.deal_ref is not None:
-        deal = await session.get(Deal, p.deal_ref)
         if deal is not None:
-            await summary.summary_not_delivered(session, deps, deal)
+            await phone.delivery_unknown(session, deal, p.kind or "message", p.channel or "")
+        return
+    if p.channel == "whatsapp" and p.contact_ref is not None and not delivery.never_left(p):
+        signal = _SIGNAL.get(p.status)
+        contact = await session.get(Contact, p.contact_ref)
+        if signal is not None and contact is not None:
+            await phone.apply_signal(session, contact, signal, p.at)
+    if deal is None or p.status not in _NOT_DELIVERED:
+        return
+    if p.kind == "summary_pdf" and p.channel == "whatsapp":
+        await summary.summary_not_delivered(session, deps, deal)
+    else:
+        await delivery.tell_not_delivered(session, deal, p)
 
 
 @once("crm.requirement_summary")

@@ -129,7 +129,8 @@ _QUOTE_CHANNELS: Final[dict[str, Channel]] = {
 }
 # #117: these guards rewrite one sentence; they never hand the deal over
 _NO_HANDOVER: Final = frozenset({"citation", "commitment"})
-Deliver = Callable[[str, str], Awaitable[None]]  # (reply text, language)
+# (reply text, language) -> False: the sender refused it for good, so the buyer reads nothing (#382)
+Deliver = Callable[[str, str], Awaitable[bool | None]]
 # D27 "5xx or 429" and timeouts, after the client's own retries and any fallback model
 MODEL_ERRORS: Final = (anthropic.APIError, httpx.HTTPError, TimeoutError)
 # Graph steps per turn. The conversation agent stops itself after 10 model calls and hands over
@@ -308,9 +309,9 @@ def _follow_moves(
     if deliver is None or retarget is None:
         return deliver
 
-    async def send(body: str, language: str) -> None:
+    async def send(body: str, language: str) -> bool | None:
         moved = ctx.log.moved_to
-        await (retarget(moved) if moved is not None else deliver)(body, language)
+        return await (retarget(moved) if moved is not None else deliver)(body, language)
 
     return send
 
@@ -688,9 +689,7 @@ class AgentService:
         if turn.channel not in CRM_RECORDS_INBOUND and (claim is None or claim.fresh):
             await self._timeline(deal.deal_id, "in", turn.channel, turn.text, AiRole.ORCHESTRATOR)
         if rt.action == "hold":  # D65 (#113): never silent; never a price or a decision on the request
-            if deliver is not None:
-                await deliver(held, language)
-            await self._timeline(deal.deal_id, "out", turn.channel, held, rt.role)
+            await self._say(turn, held, language, rt.role, deliver)
             why = "takeover_fallback" if rt.reason == "takeover_fallback" else "open_request"
             try:
                 await self.gateway.realert(deal.deal_id, why, turn.channel, rt.role)
@@ -706,9 +705,7 @@ class AgentService:
             ack = self.prompts.phrase(Phrase.HANDOVER_ACK, language).format(
                 name=deal.salesperson_name or team_member(None, language)
             )
-            if deliver is not None:
-                await deliver(ack, language)
-            await self._timeline(deal.deal_id, "out", turn.channel, ack, AiRole.ORCHESTRATOR)
+            await self._say(turn, ack, language, AiRole.ORCHESTRATOR, deliver)
             return TurnResult(ack, rt, "acknowledged", language)
 
         said = [m.text for m in history.messages if isinstance(m, AIMessage)]
@@ -809,9 +806,7 @@ class AgentService:
             await TurnStore.append(s, conv_id, "ai", question, role=CONFIRM_ROLES[kind], language=language)
         if turn.channel not in CRM_RECORDS_INBOUND:
             await self._timeline(turn.deal_id, "in", turn.channel, turn.text, AiRole.ORCHESTRATOR)
-        if deliver is not None:
-            await deliver(question, language)
-        await self._timeline(turn.deal_id, "out", turn.channel, question, AiRole.COMMUNICATION)
+        await self._say(turn, question, language, AiRole.COMMUNICATION, deliver)
         log.info("turn.stop_confirm_asked", kind=kind, rule="stop_word")
         route = Route("reply", None, AiRole.COMMUNICATION, f"{kind}:confirm")
         return TurnResult(question, route, "ok", language)
@@ -1148,7 +1143,9 @@ class AgentService:
         """A message the AI starts itself (no buyer turn), e.g. a declined change request (#123) or the
         question after the website's enquiry form (#85, the lead-qualification role). Written by `role` and
         checked by the price guard like a reply; once per trigger event (a redelivered event says nothing
-        twice); never after an opt-out."""
+        twice); never after an opt-out. #382 (27 Dec): a sender that refuses it for now (a limit, a switch)
+        leaves the run failed, so the job's next try sends it (it stayed "running", and the next try said
+        nothing); refused for good, None: the salesperson hears it from the sender's own report."""
         deal = await self.gateway.deal_context(deal_id)
         if not deal.ai_enabled:
             return None
@@ -1197,14 +1194,13 @@ class AgentService:
                     deal.allowed_prices,
                     self._config(ctx, GraphName.CONVERSATION.value, claim.run_id),
                 )
+                reply = clip_for_channel(reply, channel)
+                told = deliver is None or await deliver(reply, language) is not False
             except Exception as exc:
                 async with self.db.transaction(LogicalDb.AGENTS) as s:
                     await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
                 raise
             Tracer.finish(trail, reply=reply, outcome=_status(ctx.log, "ok"), run_log=ctx.log)
-        reply = clip_for_channel(reply, channel)
-        if deliver is not None:
-            await deliver(reply, language)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             await RunStore.finish(
                 s,
@@ -1216,6 +1212,8 @@ class AgentService:
                 latency_ms=int((time.perf_counter() - started) * 1000),
                 cost_usd=ctx.log.cost_usd,
             )
+        if not told:
+            return None
         await self._timeline(deal_id, "out", channel, reply, spec.role)
         return reply
 
@@ -1534,8 +1532,8 @@ class AgentService:
                 reply = None
             if reply or ctx.log.confirm is not None:  # #302: the confirm question goes out even without text
                 reply, kept = await self._finished(ctx, rt, text, reply or "", history)
-                if deliver is not None:
-                    await deliver(reply, ctx.language)
+                if deliver is not None and await deliver(reply, ctx.language) is False:
+                    reply = None  # #382: the buyer never reads it: not in the AI's memory, nor as sent
         except Exception as exc:
             if reading is not None and not reading.done():
                 reading.cancel()
@@ -1681,6 +1679,13 @@ class AgentService:
             await self.gateway.record_message(deal_ref, direction, channel, text, role)
         except Exception:
             log.warning("agents.timeline_failed", deal_ref=str(deal_ref), direction=direction, exc_info=True)
+
+    async def _say(
+        self, turn: InboundTurn, line: str, language: str, role: AiRole, deliver: Deliver | None
+    ) -> None:
+        """A fixed line to the buyer, on the timeline unless the sender refused it for good (#382)."""
+        if deliver is None or await deliver(line, language) is not False:
+            await self._timeline(turn.deal_id, "out", turn.channel, line, role)
 
     async def keep_sent(
         self, deal_ref: uuid.UUID, channel: Channel, thread_key: str, text: str, language: str

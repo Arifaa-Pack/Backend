@@ -146,6 +146,37 @@ def test_the_review_indexes_exist_and_the_duplicate_is_gone(upgraded: dict[str, 
         assert c.execute(sql.encode(), ("agents", "agent_runs_day_idx")).fetchone() == (1,)
 
 
+def test_a_staff_thread_loses_the_deal_a_notice_wrote_on_it(upgraded: dict[str, str]) -> None:
+    """#382 (automation_0012): an answer to a buyer went to the staff member whose thread a notice had put the
+    deal on. The buyer's thread keeps its deal."""
+    (module,) = [r for r in _revisions("automation") if r.revision == "automation_0012"]
+    deal = str(uuid.uuid4())
+    with psycopg.connect(upgraded["automation"]) as c:
+        c.execute("SET search_path = automation, public")
+        account = c.execute(
+            "INSERT INTO channel_accounts (channel, provider, external_account_id, display_name, address, purpose, "
+            "secret_ref) VALUES ('email', 'stalwart', 'mig-0012', 'x', 'x', 'customer', 'x') RETURNING id"
+        ).fetchone()
+        assert account is not None
+        for key, kind in (("sales@x.ae", "md_notice"), ("buyer@x.ae", "reply")):
+            thread = c.execute(
+                "INSERT INTO threads (channel_account_id, external_key, deal_ref) VALUES (%s, %s, %s) RETURNING id",
+                (account[0], key, deal),
+            ).fetchone()
+            assert thread is not None
+            c.execute(
+                "INSERT INTO outbound_messages (thread_id, channel_account_id, to_address, kind, deal_ref, "
+                "requested_by, idempotency_key) VALUES (%s, %s, %s, %s, %s, 'test', %s)",
+                (thread[0], account[0], key, kind, deal, str(uuid.uuid4())),
+            )
+        c.execute(str(module.SQL).encode())
+        rows = c.execute(
+            "SELECT external_key, deal_ref::text FROM threads WHERE channel_account_id = %s ORDER BY external_key",
+            (account[0],),
+        ).fetchall()
+    assert rows == [("buyer@x.ae", deal), ("sales@x.ae", None)]
+
+
 def test_settings_seeded_and_existing_values_kept(upgraded: dict[str, str]) -> None:
     crm = upgraded["crm"]
     expect = {

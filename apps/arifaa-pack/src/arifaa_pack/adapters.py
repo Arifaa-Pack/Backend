@@ -6,7 +6,7 @@ import asyncio
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, Protocol, cast
 from urllib.parse import urlsplit
@@ -21,44 +21,100 @@ from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.errors import Unavailable
 from kx.core.fallback import FallbackChain
+from kx.core.identity import normalise_address
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb, RateLimit
+from kx.core.texts import TEXTS
 from kx.core.webpush import TTL_SECONDS, public_key_of, vapid_header
-from kx.crm import MemoryThrottle
+from kx.crm import BuyerReach, MemoryThrottle
 
 log = get_logger(__name__)
 
-_ADDRESS_SQL = """
+# #116: a Telegram chat is a buyer thread too (live test 2 Dec: every bot message was skipped)
+_THREAD_SQL = text("""
     SELECT ca.channel, t.external_key, t.contact_ref
     FROM automation.threads t JOIN automation.channel_accounts ca ON ca.id = t.channel_account_id
-    WHERE t.{column} = :ref AND ca.channel IN ('whatsapp', 'email', 'telegram')
-    ORDER BY t.last_inbound_at DESC NULLS LAST LIMIT 1
-"""
-_THREAD_SQL = text(_ADDRESS_SQL.format(column="id"))
-_DEAL_SQL = text(_ADDRESS_SQL.format(column="deal_ref"))
+    WHERE t.id = :ref AND ca.channel IN ('whatsapp', 'email', 'telegram')
+""")
+# the chats somebody wrote in that are on this deal, or at one of the buyer's own addresses
+_BUYER_CHATS_SQL = text("""
+    SELECT ca.channel, t.external_key, t.deal_ref IS NOT DISTINCT FROM :deal AS on_deal, t.last_inbound_at
+    FROM automation.threads t JOIN automation.channel_accounts ca ON ca.id = t.channel_account_id
+    WHERE (t.deal_ref = :deal OR t.external_key = ANY(:keys))
+      AND ca.purpose = 'customer' AND ca.channel IN ('whatsapp', 'email', 'telegram')
+      AND t.last_inbound_at IS NOT NULL AND t.external_key NOT LIKE 'anon:%'
+    ORDER BY on_deal DESC, t.last_inbound_at DESC
+""")
+_Written = Literal["whatsapp", "email", "telegram"]
+
+
+class BuyerRecord(Protocol):
+    """The CRM's word on who a deal's buyer is and where they can be written to (`CrmGatewayImpl`)."""
+
+    async def buyer_reach(self, deal_id: uuid.UUID) -> BuyerReach: ...
 
 
 class ThreadAddressBook:
-    """kx.agents ReplyAddressBook over automation.threads: agents never see raw addresses, the app
-    resolves them here, from the automation DB, when a reply is about to be queued."""
+    """kx.agents ReplyAddressBook: agents never see raw addresses, the app resolves them here when a message
+    is about to be queued: a reply goes back on the thread it came from (automation), and what the AI starts
+    itself (an answer from our team, a special price, a quote's outcome) goes to the deal's buyer."""
 
-    def __init__(self, databases: Databases) -> None:
+    def __init__(
+        self,
+        databases: Databases,
+        buyers: BuyerRecord,
+        whatsapp_window: timedelta,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
         self._db = databases
-
-    async def _one(self, sql: Any, ref: uuid.UUID) -> ReplyAddress | None:
-        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
-            row = (await s.execute(sql, {"ref": ref})).first()
-        if row is None:
-            return None
-        # #116: a Telegram chat is a buyer thread too (live test 2 Dec: every bot message was skipped)
-        channel = cast("Literal['whatsapp', 'email', 'telegram']", row[0])
-        return ReplyAddress(channel=channel, address=row[1], contact_ref=row[2])
+        self._buyers = buyers
+        self._window = whatsapp_window
+        self._now = clock
 
     async def for_thread(self, thread_ref: uuid.UUID) -> ReplyAddress | None:
-        return await self._one(_THREAD_SQL, thread_ref)
+        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
+            row = (await s.execute(_THREAD_SQL, {"ref": thread_ref})).first()
+        if row is None:
+            return None
+        return ReplyAddress(channel=cast("_Written", row[0]), address=row[1], contact_ref=row[2])
 
     async def for_deal(self, deal_ref: uuid.UUID) -> ReplyAddress | None:
-        return await self._one(_DEAL_SQL, deal_ref)
+        """#382 (27 Dec, live check): the newest thread that named the deal was taken for the buyer's. A
+        notice to the salesperson named it too, so the team's answer to a buyer went to our own salesperson;
+        a buyer known only from the website had no thread at all, and one with two enquiries in a chat was
+        reached on the newer one only. The CRM says who the buyer is:
+
+        1. a chat the buyer wrote in that can take a message now: the one on this deal first, then the newest;
+        2. else an address on their record, not WhatsApp: it takes our own words only within 24 hours of
+           theirs;
+        3. else their WhatsApp number: the sender refuses it, and the salesperson hears that nobody was told.
+
+        A channel the buyer stopped counts again only when they wrote there after that (§8.1 step 7). None:
+        nowhere is left, and the AI says it when the buyer writes again."""
+        buyer = await self._buyers.buyer_reach(deal_ref)
+        own = {(channel, normalise_address(channel, address)) for channel, address in buyer.addresses}
+        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
+            args = {"deal": deal_ref, "keys": sorted({key for _, key in own})}
+            chats = (await s.execute(_BUYER_CHATS_SQL, args)).all()
+        now = self._now()
+        for channel, key, on_deal, heard_at in chats:
+            if not on_deal and (channel, key) not in own:
+                continue  # the same characters on another channel are another person's
+            stopped = buyer.stopped.get(channel)
+            if stopped is not None and heard_at <= stopped:
+                continue
+            if channel != "whatsapp" or now - heard_at < self._window:
+                return ReplyAddress(channel=channel, address=key, contact_ref=buyer.contact_ref)
+        left = [(channel, address) for channel, address in buyer.addresses if channel not in buyer.stopped]
+        for channel, address in sorted(left, key=lambda found: found[0] == "whatsapp"):
+            # our first email to them: say what it is about (a reply takes the buyer's own subject)
+            subject = (
+                TEXTS.get("buyer.enquiry_subject", buyer.language, number=buyer.deal_number)
+                if channel == "email"
+                else None
+            )
+            return ReplyAddress(channel, address, buyer.contact_ref, subject=subject)
+        return None
 
 
 # M8: an email whose sender failed the checks (raw.sender_verified = false) never joins a turn

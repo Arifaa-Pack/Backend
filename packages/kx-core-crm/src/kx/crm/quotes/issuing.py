@@ -60,6 +60,7 @@ from kx.crm.quotes.pdf import (
 from kx.crm.quotes.terms import clauses_for, terms_language
 
 _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (quotes imports this module)
+_CHAT_NAMES: Final[dict[str, str]] = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
 
 
 def local_today(now: datetime, s: BusinessSettings) -> date:
@@ -476,10 +477,31 @@ async def quote_by_email_too(
     return "now"
 
 
+async def _emailed(session: AsyncSession, version: QuoteVersion) -> bool:
+    """The quotation already has an email of its own: the copy of a chat quotation (19 Dec, #148), or an
+    earlier fallback."""
+    return (
+        await session.scalar(
+            select(QuoteSendGrant.id)
+            .where(
+                QuoteSendGrant.quote_version_id == version.id,
+                QuoteSendGrant.channel == "email",
+                QuoteSendGrant.revoked_at.is_(None),
+            )
+            .limit(1)
+        )
+    ) is not None
+
+
 async def resend_by_email(session: AsyncSession, deps: CrmDeps, p: QuoteNotDelivered) -> bool:
     """D32 "A WhatsApp quote not delivered in 10 minutes goes by email with the same approved quote (its own
     single-use grant for the email channel) -> the salesperson is told to call". The grant binds the exact
-    content hash automation reported; the email address comes from the contact record. True when re-sent."""
+    content hash automation reported; the email address comes from the contact record. True when the buyer has
+    it by email.
+
+    #382 (27 Dec): the same for a chat quotation that never left (`p.why`: WhatsApp's 24 hours are over, no
+    account for the channel ...): it was approved, and nobody heard that it went nowhere. Never the same
+    quotation twice by email."""
     old = await session.get(QuoteSendGrant, p.grant_ref)
     if old is None or old.revoked_at is not None or p.deal_ref is None:
         return False
@@ -488,13 +510,28 @@ async def resend_by_email(session: AsyncSession, deps: CrmDeps, p: QuoteNotDeliv
     if version is None or deal is None or version.status not in _ISSUED:
         return False  # superseded meanwhile: the newer version is what the buyer should get
     contact = await deal_svc.contact_of(session, deal)
-    if not contact.email:
+    actor = Actor.system("quote_delivery")
+    name = _CHAT_NAMES.get(old.channel, old.channel)
+    left = p.why is None  # D32: it went out, and was not delivered within the wait
+    reason = "" if left else f" ({phone.plain_reason(p.status, p.why, old.channel)})"
+    ended = f"{name} quote was not delivered in time" if left else f"{name} quote did not go out{reason}"
+    if await _emailed(session, version):
+        await deal_svc.add_note(
+            session, deal, "delivery", f"The {ended}; the buyer has the same quote by email", actor
+        )
+        return True
+    if not contact.email or "email" in await deal_svc.stopped_channels(session, contact.id):
+        no_email = "the buyer stopped our emails" if contact.email else "there is no email"
+        what = f"the {name} quote was not delivered" if left else f"the {ended}"
         await phone.tell_salesperson(
-            session, deal, "the WhatsApp quote was not delivered and there is no email"
+            session,
+            deal,
+            f"{what} and {no_email}",
+            severity="held" if left else "not_sent",
+            message_ref=None if left else p.message_ref,
         )
         return False
     s = await deps.settings.get(session)
-    actor = Actor.system("quote_delivery")
     grant, _, address = await issue_grant(
         session,
         version=version,
@@ -515,7 +552,7 @@ async def resend_by_email(session: AsyncSession, deps: CrmDeps, p: QuoteNotDeliv
         after={"grant_id": grant.id, "undelivered_message": p.message_ref},
         timeline=Timeline(
             "quote_resent",
-            "The WhatsApp quote was not delivered in time; the same quote was sent by email",
+            f"The {ended}; the same quote was sent by email",
             deal.id,
             contact.id,
             ref_type="quote_version",

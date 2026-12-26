@@ -14,16 +14,19 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.contacts.consent import record_opt_out
+    from kx.crm.contacts.delivery import plain_reason
     from kx.crm.contacts.phone import reachable, tell_salesperson
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
+    "plain_reason": "kx.crm.contacts.delivery",
     "reachable": "kx.crm.contacts.phone",
     "record_opt_out": "kx.crm.contacts.consent",
     "tell_salesperson": "kx.crm.contacts.phone",
 }
 
 __all__ = [
+    "plain_reason",
     "reachable",
     "record_opt_out",
     "tell_salesperson",

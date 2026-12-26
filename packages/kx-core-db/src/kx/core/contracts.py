@@ -11,7 +11,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal, Protocol, runtime_checkable
+from typing import Final, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -747,6 +747,10 @@ class OutboundKind(StrEnum):
 
 
 PRICED_KINDS = frozenset({OutboundKind.QUOTE, OutboundKind.FINAL_QUOTE, OutboundKind.COUNTER_OFFER})
+# The refusals of `MessageSender.send` that clear by themselves (a switch turned back on, a limit refilled,
+# the next day's budget): the caller may try again. Every other refusal is final: nothing left, and the CRM
+# hears why (MESSAGE_STATUS "blocked:<reason>"), so the salesperson knows the buyer got nothing (#382)
+TRANSIENT_REFUSALS: Final = frozenset({"kill_switch", "rate_limited", "spend_cap"})
 
 
 class OutboundRequest(BaseModel):

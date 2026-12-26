@@ -67,7 +67,7 @@ from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
 from kx.crm.contacts import consent
-from kx.crm.deals import enquiries, followups, identity, reminders, takeover, winback
+from kx.crm.deals import enquiries, followups, identity, reach, reminders, takeover, winback
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -262,6 +262,12 @@ class CrmGatewayImpl:
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:
         async with self._tx() as s:
             return await build_context(s, self._deps, deal_id)
+
+    async def buyer_reach(self, deal_id: uuid.UUID) -> reach.BuyerReach:
+        """#382 (27 Dec): the buyer's own addresses, for the app's address book. Not part of the agents'
+        `CrmGateway`: an AI agent never sees an address."""
+        async with self._tx() as s:
+            return await reach.buyer_reach(s, await deal_svc.get_deal(s, deal_id))
 
     async def update_requirement(self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
         async with self._tx() as s:

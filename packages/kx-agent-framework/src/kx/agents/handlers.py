@@ -27,8 +27,9 @@ from kx.agents.runtime.enquiry_list import ENQUIRY_LIST_SENT, enquiry_list, sent
 from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
-from kx.core.causes import FIXES
+from kx.core.causes import FIXES, with_why
 from kx.core.contracts import (
+    TRANSIENT_REFUSALS,
     AiRole,
     BuyerChannel,
     ChannelLink,
@@ -37,6 +38,7 @@ from kx.core.contracts import (
     OutboundRequest,
 )
 from kx.core.db import Databases
+from kx.core.errors import RuleViolation
 from kx.core.event_payloads import (
     ChangeRequestClosed,
     ContactAnonymised,
@@ -57,9 +59,9 @@ from kx.core.logging import bind_ids, get_logger
 from kx.core.money import plain
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
+from kx.core.units import per_words, quantity_words
 
 log = get_logger(__name__)
-from kx.core.units import per_words, quantity_words
 
 # #123: how the AI tells a declined change request (the salesperson's reason, then keep the buyer interested)
 ANSWER_INSTRUCTION = (  # #376 (26 Dec): the salesperson answered what the AI did not know
@@ -114,6 +116,7 @@ class ReplyAddress:
     address: str
     contact_ref: uuid.UUID | None = None
     timezone: str | None = None
+    subject: str | None = None  # an email that starts a thread of its own (#382); a reply keeps the buyer's
 
 
 @runtime_checkable
@@ -133,6 +136,11 @@ class MessageBurst(Protocol):
         """None when a newer buyer message on the thread exists (its turn answers all of them); else the
         texts of the buyer's messages on the thread since our last message to it, oldest first."""
         ...
+
+
+async def _nowhere(body: str, language: str) -> bool:
+    """The `Deliver` of a buyer we have no address for: nothing leaves."""
+    return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,21 +197,40 @@ class AgentHandlers:
         return run
 
     def _deliver(self, addr: ReplyAddress, deal_ref: uuid.UUID, key: str) -> Deliver:
-        async def send(body: str, language: str) -> None:
-            await self.sender.send(
-                OutboundRequest(
-                    channel=addr.channel,
-                    to_address=addr.address,
-                    kind=OutboundKind.REPLY,
-                    body=body,
-                    deal_ref=deal_ref,
-                    contact_ref=addr.contact_ref,
-                    buyer_timezone=addr.timezone,
-                    language=language,
-                    requested_by="agent:reply",
-                    idempotency_key=key,
+        async def send(body: str, language: str) -> bool:
+            """False: refused for good (an address without mail, a closed WhatsApp window ...). #382 (27 Dec):
+            it was raised, so the whole AI turn ran again (and was paid for) up to five times, for a buyer no
+            retry can reach. The CRM hears it from the sender and tells the salesperson. A refusal that clears
+            by itself (a limit, a switch) is still raised: the job tries again."""
+            try:
+                await self.sender.send(
+                    OutboundRequest(
+                        channel=addr.channel,
+                        to_address=addr.address,
+                        kind=OutboundKind.REPLY,
+                        body=body,
+                        subject=addr.subject,
+                        deal_ref=deal_ref,
+                        contact_ref=addr.contact_ref,
+                        buyer_timezone=addr.timezone,
+                        language=language,
+                        requested_by="agent:reply",
+                        idempotency_key=key,
+                    )
                 )
-            )
+            except RuleViolation as exc:
+                reason = str(exc.extra.get("reason"))
+                if reason in TRANSIENT_REFUSALS:
+                    raise
+                log.warning(
+                    "agents.reply_refused",
+                    deal_ref=str(deal_ref),
+                    channel=addr.channel,
+                    reason=reason,
+                    **with_why({}, exc),
+                )
+                return False
+            return True
 
         return send
 
@@ -256,7 +283,8 @@ class AgentHandlers:
                 fix=FIXES["enquiry_list_price"],
             )
             body = enquiry_list(without_prices(found), language) or ""
-        await self._deliver(addr, deal_ref, f"enquiry-list:{event.event_id}")(body, language)
+        if await self._deliver(addr, deal_ref, f"enquiry-list:{event.event_id}")(body, language) is False:
+            return ()  # #382: the buyer has no list, so the AI is not told that they do
         await self.service.keep_sent(deal_ref, addr.channel, thread_key, body, language)
         log.info("agents.enquiry_list_sent", earlier=len(found.earlier), more=found.more)
         return (ENQUIRY_LIST_SENT,)
@@ -422,7 +450,8 @@ class AgentHandlers:
             c = parse_payload(event, QuoteCorrectionRequested)
             deal_ref, outcome = c.deal_ref, {"kind": "correction", "note": c.note}
         addr = await self.addresses.for_deal(deal_ref)
-        deliver = self._deliver(addr, deal_ref, f"agent-quote:{event.event_id}") if addr else None
+        # #382 (27 Dec): with nowhere to write, the timeline said "out on WhatsApp" and the buyer read nothing
+        deliver = self._deliver(addr, deal_ref, f"agent-quote:{event.event_id}") if addr else _nowhere
         await self.service.resume_quotation(
             deal_ref,
             outcome,
@@ -437,8 +466,8 @@ class AgentHandlers:
         """#123 (2 Dec): the salesperson declined a change request: the AI tells the buyer politely with the
         salesperson's reason and keeps them interested without pushing. #376 (26 Dec): an answered question
         is passed on. One resolved with a new version needs no message (the revised quote goes out with its
-        own text). Not on a channel a person took over: they tell it there. A buyer known only on the website
-        hears it at their next message (`DealContext.team_questions`)."""
+        own text). Not on a channel a person took over: they tell it there. A website visitor who left no
+        address hears it at their next message (`DealContext.team_questions`)."""
         p = parse_payload(event, ChangeRequestClosed)
         if p.status != "declined" and p.answer is None:
             return
@@ -467,8 +496,8 @@ class AgentHandlers:
         """#156 (decided 4 Dec): the manager (or MD) set a special price: the AI tells the buyer at once on
         their chat channel (WhatsApp, email or Telegram), with no salesperson approval. The price is already
         one the AI may state (`allowed_prices`), and the price guard checks the reply like any other. Not on a
-        channel a person took over (they tell it there). A visitor known only on the website has no channel
-        to write to: the AI offers the approved price at their next message."""
+        channel a person took over (they tell it there). A website visitor who left no address: the AI offers
+        the approved price at their next message."""
         p = parse_payload(event, SpecialPriceSet)
         addr = await self.addresses.for_deal(p.deal_ref)
         if addr is None:

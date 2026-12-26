@@ -15,6 +15,7 @@ failure never downgrades a number that already proved itself. Quotes go only to 
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Final, Literal
 
@@ -25,15 +26,17 @@ from kx.core import events as ev
 from kx.core.event_payloads import StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
-from kx.crm.models import Contact, Deal, Task
+from kx.crm.models import Contact, Deal, Task, TimelineEvent
 
 PhoneStatus = Literal["unknown", "not_reached", "reachable", "likely", "verified"]
 Signal = Literal["delivered", "read", "reply", "failed"]
 # CRM-04 (WP-E8): how much a "buyer not reached" reason needs the salesperson. "held": the buyer got nothing
 # (no address, the summary or the quote did not arrive, a quote held for an unclear number); "warning": it
-# went out, to a number not confirmed yet. One open task per deal keeps the strongest reason.
-Severity = Literal["warning", "held"]
-_SEVERITY: Final[dict[str, int]] = {"warning": 1, "held": 2}
+# went out, to a number not confirmed yet. "not_sent" (#382): one message did not arrive, whatever the cause;
+# only the salesperson closes it, a number that works says nothing about it. One open task per deal keeps the
+# strongest reason.
+Severity = Literal["warning", "held", "not_sent"]
+_SEVERITY: Final[dict[str, int]] = {"warning": 1, "held": 2, "not_sent": 3}
 REACHABLE: Final[frozenset[str]] = frozenset({"reachable", "likely", "verified"})
 _RANK: Final[dict[str, int]] = {"unknown": 0, "not_reached": 1, "reachable": 2, "likely": 3, "verified": 4}
 _TARGET: Final[dict[Signal, PhoneStatus]] = {
@@ -91,7 +94,8 @@ async def _close_unreached(session: AsyncSession, contact: Contact, status: str,
     """§8.2 step 6 / #46 "until it is clear": the "buyer not reached" tasks of this buyer's deals leave the
     salesperson's inbox (CRM-04, WP-E8). A number that starts to work clears "the quote was not sent"; "sent
     to a number not confirmed yet" stays until the buyer answers from it (`verified`), because a number that
-    only takes deliveries may still be someone else's."""
+    only takes deliveries may still be someone else's. A message that did not arrive (#382) stays too: the
+    buyer still does not have it."""
     rows = (
         await session.execute(
             select(Task)
@@ -104,7 +108,8 @@ async def _close_unreached(session: AsyncSession, contact: Contact, status: str,
             .with_for_update(of=Task)
         )
     ).scalars()
-    tasks = [t for t in rows if status == "verified" or (t.payload or {}).get("severity") != "warning"]
+    keep = {"not_sent"} if status == "verified" else {"not_sent", "warning"}
+    tasks = [t for t in rows if (t.payload or {}).get("severity") not in keep]
     for task in tasks:
         task.status, task.done_at = "done", at
         task.payload = {**(task.payload or {}), "outcome": f"number {status}"}
@@ -157,18 +162,41 @@ async def delivery_unknown(session: AsyncSession, deal: Deal, kind: str, channel
     )
 
 
+async def _told(session: AsyncSession, deal: Deal, message_ref: uuid.UUID) -> bool:
+    """This message was reported already (refused at the gate and again by a retry, refused and returned)."""
+    return (
+        await session.scalar(
+            select(TimelineEvent.id)
+            .where(
+                TimelineEvent.deal_id == deal.id,
+                TimelineEvent.kind == "delivery",
+                TimelineEvent.ref_type == "outbound_message",
+                TimelineEvent.ref_id == str(message_ref),
+            )
+            .limit(1)
+        )
+    ) is not None
+
+
 async def tell_salesperson(
-    session: AsyncSession, deal: Deal, why: str, *, severity: Severity = "held"
+    session: AsyncSession,
+    deal: Deal,
+    why: str,
+    *,
+    severity: Severity = "held",
+    message_ref: uuid.UUID | None = None,
 ) -> None:
     """§8.2 step 4 "Otherwise the salesperson is told": a task on the deal and a notice (alert hours).
 
     CRM-04 (WP-E8): one open "buyer not reached" task per deal, so the inbox shows one line, not one per
     attempt. A new reason replaces the task's reason only when it is at least as strong: "the quote was NOT
     sent" must not be overwritten by a later "sent to a number not confirmed yet". Every call is still on the
-    timeline and notified, because each is a real event."""
+    timeline and notified, because each is a real event; one message (`message_ref`, #382) only once."""
     owner = await staff.approver_for(session, deal)
     # the deal row lock serialises two reports for the same deal (two workers could otherwise add two tasks)
     await session.execute(select(Deal.id).where(Deal.id == deal.id).with_for_update())
+    if message_ref is not None and await _told(session, deal, message_ref):
+        return
     task = (
         await session.execute(
             select(Task).where(Task.deal_id == deal.id, Task.kind == "phone_unreached", Task.status == "open")
@@ -192,7 +220,14 @@ async def tell_salesperson(
         "deal",
         deal.id,
         after={"task_id": task.id, "reason": why, "severity": severity, "task_reason": task.payload["why"]},
-        timeline=Timeline("phone", f"Buyer not reached: {why}", deal.id, deal.primary_contact_id),
+        timeline=Timeline(
+            "phone" if message_ref is None else "delivery",
+            f"Buyer not reached: {why}",
+            deal.id,
+            deal.primary_contact_id,
+            ref_type=None if message_ref is None else "outbound_message",
+            ref_id=None if message_ref is None else str(message_ref),
+        ),
         emit=Emit(
             ev.STAFF_NOTICE,
             "deal",
@@ -200,8 +235,9 @@ async def tell_salesperson(
             StaffNotice(
                 deal_ref=deal.id,
                 notify=(staff.staff_contact(owner),),
-                text=f"Deal {deal.number}: buyer not reached ({why}). Please check the number or call.",
-                key=f"unreached:{deal.id}:{why[:40]}",
+                text=f"Deal {deal.number}: buyer not reached ({why}). Please check the contact details or "
+                "call.",
+                key=f"unreached:{deal.id}:{why[:40]}" if message_ref is None else f"not-sent:{message_ref}",
             ),
         ),
     )

@@ -36,7 +36,7 @@ from kx.core.followups import as_reason
 from kx.core.identity import new_id, normalise_email, normalise_phone, normalise_telegram, phone_region
 from kx.core.logging import get_logger
 from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
-from kx.crm._shared.buyer_channels import address_on
+from kx.crm._shared.buyer_channels import address_on, addresses
 from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import (
@@ -2095,23 +2095,12 @@ async def hand_over(session: AsyncSession, deal: Deal, actor: Actor, now: dateti
 
 
 # ---------------------------------------------------------------- next action (follow-ups)
-_FOLLOWUP_ORDER: Final[tuple[Literal["telegram", "whatsapp", "email"], ...]] = (
-    "telegram",
-    "whatsapp",
-    "email",
-)
-
-
 def followup_channel(contact: Contact) -> Literal["whatsapp", "email", "telegram"]:
     """§16 (1 Dec): follow-ups go on the buyer's channel (WhatsApp, email or Telegram), chosen like the
-    quote's (`quotes.grants.recipient`): the buyer's preference when the record has an address for it, else
-    Telegram, WhatsApp, email (#116, #127 Telegram first). Before (4 Dec SRS review) only WhatsApp or email:
-    a Telegram buyer got no follow-up at all."""
-    preferred = next((c for c in _FOLLOWUP_ORDER if c == contact.preferred_channel), None)
-    for channel in ((preferred,) if preferred else ()) + _FOLLOWUP_ORDER:
-        if address_on(contact, channel):
-            return channel
-    return "whatsapp"
+    quote's (`_shared.buyer_channels.addresses`). Before (4 Dec SRS review) only WhatsApp or email: a
+    Telegram buyer got no follow-up at all."""
+    found = addresses(contact)
+    return found[0][0] if found else "whatsapp"
 
 
 async def set_next_action(

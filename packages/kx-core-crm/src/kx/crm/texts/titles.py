@@ -67,6 +67,7 @@ TITLES: Final[dict[str, str]] = {
     "ai.voice_filler_product": "Call: one moment (product known)",
     "ai.voice_goodbye": "Call: goodbye",
     "buyer.continue_chat": "Continue-the-chat link",
+    "buyer.enquiry_subject": "Email subject: about an enquiry",
     "buyer.followup_reason": "Follow-up reason line",
     "buyer.greeting_nameless": "Greeting without a name",
     "buyer.open_to_discuss_1": "Open to discuss (1)",
