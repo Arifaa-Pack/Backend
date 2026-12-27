@@ -1,0 +1,186 @@
+# SigNoz collector config for the Arifa cPanel server (#361; rootless Podman as kx). It is the dedicated server's
+# infra/server/signoz/otel-collector-config.yaml (SigNoz v0.129.0's own file plus the kx parts) with what rootless
+# Podman cannot do taken out:
+#   kept     OTLP from the app (traces, logs, metrics), transform/kx_secrets (WP-G13: secrets never stored)
+#   changed  hostmetrics reads the collector's own /proc, which shows the whole server for CPU, load, memory, swap
+#            and disks; the free space of kx's disk comes from ~/.kx-diskprobe mounted at /hostfs/disk
+#   removed  docker_stats (no Docker socket) and filelog/containers (no /var/lib/docker; the other containers'
+#            logs are read with `kxs logs <stack>`)
+# Mounted by infra/cpanel/signoz/compose.signoz.cpanel.yml. Keep the shared parts in step with the server file.
+connectors:
+  signozmeter:
+    metrics_flush_interval: 1h
+    dimensions:
+      - name: service.name
+      - name: deployment.environment
+      - name: host.name
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      global:
+        scrape_interval: 60s
+      scrape_configs:
+        - job_name: otel-collector
+          static_configs:
+          - targets:
+              - localhost:8888
+            labels:
+              job_name: otel-collector
+  # kx: the server itself (the /proc files below are not namespaced, so they show the whole server)
+  hostmetrics:
+    collection_interval: 30s
+    scrapers:
+      cpu: {}
+      load: {}
+      memory: {}
+      paging: {}
+      disk: {}
+      filesystem:
+        include_mount_points:
+          match_type: strict
+          mount_points: ["/hostfs/disk"]
+processors:
+  # kx (WP-G13): secrets never stored in SigNoz, even if the app missed one. RE2 regexes (no look-arounds);
+  # "$$" is a literal "$" here (the collector expands ${...} itself); "\\" is one backslash inside an OTTL
+  # string. Keep in step with kx.core.logging._FORMATS.
+  transform/kx_secrets:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements: &kx_secret_attributes
+          - replace_all_patterns(attributes, "value", "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----", "[secret]")
+          - replace_all_patterns(attributes, "value", "[0-9]{6,12}:[A-Za-z0-9_-]{30,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "sk-ant-[A-Za-z0-9_-]{10,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "sk-[A-Za-z0-9_-]{20,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "gsk_[A-Za-z0-9]{20,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "AIza[0-9A-Za-z_-]{30,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "KEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "(AKIA|ASIA)[0-9A-Z]{16}", "[secret]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "[secret]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{10,}\\.[0-9a-f]{64}", "[secret]")
+          - replace_all_patterns(attributes, "value", "(Bearer|Basic) [A-Za-z0-9._~+/=-]{6,}[0-9][A-Za-z0-9._~+/=-]*", "$${1} [secret]")
+          - replace_all_patterns(attributes, "value", "([a-z][a-z0-9+.-]*://[^:/@\\s]*:)[^@\\s/]+@", "$${1}[secret]@")
+          - replace_all_patterns(attributes, "value", "([?&](t|sig|code|key|preview|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
+      - context: log
+        statements:
+          - replace_pattern(body, "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----", "[secret]")
+          - replace_pattern(body, "[0-9]{6,12}:[A-Za-z0-9_-]{30,}", "[secret]")
+          - replace_pattern(body, "sk-ant-[A-Za-z0-9_-]{10,}", "[secret]")
+          - replace_pattern(body, "sk-[A-Za-z0-9_-]{20,}", "[secret]")
+          - replace_pattern(body, "gsk_[A-Za-z0-9]{20,}", "[secret]")
+          - replace_pattern(body, "AIza[0-9A-Za-z_-]{30,}", "[secret]")
+          - replace_pattern(body, "KEY[0-9A-Fa-f]{20,}_[A-Za-z0-9]{10,}", "[secret]")
+          - replace_pattern(body, "(AKIA|ASIA)[0-9A-Z]{16}", "[secret]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}", "[secret]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{10,}\\.[0-9a-f]{64}", "[secret]")
+          - replace_pattern(body, "(Bearer|Basic) [A-Za-z0-9._~+/=-]{6,}[0-9][A-Za-z0-9._~+/=-]*", "$${1} [secret]")
+          - replace_pattern(body, "([a-z][a-z0-9+.-]*://[^:/@\\s]*:)[^@\\s/]+@", "$${1}[secret]@")
+          - replace_pattern(body, "([?&](t|sig|code|key|preview|token|secret|password|signature|api_key|access_token|hub\\.verify_token)=)[^&#\\s]+", "$${1}[secret]")
+    trace_statements:
+      - context: span
+        statements: *kx_secret_attributes
+      - context: spanevent
+        statements: *kx_secret_attributes
+  batch:
+    send_batch_size: 10000
+    send_batch_max_size: 11000
+    timeout: 10s
+  batch/meter:
+    send_batch_max_size: 25000
+    send_batch_size: 20000
+    timeout: 1s
+  resourcedetection:
+    # Using OTEL_RESOURCE_ATTRIBUTES envvar, env detector adds custom labels.
+    detectors: [env, system]
+    timeout: 2s
+  signozspanmetrics/delta:
+    metrics_exporter: signozclickhousemetrics
+    metrics_flush_interval: 60s
+    latency_histogram_buckets: [100us, 1ms, 2ms, 6ms, 10ms, 50ms, 100ms, 250ms, 500ms, 1000ms, 1400ms, 2000ms, 5s, 10s, 20s, 40s, 60s ]
+    dimensions_cache_size: 100000
+    aggregation_temporality: AGGREGATION_TEMPORALITY_DELTA
+    enable_exp_histogram: true
+    dimensions:
+      - name: service.namespace
+        default: default
+      - name: deployment.environment
+        default: default
+      # This is added to ensure the uniqueness of the timeseries
+      # Otherwise, identical timeseries produced by multiple replicas of
+      # collectors result in incorrect APM metrics
+      - name: signoz.collector.id
+      - name: service.version
+      - name: browser.platform
+      - name: browser.mobile
+      - name: k8s.cluster.name
+      - name: k8s.node.name
+      - name: k8s.namespace.name
+      - name: host.name
+      - name: host.type
+      - name: container.name
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  pprof:
+    endpoint: 0.0.0.0:1777
+exporters:
+  clickhousetraces:
+    datasource: tcp://clickhouse:9000/signoz_traces
+    low_cardinal_exception_grouping: ${env:LOW_CARDINAL_EXCEPTION_GROUPING}
+    use_new_schema: true
+  signozclickhousemetrics:
+    dsn: tcp://clickhouse:9000/signoz_metrics
+  clickhouselogsexporter:
+    dsn: tcp://clickhouse:9000/signoz_logs
+    timeout: 10s
+    use_new_schema: true
+  signozclickhousemeter:
+    dsn: tcp://clickhouse:9000/signoz_meter
+    timeout: 45s
+    sending_queue:
+      enabled: false
+  metadataexporter:
+    cache:
+      provider: in_memory
+    dsn: tcp://clickhouse:9000/signoz_metadata
+    enabled: true
+    timeout: 45s
+service:
+  telemetry:
+    logs:
+      encoding: json
+  extensions:
+    - health_check
+    - pprof
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform/kx_secrets, signozspanmetrics/delta, batch]
+      exporters: [clickhousetraces, metadataexporter, signozmeter]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [signozclickhousemetrics, metadataexporter, signozmeter]
+    metrics/prometheus:
+      receivers: [prometheus]
+      processors: [batch]
+      exporters: [signozclickhousemetrics, metadataexporter, signozmeter]
+    logs:
+      receivers: [otlp]
+      processors: [transform/kx_secrets, batch]
+      exporters: [clickhouselogsexporter, metadataexporter, signozmeter]
+    metrics/meter:
+      receivers: [signozmeter]
+      processors: [batch/meter]
+      exporters: [signozclickhousemeter]
+    # kx: the server's metrics (no container metrics or container logs on this server, see the top)
+    metrics/host:
+      receivers: [hostmetrics]
+      processors: [resourcedetection, batch]
+      exporters: [signozclickhousemetrics, metadataexporter]

@@ -26,6 +26,7 @@ REPO="${KX_REPO:-$HOME/kairox}"
 STACKS_DIR="$REPO/infra/server/stacks"
 OVR="$REPO/infra/cpanel/overrides"
 SEC="${KX_SECRETS:-$HOME/secrets}"
+SIGNOZ_DIR="${KX_SIGNOZ_DIR:-$HOME/signoz}"   # the clone of SigNoz v0.129.0 (stack "signoz", Part 9)
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DOCKER_HOST="${DOCKER_HOST:-unix://${XDG_RUNTIME_DIR}/podman/podman.sock}"
 # the GHCR login (podman login ghcr.io --authfile …): in ~/.config, because /run/user is emptied at every reboot
@@ -48,6 +49,13 @@ REF_RE='^(ghcr\.io/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._/-]*)(:[A-Za-z0-9._-]{1
 
 dc() {
   local s=$1; shift
+  if [[ "$s" == signoz ]]; then
+    # SigNoz's own compose of v0.129.0 (a clone at KX_SIGNOZ_DIR) with our cPanel changes (infra/cpanel/signoz/)
+    local up="$SIGNOZ_DIR/deploy/docker/docker-compose.yaml"
+    [[ -f "$up" ]] || die "missing $up (git clone --depth 1 --branch v0.129.0 https://github.com/SigNoz/signoz.git $SIGNOZ_DIR)"
+    docker-compose -p signoz --env-file "$SEC/compose.env" -f "$up" -f "$REPO/infra/cpanel/signoz/compose.signoz.cpanel.yml" "$@"
+    return
+  fi
   [[ -f "$STACKS_DIR/compose.$s.yml" && -f "$OVR/compose.$s.cpanel.yml" ]] \
     || die "no stack '$s' for this server (needs compose.$s.yml and overrides/compose.$s.cpanel.yml)"
   local envs=(--env-file "$SEC/compose.env")
@@ -83,6 +91,10 @@ up() {
       # migrate is a one-off that exits 0: compose starts it first (depends_on) and the services after it
       dc app up -d "${svcs[@]}"
       wait_http "http://127.0.0.1:8000/healthz" 600 || die "the api did not answer /healthz within 10 minutes"
+    elif [[ "$s" == signoz ]]; then
+      # two one-off containers (init-clickhouse, the schema migrator) exit 0 by design, so no --wait here
+      dc signoz up -d
+      wait_http "http://127.0.0.1:3301/api/v1/health" 900 || die "SigNoz did not answer within 15 minutes"
     else
       dc "$s" up -d --wait --wait-timeout 900 "${svcs[@]}"
     fi

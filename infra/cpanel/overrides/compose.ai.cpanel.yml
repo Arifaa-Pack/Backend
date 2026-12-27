@@ -3,10 +3,10 @@
 # (KX_AI_SERVICES in ~/secrets/stacks.conf).
 services:
   embeddings:
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
   speech:
     # built on the server when calls start (podman build -t localhost/kairox/speech:<tag> ~/kairox/services/speech);
     # the full name for the same reason as the postgres image (compose.data.cpanel.yml)
     image: localhost/kairox/speech:${KX_SPEECH_TAG:-latest}
     pull_policy: never
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)

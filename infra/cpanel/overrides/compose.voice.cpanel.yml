@@ -8,4 +8,4 @@ services:
     networks: !reset []
     ports: !reset []
     expose: !reset []
-    logging: !override { driver: journald }
+    logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)

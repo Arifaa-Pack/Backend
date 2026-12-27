@@ -1,0 +1,68 @@
+# SigNoz on the Arifa cPanel server (#361, docs/DEDICATED_SERVER_SETUP.md Part 9 step 4; chosen 23 Dec, option A):
+# our changes to SigNoz v0.129.0's own deploy/docker/docker-compose.yaml (the last release with compose files),
+# for the user kx with rootless Podman. Never used alone; kx-stack.sh runs it as the stack "signoz":
+#   kxs dc signoz up -d      =  docker-compose -p signoz --env-file ~/secrets/compose.env
+#                                 -f ~/signoz/deploy/docker/docker-compose.yaml -f <this file> up -d
+# What changes against upstream, and why:
+# * logs: json-file, a file kx can read (Podman's default here is journald, which kx cannot read; 24 Dec)
+# * ClickHouse: only the open-files limit (262144, below kx's hard limit); upstream's nproc 65535 is dropped,
+#   because a rootless container cannot raise a limit above the user's own
+# * the SigNoz UI on 127.0.0.1:3301 only (upstream publishes 8080 on every interface); open it through the tunnel
+#   ssh -i kairox_kx -N -L 3301:127.0.0.1:3301 kx@<server>
+# * the login secret from compose.env (upstream ships SIGNOZ_TOKENIZER_JWT_SECRET=secret)
+# * the collector: our config (infra/cpanel/signoz/otel-collector-config.yaml), no port on the host, and the
+#   kx-obs network, where the app reaches it as http://signoz-otel-collector:4318 (KX_APP_OTLP_ENDPOINT)
+# * the collector reads the server's CPU, load, memory, swap and disks from its own /proc (not namespaced) and the
+#   free space of kx's disk through an empty folder mounted read-only (~/.kx-diskprobe); no Docker socket, no
+#   host root, no container log files (rootless has no /var/lib/docker; other containers: `kxs logs <stack>`)
+# * memory ceilings as on the dedicated server (infra/server/README.md §9)
+x-logs: &logs
+  logging: !override { driver: json-file, options: { max-size: "50m" } }   # a file kx can read (24 Dec)
+
+services:
+  init-clickhouse:
+    <<: *logs
+  zookeeper-1:
+    <<: *logs
+    deploy:
+      resources:
+        limits: { memory: 512m, cpus: "1" }
+  clickhouse:
+    <<: *logs
+    ulimits: !override
+      nofile: { soft: 262144, hard: 262144 }
+    deploy:
+      resources:
+        limits: { memory: 6g, cpus: "4" }
+  signoz:
+    <<: *logs
+    ports: !override
+      - "127.0.0.1:3301:8080"
+    environment:
+      - SIGNOZ_TOKENIZER_JWT_SECRET=${SIGNOZ_JWT_SECRET:?set SIGNOZ_JWT_SECRET in ~/secrets/compose.env (openssl rand -hex 32)}
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "1" }
+  otel-collector:
+    <<: *logs
+    ports: !reset []
+    volumes:
+      - ${KX_REPO:-${HOME}/kairox}/infra/cpanel/signoz/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+      - ${HOME}/.kx-diskprobe:/hostfs/disk:ro
+    environment:
+      - OTEL_RESOURCE_ATTRIBUTES=host.name=${KX_HOST_NAME:-arifa-cpanel},os.type=linux
+    networks:
+      signoz-net: {}
+      kx-obs:
+        aliases: [signoz-otel-collector]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "2" }
+  signoz-telemetrystore-migrator:
+    <<: *logs
+
+networks:
+  kx-obs:
+    name: kx-obs
+    external: true
